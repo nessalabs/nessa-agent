@@ -42,10 +42,10 @@ export default story(
       const windowHandle = await people.owner.window("chromium", { host: "desktop" })
       const { page } = windowHandle
       await createNewProject(page, { name: PROJECT }, BOX_MS)
-      const { channels } = await client.projects.list()
+      const { items: channels } = await client.projects.list()
       const project = channels.find((each) => each.name === PROJECT)
       assert.ok(project)
-      const places = await openWhereItRuns(page, project.channelId)
+      const places = await openWhereItRuns(page, project.projectId)
       const soon = AbortSignal.any([abort, AbortSignal.timeout(BOX_MS)])
       const reads = (words: RegExp) =>
         waitFor(places.said, (said) => words.test(said), soon, `to read ${words}`)
@@ -70,9 +70,9 @@ export default story(
       cloud.trouble("slow", true)
       cloud.trouble("lose-next-create", true)
       await places.again()
-      const { boxes, otherMachines } = await waitFor(
+      const { items: boxes, otherMachines } = await waitFor(
         () => client.machines.listBoxes(),
-        (listed) => listed.boxes[0]?.state === "running",
+        (listed) => listed.items[0]?.state === "running",
         AbortSignal.any([abort, AbortSignal.timeout(2 * BOX_MS)]),
         "the box to run",
       )

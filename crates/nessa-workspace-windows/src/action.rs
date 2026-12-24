@@ -1,16 +1,3 @@
-//! One change a person's agent, or a person's CLI, asks a desktop window to
-//! make to what it shows (`arrange_window`, `close_pane`,
-//! `workspace.arrange`, `workspace.closePane`).
-//!
-//! The window is the authority for its layout, so an action is a request the
-//! window carries out by its own rules, the ones a click or a shortcut
-//! follows there: opening a conversation already on screen focuses it,
-//! opening one beside where the room will not hold it shows it in the focused
-//! pane, and so on. Nothing here decides a layout.
-//!
-//! Each action has a severity, which decides the tool it belongs to and the
-//! hints that tool carries, so an agent's own approval mode treats it the way
-//! it treats any tool of that kind.
 use crate::WidgetRef;
 use nessa_conversation_core::ConversationId;
 

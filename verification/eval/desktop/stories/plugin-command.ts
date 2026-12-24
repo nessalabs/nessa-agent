@@ -38,7 +38,7 @@ export default story(
     await command.click()
     assert.deepEqual(
       await told(2),
-      ["context aside", `note chat ${first}`],
+      ["context aside", `note session ${first}`],
       "PLUGCMD-003 told-after-context: the page is told its view, then which chat",
     )
     assert.equal(
@@ -54,7 +54,7 @@ export default story(
     )
     assert.equal(
       await inside.locator("#read").textContent(),
-      "conversation_not_found",
+      "session_not_found",
       "PLUGCMD-004 told-chat-still-refused: being told of a chat does not let the page read it",
     )
 
@@ -68,7 +68,7 @@ export default story(
     await command.click()
     assert.deepEqual(
       await told(3),
-      ["context aside", `note chat ${first}`, `note chat ${second}`],
+      ["context aside", `note session ${first}`, `note session ${second}`],
       "PLUGCMD-003 open-view-is-told, told-once: an open page is told of the next chat only",
     )
     assert.equal(

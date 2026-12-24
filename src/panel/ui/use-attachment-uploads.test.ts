@@ -48,7 +48,7 @@ function deferred<T>() {
 /** What the gateway stored: not the file that was attached, in any field. */
 const stored = {
   digest: `sha256:${"ef".repeat(32)}`,
-  mimeType: "image/jpeg" as const,
+  mediaType: "image/jpeg" as const,
   size: 2,
 }
 
@@ -147,7 +147,7 @@ it("uploads an attached image's original bytes once, and records what the gatewa
   expect(panel.stage).toHaveBeenCalledOnce()
   expect(panel.stage.mock.calls[0]).toEqual([
     panel.store.getState().conversation.conversations[0]!.serverConversationId,
-    { digest: DIGEST, mimeType: "image/heic", size: 3 },
+    { digest: DIGEST, mediaType: "image/heic", size: 3 },
     panel.dependencies.attachments.bytes(
       panel.store
         .getState()

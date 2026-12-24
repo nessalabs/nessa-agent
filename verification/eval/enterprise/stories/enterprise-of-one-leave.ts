@@ -5,7 +5,7 @@ export default story(
   {
     rule: "ENTORG-019",
     scenario: "of-one-cannot-leave",
-    needs: ["world.local", "enterprise.status"],
+    needs: ["world.local", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }), ada: person() },
@@ -16,7 +16,7 @@ export default story(
     const ada = await people.ada.client()
     await assert.rejects(
       ada.organization.leaveEnterprise(),
-      (error: unknown) => /forbidden/.test(String(error)),
+      (error: unknown) => /not_allowed/.test(String(error)),
       "only an organization admin asks to leave",
     )
     await assert.rejects(

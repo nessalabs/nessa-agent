@@ -372,7 +372,7 @@ async function main() {
     return found[0]!
   }
   const openPage = async (client: PersonClient, issueId: string) => {
-    const shown = await openSlot(client, { issue: issueId, slot: "issue.details" })
+    const shown = await openSlot(client, { issueId: issueId, slot: "issue.details" })
     if (shown.opened === undefined)
       throw new Error(`no issue.details page: ${JSON.stringify(shown)}`)
     return shown.opened.pageId

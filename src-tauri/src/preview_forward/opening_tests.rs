@@ -60,7 +60,7 @@ impl Transport {
             forwards,
             self,
             "test".into(),
-            Url::parse("wss://gateway.test/session").unwrap(),
+            Url::parse("wss://gateway.test/connection").unwrap(),
             "ticket".into(),
             3000,
             || {},

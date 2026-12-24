@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_contract_machines::methods::DevicesList;
+use nessa_contract_machines::methods::MachinesGetOverview;
 use nessa_gateway_frame::testing::{ask, owner, person};
 use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
 use nessa_gateway_machines::ThisComputerArea;
@@ -45,7 +45,9 @@ async fn devices_list_names_the_hub() {
         devices: devices.clone(),
     };
     let me = owner(person("p1", "o1"));
-    let hub = ask::<DevicesList>(&area, &me, json!({})).await.unwrap();
+    let hub = ask::<MachinesGetOverview>(&area, &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(
         hub,
         json!({
@@ -59,7 +61,9 @@ async fn devices_list_names_the_hub() {
         })
     );
     devices.listening("127.0.0.1:47650".parse().unwrap());
-    let listed = ask::<DevicesList>(&area, &me, json!({})).await.unwrap();
+    let listed = ask::<MachinesGetOverview>(&area, &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(listed["listening"], "127.0.0.1:47650");
 }
 
@@ -67,6 +71,6 @@ async fn devices_list_names_the_hub() {
 async fn a_computer_that_cannot_be_read_is_left_out() {
     let devices = Arc::new(Devices::new(Arc::new(Unreadable)));
     let me = owner(person("p1", "o1"));
-    let listed = ask::<DevicesList>(&ThisComputerArea { devices }, &me, json!({})).await;
+    let listed = ask::<MachinesGetOverview>(&ThisComputerArea { devices }, &me, json!({})).await;
     assert_eq!(listed, Ok(json!({})));
 }

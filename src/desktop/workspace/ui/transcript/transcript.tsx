@@ -535,7 +535,7 @@ export const Transcript = memo(function Transcript({
   }, [held, outbox, refusalId, usageLimit])
   const keptRowsRef = useRef(noKeys)
   const planWhileWorking = useMemo(() => workingPlan(messages), [messages])
-  const planExecution = transcript?.plan?.executionId
+  const planExecution = transcript?.plan?.turnId
   const keptRows = useMemo(() => {
     const found = messages
       .filter((message) => drawsAppFrame(message) || placesPlan(message, planExecution))

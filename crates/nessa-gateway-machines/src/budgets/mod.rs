@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use nessa_auth::application::group_admin::{GroupAdmin, GroupsView};
 use nessa_auth::domain::GroupStatus;
-use nessa_contract_machines::methods::{BudgetList, BudgetRemove, BudgetSet, ModelUsageList};
+use nessa_contract_machines::methods::{
+    BudgetsDelete, BudgetsList, BudgetsSet, UsageListModelRequests,
+};
 use nessa_gateway_frame::Routes;
 use nessa_model_egress::application::{CostLimitStore, EgressStoreError, UsageRead};
 
@@ -27,10 +29,10 @@ impl BudgetsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<BudgetList, _>(&area)
-            .on::<BudgetSet, _>(&area)
-            .on::<BudgetRemove, _>(&area)
-            .on::<ModelUsageList, _>(&area)
+            .on::<BudgetsList, _>(&area)
+            .on::<BudgetsSet, _>(&area)
+            .on::<BudgetsDelete, _>(&area)
+            .on::<UsageListModelRequests, _>(&area)
     }
 
     fn ledger(&self) -> Result<&Ledger, Unread> {

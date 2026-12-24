@@ -1,9 +1,9 @@
-use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadSource,
     RecordHead, RecordReadValue,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation_test_support::EveryConversationGranted;
 use nessa_sync::replication::domain::{Id, Scope};
 use serde_json::Value;
@@ -150,7 +150,7 @@ async fn continuously_ready_lane_releases_all_record_leases(
             records,
             Duration::from_secs(60),
             Arc::default(),
-            Arc::new(SubscriptionDeliveries::new(Default::default())),
+            Arc::new(Deliveries::new(Default::default())),
         )));
         ready.notified().await;
         assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -220,7 +220,7 @@ async fn arriving_record_interrupts_stalled_priority(close: bool, refusal: Optio
     let (close_send, close_receive) = tokio::sync::oneshot::channel();
     if close {
         close_send
-            .send(SessionCloseReason::CredentialRevoked)
+            .send(ConnectionCloseReason::CredentialRevoked)
             .unwrap();
     } else {
         drop(close_send);
@@ -246,7 +246,7 @@ async fn arriving_record_interrupts_stalled_priority(close: bool, refusal: Optio
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     peer.writing.recv().await.unwrap();
     record_send
@@ -335,9 +335,9 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         }))
         .await
         .unwrap();
-    let subscriptions = Arc::new(SubscriptionDeliveries::new(Default::default()));
+    let follows = Arc::new(Deliveries::new(Default::default()));
     // Close the same delivery interest as the production connection owner.
-    subscriptions.close();
+    follows.close();
     drop((control_send, refusal_send, ordinary_send, record_send));
     let writer = tokio::spawn(write_authenticated(
         sink,
@@ -348,7 +348,7 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         records,
         Duration::from_secs(5),
         Arc::default(),
-        subscriptions.clone(),
+        follows.clone(),
     ));
     for expected in ["control", "refusal", "ordinary", "record"] {
         let Message::Text(text) = peer.message().await else {
@@ -366,11 +366,7 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
 
 #[tokio::test(start_paused = true)]
 async fn queued_record_refusals_expire_under_continuously_ready_priority() {
-    for code in [
-        "source_preparing",
-        "read_timeout",
-        "temporarily_unavailable",
-    ] {
+    for code in ["source_preparing", "read_timeout", "busy"] {
         for lane in [
             PriorityLane::Control,
             PriorityLane::Refusal,
@@ -383,11 +379,7 @@ async fn queued_record_refusals_expire_under_continuously_ready_priority() {
 
 #[tokio::test(start_paused = true)]
 async fn arriving_record_refusals_interrupt_stalled_priority() {
-    for code in [
-        "source_preparing",
-        "read_timeout",
-        "temporarily_unavailable",
-    ] {
+    for code in ["source_preparing", "read_timeout", "busy"] {
         for close in [false, true] {
             arriving_record_interrupts_stalled_priority(close, Some(code)).await;
         }
@@ -507,8 +499,23 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+        Conversation::new(
+            id.clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new("principal").unwrap(),
+                ),
+                PrincipalId::new("principal").unwrap(),
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
+            AgentId::CLAUDE,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ),
     );
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     let mut state = state
@@ -544,10 +551,16 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
             state.clone(),
             session.clone(),
         )));
-        peer.input.send(Ok(Message::Text(json!({
-            "type":"req", "id":"record", "method":"conversation.recordsHead",
-            "params":{"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"}
-        }).to_string().into()))).unwrap();
+        peer.input
+            .send(Ok(Message::Text(
+                json!({
+                    "type":"req", "id":"record", "method":"sessions.getRecordsHead",
+                    "params":{"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"}
+                })
+                .to_string()
+                .into(),
+            )))
+            .unwrap();
         timeout(Duration::from_secs(1), source.entered.notified())
             .await
             .unwrap();
@@ -979,8 +992,23 @@ async fn held_physical_session() -> (
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+        Conversation::new(
+            id.clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new("principal").unwrap(),
+                ),
+                PrincipalId::new("principal").unwrap(),
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
+            AgentId::CLAUDE,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ),
     );
     let source = Arc::new(HeldPhysicalRead {
         calls: AtomicUsize::new(0),
@@ -1013,14 +1041,14 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
     let (socket, mut other) = test_socket(None);
     let second = tokio::spawn(run_authenticated(socket, state, session));
     let method = if catalogue {
-        "conversation.catalogueHead"
+        "sessions.getCatalogHead"
     } else {
-        "conversation.recordsHead"
+        "sessions.getRecordsHead"
     };
     let params = if catalogue {
         json!({"receiverId":"receiver","accessEpoch":"3"})
     } else {
-        json!({"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"})
+        json!({"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"})
     };
     let initial = physical_response(&mut peer, "initial", method, &params).await;
     let mut retries = Vec::new();
@@ -1050,7 +1078,7 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
         "one socket must retain exactly one physical admission"
     );
     for retry in retries {
-        assert_eq!(retry["error"]["code"], "temporarily_unavailable");
+        assert_eq!(retry["error"]["code"], "busy");
     }
     assert_eq!(
         competing["error"]["code"], "read_timeout",
@@ -1064,7 +1092,7 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
         if catalogue {
             "source_unavailable"
         } else {
-            "temporarily_unavailable"
+            "busy"
         }
     );
     assert_eq!(
@@ -1158,11 +1186,11 @@ async fn wait_for_count(count: &AtomicUsize, expected: usize) {
 }
 
 const PASSIVE_METHODS: [&str; 5] = [
-    "conversation.recordsHead",
-    "conversation.recordsPage",
-    "conversation.catalogueHead",
-    "conversation.catalogueManifest",
-    "conversation.catalogueResolve",
+    "sessions.getRecordsHead",
+    "sessions.listRecords",
+    "sessions.getCatalogHead",
+    "sessions.listCatalog",
+    "sessions.getCatalogEntry",
 ];
 
 async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) -> bool {
@@ -1179,9 +1207,8 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
         after_initial_flush: if stalled { Some(gate) } else { None },
     };
     let task = tokio::spawn(run_authenticated(socket, state, session));
-    let params = json!({"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"});
-    let initial =
-        physical_response(&mut peer, "initial", "conversation.recordsHead", &params).await;
+    let params = json!({"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"});
+    let initial = physical_response(&mut peer, "initial", "sessions.getRecordsHead", &params).await;
     // Discard the already completed timeout write's physical marker.
     peer.writing.try_recv().unwrap();
     wait_for_count(&source.calls, 1).await;
@@ -1193,7 +1220,7 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
             passive_request(
                 &peer,
                 &format!("control-{index}"),
-                "conversation.close",
+                "sessions.close",
                 &json!({}),
             );
         }
@@ -1286,10 +1313,7 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
         };
         let response: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(response["id"], "busy");
-        assert_eq!(
-            response["error"]["code"], "temporarily_unavailable",
-            "{method}"
-        );
+        assert_eq!(response["error"]["code"], "busy", "{method}");
         assert_eq!(response["error"]["applied"], "no", "{method}");
     }
     ended_at_deadline
@@ -1316,7 +1340,7 @@ async fn authenticated_slot_busy_passive_refusals_deliver_on_ready_transport() {
 
 #[tokio::test(start_paused = true)]
 async fn authenticated_slot_busy_passive_refusal_overflow_stops_admission() {
-    assert!(slot_busy_passive_refusal("conversation.recordsHead", true, true).await);
+    assert!(slot_busy_passive_refusal("sessions.getRecordsHead", true, true).await);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1326,10 +1350,7 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     let (_ordinary_send, ordinary) = mpsc::channel(16);
     let (record_send, records) = mpsc::channel(1);
     record_send
-        .send(QueuedRecordResponse::refusal(failure(
-            "busy",
-            "temporarily_unavailable",
-        )))
+        .send(QueuedRecordResponse::refusal(failure("busy", "busy")))
         .await
         .unwrap();
     let lane = ReadyLane::Control(control_send, Arc::new(Semaphore::new(2)));
@@ -1353,7 +1374,7 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     ready.notified().await;
     assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -1374,35 +1395,25 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
 }
 
-/// A subscription's last frame, offered with its deadline `after` from now
-/// on a socket whose deliveries continue a fresh event numbering.
 fn offered_last_frame(
     after: Duration,
-) -> (
-    Arc<SubscriptionDeliveries>,
-    Instant,
-    tokio::sync::oneshot::Receiver<()>,
-) {
-    let deliveries = Arc::new(SubscriptionDeliveries::new(Default::default()));
-    assert!(deliveries.reserve("subscription"));
+) -> (Arc<Deliveries>, Instant, tokio::sync::oneshot::Receiver<()>) {
+    let deliveries = Arc::new(Deliveries::new(Default::default()));
+    assert!(deliveries.reserve("follow"));
     let deadline = Instant::now() + after;
     let written = deliveries.offer(
-        "subscription",
-        crate::product::subscription::Outgoing::Event {
-            name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
+        "follow",
+        crate::product::following::Outgoing::Event {
+            name: nessa_contract_desk::events::FOLLOWS_ENDED,
             payload: json!({}),
         },
-        crate::product::subscription::Deadline::Last(deadline),
-        None,
+        crate::product::following::Deadline::Last(deadline),
     );
     (deliveries, deadline, written)
 }
 
-/// A subscription frame's deadline passes while the writer is inside
-/// another frame's physical send: the writer abandons the socket, and the
-/// frame is never written.
 #[tokio::test(start_paused = true)]
-async fn a_pending_subscription_deadline_expires_during_another_physical_frame() {
+async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
     let (captured, _guard) = limit_log();
     let (deliveries, deadline, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     tokio::time::advance(Duration::from_secs(20)).await;
@@ -1443,13 +1454,10 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
         .unwrap()
         .unwrap();
     assert!(peer.output.try_recv().is_err()); // Abandoned frame never physically flushed.
-    assert!(peer.writing.try_recv().is_err()); // No subscription frame or later send.
+    assert!(peer.writing.try_recv().is_err());
     assert_eq!(slots.available_permits(), 1);
     let logged = limit_text(&captured);
-    assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
-        "{logged}"
-    );
+    assert!(logged.contains("socket.follow_write_deadline"), "{logged}");
     assert!(
         !logged.contains("socket.record_delivery_deadline"),
         "{logged}"
@@ -1457,21 +1465,17 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
     deliveries.close();
 }
 
-/// Neither continuously ready controls nor continuously ready ordinary
-/// responses can starve a subscription frame's deadline: the writer takes a
-/// subscription frame last, so only the deadline ends it.
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_controls() {
-    pending_subscription_deadline_survives_a_continuously_ready_lane(false).await;
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_controls() {
+    pending_follow_deadline_survives_a_continuously_ready_lane(false).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses()
-{
-    pending_subscription_deadline_survives_a_continuously_ready_lane(true).await;
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses() {
+    pending_follow_deadline_survives_a_continuously_ready_lane(true).await;
 }
 
-async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
+async fn pending_follow_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
     let (captured, _guard) = limit_log();
     let (deliveries, _, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     let (control_send, controls) = mpsc::channel(4);
@@ -1521,13 +1525,10 @@ async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordina
     let _ = writer.await;
     assert!(
         completed,
-        "a continuously ready lane must not starve the subscription frame's deadline"
+        "a continuously ready lane must not starve the follow frame's deadline"
     );
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
     let logged = limit_text(&captured);
-    assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
-        "{logged}"
-    );
+    assert!(logged.contains("socket.follow_write_deadline"), "{logged}");
     deliveries.close();
 }

@@ -30,14 +30,11 @@ pub struct ConversationView {
     pub model_change_effect: Option<ConversationModelChangeEffect>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime: Option<ConversationRuntime>,
+    #[serde(rename = "sessionId")]
     pub conversation_id: String,
     pub revision: String,
     pub messages: Vec<ConversationMessage>,
     pub pending: Vec<ConversationPending>,
-    /// Every review waiting on a person now, as the live review owners hold
-    /// them, oldest first: a small entry of fixed size each, never given up
-    /// for the view's size. What each shows is read with
-    /// `conversation.permissionReview`.
     pub permissions: Vec<ConversationReviewEntry>,
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
@@ -50,8 +47,6 @@ pub struct ConversationView {
     /// turns listed, a tool's output, a note. Older turns that are only
     /// before the first one listed are [`Self::earlier`] instead.
     pub truncated: bool,
-    /// Turns, or the start of the first turn listed, came before what this
-    /// view lists and are read with `conversation.readEarlier`. Always sent.
     pub earlier: bool,
     /// Whether the bounded view contains every currently waiting identity.
     pub queue_complete: bool,
@@ -60,9 +55,6 @@ pub struct ConversationView {
     /// Why whole pending interactions were omitted from the bounded display.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction_view_error: Option<String>,
-    /// The name the gateway gave the conversation from its first message —
-    /// the same title `conversation.list` shows, from the same summary — or
-    /// `None` before anything was said. Always on the wire, as `null` then.
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConversationSandboxView>,
@@ -125,7 +117,7 @@ pub struct ConversationSandboxView {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationUnreadable {
     pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "afterTurnId", skip_serializing_if = "Option::is_none")]
     pub after_execution_id: Option<String>,
 }
 
@@ -249,11 +241,6 @@ pub struct ConversationMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_work_failed: Option<bool>,
     pub parts: Vec<ConversationPart>,
-    /// Where the turn's first listed part starts in the whole turn, when the
-    /// view begins partway through it. What comes before — the person's
-    /// message and the parts ahead of it — is read with
-    /// `conversation.readEarlier`. Absent when the turn is listed from its
-    /// start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<ConversationPartPosition>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -264,6 +251,7 @@ pub struct ConversationMessage {
     /// `the_text_budget_keeps_a_running_total`.
     #[serde(skip)]
     pub retained_text: usize,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     /// Where this turn sits in the conversation's history: how many turns
     /// came before it. A client lays out turns it has not read yet by it.
@@ -303,7 +291,7 @@ pub struct ConversationMessage {
     pub artifact: Option<ConversationArtifactAsk>,
     /// The app that wrote this turn on the person's behalf; absent when the
     /// person wrote it.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "mcpApp", skip_serializing_if = "Option::is_none")]
     pub app: Option<ConversationMessageApp>,
     /// The source turn whose agent wrote this input; absent for a person or app.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -401,16 +389,10 @@ pub enum ConversationBound {
     Turn(usize),
 }
 
-/// What came before a point in a conversation, as `conversation.readEarlier`
-/// answers. `messages` end where the point is, oldest first; the first one
-/// starts partway through its turn when it carries `starts_at`. `tools` are
-/// the calls those messages made. `handoffs` holds the fork the conversation
-/// began as, with its copied turns, once the page reaches the start. `more`
-/// says whether anything is before the first message's start. `truncated`
-/// says the page left out something no read gives back, as a view's does.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationEarlier {
+    #[serde(rename = "sessionId")]
     pub conversation_id: String,
     pub messages: Vec<ConversationMessage>,
     pub tools: Vec<ConversationTool>,
@@ -462,6 +444,7 @@ pub struct ConversationUsageLimit {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationPending {
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub text: String,
     pub attachments: Vec<ConversationAttachment>,
@@ -469,7 +452,7 @@ pub struct ConversationPending {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uploads: Vec<ConversationUploadedFile>,
     /// As [`ConversationMessage::app`].
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "mcpApp", skip_serializing_if = "Option::is_none")]
     pub app: Option<ConversationMessageApp>,
     /// The source turn whose agent wrote this waiting input.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -483,6 +466,7 @@ pub struct ConversationPending {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationMessageApp {
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub tool_id: String,
     pub server: String,
@@ -493,7 +477,9 @@ pub struct ConversationMessageApp {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationAgentSource {
+    #[serde(rename = "sessionId")]
     pub conversation_id: String,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
 }
 /// One image a turn referred to. The view never carries its bytes.
@@ -501,6 +487,7 @@ pub struct ConversationAgentSource {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationAttachment {
     pub digest: String,
+    #[serde(rename = "mediaType")]
     pub mime_type: String,
     pub size: u64,
 }
@@ -529,6 +516,7 @@ pub struct ConversationArtifactAsk {
 pub struct ConversationReviewEntry {
     /// The review's own key, 32 lowercase hex digits: new for every review
     /// opened, so a review whose identities are reused is a new entry.
+    #[serde(rename = "reviewId")]
     pub review: String,
     pub origin: ConversationReviewKind,
     /// The start of the reviewed tool's name, clipped so its encoding takes
@@ -540,16 +528,17 @@ pub struct ConversationReviewEntry {
 #[serde(rename_all = "camelCase")]
 pub enum ConversationReviewKind {
     Harness,
+    #[serde(rename = "mcpApp")]
     App,
 }
-/// A pending review with all it shows: what `conversation.permissionReview`
-/// reads for one entry of the view.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationPermission {
     /// The key the view lists it under: an answer names it, so a review
     /// whose identities are reused is never answered by mistake.
+    #[serde(rename = "reviewId")]
     pub review: String,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub permission_id: String,
     pub tool_id: String,
@@ -703,7 +692,11 @@ pub enum ConversationPermissionAsk {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ConversationPermissionOrigin {
     Harness,
-    App { server: String, tool: String },
+    #[serde(rename = "mcpApp")]
+    App {
+        server: String,
+        tool: String,
+    },
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -732,6 +725,7 @@ pub enum ConversationPermissionOptionEffect {
 pub struct ConversationQuestionEntry {
     /// The question's own key, 32 lowercase hex digits: new for every
     /// question asked, so one whose identities are reused is a new entry.
+    #[serde(rename = "questionSetId")]
     pub question: String,
     /// The start of the agent's message, clipped so its encoding takes at
     /// most `MAX_QUESTION_ENTRY_MESSAGE_BYTES`.
@@ -742,7 +736,9 @@ pub struct ConversationQuestionEntry {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationQuestion {
     /// The key the view lists it under: an answer names it.
+    #[serde(rename = "questionSetId")]
     pub question: String,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub question_id: String,
     /// The agent's own framing of why it is asking.
@@ -781,6 +777,7 @@ pub struct ConversationTool {
     pub background_task_id: Option<String>,
     pub input: String,
     pub details: String,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub tool_id: String,
     pub title: String,
@@ -924,6 +921,7 @@ pub struct ConversationAgentFeatures {
     pub elicitation_forwarding: ElicitationForwardingSupport,
     pub pre_tool_policy: PreToolPolicySupport,
     pub policy_end_turn: PolicyEndTurnSupport,
+    #[serde(rename = "policyCloseAgentSession")]
     pub policy_close_session: PolicyCloseSessionSupport,
     pub incoming_elicitation: IncomingElicitationSupport,
 }
@@ -1755,10 +1753,6 @@ pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
 
 pub const MAX_DECISIONS_LISTED: usize = 100;
 
-/// One question an agent asked the owner, and what became of it: still
-/// waiting, answered by the owner's next message, or replaced by a newer ask
-/// before anyone answered. The history a conversation's decisions list
-/// shows (`conversation.decisions`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerDecision {
@@ -1951,6 +1945,7 @@ pub fn wait_words(seconds: u32) -> String {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubmissionReceipt {
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub disposition: ConversationDisposition,
 }
@@ -1996,7 +1991,7 @@ pub enum ConversationReorderOutcome {
 pub struct ConversationSetup {
     pub state: ConversationSetupState,
     /// The message whose send this opening served, when a send started it.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "turnId", skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     /// In the order they began; only the last can still be under way.
     pub steps: Vec<ConversationSetupStep>,
@@ -2145,9 +2140,10 @@ pub struct ConversationArtifact {
     pub version: u32,
     pub source: ConversationArtifactSource,
     pub actor: ConversationArtifactActor,
+    #[serde(rename = "recordedAtMs")]
     pub recorded_at: u64,
     /// The turn that was running when it was recorded, if one was.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "turnId", skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     /// The name it was published under, for people only.
     pub name: String,
@@ -2156,6 +2152,7 @@ pub struct ConversationArtifact {
     /// SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits.
     pub digest: String,
     /// What it was declared as.
+    #[serde(rename = "mediaType")]
     pub mime_type: String,
     /// Its length in bytes.
     pub size: u64,
@@ -2168,7 +2165,7 @@ pub struct ConversationArtifactSource {
     pub kind: ConversationArtifactSourceKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "plugin", skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -2176,6 +2173,7 @@ pub struct ConversationArtifactSource {
 pub enum ConversationArtifactSourceKind {
     Lease,
     Person,
+    #[serde(rename = "plugin")]
     App,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -2186,7 +2184,7 @@ pub struct ConversationArtifactActor {
     pub surface: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub person_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "turnId", skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -2207,13 +2205,13 @@ pub struct ConversationNote {
     pub delivery: ConversationNoteDelivery,
     pub delivery_state: ConversationNoteState,
     /// The turn that took it, when one did.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "turnId", skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     /// Why it was retired, when it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retired_reason: Option<ConversationNoteRetiredReason>,
     /// The last turn accepted before it, which it is shown after.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "afterTurnId", skip_serializing_if = "Option::is_none")]
     pub after_execution_id: Option<String>,
     pub author: ConversationNoteAuthor,
 }
@@ -2253,7 +2251,7 @@ pub struct ConversationHandoff {
     pub at_ms: u64,
     /// The last turn the conversation held when it was recorded, which it is
     /// shown after; absent before any turn, as a fork always is.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "afterTurnId", skip_serializing_if = "Option::is_none")]
     pub after_execution_id: Option<String>,
     /// A switch's agent and model before and after it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2359,6 +2357,7 @@ pub struct ConversationPart {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationUploadedFile {
     pub digest: String,
+    #[serde(rename = "mediaType")]
     pub mime_type: String,
     pub size: u64,
     pub name: String,

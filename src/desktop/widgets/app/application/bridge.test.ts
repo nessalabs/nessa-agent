@@ -70,7 +70,7 @@ const mountId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12,
 const addressOf = (instanceId: string): AppAddress => ({
   sessionId: "session-a",
   server: "weather",
-  app: { executionId: "fixture-execution", toolId: "fixture-call", instanceId },
+  app: { turnId: "fixture-execution", toolId: "fixture-call", instanceId },
 })
 
 interface Harness {
@@ -1467,7 +1467,7 @@ describe("an app in its conversation (#390)", () => {
     const sent: string[] = []
     const answers: (() => void)[] = []
     const gateway: AppConversationCalls = {
-      sendMcpAppMessage: async () => ({ executionId: "turn" }),
+      sendMcpAppMessage: async () => ({ turnId: "turn" }),
       setMcpAppModelContext: async (context) => {
         sent.push(context.text ?? "(clear)")
         await new Promise<void>((resolve) => answers.push(resolve))

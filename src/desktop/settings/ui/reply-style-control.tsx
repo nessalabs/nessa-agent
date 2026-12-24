@@ -14,7 +14,7 @@ const MAX_TEXT_BYTES = 4096
 type Selection = "default" | "plain" | "off" | "custom"
 export const replyStyleRoles: { role: ReplyStyleRole; label: string }[] = [
   { role: "coordinator", label: "Coordinator" },
-  { role: "thread", label: "Threads" },
+  { role: "session", label: "Threads" },
 ]
 
 function savedChoice(
@@ -22,7 +22,7 @@ function savedChoice(
   role: ReplyStyleRole,
   channel: boolean,
 ): ReplyStyleChoice | "nessa" {
-  return channel ? (styles.channel?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
+  return channel ? (styles.project?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
 }
 
 export function ReplyStyleControl({

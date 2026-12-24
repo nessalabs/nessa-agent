@@ -109,11 +109,13 @@ export default story(
       )
       await voice.setKey({ key: "another-key" })
       assert.equal(
-        await voice.startCall({ conversationId }).catch(codeOf),
+        await voice.startCall({ sessionId: conversationId }).catch(codeOf),
         "voice_key_rejected",
       )
       await voice.setKey({ key: "sk-local" })
-      const { callUrl, clientSecret } = await voice.startCall({ conversationId })
+      const { callUrl, clientSecret } = await voice.startCall({
+        sessionId: conversationId,
+      })
       const call = new WebSocket(`${callUrl}?secret=${clientSecret}`)
       const asked = new Promise<string>((done, fail) => {
         call.addEventListener("message", ({ data }) => {

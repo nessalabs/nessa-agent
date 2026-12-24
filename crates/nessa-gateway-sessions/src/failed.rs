@@ -1,17 +1,16 @@
 use nessa_gateway_frame::Refused;
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal, UnlistedCode};
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::{Applied, ReadBack, SharedRefusal};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed {
-    pub code: ConversationErrorCode,
+    pub code: SessionErrorCode,
     pub applied: Applied,
 }
 
-impl From<Failed> for Refused<UnlistedCode> {
+impl From<Failed> for Refused<SessionErrorCode> {
     fn from(Failed { code, applied }: Failed) -> Self {
-        let code = UnlistedCode(code.as_str());
         match applied {
             Applied::No => Self::Because(code),
             Applied::Unknown => Self::Unknown(code),
@@ -34,8 +33,5 @@ pub(crate) fn told<E: ReadBack>(
 }
 
 fn shared(code: &str) -> SharedRefusal {
-    [SharedRefusal::InvalidRequest, SharedRefusal::NotAllowed]
-        .into_iter()
-        .find(|shared| shared.code() == code)
-        .unwrap_or(SharedRefusal::Unavailable)
+    SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable)
 }

@@ -10,9 +10,8 @@ use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
 use nessa_auth::application::ports::AccessAdmission;
 use nessa_contract_sessions::methods::{
-    ConversationCreate, ConversationFork, ConversationMessage, ConversationMessageStatus,
-    ConversationReceipt, ConversationSend, ConversationSetProfile, ConversationSteer,
-    ConversationStop,
+    SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
+    SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,
 };
 use nessa_conversation::application::{
     ConversationCaller, RequestedConversation, SubmissionMode, SubmittedMessage,
@@ -128,14 +127,14 @@ impl SendingArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationCreate, _>(&area)
-            .on::<ConversationFork, _>(&area)
-            .on::<ConversationSetProfile, _>(&area)
-            .on::<ConversationSend, _>(&area)
-            .on::<ConversationSteer, _>(&area)
-            .on::<ConversationStop, _>(&area)
-            .on::<ConversationReceipt, _>(&area)
-            .on::<ConversationMessage, _>(&area)
-            .on::<ConversationMessageStatus, _>(&area)
+            .on::<SessionsCreate, _>(&area)
+            .on::<SessionsFork, _>(&area)
+            .on::<SessionsSetProfile, _>(&area)
+            .on::<SessionsSend, _>(&area)
+            .on::<SessionsSteer, _>(&area)
+            .on::<TurnsStop, _>(&area)
+            .on::<SessionsGetReceipt, _>(&area)
+            .on::<SessionsAddNote, _>(&area)
+            .on::<SessionsGetNote, _>(&area)
     }
 }

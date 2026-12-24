@@ -164,7 +164,10 @@ export default story(
         steps: [{ do: "text", chunks: ["Delaying."] }, { do: "end" }],
       })
       await sayAndWait(client, page, refundChat, "Delay 5m", abort)
-      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "chat")
+      assert.equal(
+        (await outcomeOf(client, refundChat, refund.askId))?.settledBy,
+        "session",
+      )
       await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
 
       const asked = await client.projects.changeRule({
@@ -178,7 +181,7 @@ export default story(
           assumption: 0,
         },
       })
-      const rule = (await client.sessions.list()).conversations.find(
+      const rule = (await client.sessions.list()).items.find(
         (each) => each.ask?.askId === asked.askId,
       )?.ask
       assert.ok(rule, "the rule question is asked")
@@ -276,17 +279,17 @@ export default story(
         "the switch in the window lets the helper send an ask back",
       )
       const lintDecision = async () =>
-        (
-          await client.sessions.listDecisions({ conversationId: lintChat })
-        ).decisions.find((each) => each.outcome?.state === "returned")
+        (await client.sessions.listDecisions({ sessionId: lintChat })).items.find(
+          (each) => each.outcome?.state === "returned",
+        )
       const lint = await lintDecision()
       assert.ok(lint)
       assert.equal(lint.outcome?.settledBy, "helper")
       assert.equal(lint.canShowAnyway, true)
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId: lintChat })).messages.find(
-            (each) => each.userText.includes(`[Decision helper] ${LINT_REASON}`),
+          (await client.sessions.get({ sessionId: lintChat })).messages.find((each) =>
+            each.userText.includes(`[Decision helper] ${LINT_REASON}`),
           )?.status,
         isEnded,
         abort,
@@ -333,7 +336,7 @@ export default story(
       await sayAndWait(client, page, batchChat, "Keep 50", abort)
       const settled = await outcomeOf(client, batchChat, batch.askId)
       assert.equal(settled?.state, "decided")
-      assert.equal(settled?.settledBy, "chat")
+      assert.equal(settled?.settledBy, "session")
       assert.equal(settled?.choice, 0)
       const stopped = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
       assert.equal(

@@ -151,12 +151,12 @@ export function App({
   const asks = useOwnerAsks()
   const choices = useConversationChoices(chat.gatewayAvailable, followConversationChoices)
   const selectedAgent =
-    choices?.catalog.agents.find(
+    choices?.catalog.items.find(
       (agent) => agent.agent === chat.active.selection?.agent,
     ) ??
     (!chat.active.selection && !chat.active.serverConversationId
-      ? (choices?.catalog.agents.find((agent) => agent.agent === choices.chosenAgent) ??
-        choices?.catalog.agents.find(
+      ? (choices?.catalog.items.find((agent) => agent.agent === choices.chosenAgent) ??
+        choices?.catalog.items.find(
           (agent) => agent.agent === choices.catalog.defaultAgent,
         ))
       : undefined)

@@ -119,10 +119,10 @@ export default story(
       assert.ok(acmeName, "the organization has a name in the window")
 
       for (const client of [local, acme]) {
-        const { rev } = await client.sessions.getDecisionHelper()
+        const { revision: rev } = await client.sessions.getDecisionHelper()
         await client.sessions.setDecisionHelper({
           change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
-          baseRev: rev,
+          ifRevision: rev,
         })
       }
       const both = async () => [await easyChoices(local), await easyChoices(acme)]

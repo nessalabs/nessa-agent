@@ -112,7 +112,7 @@ describe("what can be done about a box", () => {
 describe("spec_boxmachine_009 the words for a refusal", () => {
   const generic = new Set<string>([
     CloudBoxErrorCode.InvalidRequest,
-    CloudBoxErrorCode.CloudBoxAlreadyExists,
+    CloudBoxErrorCode.BoxExists,
   ])
 
   it("has words for every code a person can meet", () => {
@@ -123,7 +123,7 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
   })
 
   it("says that nothing was changed only when the gateway did", () => {
-    const refusal = CloudBoxErrorCode.CloudBoxNotOffered
+    const refusal = CloudBoxErrorCode.BoxNotOffered
     expect(cloudBoxRefusalWords({ refusal, changedNothing: true })).toContain(
       "Nothing was changed",
     )
@@ -134,7 +134,7 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
   it("says once that a machine may exist, and what it may cost", () => {
     const asking = cloudBoxNote({ ...box, state: "asking" }, "Boat")
     const failure = cloudBoxRefusalWords({
-      refusal: CloudBoxErrorCode.CloudBoxNoClearAnswer,
+      refusal: CloudBoxErrorCode.BoxNoClearAnswer,
     })
     expect(failure).toContain("cost money")
     expect(connectedBoxDetail(failure, asking)).toBe(failure)
@@ -160,10 +160,6 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
       Object.values(CloudBoxErrorCode).filter(
         (refusal) => !cloudBoxRefusalIsFinal({ refusal }),
       ),
-    ).toEqual([
-      "cloud_box_not_running",
-      "cloud_box_still_being_set_up",
-      "cloud_box_bootstrap_failed",
-    ])
+    ).toEqual(["box_not_running", "box_still_being_set_up", "box_bootstrap_failed"])
   })
 })

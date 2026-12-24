@@ -1,18 +1,21 @@
 import { expect, it, vi } from "vitest"
 import {
-  createSubscriptionGate,
-  type ConversationView,
-  type ViewSubscriptionHandlers,
+  following,
+  type SessionView,
+  type SessionViewFollowed,
+  type FollowOptions,
 } from "@nessa/client/internal"
+import {
+  FakeFollowGateway,
+  FakeFollowTiming,
+} from "../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { scenarioEffects } from "../scenario/effects"
 import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { bindConversation, controlConversation, followConversation } from "./slice"
 
-// The rows are the panel rows of `docs/design/record-subscriptions.md`.
-
-function gatewayView(): ConversationView {
+function gatewayView(): SessionView {
   return {
     questions: [],
     artifacts: [],
@@ -21,7 +24,7 @@ function gatewayView(): ConversationView {
     unreadable: [],
     unreadableTruncated: false,
     handoffs: [],
-    conversationId: "server",
+    sessionId: "server",
     title: null,
     revision: "capabilities",
     serverNowMs: 1_700_000_000_000,
@@ -54,7 +57,7 @@ function gatewayView(): ConversationView {
         elicitationForwarding: "unknown",
         preToolPolicy: "unsupported_not_implemented",
         policyEndTurn: "unsupported",
-        policyCloseSession: "unsupported",
+        policyCloseAgentSession: "unsupported",
         incomingElicitation: "unsupported",
       },
     },
@@ -67,20 +70,17 @@ function gatewayView(): ConversationView {
 }
 
 it("P8: a tab followed while its after-command single read is opening still settles the control", async () => {
-  const opens: Array<{ handlers: ViewSubscriptionHandlers; answer: () => void }> = []
-  const gate = createSubscriptionGate()
+  type ViewLink = FakeFollowGateway<SessionViewFollowed, unknown>
+  const links: ViewLink[] = []
+  const timing = new FakeFollowTiming()
   const client = {
     connectionState: { status: "connected" },
-    subscriptions: {
-      view: (
-        id: string,
-        handlers: ViewSubscriptionHandlers,
-        options: { signal?: AbortSignal } = {},
-      ) =>
-        gate(`view:${id}`, options.signal, async () => {
-          await new Promise<void>((answer) => opens.push({ handlers, answer }))
-          return { id: `s${opens.length}`, close: vi.fn(async () => {}) }
-        }),
+    sessions: {
+      followView(_id: string, options?: FollowOptions) {
+        const link: ViewLink = new FakeFollowGateway()
+        links.push(link)
+        return following(link, timing, options)
+      },
     },
   } as unknown as ChatConnection
   const effects = scenarioEffects("echo")
@@ -106,16 +106,13 @@ it("P8: a tab followed while its after-command single read is opening still sett
     )
     .finally(() => (settled = true))
   // The control is answered and its result read once: the tab is not on screen.
-  await vi.waitFor(() => expect(opens).toHaveLength(1))
-  // Switched to before that read's first frame.
+  await vi.waitFor(() => expect(links).toHaveLength(1))
   void store.dispatch(followConversation("c0"))
-  opens[0]!.answer()
-  await vi.waitFor(() => expect(opens).toHaveLength(2))
-  opens[1]!.answer()
-  await new Promise((done) => setTimeout(done, 0))
-  opens[1]!.handlers.view({
-    cursor: { incarnation: "i", position: "1" },
-    view: gatewayView(),
+  await vi.waitFor(() => expect(links).toHaveLength(2))
+  expect(links.map((link) => link.listeners)).toEqual([0, 1])
+  links[1]!.tell({
+    whole: true,
+    change: { cursor: { incarnation: "i", position: "1" }, view: gatewayView() },
   })
   await vi.waitFor(() => expect(settled).toBe(true))
   expect(store.getState().conversation.conversations[0]!.controlPending).toBe(false)

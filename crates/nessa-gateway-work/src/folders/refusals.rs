@@ -1,32 +1,32 @@
 use nessa_contract_work::methods::{
-    FolderCreateError, FolderDeleteError, FolderMoveError, FolderRenameError,
+    FoldersCreateError, FoldersDeleteError, FoldersMoveError, FoldersRenameError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
+use nessa_product_values::SharedRefusal;
 
 use super::{malformed, LibraryRule, NotArranged};
 
 pub(super) trait Unchanged: Sized {
-    const LOST: Self;
-
-    fn rule(rule: LibraryRule) -> Option<Self>;
+    fn rule(rule: LibraryRule) -> Option<Reason<Self>>;
 }
 
 pub(super) fn unchanged<E: Unchanged>(why: NotArranged) -> Refused<E> {
     match why {
-        NotArranged::Lost => Refused::Unknown(E::LOST),
+        NotArranged::Lost => Refused::UnknownShared(SharedRefusal::Unavailable),
         NotArranged::Refused(LibraryRule::Malformed) => malformed(),
-        NotArranged::Refused(rule) => Refused::Because(E::rule(rule).unwrap_or(E::LOST)),
+        NotArranged::Refused(rule) => E::rule(rule).map_or(
+            Refused::Shared(SharedRefusal::Unavailable),
+            Refused::nothing_done,
+        ),
     }
 }
 
 macro_rules! changes {
     ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl Unchanged for $error {
-            const LOST: Self = Self::LibraryStorageUnavailable;
-
-            fn rule(rule: LibraryRule) -> Option<Self> {
+            fn rule(rule: LibraryRule) -> Option<Reason<Self>> {
                 match rule {
-                    $(LibraryRule::$rule => Some(Self::$code),)*
+                    $(LibraryRule::$rule => Some(reason!(Self, $code)),)*
                     $(LibraryRule::$never)|* => None,
                 }
             }
@@ -35,28 +35,28 @@ macro_rules! changes {
 }
 
 changes! {
-    FolderCreateError {
+    FoldersCreateError {
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { NameMoved Cycle KindChanged Malformed }
-    FolderRenameError {
+    FoldersRenameError {
         FolderNotFound => FolderNotFound,
-        NameMoved => StaleChange,
-        RequestReused => RequestConflict,
+        NameMoved => RevisionMoved,
+        RequestReused => RequestReused,
     } never { ProjectNotFound Cycle OtherOwner Full KindChanged Malformed }
-    FolderMoveError {
+    FoldersMoveError {
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         Cycle => FolderCycle,
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { NameMoved KindChanged Malformed }
-    FolderDeleteError {
+    FoldersDeleteError {
         FolderNotFound => FolderNotFound,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { ProjectNotFound NameMoved Cycle OtherOwner Full KindChanged Malformed }
 }

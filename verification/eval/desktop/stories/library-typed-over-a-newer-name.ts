@@ -14,7 +14,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -38,7 +38,7 @@ export default story(
     const name = page.getByRole("textbox", { name: "Name" })
     await name.fill("Mine")
     await owner.artifacts.rename(
-      { artifactId, expectedName: "plan.md", name: "theirs.md" },
+      { artifactId, ifName: "plan.md", name: "theirs.md" },
       { requestId: randomUUID() },
     )
     await owner.artifacts.move(
@@ -61,7 +61,7 @@ export default story(
     await page.keyboard.press("F2")
     await nameField(page).fill("Mine")
     await owner.artifacts.renameFolder(
-      { folderId: folder.folderId, expectedName: "Trips", name: "Theirs" },
+      { folderId: folder.folderId, ifName: "Trips", name: "Theirs" },
       { requestId: randomUUID() },
     )
     await owner.artifacts.createFolder(
@@ -78,7 +78,7 @@ export default story(
       rows.map((row) => row.name),
       ["theirs.md"],
     )
-    const { folders } = await owner.artifacts.listFolders()
+    const { items: folders } = await owner.artifacts.listFolders()
     assert.deepEqual(folders.map((each) => each.name).sort(), ["Later", "Theirs"])
   },
 )

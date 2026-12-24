@@ -17,7 +17,7 @@ import {
 import type { Share, SharesRead } from "./shares"
 
 const chat: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai", organizationId: "acme" },
   access: "comment",
   ended: false,
@@ -197,7 +197,7 @@ describe("the gateways the window reaches", () => {
   })
 
   it("lists chats, projects and issues from a reached gateway", () => {
-    const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
+    const project: Share = { ...chat, work: { kind: "project", id: "p1" }, lead: "c9" }
     const issue: Share = { ...chat, work: { kind: "issue", id: "iss_1" } }
     expect(
       reachedWork(liveWith(read(chat, project, issue))).map((row) => row.share),
@@ -205,10 +205,10 @@ describe("the gateways the window reaches", () => {
   })
 
   it("takes a project's chats only in the reach they were asked in, and drops them with the share", () => {
-    const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
+    const project: Share = { ...chat, work: { kind: "project", id: "p1" }, lead: "c9" }
     const held = liveWith(read(project))
     const generation = held.get("k")?.generation ?? 0
-    const rows = [{ conversationId: "c3", title: "Tokens" }]
+    const rows = [{ sessionId: "c3", title: "Tokens" }]
     const stale = reachedProjectChats(held, "k", generation + 1, "p1", {
       seq: 1,
       answer: { rows, complete: true },

@@ -11,7 +11,7 @@ const SENT = { chat: "a", name: "m0" }
 const PLAYED: Played = { script: "f0", prompt: "Prompt m0.", published: true }
 
 const turn = (executionId: string, userText: string, text = "", more: object = {}) => ({
-  executionId,
+  turnId: executionId,
   userText,
   status: "completed",
   parts: [{ text }],
@@ -42,6 +42,35 @@ describe("whole chats", () => {
     check(chat([cut, carriedOn]), chat([]), [{ ...PLAYED, published: false }])
   })
 
+  const NOTICES = [
+    "[Nessa restarted while you were working on this request, so your last turn was cut off before it finished. Some of it may already be done: check the current state before repeating any step, then carry on. If the work is already finished, say so and stop.]\n\nThe request was:\n\n",
+    "[Nessa restarted before this message reached you, so it is sent again now. Check the current state first: earlier work may have changed it.]\n\n",
+    "[Your last turn on this request ended early because the agent failed, so it is sent again now. Some of it may already be done: check the current state before repeating any step, then carry on. If the work is already finished, say so and stop.]\n\nThe request was:\n\n",
+    "[This message did not reach you because the agent failed before it could, so it is sent again now. Check the current state first: earlier work may have changed it.]\n\n",
+  ]
+  for (const notice of NOTICES) {
+    const again = { ...PLAYED, prompt: `${notice}Prompt m0.` }
+    const resumed = turn("2", "Prompt m0.", "Reply f0.", { resumedFrom: "1" })
+    test(`a turn carried on that made its file is whole: ${notice.slice(0, 40)}`, () => {
+      check(chat([cut, resumed], ["f0.md"]), chat([]), [again])
+    })
+    test(`negative control: its lost reply is caught: ${notice.slice(0, 40)}`, () => {
+      assert.throws(
+        () => check(chat([cut, carriedOn], ["f0.md"]), chat([]), [again]),
+        assert.AssertionError,
+      )
+    })
+    test(`negative control: words nobody sent are caught: ${notice.slice(0, 40)}`, () => {
+      assert.throws(
+        () =>
+          check(chat([cut, resumed], ["f0.md"]), chat([]), [
+            { ...again, prompt: `${notice}Prompt m9.` },
+          ]),
+        assert.AssertionError,
+      )
+    })
+  }
+
   const broken: readonly (readonly [string, ChatRecord, ChatRecord?])[] = [
     ["a lost message", chat([], ["f0.md"])],
     ["a doubled message", chat([answered, turn("2", "Prompt m0.")], ["f0.md"])],
@@ -49,7 +78,7 @@ describe("whole chats", () => {
     ["a cut-off turn nobody carried on", chat([cut], ["f0.md"])],
     [
       "a turn carried on twice",
-      chat([cut, carriedOn, { ...carriedOn, executionId: "3" }], ["f0.md"]),
+      chat([cut, carriedOn, { ...carriedOn, turnId: "3" }], ["f0.md"]),
     ],
     ["a doubled reply", chat([turn("1", "Prompt m0.", "Reply f0.Reply f0.")], ["f0.md"])],
     ["a completed turn's lost reply", chat([turn("1", "Prompt m0.")], ["f0.md"])],

@@ -1,6 +1,8 @@
 use crate::workspaces::{
     application::{BoxCloud, Settings},
-    domain::{Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxUrl},
+    domain::{
+        Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxUrl, MadeFor,
+    },
 };
 use async_trait::async_trait;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -18,7 +20,11 @@ pub struct SetUp {
 #[async_trait]
 pub trait BoxSetup: Send + Sync {
     async fn check(&self) -> Result<(), CloudBoxError>;
-    async fn install(&self, machine: &dyn IConnection) -> Result<(), CloudBoxError>;
+    async fn install(
+        &self,
+        machine: &dyn IConnection,
+        made_for: MadeFor,
+    ) -> Result<(), CloudBoxError>;
     async fn enroll(&self, machine: &dyn IConnection) -> Result<SetUp, CloudBoxError>;
     async fn start(&self, machine: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError>;
     async fn drain(&self, machine: &dyn IConnection) -> Result<bool, CloudBoxError>;

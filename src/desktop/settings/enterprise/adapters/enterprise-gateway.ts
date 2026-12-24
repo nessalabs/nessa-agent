@@ -4,7 +4,7 @@ import {
   type ClientGroups,
   type EnterpriseErrorCode,
   type EnterpriseLeaveErrorCode,
-  type OrgPolicyErrorCode,
+  type OrganizationPolicyErrorCode,
 } from "@nessa/client/internal"
 import type { LeaveRefusal, OrgRule, OrgRuleRead, RuleRefusal } from "../model/org-edit"
 import type {
@@ -22,23 +22,25 @@ export interface EnterpriseGateway {
   leave(): Promise<void>
 }
 
-const ruleCodes: Readonly<Record<OrgPolicyErrorCode | "forbidden", RuleRefusal>> = {
+const ruleCodes: Readonly<
+  Record<OrganizationPolicyErrorCode | "not_allowed", RuleRefusal>
+> = {
   invalid_request: "failed",
-  revision_conflict: "conflict",
-  org_policy_capacity: "capacity",
-  org_policy_unavailable: "unavailable",
-  forbidden: "forbidden",
+  revision_moved: "conflict",
+  organization_policy_limit_reached: "capacity",
+  unavailable: "unavailable",
+  not_allowed: "not_allowed",
 }
 
 const leaveCodes: Readonly<
-  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "forbidden", LeaveRefusal>
+  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "not_allowed", LeaveRefusal>
 > = {
   enterprise_of_one: "ofOne",
   enterprise_refused: "refused",
   enterprise_publication_too_large: "tooLarge",
-  enterprise_unavailable: "unavailable",
-  enterprise_not_configured: "unavailable",
-  forbidden: "forbidden",
+  unavailable: "unavailable",
+  not_supported: "unavailable",
+  not_allowed: "not_allowed",
 }
 
 function coded<K extends string, T extends string>(
@@ -56,8 +58,8 @@ export const leaveFailure = (error: unknown): LeaveRefusal =>
   coded(leaveCodes, error) ?? "failed"
 
 const refusals: Readonly<Record<EnterpriseErrorCode, EnterpriseRefusal>> = {
-  enterprise_not_configured: "notConfigured",
-  enterprise_unavailable: "noView",
+  not_supported: "notConfigured",
+  unavailable: "noView",
 }
 
 export function enterpriseFailure(error: unknown): EnterpriseReadFailure {
@@ -108,7 +110,7 @@ export function enterpriseGateway({
     async setRule(revision, rule) {
       const { organization } = await connected()
       const saved = await organization.setPolicy({
-        revision,
+        ifRevision: revision,
         rule: {
           directory: rule.listed ? "listed" : "hidden",
           sharingOut: rule.sharingOut,

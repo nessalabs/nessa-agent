@@ -23,16 +23,16 @@ function card(title: string, number: number) {
     labels: [],
     external: [],
     createdBy: { kind: "person", id: "owner" },
-    createdAt: 1,
-    updatedAt: 1,
-    version: 1,
+    createdAtMs: 1,
+    updatedAtMs: 1,
+    revision: 1,
     changeSeq: number,
     helpers: [],
     childCount: 0,
     doneChildren: 0,
     helperCount: 0,
     entryCount: 0,
-    lastEntryAt: 1,
+    lastEntryAtMs: 1,
   }
 }
 
@@ -52,25 +52,24 @@ export default story(
         { url: new RegExp(`127\\.0\\.0\\.1:${LOCAL_PORT}`), gatewayId: GATEWAY_ID },
       ],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "remote.list",
-        "remote.credential",
-        "issue.follow",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "remoteGateways.list",
+        "remoteGateways.getCredential",
+        "issues.follow",
         "follows.stop",
       ],
       beforeGoto: async (page) => {
@@ -113,7 +112,7 @@ export default story(
       },
       handle: (method, params, socket, tell) => {
         const onHost = socket.url().includes(String(LOCAL_PORT))
-        if (method === "issue.follow") {
+        if (method === "issues.follow") {
           const { followId } = params
           const issue = onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)
           tell("follows.changed", {
@@ -125,24 +124,27 @@ export default story(
           return { ok: true, payload: {} }
         }
         if (method === "follows.stop") return { ok: true, payload: {} }
-        if (method === "remote.list")
+        if (method === "remoteGateways.list")
           return {
             ok: true,
             payload: {
               items: [
                 {
-                  id: "remote-dev-1",
+                  remoteGatewayId: "remote-dev-1",
                   sshAlias: "dev-desktop",
                   gatewayId: GATEWAY_ID,
                   buildVersion: "0.0.3",
                   localPort: LOCAL_PORT,
-                  addedAt: 1,
+                  addedAtSeconds: 1,
                 },
               ],
             },
           }
-        if (method === "remote.credential")
-          return { ok: true, payload: { id: "remote-dev-1", credential: "eval-remote" } }
+        if (method === "remoteGateways.getCredential")
+          return {
+            ok: true,
+            payload: { remoteGatewayId: "remote-dev-1", credential: "eval-remote" },
+          }
         return undefined
       },
     })

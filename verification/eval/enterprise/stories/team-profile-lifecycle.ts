@@ -34,12 +34,12 @@ export default story(
 
       const listedGroups = await admin.organization.listGroups()
       const other = await admin.organization.createGroup({
-        revision: listedGroups.revision,
+        ifRevision: listedGroups.revision,
         parentId: team.rootId,
         name: `${base} other`,
       })
 
-      const { profiles } = await admin.organization.listAgentProfiles({
+      const { items: profiles } = await admin.organization.listAgentProfiles({
         ownerId: team.groupId,
       })
       const ours = profiles.find((each) => each.profileId === team.profileId)
@@ -49,11 +49,11 @@ export default story(
         client: typeof admin,
         draft: Omit<
           Parameters<typeof admin.organization.saveAgentProfile>[0],
-          "revision"
+          "ifRevision"
         >,
       ) => {
         const { revision } = await client.organization.listAgentProfiles()
-        return client.organization.saveAgentProfile({ revision, ...draft })
+        return client.organization.saveAgentProfile({ ifRevision: revision, ...draft })
       }
 
       const theirs = await save(admin, {
@@ -126,7 +126,7 @@ export default story(
             approvalMode: ours.approvalMode,
           }),
         ),
-        "profile_forbidden",
+        "not_allowed",
         "a member cannot change the organization's profile",
       )
 
@@ -144,7 +144,7 @@ export default story(
         "an edit that omits approvalMode is refused invalid_request",
       )
 
-      const memberSees = (await member.organization.listAgentProfiles()).profiles.map(
+      const memberSees = (await member.organization.listAgentProfiles()).items.map(
         (each) => each.profileId,
       )
       assert.ok(
@@ -167,12 +167,12 @@ export default story(
           },
           { requestId: `${base}-channel` },
         )
-      ).channel
+      ).project
       const conversationId = randomUUID()
       await newChat(member, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
 
       assert.equal(
@@ -184,7 +184,7 @@ export default story(
       assert.equal(
         await refusalCode(
           member.sessions.setProfile({
-            conversationId,
+            sessionId: conversationId,
             profileId: theirs.profileId,
           }),
         ),
@@ -193,7 +193,7 @@ export default story(
       )
 
       await member.sessions.setProfile({
-        conversationId,
+        sessionId: conversationId,
         profileId: ours.profileId,
       })
       await replyTurn({
@@ -207,9 +207,9 @@ export default story(
 
       const counted = (
         await admin.organization.listAgentProfiles({ ownerId: team.groupId })
-      ).profiles.find((each) => each.profileId === ours.profileId)
+      ).items.find((each) => each.profileId === ours.profileId)
       assert.equal(
-        counted?.boundConversations,
+        counted?.boundSessions,
         1,
         "the team's profile counts 1 bound conversation",
       )
@@ -218,7 +218,7 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.organization.deleteAgentProfile({
-            revision: removing,
+            ifRevision: removing,
             profileId: ours.profileId,
           }),
         ),
@@ -229,7 +229,7 @@ export default story(
       const createConnector = async (ownerId: string, name: string) => {
         const { revision } = await admin.organization.listConnectors()
         const created = await admin.organization.createConnector({
-          revision,
+          ifRevision: revision,
           ownerId,
           kind: "remote_mcp",
           name: `${base} ${name}`,
@@ -244,7 +244,7 @@ export default story(
       const attachAsMember = async (connectorId: string) => {
         const { revision } = await member.organization.listAgentProfiles()
         return member.organization.addAgentProfileConnector({
-          revision,
+          ifRevision: revision,
           profileId: ours.profileId,
           connectorId,
         })
@@ -260,7 +260,7 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.organization.addAgentProfileConnector({
-            revision: adminAttachRev,
+            ifRevision: adminAttachRev,
             profileId: ours.profileId,
             connectorId: foreignConnector,
           }),
@@ -277,7 +277,7 @@ export default story(
 
       const shown = (
         await member.organization.listConnectors({ ownerId: team.groupId })
-      ).connectors.find((each) => each.connectorId === teamConnector)
+      ).items.find((each) => each.connectorId === teamConnector)
       assert.ok(
         shown?.attachedTo.includes(ours.profileId),
         "the team's connector lists the profile it is attached to",
@@ -287,7 +287,7 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.organization.deleteConnector({
-            revision: connectorRevision,
+            ifRevision: connectorRevision,
             connectorId: teamConnector,
           }),
         ),
@@ -297,7 +297,7 @@ export default story(
 
       const { revision: detaching } = await member.organization.listAgentProfiles()
       await member.organization.removeAgentProfileConnector({
-        revision: detaching,
+        ifRevision: detaching,
         profileId: ours.profileId,
         connectorId: teamConnector,
       })
@@ -310,11 +310,11 @@ export default story(
         refusalCode(
           member.organization.setOwner(
             {
-              channelId: channel.channelId,
+              projectId: channel.projectId,
               to,
               ...(profileId === undefined ? {} : { profileId }),
             },
-            { requestId: `${channel.channelId}-${suffix}` },
+            { requestId: `${channel.projectId}-${suffix}` },
           ),
         )
 
@@ -343,7 +343,7 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.organization.deleteGroup({
-            revision: groupsRevision,
+            ifRevision: groupsRevision,
             groupId: other.groupId,
           }),
         ),

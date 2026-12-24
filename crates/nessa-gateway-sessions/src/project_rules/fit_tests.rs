@@ -1,6 +1,6 @@
 use nessa_contract_sessions::shapes::{
     ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource,
-    ProjectRulesResult, RuleChangeResult,
+    ProjectsChangeRuleResult, ProjectsListRulesResult,
 };
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
@@ -18,7 +18,7 @@ fn rule_with_history(index: usize, history_len: usize, text_len: usize) -> Proje
     let history = (history_len > 0).then(|| {
         (1..=history_len as u64)
             .map(|rev| ProjectRuleHistoryEntry {
-                rev,
+                revision: rev,
                 action: if rev == 1 {
                     "confirm".into()
                 } else {
@@ -34,11 +34,11 @@ fn rule_with_history(index: usize, history_len: usize, text_len: usize) -> Proje
             .collect()
     });
     ProjectRuleRecord {
-        id: format!("rul_{index:02}"),
+        rule_id: format!("rul_{index:02}"),
         project_id: "payments".into(),
         text: statement,
         state: "confirmed".into(),
-        rev: (history_len.max(1)) as u64,
+        revision: (history_len.max(1)) as u64,
         source: ProjectRuleSource {
             kind: "manual".into(),
             label: "Project rule".into(),
@@ -54,11 +54,11 @@ fn rule_with_history(index: usize, history_len: usize, text_len: usize) -> Proje
 
 #[test]
 fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame() {
-    let small = ProjectRulesResult {
+    let small = ProjectsListRulesResult {
         project_id: "payments".into(),
-        rules: vec![rule_with_history(0, 3, 40)],
+        items: vec![rule_with_history(0, 3, 40)],
         proposals: vec![ProjectRuleProposal {
-            id: "prp_00".into(),
+            proposal_id: "prp_00".into(),
             project_id: "payments".into(),
             text: "Keep retries idempotent".into(),
             proposer: "decision-helper".into(),
@@ -71,7 +71,7 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
                 content_hash: None,
             },
             rule_id: Some("rul_00".into()),
-            base_rev: 3,
+            base_revision: 3,
             stale: false,
             created_at_ms: 1_700_000_200_000,
         }],
@@ -79,19 +79,19 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
     };
     let fitted_small = rules("req-rules-small", small).expect("small response fits completely");
     assert!(!fitted_small.truncated);
-    assert_eq!(fitted_small.rules.len(), 1);
+    assert_eq!(fitted_small.items.len(), 1);
     assert_eq!(
-        fitted_small.rules[0]
+        fitted_small.items[0]
             .history
             .as_ref()
-            .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            .map(|h| h.iter().map(|e| e.revision).collect::<Vec<_>>()),
         Some(vec![1, 2, 3])
     );
     assert_eq!(fitted_small.proposals.len(), 1);
 
-    let four_rules_full_history = ProjectRulesResult {
+    let four_rules_full_history = ProjectsListRulesResult {
         project_id: "payments".into(),
-        rules: (0..4).map(|i| rule_with_history(i, 64, 240)).collect(),
+        items: (0..4).map(|i| rule_with_history(i, 64, 240)).collect(),
         proposals: Vec::new(),
         truncated: false,
     };
@@ -108,22 +108,22 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
         .unwrap();
     assert!(wire_4x64.len() <= MAX_PAYLOAD_BYTES as usize);
     assert!(fitted_4x64.truncated);
-    assert_eq!(fitted_4x64.rules.len(), 4);
-    for rule in &fitted_4x64.rules {
+    assert_eq!(fitted_4x64.items.len(), 4);
+    for rule in &fitted_4x64.items {
         let history = rule
             .history
             .as_ref()
             .expect("every rule keeps recent history entries");
         assert!(!history.is_empty());
-        assert_eq!(history.last().map(|e| e.rev), Some(64));
+        assert_eq!(history.last().map(|e| e.revision), Some(64));
         assert!(history
             .windows(2)
-            .all(|pair| pair[0].rev + 1 == pair[1].rev));
+            .all(|pair| pair[0].revision + 1 == pair[1].revision));
     }
 
-    let single_rule_full_history = ProjectRulesResult {
+    let single_rule_full_history = ProjectsListRulesResult {
         project_id: "payments".into(),
-        rules: vec![rule_with_history(0, 64, 240)],
+        items: vec![rule_with_history(0, 64, 240)],
         proposals: Vec::new(),
         truncated: false,
     };
@@ -131,7 +131,7 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
         .expect("single rule with 64 history entries fits completely");
     assert!(!fitted_single.truncated);
     assert_eq!(
-        fitted_single.rules[0].history.as_ref().map(Vec::len),
+        fitted_single.items[0].history.as_ref().map(Vec::len),
         Some(64)
     );
     assert!(
@@ -142,12 +142,12 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
             <= MAX_PAYLOAD_BYTES as usize
     );
 
-    let worst_case = ProjectRulesResult {
+    let worst_case = ProjectsListRulesResult {
         project_id: "payments".into(),
-        rules: (0..64).map(|i| rule_with_history(i, 64, 240)).collect(),
+        items: (0..64).map(|i| rule_with_history(i, 64, 240)).collect(),
         proposals: (0..64)
             .map(|i| ProjectRuleProposal {
-                id: format!("prp_{i:02}"),
+                proposal_id: format!("prp_{i:02}"),
                 project_id: "payments".into(),
                 text: "p".repeat(240),
                 proposer: "a".repeat(128),
@@ -160,7 +160,7 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
                     content_hash: None,
                 },
                 rule_id: Some(format!("rul_{i:02}")),
-                base_rev: 64,
+                base_revision: 64,
                 stale: false,
                 created_at_ms: 1_700_000_200_000,
             })
@@ -174,16 +174,16 @@ fn spec_sessarea_029_project_rules_fits_rich_history_and_worst_case_within_frame
         .unwrap();
     assert!(wire_worst.len() <= MAX_PAYLOAD_BYTES as usize);
     assert!(fitted_worst.truncated);
-    assert!(!fitted_worst.rules.is_empty());
+    assert!(!fitted_worst.items.is_empty());
     assert!(!fitted_worst.proposals.is_empty());
 
     let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
     assert_eq!(
         rules(
             &huge_id,
-            ProjectRulesResult {
+            ProjectsListRulesResult {
                 project_id: "payments".into(),
-                rules: Vec::new(),
+                items: Vec::new(),
                 proposals: Vec::new(),
                 truncated: false,
             },
@@ -199,7 +199,7 @@ fn escaped_rule_with_history(history_len: usize) -> ProjectRuleRecord {
     let history = (history_len > 0).then(|| {
         (1..=history_len as u64)
             .map(|rev| ProjectRuleHistoryEntry {
-                rev,
+                revision: rev,
                 action: if rev == 1 {
                     "confirm".into()
                 } else {
@@ -212,11 +212,11 @@ fn escaped_rule_with_history(history_len: usize) -> ProjectRuleRecord {
             .collect()
     });
     ProjectRuleRecord {
-        id: format!("rul_{}", "q".repeat(60)),
+        rule_id: format!("rul_{}", "q".repeat(60)),
         project_id: "payments".into(),
         text: escaped_text,
         state: "confirmed".into(),
-        rev: history_len.max(1) as u64,
+        revision: history_len.max(1) as u64,
         source: ProjectRuleSource {
             kind: "decision_ask".into(),
             label: "\"".repeat(120),
@@ -232,21 +232,21 @@ fn escaped_rule_with_history(history_len: usize) -> ProjectRuleRecord {
 
 #[test]
 fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
-    let small = RuleChangeResult {
+    let small = ProjectsChangeRuleResult {
         project_id: "payments".into(),
         rule: Some(rule_with_history(0, 3, 40)),
         proposal: None,
         ask_id: None,
         truncated: false,
     };
-    let fitted_small = change("req-change-small", small).expect("small rule.change fits");
+    let fitted_small = change("req-change-small", small).expect("small projects.changeRule fits");
     assert!(!fitted_small.truncated);
     assert_eq!(
         fitted_small
             .rule
             .as_ref()
             .and_then(|r| r.history.as_ref())
-            .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            .map(|h| h.iter().map(|e| e.revision).collect::<Vec<_>>()),
         Some(vec![1, 2, 3])
     );
     assert!(
@@ -257,7 +257,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
             <= MAX_PAYLOAD_BYTES as usize
     );
 
-    let escaped_edit = RuleChangeResult {
+    let escaped_edit = ProjectsChangeRuleResult {
         project_id: "payments".into(),
         rule: Some(escaped_rule_with_history(64)),
         proposal: None,
@@ -285,17 +285,17 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
         .expect("escaped edit keeps newest history suffix");
     assert!(!edit_history.is_empty());
     assert!(edit_history.len() < 64);
-    assert_eq!(edit_history.last().map(|e| e.rev), Some(64));
+    assert_eq!(edit_history.last().map(|e| e.revision), Some(64));
     assert!(edit_history
         .windows(2)
-        .all(|pair| pair[0].rev + 1 == pair[1].rev));
+        .all(|pair| pair[0].revision + 1 == pair[1].revision));
 
     let max_request_id = "\u{0001}".repeat(256);
-    let escaped_confirm = RuleChangeResult {
+    let escaped_confirm = ProjectsChangeRuleResult {
         project_id: "payments".into(),
         rule: Some(escaped_rule_with_history(64)),
         proposal: Some(ProjectRuleProposal {
-            id: format!("prp_{}", "p".repeat(60)),
+            proposal_id: format!("prp_{}", "p".repeat(60)),
             project_id: "payments".into(),
             text: "\"".repeat(240),
             proposer: "\\".repeat(256),
@@ -308,7 +308,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
                 content_hash: Some("c".repeat(64)),
             },
             rule_id: Some(format!("rul_{}", "q".repeat(60))),
-            base_rev: 63,
+            base_revision: 63,
             stale: false,
             created_at_ms: 1_700_000_200_000,
         }),
@@ -337,12 +337,12 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
         .expect("escaped confirm keeps newest history suffix");
     assert!(!confirm_history.is_empty());
     assert!(confirm_history.len() < 64);
-    assert_eq!(confirm_history.last().map(|e| e.rev), Some(64));
+    assert_eq!(confirm_history.last().map(|e| e.revision), Some(64));
     assert!(confirm_history
         .windows(2)
-        .all(|pair| pair[0].rev + 1 == pair[1].rev));
+        .all(|pair| pair[0].revision + 1 == pair[1].revision));
 
-    let boundary_result = RuleChangeResult {
+    let boundary_result = ProjectsChangeRuleResult {
         project_id: "payments".into(),
         rule: Some(rule_with_history(0, 3, 40)),
         proposal: None,
@@ -363,7 +363,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
             .rule
             .as_ref()
             .and_then(|r| r.history.as_ref())
-            .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            .map(|h| h.iter().map(|e| e.revision).collect::<Vec<_>>()),
         Some(vec![2, 3])
     );
     assert!(
@@ -378,7 +378,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
     tight_base_rule.history = None;
     let tight_base_len = success(
         "req-tight",
-        &RuleChangeResult {
+        &ProjectsChangeRuleResult {
             project_id: "payments".into(),
             rule: Some(tight_base_rule),
             proposal: None,
@@ -392,7 +392,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
     let tight_id = "z".repeat((MAX_PAYLOAD_BYTES as usize) - tight_base_len + "req-tight".len());
     let zero_history = change(
         &tight_id,
-        RuleChangeResult {
+        ProjectsChangeRuleResult {
             project_id: "payments".into(),
             rule: Some(escaped_rule_with_history(64)),
             proposal: None,
@@ -400,7 +400,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
             truncated: false,
         },
     )
-    .expect("rule.change drops all history when zero entries fit");
+    .expect("projects.changeRule drops all history when zero entries fit");
     assert!(zero_history.truncated);
     assert!(zero_history
         .rule
@@ -419,7 +419,7 @@ fn spec_sessarea_029_rule_change_fits_escaped_history_within_frame() {
     assert_eq!(
         change(
             &huge_id,
-            RuleChangeResult {
+            ProjectsChangeRuleResult {
                 project_id: "payments".into(),
                 rule: Some(rule_with_history(0, 3, 40)),
                 proposal: None,

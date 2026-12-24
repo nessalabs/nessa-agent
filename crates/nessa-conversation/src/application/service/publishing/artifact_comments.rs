@@ -153,7 +153,7 @@ impl ConversationService {
         let writer = match self.writing_app(&actor)? {
             Some(app) => ConversationCaller {
                 action_id: app_request(
-                    "artifact.comment",
+                    "artifacts.addComment",
                     &format!("{}\n{}", app.app.as_str(), actor.action_id),
                 ),
                 ..Self::written_by(&actor, &app)

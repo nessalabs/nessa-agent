@@ -20,7 +20,7 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -190,7 +190,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     snapshots.insert("cred-unavail".to_owned(), Err(AccessError::Unavailable));
     let state = route_state(snapshots);
 
-    let anyone_signed_in = ["enterprise.status", "enterprise.leave"];
+    let anyone_signed_in = ["enterprise.get", "enterprise.leave"];
     let search = serde_json::json!({ "query": "" });
     let guarded = ProductMethod::ALL
         .iter()
@@ -198,29 +198,30 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         .filter(|name| {
             let enterprise = name.starts_with("enterprise.") && !anyone_signed_in.contains(name);
             let others = [
-                "directory.search",
-                "directory.teams",
-                "org.keys",
-                "org.link",
-                "org.unlink",
-                "org.linkStatus",
-                "org.gatewayProof",
-                "guest.key",
-                "guest.dial",
-                "guest.hangUp",
+                "enterprise.searchPeople",
+                "enterprise.listTeams",
+                "organization.listKeys",
+                "organization.link",
+                "organization.unlink",
+                "organization.getLink",
+                "organization.proveGateway",
+                "guests.getKey",
+                "guests.dial",
+                "guests.hangUp",
             ];
             enterprise
                 || others.contains(name)
-                || name.starts_with("org.attest")
-                || name.starts_with("share.")
+                || name.starts_with("organization.attest")
+                || name.starts_with("shares.")
+                || name.starts_with("shareOffers.")
         });
     for method in guarded {
         let paired = second_right::admit(&state, &paired, method, &search).await;
-        assert_eq!(paired, Err("forbidden"), "{method}");
+        assert_eq!(paired, Err("not_allowed"), "{method}");
         let owner = second_right::admit(&state, &owner, method, &search).await;
         assert_eq!(owner, Ok(()), "{method}");
         let away = second_right::admit(&state, &unavailable, method, &search).await;
-        assert_eq!(away, Err("temporarily_unavailable"), "{method}");
+        assert_eq!(away, Err("busy"), "{method}");
     }
 
     let paired_journal = SocketJournal::enter(&state, SessionKind::Person, paired.clone())
@@ -228,7 +229,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         .unwrap();
     assert_eq!(
         bridge_admits(&state, &paired, &paired_journal).await,
-        Err(SessionCloseReason::AuthorizationLost)
+        Err(ConnectionCloseReason::AuthorizationLost)
     );
     let owner_journal = SocketJournal::enter(&state, SessionKind::Person, owner.clone())
         .await
@@ -239,7 +240,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         .unwrap();
     assert_eq!(
         bridge_admits(&state, &unavailable, &unavail_journal).await,
-        Err(SessionCloseReason::TemporaryUnavailable)
+        Err(ConnectionCloseReason::TemporaryUnavailable)
     );
 }
 
@@ -247,7 +248,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
 async fn someone_shared_with_from_elsewhere_needs_no_right_over_this_window() {
     let state = route_state(HashMap::new());
     let methods = ProductMethod::ALL.iter().map(|method| method.as_str());
-    let shares = methods.filter(|name| name.starts_with("share.") && !name.contains("offer"));
+    let shares = methods.filter(|name| name.starts_with("shares."));
     let shares: Vec<_> = shares.collect();
     assert_eq!(shares.len(), 6);
     for prefix in [GUEST_CREDENTIAL_PREFIX, VISITOR_CREDENTIAL_PREFIX] {
@@ -259,19 +260,23 @@ async fn someone_shared_with_from_elsewhere_needs_no_right_over_this_window() {
                 second_right::admit(&state, &session, method, &serde_json::Value::Null).await;
             assert_eq!(admitted, Ok(()), "{id} {method}");
         }
-        let linking =
-            second_right::admit(&state, &session, "org.link", &serde_json::Value::Null).await;
+        let linking = second_right::admit(
+            &state,
+            &session,
+            "organization.link",
+            &serde_json::Value::Null,
+        )
+        .await;
         assert!(linking.is_err());
     }
 }
 
 #[tokio::test]
-async fn spec_artstore_029_a_guest_follows_nothing() {
+async fn spec_artstore_029_a_guest_follows_nothing_without_a_chat() {
     let guest_id = format!("{GUEST_CREDENTIAL_PREFIX}slot-1");
     let guest = snapshot_for(&guest_id, IssuanceCause::Bootstrap, &[]);
     let guest = authenticate(&guest_id, guest).await;
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactFollow.guest());
 }

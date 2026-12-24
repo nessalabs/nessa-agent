@@ -109,8 +109,8 @@ export default story(
       )
 
       const before = new Set(
-        (await client.sessions.get({ conversationId: chatId })).messages.map(
-          (message) => message.executionId,
+        (await client.sessions.get({ sessionId: chatId })).messages.map(
+          (message) => message.turnId,
         ),
       )
       await agent.queueTurn({
@@ -127,16 +127,16 @@ export default story(
         "the composer to let the quote go on Send",
       )
       const done = await waitFor(
-        () => client.sessions.get({ conversationId: chatId }),
+        () => client.sessions.get({ sessionId: chatId }),
         (view) =>
           view.messages.some(
-            (turn) => !before.has(turn.executionId) && turn.status === "completed",
+            (turn) => !before.has(turn.turnId) && turn.status === "completed",
           ),
         abort,
         "the quoted turn to complete",
       )
       const turn = done.messages.find(
-        (each) => !before.has(each.executionId) && each.status === "completed",
+        (each) => !before.has(each.turnId) && each.status === "completed",
       )
       assert.ok(turn, "the quoted turn completed")
       const expected = `<chat-quote>\n> ${PASSAGE}\n\nIs that safe across restarts?\n</chat-quote>\n\nPlease check.`

@@ -60,7 +60,7 @@ export default story(
       const boxIs = (wanted: string) =>
         waitFor(
           () => machines.listBoxes(),
-          ({ boxes }) => boxes[0]?.state === wanted,
+          ({ items }) => items[0]?.state === wanted,
           soon(),
           `the box to be ${wanted}`,
         )

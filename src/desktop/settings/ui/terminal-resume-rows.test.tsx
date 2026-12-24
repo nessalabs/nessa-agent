@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   productBounds,
-  type TerminalResumeSettings,
+  type TerminalsSetResumeSettingsParams,
   type TerminalResumeState,
 } from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
@@ -34,7 +34,7 @@ function keeping(start: TerminalResumeState) {
   let kept = start
   const gateway = {
     read: vi.fn(async () => kept),
-    set: vi.fn(async (settings: TerminalResumeSettings) => {
+    set: vi.fn(async (settings: TerminalsSetResumeSettingsParams) => {
       // As the gateway refuses a path that does not start with /.
       if (
         settings.rules.some(

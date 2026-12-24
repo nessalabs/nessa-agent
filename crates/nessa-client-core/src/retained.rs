@@ -66,11 +66,11 @@ use nessa_auth::application::ports::Clock as WallClock;
 use nessa_contract_people::shapes::GrantFollowed;
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
-use nessa_contract_work::shapes::ArtifactReadParams;
+use nessa_contract_work::shapes::ArtifactsReadParams;
 use nessa_product_values::limits::{
     MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
 use nessa_protocol::product_contract::ConnectionOutcome;
@@ -112,14 +112,13 @@ mod follow;
 pub(crate) mod joined_status;
 mod owner;
 pub use follow::{
-    FollowRule, FollowRuleError, LiveChoice, LiveFollow, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX,
-    FOLLOW_KEEP_MIN,
+    FollowRule, FollowRuleError, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN,
 };
 pub use owner::RetainedOwnerStatus;
+mod live_chat;
 mod phone;
 mod relay;
 mod saved;
-mod subscribe;
 pub use crate::read_only_sync::application::held_file::Pause;
 pub use crate::read_only_sync::application::held_file::{
     FetchFiles, FileStep, KeepRefusal, OutputFound,
@@ -142,12 +141,12 @@ pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPur
 #[cfg(feature = "joined-record-pilot")]
 pub use joined_status::RecordPilotEndpoint;
 
+pub use live_chat::{ConversationFeed, FeedError, FeedView};
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
     EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,
     RetainedTranscript, RetainedTranscriptSnapshot,
 };
-pub use subscribe::{ConversationFeed, FeedEvent, SubscribeError};
 
 /// Weak-link and metered scheduling report.
 ///
@@ -326,23 +325,19 @@ pub enum ReadFailure {
     Quota,
     /// `ReadStop::stop` was called.
     Stopped,
-    /// A `conversation.subscribe` `after` cursor is ahead of the gateway's
-    /// head. Follow again with no cursor. A checkpoint read does not produce
-    /// this, and it does not ask pinned status again.
-    CursorAhead,
-    /// This connection's subscription limit is full. Follow again once it
+    /// This connection follows as many things as it may. Follow again once it
     /// stops following something. A checkpoint read does not produce this,
     /// and it does not ask pinned status again. It is not an ungranted
     /// conversation.
-    SubscriptionCapacity,
-    /// `artifact.read` answered a conversation product code this client
+    FollowLimit,
+    /// `artifacts.read` answered a conversation product code this client
     /// recognizes. The code is the one the gateway sent, including a released
     /// file, an unreadable artifact, a missing conversation, and any other
     /// taught code. A catalogue or checkpoint read does not produce this, and
-    /// it does not ask pinned status again. `temporarily_unavailable` is
+    /// it does not ask pinned status again. `busy` is
     /// [`ReadFailure::Unreachable`]: the range was already retried. A response
     /// this client was not taught is [`ReadFailure::Protocol`].
-    Product(ConversationErrorCode),
+    Product(SessionErrorCode),
 }
 
 /// Stops a read in progress: the flag every physical read and write asks,
@@ -474,7 +469,7 @@ impl Stopping {
             cause: AtomicU8::new(END_OPEN),
         }
     }
-    /// A live subscription is not ended by the read budget that bounded
+    /// A live follow is not ended by the read budget that bounded
     /// its first snapshot.
     fn relax(&self) {
         self.until
@@ -868,7 +863,7 @@ pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 /// Whether the gateway, not the local follow rule, dropped `id`. The last
 /// record in the frame wins, the same rule the replica uses.
 fn revoked_by_gateway(id: &str, start: bool, grants: &[GrantFollowed]) -> bool {
-    match grants.iter().rfind(|told| told.conversation_id == id) {
+    match grants.iter().rfind(|told| told.session_id == id) {
         Some(told) => told.grant.is_none(),
         None => start,
     }
@@ -1286,7 +1281,7 @@ impl RetainedCache {
     }
 
     /// Follow this receiver's grants on `grants.follow`, and each chat
-    /// `follow` names on `conversation.subscribe`. The catalogue is not read.
+    /// `follow` names on `sessions.followView`. The catalogue is not read.
     /// `on_withdrawn` runs as each revoke is stored, so the audit does not
     /// wait for this call to return. `on_synced` runs after each complete
     /// frame, with how many conversations the replica holds. The call stays
@@ -1460,10 +1455,10 @@ impl RetainedCache {
                     .grants
                     .iter()
                     .map(|told| {
-                        let id = told.conversation_id.clone();
+                        let id = told.session_id.clone();
                         match told.grant.as_ref().filter(|_| follow.contains(&id)) {
                             Some(held) => {
-                                let revision = held.policy_revision.parse().unwrap_or(0);
+                                let revision = held.revision.parse().unwrap_or(0);
                                 (id, false, Some(held.capabilities.clone()), revision)
                             }
                             None => (id, true, None, 0),
@@ -2062,8 +2057,8 @@ impl RetainedCache {
         )? == CopyStop::Gone)
     }
 
-    /// Subscribe the chats `present` names, up to the connection cap. A chat
-    /// whose subscription ends is taken out of `live` so the next pass opens
+    /// Follow the chats `present` names, up to the connection cap. A chat
+    /// whose follow ends is taken out of `live` so the next pass opens
     /// it again. The first view marks that chat ready for the next batch.
     #[allow(clippy::too_many_arguments)]
     fn open_chats<'scope, 'env: 'scope>(
@@ -2555,7 +2550,7 @@ impl RetainedCache {
 
     /// A new pinned connection for this call. It uses the same key, pin,
     /// credential, relay and stop as a checkpoint read, and not that read's
-    /// socket. A subscription does not write the cache.
+    /// socket. A follow does not write the cache.
     fn open_session(
         &self,
         access: &ReaderAccess<'_>,
@@ -2988,7 +2983,7 @@ fn cache_failure(error: &CacheError) -> ReadFailure {
     }
 }
 
-/// One `artifact.read` range from the peer `access` names. The range is the
+/// One `artifacts.read` range from the peer `access` names. The range is the
 /// caller's. Nothing is written to a cache. A file the peer does not hold, or
 /// a conversation it does not grant, is [`ReadFailure::Product`].
 pub fn read_peer_artifact(
@@ -3012,11 +3007,11 @@ pub fn read_peer_artifact(
     let offline = Arc::new(AtomicBool::new(false));
     let session = connect_reader(&access, clock, &ending, &offline)?;
     let connection = GatewayConnection::new(session);
-    let params = ArtifactReadParams {
-        conversation_id: Some(file.conversation.to_string()),
+    let params = ArtifactsReadParams {
+        session_id: Some(file.conversation.to_string()),
         artifact_id: None,
         digest: file.digest.to_owned(),
-        mime_type: file.media_type.to_owned(),
+        media_type: file.media_type.to_owned(),
         size: file.size,
         offset: file.offset,
         max_bytes: file.max_bytes as u64,

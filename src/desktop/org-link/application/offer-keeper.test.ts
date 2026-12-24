@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   ProductMethod,
-  type OrgLinkStatusResult,
-  type ShareOffersResult,
+  type OrganizationLinkStatusResult,
+  type ShareOffersListResult,
 } from "@nessa/client/internal"
 import type { OrgLinkPorts } from "./link-mac"
 import { offerKeeper, offerTitle } from "./offer-keeper"
 
-type ShareOfferView = ShareOffersResult["offers"][number]
+type ShareOfferView = ShareOffersListResult["items"][number]
 
 const MAC_KEY = "a".repeat(64)
 const DAY = 24 * 60 * 60 * 1000
@@ -26,11 +26,11 @@ function world() {
   }
   const org = {
     methods: [
-      ProductMethod.OrgKeys,
-      ProductMethod.OrgAttestGateway,
-      ProductMethod.ShareOffers,
-      ProductMethod.ShareOffer,
-      ProductMethod.ShareOfferRevoke,
+      ProductMethod.OrganizationListKeys,
+      ProductMethod.OrganizationAttestGateway,
+      ProductMethod.ShareOffersList,
+      ProductMethod.ShareOffersCreate,
+      ProductMethod.ShareOffersRevoke,
     ] as string[],
     keysCalls: 0,
     sentOffersCalls: 0,
@@ -41,7 +41,7 @@ function world() {
     posted: [] as { relay?: string; title?: string }[],
   }
   let now = 0
-  const status = (): OrgLinkStatusResult => ({
+  const status = (): OrganizationLinkStatusResult => ({
     gatewayKey: MAC_KEY,
     ...(mac.linked
       ? {
@@ -70,7 +70,7 @@ function world() {
         link: async (params) => {
           await mac.beforeLink()
           if (params.renews !== undefined && (!mac.linked || params.renews !== mac.until))
-            throw new NessaRpcError("org_link_changed", "changed")
+            throw new NessaRpcError("revision_moved", "changed")
           mac.links += 1
           mac.until = now + LIFE
           return status()
@@ -88,7 +88,7 @@ function world() {
           return {
             organizationId: "acme",
             organizationName: "Acme",
-            keys: ["c".repeat(64)],
+            items: ["c".repeat(64)],
             relay: "relay.acme.test:7443",
           }
         },
@@ -97,7 +97,7 @@ function world() {
       shares: {
         sentOffers: async () => {
           org.sentOffersCalls += 1
-          return { offers: [...org.offers] }
+          return { items: [...org.offers] }
         },
         offer: async (params) => {
           const offerId = `offer-${org.next++}`
@@ -275,10 +275,10 @@ describe("offerKeeper", () => {
     expect(subjectsOf(org.offers)).toEqual(["person:kai"])
   })
 
-  it("makes no org.keys calls and logs no warnings for a gateway that does not advertise org attestation", async () => {
+  it("makes no organization.listKeys calls and logs no warnings for a gateway that does not advertise org attestation", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const { mac, org, ports } = world()
-    org.methods = ["conversation.list"]
+    org.methods = ["sessions.list"]
     mac.sharedWith = [{ kind: "person", id: "kai" }]
     const keeper = offerKeeper(ports())
     keeper.ask()
@@ -290,18 +290,18 @@ describe("offerKeeper", () => {
     warn.mockRestore()
   })
 
-  it("skips share.offers sync without warnings when any share offer method is unadvertised", async () => {
+  it("skips shareOffers.list sync without warnings when any share offer method is unadvertised", async () => {
     const shareMethods = [
-      ProductMethod.ShareOffers,
-      ProductMethod.ShareOffer,
-      ProductMethod.ShareOfferRevoke,
+      ProductMethod.ShareOffersList,
+      ProductMethod.ShareOffersCreate,
+      ProductMethod.ShareOffersRevoke,
     ]
     for (const missing of shareMethods) {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
       const { mac, org, ports } = world()
       org.methods = [
-        ProductMethod.OrgKeys,
-        ProductMethod.OrgAttestGateway,
+        ProductMethod.OrganizationListKeys,
+        ProductMethod.OrganizationAttestGateway,
         ...shareMethods.filter((method) => method !== missing),
       ]
       mac.sharedWith = [{ kind: "person", id: "kai" }]

@@ -313,7 +313,7 @@ test("Windows keeps default libtest capture and the full unchanged selection and
   assert.match(block, /timeout-minutes: 90/)
   assert.match(
     block,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server/,
+    /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\n/,
   )
   assert.match(block, /partition: \[server-conversation, server-other\]/)
   assert.doesNotMatch(block, /continue-on-error/)

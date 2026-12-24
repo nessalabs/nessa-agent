@@ -1,21 +1,21 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ApprovalMode, ConversationSummary, FollowId, FollowPlace, ProductGrant, WorkOwner,
+    ApprovalMode, FollowId, FollowPlace, ProductGrant, SessionSummary, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum EnterpriseErrorCode {
-    #[serde(rename = "enterprise_not_configured")]
-    EnterpriseNotConfigured,
-    #[serde(rename = "enterprise_unavailable")]
-    EnterpriseUnavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl EnterpriseErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::NotSupported => "not_supported",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -81,7 +81,7 @@ pub struct EnterpriseViewAge {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseStatusResult {
+pub struct EnterpriseGetResult {
     pub enterprise_id: String,
     pub name: String,
     pub of_one: bool,
@@ -92,13 +92,13 @@ pub struct EnterpriseStatusResult {
     pub view: EnterpriseViewAge,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum OrgDirectoryListing {
+pub enum OrganizationDirectoryListing {
     #[serde(rename = "listed")]
     Listed,
     #[serde(rename = "hidden")]
     Hidden,
 }
-impl OrgDirectoryListing {
+impl OrganizationDirectoryListing {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Listed => "listed",
@@ -108,52 +108,52 @@ impl OrgDirectoryListing {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgRule {
-    pub directory: OrgDirectoryListing,
+pub struct OrganizationRule {
+    pub directory: OrganizationDirectoryListing,
     pub sharing_out: bool,
     pub sharing_in: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgPolicyGetResult {
+pub struct OrganizationGetPolicyResult {
     pub revision: u64,
-    pub rule: OrgRule,
+    pub rule: OrganizationRule,
     pub chosen: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgPolicySetParams {
-    pub revision: u64,
+pub struct OrganizationSetPolicyParams {
+    pub if_revision: u64,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub rule: Option<OrgRule>,
+    pub rule: Option<OrganizationRule>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgPolicySetResult {
+pub struct OrganizationSetPolicyResult {
     pub revision: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum OrgPolicyErrorCode {
+pub enum OrganizationPolicyErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
-    #[serde(rename = "org_policy_unavailable")]
-    OrgPolicyUnavailable,
-    #[serde(rename = "org_policy_capacity")]
-    OrgPolicyCapacity,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "organization_policy_limit_reached")]
+    OrganizationPolicyLimitReached,
 }
-impl OrgPolicyErrorCode {
+impl OrganizationPolicyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
-            Self::OrgPolicyUnavailable => "org_policy_unavailable",
-            Self::OrgPolicyCapacity => "org_policy_capacity",
+            Self::RevisionMoved => "revision_moved",
+            Self::Unavailable => "unavailable",
+            Self::OrganizationPolicyLimitReached => "organization_policy_limit_reached",
         }
     }
 }
-impl nessa_product_values::ErrorCode for OrgPolicyErrorCode {
+impl nessa_product_values::ErrorCode for OrganizationPolicyErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -170,7 +170,7 @@ pub struct EnterpriseTokenParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseInspectInviteResult {
+pub struct EnterpriseGetInviteResult {
     pub enterprise: String,
     pub enterprise_name: String,
     pub organization_name: String,
@@ -216,15 +216,15 @@ pub enum EnterpriseAdminErrorCode {
     EnterpriseRefused,
     #[serde(rename = "enterprise_sign_in_required")]
     EnterpriseSignInRequired,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
 }
 impl EnterpriseAdminErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::EnterpriseRefused => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
         }
     }
 }
@@ -255,8 +255,8 @@ pub struct EnterpriseOpenInvite {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseInvitesResult {
-    pub invites: Vec<EnterpriseOpenInvite>,
+pub struct EnterpriseListInvitesResult {
+    pub items: Vec<EnterpriseOpenInvite>,
     pub complete: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -299,7 +299,7 @@ pub struct EnterprisePrepareAdminPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<OrgRule>,
+    pub policy: Option<OrganizationRule>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<EnterpriseIdentitySource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -311,14 +311,14 @@ pub struct EnterprisePrepareAdminPayload {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterprisePrepareAdminParams {
+pub struct EnterprisePrepareChangeParams {
     pub method: String,
     pub params: EnterprisePrepareAdminPayload,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterprisePrepareAdminResult {
-    pub expected_revision: u64,
+pub struct EnterprisePrepareChangeResult {
+    pub revision: u64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub nonce: Option<String>,
     pub issuer: String,
@@ -326,16 +326,16 @@ pub struct EnterprisePrepareAdminResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseInviteParams {
+pub struct EnterpriseCreateInviteParams {
     pub organization_name: String,
     pub expires_at_ms: u64,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseInviteResult {
+pub struct EnterpriseCreateInviteResult {
     pub revision: u64,
     pub invite: String,
     pub token: String,
@@ -344,25 +344,25 @@ pub struct EnterpriseInviteResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseWithdrawInviteParams {
+pub struct EnterpriseRevokeInviteParams {
     pub invite: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseRemoveOrgParams {
+pub struct EnterpriseRemoveOrganizationParams {
     pub organization: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseSetPolicyParams {
-    pub policy: OrgRule,
-    pub expected_revision: u64,
+    pub policy: OrganizationRule,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
@@ -370,24 +370,24 @@ pub struct EnterpriseSetPolicyParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseSetIdentityParams {
     pub identity: EnterpriseIdentitySource,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseAdminsSetParams {
+pub struct EnterpriseSetAdminsParams {
     pub admins: Vec<String>,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterprisePersonRenameParams {
+pub struct EnterpriseRenamePersonParams {
     pub person: String,
     pub display_name: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
@@ -395,13 +395,13 @@ pub struct EnterprisePersonRenameParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterprisePersonStandingParams {
     pub person: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterprisePeopleParams {
+pub struct EnterpriseListPeopleParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -427,10 +427,10 @@ pub struct EnterprisePeoplePerson {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterprisePeopleResult {
-    pub people: Vec<EnterprisePeoplePerson>,
+pub struct EnterpriseListPeopleResult {
+    pub items: Vec<EnterprisePeoplePerson>,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub after: Option<String>,
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -466,7 +466,7 @@ impl ShareAccessLevel {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareGrantParams {
+pub struct SharesSetParams {
     pub request_id: String,
     pub resource: SharedResourceRef,
     pub subject: ShareSubjectRef,
@@ -474,16 +474,16 @@ pub struct ShareGrantParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_revision: Option<u64>,
+    pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareRevokeParams {
+pub struct SharesRevokeParams {
     pub request_id: String,
     pub resource: SharedResourceRef,
     pub subject: ShareSubjectRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_revision: Option<u64>,
+    pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -513,13 +513,13 @@ pub struct ShareView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareListParams {
+pub struct SharesListParams {
     pub resource: SharedResourceRef,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareListResult {
-    pub shares: Vec<ShareView>,
+pub struct SharesListResult {
+    pub items: Vec<ShareView>,
     pub server_now_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -530,38 +530,38 @@ pub struct ShareReceivedCursor {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareReceivedParams {
+pub struct SharesListReceivedParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ShareReceivedCursor>,
+    pub after: Option<ShareReceivedCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareReceivedResult {
-    pub shares: Vec<ShareView>,
+pub struct SharesListReceivedResult {
+    pub items: Vec<ShareView>,
     pub server_now_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ShareReceivedCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareChatsParams {
-    pub channel_id: String,
+pub struct SharesListSessionsParams {
+    pub project_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareChatsResult {
-    pub chats: Vec<ConversationSummary>,
+pub struct SharesListSessionsResult {
+    pub items: Vec<SessionSummary>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareCandidatesParams {
+pub struct SharesGetCandidatesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareCandidatesResult {
+pub struct SharesGetCandidatesResult {
     pub people: Vec<OwnerPerson>,
     pub teams: Vec<ShareCandidateTeam>,
     pub complete: bool,
@@ -581,12 +581,12 @@ pub enum ShareErrorCode {
     ShareNotFound,
     #[serde(rename = "share_subject_not_found")]
     ShareSubjectNotFound,
-    #[serde(rename = "share_changed")]
-    ShareChanged,
-    #[serde(rename = "share_capacity")]
-    ShareCapacity,
-    #[serde(rename = "share_store_unavailable")]
-    ShareStoreUnavailable,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
+    #[serde(rename = "share_limit_reached")]
+    ShareLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl ShareErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -594,9 +594,9 @@ impl ShareErrorCode {
             Self::InvalidRequest => "invalid_request",
             Self::ShareNotFound => "share_not_found",
             Self::ShareSubjectNotFound => "share_subject_not_found",
-            Self::ShareChanged => "share_changed",
-            Self::ShareCapacity => "share_capacity",
-            Self::ShareStoreUnavailable => "share_store_unavailable",
+            Self::RevisionMoved => "revision_moved",
+            Self::ShareLimitReached => "share_limit_reached",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -630,38 +630,38 @@ pub struct ProductCredentialMetadata {
     pub principal_id: String,
     pub organization_id: String,
     pub audience_id: String,
-    pub issued_at: u64,
+    pub issued_at_seconds: u64,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub expires_at: Option<u64>,
+    pub expires_at_seconds: Option<u64>,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub revoked_at: Option<u64>,
+    pub revoked_at_seconds: Option<u64>,
     pub grants: Vec<ProductGrant>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialIssueParams {
+pub struct CredentialsIssueParams {
     pub request_id: String,
     pub principal: ProductPrincipal,
     pub membership: ProductMembership,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<u64>,
+    pub expires_at_seconds: Option<u64>,
     pub grants: Vec<ProductGrant>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialListParams {
+pub struct CredentialsListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialRevokeParams {
+pub struct CredentialsRevokeParams {
     pub request_id: String,
     pub credential_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialIssueWindowParams {
+pub struct CredentialsIssueForWindowParams {
     pub client: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -672,14 +672,14 @@ pub struct IssuedCredentialResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ExistingCredentialResult {
+pub struct CredentialsIssueResult {
     pub credential: ProductCredentialMetadata,
     pub secret_unavailable: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialListResult {
-    pub credentials: Vec<ProductCredentialMetadata>,
+pub struct CredentialsListResult {
+    pub items: Vec<ProductCredentialMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outdated: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -687,20 +687,20 @@ pub struct CredentialListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialRevokeResult {
+pub struct CredentialsRevokeResult {
     pub credential_id: String,
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupListResult {
+pub struct GroupsListResult {
     pub revision: u64,
-    pub groups: Vec<GroupView>,
+    pub items: Vec<GroupView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupView {
-    pub id: String,
+    pub group_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub parent_id: Option<String>,
     pub name: String,
@@ -716,40 +716,40 @@ pub struct GroupMemberView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupMembersParams {
+pub struct GroupsListMembersParams {
     pub group_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupMembersResult {
+pub struct GroupsListMembersResult {
     pub revision: u64,
     pub group_id: String,
-    pub members: Vec<GroupMemberView>,
+    pub items: Vec<GroupMemberView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupCreateParams {
-    pub revision: u64,
+pub struct GroupsCreateParams {
+    pub if_revision: u64,
     pub parent_id: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupRenameParams {
-    pub revision: u64,
+pub struct GroupsRenameParams {
+    pub if_revision: u64,
     pub group_id: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonRenameParams {
-    pub revision: u64,
+pub struct PeopleRenameParams {
+    pub if_revision: u64,
     pub principal_id: String,
     pub display_name: PersonName,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonRenameResult {
+pub struct PeopleRenameResult {
     pub revision: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -775,14 +775,14 @@ impl MembershipSource {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonMembershipResult {
+pub struct OrganizationGetMembershipSourceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<MembershipSource>,
     pub managed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonInviteParams {
+pub struct InvitesCreateParams {
     pub email: String,
     pub role: MembershipRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -790,28 +790,28 @@ pub struct PersonInviteParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonInviteResult {
+pub struct InvitesCreateResult {
     pub invite_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonWithdrawInviteParams {
+pub struct InvitesRevokeParams {
     pub invite_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonRemoveParams {
+pub struct PeopleRemoveParams {
     pub principal_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonRestoreParams {
+pub struct PeopleRestoreParams {
     pub principal_id: String,
     pub role: MembershipRole,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonSetRoleParams {
+pub struct PeopleSetRoleParams {
     pub principal_id: String,
     pub role: MembershipRole,
 }
@@ -828,40 +828,40 @@ pub struct PersonInvite {
     pub display_name: Option<PersonName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invited_by: Option<String>,
-    pub invited_at: u64,
+    pub invited_at_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<u64>,
+    pub expires_at_seconds: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonInvitesParams {
+pub struct InvitesListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonInvitesResult {
-    pub invites: Vec<PersonInvite>,
+pub struct InvitesListResult {
+    pub items: Vec<PersonInvite>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupMoveParams {
-    pub revision: u64,
+pub struct GroupsMoveParams {
+    pub if_revision: u64,
     pub group_id: String,
     pub parent_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupDeleteParams {
-    pub revision: u64,
+pub struct GroupsDeleteParams {
+    pub if_revision: u64,
     pub group_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupMemberParams {
-    pub revision: u64,
+    pub if_revision: u64,
     pub group_id: String,
     pub membership_id: String,
 }
@@ -880,8 +880,8 @@ pub struct GroupRevisionConflictDetails {
 pub enum GroupErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "group_not_found")]
     GroupNotFound,
     #[serde(rename = "group_parent_not_found")]
@@ -900,20 +900,20 @@ pub enum GroupErrorCode {
     GroupHasShares,
     #[serde(rename = "group_member_not_found")]
     GroupMemberNotFound,
-    #[serde(rename = "group_already_member")]
-    GroupAlreadyMember,
+    #[serde(rename = "group_member_exists")]
+    GroupMemberExists,
     #[serde(rename = "group_not_member")]
     GroupNotMember,
-    #[serde(rename = "group_capacity")]
-    GroupCapacity,
-    #[serde(rename = "group_store_unavailable")]
-    GroupStoreUnavailable,
+    #[serde(rename = "group_limit_reached")]
+    GroupLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl GroupErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::GroupNotFound => "group_not_found",
             Self::GroupParentNotFound => "group_parent_not_found",
             Self::GroupRootFixed => "group_root_fixed",
@@ -923,10 +923,10 @@ impl GroupErrorCode {
             Self::GroupOwnsResources => "group_owns_resources",
             Self::GroupHasShares => "group_has_shares",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupAlreadyMember => "group_already_member",
+            Self::GroupMemberExists => "group_member_exists",
             Self::GroupNotMember => "group_not_member",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -939,14 +939,14 @@ impl nessa_product_values::ErrorCode for GroupErrorCode {
 pub enum PersonErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "person_not_found")]
     PersonNotFound,
-    #[serde(rename = "person_capacity")]
-    PersonCapacity,
-    #[serde(rename = "person_store_unavailable")]
-    PersonStoreUnavailable,
+    #[serde(rename = "person_limit_reached")]
+    PersonLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "membership_managed_by_provider")]
     MembershipManagedByProvider,
     #[serde(rename = "invite_not_found")]
@@ -960,10 +960,10 @@ impl PersonErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::PersonNotFound => "person_not_found",
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
+            Self::Unavailable => "unavailable",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::InviteNotFound => "invite_not_found",
             Self::PersonStandingConflict => "person_standing_conflict",
@@ -1029,11 +1029,11 @@ impl MembershipState {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationCapabilitiesRefusedDetails {
+pub struct SessionCapabilitiesRefusedDetails {
     pub policies: Vec<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationCapability {
+pub enum SessionCapability {
     #[serde(rename = "read")]
     Read,
     #[serde(rename = "comment")]
@@ -1041,7 +1041,7 @@ pub enum ConversationCapability {
     #[serde(rename = "drive")]
     Drive,
 }
-impl ConversationCapability {
+impl SessionCapability {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Read => "read",
@@ -1051,7 +1051,7 @@ impl ConversationCapability {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationToolPreset {
+pub enum SessionToolPreset {
     #[serde(rename = "read_only_tools")]
     ReadOnlyTools,
     #[serde(rename = "no_shell")]
@@ -1061,7 +1061,7 @@ pub enum ConversationToolPreset {
     #[serde(rename = "all")]
     All,
 }
-impl ConversationToolPreset {
+impl SessionToolPreset {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReadOnlyTools => "read_only_tools",
@@ -1073,9 +1073,9 @@ impl ConversationToolPreset {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationToolPolicy {
+pub struct SessionToolPolicy {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset: Option<ConversationToolPreset>,
+    pub preset: Option<SessionToolPreset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1083,63 +1083,63 @@ pub struct ConversationToolPolicy {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationShareParams {
-    pub conversation_id: String,
+pub struct GrantsSetParams {
+    pub session_id: String,
     pub request_id: String,
     pub credential_id: String,
-    pub capabilities: Vec<ConversationCapability>,
+    pub capabilities: Vec<SessionCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<ConversationToolPolicy>,
+    pub policy: Option<SessionToolPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_policy_revision: Option<u64>,
+    pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationUnshareParams {
-    pub conversation_id: String,
+pub struct GrantsRevokeParams {
+    pub session_id: String,
     pub request_id: String,
     pub credential_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_policy_revision: Option<u64>,
+    pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSharesCursor {
+pub struct SessionSharesCursor {
     pub granted_at_ms: u64,
     pub credential_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSharesParams {
-    pub conversation_id: String,
+pub struct GrantsListParams {
+    pub session_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ConversationSharesCursor>,
-    pub page_size: u64,
+    pub after: Option<SessionSharesCursor>,
+    pub limit: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationShare {
+pub struct SessionShare {
     pub credential_id: String,
-    pub capabilities: Vec<ConversationCapability>,
+    pub capabilities: Vec<SessionCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<ConversationToolPolicy>,
-    pub policy_revision: u64,
+    pub policy: Option<SessionToolPolicy>,
+    pub revision: u64,
     pub granted_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSharesResult {
-    pub items: Vec<ConversationShare>,
+pub struct GrantsListResult {
+    pub items: Vec<SessionShare>,
     pub change_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ConversationSharesCursor>,
+    pub next: Option<SessionSharesCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationShareResult {
+pub struct GrantsSetResult {
     pub request_id: String,
     pub applied: bool,
-    pub policy_revision: u64,
+    pub revision: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CredentialErrorCode {
@@ -1178,10 +1178,10 @@ impl nessa_product_values::ErrorCode for CredentialErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BrowserLoginCodeResult {
+pub struct CredentialsCreateLoginCodeResult {
     pub code: String,
     pub credential_id: String,
-    pub expires_at: u64,
+    pub expires_at_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1194,39 +1194,39 @@ pub struct GrantsFollowParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GrantHeld {
     pub capabilities: String,
-    pub policy_revision: String,
+    pub revision: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GrantFollowed {
-    pub conversation_id: String,
+    pub session_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<GrantHeld>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnerTransferParams {
+pub struct OwnersSetParams {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub to: WorkOwner,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnerTransferResult {
+pub struct OwnersSetResult {
     pub from: WorkOwner,
     pub to: WorkOwner,
-    pub conversations: u64,
+    pub sessions: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnerChoicesResult {
+pub struct OwnersListResult {
     pub revision: u64,
-    pub owners: Vec<OwnerChoice>,
+    pub items: Vec<OwnerChoice>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1238,13 +1238,13 @@ pub struct OwnerChoice {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnerPeopleParams {
+pub struct OwnersListPeopleParams {
     pub owner: WorkOwner,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnerPeopleResult {
-    pub people: Vec<OwnerPerson>,
+pub struct OwnersListPeopleResult {
+    pub items: Vec<OwnerPerson>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -1272,7 +1272,7 @@ impl DirectoryCapability {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryShareParams {
+pub struct FolderGrantsSetParams {
     pub request_id: String,
     pub credential_id: String,
     pub path: String,
@@ -1280,18 +1280,18 @@ pub struct DirectoryShareParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryShareResult {
+pub struct FolderGrantsSetResult {
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryRevokeParams {
+pub struct FolderGrantsRevokeParams {
     pub request_id: String,
     pub credential_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryRevokeResult {
+pub struct FolderGrantsRevokeResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<u64>,
 }
@@ -1306,14 +1306,14 @@ pub struct DirectoryGrant {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryGrantsParams {
+pub struct FolderGrantsListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryGrantsResult {
-    pub grants: Vec<DirectoryGrant>,
+pub struct FolderGrantsListResult {
+    pub items: Vec<DirectoryGrant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
@@ -1336,30 +1336,30 @@ pub struct IdentityProviderDiscovery {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgKeysResult {
+pub struct OrganizationListKeysResult {
     pub organization_id: String,
     pub organization_name: String,
-    pub keys: Vec<String>,
+    pub items: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgAttestGatewayParams {
+pub struct OrganizationAttestGatewayParams {
     pub gateway_key: String,
     pub proof: String,
     pub proved_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgStatementResult {
+pub struct OrganizationStatementResult {
     pub statement: String,
     pub until_ms: u64,
     pub server_now_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgAttestSessionParams {
+pub struct OrganizationAttestGuestParams {
     pub gateway_key: String,
     pub guest_key: String,
 }
@@ -1371,7 +1371,7 @@ pub struct OfferSubject {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareOfferParams {
+pub struct ShareOffersCreateParams {
     pub request_id: String,
     pub gateway_key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1382,17 +1382,17 @@ pub struct ShareOfferParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareOfferResult {
+pub struct ShareOffersCreateResult {
     pub offer_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareOfferRevokeParams {
+pub struct ShareOffersRevokeParams {
     pub offer_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareOffersParams {
+pub struct ShareOffersListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<bool>,
 }
@@ -1411,11 +1411,11 @@ pub struct ShareOfferView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareOffersResult {
-    pub offers: Vec<ShareOfferView>,
+pub struct ShareOffersListResult {
+    pub items: Vec<ShareOfferView>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum OrgErrorCode {
+pub enum OrganizationErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "not_a_member")]
@@ -1430,12 +1430,12 @@ pub enum OrgErrorCode {
     SubjectNotFound,
     #[serde(rename = "offer_not_found")]
     OfferNotFound,
-    #[serde(rename = "offer_capacity")]
-    OfferCapacity,
-    #[serde(rename = "org_unavailable")]
-    OrgUnavailable,
+    #[serde(rename = "offer_limit_reached")]
+    OfferLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
-impl OrgErrorCode {
+impl OrganizationErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
@@ -1445,19 +1445,19 @@ impl OrgErrorCode {
             Self::NotRegistered => "not_registered",
             Self::SubjectNotFound => "subject_not_found",
             Self::OfferNotFound => "offer_not_found",
-            Self::OfferCapacity => "offer_capacity",
-            Self::OrgUnavailable => "org_unavailable",
+            Self::OfferLimitReached => "offer_limit_reached",
+            Self::Unavailable => "unavailable",
         }
     }
 }
-impl nessa_product_values::ErrorCode for OrgErrorCode {
+impl nessa_product_values::ErrorCode for OrganizationErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgLinkParams {
+pub struct OrganizationLinkParams {
     pub organization_id: String,
     pub organization_name: String,
     pub keys: Vec<String>,
@@ -1469,7 +1469,7 @@ pub struct OrgLinkParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgLinkView {
+pub struct OrganizationLinkView {
     pub organization_id: String,
     pub organization_name: String,
     pub keys: Vec<String>,
@@ -1480,9 +1480,9 @@ pub struct OrgLinkView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgLinkStatusResult {
+pub struct OrganizationLinkStatusResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<OrgLinkView>,
+    pub link: Option<OrganizationLinkView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gateway_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1492,32 +1492,32 @@ pub struct OrgLinkStatusResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgUnlinkResult {
+pub struct OrganizationUnlinkResult {
     pub removed_shares: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgGatewayProofParams {
+pub struct OrganizationProveGatewayParams {
     pub organization_id: String,
     pub person: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OrgGatewayProofResult {
+pub struct OrganizationProveGatewayResult {
     pub gateway_key: String,
     pub proof: String,
     pub proved_at_ms: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum OrgLinkErrorCode {
+pub enum OrganizationLinkErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "org_mismatch")]
-    OrgMismatch,
+    #[serde(rename = "organization_mismatch")]
+    OrganizationMismatch,
     #[serde(rename = "person_mismatch")]
     PersonMismatch,
-    #[serde(rename = "org_link_unavailable")]
-    OrgLinkUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "statement_malformed")]
     StatementMalformed,
     #[serde(rename = "statement_bad_signature")]
@@ -1540,16 +1540,16 @@ pub enum OrgLinkErrorCode {
     StatementTooLong,
     #[serde(rename = "statement_older")]
     StatementOlder,
-    #[serde(rename = "org_link_changed")]
-    OrgLinkChanged,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
 }
-impl OrgLinkErrorCode {
+impl OrganizationLinkErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::OrgMismatch => "org_mismatch",
+            Self::OrganizationMismatch => "organization_mismatch",
             Self::PersonMismatch => "person_mismatch",
-            Self::OrgLinkUnavailable => "org_link_unavailable",
+            Self::Unavailable => "unavailable",
             Self::StatementMalformed => "statement_malformed",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementWrongKind => "statement_wrong_kind",
@@ -1561,69 +1561,69 @@ impl OrgLinkErrorCode {
             Self::StatementExpired => "statement_expired",
             Self::StatementTooLong => "statement_too_long",
             Self::StatementOlder => "statement_older",
-            Self::OrgLinkChanged => "org_link_changed",
+            Self::RevisionMoved => "revision_moved",
         }
     }
 }
-impl nessa_product_values::ErrorCode for OrgLinkErrorCode {
+impl nessa_product_values::ErrorCode for OrganizationLinkErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestRefreshParams {
+pub struct GuestsRefreshParams {
     pub statement: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestRefreshResult {
+pub struct GuestsRefreshResult {
     pub until_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestKeyResult {
+pub struct GuestsGetKeyResult {
     pub guest_key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct VisitorStatementParams {
+pub struct VisitorsAttestParams {
     pub toward: String,
     pub window_key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct VisitorStatementResult {
+pub struct VisitorsAttestResult {
     pub statement: String,
     pub until_ms: u64,
     pub origin: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestDialParams {
+pub struct GuestsDialParams {
     pub gateway_key: String,
     pub statement: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestDialResult {
+pub struct GuestsDialResult {
     pub path: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GuestHangUpParams {
+pub struct GuestsHangUpParams {
     pub gateway_key: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GuestDialErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "org_not_linked")]
-    OrgNotLinked,
-    #[serde(rename = "guest_capacity")]
-    GuestCapacity,
-    #[serde(rename = "guest_unavailable")]
-    GuestUnavailable,
+    #[serde(rename = "organization_not_linked")]
+    OrganizationNotLinked,
+    #[serde(rename = "guest_limit_reached")]
+    GuestLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "statement_malformed")]
     StatementMalformed,
     #[serde(rename = "statement_bad_signature")]
@@ -1649,9 +1649,9 @@ impl GuestDialErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::OrgNotLinked => "org_not_linked",
-            Self::GuestCapacity => "guest_capacity",
-            Self::GuestUnavailable => "guest_unavailable",
+            Self::OrganizationNotLinked => "organization_not_linked",
+            Self::GuestLimitReached => "guest_limit_reached",
+            Self::Unavailable => "unavailable",
             Self::StatementMalformed => "statement_malformed",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementWrongKind => "statement_wrong_kind",
@@ -1676,8 +1676,8 @@ pub enum GuestErrorCode {
     InvalidRequest,
     #[serde(rename = "not_a_guest")]
     NotAGuest,
-    #[serde(rename = "guest_session_ended")]
-    GuestSessionEnded,
+    #[serde(rename = "guest_ended")]
+    GuestEnded,
     #[serde(rename = "statement_malformed")]
     StatementMalformed,
     #[serde(rename = "statement_bad_signature")]
@@ -1706,7 +1706,7 @@ impl GuestErrorCode {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::NotAGuest => "not_a_guest",
-            Self::GuestSessionEnded => "guest_session_ended",
+            Self::GuestEnded => "guest_ended",
             Self::StatementMalformed => "statement_malformed",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementWrongKind => "statement_wrong_kind",
@@ -1736,17 +1736,17 @@ pub struct AgentProfile {
     pub model: String,
     pub approval_mode: ApprovalMode,
     pub connector_ids: Vec<String>,
-    pub bound_conversations: u64,
+    pub bound_sessions: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubAppReadParams {}
+pub struct GithubAppGetParams {}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubAppReadResult {
+pub struct GithubAppGetResult {
     pub registered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_id: Option<u64>,
+    pub github_app_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1772,7 +1772,7 @@ pub struct GithubAppRegisterResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorAuthorizeResult {
+pub struct ConnectorsAuthorizeResult {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt_id: Option<String>,
@@ -1793,9 +1793,9 @@ pub struct ConnectorChangeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorCreateParams {
+pub struct ConnectorsCreateParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub owner_id: String,
     pub kind: ConnectorKind,
     pub name: String,
@@ -1808,8 +1808,8 @@ pub struct ConnectorCreateParams {
 pub enum ConnectorErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "connector_not_found")]
     ConnectorNotFound,
     #[serde(rename = "connector_owner_not_found")]
@@ -1822,12 +1822,12 @@ pub enum ConnectorErrorCode {
     ConnectorRegistrationUnsupported,
     #[serde(rename = "connector_discovery_failed")]
     ConnectorDiscoveryFailed,
-    #[serde(rename = "connector_capacity")]
-    ConnectorCapacity,
-    #[serde(rename = "connector_store_unavailable")]
-    ConnectorStoreUnavailable,
-    #[serde(rename = "connector_forbidden")]
-    ConnectorForbidden,
+    #[serde(rename = "connector_limit_reached")]
+    ConnectorLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
     #[serde(rename = "github_app_not_registered")]
     GithubAppNotRegistered,
     #[serde(rename = "github_app_unavailable")]
@@ -1839,16 +1839,16 @@ impl ConnectorErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorOwnerNotFound => "connector_owner_not_found",
             Self::ConnectorInUse => "connector_in_use",
             Self::ConnectorUrlInvalid => "connector_url_invalid",
             Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
             Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
-            Self::ConnectorCapacity => "connector_capacity",
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
+            Self::ConnectorLimitReached => "connector_limit_reached",
+            Self::Unavailable => "unavailable",
+            Self::NotAllowed => "not_allowed",
             Self::GithubAppNotRegistered => "github_app_not_registered",
             Self::GithubAppUnavailable => "github_app_unavailable",
             Self::GithubInstallationUnknown => "github_installation_unknown",
@@ -1877,21 +1877,21 @@ impl ConnectorKind {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorListParams {
+pub struct ConnectorsListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorListResult {
+pub struct ConnectorsListResult {
     pub revision: u64,
-    pub connectors: Vec<TeamConnector>,
+    pub items: Vec<TeamConnector>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectorRefParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub connector_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -1935,7 +1935,7 @@ pub struct ProfileChangeResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProfileConnectorParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub profile_id: String,
     pub connector_id: String,
 }
@@ -1943,8 +1943,8 @@ pub struct ProfileConnectorParams {
 pub enum ProfileErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "profile_not_found")]
     ProfileNotFound,
     #[serde(rename = "profile_owner_not_found")]
@@ -1959,18 +1959,18 @@ pub enum ProfileErrorCode {
     ConnectorNotAttachable,
     #[serde(rename = "profile_in_use")]
     ProfileInUse,
-    #[serde(rename = "profile_capacity")]
-    ProfileCapacity,
-    #[serde(rename = "profile_store_unavailable")]
-    ProfileStoreUnavailable,
-    #[serde(rename = "profile_forbidden")]
-    ProfileForbidden,
+    #[serde(rename = "profile_limit_reached")]
+    ProfileLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
 }
 impl ProfileErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::ProfileNotFound => "profile_not_found",
             Self::ProfileOwnerNotFound => "profile_owner_not_found",
             Self::ProfileAgentUnsupported => "profile_agent_unsupported",
@@ -1978,9 +1978,9 @@ impl ProfileErrorCode {
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorNotAttachable => "connector_not_attachable",
             Self::ProfileInUse => "profile_in_use",
-            Self::ProfileCapacity => "profile_capacity",
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-            Self::ProfileForbidden => "profile_forbidden",
+            Self::ProfileLimitReached => "profile_limit_reached",
+            Self::Unavailable => "unavailable",
+            Self::NotAllowed => "not_allowed",
         }
     }
 }
@@ -1991,27 +1991,27 @@ impl nessa_product_values::ErrorCode for ProfileErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileListParams {
+pub struct AgentProfilesListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileListResult {
+pub struct AgentProfilesListResult {
     pub revision: u64,
-    pub profiles: Vec<AgentProfile>,
+    pub items: Vec<AgentProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_profile_id: Option<String>,
+    pub session_profile_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileRemoveParams {
+pub struct AgentProfilesDeleteParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub profile_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2021,9 +2021,9 @@ pub struct ProfileRevisionConflictDetails {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileSaveParams {
+pub struct AgentProfilesSaveParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     pub owner_id: String,
@@ -2053,23 +2053,23 @@ pub struct TeamConnector {
 pub enum DirectoryErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "enterprise_not_configured")]
-    EnterpriseNotConfigured,
-    #[serde(rename = "enterprise_unavailable")]
-    EnterpriseUnavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "directory_view_too_old")]
     DirectoryViewTooOld,
-    #[serde(rename = "directory_cursor_stale")]
-    DirectoryCursorStale,
+    #[serde(rename = "page_expired")]
+    PageExpired,
 }
 impl DirectoryErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::NotSupported => "not_supported",
+            Self::Unavailable => "unavailable",
             Self::DirectoryViewTooOld => "directory_view_too_old",
-            Self::DirectoryCursorStale => "directory_cursor_stale",
+            Self::PageExpired => "page_expired",
         }
     }
 }
@@ -2082,8 +2082,8 @@ impl nessa_product_values::ErrorCode for DirectoryErrorCode {
 pub enum VisitorStatementErrorCode {
     #[serde(rename = "not_active_member")]
     NotActiveMember,
-    #[serde(rename = "not_person_session")]
-    NotPersonSession,
+    #[serde(rename = "not_a_person")]
+    NotAPerson,
     #[serde(rename = "sharing_in_off")]
     SharingInOff,
     #[serde(rename = "target_has_no_origin")]
@@ -2097,7 +2097,7 @@ impl VisitorStatementErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotActiveMember => "not_active_member",
-            Self::NotPersonSession => "not_person_session",
+            Self::NotAPerson => "not_a_person",
             Self::SharingInOff => "sharing_in_off",
             Self::TargetHasNoOrigin => "target_has_no_origin",
             Self::TargetNotJoined => "target_not_joined",
@@ -2114,29 +2114,29 @@ impl nessa_product_values::ErrorCode for VisitorStatementErrorCode {
 pub enum DeviceGrantErrorCode {
     #[serde(rename = "capabilities_refused")]
     CapabilitiesRefused,
-    #[serde(rename = "conversation_deleted")]
-    ConversationDeleted,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
-    #[serde(rename = "conversation_storage_unavailable")]
-    ConversationStorageUnavailable,
-    #[serde(rename = "conversations_not_configured")]
-    ConversationsNotConfigured,
-    #[serde(rename = "share_grant_changed")]
-    ShareGrantChanged,
-    #[serde(rename = "share_target_not_paired")]
-    ShareTargetNotPaired,
+    #[serde(rename = "session_deleted")]
+    SessionDeleted,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
+    #[serde(rename = "device_not_paired")]
+    DeviceNotPaired,
 }
 impl DeviceGrantErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CapabilitiesRefused => "capabilities_refused",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::ShareGrantChanged => "share_grant_changed",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::NotSupported => "not_supported",
+            Self::RevisionMoved => "revision_moved",
+            Self::DeviceNotPaired => "device_not_paired",
         }
     }
 }
@@ -2147,28 +2147,28 @@ impl nessa_product_values::ErrorCode for DeviceGrantErrorCode {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum FolderGrantErrorCode {
-    #[serde(rename = "directory_unavailable")]
-    DirectoryUnavailable,
-    #[serde(rename = "not_a_file")]
-    NotAFile,
-    #[serde(rename = "not_found")]
-    NotFound,
-    #[serde(rename = "request_conflict")]
-    RequestConflict,
-    #[serde(rename = "share_target_not_paired")]
-    ShareTargetNotPaired,
-    #[serde(rename = "unsupported")]
-    Unsupported,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "not_a_folder")]
+    NotAFolder,
+    #[serde(rename = "path_not_found")]
+    PathNotFound,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "device_not_paired")]
+    DeviceNotPaired,
+    #[serde(rename = "folder_not_supported")]
+    FolderNotSupported,
 }
 impl FolderGrantErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::DirectoryUnavailable => "directory_unavailable",
-            Self::NotAFile => "not_a_file",
-            Self::NotFound => "not_found",
-            Self::RequestConflict => "request_conflict",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
-            Self::Unsupported => "unsupported",
+            Self::Unavailable => "unavailable",
+            Self::NotAFolder => "not_a_folder",
+            Self::PathNotFound => "path_not_found",
+            Self::RequestReused => "request_reused",
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::FolderNotSupported => "folder_not_supported",
         }
     }
 }
@@ -2179,7 +2179,7 @@ impl nessa_product_values::ErrorCode for FolderGrantErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectorySearchParams {
+pub struct EnterpriseSearchPeopleParams {
     pub query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
@@ -2202,14 +2202,14 @@ pub struct DirectoryPerson {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectorySearchResult {
-    pub people: Vec<DirectoryPerson>,
+pub struct EnterpriseSearchPeopleResult {
+    pub items: Vec<DirectoryPerson>,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub after: Option<String>,
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryTeamsParams {
+pub struct EnterpriseListTeamsParams {
     pub organization: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2222,7 +2222,7 @@ pub struct DirectoryTeam {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryTeamsResult {
-    pub teams: Vec<DirectoryTeam>,
+pub struct EnterpriseListTeamsResult {
+    pub items: Vec<DirectoryTeam>,
     pub complete: bool,
 }

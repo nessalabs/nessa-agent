@@ -17,18 +17,18 @@ export default story(
     }
     const read = await admin.account.listBudgets()
     const set = await admin.account.setBudget(
-      { revision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
+      { ifRevision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
       { requestId: "set" },
     )
     const retried = await admin.account.setBudget(
-      { revision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
+      { ifRevision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
       { requestId: "set" },
     )
     assert.equal(retried.revision, set.revision, "a retry answers its first result")
     assert.equal(
       await refusalCode(
         admin.account.setBudget(
-          { revision: set.revision, scope, period: "day", limitMicros: 1 },
+          { ifRevision: set.revision, scope, period: "day", limitMicros: 1 },
           { requestId: "set" },
         ),
       ),
@@ -36,7 +36,7 @@ export default story(
       "a request id reused for another change is refused",
     )
     const nothing = await admin.account.deleteBudget(
-      { revision: set.revision, scope, period: "month" },
+      { ifRevision: set.revision, scope, period: "month" },
       { requestId: "none" },
     )
     assert.equal(nothing.revision, set.revision, "removing no limit moves no revision")

@@ -1,10 +1,10 @@
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
 export type GatewayAsk =
-  | "chats.read"
-  | "chats.change"
-  | "chats.read.everywhere"
-  | "chats.change.everywhere"
+  | "sessions.read"
+  | "sessions.change"
+  | "sessions.read.everywhere"
+  | "sessions.change.everywhere"
   | "issues.read"
   | "issues.change"
   | "issues.read.everywhere"
@@ -15,11 +15,11 @@ export type GatewayAsk =
   | "artifacts.change.everywhere"
   | "records.read"
   | "records.change"
-  | "workspace.change"
-  | "workspace.read.everywhere"
-  | "workspace.change.everywhere"
-  | "devices.read.everywhere"
-  | "devices.change.everywhere"
+  | "window.change"
+  | "window.read.everywhere"
+  | "window.change.everywhere"
+  | "machines.read.everywhere"
+  | "machines.change.everywhere"
   | "terminals.read.everywhere"
   | "terminals.change.everywhere"
   | "sharing.read"
@@ -61,8 +61,8 @@ const everywhere = (label: string, detail?: string): AskFacts => ({
 })
 
 const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
-  "chats.read": { label: "Read its own chats", group: "Its chats", critical: false },
-  "chats.change": {
+  "sessions.read": { label: "Read its own chats", group: "Its chats", critical: false },
+  "sessions.change": {
     label: "Read, start and message its own chats",
     group: "Its chats",
     critical: false,
@@ -107,7 +107,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Its project",
     critical: false,
   },
-  "workspace.change": {
+  "window.change": {
     label: "Open chats and web pages in Nessa’s window",
     group: "Nessa’s window",
     critical: false,
@@ -143,8 +143,8 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Change your agents",
     "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, stopping all turns",
   ),
-  "chats.read.everywhere": everywhere("Read all your chats"),
-  "chats.change.everywhere": everywhere(
+  "sessions.read.everywhere": everywhere("Read all your chats"),
+  "sessions.change.everywhere": everywhere(
     "Use all your chats",
     "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
   ),
@@ -152,11 +152,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
   ),
-  "workspace.read.everywhere": everywhere(
+  "window.read.everywhere": everywhere(
     "See what is open in Nessa’s window",
     "It can see which chats, terminals, plugins and side panels are open, and where",
   ),
-  "workspace.change.everywhere": everywhere(
+  "window.change.everywhere": everywhere(
     "Arrange Nessa’s window",
     "It can see what is open, open and close side panels and the chats it may read, and switch views while you work",
   ),
@@ -165,11 +165,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Use all your artifacts",
     "It can read, edit, comment on and delete any of them",
   ),
-  "devices.read.everywhere": everywhere(
+  "machines.read.everywhere": everywhere(
     "See your computers and cloud boxes",
     "It can see this computer’s name, system, load and disks, the address it is reached at, your other computers and cloud boxes, and how much is running",
   ),
-  "devices.change.everywhere": everywhere(
+  "machines.change.everywhere": everywhere(
     "Manage your computers and cloud boxes",
     "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
   ),
@@ -258,14 +258,14 @@ function startsOff(name: AskName): boolean {
 const GIVEN_IN_PART: Readonly<
   Record<Exclude<GatewayAsk, "everything">, readonly GatewayAsk[]>
 > = {
-  "chats.read": ["chats.read"],
-  "chats.change": ["chats.read", "chats.change"],
-  "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
-  "chats.change.everywhere": [
-    "chats.read",
-    "chats.change",
-    "chats.read.everywhere",
-    "chats.change.everywhere",
+  "sessions.read": ["sessions.read"],
+  "sessions.change": ["sessions.read", "sessions.change"],
+  "sessions.read.everywhere": ["sessions.read", "sessions.read.everywhere"],
+  "sessions.change.everywhere": [
+    "sessions.read",
+    "sessions.change",
+    "sessions.read.everywhere",
+    "sessions.change.everywhere",
   ],
   "issues.read": ["issues.read"],
   "issues.change": ["issues.read", "issues.change"],
@@ -287,15 +287,18 @@ const GIVEN_IN_PART: Readonly<
   ],
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
-  "workspace.change": ["workspace.change"],
-  "workspace.read.everywhere": ["workspace.read.everywhere"],
-  "workspace.change.everywhere": [
-    "workspace.change",
-    "workspace.read.everywhere",
-    "workspace.change.everywhere",
+  "window.change": ["window.change"],
+  "window.read.everywhere": ["window.read.everywhere"],
+  "window.change.everywhere": [
+    "window.change",
+    "window.read.everywhere",
+    "window.change.everywhere",
   ],
-  "devices.read.everywhere": ["devices.read.everywhere"],
-  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "machines.read.everywhere": ["machines.read.everywhere"],
+  "machines.change.everywhere": [
+    "machines.read.everywhere",
+    "machines.change.everywhere",
+  ],
   "terminals.read.everywhere": ["terminals.read.everywhere"],
   "terminals.change.everywhere": [
     "terminals.read.everywhere",

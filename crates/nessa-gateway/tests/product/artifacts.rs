@@ -6,7 +6,7 @@ fn frame(params: Value) -> RequestFrame {
     serde_json::from_value(json!({
         "type": "req",
         "id": "one",
-        "method": "artifact.follow",
+        "method": "artifacts.follow",
         "params": params,
     }))
     .unwrap()
@@ -18,10 +18,10 @@ fn a_request_goes_to_the_artifact_only_when_it_names_no_chat() {
     assert!(names_no_chat(&frame(json!({ "artifactId": artifact }))));
     assert!(!names_no_chat(&frame(json!({
         "artifactId": artifact,
-        "conversationId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "00000000-0000-4000-8000-000000000001",
     }))));
     assert!(!names_no_chat(&frame(json!({
         "artifactId": artifact,
-        "conversationId": null,
+        "sessionId": null,
     }))));
 }

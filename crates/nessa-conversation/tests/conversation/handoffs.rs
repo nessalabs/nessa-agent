@@ -29,7 +29,7 @@ use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::domain::ConversationTitle;
@@ -657,7 +657,7 @@ async fn changed_context_cannot_attach_a_pending_switch() {
         assert!(matches!(
             fixture.switch(&id, "interrupted").await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUncertain
+                code: SessionErrorCode::ApprovalModeUncertain
             })
         ));
     }
@@ -1042,7 +1042,7 @@ async fn spec_model_033_s15_handoff_not_applied() {
     assert!(matches!(
         fixture.switch(&id, "switch").await,
         Err(ConversationError::SelectionNotApplied {
-            code: ConversationErrorCode::AgentOperationFailed
+            code: SessionErrorCode::AgentOperationFailed
         })
     ));
     let settled = fixture
@@ -1061,7 +1061,7 @@ async fn spec_model_033_s15_handoff_not_applied() {
     assert!(matches!(
         fixture.switch(&id, "switch").await,
         Err(ConversationError::SelectionNotApplied {
-            code: ConversationErrorCode::AgentOperationFailed
+            code: SessionErrorCode::AgentOperationFailed
         })
     ));
 
@@ -1095,7 +1095,7 @@ async fn spec_model_040_failure_code_before_slot_publish() {
         matches!(
             refused,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AgentSignInRequired
+                code: SessionErrorCode::AgentSignInRequired
             })
         ),
         "{refused:?}"
@@ -2780,7 +2780,7 @@ async fn spec_model_040_diagnostic_not_persisted_stays_pending() {
             matches!(
                 retry,
                 Err(ConversationError::SelectionNotApplied {
-                    code: ConversationErrorCode::AgentSignInRequired
+                    code: SessionErrorCode::AgentSignInRequired
                 })
             ),
             "{retry:?}"
@@ -3263,7 +3263,7 @@ async fn spec_model_040_retained_failure_retries_its_diagnostic_before_settlemen
         .lock()
         .await
         .insert(id.clone(), slot.clone());
-    for expected in [None, Some(ConversationErrorCode::ApprovalModeUncertain)] {
+    for expected in [None, Some(SessionErrorCode::ApprovalModeUncertain)] {
         if expected.is_some() {
             raw.execute_batch("DROP TRIGGER block_code").unwrap();
         }
@@ -3291,7 +3291,7 @@ async fn spec_model_040_retained_failure_retries_its_diagnostic_before_settlemen
         assert!(matches!(
             fixture.switch(&id, "interrupted").await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUncertain
+                code: SessionErrorCode::ApprovalModeUncertain
             })
         ));
     }
@@ -3421,9 +3421,9 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&source, &read, None, None, false, None)
         .await
         .unwrap();
-    assert_eq!(original.root_conversation_id, source.to_string());
-    assert!(original.parent_conversation_id.is_none());
-    assert!(original.turns.is_empty());
+    assert_eq!(original.root_session_id, source.to_string());
+    assert!(original.parent_session_id.is_none());
+    assert!(original.items.is_empty());
     fixture.turn(&source, "first").await;
     let store = service.commands().unwrap();
     let parent = new_id();
@@ -3474,10 +3474,10 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&child, &read, None, Some(1), false, None)
         .await
         .unwrap();
-    assert_eq!(latest.parent_conversation_id, Some(parent.to_string()));
-    assert_eq!(latest.root_conversation_id, source.to_string());
-    assert_eq!(latest.turns[0].said, "said third");
-    assert!(latest.turns[0].tools.is_none());
+    assert_eq!(latest.parent_session_id, Some(parent.to_string()));
+    assert_eq!(latest.root_session_id, source.to_string());
+    assert_eq!(latest.items[0].said, "said third");
+    assert!(latest.items[0].tools.is_none());
     assert_eq!(latest.next, Some(2));
     fixture.turn(&child, "fourth").await;
     let earlier = service
@@ -3486,7 +3486,7 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .unwrap();
     assert_eq!(
         earlier
-            .turns
+            .items
             .iter()
             .map(|t| t.said.as_str())
             .collect::<Vec<_>>(),
@@ -3497,13 +3497,13 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&child, &read, None, None, false, Some("SaId THI"))
         .await
         .unwrap();
-    assert_eq!(hits.turns.len(), 1);
-    assert!(hits.turns[0].tools.is_some());
+    assert_eq!(hits.items.len(), 1);
+    assert!(hits.items[0].tools.is_some());
     assert!(service
         .read_transcript(&child, &read, None, None, true, Some("private"))
         .await
         .unwrap()
-        .turns
+        .items
         .is_empty());
     for (before, limit, q) in [
         (Some(20), None, None),

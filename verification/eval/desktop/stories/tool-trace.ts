@@ -48,8 +48,8 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.sessions.get({ conversationId: chatId })
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const replyText = "trace waterfall completed"
 
     await agent.queueTurn({
@@ -123,21 +123,19 @@ export default story(
     assert.ok(liveDrawn.line.includes("Working"), `live line reads ${liveDrawn.line}`)
 
     const settledView = await waitFor(
-      () => client.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "trace turn to complete",
     )
     const turn = settledView.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     assert.ok(turn, "trace turn completed")
-    const tools = settledView.tools.filter(
-      (tool) => tool.executionId === turn.executionId,
-    )
+    const tools = settledView.tools.filter((tool) => tool.turnId === turn.turnId)
     assert.equal(tools.length, TRACE_CALLS.length)
     for (const [index, tool] of tools.entries()) {
       const call = TRACE_CALLS[index]

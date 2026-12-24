@@ -35,7 +35,6 @@ export type GuestReachOptions<
   changed(gatewayKey: string, view: GuestReachView<Client> | undefined): void
 }
 
-/** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
 export function guestReaches<
   Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
 >(options: GuestReachOptions<Client>, connect: Connect<Client>): GuestReaches<Client> {

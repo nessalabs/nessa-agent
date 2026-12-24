@@ -1841,6 +1841,44 @@ impl Agent {
         Ok(())
     }
 
+    /// The captured stop that ended this turn, if one did.
+    pub(super) async fn stop_behind(
+        &self,
+        index: usize,
+        work: &WorkPermit,
+        result: &Result<ExecutionOutcome, AgentError>,
+    ) -> Option<InvocationCancellationEvent> {
+        if !work.execution_started()
+            || matches!(
+                result,
+                Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed)
+            )
+            || self.inner.manager.invocation_cancelled(index).await
+        {
+            work.cancellation()
+        } else {
+            None
+        }
+    }
+
+    /// Save a result, for a scheduled turn together with the stop behind it.
+    async fn finish_invocation(
+        &self,
+        index: usize,
+        saved_index: Option<usize>,
+        work: &WorkPermit,
+        result: &Result<ExecutionOutcome, AgentError>,
+    ) -> Result<(), StorageError> {
+        let stop = match saved_index {
+            Some(_) => self.stop_behind(index, work, result).await,
+            None => None,
+        };
+        self.inner
+            .manager
+            .finish_stopped(index, result.clone(), stop)
+            .await
+    }
+
     async fn settle_undispatched_invocation(
         &self,
         index: usize,
@@ -1861,7 +1899,10 @@ impl Agent {
             };
             result = Err(failure.bounded());
         }
-        let result = match self.inner.manager.finish(index, result.clone()).await {
+        let finished = self
+            .finish_invocation(index, saved_index, work, &result)
+            .await;
+        let result = match finished {
             Ok(()) => result,
             Err(error) => Err(AgentError::StorageAfterExecution {
                 error,
@@ -2024,7 +2065,10 @@ impl Agent {
                     }
                     .bounded();
                 }
-                return match self.inner.manager.finish(index, Err(error.clone())).await {
+                let finished = self
+                    .finish_invocation(index, saved_index, work, &Err(error.clone()))
+                    .await;
+                return match finished {
                     Ok(()) => Err(error),
                     Err(storage) => Err(AgentError::StorageAfterExecution {
                         error: storage,
@@ -2093,7 +2137,10 @@ impl Agent {
                     .bounded();
                 }
                 let result = Err(error);
-                let settled = match self.inner.manager.finish(index, result.clone()).await {
+                let finished = self
+                    .finish_invocation(index, saved_index, work, &result)
+                    .await;
+                let settled = match finished {
                     Ok(()) => result,
                     Err(error) => Err(AgentError::StorageAfterExecution {
                         error,
@@ -2669,7 +2716,10 @@ impl Agent {
             None => result.expect("backend settled"),
         }
         .map_err(AgentError::bounded);
-        if let Err(error) = self.inner.manager.finish(index, result.clone()).await {
+        if let Err(error) = self
+            .finish_invocation(index, saved_index, work, &result)
+            .await
+        {
             storage_failure.get_or_insert(error);
         }
         let result = match storage_failure {
@@ -2920,15 +2970,23 @@ impl Agent {
             explanation,
         )
         .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
-        self.cancel_permission(PermissionCancellationRequest {
-            key: None,
-            execution_id: event.execution_id().clone(),
-            id,
-            reason: PermissionCancellationReason::custom(custom),
-            actor: attribution.actor().clone(),
-        })
-        .await
-        .map(|_| ())
+        let withdrawn = self
+            .cancel_permission(PermissionCancellationRequest {
+                key: None,
+                execution_id: event.execution_id().clone(),
+                id,
+                reason: PermissionCancellationReason::custom(custom),
+                actor: attribution.actor().clone(),
+            })
+            .await?;
+        self.inner
+            .manager
+            .event(self.inner.manager.observed(ExecutionEvent::new(
+                event.execution_id().clone(),
+                ExecutionUpdate::PermissionCancelled(withdrawn),
+            )))
+            .await
+            .map_err(AgentError::Storage)
     }
     // Confirmed teardown must settle admitted execution work, including audit-only
     // cleanup errors. Uncertain teardown cannot promise settlement: the caller

@@ -53,7 +53,7 @@ async function signedIn(
       .map((entry) => join(world.server.directory, entry))
   const databases = () => files((path) => path.includes(DATABASE))
   const newCode = async () => {
-    const isBusy = (error: unknown) => String(error).includes("vault_busy")
+    const isBusy = (error: unknown) => String(error).includes("busy")
     const made = await waitFor(
       () =>
         owner.account.createVaultRecoveryCode().catch((error: unknown) => {

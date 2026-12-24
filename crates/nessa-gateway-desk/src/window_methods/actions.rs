@@ -34,11 +34,11 @@ pub(super) fn answered(
 
 fn cannot(code: WorkspaceCommandRefusal) -> WindowCannot {
     match code {
-        WorkspaceCommandRefusal::ConversationNotListed => WindowCannot::ConversationNotListed,
+        WorkspaceCommandRefusal::SessionNotListed => WindowCannot::ConversationNotListed,
         WorkspaceCommandRefusal::NotOnScreen => WindowCannot::NotOnScreen,
         WorkspaceCommandRefusal::TabNotFound => WindowCannot::TabNotFound,
         WorkspaceCommandRefusal::NoSessionList => WindowCannot::NoSessionList,
-        WorkspaceCommandRefusal::NoChatFocused => WindowCannot::NoChatFocused,
+        WorkspaceCommandRefusal::NoSessionFocused => WindowCannot::NoChatFocused,
         WorkspaceCommandRefusal::NoRoom => WindowCannot::NoRoom,
         WorkspaceCommandRefusal::Covered => WindowCannot::Covered,
     }
@@ -51,7 +51,7 @@ pub(super) fn arranged(wire: WorkspaceArrangeAction) -> Option<WindowAction> {
         wire.open,
         wire.view,
         wire.widget,
-        wire.conversation_id,
+        wire.session_id,
         wire.place,
     ) {
         (WorkspaceArrangeKind::Sidebar, Some(open), None, None, None, None) => {
@@ -81,7 +81,7 @@ pub(super) fn arranged(wire: WorkspaceArrangeAction) -> Option<WindowAction> {
                 WorkspaceView::Agents => WindowView::Agents,
             }))
         }
-        (WorkspaceArrangeKind::OpenConversation, None, None, None, id @ Some(_), place) => {
+        (WorkspaceArrangeKind::OpenSession, None, None, None, id @ Some(_), place) => {
             Some(WindowAction::Open {
                 conversation: conversation(id)?,
                 place: match place {
@@ -105,7 +105,7 @@ pub(super) fn action_to_wire(action: &WindowAction) -> WorkspaceAction {
         open: None,
         view: None,
         widget: None,
-        conversation_id: None,
+        session_id: None,
         place: None,
     };
     match action {
@@ -132,8 +132,8 @@ pub(super) fn action_to_wire(action: &WindowAction) -> WorkspaceAction {
             conversation,
             place,
         } => {
-            wire.kind = WorkspaceActionKind::OpenConversation;
-            wire.conversation_id = Some(conversation.to_string());
+            wire.kind = WorkspaceActionKind::OpenSession;
+            wire.session_id = Some(conversation.to_string());
             wire.place = Some(match place {
                 OpenPlace::Beside => WorkspaceOpenPlace::Beside,
                 OpenPlace::Right => WorkspaceOpenPlace::Right,
@@ -143,11 +143,11 @@ pub(super) fn action_to_wire(action: &WindowAction) -> WorkspaceAction {
         }
         WindowAction::Focus(conversation) => {
             wire.kind = WorkspaceActionKind::FocusPane;
-            wire.conversation_id = Some(conversation.to_string());
+            wire.session_id = Some(conversation.to_string());
         }
         WindowAction::Close(conversation) => {
             wire.kind = WorkspaceActionKind::ClosePane;
-            wire.conversation_id = Some(conversation.to_string());
+            wire.session_id = Some(conversation.to_string());
         }
     }
     wire

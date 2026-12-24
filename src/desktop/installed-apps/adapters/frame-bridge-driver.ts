@@ -25,7 +25,7 @@ import type { TabAsk, TabKind } from "../model/app-tabs"
 import type { PickedCommand } from "../../workspace/model/chat-command"
 import { AppSessionClosed, type AppSessions } from "./app-sessions"
 
-const openReference = "reference.open"
+const openReference = "window.show"
 
 export const appContextNotification = pageMessages.context
 

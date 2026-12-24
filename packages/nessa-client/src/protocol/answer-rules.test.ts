@@ -25,9 +25,9 @@ const credential = {
   principalId: "p",
   organizationId: "org",
   audienceId: "aud",
-  issuedAt: 5,
-  expiresAt: 6,
-  revokedAt: null,
+  issuedAtSeconds: 5,
+  expiresAtSeconds: 6,
+  revokedAtSeconds: null,
   grants: [{ action: "read", resource: { organizationId: "org", id: "r" } }],
 }
 const strangersGrant = {
@@ -67,9 +67,9 @@ const hook = {
   hookId: chat,
   label: "l",
   provider: "custom",
-  conversationId: chat,
+  sessionId: chat,
   url: "https://hooks.example/h",
-  createdAt: 1,
+  createdAtSeconds: 1,
   deliveredCount: 0,
   needsSigningSecret: false,
 }
@@ -82,18 +82,18 @@ const tunnel = {
   address: "wss://a",
 }
 const remote = {
-  id: "r",
+  remoteGatewayId: "r",
   sshAlias: "host",
   gatewayId: "gateway",
   buildVersion: "1",
   localPort: 1,
-  addedAt: 1,
+  addedAtSeconds: 1,
 }
-const twin = (box: string) => ({ box, channel: "ch_aaaaaaaaaa" })
-const place = { version: 1, homeBox: chat, twins: [twin(chat), twin(other)] }
-const channel = {
+const twin = (box: string) => ({ box, project: "ch_aaaaaaaaaa" })
+const place = { revision: 1, homeBox: chat, twins: [twin(chat), twin(other)] }
+const project = {
   owner: { kind: "person", id: "p" },
-  channelId: "default",
+  projectId: "default",
   name: "n",
   folder: "/f",
   folderMade: true,
@@ -102,25 +102,25 @@ const channel = {
   approvalMode: "ask",
   notes: "",
   createdAtMs: 1,
-  coordinatorConversationId: null,
+  coordinatorSessionId: null,
   coordinatorOn: false,
   place,
   twinOf: null,
 }
 const plain = { mode: "plain" }
-const styles = { nessa: {}, effective: { coordinator: plain, thread: plain } }
+const styles = { nessa: {}, effective: { coordinator: plain, session: plain } }
 const app = {
-  appId: "app",
+  pluginId: "app",
   packageVersion: "1",
   digest,
   views: [],
   commands: [],
-  conversations: 1,
+  sessions: 1,
   running: 0,
 }
 const halfCounted = { ...app, running: undefined }
 const review = {
-  appId: "app",
+  pluginId: "app",
   packageVersion: "1",
   entrypoint: "index.html",
   assetCount: 1,
@@ -137,7 +137,7 @@ const terminal = {
   terminalId: `t_${"0".repeat(32)}`,
   title: "t",
   kind: "shell",
-  requestId: "the-opener",
+  ofRequestId: "the-opener",
   folder: "/",
   shell: "sh",
   runsOn: "here",
@@ -166,10 +166,10 @@ const session = {
   membershipId: "m",
   credentialId: "c",
   audienceId: "gateway",
-  expiresAt: null,
+  expiresAtSeconds: null,
   complete: true,
   grants: credential.grants,
-  methods: ["server.health"],
+  methods: ["gateway.getHealth"],
 }
 const bytes = (count: number) => Array.from({ length: count }, () => 0)
 const enrollment = {
@@ -209,11 +209,11 @@ const agent = {
 }
 const generation = { agent: "claude", generation: 1 }
 const projectRule = {
-  id: "rule",
+  ruleId: "rule",
   projectId: "default",
   text: "t",
   state: "confirmed",
-  rev: 1,
+  revision: 1,
   source: { kind: "manual", label: "l" },
   updatedAtMs: 1,
 }
@@ -238,7 +238,7 @@ const logged = {
   changes: [],
   askedAtMs: 1,
 }
-const helperNote = { id: "note", text: "t", source: "s" }
+const helperNote = { noteId: "note", text: "t", source: "s" }
 const server = {
   kind: "stdio",
   name: "s",
@@ -253,19 +253,19 @@ const signInUrl = "https://sign.example"
 
 const cases: readonly Case[] = [
   [
-    "apps.revokeCredentials",
-    { appId: "app", requestId: "r" },
-    { appId: "app", requestId: "r", revoked: 1 },
-    { "is another app": { appId: "other" } },
+    "plugins.revokeCredentials",
+    { pluginId: "app", requestId: "r" },
+    { pluginId: "app", requestId: "r", revoked: 1 },
+    { "is another app": { pluginId: "other" } },
   ],
   [
-    "artifact.read",
+    "artifacts.read",
     { offset: 3, maxBytes: 9, size: 4 },
     { offset: 3, data: "AA==" },
     { "is another range": { offset: 0 }, "is short": { data: "" } },
   ],
   [
-    "attachment.begin",
+    "attachments.beginUpload",
     { requestId: "r" },
     {
       requestId: "r",
@@ -273,7 +273,7 @@ const cases: readonly Case[] = [
       ticket: "a".repeat(64),
       expiresAtMs: 1,
       digest: null,
-      mimeType: null,
+      mediaType: null,
       size: null,
     },
     {
@@ -282,67 +282,67 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "issue.children",
+    "issues.listChildren",
     { issue: "iss_1" },
-    { issues: [], complete: true },
+    { items: [], complete: true },
     { "ends early with no way on": { complete: false } },
   ],
   [
-    "issue.setSource",
+    "issues.setSource",
     { projectId: "default", requestId: "r" },
     {
       projectId: "default",
       source: { kind: "github", repository: "a/b", repositoryId: 1, state: "armed" },
-      sync: { state: "idle", sourceVersion: 1 },
+      sync: { state: "idle", sourceRevision: 1 },
     },
     {
       "is a provider still arming": { source: { kind: "provider", state: "pending" } },
     },
   ],
   [
-    "auth.session",
+    "connection.get",
     {},
     session,
     {
       "grants another organization": { grants: strangersGrant.grants },
-      "names a method twice": { methods: ["server.health", "server.health"] },
+      "names a method twice": { methods: ["gateway.getHealth", "gateway.getHealth"] },
     },
   ],
   [
-    "pairing.create",
+    "pairings.create",
     {},
     { code: "ABCD-EFGH", status: enrollment },
     { "says the same person of a phone": { status: samePhone } },
   ],
   [
-    "pairing.pending",
+    "pairings.list",
     {},
     { complete: true, items: [enrollment] },
     { "says the same person of a phone": { items: [samePhone] } },
   ],
   [
-    "pairing.approve",
+    "pairings.approve",
     {},
     { status: enrollment },
     { "says the same person of a phone": { status: samePhone } },
   ],
   [
-    "pairing.status",
+    "pairings.get",
     {},
     enrollment,
     { "says the same person of a phone": { class: "phone" } },
   ],
   [
-    "agents.describe",
+    "agents.listDetails",
     {},
-    { agents: [agent], snapshotId: 1, gatewayEpoch: epoch },
+    { items: [agent], snapshotId: 1, gatewayEpoch: epoch },
     {
-      "describes one twice": { agents: [agent, agent] },
-      "launches nothing it can name": { agents: [{ ...agent, kind: "standard-acp" }] },
+      "describes one twice": { items: [agent, agent] },
+      "launches nothing it can name": { items: [{ ...agent, kind: "standard-acp" }] },
     },
   ],
   [
-    "agents.recheckRuntimes",
+    "agents.checkRuntimes",
     {},
     { generations: [generation], gatewayEpoch: epoch },
     { "names one twice": { generations: [generation, generation] } },
@@ -360,28 +360,28 @@ const cases: readonly Case[] = [
     { "is another agent": { agent: "codex" } },
   ],
   [
-    "project.rules",
+    "projects.listRules",
     {},
-    { projectId: "default", rules: [projectRule], proposals: [], truncated: false },
-    { "lists one twice": { rules: [projectRule, projectRule] } },
+    { projectId: "default", items: [projectRule], proposals: [], truncated: false },
+    { "lists one twice": { items: [projectRule, projectRule] } },
   ],
   [
-    "decision.showAnyway",
+    "decisions.showAnyway",
     {},
     { ask },
     { "recommends what it does not offer": { ask: outOfReach } },
   ],
   [
-    "decision.log",
+    "decisions.listSettled",
     {},
-    { rows: [logged] },
+    { items: [logged] },
     {
-      "is about another question": { rows: [{ ...logged, askId: "b".repeat(32) }] },
-      "recommends what it does not offer": { rows: [{ ...logged, ask: outOfReach }] },
+      "is about another question": { items: [{ ...logged, askId: "b".repeat(32) }] },
+      "recommends what it does not offer": { items: [{ ...logged, ask: outOfReach }] },
     },
   ],
   [
-    "decision.overview",
+    "decisions.getOverview",
     {},
     {
       days: [],
@@ -408,7 +408,7 @@ const cases: readonly Case[] = [
           askWhy: true,
           ruleQuestions: true,
         },
-        rev: 1,
+        revision: 1,
       },
       notes: [helperNote],
       truncated: false,
@@ -419,69 +419,71 @@ const cases: readonly Case[] = [
   [
     "mcpServers.list",
     {},
-    { complete: true, revision: "1", servers: [server] },
+    { complete: true, revision: "1", items: [server] },
     {
-      "runs nothing": { servers: [without({ ...server, command: undefined })] },
-      "runs here and elsewhere": { servers: [{ ...server, id: "i", url: "https://u" }] },
+      "runs nothing": { items: [without({ ...server, command: undefined })] },
+      "runs here and elsewhere": {
+        items: [{ ...server, mcpServerId: "i", url: "https://u" }],
+      },
     },
   ],
   [
-    "mcpServers.inspect",
+    "mcpServers.check",
     {},
     { complete: true, tools: [] },
     { "is cut without a reason": { complete: false } },
   ],
   [
-    "conversation.create",
-    { conversationId: chat, requestId: "r" },
-    { conversationId: chat },
-    { "is another chat": { conversationId: other } },
+    "sessions.create",
+    { sessionId: chat, requestId: "r" },
+    { sessionId: chat },
+    { "is another chat": { sessionId: other } },
   ],
   [
-    "conversation.peek",
-    { conversationId: chat },
-    { conversationId: chat, executionId: null },
-    { "is another chat": { conversationId: other } },
+    "sessions.getActiveTurn",
+    { sessionId: chat },
+    { sessionId: chat, turnId: null },
+    { "is another chat": { sessionId: other } },
   ],
   [
-    "conversation.readEarlier",
-    { conversationId: chat },
+    "sessions.getEarlier",
+    { sessionId: chat },
     {
-      conversationId: chat,
+      sessionId: chat,
       messages: [],
       tools: [],
       handoffs: [],
       more: false,
       truncated: false,
     },
-    { "is another chat": { conversationId: other } },
+    { "is another chat": { sessionId: other } },
   ],
   [
-    "conversation.message",
+    "sessions.addNote",
     { requestId: "r" },
     { requestId: "r", messageId: "m", acceptedAtMs: 1, deliveryState: "pending" },
     { "started without a turn": { deliveryState: "assigned" } },
   ],
   [
-    "conversation.messageStatus",
-    { requestId: "r" },
-    { requestId: "r", found: false },
+    "sessions.getNote",
+    { ofRequestId: "r" },
+    { ofRequestId: "r", found: false },
     { "describes what it did not find": { messageId: "m" } },
   ],
   [
-    "conversation.setApprovalMode",
+    "sessions.setApprovalMode",
     { requestId: "r", mode: "ask" },
     { requestId: "r", mode: "ask" },
     { "set another mode": { mode: "full" } },
   ],
   [
-    "conversation.setUsageLimitAutoContinue",
+    "gateway.setAutoContinue",
     { requestId: "r", enabled: true },
     { requestId: "r", enabled: true },
     { "set the opposite": { enabled: false } },
   ],
   [
-    "conversation.permissionReview",
+    "reviews.read",
     { offset: 3, maxBytes: 9 },
     review3,
     {
@@ -491,11 +493,11 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "conversation.whoami",
-    { conversationId: chat },
+    "sessions.getIdentity",
+    { sessionId: chat },
     {
-      conversationId: chat,
-      rootConversationId: chat,
+      sessionId: chat,
+      rootSessionId: chat,
       model: "m",
       approvalMode: "ask",
       subagents: [],
@@ -503,36 +505,36 @@ const cases: readonly Case[] = [
       ownershipKnown: true,
       guidance: "g",
     },
-    { "is another chat": { conversationId: other } },
+    { "is another chat": { sessionId: other } },
   ],
   [
-    "credential.issue",
+    "credentials.issue",
     { requestId: "r" },
     { credential, secret: "s" },
     {
-      "ends before it starts": { credential: { ...credential, expiresAt: 5 } },
+      "ends before it starts": { credential: { ...credential, expiresAtSeconds: 5 } },
       "grants another organization": { credential: strangersGrant },
     },
   ],
   [
-    "credential.list",
+    "credentials.list",
     { after: "a" },
-    { credentials: [credential], outdated: ["b"], next: "b" },
+    { items: [credential], outdated: ["b"], next: "b" },
     {
       "names an outdated credential it does not list": { outdated: ["c"] },
-      "goes back": { credentials: [{ ...credential, id: "A" }], next: "A" },
+      "goes back": { items: [{ ...credential, id: "A" }], next: "A" },
       "continues from another place": { next: "c" },
-      "grants another organization": { credentials: [strangersGrant] },
+      "grants another organization": { items: [strangersGrant] },
     },
   ],
   [
-    "credential.revoke",
+    "credentials.revoke",
     { requestId: "r", credentialId: "b" },
     { credentialId: "b", revision: 1 },
     { "is another credential": { credentialId: "c" } },
   ],
   [
-    "devices.list",
+    "machines.getOverview",
     {},
     { hub: machine },
     {
@@ -544,7 +546,7 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "boat.status",
+    "boat.getStatus",
     {},
     { ...boat, signIn: { state: "waiting", url: signInUrl } },
     {
@@ -556,7 +558,7 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "agent37.status",
+    "agent37.getStatus",
     {},
     { state: "connected", template: "t" },
     {
@@ -565,22 +567,22 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "cloud.boxes.list",
+    "boxes.list",
     {},
     {
-      boxes: [box, { ...box, state: "asking", machine: undefined, url: undefined }],
+      items: [box, { ...box, state: "asking", machine: undefined, url: undefined }],
       complete: true,
       otherMachines: [{ cloud: "boat", id: "vm-2" }],
       unread: [],
     },
     {
-      "names none": { boxes: [{ ...box, name: "" }] },
-      "refuses without a reason": { boxes: [{ ...box, state: "refused" }] },
-      "gives a reason for nothing": { boxes: [{ ...box, refusedFor: "gone" }] },
+      "names none": { items: [{ ...box, name: "" }] },
+      "refuses without a reason": { items: [{ ...box, state: "refused" }] },
+      "gives a reason for nothing": { items: [{ ...box, refusedFor: "gone" }] },
     },
   ],
   [
-    "cloud.boxes.create",
+    "boxes.create",
     { boxId: "box" },
     { cloudBox: box, credential: "c" },
     {
@@ -590,25 +592,25 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "cloud.boxes.wake",
+    "boxes.wake",
     { boxId: "box" },
     { boxId: "box", url: "u" },
     { "has no address": { url: "" } },
   ],
   [
-    "cloud.boxes.sleep",
+    "boxes.sleep",
     { boxId: "box" },
     { cloudBox: box },
     { "names no box": { cloudBox: { ...box, boxId: "" } } },
   ],
   [
-    "cloud.boxes.delete",
+    "boxes.delete",
     { boxId: "box" },
     { boxId: "box", deleted: true },
     { "is about another box": { boxId: "other" } },
   ],
   [
-    "cloud.boxes.remove",
+    "boxes.remove",
     { requestId: "ask", boxId: "box" },
     { requestId: "ask", boxId: "box" },
     {
@@ -617,7 +619,7 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "nessaCloud.status",
+    "cloud.getStatus",
     {},
     { state: "connected", account },
     {
@@ -633,23 +635,23 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "nessaCloudHooks.list",
+    "webhooks.list",
     {},
-    { state: "connected", streamState: "live", hooks: [hook] },
+    { state: "connected", streamState: "live", items: [hook] },
     {
       "lists hooks while locked": { state: "locked", streamState: "idle" },
-      "streams while disconnected": { state: "disconnected", hooks: [] },
-      "gives an address no sender can use": { hooks: [{ ...hook, url: "file:///h" }] },
+      "streams while disconnected": { state: "disconnected", items: [] },
+      "gives an address no sender can use": { items: [{ ...hook, url: "file:///h" }] },
     },
   ],
   [
-    "nessaCloudHooks.create",
+    "webhooks.create",
     {},
     { hook, signingSecret: "s".repeat(64), signatureHeader: "h" },
     { "gives an address no sender can use": { hook: { ...hook, url: "h" } } },
   ],
   [
-    "pairing.tunnel",
+    "pairings.getTunnel",
     {},
     tunnel,
     {
@@ -659,37 +661,42 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "remote.credential",
-    { id: "r" },
-    { id: "r", credential: "c" },
-    { "is another gateway's": { id: "s" } },
+    "remoteGateways.getCredential",
+    { remoteGatewayId: "r" },
+    { remoteGatewayId: "r", credential: "c" },
+    { "is another gateway's": { remoteGatewayId: "s" } },
   ],
-  ["remote.remove", { id: "r" }, remote, { "removed another gateway": { id: "s" } }],
   [
-    "channel.create",
+    "remoteGateways.remove",
+    { remoteGatewayId: "r" },
+    remote,
+    { "removed another gateway": { remoteGatewayId: "s" } },
+  ],
+  [
+    "projects.create",
     { requestId: "r" },
-    { channel },
+    { project },
     {
       "lists twins out of order": {
-        channel: { ...channel, place: { ...place, twins: [twin(other), twin(chat)] } },
+        project: { ...project, place: { ...place, twins: [twin(other), twin(chat)] } },
       },
       "lives on a box it has no twin on": {
-        channel: { ...channel, place: { ...place, twins: [twin(other)] } },
+        project: { ...project, place: { ...place, twins: [twin(other)] } },
       },
     },
   ],
   [
-    "channel.list",
+    "projects.list",
     { after: "ch_aaaaaaaaaa" },
-    { channels: [channel], complete: false, cursor: "ch_bbbbbbbbbb" },
+    { items: [project], complete: false, next: "ch_bbbbbbbbbb" },
     {
       "is whole and goes on": { complete: true },
-      "is cut without a cursor": { cursor: undefined },
-      "stands still": { cursor: "ch_aaaaaaaaaa" },
+      "is cut without a cursor": { next: undefined },
+      "stands still": { next: "ch_aaaaaaaaaa" },
     },
   ],
   [
-    "channel.folderRead",
+    "projects.readFolderPack",
     {},
     { data: "AAAA" },
     {
@@ -700,93 +707,93 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "channel.folderSeed",
+    "projects.writeFolderPack",
     { size: 1 },
     { received: 1, seeded: true },
     { "took more than there is": { received: 2 } },
   ],
   [
-    "replyStyle.read",
+    "replyStyles.get",
     {},
     styles,
     {
-      "names a channel without its styles": { channelId: "default" },
-      "is custom without words": { nessa: { thread: { mode: "custom" } } },
-      "is plain with words": { nessa: { thread: { mode: "plain", text: "t" } } },
+      "names a channel without its styles": { projectId: "default" },
+      "is custom without words": { nessa: { session: { mode: "custom" } } },
+      "is plain with words": { nessa: { session: { mode: "plain", text: "t" } } },
     },
   ],
-  ["apps.installed", {}, { apps: [app] }, { "is half counted": { apps: [halfCounted] } }],
+  ["plugins.list", {}, { items: [app] }, { "is half counted": { items: [halfCounted] } }],
   [
-    "apps.install",
+    "plugins.install",
     { requestId: "r" },
-    { requestId: "r", app },
+    { requestId: "r", plugin: app },
     {
       "is another request's": { requestId: "s" },
-      "is half counted": { app: halfCounted },
+      "is half counted": { plugin: halfCounted },
     },
   ],
   [
-    "apps.update",
+    "plugins.update",
     { requestId: "r" },
-    { requestId: "r", review, app },
+    { requestId: "r", review, plugin: app },
     {
-      "installed another version": { app: { ...app, digest: "b".repeat(64) } },
+      "installed another version": { plugin: { ...app, digest: "b".repeat(64) } },
       "updated and still asks": { turnedOff: [], added: [] },
-      "neither updated nor asks": { app: undefined },
+      "neither updated nor asks": { plugin: undefined },
     },
   ],
   [
-    "apps.setMounted",
-    { requestId: "r", appId: "app", sidebar: true },
-    { requestId: "r", app: { ...app, mountedSidebar: true } },
+    "plugins.setPinned",
+    { requestId: "r", pluginId: "app", sidebar: true },
+    { requestId: "r", plugin: { ...app, mountedSidebar: true } },
     {
-      "mounted another app": { app: { ...app, appId: "b", mountedSidebar: true } },
-      "did not mount": { app },
+      "mounted another app": { plugin: { ...app, pluginId: "b", mountedSidebar: true } },
+      "did not mount": { plugin: app },
     },
   ],
   [
-    "apps.read",
-    { appId: "app" },
+    "plugins.getPackage",
+    { pluginId: "app" },
     { transfer, review },
     {
       "holds nothing": { transfer: undefined },
       "is held twice": { package: { manifest: "AAAA", assets: [] } },
-      "is another app": { review: { ...review, appId: "b" } },
+      "is another app": { review: { ...review, pluginId: "b" } },
     },
   ],
   [
-    "apps.catalogueRead",
-    { appId: "app", digest },
+    "plugins.getCatalogPackage",
+    { pluginId: "app", digest },
     { transfer, review },
     { "is another version": { review: { ...review, digest: "b".repeat(64) } } },
   ],
   [
-    "apps.stop",
-    { requestId: "r", appId: "app" },
-    { requestId: "r", appId: "app", stopped: 1 },
-    { "stopped another app": { appId: "b" } },
+    "plugins.stopSessions",
+    { requestId: "r", pluginId: "app" },
+    { requestId: "r", pluginId: "app", stopped: 1 },
+    { "stopped another app": { pluginId: "b" } },
   ],
   [
-    "apps.transferWrite",
+    "plugins.writeTransfer",
     { transferId: chat, offset: 3, data: "AA==", last: true },
     { received: 4, complete: true },
     { "took another part": { received: 6 }, "waits for more": { complete: false } },
   ],
   [
-    "apps.transferRead",
+    "plugins.readTransfer",
     { offset: 3 },
     { offset: 3, data: "AA==" },
     { "is another part": { offset: 0 } },
   ],
   [
-    "changes.read",
+    "changes.list",
     {},
     {
       state: "ready",
       version: digest,
       root: "/r",
       repository: { name: "r", branch: null, baseRef: null, baseCommit: null },
-      files: [],
+      items: [],
       offset: 1,
       next: 2,
       totals: { files: 0, additions: 0, deletions: 0 },
@@ -795,7 +802,7 @@ const cases: readonly Case[] = [
     { "stands still": { next: 1 } },
   ],
   [
-    "github.status",
+    "github.getStatus",
     {},
     { ...github, state: "connected", account: { id: 1, login: "l" } },
     {
@@ -804,9 +811,9 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "issue.slot",
+    "issues.openSlot",
     {},
-    { issueVersion: 1, sourceVersion: 1, pageId: chat, page },
+    { issueRevision: 1, sourceRevision: 1, pageId: chat, page },
     {
       "opened nothing": { page: undefined },
       "opened twice": { transfer },
@@ -814,13 +821,13 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "mcp.updateModelContext",
+    "mcpApps.setModelContext",
     { requestId: "r" },
     { requestId: "r", applied: true },
     { "was not applied": { applied: false } },
   ],
   [
-    "terminal.open",
+    "terminals.open",
     { requestId: "r" },
     { terminal },
     {
@@ -829,30 +836,30 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "terminal.resumeSettings",
+    "terminals.getResumeSettings",
     {},
     { settings: { enabled: true, rules: [] }, saved: [], more: false },
     { "leaves some out of a short page": { more: true } },
   ],
-  ["preview.open", {}, { ticket: chat }, { "is no ticket": { ticket: "t" } }],
+  ["previews.open", {}, { ticket: chat }, { "is no ticket": { ticket: "t" } }],
   [
-    "conversation.send",
-    { requestId: "r", executionId: "e" },
-    { executionId: "e", disposition: "queued" },
-    { "is another message's": { executionId: "f" } },
+    "sessions.send",
+    { requestId: "r", turnId: "e" },
+    { turnId: "e", disposition: "queued" },
+    { "is another message's": { turnId: "f" } },
   ],
   [
-    "conversation.setModel",
+    "sessions.setModel",
     { requestId: "r", model: "m" },
     { requestId: "r", model: "m", approvalMode: "ask", effect: "nextTurn" },
     { "set another model": { model: "n" } },
   ],
   [
-    "conversation.readAttachment",
+    "attachments.read",
     { attachmentId: `sha256:${digest}`, offset: 1 },
     {
       attachmentId: `sha256:${digest}`,
-      mimeType: "text/plain",
+      mediaType: "text/plain",
       size: 4,
       offset: 1,
       data: "",
@@ -866,20 +873,20 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "conversation.readTranscript",
-    { conversationId: chat, before: 5 },
+    "sessions.getTranscript",
+    { sessionId: chat, before: 5 },
     {
-      conversationId: chat,
-      rootConversationId: chat,
+      sessionId: chat,
+      rootSessionId: chat,
       omittedTurns: 0,
-      turns: [],
+      items: [],
       next: 4,
     },
-    { "is another chat": { conversationId: other }, "stands still": { next: 5 } },
+    { "is another chat": { sessionId: other }, "stands still": { next: 5 } },
   ],
   [
-    "conversation.webhook.cursor",
-    { conversationId: chat, includeSourceHead: true },
+    "sessions.getWebhookCursor",
+    { sessionId: chat, includeSourceHead: true },
     {
       scope,
       position: "1",
@@ -897,8 +904,8 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "conversation.webhook.reset",
-    { conversationId: chat, requestId: chat },
+    "sessions.resetWebhookCursor",
+    { sessionId: chat, requestId: chat },
     { requestId: chat, receiptId: other, scope, position: "0", appliedAtMs: 1 },
     {
       "is its own receipt": { receiptId: chat },
@@ -908,32 +915,37 @@ const cases: readonly Case[] = [
 ]
 
 const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods)[]>> = {
-  "auth.session": ["session.refresh"],
-  "boat.status": ["boat.save", "boat.signIn", "boat.cancelSignIn", "boat.disconnect"],
-  "agent37.status": ["agent37.save", "agent37.disconnect"],
-  "cloud.boxes.create": ["cloud.boxes.ensure"],
-  "cloud.boxes.sleep": ["cloud.boxes.rename"],
-  "nessaCloud.status": [
-    "nessaCloud.signIn",
-    "nessaCloud.cancelSignIn",
-    "nessaCloud.disconnect",
+  "connection.get": ["connection.refresh"],
+  "boat.getStatus": [
+    "boat.connect",
+    "boat.signIn",
+    "boat.cancelSignIn",
+    "boat.disconnect",
   ],
-  "nessaCloudHooks.list": ["nessaCloudHooks.setSigningSecret", "nessaCloudHooks.revoke"],
-  "pairing.status": ["pairing.deny", "pairing.cancel"],
-  "channel.create": ["channel.setCoordinator", "channel.setDefaults", "channel.setHome"],
-  "replyStyle.read": ["replyStyle.set"],
-  "apps.read": ["apps.starter"],
-  "github.status": [
+  "agent37.getStatus": ["agent37.connect", "agent37.disconnect"],
+  "boxes.create": ["boxes.ensure"],
+  "boxes.sleep": ["boxes.rename"],
+  "cloud.getStatus": ["cloud.signIn", "cloud.cancelSignIn", "cloud.disconnect"],
+  "webhooks.list": ["webhooks.setSigningSecret", "webhooks.revoke"],
+  "pairings.get": ["pairings.deny", "pairings.cancel"],
+  "projects.create": [
+    "projects.setCoordinator",
+    "projects.setDefaults",
+    "projects.setHome",
+  ],
+  "replyStyles.get": ["replyStyles.set"],
+  "plugins.getPackage": ["plugins.createStarter"],
+  "github.getStatus": [
     "github.connect",
-    "github.cancel",
+    "github.cancelConnect",
     "github.disconnect",
-    "github.liveEvents",
+    "github.setLiveEvents",
   ],
-  "terminal.resumeSettings": ["terminal.setResumeSettings", "terminal.forgetSaved"],
-  "conversation.create": ["conversation.fork"],
-  "conversation.send": ["conversation.steer"],
-  "conversation.permissionReview": ["conversation.questionReview"],
-  "conversation.readTranscript": ["conversation.searchTranscript"],
+  "terminals.getResumeSettings": ["terminals.setResumeSettings", "terminals.deleteSaved"],
+  "sessions.create": ["sessions.fork"],
+  "sessions.send": ["sessions.steer"],
+  "reviews.read": ["questions.read"],
+  "sessions.getTranscript": ["sessions.searchTranscript"],
 }
 const everyCase: readonly Case[] = cases.flatMap((one) => [
   one,
@@ -941,20 +953,20 @@ const everyCase: readonly Case[] = cases.flatMap((one) => [
 ])
 const shownByTheirReaders: readonly (keyof ProductMethods)[] = [
   "agents.list",
-  "agents.runtimeStatus",
+  "agents.listRuntimes",
   "agents.setExecutablePath",
-  "apps.uninstall",
-  "apps.issueCredential",
-  "conversation.decisions",
-  "conversation.list",
-  "conversation.observe",
-  "conversation.read",
-  "conversation.shares",
-  "issue.list",
-  "issue.readSource",
-  "mcp.callTool",
-  "mcp.readResource",
-  "terminal.list",
+  "plugins.uninstall",
+  "plugins.issueCredential",
+  "sessions.listDecisions",
+  "sessions.list",
+  "sessions.listAll",
+  "sessions.get",
+  "grants.list",
+  "issues.list",
+  "issues.getSource",
+  "mcpApps.callTool",
+  "mcpApps.getResource",
+  "terminals.list",
 ]
 
 const thrown = (check: () => unknown): unknown => {
@@ -997,9 +1009,9 @@ describe("answers to what was asked", () => {
   )
 
   it.each([
-    ["conversation.archive", { requestId: "mine", applied: true }],
-    ["share.grant", { requestId: "mine", applied: true }],
-    ["mcp.releaseApp", { requestId: "mine", applied: true }],
+    ["sessions.archive", { requestId: "mine", applied: true }],
+    ["shares.set", { requestId: "mine", applied: true }],
+    ["mcpApps.release", { requestId: "mine", applied: true }],
   ])(
     "[GROUPS-007|test|another-request] %s refuses the answer to another request",
     (method, answer) => {
@@ -1017,7 +1029,7 @@ describe("answers to what was asked", () => {
       requestId: "11111111-1111-4111-8111-111111111111",
     }
     expect(
-      checkedAnswer("conversation.webhook.cursor", answer, { conversationId: chat }),
+      checkedAnswer("sessions.getWebhookCursor", answer, { sessionId: chat }),
     ).toEqual(answer)
   })
 

@@ -59,7 +59,7 @@ class FakeSocket extends EventTarget {
       if (this.scenario === "no-challenge") return
       this.message({
         type: "event",
-        event: "session.challenge",
+        event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
         payload:
@@ -69,7 +69,7 @@ class FakeSocket extends EventTarget {
                 minVersion: this.scenario === "incompatible" ? 2 : 1,
                 maxVersion: this.scenario === "incompatible" ? 3 : 1,
                 nonce: this.nonce,
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
               },
       })
     }, 0)
@@ -101,7 +101,7 @@ class FakeSocket extends EventTarget {
         type: "res",
         id: frame.id,
         ok: false,
-        error: { code: "unauthorized", message: "Invalid credential" },
+        error: { code: "not_signed_in", message: "Invalid credential" },
       })
       return
     }
@@ -119,10 +119,10 @@ class FakeSocket extends EventTarget {
         organizationId: "org",
         membershipId: "membership",
         credentialId: "credential",
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
         grants: [],
         complete: true,
-        methods: ["auth.session"],
+        methods: ["connection.get"],
       },
     })
   }
@@ -187,7 +187,7 @@ describe("product connection recovery", () => {
     await vi.runAllTimersAsync()
     const client = await result
     expect(order).toEqual(["endpoint", "credential:ws://127.0.0.1:9137"])
-    expect(sockets[0].url).toBe("ws://127.0.0.1:9137/session")
+    expect(sockets[0].url).toBe("ws://127.0.0.1:9137/connection")
     client.close()
   })
 
@@ -261,15 +261,15 @@ describe("product connection recovery", () => {
     sockets[0].close(1012)
     await vi.runAllTimersAsync()
     expect(sockets.map((socket) => socket.url)).toEqual([
-      "ws://127.0.0.1:9137/session",
-      "ws://127.0.0.1:9138/session",
+      "ws://127.0.0.1:9137/connection",
+      "ws://127.0.0.1:9138/connection",
     ])
     expect(endpointSource.load).toHaveBeenCalledTimes(2)
     expect(credentialSource.load).toHaveBeenCalledTimes(2)
 
     const stored = {
       digest: `sha256:${"b".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 7,
     }
     const uploadRequest = vi.fn(
@@ -279,7 +279,7 @@ describe("product connection recovery", () => {
     vi.stubGlobal("fetch", uploadRequest)
     const ticket = "a".repeat(64)
     await expect(
-      client.files.upload({ ticket, mimeType: "image/png", bytes: new Blob(["again"]) }),
+      client.files.upload({ ticket, mediaType: "image/png", bytes: new Blob(["again"]) }),
     ).resolves.toEqual(stored)
     expect(uploadRequest.mock.calls.map(([target]) => target)).toEqual([
       "http://127.0.0.1:9138/attachments",
@@ -305,14 +305,14 @@ describe("product connection recovery", () => {
     const file = {
       artifactId: "ab".repeat(16),
       digest: `sha256:${sha256}`,
-      mimeType: "text/html",
+      mediaType: "text/html",
       size: bytes.byteLength,
     }
     const asked = vi.spyOn(sockets[1], "send").mockImplementation(() => {})
     const reading = client.files.read(file)
     const frame = JSON.parse(asked.mock.calls[0][0])
     expect(frame).toMatchObject({
-      method: "artifact.read",
+      method: "artifacts.read",
       params: { ...file, offset: 0, maxBytes: 32768 },
     })
     sockets[1].message({
@@ -347,13 +347,13 @@ describe("product connection recovery", () => {
     const states = vi.fn()
     const listed = vi.fn()
     client.onConnectionStateChange(states)
-    client.on("terminal.listed", listed)
+    client.on("terminals.listChanged", listed)
 
     sockets[0].close(1012)
     await vi.runAllTimersAsync()
     sockets[1].message({
       type: "event",
-      event: "terminal.listed",
+      event: "terminals.listChanged",
       seq: 2,
       stateVersion: 0,
       payload: { terminals: [] },
@@ -361,7 +361,7 @@ describe("product connection recovery", () => {
     const file = {
       artifactId: "ab".repeat(16),
       digest: `sha256:${"b".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 7,
     }
     const away = { reason: "not_connected", applied: "no" }
@@ -370,7 +370,7 @@ describe("product connection recovery", () => {
     await expect(
       client.files.upload({
         ticket: "a".repeat(64),
-        mimeType: "image/png",
+        mediaType: "image/png",
         bytes: new Blob(["payload"]),
       }),
     ).rejects.toMatchObject(away)
@@ -383,7 +383,9 @@ describe("product connection recovery", () => {
       "closed",
     ])
     expect(sockets[1].readyState).toBe(3)
-    expect(sockets[1].sent.map(({ method }) => method)).toEqual(["session.authenticate"])
+    expect(sockets[1].sent.map(({ method }) => method)).toEqual([
+      "connection.authenticate",
+    ])
     expect(listed).not.toHaveBeenCalled()
   })
 
@@ -407,7 +409,7 @@ describe("product connection recovery", () => {
     })
     await vi.runAllTimersAsync()
     const client = await connecting
-    expect(sockets[0]?.url).toBe("wss://gateway.example.test/session")
+    expect(sockets[0]?.url).toBe("wss://gateway.example.test/connection")
     client.close()
   })
 
@@ -438,7 +440,7 @@ describe("product connection recovery", () => {
     expect(sockets).toHaveLength(2)
     expect(sockets[0].readyState).toBe(3)
     expect(sockets[1].sent[0].params.nonce).toBe("nonce-1")
-    expect(sockets.every((socket) => socket.url.endsWith("/session"))).toBe(true)
+    expect(sockets.every((socket) => socket.url.endsWith("/connection"))).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
     client?.close()
   })
@@ -446,7 +448,7 @@ describe("product connection recovery", () => {
   it("stops after three attempts and cleans up all timers and sockets", async () => {
     scenarios = ["no-challenge", "no-challenge", "no-challenge"]
     const { error } = await connect()
-    expect(error?.message).toBe("session.challenge timeout")
+    expect(error?.message).toBe("connection.challenged timeout")
     expect(sockets).toHaveLength(3)
     expect(sockets.every((socket) => socket.readyState === 3)).toBe(true)
     expect(vi.getTimerCount()).toBe(0)

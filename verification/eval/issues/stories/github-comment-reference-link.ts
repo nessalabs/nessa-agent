@@ -16,7 +16,7 @@ export default story(
     await asApp(people, async (client) => {
       const created = (await client.issues.create({ projectId: "default", title })).issue
       await client.issues.addComment({
-        issue: created.issueId,
+        issueId: created.issueId,
         body: "Tracked in nessalabs/nessa-agent#1519 for follow-up.",
       })
     })

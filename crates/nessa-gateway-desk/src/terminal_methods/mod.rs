@@ -11,9 +11,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::domain::PrincipalId;
 use nessa_contract_desk::methods::{
-    TerminalAttach, TerminalClose, TerminalDetach, TerminalFit, TerminalFocus, TerminalForgetSaved,
-    TerminalHistory, TerminalInput, TerminalList, TerminalOpen, TerminalRead, TerminalRename,
-    TerminalResumeSettings, TerminalSetResumeSettings,
+    TerminalsAttach, TerminalsClose, TerminalsDeleteSaved, TerminalsDetach, TerminalsFit,
+    TerminalsFocus, TerminalsGetHistory, TerminalsGetResumeSettings, TerminalsGetText,
+    TerminalsList, TerminalsOpen, TerminalsRename, TerminalsSetResumeSettings, TerminalsWrite,
 };
 use nessa_gateway_frame::{
     AdmittedAs, Caller, OnConnection, Opened, PerConnection, Routes, UntilItEnds,
@@ -69,20 +69,20 @@ impl TerminalsArea {
 
     pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<TerminalOpen, _>(self)
-            .on::<TerminalList, _>(self)
-            .on::<TerminalAttach, _>(self)
-            .on::<TerminalFocus, _>(self)
-            .on::<TerminalFit, _>(self)
-            .on::<TerminalDetach, _>(self)
-            .on::<TerminalInput, _>(self)
-            .on::<TerminalHistory, _>(self)
-            .on::<TerminalRead, _>(self)
-            .on::<TerminalClose, _>(self)
-            .on::<TerminalRename, _>(self)
-            .on::<TerminalResumeSettings, _>(self)
-            .on::<TerminalSetResumeSettings, _>(self)
-            .on::<TerminalForgetSaved, _>(self)
+            .on::<TerminalsOpen, _>(self)
+            .on::<TerminalsList, _>(self)
+            .on::<TerminalsAttach, _>(self)
+            .on::<TerminalsFocus, _>(self)
+            .on::<TerminalsFit, _>(self)
+            .on::<TerminalsDetach, _>(self)
+            .on::<TerminalsWrite, _>(self)
+            .on::<TerminalsGetHistory, _>(self)
+            .on::<TerminalsGetText, _>(self)
+            .on::<TerminalsClose, _>(self)
+            .on::<TerminalsRename, _>(self)
+            .on::<TerminalsGetResumeSettings, _>(self)
+            .on::<TerminalsSetResumeSettings, _>(self)
+            .on::<TerminalsDeleteSaved, _>(self)
     }
 
     fn link_of(&self, caller: &Caller) -> Option<Arc<TerminalLink>> {

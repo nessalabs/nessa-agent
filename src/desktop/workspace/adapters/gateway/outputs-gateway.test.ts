@@ -12,8 +12,8 @@ function gateway(refused: { delete?: string; unlink?: string }) {
     return { applied: true, requestId: params.requestId }
   }
   const { calls, asked } = answeringClient({
-    "artifact.delete": answering(refused.delete),
-    "artifact.unlink": answering(refused.unlink),
+    "artifacts.delete": answering(refused.delete),
+    "artifacts.unlinkSession": answering(refused.unlink),
   })
   let ids = 0
   const outputs = outputsGateway({
@@ -31,7 +31,7 @@ describe("deleting an artifact", () => {
       const { outputs, asked } = gateway({})
       await outputs.delete(key)
       expect(asked).toEqual([
-        { method: "artifact.delete", params: { requestId: "r1", artifactId } },
+        { method: "artifacts.delete", params: { requestId: "r1", artifactId } },
       ])
     }
   })
@@ -40,8 +40,8 @@ describe("deleting an artifact", () => {
     const { outputs, asked } = gateway({ delete: "artifact_not_found" })
     await outputs.delete(inChat)
     expect(asked.at(-1)).toEqual({
-      method: "artifact.unlink",
-      params: { requestId: "r2", artifactId, conversationId: chat },
+      method: "artifacts.unlinkSession",
+      params: { requestId: "r2", artifactId, sessionId: chat },
     })
   })
 
@@ -52,10 +52,10 @@ describe("deleting an artifact", () => {
 
   it("passes on any other refusal", async () => {
     for (const [code, answers] of [
-      ["library_storage_unavailable", { delete: "library_storage_unavailable" }],
+      ["unavailable", { delete: "unavailable" }],
       [
-        "conversation_not_found",
-        { delete: "artifact_not_found", unlink: "conversation_not_found" },
+        "session_not_found",
+        { delete: "artifact_not_found", unlink: "session_not_found" },
       ],
     ] as const)
       await expect(gateway(answers).outputs.delete(inChat)).rejects.toMatchObject({

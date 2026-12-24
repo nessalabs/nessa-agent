@@ -18,15 +18,15 @@ const press = (id, act) => {
   }
 }
 press("start", async () => {
-  await calls.sessions.create({ conversationId: chat, agent: ${JSON.stringify(AGENT)}, channelId: nessa.context.projectId, approvalMode: "auto" })
+  await calls.sessions.create({ sessionId: chat, agent: ${JSON.stringify(AGENT)}, projectId: nessa.context.projectId, approvalMode: "auto" })
   return "started"
 })
 press("send", async () => {
-  await calls.sessions.send({ conversationId: chat, executionId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] })
-  const { messages } = await calls.sessions.get({ conversationId: chat })
+  await calls.sessions.send({ sessionId: chat, turnId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] })
+  const { messages } = await calls.sessions.get({ sessionId: chat })
   return "turns " + messages.length
 })
-press("read", async () => "records " + (await calls.records.list()).records.length)
+press("read", async () => "records " + (await calls.records.list()).items.length)
 press("write", async () => "revision " + (await calls.records.set({ key: "notes/1", json: "{}" })).revision)
 </script></body></html>`
 
@@ -52,39 +52,43 @@ export default story(
     let asked: string[] = []
     let sockets = 0
     let pluginIsOpen = false
-    await opened.page.routeWebSocket(/\/session(?:\?|$)/, (socket: WebSocketRoute) => {
-      const gateway = socket.connectToServer()
-      if (!pluginIsOpen) return
-      sockets += 1
-      let answerTo: unknown
-      const end = (code: number) => {
-        cut = undefined
-        void socket.close({ code, reason: "cut by the story" })
-        void gateway.close()
-      }
-      socket.onMessage((message) => {
-        const { id, method } = JSON.parse(String(message)) as Frame
-        if (typeof method === "string" && /^(record|conversation)\./u.test(method))
-          asked.push(method)
-        if (cut !== undefined && cut.method === method) {
-          if (cut.after === "asked") return end(cut.code)
-          answerTo = id
+    await opened.page.routeWebSocket(
+      /\/(?:browser\/session|connection)(?:\?|$)/,
+      (socket: WebSocketRoute) => {
+        const gateway = socket.connectToServer()
+        if (!pluginIsOpen) return
+        sockets += 1
+        let answerTo: unknown
+        const end = (code: number) => {
+          cut = undefined
+          void socket.close({ code, reason: "cut by the story" })
+          void gateway.close()
         }
-        gateway.send(message)
-      })
-      gateway.onMessage((message) => {
-        if (cut !== undefined && answerTo !== undefined) {
-          if ((JSON.parse(String(message)) as Frame).id === answerTo) return end(cut.code)
-        }
-        socket.send(message)
-      })
-    })
+        socket.onMessage((message) => {
+          const { id, method } = JSON.parse(String(message)) as Frame
+          if (typeof method === "string" && /^(records|sessions)\./u.test(method))
+            asked.push(method)
+          if (cut !== undefined && cut.method === method) {
+            if (cut.after === "asked") return end(cut.code)
+            answerTo = id
+          }
+          gateway.send(message)
+        })
+        gateway.onMessage((message) => {
+          if (cut !== undefined && answerTo !== undefined) {
+            if ((JSON.parse(String(message)) as Frame).id === answerTo)
+              return end(cut.code)
+          }
+          socket.send(message)
+        })
+      },
+    )
     await opened.page.reload()
     const app = await openPagePlugin(owner, opened.page, {
       appId: "closed-notes",
       title: "Closed notes",
       html,
-      rights: ["chats.change", "records.change"],
+      rights: ["sessions.change", "records.change"],
     })
     pluginIsOpen = true
     let presses = 0
@@ -116,9 +120,9 @@ export default story(
         "Read",
         "records 0",
         `a read to be asked again after close ${code}`,
-        { method: "record.list", code, after: "asked" },
+        { method: "records.list", code, after: "asked" },
       )
-      assert.deepEqual(read, ["record.list", "record.list"])
+      assert.deepEqual(read, ["records.list", "records.list"])
     }
     assert.equal(sockets, 3)
 
@@ -126,21 +130,17 @@ export default story(
       "Send",
       "turns 1",
       "a message whose answer was lost to be sent once",
-      { method: "conversation.send", code: 4010, after: "answered" },
+      { method: "sessions.send", code: 4010, after: "answered" },
     )
-    assert.deepEqual(sent, [
-      "conversation.send",
-      "conversation.send",
-      "conversation.read",
-    ])
+    assert.deepEqual(sent, ["sessions.send", "sessions.send", "sessions.get"])
 
     const written = await press(
       "Write",
       "CallFailed lost app_session_closed unknown",
       "a change the gateway does not remember to fail as lost",
-      { method: "record.write", code: 4010, after: "asked" },
+      { method: "records.set", code: 4010, after: "asked" },
     )
-    assert.deepEqual(written, ["record.write"])
+    assert.deepEqual(written, ["records.set"])
     await press("Write", "revision 1", "the next call to go through")
     assert.deepEqual(opened.errors(), [])
   },

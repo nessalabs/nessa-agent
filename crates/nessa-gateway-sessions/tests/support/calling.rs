@@ -1,17 +1,16 @@
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::UnlistedCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::{Method, SharedRefusal};
 use serde_json::Value;
 
-pub type Told = Result<Value, Refused<UnlistedCode>>;
+pub type Told = Result<Value, Refused<SessionErrorCode>>;
 
 pub fn caller(principal: &str) -> Caller {
     owner(person(principal, "org"))
 }
 
-pub async fn call<M: Method<Error = UnlistedCode>>(
+pub async fn call<M: Method<Error = SessionErrorCode>>(
     area: &impl Handle<M>,
     caller: &Caller,
     params: Value,
@@ -23,12 +22,12 @@ pub async fn call<M: Method<Error = UnlistedCode>>(
     Ok(serde_json::to_value(answer).expect("an answer is JSON"))
 }
 
-pub fn because(code: ConversationErrorCode) -> Told {
-    Err(Refused::Because(UnlistedCode(code.as_str())))
+pub fn because(code: SessionErrorCode) -> Told {
+    Err(Refused::Because(code))
 }
 
-pub fn unknown(code: ConversationErrorCode) -> Told {
-    Err(Refused::Unknown(UnlistedCode(code.as_str())))
+pub fn unknown(code: SessionErrorCode) -> Told {
+    Err(Refused::Unknown(code))
 }
 
 pub fn invalid() -> Told {

@@ -1,6 +1,6 @@
 use nessa_contract_desk::shapes::{
-    WorkspaceAppView, WorkspaceArrangement, WorkspaceColumn, WorkspacePane, WorkspacePaneItem,
-    WorkspacePaneKind, WorkspacePanel, WorkspaceShowing, WorkspaceWidget,
+    WorkspaceArrangement, WorkspaceColumn, WorkspacePane, WorkspacePaneItem, WorkspacePaneKind,
+    WorkspacePanel, WorkspacePluginView, WorkspaceShowing, WorkspaceWidget,
     WorkspaceWindow as WireWindow,
 };
 use nessa_session_view::domain::ConversationId;
@@ -60,25 +60,25 @@ pub(super) fn widget_to_wire(widget: &WidgetRef) -> WorkspaceWidget {
 fn wire_item(content: &PaneContent) -> WorkspacePaneItem {
     let mut item = WorkspacePaneItem {
         kind: WorkspacePaneKind::Draft,
-        conversation_id: None,
+        session_id: None,
         widget: None,
-        app: None,
+        plugin: None,
     };
     match content {
         PaneContent::Draft => {}
         PaneContent::Terminal => item.kind = WorkspacePaneKind::Terminal,
         PaneContent::Conversation(id) => {
-            item.kind = WorkspacePaneKind::Conversation;
-            item.conversation_id = Some(id.to_string());
+            item.kind = WorkspacePaneKind::Session;
+            item.session_id = Some(id.to_string());
         }
         PaneContent::Widget(shown) => {
             item.kind = WorkspacePaneKind::Widget;
             item.widget = Some(widget_to_wire(shown));
         }
         PaneContent::App(shown) => {
-            item.kind = WorkspacePaneKind::App;
-            item.app = Some(WorkspaceAppView {
-                app_id: shown.app().to_owned(),
+            item.kind = WorkspacePaneKind::Plugin;
+            item.plugin = Some(WorkspacePluginView {
+                plugin_id: shown.app().to_owned(),
                 view: shown.view().to_owned(),
             });
         }
@@ -131,8 +131,8 @@ fn panel(wire: WorkspacePanel) -> Result<WindowPanel, WindowRefusal> {
 }
 
 fn content(item: WorkspacePaneItem) -> Result<PaneContent, WindowRefusal> {
-    match (item.kind, item.conversation_id, item.widget, item.app) {
-        (WorkspacePaneKind::Conversation, Some(id), None, None) => ConversationId::new(&id)
+    match (item.kind, item.session_id, item.widget, item.plugin) {
+        (WorkspacePaneKind::Session, Some(id), None, None) => ConversationId::new(&id)
             .map(PaneContent::Conversation)
             .map_err(|_| WindowRefusal::Shape),
         (WorkspacePaneKind::Draft, None, None, None) => Ok(PaneContent::Draft),
@@ -140,8 +140,8 @@ fn content(item: WorkspacePaneItem) -> Result<PaneContent, WindowRefusal> {
         (WorkspacePaneKind::Widget, None, Some(widget), None) => {
             Ok(PaneContent::Widget(widget_from_wire(widget)?))
         }
-        (WorkspacePaneKind::App, None, None, Some(shown)) => {
-            let app = ExtensionAppId::new(shown.app_id).map_err(|_| WindowRefusal::Shape)?;
+        (WorkspacePaneKind::Plugin, None, None, Some(shown)) => {
+            let app = ExtensionAppId::new(shown.plugin_id).map_err(|_| WindowRefusal::Shape)?;
             let view = AppViewId::new(shown.view).map_err(|_| WindowRefusal::Shape)?;
             Ok(PaneContent::App(AppViewRef::new(app, view)))
         }

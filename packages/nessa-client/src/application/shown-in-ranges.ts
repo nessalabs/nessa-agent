@@ -1,7 +1,4 @@
-import type {
-  ConversationPermission,
-  ConversationQuestion,
-} from "../generated/product.js"
+import type { SessionPermission, SessionQuestion } from "../generated/product.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 import {
@@ -58,24 +55,22 @@ async function whole(
 export async function shownReview(
   review: string,
   readRange: ReadRange,
-): Promise<ConversationPermission> {
-  const method = ProductMethod.ConversationPermissionReview
+): Promise<SessionPermission> {
+  const method = ProductMethod.ReviewsRead
   const shown = conversationPermission(
-    await whole(method, "ConversationPermission", readRange),
+    await whole(method, "SessionPermission", readRange),
   )
-  if (shown.review !== review) throw new Error("Review response is another review")
+  if (shown.reviewId !== review) throw new Error("Review response is another review")
   return shown
 }
 
 export async function shownQuestion(
   question: string,
   readRange: ReadRange,
-): Promise<ConversationQuestion> {
-  const method = ProductMethod.ConversationQuestionReview
-  const shown = conversationQuestion(
-    await whole(method, "ConversationQuestion", readRange),
-  )
-  if (shown.question !== question)
+): Promise<SessionQuestion> {
+  const method = ProductMethod.QuestionsRead
+  const shown = conversationQuestion(await whole(method, "SessionQuestion", readRange))
+  if (shown.questionSetId !== question)
     throw new Error("Question response is another question")
   return shown
 }

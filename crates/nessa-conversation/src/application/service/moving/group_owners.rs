@@ -1,22 +1,3 @@
-//! Work a group owns. A person reaches their own work and the work of every
-//! group in their closure, read from the auth registry each time it is asked
-//! and never kept here. Whether a row may be shown or acted on is still
-//! Cedar's, which reads the closure again for every question.
-//!
-//! Work moves between owners with `owner.transfer`: the caller must be in
-//! the owner it leaves and the owner it goes to, both asked of the policy.
-//! A channel moves with every conversation in it; a conversation moves alone
-//! only from a default channel, to the new owner's.
-//!
-//! ```text
-//! list ──▶ reached_owners(caller) ──▶ [person, closure groups…] (read now)
-//!      ──▶ one listing per owner ──▶ merged ──▶ Cedar per row
-//! transfer(channel) ──▶ OwnerMoving held ──▶ Cedar on both owners
-//!      ──▶ channel row moves ──▶ each conversation in it moved
-//!      ──▶ OwnerMoving released
-//! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
-//!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
-//! ```
 use super::super::{
     to_its_end, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
@@ -38,7 +19,6 @@ use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
 
-/// What `owner.transfer` moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransferredWork {
     Conversation(ConversationId),

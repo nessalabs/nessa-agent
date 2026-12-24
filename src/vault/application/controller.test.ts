@@ -96,9 +96,7 @@ describe("one reusable vault dialog", () => {
     const controller = new VaultController(backend)
     const pending = controller.ensure()
     await Promise.resolve()
-    vi.mocked(backend.setup).mockRejectedValue(
-      new VaultRefusal("vault_migration_unavailable"),
-    )
+    vi.mocked(backend.setup).mockRejectedValue(new VaultRefusal("unavailable"))
     vi.mocked(backend.status).mockResolvedValue(standingAt("locked"))
     await controller.submit("test passphrase words")
     expect(controller.snapshot()).toEqual({
@@ -106,7 +104,7 @@ describe("one reusable vault dialog", () => {
       way: "password",
       standing: standingAt("locked"),
       busy: false,
-      failure: "vault_migration_unavailable",
+      failure: "unavailable",
     })
     controller.cancel()
     expect(await pending).toBe(false)
@@ -138,10 +136,10 @@ describe("one reusable vault dialog", () => {
     void controller.ensure()
     await settle()
     vi.mocked(backend.unlock).mockRejectedValueOnce(
-      new VaultRefusal("vault_session_owned"),
+      new VaultRefusal("vault_held_elsewhere"),
     )
     await controller.submit("private test passphrase")
-    expect(controller.snapshot()).toMatchObject({ failure: "vault_session_owned" })
+    expect(controller.snapshot()).toMatchObject({ failure: "vault_held_elsewhere" })
     controller.refreshPending()
     await settle()
     expect(controller.snapshot()).toMatchObject({ kind: "unlock", busy: false })
@@ -372,14 +370,14 @@ describe("a short password and the recovery code", () => {
     controller.use("code")
     await controller.submitCode("synthetic code")
     vi.mocked(backend.changePassphrase).mockRejectedValueOnce(
-      new VaultRefusal("vault_change_not_confirmed"),
+      new VaultRefusal("vault_change_unconfirmed"),
     )
     await controller.submitNew("8046")
     expect(backend.unlock).not.toHaveBeenCalled()
     expect(controller.snapshot()).toMatchObject({
       kind: "unlock",
       way: "password",
-      failure: "vault_change_not_confirmed",
+      failure: "vault_change_unconfirmed",
     })
   })
   it("[VAULTSCREEN-006|test|gone-while-changing] leaves the vault locked when its window goes away during the change", async () => {

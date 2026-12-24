@@ -124,8 +124,8 @@ person. The record of changes only grows, a few hundred bytes each.
   every forest of four folders.
 - [x] `store` The place on artifacts, folders and kept requests in the three
   stores, with one set of tests.
-- [x] `gateway` `folder.*`, `artifact.create`, `artifact.rename`, `artifact.move`,
+- [x] `gateway` `folders.*`, `artifacts.createBlank`, `artifacts.rename`, `artifacts.move`,
   the place in the Library's rows and asks.
 - [x] `window` The folder source on a real gateway, New artifact and Rename
   ([library actions](../desktop/library-actions.md)).
-- [x] `follow` `artifact.follow`, and renames and moves in `artifact.changed`.
+- [x] `follow` `artifacts.follow`, which tells renames and moves too.

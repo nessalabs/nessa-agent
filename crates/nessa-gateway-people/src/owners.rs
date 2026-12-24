@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use nessa_auth::application::group_admin::{GroupAdmin, OwnerReach, ReachedGroup, ReachingPerson};
 use nessa_auth::domain::{OwnerRef, PrincipalId};
 use nessa_contract_people::methods::{
-    OwnerChoices, OwnerChoicesError, OwnerPeople, OwnerPeopleError,
+    OwnersList, OwnersListError, OwnersListPeople, OwnersListPeopleError,
 };
 use nessa_contract_people::shapes::{
-    OwnerChoice, OwnerChoicesResult, OwnerPeopleParams, OwnerPeopleResult, OwnerPerson,
+    OwnerChoice, OwnerPerson, OwnersListPeopleParams, OwnersListPeopleResult, OwnersListResult,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::WorkOwner;
@@ -25,8 +25,8 @@ impl OwnersArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<OwnerChoices, _>(&area)
-            .on::<OwnerPeople, _>(&area)
+            .on::<OwnersList, _>(&area)
+            .on::<OwnersListPeople, _>(&area)
     }
 
     async fn reach<E>(&self, caller: &Caller) -> Result<OwnerReach, Refused<E>> {
@@ -45,29 +45,29 @@ impl OwnersArea {
 }
 
 #[async_trait]
-impl Handle<OwnerChoices> for OwnersArea {
+impl Handle<OwnersList> for OwnersArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<OwnerChoicesResult, Refused<OwnerChoicesError>> {
+    ) -> Result<OwnersListResult, Refused<OwnersListError>> {
         Ok(choices(caller.principal(), self.reach(caller).await?))
     }
 }
 
 #[async_trait]
-impl Handle<OwnerPeople> for OwnersArea {
+impl Handle<OwnersListPeople> for OwnersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OwnerPeopleParams,
-    ) -> Result<OwnerPeopleResult, Refused<OwnerPeopleError>> {
+        params: OwnersListPeopleParams,
+    ) -> Result<OwnersListPeopleResult, Refused<OwnersListPeopleError>> {
         let owner = OwnerRef::parse(&params.owner.kind, &params.owner.id)
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let people = who_reaches(&owner, caller.principal(), self.reach(caller).await?)
             .ok_or(Refused::Shared(SharedRefusal::NotAllowed))?;
-        let (people, complete) = fit(people, MAX_PEOPLE, LISTED_ROOM_BYTES);
-        Ok(OwnerPeopleResult { people, complete })
+        let (items, complete) = fit(people, MAX_PEOPLE, LISTED_ROOM_BYTES);
+        Ok(OwnersListPeopleResult { items, complete })
     }
 }
 
@@ -92,7 +92,7 @@ fn your_name(reach: &OwnerReach) -> Option<String> {
     Some(name.as_str().to_owned())
 }
 
-fn choices(you: &PrincipalId, reach: OwnerReach) -> OwnerChoicesResult {
+fn choices(you: &PrincipalId, reach: OwnerReach) -> OwnersListResult {
     let mut groups: Vec<ReachedGroup> = reach.groups;
     groups.sort_by(|a, b| {
         b.depth
@@ -115,9 +115,9 @@ fn choices(you: &PrincipalId, reach: OwnerReach) -> OwnerChoicesResult {
             id: group.id.as_str().to_owned(),
         },
     }));
-    OwnerChoicesResult {
+    OwnersListResult {
         revision: reach.revision,
-        owners,
+        items: owners,
     }
 }
 

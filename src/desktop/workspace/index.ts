@@ -150,7 +150,6 @@ export {
 export {
   artifactChangeHub,
   type ArtifactFollowClient,
-  type ArtifactChangeHub,
 } from "./adapters/gateway/artifact-changes"
 export { createArtifactDrafts } from "./application/artifact-drafts"
 export { draftStoreHere } from "./adapters/storage/artifact-draft-store"

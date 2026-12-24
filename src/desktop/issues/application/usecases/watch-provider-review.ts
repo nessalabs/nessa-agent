@@ -39,7 +39,7 @@ export function watchProviderReview(
     try {
       const current = await gateway()?.providerBoard?.(
         project,
-        board.sourceVersion,
+        board.sourceRevision,
         false,
         open,
       )

@@ -5,7 +5,7 @@ import type { AgentReadinessAnswer } from "../application/ports"
 const ANSWER: AgentReadinessAnswer = { ok: true, agents: { claude: "ready" } }
 
 describe("refreshing setup's readiness through the session first", () => {
-  it("asks agents.runtimeStatus before the unauthenticated read", async () => {
+  it("asks agents.listRuntimes before the unauthenticated read", async () => {
     const order: string[] = []
     const source = {
       read: vi.fn(async () => {

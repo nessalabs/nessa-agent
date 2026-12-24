@@ -2,14 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
-import {
-  byEitherName,
-  eventAreas,
-  placedByHand,
-  productAreas,
-  shapeAreas,
-  SHARED,
-} from "./areas.mjs"
+import { eventAreas, placedByHand, productAreas, shapeAreas, SHARED } from "./areas.mjs"
 import { contractSource, sharedContractSource } from "./outputs.mjs"
 import { rustContract } from "./rust-contract.mjs"
 
@@ -27,20 +20,20 @@ const world = (change = {}) => ({
     ...change.defs,
   },
   methods: {
-    "folder.list": { params: null, result: "Folder" },
+    "folders.list": { params: null, result: "Folder" },
     "team.list": { params: null, result: "Team" },
     ...change.methods,
   },
   events: { "folder.told": "Told", ...change.events },
   names: {
     methods: {
-      "folder.list": { area: "work" },
+      "folders.list": { area: "work" },
       "team.list": { area: "people" },
       ...change.areas,
     },
     events: { "folder.told": { area: "work" } },
   },
-  errorEnums: { "folder.list": [], "team.list": [] },
+  errorEnums: { "folders.list": [], "team.list": [] },
   errorDetails: {},
   declared: change.declared ?? {},
 })
@@ -110,17 +103,4 @@ test("[CONTRACT-023|test|connection-events-are-shared] an event is its area's, u
   assert.deepEqual(placed({ "folder.told": SHARED }), { "folder.told": SHARED })
   assert.throws(() => placed({ "folder.told": "desk" }), /not an event to share/)
   assert.throws(() => placed({ gone: SHARED }), /not an event to share/)
-})
-
-test("[RENAME-002|test|areas] a method and an event are found by today's name and by the new one", () => {
-  const method = { name: "folders.list", area: "work" }
-  const event = { name: "folders.told", area: "work" }
-  const { methods, events, areas } = byEitherName({
-    areas: { work: {} },
-    methods: { "folder.list": method },
-    events: { "folder.told": event },
-  })
-  assert.deepEqual(methods, { "folder.list": method, "folders.list": method })
-  assert.deepEqual(events, { "folder.told": event, "folders.told": event })
-  assert.deepEqual(areas, { work: {} })
 })

@@ -9,6 +9,7 @@ export interface Taken<Change> {
   readonly start: boolean
   readonly changes: readonly Change[]
   readonly more: boolean
+  readonly place?: string
 }
 
 export type FollowState = "opening" | "live" | "catching up" | "waiting"
@@ -222,7 +223,12 @@ export function take<Change, Refusal>(
           ? { ...phase, level: phase.heard && !follow.starting }
           : phase,
     },
-    taken: { start, changes: inOrder(last), more },
+    taken: {
+      start,
+      changes: inOrder(last),
+      more,
+      ...(place === undefined ? {} : { place }),
+    },
   }
 }
 

@@ -1,9 +1,9 @@
 import { issueExecutionTarget, type ExecutionTarget } from "../domain/execution-target.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
-  ConversationArtifactReference,
-  ConversationExpectedSelection,
-  ConversationReceipt,
+  SessionArtifactReference,
+  SessionExpectedSelection,
+  SessionReceipt,
   ImageAttachment,
   LinkedFile,
   UploadedFileAttachment,
@@ -19,20 +19,20 @@ import { boundedText, validConversationId } from "./command-arguments.js"
 
 const utf8 = new TextEncoder()
 
-export type ConversationSubmission = Readonly<ConversationReceipt> & {
-  readonly conversationId: string
+export type ConversationSubmission = Readonly<SessionReceipt> & {
+  readonly sessionId: string
   readonly target: ExecutionTarget
   readonly requestId: string
 }
 
 export type SubmissionInput = {
-  readonly expectedAskId?: string
+  readonly ifAskId?: string
   readonly returnsAsk?: true
   readonly followUpOf?: string
   readonly voiceGrantId?: string
-  readonly expectedSelection?: Readonly<ConversationExpectedSelection>
-  readonly conversationId: string
-  readonly executionId: string
+  readonly ifSelection?: Readonly<SessionExpectedSelection>
+  readonly sessionId: string
+  readonly turnId: string
   readonly requestId: string
   readonly mode: "queued" | "steering"
   readonly text: string
@@ -40,7 +40,7 @@ export type SubmissionInput = {
   readonly files?: readonly LinkedFile[]
   readonly uploads?: readonly UploadedFileAttachment[]
   readonly spoken?: boolean
-  readonly artifact?: ConversationArtifactReference
+  readonly artifact?: SessionArtifactReference
 }
 declare const preparedSubmission: unique symbol
 export type PreparedSubmission = Omit<
@@ -56,14 +56,14 @@ export type PreparedSubmission = Omit<
 const preparedValues = new WeakSet<PreparedSubmission>()
 
 export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
-  const { conversationId, text, mode } = input
+  const { sessionId: conversationId, text, mode } = input
   const attachments = input.attachments ?? []
   const linked = input.files ?? []
   const inputUploads = input.uploads ?? []
   validConversationId(conversationId)
   if (mode !== "queued" && mode !== "steering")
     throw new TypeError("Invalid submission mode")
-  const executionId = boundedText(input.executionId, "Execution ID", 256)
+  const executionId = boundedText(input.turnId, "Execution ID", 256)
   const requestId = boundedText(input.requestId, "Request ID", 256)
   const imageCount = Array.isArray(attachments) ? attachments.length : NaN
   const fileCount = Array.isArray(linked) ? linked.length : NaN
@@ -121,33 +121,30 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     boundedText(text, "Message", 8192)
   else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
     throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
-  const expectedAskId = input.expectedAskId
-  if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
+  const ifAskId = input.ifAskId
+  if (ifAskId !== undefined && !validOwnerAskId(ifAskId))
     throw new TypeError("Invalid expected ask ID")
   if (
     input.returnsAsk !== undefined &&
-    (input.returnsAsk !== true || expectedAskId === undefined)
+    (input.returnsAsk !== true || ifAskId === undefined)
   )
     throw new TypeError("Only an answer to an expected ask can send it back")
   const followUpOf = input.followUpOf
-  if (
-    followUpOf !== undefined &&
-    (!validOwnerAskId(followUpOf) || expectedAskId !== undefined)
-  )
+  if (followUpOf !== undefined && (!validOwnerAskId(followUpOf) || ifAskId !== undefined))
     throw new TypeError("Invalid follow-up ask ID")
-  const expectedSelection = input.expectedSelection
+  const ifSelection = input.ifSelection
   const expected =
-    expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
-  if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
+    ifSelection === undefined ? undefined : Object.freeze({ ...ifSelection })
+  if (expected && !fitsProductShape(expected, "SessionExpectedSelection"))
     throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
-    ...(expectedAskId === undefined ? {} : { expectedAskId }),
+    ...(ifAskId === undefined ? {} : { ifAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
     ...(followUpOf === undefined ? {} : { followUpOf }),
     ...(input.voiceGrantId === undefined ? {} : { voiceGrantId: input.voiceGrantId }),
-    ...(expected ? { expectedSelection: expected } : {}),
-    conversationId,
-    executionId,
+    ...(expected ? { ifSelection: expected } : {}),
+    sessionId: conversationId,
+    turnId: executionId,
     requestId,
     mode,
     text,
@@ -179,20 +176,18 @@ export function submissionCall(prepared: PreparedSubmission) {
   } = preparedSubmissionFields(prepared)
   return {
     method:
-      mode === "steering"
-        ? ProductMethod.ConversationSteer
-        : ProductMethod.ConversationSend,
+      mode === "steering" ? ProductMethod.SessionsSteer : ProductMethod.SessionsSend,
     params: { ...message, ...(uploads.length ? { uploads } : {}) },
   }
 }
 
 export const submissionReceipt = (
   prepared: PreparedSubmission,
-  receipt: ConversationReceipt,
+  receipt: SessionReceipt,
 ): ConversationSubmission =>
   Object.freeze({
     ...receipt,
-    conversationId: prepared.conversationId,
+    sessionId: prepared.sessionId,
     requestId: prepared.requestId,
     target: prepared.target,
   })

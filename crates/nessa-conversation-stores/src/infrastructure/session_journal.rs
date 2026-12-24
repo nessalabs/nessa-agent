@@ -144,7 +144,7 @@ mod tests {
                 principal: Some(PrincipalId::new("owner").unwrap()),
                 organization: Some(OrganizationId::new("personal").unwrap()),
                 initiator: None,
-                method: Some("credential.issue".to_owned()),
+                method: Some("credentials.issue".to_owned()),
                 guest: None,
                 visitor: None,
                 bridge: None,
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(kept.len(), 4);
         assert_eq!(kept[0]["event"], "denied");
         assert_eq!(kept[0]["sessionKind"], "person");
-        assert_eq!(kept[0]["method"], "credential.issue");
+        assert_eq!(kept[0]["method"], "credentials.issue");
         assert_eq!(kept[0]["guest"], Value::Null);
         assert_eq!(kept[1]["event"], "ended");
         assert_eq!(kept[1]["code"], "unlinked");

@@ -50,9 +50,9 @@ stateDiagram-v2
     Admitted --> Refused: no folder / elsewhere
     Waiting --> Reading: the conversation's publish slot is free
     Reading --> Kept: inside the folder, a regular file, 1 byte to 64 MiB
-    Reading --> Refused: outside_folder / not_a_file / too_large / empty / not_found / changed
+    Reading --> Refused: outside_folder / not_a_folder / too_large / empty / not_found / changed
     Kept --> Recorded: same lease still latest and live, room left
-    Kept --> Refused: lease ended or replaced / outputs_full
+    Kept --> Refused: lease ended or replaced / output_limit_reached
     Recorded --> [*]: answer version
     Refused --> [*]
 ```
@@ -84,7 +84,7 @@ already the newest record of their name:
 
 A name whose newest version is markdown or HTML is a document: another
 publish of it must name the artifact, its newest version as the base, and
-`replace`, or it is refused `replace_required` (`stale_version` for an older
+`replace`, or it is refused `replace_required` (`revision_moved` for an older
 base). Those rules are
 [Writes to a document or page](../artifact-edits.md).
 

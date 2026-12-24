@@ -11,8 +11,8 @@ export default story(
     needs: [
       "world.local",
       "agent.mock",
-      "artifact.versions",
-      "artifact.comments",
+      "artifacts.listVersions",
+      "artifacts.listComments",
       "artifact.agent",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -43,7 +43,7 @@ export default story(
     assert.ok(plan)
     await owner.artifacts.addComment(
       {
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
         text: "Is one enough?",

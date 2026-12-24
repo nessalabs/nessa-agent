@@ -40,7 +40,7 @@ const dependencies = createDesktopDependencies({ gateway: () => connectClient() 
 const store = makeDesktopStore(dependencies)
 ```
 
-The default connector uses the authenticated product session at `/session`.
+The default connector uses the authenticated product session at `/connection`.
 Host composition injects the credential source; client metadata does not supply
 authority. Alternate connectors implement the current typed ready/close contract,
 and the SDK owns connection recovery for each client instance.
@@ -184,7 +184,7 @@ will be introduced with their real ports/adapters; there is no fake-everything f
 
 ## Product authentication composition
 
-The `/session` route receives `ProductDependencies`: credential verifier,
+The `/connection` route receives `ProductDependencies`: credential verifier,
 current access reader, absolute clock, embedded policy evaluator, and health clock.
 A separate administration port handles lifecycle operations. The serving router
 does not mount the legacy `AppState` shared-token handler. `composition/local_auth.rs` selects the real

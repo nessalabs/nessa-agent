@@ -7,27 +7,23 @@
     "revision_moved": "GroupRevisionConflictDetails"
   },
   "errorDetails": {
-    "app_record_conflict": {
-      "shape": "AppRecordConflict",
-      "always": true
-    },
     "enterprise_refused": {
       "shape": "EnterpriseRefusedDetails",
       "always": true
     },
-    "mcp_servers_invalid": {
+    "mcp_server_invalid": {
       "shape": "McpServersInvalidDetails",
       "always": true
     },
-    "mcp_servers_revision_conflict": {
+    "mcp_config_moved": {
       "shape": "McpServersRevisionConflictDetails",
       "always": true
     },
-    "mcp_servers_config_too_large": {
+    "mcp_config_too_large": {
       "shape": "McpServersConfigTooLargeDetails",
       "always": false
     },
-    "mcp_servers_storage_unavailable": {
+    "mcp_config_unavailable": {
       "shape": "McpServersStorageUnavailableDetails",
       "always": true
     },
@@ -35,7 +31,7 @@
       "shape": "McpServersAuditUnavailableDetails",
       "always": true
     },
-    "mcp_servers_authorization_held": {
+    "mcp_server_authorization_held": {
       "shape": "McpServersAuthorizationHeldDetails",
       "always": true
     },
@@ -72,11 +68,11 @@
       "always": true
     },
     "agent_exited": {
-      "shape": "ConversationAgentExit",
+      "shape": "SessionAgentExit",
       "always": false
     },
     "DeviceGrantErrorCode.capabilities_refused": {
-      "shape": "ConversationCapabilitiesRefusedDetails",
+      "shape": "SessionCapabilitiesRefusedDetails",
       "always": true
     },
     "AgentRuntimeCommandErrorCode.rate_limited": {
@@ -87,7 +83,7 @@
       "shape": "AgentExecutableInvalidDetails",
       "always": true
     },
-    "PageErrorCode.stale_change": {
+    "PageErrorCode.page_changed": {
       "shape": "PageChangedDetails",
       "always": false
     },
@@ -105,31 +101,25 @@
     }
   },
   "errorGroups": {
-    "reachingAProject": [
-      "conversations_not_configured",
-      "owner_required",
-      "channel_storage_unavailable"
-    ],
+    "reachingAProject": ["owner_required"],
     "readingChanges": [
-      "conversation_not_found",
-      "changes_unavailable",
+      "session_not_found",
+      "not_a_repository",
       "changes_git_unavailable",
       "changes_git_failed"
     ],
     "reachingAChat": [
-      "conversations_not_configured",
-      "conversation_not_found",
-      "conversation_deleted",
+      "session_not_found",
+      "session_deleted",
       "capabilities_refused",
-      "conversation_state_unreadable",
-      "conversation_storage_unavailable",
+      "session_unreadable",
       "deferred_source_unavailable",
       "deferred_source_changed"
     ],
     "openingAChat": [
-      "conversation_capacity",
-      "conversation_closed",
-      "conversation_configuration_changed",
+      "session_limit_reached",
+      "session_closed",
+      "session_setup_changed",
       "audit_unavailable",
       "context_not_restored",
       "agent_not_configured",
@@ -146,14 +136,12 @@
       "model_not_offered_by_provider",
       "approval_mode_unavailable",
       "approval_mode_uncertain",
-      "approval_request_conflict",
       "model_change_uncertain"
     ],
     "startingAChat": [
-      "submission_conflict",
       "submission_unresolved",
-      "channel_not_found",
-      "app_limit_reached",
+      "project_not_found",
+      "plugin_limit_reached",
       "revoked",
       "owner_required",
       "profile_required",
@@ -165,7 +153,6 @@
       "turn_running"
     ],
     "takingATurn": [
-      "submission_conflict",
       "submission_unresolved",
       "steering_unconfirmed",
       "revoked",
@@ -183,13 +170,13 @@
       "owner_required",
       "model_account_missing",
       "drive_policy_unenforceable",
-      "app_limit_reached",
+      "plugin_limit_reached",
       "image_input_unsupported",
       "attachment_not_found",
       "attachment_unavailable",
       "comment_target_gone",
-      "message_quota_exceeded",
-      "outputs_full"
+      "note_limit_reached",
+      "output_limit_reached"
     ],
     "readingACopy": [
       "wrong_owner",
@@ -199,124 +186,107 @@
       "identity_changed",
       "read_timeout"
     ],
-    "reachingNessaCloud": [
-      "vault_locked",
-      "nessa_cloud_not_connected",
-      "nessa_cloud_upstream_unavailable"
-    ],
-    "readingAPage": ["page_not_found", "not_allowed", "page_storage_unavailable"],
+    "reachingNessaCloud": ["vault_locked", "cloud_not_connected", "cloud_unreachable"],
+    "readingAPage": ["page_not_found", "page_role_too_low"],
     "changingAPage": [
       "page_not_found",
-      "not_allowed",
-      "stale_change",
+      "page_role_too_low",
+      "page_changed",
       "access_changed",
       "page_limit_reached",
       "publishing_paused",
       "page_stopped",
-      "request_conflict",
       "publish_unconfirmed",
-      "page_storage_unavailable",
-      "page_audit_unavailable"
+      "audit_unavailable"
     ],
     "changingTheAccountKey": [
       "account_key_missing",
       "account_key_replaced",
-      "request_conflict",
-      "account_key_storage_unavailable",
-      "account_key_audit_unavailable"
+      "audit_unavailable"
     ],
     "cloudBoxAccount": [
       "vault_locked",
-      "cloud_not_configured",
-      "cloud_box_on_another_account",
-      "cloud_box_not_offered",
-      "cloud_box_held",
-      "cloud_box_sign_in_refused",
-      "cloud_box_no_funds",
-      "cloud_box_account_not_ready",
-      "cloud_box_several_machines",
-      "cloud_box_no_clear_answer",
-      "cloud_box_storage_unavailable"
+      "box_provider_not_connected",
+      "box_on_another_account",
+      "box_not_offered",
+      "box_held",
+      "box_sign_in_refused",
+      "box_no_funds",
+      "box_account_not_ready",
+      "box_several_machines",
+      "box_no_clear_answer"
     ],
     "cloudBoxMachine": [
-      "cloud_box_not_active",
-      "cloud_box_being_removed",
-      "cloud_box_stopping",
-      "cloud_box_not_running",
-      "cloud_box_machine_gone",
-      "cloud_box_another_machine",
-      "cloud_box_lost_its_label",
-      "cloud_box_still_being_set_up",
-      "cloud_box_admission_refused",
-      "cloud_box_bootstrap_failed"
+      "box_not_active",
+      "box_being_removed",
+      "box_stopping",
+      "box_not_running",
+      "box_machine_gone",
+      "box_another_machine",
+      "box_lost_its_label",
+      "box_still_being_set_up",
+      "box_admission_refused",
+      "box_bootstrap_failed"
     ],
-    "pairingCommand": [
-      "pairing_not_configured",
-      "pairing_not_found",
-      "pairing_conflict",
-      "pairing_ineligible",
-      "pairing_busy",
-      "pairing_unavailable"
-    ],
+    "pairingCommand": ["pairing_not_found", "pairing_conflict", "pairing_ineligible"],
     "vaultHeld": [
-      "vault_unavailable",
       "vault_locked",
-      "vault_session_closed",
-      "vault_session_owned",
-      "vault_audit_unavailable"
+      "vault_connection_closed",
+      "vault_held_elsewhere",
+      "audit_unavailable"
     ]
   },
   "methods": {
-    "session.authenticate": {
+    "connection.authenticate": {
       "changes": true,
       "repeat": "once"
     },
-    "auth.session": {
+    "connection.get": {
       "changes": false,
       "repeat": "safe"
     },
-    "session.refresh": {
+    "connection.refresh": {
       "changes": true,
       "repeat": "once"
     },
-    "server.health": {
+    "gateway.getHealth": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "server.reach": {
+    "gateway.getReach": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "providers.closeIssue": {
+    "issueProviders.closeIssue": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 90,
-      "errors": ["issues_unavailable", "issue_source_stale"]
+      "errors": []
     },
-    "providers.probe": {
+    "issueProviders.check": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 90,
       "errors": ["audit_unavailable"]
     },
-    "server.activity": {
+    "gateway.getActivity": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "server.drain": {
+    "gateway.drain": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "server.reopen": {
+    "gateway.reopen": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "credential.issue": {
+    "credentials.issue": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 40,
@@ -327,7 +297,7 @@
         "display_name_required"
       ]
     },
-    "credential.issueWindow": {
+    "credentials.issueForWindow": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -337,12 +307,12 @@
         "credential_store_unavailable"
       ]
     },
-    "credential.list": {
+    "credentials.list": {
       "changes": false,
       "repeat": "safe",
       "errors": ["credential_store_unavailable"]
     },
-    "credential.revoke": {
+    "credentials.revoke": {
       "changes": true,
       "repeat": "safe",
       "ends": "credentialId",
@@ -354,116 +324,105 @@
         "credential_store_unavailable"
       ]
     },
-    "group.list": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["group_store_unavailable"]
-    },
-    "group.members": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["group_not_found", "group_store_unavailable"]
-    },
-    "group.create": {
-      "changes": true,
-      "repeat": "safe",
-      "guard": "revision",
-      "errors": [
-        "group_parent_not_found",
-        "group_too_deep",
-        "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
-      ]
-    },
-    "person.rename": {
-      "changes": true,
-      "repeat": "safe",
-      "guard": "revision",
-      "errors": ["person_not_found", "person_capacity", "person_store_unavailable"]
-    },
-    "person.membership": {
+    "groups.list": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "person.invite": {
+    "groups.listMembers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["group_not_found"]
+    },
+    "groups.create": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": [
+        "group_parent_not_found",
+        "group_too_deep",
+        "group_member_not_found",
+        "group_limit_reached"
+      ]
+    },
+    "people.rename": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": ["person_not_found", "person_limit_reached"]
+    },
+    "organization.getMembershipSource": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "invites.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "person_capacity",
-        "person_store_unavailable",
+        "person_limit_reached",
         "membership_managed_by_provider",
         "person_standing_conflict"
       ]
     },
-    "person.invites": {
+    "invites.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["person_store_unavailable", "membership_managed_by_provider"]
+      "errors": ["membership_managed_by_provider"]
     },
-    "person.withdrawInvite": {
+    "invites.revoke": {
       "changes": true,
       "repeat": "safe",
       "ends": "inviteId",
       "errors": [
-        "person_capacity",
-        "person_store_unavailable",
+        "person_limit_reached",
         "membership_managed_by_provider",
         "invite_not_found",
         "person_standing_conflict"
       ]
     },
-    "person.remove": {
+    "people.remove": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "person_not_found",
-        "person_capacity",
-        "person_store_unavailable",
+        "person_limit_reached",
         "membership_managed_by_provider",
         "person_standing_conflict",
         "person_last_admin"
       ]
     },
-    "person.restore": {
+    "people.restore": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "person_not_found",
-        "person_capacity",
-        "person_store_unavailable",
+        "person_limit_reached",
         "membership_managed_by_provider",
         "person_standing_conflict"
       ]
     },
-    "person.setRole": {
+    "people.setRole": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "person_not_found",
-        "person_capacity",
-        "person_store_unavailable",
+        "person_limit_reached",
         "membership_managed_by_provider",
         "person_standing_conflict",
         "person_last_admin"
       ]
     },
-    "group.rename": {
+    "groups.rename": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": [
-        "group_not_found",
-        "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
-      ]
+      "guard": "ifRevision",
+      "errors": ["group_not_found", "group_member_not_found", "group_limit_reached"]
     },
-    "group.move": {
+    "groups.move": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "group_not_found",
         "group_parent_not_found",
@@ -471,14 +430,13 @@
         "group_cycle",
         "group_too_deep",
         "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
+        "group_limit_reached"
       ]
     },
-    "group.delete": {
+    "groups.delete": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "group_not_found",
         "group_root_fixed",
@@ -486,42 +444,39 @@
         "group_owns_resources",
         "group_has_shares",
         "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
+        "group_limit_reached"
       ]
     },
-    "group.addMember": {
+    "groups.addMember": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "group_not_found",
         "group_root_fixed",
-        "group_already_member",
+        "group_member_exists",
         "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
+        "group_limit_reached"
       ]
     },
-    "group.removeMember": {
+    "groups.removeMember": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "group_not_found",
         "group_root_fixed",
         "group_not_member",
         "group_member_not_found",
-        "group_capacity",
-        "group_store_unavailable"
+        "group_limit_reached"
       ]
     },
-    "browser.loginCode": {
+    "credentials.createLoginCode": {
       "changes": true,
       "repeat": "once",
       "errors": ["browser_login_codes_full"]
     },
-    "conversation.create": {
+    "sessions.create": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "workspaceStart",
@@ -537,7 +492,7 @@
         }
       ]
     },
-    "conversation.read": {
+    "sessions.get": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -554,7 +509,7 @@
         "revoked"
       ]
     },
-    "conversation.recordsHead": {
+    "sessions.getRecordsHead": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -567,7 +522,7 @@
         "source_preparing"
       ]
     },
-    "conversation.recordsPage": {
+    "sessions.listRecords": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -580,27 +535,27 @@
         "source_preparing"
       ]
     },
-    "conversation.list": {
+    "sessions.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_configuration_changed"
+        "session_setup_changed"
       ]
     },
-    "conversation.observe": {
+    "sessions.listAll": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_configuration_changed"
+        "session_setup_changed"
       ]
     },
-    "conversation.send": {
+    "sessions.send": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -620,7 +575,7 @@
         }
       ]
     },
-    "conversation.steer": {
+    "sessions.steer": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "workspaceStart",
@@ -636,7 +591,7 @@
         }
       ]
     },
-    "conversation.remove": {
+    "turns.remove": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -649,7 +604,7 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "conversation.stop": {
+    "turns.stop": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -659,7 +614,6 @@
         {
           "group": "openingAChat"
         },
-        "submission_conflict",
         "submission_unresolved",
         "steering_unconfirmed",
         "turn_running",
@@ -670,25 +624,24 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "conversation.receipt": {
+    "sessions.getReceipt": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_unavailable",
         "agent_operation_failed",
         "revoked",
         "share_comment_only",
-        "submission_conflict",
         "submission_unresolved",
-        "channel_not_found"
+        "project_not_found"
       ]
     },
-    "conversation.message": {
+    "sessions.addNote": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -701,29 +654,28 @@
         {
           "group": "openingAChat"
         },
-        "idempotency_conflict",
-        "message_quota_exceeded",
+        "note_limit_reached",
         "revoked",
         "share_comment_only"
       ],
       "answeredWithin": "workspaceStart"
     },
-    "conversation.messageStatus": {
+    "sessions.getNote": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_unavailable",
         "agent_operation_failed",
         "revoked",
         "share_comment_only"
       ]
     },
-    "conversation.answer": {
+    "reviews.answer": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -738,17 +690,17 @@
         "revoked",
         "share_comment_only"
       ],
-      "anyErrorDetails": "ConversationPermissionAnswerErrorDetails"
+      "anyErrorDetails": "SessionPermissionAnswerErrorDetails"
     },
-    "conversation.permissionReview": {
+    "reviews.read": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_unavailable",
         "agent_operation_failed",
         "revoked",
@@ -756,15 +708,15 @@
         "stale_permission"
       ]
     },
-    "conversation.questionReview": {
+    "questions.read": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_unavailable",
         "agent_operation_failed",
         "revoked",
@@ -772,7 +724,7 @@
         "stale_permission"
       ]
     },
-    "conversation.answerQuestion": {
+    "questions.answer": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -788,7 +740,7 @@
         "share_comment_only"
       ]
     },
-    "conversation.cancel": {
+    "reviews.cancel": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -804,7 +756,7 @@
         "share_comment_only"
       ]
     },
-    "conversation.close": {
+    "sessions.close": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -818,74 +770,74 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "conversation.archive": {
+    "sessions.archive": {
       "changes": true,
       "repeat": "once"
     },
-    "conversation.unarchive": {
+    "sessions.unarchive": {
       "changes": true,
       "repeat": "once"
     },
-    "conversation.rename": {
+    "sessions.rename": {
       "changes": true,
       "repeat": "once"
     },
-    "conversation.decisions": {
+    "sessions.listDecisions": {
       "changes": false,
       "repeat": "safe"
     },
-    "conversation.pauseAutoPick": {
+    "decisions.setAutoPick": {
       "changes": true,
       "repeat": "once"
     },
-    "decision.explain": {
+    "decisions.explain": {
       "changes": true,
       "repeat": "once"
     },
-    "decision.log": {
+    "decisions.listSettled": {
       "changes": false,
       "repeat": "safe"
     },
-    "decision.overview": {
+    "decisions.getOverview": {
       "changes": false,
       "repeat": "safe"
     },
-    "decision.helperSettings": {
+    "decisions.getHelper": {
       "changes": false,
       "repeat": "safe"
     },
-    "decision.setHelper": {
+    "decisions.setHelper": {
       "changes": true,
       "repeat": "safe",
-      "guard": "baseRev"
+      "guard": "ifRevision"
     },
-    "decision.helperQueue": {
+    "decisions.getHelperQueue": {
       "changes": false,
       "repeat": "safe"
     },
-    "decision.showAnyway": {
+    "decisions.showAnyway": {
       "changes": true,
       "repeat": "once"
     },
-    "decision.forgetNote": {
+    "decisions.deleteHelperNote": {
       "changes": true,
       "repeat": "once"
     },
-    "project.rules": {
+    "projects.listRules": {
       "changes": false,
       "repeat": "safe"
     },
-    "rule.change": {
+    "projects.changeRule": {
       "changes": true,
       "repeat": "once"
     },
-    "conversation.delete": {
+    "sessions.delete": {
       "changes": true,
       "repeat": "safe",
-      "ends": "conversationId",
+      "ends": "sessionId",
       "answeredWithin": "chatDeletion"
     },
-    "conversation.reorder": {
+    "sessions.reorderTurns": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -899,69 +851,65 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "artifact.read": {
+    "artifacts.read": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
+        "session_not_found",
+        "session_deleted",
         "capabilities_refused",
         "attachment_not_found",
         "attachment_unavailable",
         "artifact_not_found"
       ]
     },
-    "artifact.get": {
+    "artifacts.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["artifact_not_found", "conversation_not_found"]
+      "errors": ["artifact_not_found", "session_not_found"]
     },
-    "artifact.versions": {
+    "artifacts.listVersions": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["artifact_not_found", "conversation_not_found"]
+      "errors": ["artifact_not_found", "session_not_found"]
     },
-    "artifact.library": {
+    "artifacts.list": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "artifact.opened": {
+    "artifacts.markOpened": {
       "changes": true,
       "repeat": "once",
-      "errors": ["artifact_not_found", "conversation_not_found"]
+      "errors": ["artifact_not_found", "session_not_found"]
     },
-    "artifact.revise": {
+    "artifacts.addVersion": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "artifact_not_found",
-        "conversation_not_found",
+        "session_not_found",
         "capabilities_refused",
         "quota",
-        "idempotency_conflict",
-        "stale_version",
         "replace_required",
         "not_a_document",
-        "version_cap",
+        "version_limit_reached",
         "attachment_not_found"
       ]
     },
-    "artifact.save": {
+    "artifacts.create": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "workspaceStart",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_state_unreadable",
-        "conversation_configuration_changed",
-        "conversation_capacity",
-        "conversation_closed",
+        "session_not_found",
+        "session_deleted",
+        "session_unreadable",
+        "session_setup_changed",
+        "session_limit_reached",
+        "session_closed",
         "audit_unavailable",
         "approval_mode_uncertain",
-        "approval_request_conflict",
         "agent_unsupported",
         "agent_not_configured",
         "agent_unavailable",
@@ -977,70 +925,57 @@
         "deferred_source_changed",
         "environment_not_configured",
         "environment_unavailable",
-        "channel_not_found",
+        "project_not_found",
         "owner_required",
-        "method_unavailable",
-        "app_limit_reached",
+        "plugin_limit_reached",
         "revoked",
-        "submission_conflict",
         "submission_unresolved",
-        "idempotency_conflict",
         "replace_required",
-        "version_cap",
-        "quota",
-        "outputs_full"
+        "version_limit_reached",
+        "artifact_limit_reached",
+        "output_limit_reached"
       ]
     },
-    "tab.open": {
+    "window.openTab": {
       "changes": true,
       "repeat": "once"
     },
-    "record.list": {
+    "records.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["app_not_installed", "apps_storage_unavailable"]
+      "errors": ["plugin_not_installed"]
     },
-    "record.read": {
+    "records.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["apps_storage_unavailable"]
+      "errors": []
     },
-    "record.write": {
+    "records.set": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "app_not_installed",
-        "app_record_conflict",
-        "app_records_full",
-        "apps_storage_unavailable"
-      ]
+      "errors": ["plugin_not_installed", "record_limit_reached"]
     },
-    "record.delete": {
+    "records.delete": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "app_not_installed",
-        "app_record_conflict",
-        "apps_audit_unavailable",
-        "apps_storage_unavailable"
-      ]
+      "errors": ["plugin_not_installed", "audit_unavailable"]
     },
-    "reference.open": {
+    "window.show": {
       "changes": true,
       "repeat": "once",
       "errors": ["not_found"]
     },
-    "artifact.comments": {
+    "artifacts.listComments": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["artifact_not_found", "conversation_not_found"]
+      "errors": ["artifact_not_found", "session_not_found"]
     },
-    "artifact.replies": {
+    "artifacts.listReplies": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["artifact_not_found", "conversation_not_found", "comment_target_gone"]
+      "errors": ["artifact_not_found", "session_not_found", "comment_target_gone"]
     },
-    "artifact.comment": {
+    "artifacts.addComment": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -1048,80 +983,72 @@
       ],
       "errors": [
         "artifact_not_found",
-        "conversation_not_found",
+        "session_not_found",
         "capabilities_refused",
         "comment_target_gone",
         "quota",
-        "rate_limited",
-        "idempotency_conflict"
+        "rate_limited"
       ]
     },
-    "artifact.reply": {
+    "artifacts.addReply": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "artifact_not_found",
-        "conversation_not_found",
+        "session_not_found",
         "capabilities_refused",
         "comment_target_gone",
         "quota",
-        "rate_limited",
-        "idempotency_conflict"
+        "rate_limited"
       ]
     },
-    "artifact.resolve": {
+    "artifacts.resolveComment": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "artifact_not_found",
-        "conversation_not_found",
+        "session_not_found",
         "capabilities_refused",
         "comment_target_gone",
-        "rate_limited",
-        "idempotency_conflict"
+        "rate_limited"
       ]
     },
-    "attachment.begin": {
+    "attachments.beginUpload": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "conversations_not_configured",
-        "conversation_not_found",
-        "conversation_deleted",
+        "session_not_found",
+        "session_deleted",
         "image_input_unsupported",
-        "attachment_capacity",
-        "attachment_storage_unavailable",
+        "attachment_limit_reached",
         "audit_unavailable"
       ],
       "answeredWithin": 60
     },
-    "attachment.write": {
+    "attachments.writeUpload": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "conversations_not_configured",
         "upload_ticket_invalid",
         "upload_failed",
         "image_input_unsupported",
         "unsupported_image",
         "image_too_large",
-        "attachment_storage_unavailable",
         "audit_unavailable"
       ],
       "answeredWithin": 180
     },
-    "agentAccount.list": {
+    "agentAccounts.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["account_store_unavailable"]
+      "errors": []
     },
-    "agentAccount.add": {
+    "agentAccounts.add": {
       "changes": true,
       "repeat": "remembered",
       "errors": [
         "account_limit_reached",
         "account_not_found",
-        "account_store_unavailable",
         "agent_unavailable",
         "label_taken"
       ],
@@ -1129,54 +1056,68 @@
         "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
       ]
     },
-    "agentAccount.rename": {
+    "agentAccounts.rename": {
       "changes": true,
       "repeat": "safe",
-      "errors": ["account_not_found", "account_store_unavailable", "label_taken"],
-      "guard": "expectedRevision"
+      "errors": ["account_not_found", "label_taken"],
+      "guard": "ifRevision"
     },
-    "agentAccount.setDefault": {
+    "agentAccounts.setDefault": {
       "changes": true,
       "repeat": "once",
-      "errors": ["account_not_active", "account_not_found", "account_store_unavailable"]
+      "errors": ["account_not_active", "account_not_found"]
     },
-    "agentAccount.setKey": {
+    "agentAccounts.setKey": {
       "changes": true,
       "repeat": "remembered",
-      "errors": [
-        "account_not_active",
-        "account_not_found",
-        "account_store_unavailable",
-        "agent_unavailable"
-      ],
+      "errors": ["account_not_active", "account_not_found", "agent_unavailable"],
       "proofs": [
         "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
       ]
     },
-    "agentAccount.remove": {
+    "agentAccounts.delete": {
       "changes": true,
       "repeat": "safe",
-      "errors": ["account_not_found", "account_store_unavailable"],
-      "guard": "expectedRevision"
+      "errors": ["account_not_found"],
+      "guard": "ifRevision"
     },
-    "agentAccount.signInCommand": {
+    "agentAccounts.getSignInCommand": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         "account_not_active",
         "account_not_found",
-        "account_store_unavailable",
         "agent_not_installed",
         "agent_signs_in_with_its_provider",
         "agent_unavailable"
       ]
     },
+    "awayKeys.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["vault_locked"]
+    },
+    "awayKeys.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken", "vault_locked"]
+    },
+    "awayKeys.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken", "vault_locked"]
+    },
+    "awayKeys.lend": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken"]
+    },
     "agents.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["conversations_not_configured"]
+      "errors": []
     },
-    "agents.describe": {
+    "agents.listDetails": {
       "changes": false,
       "repeat": "safe",
       "errors": []
@@ -1184,29 +1125,17 @@
     "agents.applyLaunchSources": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "agent_runtime_audit_failed",
-        "conversations_not_configured",
-        "gateway_cannot_restart"
-      ]
+      "errors": ["agent_runtime_audit_failed", "gateway_cannot_restart"]
     },
     "agents.setLaunchSource": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "agent_runtime_audit_failed",
-        "agent_runtime_storage_failed",
-        "conversations_not_configured"
-      ]
+      "errors": ["agent_runtime_audit_failed", "agent_runtime_storage_failed"]
     },
     "agents.setNativeHooks": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "agent_runtime_audit_failed",
-        "agent_runtime_storage_failed",
-        "conversations_not_configured"
-      ]
+      "errors": ["agent_runtime_audit_failed", "agent_runtime_storage_failed"]
     },
     "agents.follow": {
       "changes": false,
@@ -1218,12 +1147,12 @@
       "repeat": "safe",
       "errors": []
     },
-    "agents.runtimeStatus": {
+    "agents.listRuntimes": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "agents.recheckRuntimes": {
+    "agents.checkRuntimes": {
       "changes": true,
       "repeat": "once",
       "errors": ["agent_runtime_managed", "rate_limited"]
@@ -1235,8 +1164,7 @@
         "agent_executable_invalid",
         "agent_runtime_audit_failed",
         "agent_runtime_managed",
-        "agent_runtime_storage_failed",
-        "conversations_not_configured"
+        "agent_runtime_storage_failed"
       ]
     },
     "agents.setEnabled": {
@@ -1245,12 +1173,11 @@
       "errors": [
         "agent_runtime_audit_failed",
         "agent_runtime_storage_failed",
-        "conversations_not_configured",
         "launch_changed",
         "not_a_catalog_agent"
       ]
     },
-    "conversation.setApprovalMode": {
+    "sessions.setApprovalMode": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -1264,14 +1191,14 @@
         "model_change_not_applied"
       ],
       "answeredWithin": "workspaceStart",
-      "anyErrorDetails": "ConversationPermissionAnswerErrorDetails"
+      "anyErrorDetails": "SessionPermissionAnswerErrorDetails"
     },
-    "conversation.setUsageLimitAutoContinue": {
+    "gateway.setAutoContinue": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "conversation.catalogueHead": {
+    "sessions.getCatalogHead": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -1283,7 +1210,7 @@
         "oversized_entry"
       ]
     },
-    "conversation.catalogueManifest": {
+    "sessions.listCatalog": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -1295,7 +1222,7 @@
         "oversized_entry"
       ]
     },
-    "conversation.catalogueResolve": {
+    "sessions.getCatalogEntry": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -1307,21 +1234,19 @@
         "oversized_entry"
       ]
     },
-    "mcp.callTool": {
+    "mcpApps.callTool": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "appCall",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_state_unreadable",
-        "conversation_configuration_changed",
-        "conversation_capacity",
-        "conversation_closed",
+        "session_not_found",
+        "session_deleted",
+        "session_unreadable",
+        "session_setup_changed",
+        "session_limit_reached",
+        "session_closed",
         "audit_unavailable",
         "approval_mode_uncertain",
-        "approval_request_conflict",
         "agent_unsupported",
         "agent_not_configured",
         "agent_unavailable",
@@ -1341,7 +1266,7 @@
         "mcp_request_too_large",
         "mcp_approval_denied",
         "mcp_approval_expired",
-        "mcp_session_unavailable",
+        "mcp_server_unavailable",
         "mcp_timed_out",
         "mcp_result_too_large",
         "mcp_unreachable",
@@ -1350,21 +1275,19 @@
         "mcp_remote_error"
       ]
     },
-    "mcp.readResource": {
+    "mcpApps.getResource": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "appCall",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_state_unreadable",
-        "conversation_configuration_changed",
-        "conversation_capacity",
-        "conversation_closed",
+        "session_not_found",
+        "session_deleted",
+        "session_unreadable",
+        "session_setup_changed",
+        "session_limit_reached",
+        "session_closed",
         "audit_unavailable",
         "approval_mode_uncertain",
-        "approval_request_conflict",
         "agent_unsupported",
         "agent_not_configured",
         "agent_unavailable",
@@ -1380,7 +1303,7 @@
         "mcp_app_unknown",
         "mcp_server_mismatch",
         "mcp_cancelled",
-        "mcp_session_unavailable",
+        "mcp_server_unavailable",
         "mcp_timed_out",
         "mcp_result_too_large",
         "mcp_unreachable",
@@ -1389,31 +1312,24 @@
         "mcp_remote_error"
       ]
     },
-    "mcp.releaseApp": {
+    "mcpApps.release": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_configuration_changed"
-      ]
+      "errors": ["session_not_found", "session_deleted", "session_setup_changed"]
     },
-    "mcp.sendMessage": {
+    "mcpApps.sendMessage": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "appCall",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_state_unreadable",
-        "conversation_configuration_changed",
-        "conversation_capacity",
-        "conversation_closed",
+        "session_not_found",
+        "session_deleted",
+        "session_unreadable",
+        "session_setup_changed",
+        "session_limit_reached",
+        "session_closed",
         "audit_unavailable",
         "approval_mode_uncertain",
-        "approval_request_conflict",
         "agent_unsupported",
         "agent_not_configured",
         "agent_unavailable",
@@ -1433,7 +1349,6 @@
         "mcp_approval_denied",
         "mcp_approval_expired",
         "turn_running",
-        "submission_conflict",
         "submission_unresolved",
         "approval_mode_not_applied",
         "model_change_uncertain",
@@ -1442,25 +1357,23 @@
         "profile_required",
         "profile_not_usable",
         "model_account_missing",
-        "app_limit_reached",
+        "plugin_limit_reached",
         "revoked"
       ]
     },
-    "mcp.updateModelContext": {
+    "mcpApps.setModelContext": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "appCall",
       "errors": [
-        "conversation_not_found",
-        "conversation_deleted",
-        "conversation_storage_unavailable",
-        "conversation_state_unreadable",
-        "conversation_configuration_changed",
-        "conversation_capacity",
-        "conversation_closed",
+        "session_not_found",
+        "session_deleted",
+        "session_unreadable",
+        "session_setup_changed",
+        "session_limit_reached",
+        "session_closed",
         "audit_unavailable",
         "approval_mode_uncertain",
-        "approval_request_conflict",
         "agent_unsupported",
         "agent_not_configured",
         "agent_unavailable",
@@ -1482,65 +1395,54 @@
     "mcpServers.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable"
-      ]
+      "errors": ["mcp_config_invalid", "mcp_config_too_large", "mcp_config_unavailable"]
     },
     "mcpServers.save": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 70,
       "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_invalid",
-        "mcp_servers_reserved_name",
-        "mcp_servers_not_found",
-        "mcp_servers_revision_conflict",
-        "mcp_servers_busy",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable",
+        "mcp_server_invalid",
+        "mcp_server_reserved_name",
+        "mcp_server_not_found",
+        "mcp_config_moved",
+        "mcp_config_invalid",
+        "mcp_config_too_large",
+        "mcp_config_unavailable",
         "audit_unavailable",
-        "mcp_servers_stopping",
-        "mcp_servers_authorization_held"
+        "mcp_server_stopping",
+        "mcp_server_authorization_held"
       ]
     },
-    "mcpServers.remove": {
+    "mcpServers.delete": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 70,
       "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_reserved_name",
-        "mcp_servers_not_found",
-        "mcp_servers_revision_conflict",
-        "mcp_servers_busy",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable",
+        "mcp_server_reserved_name",
+        "mcp_server_not_found",
+        "mcp_config_moved",
+        "mcp_config_invalid",
+        "mcp_config_too_large",
+        "mcp_config_unavailable",
         "audit_unavailable",
-        "mcp_servers_stopping",
-        "mcp_servers_authorization_held"
+        "mcp_server_stopping",
+        "mcp_server_authorization_held"
       ]
     },
-    "mcpServers.inspect": {
+    "mcpServers.check": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "serverInspection",
       "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_invalid",
-        "mcp_servers_reserved_name",
-        "mcp_servers_not_found",
-        "mcp_servers_busy",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable",
+        "mcp_server_invalid",
+        "mcp_server_reserved_name",
+        "mcp_server_not_found",
+        "mcp_config_invalid",
+        "mcp_config_too_large",
+        "mcp_config_unavailable",
         "audit_unavailable",
-        "mcp_servers_stopping",
+        "mcp_server_stopping",
         "mcp_server_start_failed",
         "mcp_server_timed_out",
         "mcp_server_gone",
@@ -1549,7 +1451,7 @@
         "mcp_server_unreachable",
         "mcp_server_unauthorized",
         "mcp_server_insufficient_scope",
-        "mcp_server_session_collision"
+        "mcp_server_connection_collision"
       ]
     },
     "mcpServers.authorize": {
@@ -1557,18 +1459,15 @@
       "repeat": "once",
       "answeredWithin": 120,
       "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_not_found",
-        "mcp_servers_revision_conflict",
-        "mcp_servers_busy",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable",
+        "mcp_server_not_found",
+        "mcp_config_moved",
+        "mcp_config_invalid",
+        "mcp_config_too_large",
+        "mcp_config_unavailable",
         "audit_unavailable",
-        "mcp_servers_store_unavailable",
-        "mcp_servers_registration_unsupported",
-        "mcp_servers_discovery_failed",
-        "mcp_servers_authorization_incomplete"
+        "mcp_server_registration_unsupported",
+        "mcp_server_discovery_failed",
+        "mcp_server_authorization_incomplete"
       ]
     },
     "mcpServers.revoke": {
@@ -1576,267 +1475,213 @@
       "repeat": "once",
       "answeredWithin": 70,
       "errors": [
-        "mcp_servers_not_configured",
-        "mcp_servers_not_found",
-        "mcp_servers_revision_conflict",
-        "mcp_servers_config_invalid",
-        "mcp_servers_config_too_large",
-        "mcp_servers_storage_unavailable"
+        "mcp_server_not_found",
+        "mcp_config_moved",
+        "mcp_config_invalid",
+        "mcp_config_too_large",
+        "mcp_config_unavailable"
       ]
     },
-    "apps.trusted": {
+    "plugins.listTrusted": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "apps.untrust": {
+    "plugins.revokeTrust": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "apps.starter": {
+    "plugins.createStarter": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "apps_not_configured",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_not_found",
-        "app_transfer_capacity",
-        "apps_storage_unavailable"
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_not_found",
+        "plugin_transfer_limit_reached"
       ]
     },
-    "apps.review": {
+    "plugins.review": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "apps_not_configured",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_not_found",
-        "apps_storage_unavailable"
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_not_found"
       ]
     },
-    "apps.install": {
+    "plugins.install": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "apps_not_configured",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_not_found",
-        "app_review_stale",
-        "app_blocked",
-        "app_already_installed",
-        "apps_limit_reached",
-        "app_not_installed",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_not_found",
+        "plugin_review_stale",
+        "plugin_blocked",
+        "plugin_exists",
+        "plugin_limit_reached",
+        "plugin_not_installed",
+        "audit_unavailable"
       ]
     },
-    "apps.update": {
+    "plugins.update": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "apps_not_configured",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_not_found",
-        "app_review_stale",
-        "app_blocked",
-        "apps_limit_reached",
-        "app_not_installed",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_not_found",
+        "plugin_review_stale",
+        "plugin_blocked",
+        "plugin_limit_reached",
+        "plugin_not_installed",
+        "audit_unavailable",
+        "plugin_credential_conflict"
       ],
       "answeredWithin": "chatDeletion"
     },
-    "apps.installed": {
+    "plugins.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["apps_not_configured", "apps_storage_unavailable"]
+      "errors": []
     },
-    "apps.read": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_capacity",
-        "apps_storage_unavailable"
-      ]
-    },
-    "apps.catalogue": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["apps_not_configured", "apps_storage_unavailable"]
-    },
-    "apps.catalogueRead": {
+    "plugins.getPackage": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_capacity",
-        "apps_storage_unavailable"
+        "plugin_not_installed",
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_limit_reached"
       ]
     },
-    "apps.uninstall": {
+    "plugins.listCatalog": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "plugins.getCatalogPackage": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "plugin_not_installed",
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_limit_reached"
+      ]
+    },
+    "plugins.uninstall": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "chatDeletion",
       "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_not_installed",
+        "audit_unavailable",
+        "plugin_credential_conflict"
       ]
     },
-    "apps.approveVersion": {
+    "plugins.setVersionApproved": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "apps_not_configured",
-        "app_package_invalid",
-        "app_package_too_large",
-        "app_transfer_not_found",
-        "app_review_stale",
-        "app_source_missing",
-        "app_team_rules_full",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable"
+        "plugin_package_invalid",
+        "plugin_package_too_large",
+        "plugin_transfer_not_found",
+        "plugin_review_stale",
+        "plugin_source_missing",
+        "plugin_rule_limit_reached",
+        "audit_unavailable"
       ]
     },
-    "apps.blockSource": {
+    "plugins.setSourceBlocked": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": "chatDeletion",
       "errors": [
-        "apps_not_configured",
-        "app_team_rules_full",
-        "app_request_conflict",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_rule_limit_reached",
+        "audit_unavailable",
+        "plugin_credential_conflict"
       ]
     },
-    "apps.setMounted": {
+    "plugins.setPinned": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable"
-      ]
+      "errors": ["plugin_not_installed", "audit_unavailable"]
     },
-    "apps.permissions": {
+    "plugins.getPermissions": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["apps_not_configured", "app_not_installed", "apps_storage_unavailable"]
+      "errors": ["plugin_not_installed"]
     },
-    "apps.setPermission": {
+    "plugins.setPermission": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "app_permission_not_requested",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_not_installed",
+        "plugin_permission_not_requested",
+        "audit_unavailable",
+        "plugin_credential_conflict"
       ],
       "answeredWithin": "chatDeletion"
     },
-    "apps.issueCredential": {
+    "plugins.issueCredential": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "app_blocked",
-        "app_review_stale",
-        "app_requests_nothing",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "plugin_not_installed",
+        "plugin_blocked",
+        "plugin_review_stale",
+        "plugin_requests_nothing",
+        "audit_unavailable",
+        "plugin_credential_conflict"
       ]
     },
-    "apps.revokeCredentials": {
+    "plugins.revokeCredentials": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "apps_not_configured",
-        "apps_audit_unavailable",
-        "app_credential_conflict",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
-      ],
+      "errors": ["audit_unavailable", "plugin_credential_conflict"],
       "answeredWithin": "chatDeletion"
     },
-    "apps.stop": {
+    "plugins.stopSessions": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "apps_not_configured",
-        "app_not_installed",
-        "apps_storage_unavailable",
-        "apps_audit_unavailable",
-        "app_credentials_unavailable",
-        "app_conversations_unavailable"
-      ],
+      "errors": ["plugin_not_installed", "audit_unavailable"],
       "answeredWithin": "chatDeletion"
     },
-    "apps.transferBegin": {
+    "plugins.beginTransfer": {
       "changes": true,
       "repeat": "once",
-      "errors": ["apps_not_configured", "app_transfer_capacity", "app_package_too_large"]
+      "errors": ["plugin_transfer_limit_reached", "plugin_package_too_large"]
     },
-    "apps.transferWrite": {
+    "plugins.writeTransfer": {
       "changes": true,
       "repeat": "once",
-      "errors": ["apps_not_configured", "app_transfer_not_found", "app_transfer_mismatch"]
+      "errors": ["plugin_transfer_not_found", "plugin_transfer_mismatch"]
     },
-    "apps.transferRead": {
+    "plugins.readTransfer": {
       "changes": true,
       "repeat": "once",
-      "errors": ["apps_not_configured", "app_transfer_not_found"]
+      "errors": ["plugin_transfer_not_found"]
     },
-    "phone.endpoint": {
+    "phones.getEndpoint": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["pairing_not_configured", "pairing_unavailable"]
+      "errors": []
     },
-    "phone.authorize": {
+    "phones.authorize": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "pairingCommand"
         },
-        "pairing_capacity",
+        "pairing_limit_reached",
         "pairing_slot_occupied"
       ]
     },
-    "phone.status": {
+    "phones.getAuthorization": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -1845,18 +1690,18 @@
         }
       ]
     },
-    "pairing.create": {
+    "pairings.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "pairingCommand"
         },
-        "pairing_capacity",
+        "pairing_limit_reached",
         "pairing_slot_occupied"
       ]
     },
-    "pairing.pending": {
+    "pairings.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -1865,7 +1710,7 @@
         }
       ]
     },
-    "pairing.status": {
+    "pairings.get": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -1874,7 +1719,7 @@
         }
       ]
     },
-    "pairing.approve": {
+    "pairings.approve": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -1883,7 +1728,7 @@
         }
       ]
     },
-    "pairing.deny": {
+    "pairings.deny": {
       "changes": true,
       "repeat": "safe",
       "ends": "invitationId",
@@ -1893,7 +1738,7 @@
         }
       ]
     },
-    "pairing.cancel": {
+    "pairings.cancel": {
       "changes": true,
       "repeat": "safe",
       "ends": "invitationId",
@@ -1903,240 +1748,163 @@
         }
       ]
     },
-    "pairing.setLinking": {
+    "pairings.setLinking": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "pairing_busy",
-        "pairing_address_in_use",
-        "pairing_unavailable",
-        "pairing_audit_unavailable"
-      ]
+      "errors": ["pairing_address_in_use", "audit_unavailable"]
     },
-    "pairing.setTunnel": {
+    "pairings.setTunnel": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "pairing_busy",
         "pairing_address_in_use",
-        "pairing_unavailable",
-        "pairing_audit_unavailable",
+        "audit_unavailable",
         "pairing_linking_off",
         "pairing_tunnel_incomplete"
       ]
     },
-    "pairing.tunnel": {
+    "pairings.getTunnel": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["pairing_busy", "pairing_unavailable"]
+      "errors": []
     },
-    "github.liveEvents": {
+    "github.setLiveEvents": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_live_unavailable",
-        "github_live_capacity"
-      ]
+      "errors": ["vault_locked", "github_live_unavailable", "github_live_limit_reached"]
     },
-    "github.status": {
+    "github.getStatus": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 150,
-      "errors": ["github_not_configured", "vault_locked", "github_live_unavailable"]
+      "errors": ["vault_locked", "github_live_unavailable"]
     },
     "github.connect": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
       "errors": [
-        "github_not_configured",
         "vault_locked",
         "github_unreachable",
         "github_rejected",
-        "github_storage_unavailable",
-        "github_audit_unavailable",
+        "audit_unavailable",
         "github_live_unavailable"
       ]
     },
-    "devices.list": {
+    "machines.getOverview": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "github.cancel": {
+    "github.cancelConnect": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_storage_unavailable",
-        "github_audit_unavailable",
-        "github_live_unavailable"
-      ]
+      "errors": ["vault_locked", "audit_unavailable", "github_live_unavailable"]
     },
     "github.disconnect": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_storage_unavailable",
-        "github_audit_unavailable",
-        "github_live_unavailable"
-      ]
+      "errors": ["vault_locked", "audit_unavailable", "github_live_unavailable"]
     },
-    "github.repositories": {
+    "github.listRepositories": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
-    "github.feed": {
+    "github.getFeed": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
-    "github.comments": {
+    "github.listComments": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
     "github.addComment": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
-    "github.reactComment": {
+    "github.addReaction": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
-    "github.unreactComment": {
+    "github.removeReaction": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 120,
-      "errors": [
-        "github_not_configured",
-        "vault_locked",
-        "github_not_connected",
-        "github_unreachable"
-      ]
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
-    "peer.enroll": {
+    "peerGateways.add": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 60,
       "errors": [
-        "peer_not_configured",
-        "peer_busy",
         "peer_unreachable",
         "peer_invitation_refused",
         "peer_wrong_invitation",
         "peer_own_gateway",
         "peer_exists",
-        "peer_capacity",
-        "peer_unavailable",
-        "peer_audit_unavailable"
+        "peer_limit_reached",
+        "audit_unavailable"
       ]
     },
-    "peer.list": {
+    "peerGateways.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["peer_not_configured", "peer_unavailable"]
+      "errors": []
     },
-    "peer.forget": {
+    "peerGateways.remove": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 40,
-      "errors": [
-        "peer_not_configured",
-        "peer_busy",
-        "peer_not_found",
-        "peer_unavailable",
-        "peer_audit_unavailable"
-      ]
+      "errors": ["peer_not_found", "audit_unavailable"]
     },
-    "peer.relay": {
+    "peerGateways.setRelay": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 40,
-      "errors": [
-        "peer_not_configured",
-        "peer_busy",
-        "peer_not_found",
-        "peer_unavailable",
-        "peer_audit_unavailable"
-      ]
+      "errors": ["peer_not_found", "audit_unavailable"]
     },
-    "peer.follow": {
+    "peerGateways.setCopied": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 40,
-      "errors": [
-        "peer_not_configured",
-        "peer_busy",
-        "peer_not_found",
-        "peer_unavailable",
-        "peer_audit_unavailable"
-      ]
+      "errors": ["peer_not_found", "audit_unavailable"]
     },
-    "remote.list": {
+    "remoteGateways.list": {
       "changes": false,
       "repeat": "safe",
       "errors": ["vault_locked"]
     },
-    "remote.add": {
+    "remoteGateways.add": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "vault_locked",
-        "wrongGateway",
-        "remote_already_added",
-        "remote_limit",
+        "wrong_gateway",
+        "remote_exists",
+        "remote_limit_reached",
         "remote_no_port",
         "audit_unavailable"
       ]
     },
-    "remote.remove": {
+    "remoteGateways.remove": {
       "changes": true,
       "repeat": "once",
       "errors": ["vault_locked", "remote_not_found", "audit_unavailable"]
     },
-    "remote.credential": {
+    "remoteGateways.getCredential": {
       "changes": true,
       "repeat": "once",
       "errors": ["vault_locked", "remote_not_found"]
@@ -2146,182 +1914,154 @@
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
-    "conversation.subscribe": {
-      "changes": false,
-      "repeat": "safe",
-      "answeredWithin": "passiveRead"
-    },
-    "conversation.followList": {
+    "sessions.followView": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
-    "conversation.unsubscribe": {
+    "sessions.followList": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
     },
-    "conversation.share": {
+    "grants.set": {
       "changes": true,
       "repeat": "remembered",
       "errors": [
         "capabilities_refused",
-        "conversation_deleted",
-        "conversation_not_found",
-        "conversation_storage_unavailable",
-        "conversations_not_configured",
-        "share_grant_changed",
-        "share_target_not_paired"
+        "session_deleted",
+        "session_not_found",
+        "device_not_paired"
       ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
       ]
     },
-    "conversation.unshare": {
+    "grants.revoke": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share"
       ],
-      "errors": [
-        "conversation_deleted",
-        "conversation_not_found",
-        "conversation_storage_unavailable",
-        "conversations_not_configured",
-        "share_grant_changed"
-      ]
+      "errors": ["session_deleted", "session_not_found"]
     },
-    "conversation.shares": {
+    "grants.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "conversation_deleted",
-        "conversation_not_found",
-        "conversation_storage_unavailable",
-        "conversations_not_configured"
-      ]
+      "errors": ["session_deleted", "session_not_found"]
     },
-    "directory.share": {
+    "folderGrants.set": {
       "changes": true,
       "repeat": "remembered",
       "errors": [
-        "directory_unavailable",
-        "not_a_file",
-        "not_found",
-        "request_conflict",
-        "share_target_not_paired",
-        "unsupported"
+        "not_a_folder",
+        "path_not_found",
+        "device_not_paired",
+        "folder_not_supported"
       ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
       ]
     },
-    "directory.revoke": {
+    "folderGrants.revoke": {
       "changes": true,
       "repeat": "once",
-      "errors": ["directory_unavailable", "request_conflict", "share_target_not_paired"]
+      "errors": ["device_not_paired"]
     },
-    "directory.grants": {
+    "folderGrants.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["directory_unavailable"]
+      "errors": []
     },
-    "conversation.permissionRules": {
+    "permissionRules.list": {
       "changes": false,
       "repeat": "safe"
     },
-    "conversation.revokePermissionRule": {
+    "permissionRules.revoke": {
       "changes": true,
       "repeat": "once"
     },
-    "workspace.publish": {
+    "window.publish": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "workspace.answer": {
+    "window.answer": {
       "changes": true,
       "repeat": "once",
       "errors": []
     },
-    "workspace.arrange": {
+    "window.arrange": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "conversation_not_found",
+        "session_not_found",
         "window_unavailable",
         "window_busy",
         "window_not_answering",
         "audit_unavailable",
-        "conversation_not_listed",
+        "session_not_listed",
         "not_on_screen",
         "tab_not_found",
         "no_session_list",
-        "no_chat_focused",
+        "no_session_focused",
         "no_room",
         "covered"
       ]
     },
-    "workspace.closePane": {
+    "window.closePane": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "conversation_not_found",
+        "session_not_found",
         "window_unavailable",
         "window_busy",
         "window_not_answering",
         "audit_unavailable",
-        "conversation_not_listed",
+        "session_not_listed",
         "not_on_screen",
         "tab_not_found",
         "no_session_list",
-        "no_chat_focused",
+        "no_session_focused",
         "no_room",
         "covered"
       ]
     },
-    "channel.create": {
+    "projects.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "reachingAProject"
         },
-        "channel_folder_not_found",
-        "channel_folder_not_a_directory",
-        "channel_folder_refused",
-        "channel_resource_not_found",
-        "channel_limit_reached",
-        "channel_request_conflict",
-        "channel_issues_source_not_found",
-        "channel_issues_source_not_connected",
-        "channel_issues_source_unauthorized",
-        "channel_issues_source_unreachable"
+        "project_folder_not_found",
+        "project_folder_not_a_directory",
+        "project_folder_refused",
+        "project_resource_not_found",
+        "project_limit_reached",
+        "project_issues_source_not_found",
+        "project_issues_source_not_connected",
+        "project_issues_source_unauthorized",
+        "project_issues_source_unreachable"
       ],
       "answeredWithin": 90
     },
-    "owner.transfer": {
+    "owners.set": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "channel_holds_issues",
-        "channel_request_conflict",
-        "channel_storage_unavailable",
-        "conversations_not_configured",
-        "owner_required",
-        "profile_not_usable"
-      ]
+      "errors": ["project_holds_issues", "owner_required", "profile_not_usable"]
     },
-    "owner.choices": {
+    "owners.list": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "owner.people": {
+    "owners.listPeople": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "channel.list": {
+    "projects.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -2330,7 +2070,7 @@
         }
       ]
     },
-    "channel.setCoordinator": {
+    "projects.setCoordinator": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2339,7 +2079,7 @@
         }
       ]
     },
-    "channel.setDefaults": {
+    "projects.setDefaults": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2348,40 +2088,39 @@
         }
       ]
     },
-    "channel.setHome": {
+    "projects.setHome": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedVersion",
+      "guard": "ifRevision",
       "errors": [
         {
           "group": "reachingAProject"
         },
-        "place_changed",
         "box_not_found"
       ]
     },
-    "channel.folderPack": {
+    "projects.packFolder": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "reachingAProject"
         },
-        "channel_folder_too_large"
+        "project_folder_too_large"
       ],
       "answeredWithin": 120
     },
-    "channel.folderRead": {
+    "projects.readFolderPack": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAProject"
         },
-        "channel_copy_gone"
+        "folder_pack_gone"
       ]
     },
-    "channel.icon": {
+    "projects.getIcon": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -2390,32 +2129,38 @@
         }
       ]
     },
-    "channel.folderSeed": {
+    "projects.writeFolderPack": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "reachingAProject"
         },
-        "channel_folder_too_large",
-        "channel_copy_mismatch"
+        "project_folder_too_large",
+        "folder_pack_mismatch"
       ],
       "answeredWithin": 120
     },
-    "replyStyle.read": {
+    "replyStyles.get": {
       "changes": false,
       "repeat": "safe"
     },
-    "replyStyle.set": {
+    "replyStyles.set": {
       "changes": true,
       "repeat": "once"
     },
-    "conversation.subscribeEvents": {
+    "sessions.follow": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "errors": [
+        "follow_limit_reached",
+        "events_unsupported",
+        "event_history_pruned",
+        "event_history_gap",
+        "event_too_large"
+      ]
     },
-    "conversation.readEarlier": {
+    "sessions.getEarlier": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -2427,58 +2172,57 @@
         }
       ]
     },
-    "conversation.whoami": {
+    "sessions.getIdentity": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_operation_failed"
       ]
     },
-    "conversation.readTranscript": {
+    "sessions.getTranscript": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_operation_failed"
       ]
     },
-    "conversation.searchTranscript": {
+    "sessions.searchTranscript": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_operation_failed"
       ]
     },
-    "conversation.readAttachment": {
+    "attachments.read": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "conversation_closed",
-        "conversation_configuration_changed",
+        "session_closed",
+        "session_setup_changed",
         "agent_operation_failed",
         "attachment_not_found",
-        "attachment_unavailable",
-        "attachment_storage_unavailable"
+        "attachment_unavailable"
       ]
     },
-    "conversation.peek": {
+    "sessions.getActiveTurn": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead",
@@ -2491,7 +2235,7 @@
         }
       ]
     },
-    "conversation.setModel": {
+    "sessions.setModel": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2506,10 +2250,10 @@
         "turn_running",
         "profile_not_usable"
       ],
-      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "anyErrorDetails": "SessionSelectionErrorDetails",
       "answeredWithin": "workspaceStart"
     },
-    "conversation.switchAgent": {
+    "sessions.setAgent": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2523,10 +2267,10 @@
         "turn_running",
         "profile_not_usable"
       ],
-      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "anyErrorDetails": "SessionSelectionErrorDetails",
       "answeredWithin": "workspaceStart"
     },
-    "conversation.startFresh": {
+    "sessions.startFresh": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2539,7 +2283,7 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "conversation.fork": {
+    "sessions.fork": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2555,12 +2299,12 @@
       ],
       "answeredWithin": "workspaceStart"
     },
-    "vault.status": {
+    "vault.getStatus": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["vault_unavailable"]
+      "errors": []
     },
-    "vault.setup": {
+    "vault.create": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
@@ -2569,10 +2313,8 @@
           "group": "vaultHeld"
         },
         "vault_passphrase_policy",
-        "vault_busy",
         "vault_already_configured",
-        "vault_capacity",
-        "vault_migration_unavailable",
+        "vault_limit_reached",
         "vault_device_key_unavailable",
         "vault_recovery_code_needed"
       ]
@@ -2587,14 +2329,12 @@
         },
         "vault_passphrase_policy",
         "vault_wrong_passphrase",
-        "vault_busy",
         "vault_cooldown",
-        "vault_migration_unavailable",
         "vault_device_key_missing",
         "vault_device_key_unavailable"
       ]
     },
-    "vault.changePassphrase": {
+    "vault.setPassphrase": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
@@ -2603,17 +2343,16 @@
           "group": "vaultHeld"
         },
         "vault_passphrase_policy",
-        "vault_busy",
         "vault_device_key_unavailable",
         "vault_recovery_code_needed",
-        "vault_change_unchanged",
-        "vault_change_unchanged_audit_unavailable",
-        "vault_change_not_confirmed",
-        "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable"
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded"
       ]
     },
-    "vault.makeRecoveryCode": {
+    "vault.createRecoveryCode": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2630,8 +2369,7 @@
         {
           "group": "vaultHeld"
         },
-        "vault_busy",
-        "vault_capacity",
+        "vault_limit_reached",
         "vault_recovery_code_needed",
         "vault_recovery_code_invalid",
         "vault_wrong_recovery_code",
@@ -2647,7 +2385,6 @@
         {
           "group": "vaultHeld"
         },
-        "vault_busy",
         "vault_recovery_code_invalid",
         "vault_wrong_recovery_code"
       ]
@@ -2655,29 +2392,22 @@
     "vault.lock": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "vault_unavailable",
-        "vault_session_closed",
-        "vault_session_owned",
-        "vault_audit_unavailable"
-      ]
+      "errors": ["vault_connection_closed", "vault_held_elsewhere", "audit_unavailable"]
     },
-    "boat.status": {
+    "boat.getStatus": {
       "answeredWithin": 60,
       "changes": false,
       "repeat": "safe",
-      "errors": ["boat_storage_unavailable", "boat_unreachable"]
+      "errors": ["boat_unreachable"]
     },
-    "boat.save": {
+    "boat.connect": {
       "answeredWithin": 240,
       "changes": true,
       "repeat": "once",
       "errors": [
         "vault_locked",
-        "boat_worker_unavailable",
         "boat_environment_blocks_credentials",
         "boat_resource_missing",
-        "boat_storage_unavailable",
         "boat_unreachable"
       ]
     },
@@ -2685,124 +2415,116 @@
       "answeredWithin": 60,
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "vault_locked",
-        "boat_sign_in_unavailable",
-        "boat_storage_unavailable",
-        "boat_unreachable"
-      ]
+      "errors": ["vault_locked", "boat_sign_in_unavailable", "boat_unreachable"]
     },
     "boat.cancelSignIn": {
       "answeredWithin": 60,
       "changes": true,
       "repeat": "once",
-      "errors": ["boat_storage_unavailable", "boat_unreachable"]
+      "errors": ["boat_unreachable"]
     },
     "boat.disconnect": {
       "answeredWithin": 60,
       "changes": true,
       "repeat": "once",
-      "errors": ["vault_locked", "boat_storage_unavailable", "boat_unreachable"]
+      "errors": ["vault_locked", "boat_unreachable"]
     },
-    "agent37.status": {
+    "agent37.getStatus": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["agent37_storage_unavailable", "agent37_unavailable"]
+      "errors": ["agent37_unavailable"]
     },
-    "agent37.save": {
+    "agent37.connect": {
       "answeredWithin": 150,
       "changes": true,
       "repeat": "once",
       "errors": [
         "vault_locked",
-        "agent37_not_configured",
+        "agent37_not_connected",
         "agent37_unavailable",
         "agent37_resource_missing",
-        "agent37_storage_unavailable",
         "agent37_unreachable"
       ]
     },
     "agent37.disconnect": {
       "changes": true,
       "repeat": "once",
-      "errors": ["vault_locked", "agent37_not_configured", "agent37_storage_unavailable"]
+      "errors": ["vault_locked", "agent37_not_connected"]
     },
-    "cloud.read": {
+    "boxes.getProvider": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["cloud_storage_unavailable"]
+      "errors": []
     },
-    "cloud.choose": {
+    "boxes.setProvider": {
       "answeredWithin": 60,
       "changes": true,
       "repeat": "once",
-      "errors": ["vault_locked", "cloud_not_configured", "cloud_storage_unavailable"]
+      "errors": ["vault_locked", "box_provider_not_connected"]
     },
-    "preview.open": {
+    "previews.open": {
       "changes": true,
       "repeat": "once",
       "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
     },
-    "cloud.aws.profiles": {
+    "awsSetup.listProfiles": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["aws_setup_unavailable"]
+      "errors": []
     },
-    "cloud.aws.begin": {
+    "awsSetup.begin": {
       "answeredWithin": 150,
       "changes": true,
       "repeat": "once",
       "errors": [
-        "aws_setup_unavailable",
         "aws_profile_unknown",
         "aws_region_needed",
         "aws_denied",
         "aws_unavailable",
         "aws_stack_stuck",
-        "aws_audit_unavailable"
+        "audit_unavailable"
       ]
     },
-    "cloud.aws.read": {
+    "awsSetup.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["aws_setup_unavailable"]
+      "errors": []
     },
-    "cloud.aws.plan": {
+    "awsSetup.plan": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
     },
-    "cloud.aws.back": {
+    "awsSetup.goBack": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
     },
-    "cloud.aws.approve": {
+    "awsSetup.approve": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
     },
-    "cloud.aws.remove": {
+    "awsSetup.delete": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
     },
-    "cloud.aws.again": {
+    "awsSetup.retry": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
     },
-    "cloud.aws.close": {
+    "awsSetup.close": {
       "changes": true,
       "repeat": "once",
-      "errors": ["aws_setup_unavailable", "aws_audit_unavailable"]
+      "errors": ["audit_unavailable"]
     },
-    "cloud.aws.gateway": {
+    "awsSetup.getGateway": {
       "answeredWithin": 60,
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "aws_setup_unavailable",
         "aws_setup_not_open",
         "aws_setup_moved_on",
         "aws_denied",
@@ -2810,12 +2532,12 @@
         "aws_stack_stuck"
       ]
     },
-    "cloud.boxes.list": {
+    "boxes.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["cloud_box_storage_unavailable"]
+      "errors": []
     },
-    "cloud.boxes.create": {
+    "boxes.create": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 240,
@@ -2826,12 +2548,12 @@
         {
           "group": "cloudBoxMachine"
         },
-        "cloud_box_not_found",
-        "cloud_box_already_exists",
-        "cloud_box_image_missing"
+        "box_not_found",
+        "box_exists",
+        "box_image_missing"
       ]
     },
-    "cloud.boxes.ensure": {
+    "boxes.ensure": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 240,
@@ -2842,10 +2564,10 @@
         {
           "group": "cloudBoxMachine"
         },
-        "cloud_box_image_missing"
+        "box_image_missing"
       ]
     },
-    "cloud.boxes.wake": {
+    "boxes.wake": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
@@ -2856,10 +2578,10 @@
         {
           "group": "cloudBoxMachine"
         },
-        "cloud_box_not_found"
+        "box_not_found"
       ]
     },
-    "cloud.boxes.sleep": {
+    "boxes.sleep": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 60,
@@ -2867,27 +2589,23 @@
         {
           "group": "cloudBoxAccount"
         },
-        "cloud_box_not_found",
-        "cloud_box_not_active",
-        "cloud_box_active_work",
-        "cloud_box_stopping",
-        "cloud_box_still_running",
-        "cloud_box_being_removed",
-        "cloud_box_not_running",
-        "cloud_box_machine_gone",
-        "cloud_box_bootstrap_failed"
+        "box_not_found",
+        "box_not_active",
+        "box_active_work",
+        "box_stopping",
+        "box_still_running",
+        "box_being_removed",
+        "box_not_running",
+        "box_machine_gone",
+        "box_bootstrap_failed"
       ]
     },
-    "cloud.boxes.rename": {
+    "boxes.rename": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "cloud_box_not_found",
-        "cloud_box_being_removed",
-        "cloud_box_storage_unavailable"
-      ]
+      "errors": ["box_not_found", "box_being_removed"]
     },
-    "cloud.boxes.delete": {
+    "boxes.delete": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 60,
@@ -2895,49 +2613,48 @@
         {
           "group": "cloudBoxAccount"
         },
-        "cloud_box_not_found",
-        "cloud_box_not_active",
-        "cloud_box_in_use",
-        "cloud_box_being_removed",
-        "cloud_box_machine_gone"
+        "box_not_found",
+        "box_not_active",
+        "box_in_use",
+        "box_being_removed",
+        "box_machine_gone"
       ]
     },
-    "cloud.boxes.remove": {
+    "boxes.remove": {
       "changes": true,
       "repeat": "safe",
       "ends": "boxId",
       "answeredWithin": 60,
       "errors": [
         "vault_locked",
-        "cloud_box_not_found",
-        "cloud_box_not_active",
-        "cloud_box_in_use",
-        "cloud_box_on_this_account",
-        "cloud_box_not_offered",
-        "cloud_box_held",
-        "cloud_box_sign_in_refused",
-        "cloud_box_no_funds",
-        "cloud_box_account_not_ready",
-        "cloud_box_no_clear_answer",
-        "cloud_box_storage_unavailable"
+        "box_not_found",
+        "box_not_active",
+        "box_in_use",
+        "box_on_this_account",
+        "box_not_offered",
+        "box_held",
+        "box_sign_in_refused",
+        "box_no_funds",
+        "box_account_not_ready",
+        "box_no_clear_answer"
       ]
     },
-    "conversation.webhook.cursor": {
+    "sessions.getWebhookCursor": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": {
         "limit": "passiveRead",
         "with": ["includeSourceHead"]
       },
-      "errors": ["conversations_not_configured", "conversation_not_found"]
+      "errors": ["session_not_found"]
     },
-    "conversation.webhook.reset": {
+    "sessions.resetWebhookCursor": {
       "changes": true,
       "repeat": "once",
-      "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with",
-      "errors": ["conversations_not_configured", "conversation_not_found"]
+      "requestIdOf": "the frozen capture that sessions.getWebhookCursor answered with",
+      "errors": ["session_not_found"]
     },
-    "conversation.resetSandbox": {
+    "sessions.resetSandbox": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -2948,172 +2665,143 @@
         "sandbox_reset_denied",
         "environment_not_configured",
         "turn_running",
-        "conversation_configuration_changed"
+        "session_setup_changed"
       ],
       "answeredWithin": "workspaceStart"
     },
-    "voice.status": {
+    "voice.getStatus": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["voice_not_configured", "vault_locked", "voice_storage_unavailable"]
+      "errors": ["vault_locked"]
     },
-    "voice.saveKey": {
+    "voice.setKey": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "voice_not_configured",
-        "vault_locked",
-        "voice_storage_unavailable",
-        "voice_audit_unavailable"
-      ]
+      "errors": ["vault_locked", "audit_unavailable"]
     },
-    "voice.forgetKey": {
+    "voice.deleteKey": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "voice_not_configured",
-        "vault_locked",
-        "voice_storage_unavailable",
-        "voice_audit_unavailable"
-      ]
+      "errors": ["vault_locked", "audit_unavailable"]
     },
     "voice.startCall": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "voice_not_configured",
-        "conversations_not_configured",
-        "conversation_not_found",
-        "conversation_deleted",
+        "session_not_found",
+        "session_deleted",
         "vault_locked",
         "voice_key_missing",
         "voice_key_rejected",
         "voice_unreachable",
-        "voice_storage_unavailable",
-        "voice_audit_unavailable"
+        "audit_unavailable"
       ]
     },
-    "voice.read": {
+    "voice.callTool": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "voice_not_configured",
         "voice_grant_unknown",
-        "conversation_not_found",
-        "conversation_deleted",
+        "session_not_found",
+        "session_deleted",
         "decision_not_waiting",
-        "voice_audit_unavailable"
+        "audit_unavailable"
       ]
     },
     "voice.renewCall": {
       "changes": true,
       "repeat": "once",
-      "errors": ["voice_not_configured", "voice_grant_unknown"]
+      "errors": ["voice_grant_unknown"]
     },
     "voice.endCall": {
       "changes": true,
       "repeat": "safe",
       "ends": "grantId",
-      "errors": ["voice_not_configured", "voice_grant_unknown", "voice_audit_unavailable"]
+      "errors": ["voice_grant_unknown", "audit_unavailable"]
     },
-    "terminal.open": {
+    "terminals.open": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "terminal_unavailable",
-        "channel_not_found",
-        "conversation_not_found",
+        "project_not_found",
+        "session_not_found",
         "terminal_folder_missing",
-        "terminal_limit",
+        "terminal_limit_reached",
         "terminal_start_failed",
         "terminal_not_found"
       ]
     },
-    "terminal.list": {
+    "terminals.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["terminal_unavailable"]
+      "errors": []
     },
-    "terminal.attach": {
+    "terminals.attach": {
       "changes": true,
       "repeat": "once",
-      "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
+      "errors": ["terminal_not_found", "terminal_limit_reached"]
     },
-    "terminal.focus": {
+    "terminals.focus": {
       "changes": true,
       "repeat": "once",
-      "errors": ["terminal_unavailable", "terminal_not_found"]
+      "errors": ["terminal_not_found"]
     },
-    "terminal.fit": {
+    "terminals.fit": {
       "changes": true,
       "repeat": "once",
-      "errors": ["terminal_unavailable", "terminal_not_found"]
+      "errors": ["terminal_not_found"]
     },
-    "terminal.detach": {
+    "terminals.detach": {
       "changes": true,
       "repeat": "once",
-      "errors": ["terminal_unavailable", "terminal_not_found"]
+      "errors": ["terminal_not_found"]
     },
-    "terminal.input": {
+    "terminals.write": {
       "changes": true,
       "repeat": "once",
-      "errors": ["terminal_unavailable", "terminal_not_found"]
+      "errors": ["terminal_not_found"]
     },
-    "terminal.history": {
+    "terminals.getHistory": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["terminal_unavailable", "terminal_not_found"]
+      "errors": ["terminal_not_found"]
     },
-    "terminal.read": {
+    "terminals.getText": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
+      "errors": ["terminal_not_found", "terminal_limit_reached"]
     },
-    "terminal.close": {
+    "terminals.close": {
       "changes": true,
       "repeat": "safe",
       "ends": "terminalId",
-      "errors": [
-        "terminal_unavailable",
-        "terminal_not_found",
-        "terminal_resume_storage_unavailable"
-      ]
+      "errors": ["terminal_not_found", "terminal_resume_unavailable"]
     },
-    "terminal.rename": {
+    "terminals.rename": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "terminal_unavailable",
-        "terminal_not_found",
-        "terminal_closing",
-        "terminal_resume_storage_unavailable"
-      ]
+      "errors": ["terminal_not_found", "terminal_closing", "terminal_resume_unavailable"]
     },
-    "terminal.resumeSettings": {
+    "terminals.getResumeSettings": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["terminal_unavailable"]
+      "errors": []
     },
-    "terminal.setResumeSettings": {
+    "terminals.setResumeSettings": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "terminal_unavailable",
-        "terminal_resume_storage_unavailable",
-        "terminal_resume_rules_limit",
+        "terminal_resume_unavailable",
+        "terminal_resume_rule_limit_reached",
         "terminal_resume_rule_invalid"
       ]
     },
-    "terminal.forgetSaved": {
+    "terminals.deleteSaved": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "terminal_unavailable",
-        "terminal_not_found",
-        "terminal_resume_storage_unavailable"
-      ]
+      "errors": ["terminal_not_found", "terminal_resume_unavailable"]
     },
-    "issue.create": {
+    "issues.create": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": {
@@ -3122,95 +2810,74 @@
       },
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
         "issue_parent_too_deep",
         "issue_parent_other_project",
-        "issue_project_external",
-        "issue_too_many_links",
-        "issue_thread_not_found",
-        "issue_thread_not_started"
+        "project_issues_external",
+        "issue_link_limit_reached",
+        "session_not_found",
+        "session_not_started"
       ]
     },
-    "issue.list": {
+    "issues.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["issue_not_permitted", "issues_unavailable"]
+      "errors": []
     },
-    "issue.read": {
+    "issues.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+      "errors": ["issue_not_found"]
     },
-    "issue.slot": {
+    "issues.openSlot": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
         "issue_slot_closed",
-        "issue_slot_capacity",
+        "issue_slot_limit_reached",
         "issue_source_unreachable"
       ]
     },
-    "issue.slotCall": {
+    "issues.callSlot": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150,
-      "errors": [
-        "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
-        "issue_slot_closed",
-        "issue_source_unreachable"
-      ]
+      "errors": ["issue_not_found", "issue_slot_closed", "issue_source_unreachable"]
     },
-    "issue.slotClose": {
+    "issues.closeSlot": {
       "changes": true,
       "repeat": "safe",
       "ends": "page",
       "errors": []
     },
-    "issue.readText": {
+    "issues.getText": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+      "errors": ["issue_not_found"]
     },
-    "issue.update": {
+    "issues.update": {
       "changes": true,
       "repeat": "safe",
-      "guard": "version",
+      "guard": "ifRevision",
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
         "issue_unchanged",
         "issue_mirror_field",
         "issue_own_parent",
         "issue_parent_cycle",
         "issue_parent_too_deep",
         "issue_parent_other_project",
-        "issue_project_external"
+        "project_issues_external"
       ]
     },
-    "issue.setStatus": {
+    "issues.setStatus": {
       "changes": true,
       "repeat": "safe",
-      "guard": "version",
-      "errors": [
-        "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
-        "issue_status_move"
-      ]
+      "guard": "ifRevision",
+      "errors": ["issue_not_found", "issue_status_move"]
     },
-    "issue.handOff": {
+    "issues.setLead": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": {
@@ -3219,53 +2886,44 @@
       },
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
         "issue_closed",
-        "issue_already_there",
-        "issue_not_there",
-        "issue_thread_not_found",
-        "issue_thread_not_started"
+        "already_linked",
+        "not_linked",
+        "session_not_found",
+        "session_not_started"
       ]
     },
-    "issue.setHelper": {
+    "issues.setHelper": {
       "changes": true,
       "repeat": "safe",
-      "guard": "version",
+      "guard": "ifRevision",
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
         "issue_closed",
-        "issue_already_there",
-        "issue_not_there",
-        "issue_too_many_helpers",
-        "issue_thread_not_found"
+        "already_linked",
+        "not_linked",
+        "issue_helper_limit_reached",
+        "session_not_found"
       ]
     },
-    "issue.comment": {
+    "issues.addComment": {
       "changes": true,
       "repeat": "once",
-      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+      "errors": ["issue_not_found"]
     },
-    "issue.linkExternal": {
+    "issues.setExternalLink": {
       "changes": true,
       "repeat": "safe",
-      "guard": "version",
+      "guard": "ifRevision",
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_stale",
-        "issue_already_there",
-        "issue_not_there",
-        "issue_too_many_links",
+        "already_linked",
+        "not_linked",
+        "issue_link_limit_reached",
         "issue_mirror_field"
       ]
     },
-    "changes.read": {
+    "changes.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -3276,7 +2934,7 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
-    "changes.file": {
+    "changes.readFile": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -3287,7 +2945,7 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
-    "changes.guide.read": {
+    "changes.getGuide": {
       "changes": false,
       "repeat": "safe",
       "errors": [
@@ -3298,14 +2956,13 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
-    "changes.guide.set": {
+    "changes.setGuide": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "readingChanges"
         },
-        "guide_stale",
         "guide_unknown_path",
         "guide_incomplete",
         "guide_parts_out_of_range",
@@ -3316,146 +2973,121 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
-    "issue.readSource": {
+    "issues.getSource": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["issue_not_permitted", "issues_unavailable"]
+      "errors": []
     },
-    "issue.setSource": {
+    "issues.setSource": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 90,
       "errors": [
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_source_stale",
         "issue_source_not_connected",
         "issue_source_not_found",
         "issue_source_unauthorized",
         "issue_source_unreachable"
       ]
     },
-    "issue.sync": {
+    "issues.syncSource": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 90,
-      "errors": [
-        "issue_not_permitted",
-        "issues_unavailable",
-        "issue_project_not_external",
-        "issue_source_pending",
-        "issue_source_stale"
-      ]
+      "errors": ["project_issues_not_external", "issue_source_pending"]
     },
-    "issue.readGithub": {
+    "issues.getGithub": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 120,
       "errors": [
         "issue_not_found",
-        "issue_not_permitted",
-        "issues_unavailable",
         "issue_source_not_connected",
         "issue_source_unauthorized",
         "issue_source_unreachable",
         "issue_source_rate_limited"
       ]
     },
-    "issue.follow": {
+    "issues.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached", "issue_not_permitted"]
     },
-    "issue.children": {
+    "issues.listChildren": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+      "errors": ["issue_not_found"]
     },
-    "share.grant": {
+    "shares.set": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "share_not_found",
-        "share_subject_not_found",
-        "share_changed",
-        "share_capacity",
-        "share_store_unavailable"
-      ]
+      "errors": ["share_not_found", "share_subject_not_found", "share_limit_reached"]
     },
-    "share.revoke": {
+    "shares.revoke": {
       "changes": true,
       "repeat": "once",
-      "errors": ["share_not_found", "share_changed", "share_store_unavailable"]
+      "errors": ["share_not_found"]
     },
-    "share.list": {
+    "shares.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["share_not_found", "share_store_unavailable"]
+      "errors": ["share_not_found"]
     },
-    "share.received": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["share_store_unavailable"]
-    },
-    "share.chats": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["share_store_unavailable"]
-    },
-    "share.candidates": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["share_store_unavailable"]
-    },
-    "org.keys": {
+    "shares.listReceived": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "org.attestGateway": {
+    "shares.listSessions": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "shares.getCandidates": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "organization.listKeys": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "organization.attestGateway": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "gateway_proof_invalid",
-        "not_a_member",
-        "offer_capacity",
-        "org_unavailable"
-      ]
+      "errors": ["gateway_proof_invalid", "not_a_member", "offer_limit_reached"]
     },
-    "org.attestSession": {
+    "organization.attestGuest": {
       "changes": true,
       "repeat": "once",
-      "errors": ["no_offer", "not_a_member", "offer_capacity", "org_unavailable"]
+      "errors": ["no_offer", "not_a_member", "offer_limit_reached"]
     },
-    "share.offer": {
+    "shareOffers.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "not_a_member",
         "not_registered",
-        "offer_capacity",
-        "org_unavailable",
+        "offer_limit_reached",
         "subject_not_found"
       ]
     },
-    "share.offerRevoke": {
+    "shareOffers.revoke": {
       "changes": true,
       "repeat": "safe",
       "ends": "offerId",
-      "errors": ["not_a_member", "offer_capacity", "offer_not_found", "org_unavailable"]
+      "errors": ["not_a_member", "offer_limit_reached", "offer_not_found"]
     },
-    "share.offers": {
+    "shareOffers.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["not_a_member", "org_unavailable"]
+      "errors": ["not_a_member"]
     },
-    "org.link": {
+    "organization.link": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "org_link_changed",
-        "org_link_unavailable",
-        "org_mismatch",
+        "organization_mismatch",
         "person_mismatch",
         "statement_bad_signature",
         "statement_expired",
@@ -3470,231 +3102,153 @@
         "statement_wrong_kind"
       ]
     },
-    "org.gatewayProof": {
+    "organization.proveGateway": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["org_link_unavailable", "org_mismatch", "person_mismatch"]
+      "errors": ["organization_mismatch", "person_mismatch"]
     },
-    "org.unlink": {
+    "organization.unlink": {
       "changes": true,
       "repeat": "once",
-      "errors": ["org_link_unavailable"]
+      "errors": []
     },
-    "enterprise.status": {
+    "enterprise.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+      "errors": []
     },
     "enterprise.leave": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
         "enterprise_of_one",
         "enterprise_refused",
         "enterprise_publication_too_large"
       ]
     },
-    "enterprise.inspectInvite": {
+    "enterprise.getInvite": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "invite_token_invalid"
-      ]
+      "errors": ["invite_token_invalid"]
     },
     "enterprise.join": {
       "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "invite_token_invalid",
-        "enterprise_refused"
-      ]
+      "errors": ["invite_token_invalid", "enterprise_refused"]
     },
-    "enterprise.repin": {
+    "enterprise.renewLink": {
       "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "invite_token_invalid"
-      ]
+      "errors": ["invite_token_invalid"]
     },
-    "enterprise.invites": {
+    "enterprise.listInvites": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+      "errors": []
     },
-    "enterprise.prepareAdmin": {
+    "enterprise.prepareChange": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+      "errors": []
     },
-    "enterprise.invite": {
+    "enterprise.createInvite": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.withdrawInvite": {
+    "enterprise.revokeInvite": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.removeOrg": {
+    "enterprise.removeOrganization": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
     "enterprise.setPolicy": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
     "enterprise.setIdentity": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.admins.set": {
+    "enterprise.setAdmins": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.person.rename": {
+    "enterprise.renamePerson": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.person.suspend": {
+    "enterprise.suspendPerson": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.person.remove": {
+    "enterprise.removePerson": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.person.restore": {
+    "enterprise.restorePerson": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused",
-        "enterprise_sign_in_required"
-      ]
+      "guard": "ifRevision",
+      "errors": ["enterprise_refused", "enterprise_sign_in_required"]
     },
-    "enterprise.people": {
+    "enterprise.listPeople": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "enterprise_refused"
-      ]
+      "errors": ["enterprise_refused"]
     },
-    "org.policy.get": {
+    "organization.getPolicy": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["org_policy_unavailable"]
+      "errors": []
     },
-    "org.policy.set": {
+    "organization.setPolicy": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": ["org_policy_unavailable", "org_policy_capacity"]
+      "guard": "ifRevision",
+      "errors": ["organization_policy_limit_reached"]
     },
-    "directory.search": {
+    "enterprise.searchPeople": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "directory_view_too_old",
-        "directory_cursor_stale"
-      ]
+      "errors": ["directory_view_too_old", "page_expired"]
     },
-    "directory.teams": {
+    "enterprise.listTeams": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
-        "directory_view_too_old"
-      ]
+      "errors": ["directory_view_too_old"]
     },
-    "org.linkStatus": {
+    "organization.getLink": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["org_link_unavailable"]
+      "errors": []
     },
-    "guest.refresh": {
+    "guests.refresh": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "guest_session_ended",
+        "guest_ended",
         "not_a_guest",
         "statement_bad_signature",
         "statement_expired",
@@ -3709,18 +3263,17 @@
         "statement_wrong_kind"
       ]
     },
-    "guest.key": {
+    "guests.getKey": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["guest_unavailable", "org_not_linked"]
+      "errors": ["organization_not_linked"]
     },
-    "guest.dial": {
+    "guests.dial": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "guest_capacity",
-        "guest_unavailable",
-        "org_not_linked",
+        "guest_limit_reached",
+        "organization_not_linked",
         "statement_bad_signature",
         "statement_expired",
         "statement_malformed",
@@ -3733,178 +3286,148 @@
         "statement_wrong_kind"
       ]
     },
-    "guest.hangUp": {
+    "guests.hangUp": {
       "changes": true,
       "repeat": "once",
-      "errors": ["guest_unavailable", "org_not_linked"]
+      "errors": ["organization_not_linked"]
     },
-    "visitor.statement": {
+    "visitors.attest": {
       "changes": true,
       "repeat": "once",
       "errors": [
         "not_active_member",
-        "not_person_session",
+        "not_a_person",
         "sharing_in_off",
         "target_has_no_origin",
         "target_not_joined",
         "view_too_old"
       ]
     },
-    "budget.list": {
+    "budgets.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["budget_store_unavailable"]
+      "errors": []
     },
-    "budget.set": {
+    "budgets.set": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": [
-        "budget_subject_not_found",
-        "budget_capacity",
-        "budget_store_unavailable"
-      ]
+      "guard": "ifRevision",
+      "errors": ["budget_subject_not_found", "budget_limit_reached"]
     },
-    "budget.remove": {
+    "budgets.delete": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": ["budget_store_unavailable"]
+      "guard": "ifRevision",
+      "errors": []
     },
-    "modelUsage.list": {
+    "usage.listModelRequests": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["budget_subject_not_found", "budget_store_unavailable"]
+      "errors": ["budget_subject_not_found"]
     },
-    "usage.summary": {
+    "usage.getSummary": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "usage_window_too_long",
-        "budget_subject_not_found",
-        "budget_store_unavailable"
-      ]
+      "errors": ["usage_window_too_long", "budget_subject_not_found"]
     },
-    "modelAccount.get": {
+    "modelKeys.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["group_not_found", "model_account_store_unavailable"]
+      "errors": ["group_not_found"]
     },
-    "modelAccount.setKey": {
+    "modelKeys.set": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": [
-        "group_not_found",
-        "model_key_rejected",
-        "model_provider_unanswered",
-        "model_account_store_unavailable"
-      ],
+      "guard": "ifRevision",
+      "errors": ["group_not_found", "model_key_rejected", "model_provider_unanswered"],
       "answeredWithin": 60
     },
-    "modelAccount.clearKey": {
+    "modelKeys.delete": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": ["model_account_store_unavailable"]
+      "guard": "ifRevision",
+      "errors": []
     },
-    "profile.list": {
+    "agentProfiles.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["profile_store_unavailable"]
+      "errors": []
     },
-    "profile.save": {
+    "agentProfiles.save": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "profile_not_found",
         "profile_owner_not_found",
         "profile_agent_unsupported",
         "profile_model_unknown",
-        "profile_capacity",
-        "profile_store_unavailable",
-        "profile_forbidden"
+        "profile_limit_reached"
       ]
     },
-    "profile.remove": {
+    "agentProfiles.delete": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": [
-        "profile_not_found",
-        "profile_in_use",
-        "profile_store_unavailable",
-        "profile_forbidden"
-      ]
+      "guard": "ifRevision",
+      "errors": ["profile_not_found", "profile_in_use"]
     },
-    "profile.attachConnector": {
+    "agentProfiles.addConnector": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "errors": [
         "profile_not_found",
         "connector_not_found",
         "connector_not_attachable",
-        "profile_capacity",
-        "profile_store_unavailable",
-        "profile_forbidden"
+        "profile_limit_reached"
       ]
     },
-    "profile.detachConnector": {
+    "agentProfiles.removeConnector": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
-      "errors": ["profile_not_found", "profile_store_unavailable", "profile_forbidden"]
+      "guard": "ifRevision",
+      "errors": ["profile_not_found"]
     },
-    "connector.list": {
+    "connectors.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["connector_store_unavailable"]
+      "errors": []
     },
-    "connector.create": {
+    "connectors.create": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "answeredWithin": 70,
       "errors": [
         "connector_not_found",
         "connector_owner_not_found",
         "connector_url_invalid",
-        "connector_capacity",
-        "connector_store_unavailable",
-        "connector_forbidden",
+        "connector_limit_reached",
         "github_app_not_registered",
         "github_app_unavailable",
         "github_installation_unknown"
       ]
     },
-    "connector.remove": {
+    "connectors.delete": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision",
+      "guard": "ifRevision",
       "answeredWithin": 70,
-      "errors": [
-        "connector_not_found",
-        "connector_in_use",
-        "connector_store_unavailable",
-        "connector_forbidden"
-      ]
+      "errors": ["connector_not_found", "connector_in_use"]
     },
-    "conversation.setProfile": {
+    "sessions.setProfile": {
       "changes": true,
       "repeat": "once",
       "errors": [
         {
           "group": "reachingAChat"
         },
-        "idempotency_conflict",
         "profile_not_usable",
-        "conversation_configuration_changed",
+        "session_setup_changed",
         "revoked"
       ]
     },
-    "connector.authorize": {
+    "connectors.authorize": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 120,
@@ -3912,161 +3435,125 @@
         "connector_not_found",
         "connector_registration_unsupported",
         "connector_discovery_failed",
-        "connector_capacity",
-        "connector_store_unavailable",
-        "connector_forbidden"
+        "connector_limit_reached"
       ]
     },
-    "connector.revoke": {
+    "connectors.revoke": {
       "changes": true,
       "repeat": "once",
       "answeredWithin": 70,
-      "errors": [
-        "connector_not_found",
-        "connector_store_unavailable",
-        "connector_forbidden"
-      ]
+      "errors": ["connector_not_found"]
     },
-    "githubApp.read": {
+    "githubApp.get": {
       "changes": false,
       "repeat": "safe",
-      "errors": [
-        "connector_store_unavailable",
-        "connector_forbidden",
-        "github_app_unavailable"
-      ]
+      "errors": ["github_app_unavailable"]
     },
     "githubApp.register": {
       "changes": true,
       "repeat": "once",
+      "errors": ["github_app_unavailable"]
+    },
+    "cloud.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["vault_locked", "cloud_not_set_up"]
+    },
+    "cloud.signIn": {
+      "changes": true,
+      "repeat": "once",
       "errors": [
-        "connector_store_unavailable",
-        "connector_forbidden",
-        "github_app_unavailable"
+        "vault_locked",
+        "cloud_not_set_up",
+        "audit_unavailable",
+        "cloud_sign_in_unavailable"
       ]
     },
-    "nessaCloud.status": {
+    "cloud.cancelSignIn": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "cloud_not_set_up", "audit_unavailable"]
+    },
+    "cloud.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "cloud_not_set_up", "audit_unavailable"]
+    },
+    "webhooks.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "vault_locked",
-        "nessa_cloud_not_configured",
-        "nessa_cloud_storage_unavailable"
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
       ]
     },
-    "nessaCloud.signIn": {
+    "webhooks.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "vault_locked",
-        "nessa_cloud_not_configured",
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable",
-        "nessa_cloud_callback_unavailable"
-      ]
-    },
-    "nessaCloud.cancelSignIn": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "vault_locked",
-        "nessa_cloud_not_configured",
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable"
-      ]
-    },
-    "nessaCloud.disconnect": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "vault_locked",
-        "nessa_cloud_not_configured",
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable"
-      ]
-    },
-    "nessaCloudHooks.list": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "nessa_cloud_storage_unavailable"
-      ]
-    },
-    "nessaCloudHooks.create": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "nessa_cloud_not_configured",
-        {
-          "group": "reachingNessaCloud"
-        },
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable",
+        "audit_unavailable",
         "hook_limit_reached",
-        "conversation_not_found",
-        "conversation_forbidden",
+        "session_not_found",
         "webhooks_paused"
       ]
     },
-    "nessaCloudHooks.revoke": {
+    "webhooks.revoke": {
       "changes": true,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable",
+        "audit_unavailable",
         "hook_limit_reached",
         "hook_not_found",
         "webhooks_paused"
       ],
       "ends": "hookId"
     },
-    "nessaCloudHooks.setSigningSecret": {
+    "webhooks.setSigningSecret": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable",
+        "audit_unavailable",
         "hook_limit_reached",
         "hook_not_found"
       ]
     },
-    "nessaCloudHooks.deadLetters": {
+    "webhooks.listDeadLetters": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "nessa_cloud_storage_unavailable"
+        }
       ]
     },
-    "nessaCloudHooks.dismissDeadLetter": {
+    "webhooks.removeDeadLetter": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "nessa_cloud_storage_unavailable",
-        "nessa_cloud_audit_unavailable",
+        "audit_unavailable",
         "dead_letter_not_found"
       ]
     },
-    "artifact.create": {
+    "artifacts.createBlank": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -4077,23 +3564,15 @@
         "folder_not_found",
         "project_not_found",
         "different_owner",
-        "artifact_storage_full",
-        "request_conflict",
-        "library_storage_unavailable"
+        "artifact_storage_full"
       ]
     },
-    "artifact.rename": {
+    "artifacts.rename": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "artifact_not_found",
-        "stale_change",
-        "type_changed",
-        "request_conflict",
-        "library_storage_unavailable"
-      ]
+      "errors": ["artifact_not_found", "type_changed"]
     },
-    "artifact.move": {
+    "artifacts.move": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -4103,54 +3582,41 @@
         "artifact_not_found",
         "folder_not_found",
         "project_not_found",
-        "different_owner",
-        "request_conflict",
-        "library_storage_unavailable"
+        "different_owner"
       ]
     },
-    "artifact.delete": {
+    "artifacts.delete": {
       "changes": true,
       "repeat": "safe",
       "ends": "artifactId",
-      "errors": ["artifact_not_found", "library_storage_unavailable"]
+      "errors": ["artifact_not_found"]
     },
-    "artifact.chats": {
+    "artifacts.listSessions": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["artifact_not_found", "library_storage_unavailable"]
+      "errors": ["artifact_not_found"]
     },
-    "artifact.link": {
+    "artifacts.linkSession": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "artifact_not_found",
-        "conversation_not_found",
-        "links_full",
-        "request_conflict",
-        "library_storage_unavailable"
-      ]
+      "errors": ["artifact_not_found", "session_not_found", "link_limit_reached"]
     },
-    "artifact.unlink": {
+    "artifacts.unlinkSession": {
       "changes": true,
       "repeat": "once",
-      "errors": [
-        "artifact_not_found",
-        "conversation_not_found",
-        "request_conflict",
-        "library_storage_unavailable"
-      ]
+      "errors": ["artifact_not_found", "session_not_found"]
     },
-    "artifact.follow": {
+    "artifacts.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached", "artifact_not_found"]
     },
-    "folder.list": {
+    "folders.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["library_storage_unavailable"]
+      "errors": []
     },
-    "folder.create": {
+    "folders.create": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -4160,25 +3626,18 @@
         "folder_not_found",
         "project_not_found",
         "different_owner",
-        "library_limit_reached",
-        "request_conflict",
-        "library_storage_unavailable"
+        "library_limit_reached"
       ]
     },
-    "folder.rename": {
+    "folders.rename": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
       ],
-      "errors": [
-        "folder_not_found",
-        "stale_change",
-        "request_conflict",
-        "library_storage_unavailable"
-      ]
+      "errors": ["folder_not_found"]
     },
-    "folder.move": {
+    "folders.move": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
@@ -4189,104 +3648,97 @@
         "project_not_found",
         "folder_cycle",
         "different_owner",
-        "library_limit_reached",
-        "request_conflict",
-        "library_storage_unavailable"
+        "library_limit_reached"
       ]
     },
-    "folder.delete": {
+    "folders.delete": {
       "changes": true,
       "repeat": "safe",
       "ends": "folderId",
-      "errors": ["folder_not_found", "request_conflict", "library_storage_unavailable"]
+      "errors": ["folder_not_found"]
     },
-    "doc.join": {
+    "docs.join": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         "artifact_not_found",
         "not_a_document",
         "missing_changes",
         "invalid_change",
-        "too_large",
-        "live_full",
+        "doc_too_large",
+        "live_limit_reached",
         "live_ended",
-        "version_cap"
+        "version_limit_reached"
       ]
     },
-    "doc.keep": {
+    "docs.keep": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         "artifact_not_found",
         "not_a_document",
-        "too_large",
-        "live_full",
+        "doc_too_large",
+        "live_limit_reached",
         "live_ended",
-        "version_cap"
+        "version_limit_reached"
       ]
     },
-    "doc.personKey": {
+    "docs.getPersonKey": {
       "changes": true,
       "repeat": "once",
-      "errors": ["not_available_yet"]
+      "errors": []
     },
-    "doc.part": {
+    "docs.getPart": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["not_available_yet", "live_ended"]
+      "errors": ["live_ended"]
     },
-    "doc.change": {
+    "docs.change": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         "artifact_not_found",
         "read_only",
         "missing_changes",
         "invalid_change",
-        "too_large",
-        "live_full",
+        "doc_too_large",
+        "live_limit_reached",
         "live_ended",
-        "version_cap"
+        "version_limit_reached"
       ]
     },
-    "doc.presence": {
+    "docs.setPresence": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         "artifact_not_found",
         "read_only",
-        "too_large",
-        "live_full",
+        "doc_too_large",
+        "live_limit_reached",
         "live_ended"
       ]
     },
-    "doc.done": {
+    "docs.saveVersion": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         "artifact_not_found",
         "read_only",
-        "too_large",
+        "doc_too_large",
         "live_ended",
-        "version_cap"
+        "version_limit_reached"
       ]
     },
-    "doc.leave": {
+    "docs.leave": {
       "changes": true,
       "repeat": "once",
-      "errors": ["not_available_yet"]
+      "errors": []
     },
-    "page.list": {
+    "pages.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4295,11 +3747,11 @@
         }
       ]
     },
-    "page.find": {
+    "pages.findByArtifact": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4309,11 +3761,11 @@
         "artifact_not_found"
       ]
     },
-    "page.read": {
+    "pages.get": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4322,11 +3774,11 @@
         }
       ]
     },
-    "page.releases": {
+    "pages.listReleases": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4335,11 +3787,10 @@
         }
       ]
     },
-    "page.saves": {
+    "pages.listSaves": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4349,11 +3800,11 @@
         "save_not_found"
       ]
     },
-    "page.visits": {
+    "pages.listVisits": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4362,11 +3813,11 @@
         }
       ]
     },
-    "page.publish": {
+    "pages.publish": {
       "changes": true,
       "repeat": "remembered",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4388,11 +3839,11 @@
       ],
       "answeredWithin": 120
     },
-    "page.restore": {
+    "pages.restoreRelease": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4408,11 +3859,10 @@
         "not_live"
       ]
     },
-    "page.restoreSave": {
+    "pages.restoreSave": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4424,11 +3874,11 @@
         "save_not_found"
       ]
     },
-    "page.setAccess": {
+    "pages.setAccess": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4447,11 +3897,11 @@
       ],
       "answeredWithin": 120
     },
-    "page.replaceLink": {
+    "pages.replaceLink": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4461,11 +3911,11 @@
         "not_live"
       ]
     },
-    "page.setOptions": {
+    "pages.setOptions": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4475,11 +3925,11 @@
         "shared_content_stays"
       ]
     },
-    "page.setLive": {
+    "pages.setLive": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4489,16 +3939,16 @@
         "artifact_not_found"
       ]
     },
-    "page.setServerUnlock": {
+    "pages.setServerUnlock": {
       "changes": true,
       "repeat": "once",
-      "errors": ["not_available_yet"]
+      "errors": []
     },
-    "page.takeDown": {
+    "pages.unpublish": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4508,11 +3958,11 @@
         "not_live"
       ]
     },
-    "page.delete": {
+    "pages.delete": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4521,11 +3971,10 @@
         }
       ]
     },
-    "page.invite": {
+    "pages.invite": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4538,11 +3987,10 @@
         "already_invited"
       ]
     },
-    "page.setRole": {
+    "pages.setRole": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4554,11 +4002,10 @@
         "person_not_found"
       ]
     },
-    "page.removePerson": {
+    "pages.removePerson": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4569,11 +4016,10 @@
         "person_not_found"
       ]
     },
-    "page.publishDraft": {
+    "pages.publishDraft": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4590,11 +4036,10 @@
       ],
       "answeredWithin": 120
     },
-    "page.closeDraft": {
+    "pages.closeDraft": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4605,11 +4050,10 @@
         "release_not_found"
       ]
     },
-    "page.people": {
+    "pages.listPeople": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4618,11 +4062,10 @@
         }
       ]
     },
-    "page.copy": {
+    "pages.copy": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4636,17 +4079,16 @@
         "folder_not_found",
         "project_not_found",
         "library_limit_reached",
-        "version_cap",
+        "version_limit_reached",
         "release_not_found",
         "copies_off"
       ],
       "answeredWithin": 120
     },
-    "page.checkOut": {
+    "pages.createArtifact": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4660,18 +4102,17 @@
         "folder_not_found",
         "project_not_found",
         "library_limit_reached",
-        "version_cap",
+        "version_limit_reached",
         "unpublished_versions",
         "release_not_found",
         "copies_off"
       ],
       "answeredWithin": 120
     },
-    "page.standing": {
+    "pages.getStanding": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "not_available_yet",
         {
           "group": "reachingNessaCloud"
         },
@@ -4680,31 +4121,28 @@
         },
         "artifact_not_found",
         "release_not_found",
-        "stale_change"
+        "page_changed"
       ]
     },
-    "copies.status": {
+    "copies.getStatus": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "copies_storage_unavailable"
+        }
       ]
     },
     "copies.set": {
       "changes": true,
       "repeat": "remembered",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_missing",
-        "request_conflict",
-        "copies_storage_unavailable"
+        "account_key_missing"
       ],
       "proofs": [
         "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
@@ -4714,85 +4152,78 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
         "account_key_missing",
         "artifact_not_found",
-        "not_copyable",
-        "request_conflict",
-        "copies_storage_unavailable"
+        "not_copyable"
       ]
     },
-    "copies.computers": {
+    "copies.listComputers": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_missing",
-        "copies_storage_unavailable"
+        "account_key_missing"
       ]
     },
     "copies.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
         "account_key_missing",
-        "computer_not_found",
-        "copies_storage_unavailable"
+        "computer_not_found"
       ]
     },
     "copies.find": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "copies_storage_unavailable"
+        }
       ]
     },
     "copies.read": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
         "account_key_missing",
         "computer_not_found",
         "copy_not_found",
-        "copy_unreadable",
-        "copies_storage_unavailable"
+        "copy_unreadable"
       ]
     },
-    "accountKey.status": {
+    "accountKey.getStatus": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_storage_unavailable",
-        "account_key_audit_unavailable"
+        "audit_unavailable"
       ]
     },
     "accountKey.create": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4807,7 +4238,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4822,7 +4253,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4837,7 +4268,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4847,25 +4278,24 @@
         "approval_not_found"
       ]
     },
-    "accountKey.approvals": {
+    "accountKey.listApprovals": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
         "account_key_missing",
         "account_key_replaced",
-        "account_key_storage_unavailable",
-        "account_key_audit_unavailable"
+        "audit_unavailable"
       ]
     },
     "accountKey.approve": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4881,7 +4311,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4896,7 +4326,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4908,23 +4338,22 @@
         "recovery_code_wrong"
       ]
     },
-    "accountKey.devices": {
+    "accountKey.listDevices": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_storage_unavailable",
-        "account_key_audit_unavailable"
+        "audit_unavailable"
       ]
     },
     "accountKey.removeDevice": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4942,19 +4371,18 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_storage_unavailable",
-        "account_key_audit_unavailable"
+        "audit_unavailable"
       ]
     },
     "accountKey.replaceCode": {
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4970,7 +4398,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4984,7 +4412,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         },
@@ -4995,38 +4423,38 @@
         "recovery_code_missing"
       ]
     },
-    "accountKey.unlocks": {
+    "accountKey.listUnlocks": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["not_available_yet"]
+      "errors": []
     },
-    "nessaCloud.usage": {
+    "cloud.getUsage": {
       "changes": false,
       "repeat": "safe",
       "errors": [
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
         }
       ]
     },
-    "workspace.read": {
+    "window.get": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "compute.accounts": {
+    "computeAccounts.list": {
       "errors": ["compute_storage_unavailable", "vault_locked"],
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 150
     },
-    "compute.prices": {
+    "computePrices.list": {
       "changes": false,
       "repeat": "safe",
       "errors": ["compute_not_configured"]
     },
-    "compute.offers": {
+    "computeOffers.list": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5045,7 +4473,7 @@
       "repeat": "safe",
       "answeredWithin": 150
     },
-    "compute.groups": {
+    "computeGroups.list": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5064,7 +4492,7 @@
       "repeat": "safe",
       "answeredWithin": 150
     },
-    "compute.group": {
+    "computeGroups.get": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5083,7 +4511,7 @@
       "repeat": "safe",
       "answeredWithin": 150
     },
-    "compute.addresses": {
+    "computeGroups.listAddresses": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5102,7 +4530,7 @@
       "repeat": "safe",
       "answeredWithin": 2700
     },
-    "compute.readJob": {
+    "computeJobs.get": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5122,7 +4550,7 @@
       "repeat": "safe",
       "answeredWithin": 150
     },
-    "compute.connect": {
+    "computeAccounts.connect": {
       "errors": [
         "compute_account_refused",
         "compute_already_connected",
@@ -5143,7 +4571,7 @@
       "repeat": "once",
       "answeredWithin": 150
     },
-    "compute.disconnect": {
+    "computeAccounts.disconnect": {
       "errors": [
         "compute_account_refused",
         "compute_in_use",
@@ -5163,7 +4591,7 @@
       "repeat": "once",
       "answeredWithin": 150
     },
-    "compute.start": {
+    "computeGroups.start": {
       "errors": [
         "compute_account_refused",
         "compute_group_differs",
@@ -5187,7 +4615,7 @@
       "repeat": "once",
       "answeredWithin": 2700
     },
-    "compute.stop": {
+    "computeGroups.stop": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5207,7 +4635,7 @@
       "repeat": "once",
       "answeredWithin": 150
     },
-    "compute.run": {
+    "computeGroups.runScript": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",
@@ -5231,7 +4659,7 @@
         "plus": "seconds"
       }
     },
-    "compute.startJob": {
+    "computeJobs.start": {
       "errors": [
         "compute_account_refused",
         "compute_job_differs",
@@ -5253,7 +4681,7 @@
       "repeat": "once",
       "answeredWithin": 150
     },
-    "compute.stopJob": {
+    "computeJobs.stop": {
       "errors": [
         "compute_account_refused",
         "compute_key_refused",

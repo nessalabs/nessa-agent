@@ -128,7 +128,7 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
 
     assert!(!paused().await);
     let params = VoiceStartCallParams {
-        conversation_id: None,
+        session_id: None,
         place: Some(VoiceCallPlace::Decisions),
     };
     let started = Handle::<VoiceStartCall>::handle(&voice, &caller, params).await;

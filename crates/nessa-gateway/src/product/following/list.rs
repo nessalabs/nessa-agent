@@ -1,5 +1,5 @@
 use super::{
-    access::{not_admitted, request_turn},
+    access::{not_admitted, request_turn, Patience},
     list_place::{Places, Position, Reach},
     parts::in_parts,
 };
@@ -12,26 +12,23 @@ use crate::product::{
     read_access::{admit_index_rows, admit_list, CatalogueReader},
     shared_chat,
     state::ProductRouteState,
-    subscription::retry_after,
 };
 use async_trait::async_trait;
 use futures_util::{future::select_all, FutureExt};
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_sessions::shapes::{
-    ConversationListFollowed, ConversationLive, ConversationRow, ConversationsLive,
-    ConversationsShared,
+    SessionLive, SessionRow, SessionsListFollowed, SessionsLive, SessionsShared,
 };
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
-use nessa_timer::clock;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    future::{pending, Future},
+    future::pending,
     time::Duration,
 };
 use tokio::sync::watch;
@@ -54,6 +51,7 @@ pub(in crate::product) struct ConversationList {
     live: Vec<Live>,
     shared: Vec<Value>,
     shared_is_old: bool,
+    patience: Patience,
     sees_shared: bool,
 }
 
@@ -85,7 +83,7 @@ struct Found {
 }
 
 enum Told {
-    Row(Box<ConversationRow>),
+    Row(Box<SessionRow>),
     Left(ConversationId),
 }
 
@@ -106,6 +104,7 @@ impl ConversationList {
             live: Vec::new(),
             shared: Vec::new(),
             shared_is_old: true,
+            patience: Patience::default(),
             sees_shared: false,
         }
     }
@@ -148,7 +147,7 @@ impl ConversationList {
         told.retain(|(_, told)| match told {
             Told::Left(id) => self.left.insert(id.clone()),
             Told::Row(row) => {
-                if let Ok(id) = ConversationId::new(&row.conversation_id) {
+                if let Ok(id) = ConversationId::new(&row.session_id) {
                     self.left.remove(&id);
                 }
                 true
@@ -156,17 +155,17 @@ impl ConversationList {
         });
     }
 
-    fn tell_live(&mut self, chats: Vec<ConversationLive>) {
+    fn tell_live(&mut self, chats: Vec<SessionLive>) {
         let now = self.state.view_clock.unix_milliseconds();
         let parts = in_parts(chats);
         let of = parts.len() as u64;
         let mut before = std::mem::take(&mut self.live).into_iter();
         let part = |(part, conversations)| {
-            let mut live = ConversationsLive {
+            let mut live = SessionsLive {
                 part: part as u64,
                 of,
                 server_now_ms: 0,
-                conversations,
+                sessions: conversations,
             };
             let doing = json(&live);
             let told = before.next().filter(|told| told.doing == doing);
@@ -174,7 +173,7 @@ impl ConversationList {
                 live.server_now_ms = now;
                 Live {
                     doing,
-                    told: json(&ConversationListFollowed {
+                    told: json(&SessionsListFollowed {
                         live: Some(live),
                         ..nothing()
                     }),
@@ -253,10 +252,19 @@ impl Followed for ConversationList {
         let reach = reading.reach(&owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let mut found = patiently(|| reading.found(&owners, since)).await?;
-        let live = patiently(|| reading.live()).await?;
+        let read = async { Ok((reading.found(&owners, since).await?, reading.live().await?)) };
+        let (mut found, live) = match read.await {
+            Ok(read) => read,
+            Err(error) => {
+                return Err(self
+                    .patience
+                    .later(&error)
+                    .unwrap_or_else(|| not_read(error)))
+            }
+        };
+        self.patience.over();
         let mut ids = row_ids(&found.told);
-        ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));
+        ids.extend(live.iter().map(|chat| chat.session_id.clone()));
         admit_index_rows(&state, session, ids.iter().map(String::as_str))
             .await
             .map_err(not_read)?;
@@ -476,13 +484,13 @@ impl Reading<'_> {
         Ok(())
     }
 
-    async fn live(&self) -> Result<Vec<ConversationLive>, ConversationError> {
+    async fn live(&self) -> Result<Vec<SessionLive>, ConversationError> {
         let mut open = self.service.open_conversations().await;
         open.sort_by_key(ToString::to_string);
         let (who, scope) = (self.who.clone(), self.scope());
         let listed = self.service.listed_rows(who, self.archived, &scope, &open);
         let mut live: Vec<_> = listed.await?.into_iter().filter_map(wire_live).collect();
-        live.sort_by(|left, right| left.conversation_id.cmp(&right.conversation_id));
+        live.sort_by(|left, right| left.session_id.cmp(&right.session_id));
         Ok(live)
     }
 
@@ -515,12 +523,12 @@ impl Reading<'_> {
         let parts = in_parts(rows);
         let of = parts.len() as u64;
         let part = |(part, conversations)| {
-            json(&ConversationListFollowed {
-                shared: Some(ConversationsShared {
+            json(&SessionsListFollowed {
+                shared: Some(SessionsShared {
                     part: part as u64,
                     of,
                     complete,
-                    conversations,
+                    sessions: conversations,
                 }),
                 ..nothing()
             })
@@ -546,7 +554,7 @@ fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<Conversatio
 fn row_ids(told: &[(Vec<u64>, Told)]) -> Vec<String> {
     told.iter()
         .filter_map(|(_, told)| match told {
-            Told::Row(row) => Some(row.conversation_id.clone()),
+            Told::Row(row) => Some(row.session_id.clone()),
             Told::Left(_) => None,
         })
         .collect()
@@ -556,20 +564,20 @@ fn first_rows(told: Vec<(Vec<u64>, Told)>) -> Vec<Row<Value>> {
     let rows: HashMap<_, _> = told
         .into_iter()
         .filter_map(|(_, told)| match told {
-            Told::Row(row) => Some((row.conversation_id.clone(), *row)),
+            Told::Row(row) => Some((row.session_id.clone(), *row)),
             Told::Left(_) => None,
         })
         .collect();
     let mut rows: Vec<_> = rows.into_values().collect();
     rows.sort_by(|left, right| {
         let newest = right.updated_at_ms.cmp(&left.updated_at_ms);
-        newest.then_with(|| left.conversation_id.cmp(&right.conversation_id))
+        newest.then_with(|| left.session_id.cmp(&right.session_id))
     });
     in_parts(rows)
         .into_iter()
         .filter(|rows| !rows.is_empty())
         .map(|rows| Row {
-            change: json(&ConversationListFollowed {
+            change: json(&SessionsListFollowed {
                 rows: Some(rows),
                 ..nothing()
             }),
@@ -580,11 +588,11 @@ fn first_rows(told: Vec<(Vec<u64>, Told)>) -> Vec<Row<Value>> {
 
 fn change(told: Told) -> Value {
     json(&match told {
-        Told::Row(row) => ConversationListFollowed {
+        Told::Row(row) => SessionsListFollowed {
             rows: Some(vec![*row]),
             ..nothing()
         },
-        Told::Left(id) => ConversationListFollowed {
+        Told::Left(id) => SessionsListFollowed {
             removed: Some(id.to_string()),
             ..nothing()
         },
@@ -595,26 +603,8 @@ fn json(told: &impl Serialize) -> Value {
     serde_json::to_value(told).expect("a change is JSON")
 }
 
-async fn patiently<T, F>(read: impl Fn() -> F) -> Result<T, NotRead>
-where
-    F: Future<Output = Result<T, ConversationError>>,
-{
-    let mut tries = 0;
-    loop {
-        let error = match read().await {
-            Ok(found) => return Ok(found),
-            Err(error) => error,
-        };
-        let Some(wait) = retry_after(&error, tries) else {
-            return Err(not_read(error));
-        };
-        tries += 1;
-        clock::sleep(wait).await;
-    }
-}
-
-fn nothing() -> ConversationListFollowed {
-    ConversationListFollowed {
+fn nothing() -> SessionsListFollowed {
+    SessionsListFollowed {
         rows: None,
         removed: None,
         live: None,

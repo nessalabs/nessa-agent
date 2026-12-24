@@ -63,7 +63,9 @@ export default story(
 
       await waitFor(
         async () => {
-          const { sandbox } = await stack.client.sessions.get({ conversationId })
+          const { sandbox } = await stack.client.sessions.get({
+            sessionId: conversationId,
+          })
           return sandbox?.state === "asleep" && sandbox.generation === firstGen
         },
         (asleep) => asleep,

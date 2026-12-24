@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use nessa_auth::domain::{Owner, OwnerRef};
-use nessa_contract_sessions::shapes::{ChannelCreateParams, ChannelTwin as WireTwin};
+use nessa_contract_sessions::shapes::{ProjectTwin as WireTwin, ProjectsCreateParams};
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
     ChannelResources, ChannelTwin, PlaceBox, TwinOf,
@@ -15,7 +15,7 @@ fn path(text: &str) -> Option<ChannelPath> {
     ChannelPath::new(PathBuf::from(text)).ok()
 }
 
-pub(super) fn project(params: &ChannelCreateParams) -> Option<ChannelRequest> {
+pub(super) fn project(params: &ProjectsCreateParams) -> Option<ChannelRequest> {
     Some(ChannelRequest {
         name: ChannelName::new(&params.name).ok()?,
         folder: match &params.folder {
@@ -44,7 +44,7 @@ pub(super) fn project(params: &ChannelCreateParams) -> Option<ChannelRequest> {
         coordinator_on: params.coordinator.unwrap_or(true),
         twin_of: match &params.twin_of {
             Some(root) => Some(
-                TwinOf::new(&root.gateway, ChannelId::new(&root.channel).ok()?)
+                TwinOf::new(&root.gateway, ChannelId::new(&root.project).ok()?)
                     .ok()?
                     .sharing(match &root.coordinator {
                         Some(id) => Some(ConversationId::new(id).ok()?),
@@ -58,7 +58,7 @@ pub(super) fn project(params: &ChannelCreateParams) -> Option<ChannelRequest> {
 }
 
 pub(super) fn twin(home: &WireTwin) -> Option<ChannelTwin> {
-    let channel = ChannelId::new(&home.channel).ok()?;
+    let channel = ChannelId::new(&home.project).ok()?;
     ChannelTwin::new(PlaceBox::new(&home.r#box).ok()?, channel).ok()
 }
 

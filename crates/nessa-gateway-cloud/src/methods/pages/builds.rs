@@ -2,10 +2,10 @@ use nessa_builders::application::{DraftAsk, Taken};
 use nessa_builders::domain::Published;
 use nessa_cloud_contract::Save;
 use nessa_contract_cloud::shapes::{
-    Page, PageArtifactResult, PageChangeResult, PageCheckOutParams, PageCloseDraftParams,
-    PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams, PageRestoreSaveParams,
-    PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult, PageStandingParams,
-    PageStandingResult,
+    Page, PageArtifactResult, PageChangeResult, PageErrorCode, PageLiveRelease, PageSave,
+    PagesCloseDraftParams, PagesCopyParams, PagesCreateArtifactParams, PagesGetStandingParams,
+    PagesGetStandingResult, PagesListSavesParams, PagesListSavesResult, PagesPublishDraftParams,
+    PagesRestoreSaveParams, PagesRestoreSaveResult,
 };
 use nessa_gateway_frame::Caller;
 
@@ -30,7 +30,7 @@ fn shown(save: Save) -> PageSave {
     PageSave {
         by: shown_name(Some(&save.by_name)).filter(|name| save.replaced && !name.is_empty()),
         save_id: save.save,
-        at: save.at_ms,
+        at_ms: save.at_ms,
     }
 }
 
@@ -39,7 +39,7 @@ fn live(published: Published) -> PageLiveRelease {
         release: published.release,
         person_id: published.person,
         by: shown_name(published.by.as_deref()),
-        at: published.at_ms,
+        at_ms: published.at_ms,
     }
 }
 
@@ -55,8 +55,8 @@ fn artifact_answer(request_id: String, taken: Taken) -> PageArtifactResult {
 pub(super) async fn standing(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageStandingParams,
-) -> Result<PageStandingResult, Refusal> {
+    asked: PagesGetStandingParams,
+) -> Result<PagesGetStandingResult, Refusal> {
     let building = area.building()?;
     ids_fit(&[&asked.page_id])?;
     let routes = building.for_one_sign_in().await;
@@ -65,7 +65,7 @@ pub(super) async fn standing(
     let page = page.map_err(not_built)?;
     let here = routes.builders.standing(&by, &asked.page_id).await;
     let here = here.map_err(not_built)?;
-    Ok(PageStandingResult {
+    Ok(PagesGetStandingResult {
         page_id: asked.page_id,
         seen: page.summary.seen,
         artifact_id: here.artifact,
@@ -81,7 +81,7 @@ pub(super) async fn standing(
 pub(super) async fn check_out(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageCheckOutParams,
+    asked: PagesCreateArtifactParams,
 ) -> Result<PageArtifactResult, Refusal> {
     let building = area.building()?;
     let request = request(asked.request_id)?;
@@ -97,7 +97,7 @@ pub(super) async fn check_out(
 pub(super) async fn copy(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageCopyParams,
+    asked: PagesCopyParams,
 ) -> Result<PageArtifactResult, Refusal> {
     let building = area.building()?;
     let request = request(asked.request_id)?;
@@ -111,19 +111,19 @@ pub(super) async fn copy(
 pub(super) async fn publish_draft(
     area: &PagesArea,
     caller: &Caller,
-    asked: PagePublishDraftParams,
+    asked: PagesPublishDraftParams,
 ) -> Result<PageChangeResult, Refusal> {
     let building = area.building()?;
     let request = request(asked.request_id)?;
     ids_fit(&[&asked.page_id, &asked.artifact_id])?;
-    if let Some(replaces) = &asked.replaces {
+    if let Some(replaces) = &asked.if_draft {
         ids_fit(&[replaces])?;
     }
     let ask = DraftAsk {
         page: asked.page_id,
         artifact: asked.artifact_id,
         version: version(asked.version)?,
-        replaces: asked.replaces,
+        replaces: asked.if_draft,
     };
     let routes = building.for_one_sign_in().await;
     let by = builder(caller.session());
@@ -139,7 +139,7 @@ pub(super) async fn publish_draft(
 pub(super) async fn close_draft(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageCloseDraftParams,
+    asked: PagesCloseDraftParams,
 ) -> Result<PageChangeResult, Refusal> {
     let building = area.building()?;
     let request = request(asked.request_id)?;
@@ -160,16 +160,16 @@ pub(super) async fn close_draft(
 pub(super) async fn saves(
     area: &PagesArea,
     _: &Caller,
-    asked: PageSavesParams,
-) -> Result<PageSavesResult, Refusal> {
+    asked: PagesListSavesParams,
+) -> Result<PagesListSavesResult, Refusal> {
     let building = area.building()?;
     ids_fit(&[&asked.page_id])?;
-    let after = cursor(&asked.cursor)?;
+    let after = cursor(&asked.after)?;
     let builders = building.for_one_sign_in().await.builders;
     let listed = builders.saves(&asked.page_id, after).await;
     let listed = listed.map_err(not_built)?;
-    Ok(PageSavesResult {
-        saves: listed.items.into_iter().map(shown).collect(),
+    Ok(PagesListSavesResult {
+        items: listed.items.into_iter().map(shown).collect(),
         next: listed.next,
     })
 }
@@ -177,8 +177,8 @@ pub(super) async fn saves(
 pub(super) async fn restore_save(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageRestoreSaveParams,
-) -> Result<PageRestoreSaveResult, Refusal> {
+    asked: PagesRestoreSaveParams,
+) -> Result<PagesRestoreSaveResult, Refusal> {
     let building = area.building()?;
     let request = request(asked.request_id)?;
     ids_fit(&[&asked.page_id, &asked.save_id])?;
@@ -189,11 +189,11 @@ pub(super) async fn restore_save(
         &request,
         &asked.page_id,
         &asked.save_id,
-        asked.expected_live_change,
+        asked.if_live_revision,
     );
     let put = put.await.map_err(not_built)?;
     let page = after_change(&routes, caller, &asked.page_id).await?;
-    Ok(PageRestoreSaveResult {
+    Ok(PagesRestoreSaveResult {
         request_id: request,
         replaced: put.replaced.map(shown),
         page,

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{Owner, PrincipalId};
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelListing, ConversationCaller, PlacedChannel, SeedChunk, SeedState,
 };
@@ -8,7 +8,7 @@ use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPlace, ChannelRequest,
     ChannelResources, ChannelTwin, PlaceBox, TwinOf,
 };
-use nessa_product_values::shapes::ChannelErrorCode as Code;
+use nessa_product_values::shapes::ProjectErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
@@ -140,7 +140,7 @@ async fn a_project_is_made_once(harness: &dyn ProjectsHarness) {
     let again = keeper.make("first", a_project("Notes")).await;
     assert_eq!(again.as_ref(), Ok(&project));
     let other = keeper.make("first", a_project("Other")).await;
-    assert_eq!(other, refused(Code::ChannelRequestConflict));
+    assert_eq!(other, refused(Code::RequestReused));
 
     let second = keeper.a_project("second").await;
     let listing = keeper.list().await;
@@ -186,7 +186,7 @@ async fn a_project_that_cannot_be_is_refused(harness: &dyn ProjectsHarness) {
     let request = "for-another".to_owned();
     let made = harness.made();
     let made = made.make(maker.who.clone(), someone, request, a_project("Notes"));
-    assert_eq!(made.await, refused(Code::Forbidden));
+    assert_eq!(made.await, refused(Code::NotAllowed));
     assert!(maker.list().await.channels.is_empty());
 }
 
@@ -198,7 +198,7 @@ async fn settings_are_changed_by_its_owner(harness: &dyn ProjectsHarness) {
     let kept = harness.kept();
     let model = |name: &str| ConversationModelId::new(name).expect("a model");
 
-    let forbidden = Code::Forbidden;
+    let forbidden = Code::NotAllowed;
     let off = kept.set_coordinator(&stranger.who, id, false).await;
     assert_eq!(off, refused(forbidden));
     let changed = kept.set_defaults(&stranger.who, id, offered_agent(), model(OFFERED_MODEL));
@@ -261,7 +261,7 @@ async fn a_home_is_moved_from_the_version_that_was_read(harness: &dyn ProjectsHa
         let moved = place(moved.expect("moves"));
         assert_eq!((moved.version(), moved.home_twin()), (1, Some(&twin(BOX))));
         let stale = to(0, None).await;
-        assert_eq!(stale, refused(Code::PlaceChanged));
+        assert_eq!(stale, refused(Code::RevisionMoved));
         let back = place(to(1, None).await.expect("moves back"));
         assert_eq!((back.version(), back.home()), (2, None));
         assert_eq!(back.twins(), [twin(BOX)]);
@@ -280,7 +280,7 @@ async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {
     let copies = harness.copies();
     let source = keeper.a_project("source").await;
     harness.put_icon(&source, b"any file");
-    let forbidden = Code::Forbidden;
+    let forbidden = Code::NotAllowed;
     let theirs = copies.pack(&stranger.who, source.id()).await;
     assert_eq!(theirs, refused(forbidden));
     let pack = copies.pack(&keeper.who, source.id()).await.expect("packs");
@@ -295,7 +295,7 @@ async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {
     let past = read(&pack.digest, pack.size + 1).await;
     assert_eq!(past, refused(Code::InvalidRequest));
     let gone = format!("sha256:{}", "0".repeat(64));
-    assert_eq!(read(&gone, 0).await, refused(Code::ChannelCopyGone));
+    assert_eq!(read(&gone, 0).await, refused(Code::FolderPackGone));
     let no_digest = Code::InvalidRequest;
     assert_eq!(read("sha256:0", 0).await, refused(no_digest));
     let theirs = copies.read(&stranger.who, source.id(), pack.digest.clone(), 0);
@@ -340,8 +340,8 @@ async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {
 
 const PICTURE: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
 
-fn told(bytes: Vec<u8>) -> Option<ChannelIcon> {
-    Some(ChannelIcon {
+fn told(bytes: Vec<u8>) -> Option<ProjectIcon> {
+    Some(ProjectIcon {
         media_type: "told".to_owned(),
         data: String::from_utf8(bytes).ok()?,
     })
@@ -364,5 +364,5 @@ async fn an_icon_is_found_in_the_folder(harness: &dyn ProjectsHarness) {
     assert_eq!(icon(&keeper.who, told).await, Ok(picture));
     assert_eq!(icon(&keeper.who, |_| None).await, Ok(None));
     let theirs = icon(&stranger.who, told).await;
-    assert_eq!(theirs, refused(Code::Forbidden));
+    assert_eq!(theirs, refused(Code::NotAllowed));
 }

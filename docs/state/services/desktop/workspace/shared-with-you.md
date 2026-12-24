@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: The person work is shared with finds it under Shared with you
-  (share.received). Their view offers only what the newest answer says, the
+  (shares.listReceived). Their view offers only what the newest answer says, the
   gateway admits every read, comment and send by the share it holds at that
   moment, and only a newer, complete answer that no longer reaches them shows
   that their access ended; a refused step reads again.
@@ -75,20 +75,20 @@ sequenceDiagram
     participant S as Sharee window
     participant G as Gateway
     participant C as Cedar
-    S->>G: share.received
+    S->>G: shares.listReceived
     G-->>S: shares with title, owner, access
-    S->>G: view subscription on the guest chat (the window's gateway source)
-    G->>C: conversation.read through the share
+    S->>G: follow the guest chat (the window's gateway source)
+    G->>C: sessions.get through the share
     C-->>G: allow while the share reaches them
     G-->>S: the whole chat, then a view after each change
-    Note over S,G: a dropped subscription opens again from its last view, a refused one on its own doubling clock, and each refusal reads share.received again
-    S->>G: conversation.message (Can comment) or submit (Can use)
+    Note over S,G: a follow that was cut opens again, a refused one on its own doubling clock, and each refusal reads shares.listReceived again
+    S->>G: sessions.addNote (Can comment) or submit (Can use)
     G->>C: comment or drive through the share, now
     alt the share still allows it
         G-->>S: saved
     else stopped, changed or past its end
         G-->>S: refused
-        S->>G: share.received
+        S->>G: shares.listReceived
         alt no share reaches it any more
             Note over S: Your access to it ended, Close
         else a lowered share

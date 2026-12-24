@@ -129,7 +129,7 @@ export default story(
         client = await pg.connect(leader)
 
         const conversationId = randomUUID()
-        await newChat(client, { conversationId, agent: "claude" })
+        await newChat(client, { sessionId: conversationId, agent: "claude" })
 
         const firstText = `hosted boat turn one ${seed}`
         await claude.queueTurn({
@@ -138,7 +138,7 @@ export default story(
         await sendText(client, conversationId, firstText)
         await waitFor(
           async () =>
-            (await client!.sessions.get({ conversationId })).messages.some(
+            (await client!.sessions.get({ sessionId: conversationId })).messages.some(
               (each) => each.userText === firstText && each.status === "completed",
             ),
           (done) => done,
@@ -148,7 +148,7 @@ export default story(
 
         const awake = await waitFor(
           async () => {
-            const { sandbox } = await client!.sessions.get({ conversationId })
+            const { sandbox } = await client!.sessions.get({ sessionId: conversationId })
             return sandbox?.state === "awake" && (sandbox.generation ?? 0) > 0
               ? sandbox
               : null
@@ -183,7 +183,7 @@ export default story(
         assert.ok(running.length > 0)
         await waitFor(
           async () => {
-            const { sandbox } = await client!.sessions.get({ conversationId })
+            const { sandbox } = await client!.sessions.get({ sessionId: conversationId })
             return sandbox?.state === "asleep" && sandbox.generation === firstGen
           },
           (asleep) => asleep,
@@ -210,7 +210,7 @@ export default story(
         await sendText(client, conversationId, secondText)
         await waitFor(
           async () =>
-            (await client!.sessions.get({ conversationId })).messages.some(
+            (await client!.sessions.get({ sessionId: conversationId })).messages.some(
               (each) => each.userText === secondText && each.status === "completed",
             ),
           (done) => done,
@@ -220,7 +220,7 @@ export default story(
 
         const next = await waitFor(
           async () => {
-            const { sandbox } = await client!.sessions.get({ conversationId })
+            const { sandbox } = await client!.sessions.get({ sessionId: conversationId })
             return sandbox?.state === "awake" && (sandbox.generation ?? 0) > firstGen
               ? sandbox
               : null

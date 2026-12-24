@@ -33,9 +33,9 @@ export default story(
         principalId: "owner",
         organizationId: "personal",
         audienceId: "gateway",
-        issuedAt: 1_700_000_000,
-        expiresAt: null,
-        revokedAt: null,
+        issuedAtSeconds: 1_700_000_000,
+        expiresAtSeconds: null,
+        revokedAtSeconds: null,
         grants: [
           {
             action: "sessions.history",
@@ -60,10 +60,10 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       handle: (method) => {
-        if (method === "credential.list") {
-          return { ok: true, payload: { credentials: devices } }
+        if (method === "credentials.list") {
+          return { ok: true, payload: { items: devices } }
         }
-        if (method === "pairing.tunnel") {
+        if (method === "pairings.getTunnel") {
           return {
             ok: true,
             payload: {
@@ -75,7 +75,7 @@ export default story(
             },
           }
         }
-        if (method === "pairing.pending") {
+        if (method === "pairings.list") {
           return {
             ok: true,
             payload: {
@@ -84,7 +84,7 @@ export default story(
             },
           }
         }
-        if (method === "pairing.create") {
+        if (method === "pairings.create") {
           state.invitation = {
             invitationId: INVITATION_ID,
             consentId: Array.from({ length: 16 }, () => 2),
@@ -101,7 +101,7 @@ export default story(
           }
           return { ok: true, payload: { code: "WXYZ-6789", status: state.invitation } }
         }
-        if (method === "pairing.approve") {
+        if (method === "pairings.approve") {
           state.approved = true
           state.invitation = null
           devices.push({
@@ -109,9 +109,9 @@ export default story(
             principalId: "owner",
             organizationId: "personal",
             audienceId: "gateway",
-            issuedAt: Math.floor(now() / 1000),
-            expiresAt: null,
-            revokedAt: null,
+            issuedAtSeconds: Math.floor(now() / 1000),
+            expiresAtSeconds: null,
+            revokedAtSeconds: null,
             grants: ownerPhonePermissions.map((action) => ({
               action,
               resource: { organizationId: "personal", id: "gateway" },
@@ -210,7 +210,7 @@ export default story(
 
       assert.ok(
         state.invitation !== null,
-        "pairing.create must have populated invitation",
+        "pairings.create must have populated invitation",
       )
       state.invitation = {
         ...state.invitation,
@@ -234,7 +234,7 @@ export default story(
         () => state.approved,
         (done) => done,
         abort,
-        "pairing.approve RPC to be sent",
+        "pairings.approve RPC to be sent",
       )
       await waitFor(
         () => page.locator("[data-credential]").count(),

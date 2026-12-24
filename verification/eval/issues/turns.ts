@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type {
-  ConversationMessage,
+  SessionMessage,
   Issue,
   IssueEntry,
   WindowClient,
@@ -25,9 +25,9 @@ export const ISSUE_UPDATE =
 export const ISSUE_SPLIT_TITLE = "Split part"
 
 export const LATE_REFUSALS: readonly string[] = [
-  "issue_stale",
+  "revision_moved",
   "issue_not_found",
-  "issue_not_permitted",
+  "not_allowed",
 ]
 
 export type ToolStep = {
@@ -57,11 +57,11 @@ export function issueTool(
   }
 }
 
-export function turnText(message: ConversationMessage): string {
+export function turnText(message: SessionMessage): string {
   return (message.parts ?? []).map((part) => part.text ?? "").join("")
 }
 
-export function isSettled(message: ConversationMessage): boolean {
+export function isSettled(message: SessionMessage): boolean {
   return (
     message.status === "completed" ||
     message.status === "failed" ||
@@ -94,21 +94,21 @@ export async function waitForSettledTurn(
   client: WindowClient,
   conversationId: string,
   seen: ReadonlySet<string>,
-  match: (turn: ConversationMessage) => boolean,
+  match: (turn: SessionMessage) => boolean,
   abort: AbortSignal,
   what: string,
-): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
+): Promise<{ readonly view: ConversationRead; readonly turn: SessionMessage }> {
   const view = await waitFor(
-    () => client.sessions.get({ conversationId }),
+    () => client.sessions.get({ sessionId: conversationId }),
     (current) =>
       current.messages.some(
-        (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
+        (each) => !seen.has(each.turnId) && match(each) && isSettled(each),
       ),
     abort,
     what,
   )
   const turn = view.messages.find(
-    (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
+    (each) => !seen.has(each.turnId) && match(each) && isSettled(each),
   )
   assert.ok(turn, `${what}: settled turn disappeared`)
   return { view, turn }
@@ -142,7 +142,7 @@ export async function sendAndSettle(
   prompt: string,
   seen: ReadonlySet<string>,
   abort: AbortSignal,
-): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
+): Promise<{ readonly view: ConversationRead; readonly turn: SessionMessage }> {
   await sendText(client, conversationId, prompt)
   const settled = await waitForSettledTurn(
     client,
@@ -167,7 +167,7 @@ export async function wholeBody(
 ): Promise<string | undefined> {
   if (!entry.bodyCut) return entry.body
   const read = await client.issues.getText({
-    issue: issueId,
+    issueId: issueId,
     entryId: entry.entryId,
     field: "body",
   })

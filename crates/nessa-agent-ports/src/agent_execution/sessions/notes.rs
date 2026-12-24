@@ -1,4 +1,4 @@
-//! Notes in a conversation's stream: what `conversation.message` leaves, a
+//! Notes in a conversation's stream: what `sessions.addNote` leaves, a
 //! text with its author, saved without starting or steering a turn (ADR 0011
 //! phase B; slice J3 of #707).
 //!

@@ -34,7 +34,7 @@ use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
 use nessa_session_view::view::{
@@ -2486,7 +2486,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
             }
         }
         let shown: serde_json::Value = serde_json::from_slice(&whole).unwrap();
-        assert_eq!(shown["question"], entry.question.as_str());
+        assert_eq!(shown["questionSetId"], entry.question.as_str());
         let question_id = if index == 0 {
             "question".to_owned()
         } else {
@@ -3076,7 +3076,7 @@ impl ConversationRepository for GatedCreateRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.inner.note_switch_failure(id, request_id, code)
     }
@@ -3121,7 +3121,7 @@ impl ConversationRepository for GatedCreateRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.inner
             .finish_model_change(id, request_id, state, terminal_failure_code)

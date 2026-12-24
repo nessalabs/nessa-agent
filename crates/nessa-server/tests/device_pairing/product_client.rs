@@ -1,5 +1,3 @@
-//! A minimal authenticated `/session` client for the owner pairing methods:
-//! the real WebSocket handshake, one request at a time.
 use serde_json::{json, Value};
 #[cfg(unix)]
 use std::io::ErrorKind;
@@ -17,16 +15,16 @@ pub struct ProductClient {
 impl ProductClient {
     /// Connect and authenticate with `credential`, as the CLI does.
     pub fn connect(address: SocketAddr, credential: &str) -> Self {
-        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
         let challenge = read(&mut socket);
-        assert_eq!(challenge["event"], "session.challenge", "{challenge}");
+        assert_eq!(challenge["event"], "connection.challenged", "{challenge}");
         let mut client = Self {
             socket,
             next: 0,
             events: Vec::new(),
         };
         let ready = client.call(
-            "session.authenticate",
+            "connection.authenticate",
             json!({
                 "minVersion": 1,
                 "maxVersion": 1,

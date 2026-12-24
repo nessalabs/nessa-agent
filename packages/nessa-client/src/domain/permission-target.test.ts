@@ -4,19 +4,19 @@ import { clientChat, type ClientChat } from "../application/client-chat.js"
 
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
-function source(conversationId = first) {
+function source(sessionId = first) {
   return {
-    conversationId,
+    sessionId: sessionId,
     permissions: [
       {
-        review: "a".repeat(32),
-        executionId: "turn-a",
+        reviewId: "a".repeat(32),
+        turnId: "turn-a",
         permissionId: "review-a",
         options: [{ id: "allow-a" }],
       },
       {
-        review: "b".repeat(32),
-        executionId: "turn-b",
+        reviewId: "b".repeat(32),
+        turnId: "turn-b",
         permissionId: "review-b",
         options: [{ id: "deny-b" }],
       },
@@ -40,31 +40,31 @@ it("PT1/PT7: answer and cancel keep each enclosing conversation and review toget
   await api.answerReview(other!, "allow-a")
   expect(request.mock.calls).toEqual([
     [
-      "conversation.answer",
+      "reviews.answer",
       {
-        conversationId: first,
-        executionId: "turn-a",
-        review: "a".repeat(32),
+        sessionId: first,
+        turnId: "turn-a",
+        reviewId: "a".repeat(32),
         permissionId: "review-a",
         optionId: "allow-a",
       },
     ],
     [
-      "conversation.cancel",
+      "reviews.cancel",
       {
-        conversationId: first,
-        executionId: "turn-b",
-        review: "b".repeat(32),
+        sessionId: first,
+        turnId: "turn-b",
+        reviewId: "b".repeat(32),
         permissionId: "review-b",
         reason: "withdrawn",
       },
     ],
     [
-      "conversation.answer",
+      "reviews.answer",
       {
-        conversationId: second,
-        executionId: "turn-a",
-        review: "a".repeat(32),
+        sessionId: second,
+        turnId: "turn-a",
+        reviewId: "a".repeat(32),
         permissionId: "review-a",
         optionId: "allow-a",
       },
@@ -75,15 +75,15 @@ it("PT1/PT7: answer and cancel keep each enclosing conversation and review toget
 it("PT2: changing a source projection cannot replace a captured identity or choice", async () => {
   const view = source()
   const [target] = permissionTargets(view)
-  view.conversationId = second
-  Object.assign(view.permissions[0]!, { executionId: "turn-b", permissionId: "review-b" })
+  view.sessionId = second
+  Object.assign(view.permissions[0]!, { turnId: "turn-b", permissionId: "review-b" })
   view.permissions[0]!.options[0]!.id = "deny-b"
   const { api, request } = requester()
-  expect(() => Object.assign(target!, { conversationId: second })).toThrow(TypeError)
+  expect(() => Object.assign(target!, { sessionId: second })).toThrow(TypeError)
   await api.answerReview(target!, "allow-a")
   expect(request.mock.calls[0]![1]).toMatchObject({
-    conversationId: first,
-    executionId: "turn-a",
+    sessionId: first,
+    turnId: "turn-a",
     permissionId: "review-a",
     optionId: "allow-a",
   })
@@ -96,8 +96,8 @@ it("PT3: valid identities from other targets and copied targets are refused befo
   const { api, request } = requester()
   for (const forged of [
     { ...target },
-    { ...target, conversationId: second },
-    { ...target, executionId: "turn-b" },
+    { ...target, sessionId: second },
+    { ...target, turnId: "turn-b" },
     { ...target, permissionId: "review-b" },
     JSON.parse(JSON.stringify(target)) as PermissionTarget,
   ]) {
@@ -121,8 +121,8 @@ it("PT6: a choice offered by another review is refused before RPC", async () => 
 function rejectedSignatures(api: ClientChat, target: PermissionTarget) {
   // @ts-expect-error targets have a private brand; arbitrary ID tuples are not targets
   const forged: PermissionTarget = {
-    conversationId: first,
-    executionId: "turn-a",
+    sessionId: first,
+    turnId: "turn-a",
     permissionId: "review-a",
   }
   // @ts-expect-error one field cannot be substituted independently

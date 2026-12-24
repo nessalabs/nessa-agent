@@ -4,7 +4,7 @@ import { openWindowOnRefusedTerminals, toastWords } from "../pages/refused-termi
 
 const refused = {
   ok: false,
-  error: { code: "terminal_unavailable", message: "Terminals are not available" },
+  error: { code: "unavailable", message: "Terminals are not available" },
 } as const
 
 export default story(
@@ -22,8 +22,8 @@ export default story(
       {
         now: () => world.clock.wallNow(),
         handle: (method) => {
-          if (method === "terminal.open") openAttempts += 1
-          return method === "terminal.list" || method === "terminal.open"
+          if (method === "terminals.open") openAttempts += 1
+          return method === "terminals.list" || method === "terminals.open"
             ? refused
             : undefined
         },

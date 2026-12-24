@@ -3,7 +3,7 @@ import { guardFrameFocus } from "../../widgets/app/adapters/dom/frame-focus"
 import { act, StrictMode, useContext, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { InstalledApp } from "@nessa/client/internal"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import type { FrameBridge } from "../adapters/frame-bridge-driver"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
@@ -16,17 +16,17 @@ import { useFrameBridge } from "./use-frame-bridge"
 const page = { appId: "notes", view: "main" }
 const picked = {
   id: "side-chat",
-  reference: { kind: "chat" as const, conversationId: "c1" },
+  reference: { kind: "session" as const, sessionId: "c1" },
 }
-const notes = (commands: InstalledApp["commands"]): InstalledApp => ({
-  appId: "notes",
+const notes = (commands: InstalledPlugin["commands"]): InstalledPlugin => ({
+  pluginId: "notes",
   packageVersion: "1.0.0",
   digest: "0".repeat(64),
   views: [wholeAppView],
   commands,
 })
 const declares = [
-  { id: "side-chat", title: "Side chat", on: ["chat" as const], view: "main" },
+  { id: "side-chat", title: "Side chat", on: ["session" as const], view: "main" },
 ]
 
 let host: HTMLDivElement

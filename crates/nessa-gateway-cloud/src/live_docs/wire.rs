@@ -51,7 +51,7 @@ fn changed(live_id: &str, seq: u64, change: Arc<[u8]>, by: Told) -> Signals {
             more: (at + 1 < count).then_some(true),
             by: by.wire(),
         };
-        signal(nessa_contract_cloud::events::DOC_CHANGED, &changed)
+        signal(nessa_contract_cloud::events::DOCS_CHANGED, &changed)
     }))
 }
 
@@ -73,7 +73,10 @@ pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Sign
                 here,
                 data: data.map(|data| STANDARD.encode(data)),
             };
-            signal(nessa_contract_cloud::events::DOC_PRESENCE, &presence)
+            signal(
+                nessa_contract_cloud::events::DOCS_PRESENCE_CHANGED,
+                &presence,
+            )
         }
         (LiveEvent::Ended(reason), _) => {
             let reason = match reason {
@@ -87,7 +90,7 @@ pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Sign
                 live_id: live_id.to_owned(),
                 reason,
             };
-            signal(nessa_contract_cloud::events::DOC_ENDED, &ended)
+            signal(nessa_contract_cloud::events::DOCS_FOLLOW_ENDED, &ended)
         }
         (LiveEvent::Changed { .. } | LiveEvent::Presence { .. }, None) => None,
     };

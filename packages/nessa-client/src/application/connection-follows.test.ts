@@ -31,7 +31,7 @@ function fixture() {
         errors: ["follow_limit_reached"],
       },
     },
-    sharedRefusals: ["forbidden"],
+    sharedRefusals: ["not_allowed"],
     answerWithinMs: LIMIT_MS,
     words: { changed: "follows.changed", ended: "follows.ended", stop: "follows.stop" },
     readChanged: (payload) => checkedEvent("follows.changed", payload) as FollowChanged,
@@ -133,12 +133,22 @@ it("[FOLLOW-024|test|on-from-the-last-place] follows across a lost connection fr
   const loop = follows.follow(call)
   const first = loop.next()
   tell({ change: 7, place: "p7", whole: true })
-  expect((await first).value).toEqual({ start: true, changes: [7], more: false })
+  expect((await first).value).toEqual({
+    start: true,
+    changes: [7],
+    more: false,
+    place: "p7",
+  })
   connection.drop()
   connection.become(home)
   const second = loop.next()
   tell({ change: 8, place: "p8" })
-  expect((await second).value).toEqual({ start: false, changes: [8], more: false })
+  expect((await second).value).toEqual({
+    start: false,
+    changes: [8],
+    more: false,
+    place: "p8",
+  })
   await loop.return()
   expect(opens().map(({ params }) => params)).toEqual([
     { of: "all", followId: idOf(opens()[0]) },
@@ -163,7 +173,7 @@ const thrown = async (fail: (f: ReturnType<typeof fixture>) => void) => {
 it("[FOLLOW-024|test|turned-down] throws an open that was turned down, with what the method says about its code", async () => {
   for (const [code, listed] of [
     ["follow_limit_reached", true],
-    ["forbidden", true],
+    ["not_allowed", true],
     ["other", false],
   ] as const) {
     const { error, stopped } = await thrown(({ connection }) =>
@@ -183,10 +193,10 @@ it("[FOLLOW-024|test|turned-down] throws an open that was turned down, with what
 
 it("[FOLLOW-024|test|refused] throws the refusal that ended a follow, and says so when it has no reason", async () => {
   const refused = await thrown(({ end }) =>
-    end({ again: false, refusal: { code: "forbidden", details: { by: "rule" } } }),
+    end({ again: false, refusal: { code: "not_allowed", details: { by: "rule" } } }),
   )
   expect(refused.error).toMatchObject({
-    code: "forbidden",
+    code: "not_allowed",
     listed: true,
     details: { by: "rule" },
   })

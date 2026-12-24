@@ -1,6 +1,6 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::chat_access::ChatAccess;
@@ -49,11 +49,11 @@ impl ChatAccess {
         self.reads(caller, chat).await?;
         admit_command_target(state, session, chat, AccessAction::Act).await?;
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
-            return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
+            return Err(SessionErrorCode::NotSupported.as_str());
         };
         let kept = load_conversation(conversations.as_ref(), chat)
             .await
-            .map_err(|_| "temporarily_unavailable")?;
+            .map_err(|_| "busy")?;
         match kept {
             found if is_app => admit_app(state, session, found.as_ref()),
             Some(_) => Ok(()),
@@ -68,7 +68,7 @@ pub(super) fn as_owner(caller: &Caller) -> Result<(), &'static str> {
         AdmittedAs::Grant { .. }
         | AdmittedAs::Share { .. }
         | AdmittedAs::Visitor { .. }
-        | AdmittedAs::App { .. } => Err("forbidden"),
+        | AdmittedAs::App { .. } => Err("not_allowed"),
     }
 }
 
@@ -81,8 +81,8 @@ fn admit_app(
         .reads
         .conversation_access
         .as_deref()
-        .ok_or("temporarily_unavailable")?;
-    let conversation = found.ok_or("conversation_not_found")?;
+        .ok_or("unavailable")?;
+    let conversation = found.ok_or("session_not_found")?;
     let context = session.context();
     let ask = AccessAsk::person(
         AccessAction::Act,
@@ -96,8 +96,8 @@ fn admit_app(
 fn answer_of(decision: AccessDecision) -> Result<(), &'static str> {
     match decision {
         AccessDecision::Allow { .. } => Ok(()),
-        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
-        AccessDecision::Deny(_) => Err("conversation_not_found"),
+        AccessDecision::Deny(AccessDenial::Unavailable) => Err("busy"),
+        AccessDecision::Deny(_) => Err("session_not_found"),
     }
 }
 
@@ -105,7 +105,7 @@ async fn admit_start(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
-    if super::owner_phone::admit_method(state, session, "conversation.create")
+    if super::owner_phone::admit_method(state, session, "sessions.create")
         .await?
         .is_some()
     {
@@ -115,7 +115,7 @@ async fn admit_start(
         .reads
         .conversation_access
         .as_deref()
-        .ok_or("temporarily_unavailable")?;
+        .ok_or("unavailable")?;
     let context = session.context();
     let binding = super::read_access::paired_binding(state, session).await?;
     let (subject, organization, owner) = match &binding {

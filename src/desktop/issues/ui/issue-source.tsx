@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { refusalCode, type GithubRepositoriesResult } from "@nessa/client/internal"
+import { refusalCode, type GithubListRepositoriesResult } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
@@ -8,7 +8,7 @@ import { failureOf } from "../application/usecases/follow-project"
 import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
 import { useFollowProject, useIssues } from "./issues-context"
 
-type GithubRepository = GithubRepositoriesResult["repositories"][number]
+type GithubRepository = GithubListRepositoriesResult["items"][number]
 
 type Repositories =
   | { readonly state: "reading" }
@@ -37,7 +37,7 @@ function useRepositories(gatewayId: string): Repositories {
           gatewayId,
           repositories: {
             state: "read",
-            repositories: answer.repositories.filter((each) => !each.archived),
+            repositories: answer.items.filter((each) => !each.archived),
           },
         })
       },
@@ -168,13 +168,13 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
             : repository
               ? { kind: "github", repository }
               : { kind: "nessa" },
-        sourceVersion: seen.version,
+        ifSourceRevision: seen.version,
       })
-      .then((answer) => setAwaiting(answer.sync.sourceVersion))
+      .then((answer) => setAwaiting(answer.sync.sourceRevision))
       .catch((error: unknown) => {
         const failure = failureOf(error)
         setSaid(
-          failure.kind === "final" && failure.code === "issue_source_stale"
+          failure.kind === "final" && failure.code === "revision_moved"
             ? "It was changed meanwhile. This is where it stands now."
             : failure.kind === "lost"
               ? "Nessa didn’t answer. Try again in a moment."

@@ -1,5 +1,5 @@
 use nessa_contract_machines::methods::{
-    ModelAccountClearKeyError, ModelAccountGetError, ModelAccountSetKeyError,
+    ModelKeysDeleteError, ModelKeysListError, ModelKeysSetError,
 };
 use nessa_deployment::application::Revision;
 use nessa_gateway_frame::Refused;
@@ -29,30 +29,28 @@ pub(super) fn unread(error: TeamStoreError) -> NotRead {
     NotRead::Unavailable
 }
 
-impl From<NotRead> for Refused<ModelAccountGetError> {
-    fn from(why: NotRead) -> Self {
-        Self::Because(match why {
-            NotRead::NoSuchGroup => ModelAccountGetError::GroupNotFound,
-            NotRead::Unavailable => ModelAccountGetError::ModelAccountStoreUnavailable,
-        })
-    }
-}
-
-impl From<NotRead> for Refused<ModelAccountSetKeyError> {
-    fn from(why: NotRead) -> Self {
-        Self::Because(match why {
-            NotRead::NoSuchGroup => ModelAccountSetKeyError::GroupNotFound,
-            NotRead::Unavailable => ModelAccountSetKeyError::ModelAccountStoreUnavailable,
-        })
-    }
-}
-
-impl From<NotRead> for Refused<ModelAccountClearKeyError> {
+impl From<NotRead> for Refused<ModelKeysListError> {
     fn from(why: NotRead) -> Self {
         match why {
-            NotRead::Unavailable => {
-                Self::Because(ModelAccountClearKeyError::ModelAccountStoreUnavailable)
-            }
+            NotRead::NoSuchGroup => Self::Because(ModelKeysListError::GroupNotFound),
+            NotRead::Unavailable => Self::Shared(SharedRefusal::Unavailable),
+        }
+    }
+}
+
+impl From<NotRead> for Refused<ModelKeysSetError> {
+    fn from(why: NotRead) -> Self {
+        match why {
+            NotRead::NoSuchGroup => Self::Because(ModelKeysSetError::GroupNotFound),
+            NotRead::Unavailable => Self::Shared(SharedRefusal::Unavailable),
+        }
+    }
+}
+
+impl From<NotRead> for Refused<ModelKeysDeleteError> {
+    fn from(why: NotRead) -> Self {
+        match why {
+            NotRead::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
             NotRead::NoSuchGroup => Self::UnknownShared(SharedRefusal::Unavailable),
         }
     }
@@ -65,10 +63,10 @@ macro_rules! from_not_changed {
                 match why {
                     NotChanged::Unread(why) => why.into(),
                     NotChanged::Stale(revision) => Self::Shared(SharedRefusal::RevisionMoved {
-                        revision: revision.get(),
+                        revision: Some(revision.get()),
                     }),
                     NotChanged::Reused => Self::Shared(SharedRefusal::RequestReused),
-                    NotChanged::Unsaved => Self::Unknown($error::ModelAccountStoreUnavailable),
+                    NotChanged::Unsaved => Refused::UnknownShared(SharedRefusal::Unavailable),
                 }
             }
         }
@@ -76,5 +74,5 @@ macro_rules! from_not_changed {
 }
 
 from_not_changed! {
-    ModelAccountSetKeyError ModelAccountClearKeyError
+    ModelKeysSetError ModelKeysDeleteError
 }

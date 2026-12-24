@@ -21,7 +21,7 @@ export default story(
       owner_id: owner.productSession.principalId,
     }
     for (let index = 0; index < 3; index += 1)
-      await newChat(owner, { conversationId: randomUUID(), agent: "codex" })
+      await newChat(owner, { sessionId: randomUUID(), agent: "codex" })
     assert.deepEqual(
       ownerRows(metadataFile(world.server.directory), "conversations"),
       [expected],

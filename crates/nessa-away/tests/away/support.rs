@@ -3,10 +3,11 @@ use nessa_agent_domain::agent_execution::{executions::MessageKind, tools::ToolSt
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine, Files, Machines,
-        MoveFailure, Opened, Place, ThreadStands, Threads, Told, Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
+        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
+        Turn, Worktrees,
     },
-    domain::{AwayError, AwayRecord, KnownMachine},
+    domain::{AwayError, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
@@ -44,12 +45,15 @@ pub struct Far {
     pub always: Mutex<Option<Does>>,
     pub calls: Mutex<Vec<(String, Value)>>,
     pub lost: Mutex<u32>,
+    pub loses: Mutex<Vec<&'static str>>,
+    pub never_stops: Mutex<bool>,
     pub refuses: Mutex<BTreeMap<&'static str, AwayError>>,
     pub folders_lost: Mutex<bool>,
     pub writes: Mutex<Vec<(String, &'static str)>>,
     root: Mutex<PathBuf>,
     text: Mutex<String>,
     turn: Mutex<Option<(String, Does, &'static str)>>,
+    at_work: Mutex<Option<String>>,
 }
 
 impl Far {
@@ -70,18 +74,18 @@ impl Far {
     fn answer(&self, method: &str, params: &Value) -> Value {
         let mut turn = self.turn.lock().unwrap();
         match method {
-            "channel.create" => {
+            "projects.create" => {
                 *self.root.lock().unwrap() = params["folder"].as_str().unwrap().into();
-                json!({"channel": {
-                    "owner": {"kind": "person", "id": "owner"}, "channelId": "far-channel",
+                json!({"project": {
+                    "owner": {"kind": "person", "id": "owner"}, "projectId": "far-channel",
                     "name": params["name"], "folder": params["folder"], "folderMade": false,
                     "agent": params["agent"], "model": params["model"],
                     "approvalMode": params["approvalMode"], "notes": "", "createdAtMs": 1,
-                    "coordinatorConversationId": null, "coordinatorOn": false,
-                    "place": {"version": 1, "homeBox": null, "twins": []}, "twinOf": null,
+                    "coordinatorSessionId": null, "coordinatorOn": false,
+                    "place": {"revision": 1, "homeBox": null, "twins": []}, "twinOf": null,
                 }})
             }
-            "conversation.send" => {
+            "sessions.send" => {
                 let mut does = self.does.lock().unwrap();
                 let next = if does.is_empty() {
                     let always = self.always.lock().unwrap().clone();
@@ -93,19 +97,26 @@ impl Far {
                 for (name, text) in self.writes.lock().unwrap().drain(..) {
                     std::fs::write(self.root.lock().unwrap().join(name), text).unwrap();
                 }
-                let id = params["executionId"].as_str().unwrap().to_owned();
+                let id = params["turnId"].as_str().unwrap().to_owned();
+                let mut at_work = self.at_work.lock().unwrap();
+                assert!(
+                    at_work.as_ref().is_none_or(|earlier| *earlier == id),
+                    "{id} is sent beside {at_work:?}"
+                );
+                *at_work = Some(id.clone());
                 *turn = Some((id, next, "running"));
                 json!({})
             }
-            "conversation.stop" => {
+            "turns.stop" => {
                 if let Some(turn) = turn.as_mut() {
-                    turn.2 = "cancelled";
+                    assert_eq!(params["turnId"], turn.0);
+                    turn.2 = "stopping";
                 }
                 json!({})
             }
-            "conversation.permissionReview" => {
+            "reviews.read" => {
                 let review = json!({
-                    "executionId": params["conversationId"], "permissionId": "p", "title": "Delete it",
+                    "turnId": params["sessionId"], "permissionId": "p", "title": "Delete it",
                     "options": [
                         {"id": "yes", "effect": "allow"},
                         {"id": "never", "effect": "deny", "remembers": true},
@@ -122,13 +133,25 @@ impl Far {
                     "data": STANDARD.encode(&review.as_bytes()[from..to]),
                 })
             }
-            "conversation.answer" => {
+            "reviews.answer" => {
                 if let Some(turn) = turn.as_mut() {
                     turn.1 = Does::Answers("done without it");
                 }
                 json!({})
             }
-            "conversation.read" => view(&mut turn, &self.text.lock().unwrap()),
+            "sessions.get" => {
+                if *self.never_stops.lock().unwrap() {
+                    if let Some(turn) = turn.as_mut().filter(|turn| turn.2 == "still stopping") {
+                        turn.2 = "stopping";
+                    }
+                }
+                let view = view(&mut turn, &self.text.lock().unwrap());
+                let ends = ["completed", "failed", "cancelled"];
+                if ends.iter().any(|end| view["messages"][0]["status"] == *end) {
+                    *self.at_work.lock().unwrap() = None;
+                }
+                view
+            }
             _ => json!({}),
         }
     }
@@ -140,12 +163,20 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
     };
     let message = |status: &str, text: &str, error: Option<&str>| {
         json!({"messages": [{
-            "executionId": id, "turn": 1, "userText": asked, "status": status, "error": error,
+            "turnId": id, "turn": 1, "userText": asked, "status": status, "error": error,
             "attachments": [], "files": [],
             "parts": [{"offset": 0, "kind": "text", "text": text, "toolId": "", "noticeId": ""}],
         }]})
     };
     match does {
+        _ if *status == "stopping" => {
+            *status = "still stopping";
+            message("running", "working", None)
+        }
+        _ if *status == "still stopping" => {
+            *status = "cancelled";
+            message("running", "working", None)
+        }
         _ if *status == "cancelled" => message("cancelled", "working", None),
         Does::Answers(text) if *status == "running" => {
             let half = &text[..text.len() / 2];
@@ -160,7 +191,7 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
         Does::Runs => message("running", "working", None),
         Does::Asks => {
             let mut view = message("running", "", None);
-            view["permissions"] = json!([{"review": "r", "origin": "agent", "toolName": "Bash"}]);
+            view["permissions"] = json!([{"reviewId": "r", "origin": "agent", "toolName": "Bash"}]);
             view
         }
         Does::Garbage => {
@@ -273,8 +304,18 @@ impl FarMachine for Reached {
                 return Err(AwayError::Lost("no answer".into()));
             }
         }
+        let mut loses = far.loses.lock().unwrap();
+        if let Some(at) = loses.iter().position(|lost| *lost == method) {
+            loses.remove(at);
+            return Err(AwayError::Lost("no answer".into()));
+        }
+        drop(loses);
         let refused = far.refuses.lock().unwrap().remove(method);
         if let Some(refused) = refused {
+            if refused == AwayError::NoSession {
+                *far.turn.lock().unwrap() = None;
+                *far.at_work.lock().unwrap() = None;
+            }
             return Err(refused);
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");
@@ -293,27 +334,28 @@ fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
 
 fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
     match method {
-        "channel.create" => is::<shapes::ChannelCreateParams>(params),
-        "conversation.create" => is::<shapes::ConversationCreateParams>(params),
-        "conversation.setApprovalMode" => is::<shapes::ConversationSetApprovalModeParams>(params),
-        "conversation.setModel" => is::<shapes::ConversationSetModelParams>(params),
-        "conversation.send" => is::<shapes::ConversationSendParams>(params),
-        "conversation.stop" => is::<shapes::ConversationStopParams>(params),
-        "conversation.read" => is::<shapes::ConversationReadParams>(params),
-        "conversation.permissionReview" => is::<shapes::ConversationPermissionReviewParams>(params),
-        "conversation.answer" => is::<shapes::ConversationAnswerParams>(params),
+        "projects.create" => is::<shapes::ProjectsCreateParams>(params),
+        "sessions.create" => is::<shapes::SessionsCreateParams>(params),
+        "sessions.setApprovalMode" => is::<shapes::SessionsSetApprovalModeParams>(params),
+        "sessions.setModel" => is::<shapes::SessionsSetModelParams>(params),
+        "sessions.send" => is::<shapes::SessionSendParams>(params),
+        "turns.stop" => is::<shapes::TurnsStopParams>(params),
+        "sessions.get" => is::<shapes::SessionsGetParams>(params),
+        "reviews.read" => is::<shapes::ReviewsReadParams>(params),
+        "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
+        "awayKeys.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
 
 fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
     match method {
-        "channel.create" => is::<shapes::ChannelCreateResult>(answer),
-        "conversation.permissionReview" => is::<shapes::ConversationPermissionReviewResult>(answer),
-        "conversation.read" if answer.is_object() => {
-            is::<Vec<shapes::ConversationMessage>>(&answer["messages"])?;
+        "projects.create" => is::<shapes::ProjectsCreateResult>(answer),
+        "reviews.read" => is::<shapes::ReviewsReadResult>(answer),
+        "sessions.get" if answer.is_object() => {
+            is::<Vec<shapes::SessionMessage>>(&answer["messages"])?;
             match answer.get("permissions") {
-                Some(waiting) => is::<Vec<shapes::ConversationReviewEntry>>(waiting),
+                Some(waiting) => is::<Vec<shapes::SessionReviewEntry>>(waiting),
                 None => Ok(()),
             }
         }
@@ -328,6 +370,49 @@ impl AwayAudit for Notes {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError> {
         self.0.lock().unwrap().push(event.clone());
         Ok(())
+    }
+}
+
+pub type Loan = (Option<String>, Result<(), &'static str>);
+
+#[derive(Default)]
+pub struct Keys {
+    pub saved: Mutex<Option<Result<String, String>>>,
+    pub taken: Mutex<Vec<AskForSignIn>>,
+    pub ended: Mutex<Vec<Loan>>,
+    pub unrecorded: Mutex<bool>,
+}
+
+#[async_trait]
+impl SignIns for Keys {
+    async fn is_there(&self, _: &AskForSignIn) -> Result<(), AwayError> {
+        match &*self.saved.lock().unwrap() {
+            Some(Err(why)) => Err(AwayError::NoSignIn(why.clone())),
+            _ => Ok(()),
+        }
+    }
+    async fn take(&self, ask: &AskForSignIn) -> Result<SignIn, AwayError> {
+        self.is_there(ask).await?;
+        self.taken.lock().unwrap().push(ask.clone());
+        Ok(match &*self.saved.lock().unwrap() {
+            Some(Ok(key)) if ask.made_for_it => SignIn::Lent {
+                id: key[key.len() - 4..].to_owned(),
+                key: LentKey::new(key.clone().into()).unwrap(),
+            },
+            _ => SignIn::ItsOwn,
+        })
+    }
+    async fn lent(
+        &self,
+        ask: &AskForSignIn,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), AwayError> {
+        let mut all = self.ended.lock().unwrap();
+        all.push((ask.machine.clone(), ended));
+        match *self.unrecorded.lock().unwrap() {
+            true => Err(AwayError::NoSignIn("Not on record.".into())),
+            false => Ok(()),
+        }
     }
 }
 
@@ -435,6 +520,7 @@ pub struct World {
     pub cloud: Arc<Cloud>,
     pub notes: Arc<Notes>,
     pub threads: Arc<Standing>,
+    pub keys: Arc<Keys>,
     pub aways: Arc<Aways>,
     pub settings: AwaySettings,
     files: fn(&Path) -> Arc<dyn Files>,
@@ -469,13 +555,23 @@ impl World {
         settings.try_again = Duration::from_millis(1);
         let notes = Arc::new(Notes::default());
         let threads = Arc::new(Standing(Mutex::new(ThreadStands::Open)));
-        let aways = built(&at, files, &cloud, &notes, &threads, settings.clone());
+        let keys = Arc::new(Keys::default());
+        let aways = built(
+            &at,
+            files,
+            &cloud,
+            &notes,
+            &threads,
+            &keys,
+            settings.clone(),
+        );
         Self {
             dir,
             project,
             cloud,
             notes,
             threads,
+            keys,
             aways,
             settings,
             files,
@@ -491,6 +587,7 @@ impl World {
             &self.cloud,
             &self.notes,
             &self.threads,
+            &self.keys,
             self.settings.clone(),
         );
     }
@@ -500,6 +597,7 @@ impl World {
             thread: thread.into(),
             place,
             folder: Some(self.project.clone()),
+            agent: "claude".into(),
             who: "owner".into(),
         }
     }
@@ -544,11 +642,13 @@ fn built(
     cloud: &Arc<Cloud>,
     notes: &Arc<Notes>,
     threads: &Arc<Standing>,
+    keys: &Arc<Keys>,
     settings: AwaySettings,
 ) -> Arc<Aways> {
     let worktrees: Arc<dyn Worktrees> = Arc::new(GitWorktrees::default());
     let aways = Arc::new(Aways::new(
         Arc::new(CloudPort(cloud.clone())),
+        keys.clone(),
         files(at),
         worktrees,
         Arc::new(FileAwayRecords::new(at.join("nessa/records"))),

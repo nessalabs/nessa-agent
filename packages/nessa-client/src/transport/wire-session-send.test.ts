@@ -25,12 +25,12 @@ const failed = (request: Promise<unknown>) => request.catch((error: unknown) => 
 it("stays open when a large answer comes for a read nobody waits for any more", async () => {
   const { clock, session, answer } = fixture()
   const heard = vi.fn()
-  const cancelled = session.send(ProductMethod.ConversationRecordsPage, {}, heard)
+  const cancelled = session.send(ProductMethod.SessionsListRecords, {}, heard)
   cancelled.forget()
-  const late = failed(session.request(ProductMethod.ConversationRecordsPage, {}))
+  const late = failed(session.request(ProductMethod.SessionsListRecords, {}))
   await clock.advance(1_000)
   expect(await late).toMatchObject({ runId: "run-2" })
-  const other = session.request(ProductMethod.ServerHealth, {})
+  const other = session.request(ProductMethod.GatewayGetHealth, {})
   answer(cancelled.runId, large)
   answer("run-2", large)
   expect(session.isOpen).toBe(true)
@@ -40,11 +40,11 @@ it("stays open when a large answer comes for a read nobody waits for any more", 
 })
 
 it.each([
-  ProductMethod.ConversationRecordsHead,
-  ProductMethod.ConversationRecordsPage,
-  ProductMethod.ConversationCatalogueHead,
-  ProductMethod.ConversationCatalogueManifest,
-  ProductMethod.ConversationCatalogueResolve,
+  ProductMethod.SessionsGetRecordsHead,
+  ProductMethod.SessionsListRecords,
+  ProductMethod.SessionsGetCatalogHead,
+  ProductMethod.SessionsListCatalog,
+  ProductMethod.SessionsGetCatalogEntry,
 ])("takes a large answer to %s, waited for or forgotten", (method) => {
   const { session, answer } = fixture()
   const news: SendNews["type"][] = []
@@ -65,7 +65,7 @@ it("keeps a listener's mistake from reaching the wire", () => {
   const answered = session.send("a", {}, mistake)
   const refused = session.send("a", {}, mistake)
   expect(() => answer(answered.runId, {})).not.toThrow()
-  const error = { code: "forbidden", message: "no" }
+  const error = { code: "not_allowed", message: "no" }
   const refusal = { type: "res", id: refused.runId, ok: false, error }
   expect(() => wire.say(JSON.stringify(refusal))).not.toThrow()
   expect(session.isOpen).toBe(true)
@@ -73,7 +73,7 @@ it("keeps a listener's mistake from reaching the wire", () => {
 
 it("closes on a second large answer to a forgotten read, or one to another forgotten request", () => {
   const twice = fixture()
-  const read = twice.session.send(ProductMethod.ConversationRecordsPage, {}, () => {})
+  const read = twice.session.send(ProductMethod.SessionsListRecords, {}, () => {})
   read.forget()
   twice.answer(read.runId, large)
   expect(twice.session.isOpen).toBe(true)
@@ -81,7 +81,7 @@ it("closes on a second large answer to a forgotten read, or one to another forgo
   expect(twice.session.termination).toMatchObject({ code: 1009 })
 
   const ordinary = fixture()
-  const health = ordinary.session.send(ProductMethod.ServerHealth, {}, () => {})
+  const health = ordinary.session.send(ProductMethod.GatewayGetHealth, {}, () => {})
   health.forget()
   ordinary.answer(health.runId, large)
   expect(ordinary.session.termination).toMatchObject({ code: 1009 })
@@ -90,7 +90,7 @@ it("closes on a second large answer to a forgotten read, or one to another forgo
 it("remembers only the newest 256 forgotten reads", () => {
   const { session, answer } = fixture()
   const reads = Array.from({ length: 257 }, () =>
-    session.send(ProductMethod.ConversationRecordsPage, {}, () => {}),
+    session.send(ProductMethod.SessionsListRecords, {}, () => {}),
   )
   for (const read of reads) read.forget()
   answer(reads[1].runId, large)

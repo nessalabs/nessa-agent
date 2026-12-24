@@ -4,8 +4,8 @@ use super::worker::{self, Open, Route};
 use crate::local_product::HostedAddress;
 use crate::read_only_sync::application::GatewayError;
 use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_product_values::shapes::ProductSessionReady;
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
+use nessa_product_values::shapes::ConnectionReady;
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES};
 use nessa_protocol::product::passive_read::{encode_request, ReadEncodeError};
@@ -41,13 +41,13 @@ pub enum ProductFailure {
     /// Physical socket failure.
     Transport,
     /// Gateway closed with its original typed reason, when available.
-    Closed(Option<SessionCloseReason>),
+    Closed(Option<ConnectionCloseReason>),
     /// Pinned TLS or key proof failed.
     NativeHandshake,
     /// Gateway refused the native product selector.
     ProductRefused,
     /// Authentication answered with its typed close reason.
-    Authentication(SessionCloseReason),
+    Authentication(ConnectionCloseReason),
     /// Malformed or contradictory protocol frame.
     Protocol,
     /// Reply did not name the original in-flight ticket.
@@ -59,7 +59,7 @@ pub enum ProductFailure {
 }
 impl ProductFailure {
     /// The lifecycle class when this failure is a close. A protocol failure,
-    /// including a malformed `session.terminated`, is not a class.
+    /// including a malformed `connection.ended`, is not a class.
     pub fn connection_outcome(self) -> Option<ConnectionOutcome> {
         match self {
             Self::Closed(reason) => Some(connection_outcome(reason)),
@@ -166,7 +166,7 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
 }
 pub(super) struct State {
-    pub(super) ready: Option<Arc<ProductSessionReady>>,
+    pub(super) ready: Option<Arc<ConnectionReady>>,
     pub(super) failure: Option<ProductFailure>,
     pub(super) closing: bool,
     pub(super) drained: bool,
@@ -446,7 +446,7 @@ impl ProductSession {
         }
     }
     /// Actual immutable ready metadata, preserved historically after close.
-    pub fn ready(&self) -> Option<Arc<ProductSessionReady>> {
+    pub fn ready(&self) -> Option<Arc<ConnectionReady>> {
         lock(&self.handle.owner.state).ready.clone()
     }
     /// First terminal physical cause, distinct from retained factual Ready.
@@ -454,7 +454,7 @@ impl ProductSession {
         lock(&self.handle.owner.state).failure
     }
     /// Wait for actual opening settlement. Cancelling the caller does not stop it.
-    pub fn wait_ready(&self) -> Result<Arc<ProductSessionReady>, ProductFailure> {
+    pub fn wait_ready(&self) -> Result<Arc<ConnectionReady>, ProductFailure> {
         let owner = &self.handle.owner;
         loop {
             let revision = owner.revision()?;

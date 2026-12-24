@@ -1,3 +1,4 @@
+pub use crate::lent_key::LentKey;
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
@@ -15,6 +16,7 @@ pub struct FarSession {
     pub open: bool,
     pub model: String,
     pub mode: String,
+    pub key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +36,7 @@ pub struct AwayRecord {
     pub arrived: u32,
     pub notices: Vec<String>,
     pub running: Option<String>,
+    pub spoken_in: Option<String>,
     pub trouble: Option<String>,
     pub failures: u32,
     pub waits_until_ms: u64,
@@ -43,6 +46,11 @@ pub struct AwayRecord {
 impl AwayRecord {
     pub fn counts(&self) -> bool {
         self.site.is_kept() && self.away.machine() == Machine::Held
+    }
+
+    pub fn starts_over(&self, conversation: &str) -> bool {
+        let last = self.spoken_in.as_deref();
+        last.is_some_and(|last| last != conversation)
     }
 
     pub fn is_unused(&self) -> bool {
@@ -122,6 +130,7 @@ pub enum AwayError {
     NotPlaced,
     TakenBack,
     MachineGone,
+    NoSignIn(String),
     Machine(String),
     Lost(String),
     Files(String),
@@ -134,6 +143,30 @@ pub enum AwayError {
 }
 
 impl AwayError {
+    pub fn with_words(self, change: impl FnOnce(String) -> String) -> Self {
+        match self {
+            Self::NoCloud(why) => Self::NoCloud(change(why)),
+            Self::NoSignIn(why) => Self::NoSignIn(change(why)),
+            Self::Machine(why) => Self::Machine(change(why)),
+            Self::Lost(why) => Self::Lost(change(why)),
+            Self::Files(why) => Self::Files(change(why)),
+            Self::Refused(why) => Self::Refused(change(why)),
+            Self::Unreadable(why) => Self::Unreadable(change(why)),
+            Self::Git(why) => Self::Git(change(why)),
+            Self::Record(why) => Self::Record(change(why)),
+            Self::TurnFailed(why) => Self::TurnFailed(change(why)),
+            error @ (Self::UnknownPlace(_)
+            | Self::NoProject
+            | Self::NotGit
+            | Self::NoCommit
+            | Self::TooMany(_)
+            | Self::NotPlaced
+            | Self::TakenBack
+            | Self::MachineGone
+            | Self::NoSession) => error,
+        }
+    }
+
     pub fn word(&self) -> &'static str {
         match self {
             Self::UnknownPlace(_) => "unknown_place",
@@ -145,6 +178,7 @@ impl AwayError {
             Self::NotPlaced => "not_placed",
             Self::TakenBack => "taken_back",
             Self::MachineGone => "machine_gone",
+            Self::NoSignIn(_) => "no_sign_in",
             Self::Machine(_) => "machine",
             Self::Lost(_) => "lost",
             Self::Files(_) => "files",
@@ -190,6 +224,7 @@ impl fmt::Display for AwayError {
                 "the place of this thread was taken back before the thread was made. Close it and start a new one",
             ),
             Self::MachineGone => f.write_str("the machine of this thread was deleted"),
+            Self::NoSignIn(why) => f.write_str(why),
             Self::Machine(why) => write!(f, "the machine isn't ready: {why}"),
             Self::Lost(why) => write!(f, "the connection to the machine was lost: {why}"),
             Self::Files(why) => write!(f, "the files couldn't be moved: {why}"),

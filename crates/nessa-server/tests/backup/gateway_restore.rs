@@ -1211,7 +1211,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1239,7 +1239,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("person-other").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1835,7 +1835,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
                     owner.clone(),
                     PrincipalId::new("person-old").unwrap(),
                     "panel".into(),
-                    "conversation.create".into(),
+                    "sessions.create".into(),
                     1,
                 )
                 .unwrap(),

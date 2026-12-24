@@ -1,5 +1,5 @@
 use nessa_contract_machines::methods::{
-    AgentsApplyLaunchSourcesError, AgentsListError, AgentsRecheckRuntimesError,
+    AgentsApplyLaunchSourcesError, AgentsCheckRuntimesError, AgentsListError,
     AgentsSetEnabledError, AgentsSetExecutablePathError, AgentsSetLaunchSourceError,
     AgentsSetNativeHooksError,
 };
@@ -19,7 +19,7 @@ use crate::agents::infrastructure::LaunchSourceError;
 impl From<NotListed> for Refused<AgentsListError> {
     fn from(refused: NotListed) -> Self {
         match refused {
-            NotListed::NoneConfigured => Self::Because(AgentsListError::ConversationsNotConfigured),
+            NotListed::NoneConfigured => Refused::Shared(SharedRefusal::NotSupported),
             NotListed::NotNow => Self::Shared(SharedRefusal::Unavailable),
         }
     }
@@ -28,22 +28,18 @@ impl From<NotListed> for Refused<AgentsListError> {
 impl From<NotListed> for Refused<AgentsApplyLaunchSourcesError> {
     fn from(refused: NotListed) -> Self {
         match refused {
-            NotListed::NoneConfigured => {
-                Self::Because(AgentsApplyLaunchSourcesError::ConversationsNotConfigured)
-            }
+            NotListed::NoneConfigured => Refused::Shared(SharedRefusal::NotSupported),
             NotListed::NotNow => Self::Shared(SharedRefusal::Unavailable),
         }
     }
 }
 
-impl From<RecheckRefusal> for Refused<AgentsRecheckRuntimesError> {
+impl From<RecheckRefusal> for Refused<AgentsCheckRuntimesError> {
     fn from(refused: RecheckRefusal) -> Self {
         match refused {
-            RecheckRefusal::Managed => {
-                Self::Because(AgentsRecheckRuntimesError::AgentRuntimeManaged)
-            }
+            RecheckRefusal::Managed => Self::Because(AgentsCheckRuntimesError::AgentRuntimeManaged),
             RecheckRefusal::RateLimited(wait) => Self::Because(
-                AgentsRecheckRuntimesError::RateLimited(AgentRuntimeRateLimitedDetails {
+                AgentsCheckRuntimesError::RateLimited(AgentRuntimeRateLimitedDetails {
                     retry_after_ms: told::whole_milliseconds(wait),
                 }),
             ),

@@ -1,14 +1,14 @@
 import type {
   FollowState,
   IssueCard,
-  IssueFollowed,
   IssuesFollowed,
+  IssuesToFollow,
   WindowClient,
 } from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
 import { CLOSED } from "./invariants/cards.ts"
 
-type Counts = NonNullable<IssueFollowed["counts"]>
+type Counts = NonNullable<IssuesFollowed["counts"]>
 
 export interface Feed {
   readonly held: ReadonlyMap<string, IssueCard>
@@ -23,7 +23,7 @@ export interface Feed {
 
 export function follow(
   client: WindowClient,
-  what: IssuesFollowed,
+  what: IssuesToFollow,
   abort: AbortSignal,
 ): Feed {
   const held = new Map<string, IssueCard>()

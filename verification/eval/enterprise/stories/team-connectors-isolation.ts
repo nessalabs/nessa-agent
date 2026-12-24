@@ -123,7 +123,7 @@ export default story(
         })
 
         const created = await admin.organization.createConnector({
-          revision: (await admin.organization.listConnectors()).revision,
+          ifRevision: (await admin.organization.listConnectors()).revision,
           ownerId: team.groupId,
           kind: "remote_mcp",
           name: TEAM_CONNECTOR_NAME,
@@ -133,7 +133,7 @@ export default story(
 
         provider.consentAs(TEAM_ACCOUNT)
         const authorized = await admin.organization.authorizeConnector({
-          revision: (await admin.organization.listConnectors()).revision,
+          ifRevision: (await admin.organization.listConnectors()).revision,
           connectorId,
         })
         assert.equal(authorized.status, "pending_consent")
@@ -175,14 +175,14 @@ export default story(
         assert.equal(confirmed.status, 200)
 
         await admin.organization.addAgentProfileConnector({
-          revision: (await admin.organization.listAgentProfiles()).revision,
+          ifRevision: (await admin.organization.listAgentProfiles()).revision,
           profileId: team.profileId,
           connectorId,
         })
 
         const personalChat = randomUUID()
         await newChat(member, {
-          conversationId: personalChat,
+          sessionId: personalChat,
           agent: agents.codex.kind,
         })
         await replyTurn({
@@ -204,20 +204,20 @@ export default story(
             },
             { requestId: `tc-channel-${seed}` },
           )
-        ).channel
+        ).project
         await member.organization.setOwner(
-          { channelId: teamChannel.channelId, to: team.owner, profileId: team.profileId },
+          { projectId: teamChannel.projectId, to: team.owner, profileId: team.profileId },
           { requestId: `tc-transfer-${seed}` },
         )
 
         const teamChat = randomUUID()
         await newChat(member, {
-          conversationId: teamChat,
+          sessionId: teamChat,
           agent: agents.codex.kind,
-          channelId: teamChannel.channelId,
+          projectId: teamChannel.projectId,
         })
         await member.sessions.setProfile({
-          conversationId: teamChat,
+          sessionId: teamChat,
           profileId: team.profileId,
         })
         await replyTurn({
@@ -264,9 +264,9 @@ export default story(
           const settleRetry = async (conversationId: string, prompt: string) => {
             const chain = await waitFor(
               async () =>
-                (await member.sessions.get({ conversationId })).messages.filter(
-                  (each) => each.userText === prompt,
-                ),
+                (
+                  await member.sessions.get({ sessionId: conversationId })
+                ).messages.filter((each) => each.userText === prompt),
               (turns) => turns.length > 1 && turns.at(-1)?.status === "completed",
               AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
               `the gateway's retry of ${JSON.stringify(prompt)} to complete`,
@@ -294,7 +294,7 @@ export default story(
           await agents.codex.queueTurn(CONNECTOR_TURN)
           await sendInWindow(teamChat, firstPrompt)
           const firstStatus = await settleTurn(member, teamChat, firstPrompt, abort)
-          const firstView = await member.sessions.get({ conversationId: teamChat })
+          const firstView = await member.sessions.get({ sessionId: teamChat })
           const answered = firstView.messages.find(
             (each) => each.userText === firstPrompt,
           )
@@ -320,7 +320,7 @@ export default story(
             (each) =>
               each.decision?.allowed &&
               each.method === "tools/call" &&
-              each.executionId === answered?.executionId,
+              each.executionId === answered?.turnId,
           )
           assert.ok(allowed, "allowed connector call audited")
           assert.equal(allowed.connectorId, connectorId)
@@ -335,7 +335,7 @@ export default story(
           await sendInWindow(teamChat, latePrompt)
           await waitFor(
             async () => {
-              const view = await member.sessions.get({ conversationId: teamChat })
+              const view = await member.sessions.get({ sessionId: teamChat })
               return view.messages.some(
                 (each) => each.userText === latePrompt && each.status === "running",
               )
@@ -346,7 +346,7 @@ export default story(
           )
 
           await admin.organization.removeAgentProfileConnector({
-            revision: (await admin.organization.listAgentProfiles()).revision,
+            ifRevision: (await admin.organization.listAgentProfiles()).revision,
             profileId: team.profileId,
             connectorId,
           })
@@ -357,7 +357,7 @@ export default story(
 
           const detachedFrom = provider.calls().length
           assert.equal(await settleTurn(member, teamChat, latePrompt, abort), "failed")
-          const lateView = await member.sessions.get({ conversationId: teamChat })
+          const lateView = await member.sessions.get({ sessionId: teamChat })
           const refused = lateView.messages.find((each) => each.userText === latePrompt)
           assert.equal(saidText(refused).includes(SAID_CONNECTOR), false)
           assert.ok(JSON.stringify(refused ?? {}).includes("connector_use_denied"))
@@ -375,7 +375,7 @@ export default story(
           await agents.codex.queueTurn(CONNECTOR_TURN)
           await sendInWindow(teamChat, afterPrompt)
           assert.equal(await settleTurn(member, teamChat, afterPrompt, abort), "failed")
-          const nextView = await member.sessions.get({ conversationId: teamChat })
+          const nextView = await member.sessions.get({ sessionId: teamChat })
           const nextTurn = nextView.messages.find((each) => each.userText === afterPrompt)
           assert.equal(saidText(nextTurn).includes(SAID_CONNECTOR), false)
           assert.equal(

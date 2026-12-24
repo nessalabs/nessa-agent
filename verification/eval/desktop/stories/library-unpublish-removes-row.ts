@@ -34,7 +34,7 @@ export default story(
       () => chatRows(owner, chat),
       (read) => read.rows.length === 2 && read.whole,
       abort,
-      "artifact.library to list both artifacts, whole",
+      "artifacts.list to list both artifacts, whole",
     )
     assert.deepEqual(
       both.map((row) => row.name),
@@ -60,7 +60,7 @@ export default story(
       () => chatRows(owner, chat),
       (read) => read.rows.length === 1 && read.whole,
       abort,
-      "the deleted artifact's row to go from artifact.library",
+      "the deleted artifact's row to go from artifacts.list",
     )
     assert.deepEqual(after, [page], "the other row stays as it was")
   },

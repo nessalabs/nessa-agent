@@ -11,9 +11,9 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{StatementRefusal, VerifiedStatement};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId};
-use nessa_contract_people::methods::GuestRefresh;
-use nessa_contract_people::methods::GuestRefreshError;
-use nessa_contract_people::shapes::{GuestRefreshParams, GuestRefreshResult};
+use nessa_contract_people::methods::GuestsRefresh;
+use nessa_contract_people::methods::GuestsRefreshError;
+use nessa_contract_people::shapes::{GuestsRefreshParams, GuestsRefreshResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
@@ -35,25 +35,25 @@ pub struct GuestSessionArea {
 
 impl GuestSessionArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<GuestRefresh, _>(&Arc::new(self))
+        Routes::new().on::<GuestsRefresh, _>(&Arc::new(self))
     }
 }
 
 #[async_trait]
-impl Handle<GuestRefresh> for GuestSessionArea {
+impl Handle<GuestsRefresh> for GuestSessionArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GuestRefreshParams,
-    ) -> Result<GuestRefreshResult, Refused<GuestRefreshError>> {
+        params: GuestsRefreshParams,
+    ) -> Result<GuestsRefreshResult, Refused<GuestsRefreshError>> {
         if caller.session().kind() != SessionKind::Guest {
-            return Err(Refused::Because(GuestRefreshError::NotAGuest));
+            return Err(Refused::Because(GuestsRefreshError::NotAGuest));
         }
         let unavailable = Refused::Shared(SharedRefusal::Unavailable);
         let sessions = self.sessions.clone().ok_or(unavailable)?;
         let statement = open(&params.statement).map_err(because)?;
         let until_ms = sessions.refresh(caller.credential(), statement).await;
-        Ok(GuestRefreshResult {
+        Ok(GuestsRefreshResult {
             until_ms: until_ms?,
         })
     }
@@ -64,10 +64,10 @@ impl GuestSessions {
         self: Arc<Self>,
         credential: &CredentialId,
         statement: VerifiedStatement,
-    ) -> Result<u64, Refused<GuestRefreshError>> {
+    ) -> Result<u64, Refused<GuestsRefreshError>> {
         let (roster, credential) = (self.roster.clone(), credential.clone());
         let refreshed = roster.transact(move |transition| async move {
-            let ended = || Refused::Because(GuestRefreshError::GuestSessionEnded);
+            let ended = || Refused::Because(GuestsRefreshError::GuestEnded);
             let held = self.roster.current_by_credential(&credential);
             let held = held.ok_or_else(ended)?;
             let enter = EnterGuestSession {
@@ -96,6 +96,6 @@ impl GuestSessions {
     }
 }
 
-fn because(refusal: StatementRefusal) -> Refused<GuestRefreshError> {
-    Refused::Because(statement_code!(GuestRefreshError, refusal, StatementOlder))
+fn because(refusal: StatementRefusal) -> Refused<GuestsRefreshError> {
+    Refused::Because(statement_code!(GuestsRefreshError, refusal, StatementOlder))
 }

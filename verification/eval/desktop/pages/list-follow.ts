@@ -9,7 +9,7 @@ export function tellList(
     part: 0,
     of: 1,
     serverNowMs,
-    conversations: parts
+    sessions: parts
       .map(({ live }) => live)
       .filter((one) => one.running || one.plan || one.questions),
   }
@@ -25,7 +25,7 @@ function partsOf({
   ...row
 }: Record<string, unknown>) {
   const live = {
-    conversationId: row.conversationId,
+    sessionId: row.sessionId,
     running,
     ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
     ...(plan === undefined ? {} : { plan }),

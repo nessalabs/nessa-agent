@@ -19,21 +19,21 @@ export interface AppTabAsked {
   readonly appId: string
   readonly tab:
     | { readonly kind: "page"; readonly url: string }
-    | { readonly kind: "chat"; readonly conversationId: string }
+    | { readonly kind: "session"; readonly sessionId: string }
   readonly inView: "home" | "pane" | null
 }
 
-const openingOf: Readonly<Record<"page" | "chat", AppOpening>> = {
+const openingOf: Readonly<Record<"page" | "session", AppOpening>> = {
   page: "browser",
-  chat: "chat",
+  session: "chat",
 }
 
 const isListed = ({ sessions }: WorkspaceState, tab: AppTabAsked["tab"]) =>
-  tab.kind === "page" || Object.hasOwn(sessions, tab.conversationId)
+  tab.kind === "page" || Object.hasOwn(sessions, tab.sessionId)
 
 export function answerAppOpenings(
   appId: string,
-  opens: readonly ("page" | "chat")[],
+  opens: readonly ("page" | "session")[],
 ): UnknownAction {
   return placesActions.appOpeningsAnswered({
     appId,
@@ -65,16 +65,16 @@ function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
   )
   return (workspace.panes ? panesOf(workspace.panes) : []).find((pane) => {
     const item = paneItemOf(pane.item)
-    return tab.kind === "chat"
-      ? item?.kind === "session" && item.sessionId === tab.conversationId
+    return tab.kind === "session"
+      ? item?.kind === "session" && item.sessionId === tab.sessionId
       : item?.kind === "page" && urls.get(item.pageId) === tab.url
   })
 }
 
 function leadProject({ workspace }: Root, tab: AppTabAsked["tab"]): string | null {
   if (tab.kind === "page") return null
-  const project = workspace.sessions[tab.conversationId]?.channelId
-  return project !== undefined && leadOf(workspace, project) === tab.conversationId
+  const project = workspace.sessions[tab.sessionId]?.channelId
+  return project !== undefined && leadOf(workspace, project) === tab.sessionId
     ? project
     : null
 }
@@ -87,7 +87,7 @@ function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
         dispatch(openPageBeside({ url: tab.url, private: false, sessionId: null })) !==
         null
       )
-    const sessionId = tab.conversationId
+    const sessionId = tab.sessionId
     if (!splitStays(getState() as unknown as Root, sessionId)) return false
     dispatch(openBeside({ sessionId, replace: false }))
     return true
@@ -102,7 +102,7 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
     const front = pageInFront(root, asked)
     const lead = leadProject(root, tab)
     const pane = paneWith(root, tab)
-    if (!front && (lead !== null || (pane && tab.kind === "chat"))) return true
+    if (!front && (lead !== null || (pane && tab.kind === "session"))) return true
     if (front && pane) {
       dispatch(focusPane({ pane: pane.key }))
       return true
@@ -114,7 +114,7 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
       return true
     }
     const arriving: ArrivingTab =
-      tab.kind === "page" ? tab : { kind: "chat", sessionId: tab.conversationId }
+      tab.kind === "page" ? tab : { kind: "chat", sessionId: tab.sessionId }
     dispatch(
       placesActions.appTabOpened({
         appId,

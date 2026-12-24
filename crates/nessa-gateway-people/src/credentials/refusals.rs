@@ -1,28 +1,32 @@
 use nessa_auth::application::credential_admin::CredentialAdminError;
 use nessa_contract_people::methods::{
-    CredentialIssueError, CredentialIssueWindowError, CredentialListError, CredentialRevokeError,
+    CredentialsIssueError, CredentialsIssueForWindowError, CredentialsListError,
+    CredentialsRevokeError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::ErrorCode;
 
 pub(super) trait FromCredentials: ErrorCode + Sized {
-    const UNAVAILABLE: Self;
+    const UNAVAILABLE: Reason<Self>;
 
-    fn refused(error: CredentialAdminError) -> Option<Self>;
+    fn refused(error: CredentialAdminError) -> Option<Reason<Self>>;
 
     fn asked(error: CredentialAdminError) -> Refused<Self> {
-        Self::refused(error).map_or(Refused::Unknown(Self::UNAVAILABLE), Refused::Because)
+        Self::refused(error).map_or(
+            Refused::maybe_done(Self::UNAVAILABLE),
+            Refused::nothing_done,
+        )
     }
 }
 
 macro_rules! from_credentials {
     ($($error:ident { $($from:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl FromCredentials for $error {
-            const UNAVAILABLE: Self = Self::CredentialStoreUnavailable;
+            const UNAVAILABLE: Reason<Self> = reason!(Self, CredentialStoreUnavailable);
 
-            fn refused(error: CredentialAdminError) -> Option<Self> {
+            fn refused(error: CredentialAdminError) -> Option<Reason<Self>> {
                 match error {
-                    $(CredentialAdminError::$from => Some(Self::$code),)*
+                    $(CredentialAdminError::$from => Some(reason!(Self, $code)),)*
                     $(CredentialAdminError::$never)|+ => None,
                 }
             }
@@ -31,21 +35,21 @@ macro_rules! from_credentials {
 }
 
 from_credentials! {
-    CredentialIssueError {
+    CredentialsIssueError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
         NameRequired => DisplayNameRequired,
     } never { NotFound Unavailable }
-    CredentialIssueWindowError {
+    CredentialsIssueForWindowError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
         NotFound => CredentialNotFound,
     } never { NameRequired Unavailable }
-    CredentialListError {
+    CredentialsListError {
     } never { Conflict OriginRecoveryRequired Capacity NotFound NameRequired Unavailable }
-    CredentialRevokeError {
+    CredentialsRevokeError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,

@@ -101,7 +101,7 @@ impl EnablementRefusal {
             Self::RequestReused => "request_reused",
             Self::Storage => "agent_runtime_storage_failed",
             Self::Audit => "agent_runtime_audit_failed",
-            Self::Unavailable => "temporarily_unavailable",
+            Self::Unavailable => "busy",
         }
     }
 }

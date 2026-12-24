@@ -60,7 +60,7 @@ async function window(lead?: string) {
   const store = testStore(fakeSource({ ...index, channels }))
   await store.dispatch(loadWorkspace())
   await settle()
-  store.dispatch(answerAppOpenings("notes", ["page", "chat"]))
+  store.dispatch(answerAppOpenings("notes", ["page", "session"]))
   const places = () =>
     (store.getState() as unknown as { issues: { places: PlacesState } }).issues.places
   const session = Object.keys(store.getState().workspace.sessions)[0] ?? ""
@@ -85,7 +85,7 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
   it("shows the app's own chat there and keeps it there", async () => {
     const { store, places, session } = await window()
     store.dispatch(showProject(app))
-    const chat = { kind: "chat", conversationId: session } as const
+    const chat = { kind: "session", sessionId: session } as const
     expect(store.dispatch(openAppTab(ask({ tab: chat })))).toBe(true)
     expect(places().shown).toEqual({ kind: "project", project: app })
     expect(tabsOf(places(), app).front).toBe(`chat:${session}`)
@@ -101,21 +101,21 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
   it("says so when the chat is not loaded here", async () => {
     const { store, places } = await window()
     const before = places()
-    const chat = { kind: "chat", conversationId: "gone" } as const
+    const chat = { kind: "session", sessionId: "gone" } as const
     expect(store.dispatch(openAppTab(ask({ tab: chat })))).toBe(false)
     expect(places()).toBe(before)
   })
 })
 
 describe("[APPTAB-004|unit|opens-once-listed] a chat the window hasn't listed yet", () => {
-  const chat = { kind: "chat", conversationId: "new" } as const
+  const chat = { kind: "session", sessionId: "new" } as const
 
   async function asked() {
     const source = fakeSource()
     const store = testStore(source)
     await store.dispatch(loadWorkspace())
     store.dispatch(followWorkspace())
-    store.dispatch(answerAppOpenings("notes", ["page", "chat"]))
+    store.dispatch(answerAppOpenings("notes", ["page", "session"]))
     await settle()
     store.dispatch(showProject(app))
     const settled: boolean[] = []
@@ -203,7 +203,7 @@ describe("[APPTAB-004|unit|opened-behind] an answer that comes late", () => {
     const { store, places, session } = await window()
     store.dispatch(openChat({ sessionId: session }))
     const before = places()
-    const chat = { kind: "chat", conversationId: session } as const
+    const chat = { kind: "session", sessionId: session } as const
     store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
     expect(places()).toBe(before)
   })
@@ -218,7 +218,7 @@ describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
       panesOf(store.getState().workspace.panes as PaneLayout).map((pane) => pane.item)
     const page = "a:notes:home"
     expect(items()).toContain(page)
-    const chat = { kind: "chat", conversationId: session } as const
+    const chat = { kind: "session", sessionId: session } as const
     store.dispatch(openAppTab(ask({ tab: chat, inView: "pane" })))
     expect(items()).toEqual(expect.arrayContaining([page, `s:${session}`]))
     const before = items().length
@@ -278,7 +278,7 @@ describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
     const { store, places } = await window()
     store.dispatch(showProject("desktop"))
     store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
-    const chat = { kind: "chat", conversationId: "b" } as const
+    const chat = { kind: "session", sessionId: "b" } as const
     store.dispatch(openAppTab(ask({ tab: chat, inView: "pane" })))
     expect(places().shown).toEqual({ kind: "project", project: app })
     expect(tabsOf(places(), app).front).toBe("chat:b")
@@ -292,7 +292,7 @@ describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
 describe("[APPTAB-004|unit|one-tab-per-chat] a chat an app opened", () => {
   it("is found in the app's place from anywhere else in the window", async () => {
     const { store, places } = await window()
-    const chat = { kind: "chat", conversationId: "c" } as const
+    const chat = { kind: "session", sessionId: "c" } as const
     store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
     store.dispatch(openChat({ sessionId: "c" }))
     expect(places().shown).toEqual({ kind: "project", project: app })
@@ -300,7 +300,7 @@ describe("[APPTAB-004|unit|one-tab-per-chat] a chat an app opened", () => {
 
   it("leaves the app's place when the person opens it in its project", async () => {
     const { store, places, session } = await window()
-    const chat = { kind: "chat", conversationId: session } as const
+    const chat = { kind: "session", sessionId: session } as const
     store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
     store.dispatch(showProject("desktop"))
     store.dispatch(placesActions.newTabAdded({ project: "desktop" }))
@@ -312,7 +312,7 @@ describe("[APPTAB-004|unit|one-tab-per-chat] a chat an app opened", () => {
 })
 
 describe("[APPTAB-004|unit|main-chat-stays] a project's main chat an app asks for", () => {
-  const chat = { kind: "chat", conversationId: "c" } as const
+  const chat = { kind: "session", sessionId: "c" } as const
 
   it("shows in its project, and never moves to the app's place", async () => {
     const { store, places } = await window("c")
@@ -398,11 +398,11 @@ describe("[APPTAB-004|unit|new-task] ⌘N in an app's place", () => {
 })
 
 describe("[APPTAB-005|unit|uninstall-closes-the-place] an app's place", () => {
-  const notes = { appId: "notes", mountedSidebar: true }
+  const notes = { pluginId: "notes", mountedSidebar: true }
 
   it("is listed while the app is pinned or has tabs, and ends with the app", () => {
     const held = [{ appId: "notes", tabs: 1 }]
-    const unpinned = { appId: "notes", mountedSidebar: false }
+    const unpinned = { pluginId: "notes", mountedSidebar: false }
     expect(listedApps([notes], [])).toEqual([notes])
     expect(listedApps([unpinned], held)).toEqual([unpinned])
     expect(listedApps([unpinned], [])).toEqual([])

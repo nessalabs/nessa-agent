@@ -59,7 +59,7 @@ stateDiagram-v2
 | --- | --- |
 | What is in a copy, which copy is current, when copies go to make room | the engine's `Copies` |
 | Whether an open document shows its copy or what the gateway gave | `live-docs/model/delivery.ts`: a copy is only shown before the first time the window is let in |
-| The key | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)) |
+| The key | the gateway, `docs.getPersonKey` ([LIVEDOC-021](../gateway/live-docs.md)) |
 | The key while there is no connection | the system's keychain, one entry for each gateway, through the host's `person_key` command |
 | The name of a kept document, whether its person could write, and unused writer numbers | `live-docs/adapters/storage/kept-docs.ts`, in a database of its own. The name is locked with the same key |
 | Which numbers were given out, and to whom | the gateway's log of the document |
@@ -94,8 +94,8 @@ The numbers themselves are [LIVEDOC-022](../gateway/live-docs.md).
   are kept, so a document can only be read after typing in it in four starts
   without a connection.
 - **An artifact view of a chat that was never listed stays open.** The chats of a
-  gateway that is away aren't listed after a restart. The view closes when a chat
-  that was listed goes away, as before.
+  gateway that is away aren't listed after a restart. When the view closes is
+  [LIBRARY-027](../gateway/artifact-library.md#requirements).
 - **The keychain waits at most two seconds.** A keychain that asks the person
   something would hold up every document. After that a document opens as if
   nothing were kept.

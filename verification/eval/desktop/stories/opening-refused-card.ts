@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const CARD = `${FOCUSED_PANE} .agent-mark-card`
@@ -33,7 +34,7 @@ function baseCapabilities() {
       elicitationForwarding: "unknown",
       preToolPolicy: "unknown",
       policyEndTurn: "unknown",
-      policyCloseSession: "unknown",
+      policyCloseAgentSession: "unknown",
       incomingElicitation: "unknown",
     },
   }
@@ -53,13 +54,13 @@ export default story(
     const calls: string[] = []
     const emitters: Array<() => void> = []
     const view = () => ({
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       revision: refused ? "1" : "2",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "exec-earlier-1",
+          turnId: "exec-earlier-1",
           userText: "Summarize the build log",
           attachments: [],
           files: [],
@@ -113,12 +114,11 @@ export default story(
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
       model: "gpt-5-codex",
     })
-    let subscriptions = 0
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       conversations: [
         {
-          conversationId: CHAT_ID,
+          sessionId: CHAT_ID,
           title: "Build log",
           preview: "The build passed on the second try.",
           createdAtMs: 1_000,
@@ -128,43 +128,36 @@ export default story(
         },
       ],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "conversation.read",
-        "conversation.subscribe",
-        "conversation.send",
-        "conversation.startFresh",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "sessions.get",
+        "sessions.followView",
+        "sessions.send",
+        "sessions.startFresh",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") return { ok: true, payload: view() }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const emit = () =>
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: refused ? "1" : "2" },
-              view: view(),
-            })
+        if (method === "sessions.get") return { ok: true, payload: view() }
+        if (method === "sessions.followView") {
+          const emit = () => tellView(emitEvent, params.followId, view(), refused ? 1 : 2)
           emitters.push(emit)
           queueMicrotask(emit)
-          return { ok: true, payload: { subscriptionId } }
+          return { ok: true, payload: {} }
         }
-        if (method === "conversation.startFresh") {
+        if (method === "sessions.startFresh") {
           calls.push(method)
           refused = false
           queueMicrotask(() => emitters.forEach((emit) => emit()))
@@ -173,7 +166,7 @@ export default story(
             payload: { requestId: String(params.requestId ?? ""), applied: true },
           }
         }
-        if (method === "conversation.send") {
+        if (method === "sessions.send") {
           calls.push(method)
           return refused
             ? {
@@ -236,7 +229,7 @@ export default story(
         abort,
         "the card to go once the new session opened",
       )
-      assert.deepEqual(calls, ["conversation.startFresh"])
+      assert.deepEqual(calls, ["sessions.startFresh"])
       await page
         .locator(FOCUSED_PANE)
         .first()

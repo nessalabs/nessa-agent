@@ -85,7 +85,7 @@ same error predicates. This adapter conservatively records those errors unknown
 without retry. Proven connection failures and complete 408, 429 or 5xx responses
 remain retryable. This is narrower than the design's optional no-response retry.
 
-The outer JSON fields are `conversationId`, `incarnation`, `position`, `record`
+The outer JSON fields are `sessionId`, `incarnation`, `position`, `record`
 in that order. Raw record bytes are preserved, without sorting keys or changing
 escaping. The source must supply the authorized committed `recordsPage` record.
 
@@ -715,7 +715,7 @@ qualification of this seam is not full feature acceptance.
 The stop record distinguishes clocks explicitly: its `atMs` is the first local
 stop observation/effect time, with millisecond precision. A revoked record also
 retains the unchanged Auth transition's original command `at` and effective
-`revokedAt` in seconds. Those are distinct facts. Do not replace local observation
+`revokedAtSeconds` in seconds. Those are distinct facts. Do not replace local observation
 time with a rounded Auth command time, or rewrite the original command time with
 a later cleanup clock. Clock rollback does not synthesize chronology; original
 journal identity remains the correlation. Expiry keeps its actual first reader
@@ -813,7 +813,7 @@ introduced. No protocol, SDK or client contract changes are required.
 
 The webhook-specific share use case resolves only a committed active private
 registration. It does not synthesize a receiver or grant a principal owner access.
-The existing conversation.share ownership/target Cedar rules and canonical grant
+The existing grants.set ownership/target Cedar rules and canonical grant
 transaction remain authoritative. Credential binding validation is shared with
 source/send admission, and the actual Auth hold stays alive through the grant
 commit. No protocol, SDK, client or Cedar permit expands in this slice.
@@ -889,7 +889,7 @@ before replay; historical receiver evidence is checked before replay receipt.
 ### Product runtime composition
 
 One concrete runtime owns configured credential commands and the source/sender
-lifetime. Configuration selects a principal on the existing credential.issue
+lifetime. Configuration selects a principal on the existing credentials.issue
 contract; it supplies no new wire fields. Actual auth command transitions remain
 attached to the secret-free registration acknowledgement. All issue modes pass
 one retained issuance gate. Caller loss drops only observation; shutdown seals
@@ -994,7 +994,7 @@ policies remain the existing transport owner's rules.
 
 ### Read-only retained-attempt status
 
-`server.health` keeps its current Cedar `server.read` admission and adds a
+`gateway.getHealth` keeps its current Cedar `server.read` admission and adds a
 namespace-only `webhook` object when configured. It performs no outbox I/O,
 publication or cleanup. `pendingOutcome` distinguishes none, unposted and
 response; response is not durable publication acknowledgement. `nativeMutations`

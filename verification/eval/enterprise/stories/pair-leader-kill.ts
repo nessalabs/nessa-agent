@@ -23,7 +23,7 @@ export default story(
     const first = await leader(world, abort)
     const client = await people.owner.client({ replica: first.slot })
     await agents.codex.queueTurn(holdTurn(HOLD_MS))
-    const { conversationId } = await newChat(client, { agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
     await sendText(client, conversationId, "carry this turn on")
     await waitFor(
       () => lastMessage(client, conversationId),

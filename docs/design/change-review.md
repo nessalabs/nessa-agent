@@ -3,8 +3,8 @@
 Owner: [#1566](https://github.com/nessalabs/nessa-agent/issues/1566)
 (tracking), contracts written by [#1567](https://github.com/nessalabs/nessa-agent/issues/1567).
 Status: proposed. The wire types are in
-[`protocol/product/v1.json`](../../protocol/product/v1.json) (`ChangesReadParams`
-through `ChangesGuideSetResult`). No gateway serves these methods yet:
+[`protocol/product/v1.json`](../../protocol/product/v1.json) (`ChangesListParams`
+through `ChangesSetGuideResult`). No gateway serves these methods yet:
 [#1568](https://github.com/nessalabs/nessa-agent/issues/1568) adds the
 manifest entries together with their dispatch, because the socket tests refuse
 a method nobody serves. The desktop's side of the same facts is in
@@ -26,7 +26,7 @@ The change is the whole git repository that holds the folder. `root` is
 `git rev-parse --show-toplevel` run there, and every path is relative to it.
 Everything kept about a change is keyed by its repository: the guide by
 `(gateway, root)`, and the desktop's reviewed marks as their page says. The `ready` answer carries `root`, so no reader
-derives it, and `changes.guide.read` answers with `root` too.
+derives it, and `changes.getGuide` answers with `root` too.
 
 The working tree is compared with the merge base of `HEAD` and the first of
 `refs/remotes/origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`
@@ -58,7 +58,7 @@ files. Every git call runs with:
   source (the worktree, `info/attributes`, global or system) can run a
   filter: no clean filter, no LFS process, no line-ending change. A CRLF file whose base is LF shows as modified, and an
   LFS file shows as its working-tree bytes. Both match the raw bytes
-  `changes.file` returns;
+  `changes.readFile` returns;
 - `-c core.fsmonitor=false -c diff.external= --no-ext-diff --no-textconv`, so
   user configuration cannot run a program.
 
@@ -83,12 +83,12 @@ next listing if it comes back. The gateway opens files with `O_NOFOLLOW` and
 `O_NONBLOCK`, so a FIFO cannot block a listing. A file it cannot read
 (permissions) fails the listing with `changes_git_failed` and says which. A file over 1 MiB is
 listed with `additions: 0`, `newBlob: null` and `largeStamp` set to
-`size:mtime`, `changes.file` answers `tooLarge` for it, and that stamp goes
+`size:mtime`, `changes.readFile` answers `tooLarge` for it, and that stamp goes
 into the version instead of a hash.
 
 `binary` in the listing is git's guess (a NUL byte, as `--numstat` reports it;
 for an untracked file the gateway makes the same guess over the bytes it
-read). Whether both sides are UTF-8 is known only when `changes.file` reads
+read). Whether both sides are UTF-8 is known only when `changes.readFile` reads
 them, so a file the listing calls text can still be answered `binary`.
 
 A gitlink on either side (added, deleted, changed or moved; `git mv` of a
@@ -97,7 +97,7 @@ repository are `submodule`. A moved submodule keeps its `oldPath`. Its
 `oldBlob` is the base commit (null when new) and its `newBlob` the nested
 `HEAD` (null when deleted, and null for a nested repository with no commit
 yet, after `git init` there). A submodule has no text: the store never asks
-`changes.file` for a `submodule` row, and the gateway answers `binary` from
+`changes.readFile` for a `submodule` row, and the gateway answers `binary` from
 the kept row if one does. It never looks the gitlink commit up, because a
 submodule's commits live in `.git/modules`, not in the superproject. That
 `binary` answer comes from the row with no identity check, the one
@@ -141,14 +141,14 @@ root, or sixteen across all roots, are made first, or it stops reading for
 ten minutes. Each of those ends in `moved`, never in a wrong answer.
 
 Every page or file read resolves `conversation_folder` and its `root` first,
-as `changes.read` does. A kept listing serves the request only when its
+as `changes.list` does. A kept listing serves the request only when its
 `root` is that root; otherwise the answer is `moved`. So a version learned
 from another repository reads nothing, and a conversation whose folder has
 moved is never served from its old repository.
 
 - A request that names a version no kept listing has is answered `moved`
   (the listing has gone, or the gateway restarted): read again.
-- `changes.file`'s `(path, oldBlob, newBlob)` must be a row of that listing,
+- `changes.readFile`'s `(path, oldBlob, newBlob)` must be a row of that listing,
   else `invalid_request`. The gateway takes the row's status and sides from
   what it kept, so a path outside the repository, a `..` segment or a side
   the row does not have is refused before anything is opened. Paths cannot
@@ -166,7 +166,7 @@ A request frame is at most 65,536 bytes, and the desktop closes the socket on
 an ordinary answer larger than that. So no `changes.*` answer grows with the
 change:
 
-- **`changes.read` is paged.** Without `page`, git lists the change afresh
+- **`changes.list` is paged.** Without `page`, git lists the change afresh
   (joining a listing as above), the gateway keeps it, and the first page is
   answered. A request with `page: { version, offset }` is answered from the
   kept listing with that version, or `moved`. A reader that gets `moved`
@@ -176,7 +176,7 @@ change:
   A page ends before its JSON would pass 61,440 bytes, and holds at most 256
   rows and at least one unless the listing is empty. `next` names the
   following page's offset; `totals` and `truncated` are the whole listing's.
-- **`changes.file` reads one side in ranges**, as `artifact.read` does:
+- **`changes.readFile` reads one side in ranges**, as `artifacts.read` does:
   `side` is `old` or `new`, and each call answers at most `maxBytes` (32 KiB)
   from `offset` as base64, with the side's `size`. Every call reads the whole
   side and checks it (the old side by `oldBlob`, the new side by hashing to
@@ -189,14 +189,14 @@ change:
   `tooLarge`, so a file edited into binary bytes or past the limit reads as
   changed, not as a verdict about the listing's version.
 - **A guide is refused when it would not read back.** `guide_too_large`
-  when the `changes.guide.read` answer that would carry it is over 61,440
-  bytes of JSON. That bound also keeps a `changes.guide.set` request inside
+  when the `changes.getGuide` answer that would carry it is over 61,440
+  bytes of JSON. That bound also keeps a `changes.setGuide` request inside
   the frame. The agent's `set_change_guide` tool, which does not cross the
   socket, gets the same check.
 
 Paths are at most 1,024 bytes and the repository fields are bounded, so
 `scripts/check-product-protocol.mjs` checks from the schema's own bounds
-that a `changes.file` answer and a `changes.read` page with one row always fit
+that a `changes.readFile` answer and a `changes.list` page with one row always fit
 in 61,440 bytes, every byte escaped at its worst.
 
 ```mermaid
@@ -205,7 +205,7 @@ sequenceDiagram
     participant G as Gateway
     participant F as conversation_folder
     participant Git as git (read only)
-    D->>G: changes.read(conversationId)
+    D->>G: changes.list(sessionId)
     G->>G: admit (owner, projects.read)
     G->>F: folder of conversation
     F-->>G: Folder(path)
@@ -214,18 +214,18 @@ sequenceDiagram
     G->>G: hash new sides, version = sha256(rows)
     G->>G: keep the listing by version
     G-->>D: ready(version, root, files 0..k, next)
-    D->>G: changes.read(conversationId, page(version, next))
+    D->>G: changes.list(sessionId, page(version, next))
     G-->>D: ready(files k+1.., no next)
-    D->>G: changes.file(version, path, side new, offset 0)
+    D->>G: changes.readFile(version, path, side new, offset 0)
     G->>G: row of the kept listing? else invalid_request or moved
     G->>G: read path once, hash it
     alt hash is newBlob
         G-->>D: ready(size, offset, data)
     else moved since the listing
         G-->>D: changed
-        D->>G: changes.read(conversationId)
+        D->>G: changes.list(sessionId)
     end
-    D->>G: changes.file(version, path, side old, offset 0)
+    D->>G: changes.readFile(version, path, side old, offset 0)
     G->>Git: cat-file blob oldBlob
     alt blob there
         G-->>D: ready(size, offset, data)
@@ -238,22 +238,22 @@ sequenceDiagram
 
 | Method | Params | Result | Refusals |
 |---|---|---|---|
-| `changes.read` | `ChangesReadParams` | `ChangesReadResult` | `invalid_request`, `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.file` | `ChangesFileParams` | `ChangesFileResult` | `invalid_request`, `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.guide.read` | `ChangesGuideReadParams` | `ChangesGuideReadResult` | `invalid_request`, `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.guide.set` | `ChangesGuideSetParams` | `ChangesGuideSetResult` | `invalid_request`, `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed`, every `guide_*` code |
+| `changes.list` | `ChangesListParams` | `ChangesListResult` | `invalid_request`, `session_not_found`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.readFile` | `ChangesReadFileParams` | `ChangesReadFileResult` | `invalid_request`, `session_not_found`, `not_a_repository`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.getGuide` | `ChangesGetGuideParams` | `ChangesGetGuideResult` | `invalid_request`, `session_not_found`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.setGuide` | `ChangesSetGuideParams` | `ChangesSetGuideResult` | `invalid_request`, `session_not_found`, `not_a_repository`, `changes_git_unavailable`, `changes_git_failed`, every `guide_*` code |
 
-The codes are `ChangesErrorCode`. `changes.read` answers `moved`, `notRepository`,
-`elsewhere` or `folderMissing` as states, not refusals. `changes.guide.read`
-answers without `root` (and without a guide) in those cases. `changes.file`
-and `changes.guide.set` refuse them as `changes_unavailable`: they name a
-listing, and there is none. `changes.file` answers
+The codes are `ChangesErrorCode`. `changes.list` answers `moved`, `notRepository`,
+`elsewhere` or `folderMissing` as states, not refusals. `changes.getGuide`
+answers without `root` (and without a guide) in those cases. `changes.readFile`
+and `changes.setGuide` refuse them as `not_a_repository`: they name a
+listing, and there is none. `changes.readFile` answers
 `changed` only when the file on disk is no longer the row's new side: one call
 costs one read and one hash, never a listing. When `oldBlob` is no longer in
 the repository (gc after the base moved; lazy fetch is off) it answers
 `missing`, which a reader shows and does not ask again for that version, so
 a blob that will never come back cannot send it round `changed` and
-`changes.read` for ever. A side that is not UTF-8, and a submodule row, are
+`changes.list` for ever. A side that is not UTF-8, and a submodule row, are
 `binary`; a side over 524,288 bytes is `tooLarge`. `moved` means the listing
 is no longer kept. `invalid_request` covers the cases in the section above.
 
@@ -267,11 +267,11 @@ owner's own devices may call:
   `AccessAction` variants, and no `readers.cedar` rule;
 - not in the owner-phone allowlist;
 - a new admission lane `changeReads`, with its limit row;
-- all four on the owner's CLI and MCP surface (`changes.read`,
-  `changes.file` and `changes.guide.read` are read only), with no
+- all four on the owner's CLI and MCP surface (`changes.list`,
+  `changes.readFile` and `changes.getGuide` are read only), with no
   subscription.
 
-The handler shape follows `artifact.read`: admit one conversation, then work.
+The handler shape follows `artifacts.read`: admit one conversation, then work.
 
 ## The agent's tools
 
@@ -280,7 +280,7 @@ conversation tools are bound to the chat the turn runs in and admitted as the
 `AgentTurn` principal by a new Cedar action, as `conversation.ask_owner` is:
 
 - `read_changes { page? }`: the listing for its own folder, paged like
-  `changes.read` but sized for a tool result: at most 100 rows and 16 KiB of
+  `changes.list` but sized for a tool result: at most 100 rows and 16 KiB of
   text per result, as the other conversation tools are, and at least one row
   unless the listing is empty (one row may take a result past 16 KiB), so
   `next` always moves on. Each result carries
@@ -292,14 +292,14 @@ conversation tools are bound to the chat the turn runs in and admitted as the
   is a listing like any other: it is kept, and it can be the one a guide is
   written for;
 - `set_change_guide { version, guide }`: the same checks as
-  `changes.guide.set`.
+  `changes.setGuide`.
 
 ## Guide checks
 
 One function checks a guide for both writers, in this order, and answers the
 first that fails:
 
-1. `version` equals a fresh listing's version, else `guide_stale` (the
+1. `version` equals a fresh listing's version, else `revision_moved` (the
    message names the current version);
 2. every `path` is a file of that version, else `guide_unknown_path`;
 3. every listed file is in at least one part or group, else
@@ -314,10 +314,10 @@ first that fails:
    rule; the schema bounds `parts` only at 64 to cap the payload);
 5. every `lines` range starts at or before its end, is inside its file (the
    old side for a deleted file), and points into a side of at most 524,288
-   bytes, the same limit as `changes.file` (one constant), so the app can
+   bytes, the same limit as `changes.readFile` (one constant), so the app can
    read every range a guide names, else `guide_bad_range`;
 6. every sequence step names declared actors, else `guide_bad_sequence`;
-7. its `changes.guide.read` answer at most 61,440 bytes as JSON, else
+7. its `changes.getGuide` answer at most 61,440 bytes as JSON, else
    `guide_too_large`.
 
 The schema bounds each text field; the checks above are the gateway's.
@@ -333,13 +333,13 @@ and backups carry it.
 The product schema has no union types, so these shapes are flat with a rule
 on which fields are present:
 
-- `ChangesReadResult`: `version`, `root`, `repository`, `files`, `offset`,
+- `ChangesListResult`: `version`, `root`, `repository`, `files`, `offset`,
   `totals` and `truncated` are present exactly when `state` is `ready`;
   `next` only then, and only when another page follows;
-- `ChangesFileResult`: `size`, `offset` and `data` are present exactly when
+- `ChangesReadFileResult`: `size`, `offset` and `data` are present exactly when
   `state` is `ready`; `limit` exactly when `tooLarge`;
 - `ChangeFlow`: either `before` and `after`, or `unchanged`;
-- `ChangesGuideReadResult`: `root` is present when the folder is in a
+- `ChangesGetGuideResult`: `root` is present when the folder is in a
   repository; `guide` and `version` are both present or both absent, and only
   with `root`. `ChangeGuide.smaller` is absent when there are no smaller
   changes;

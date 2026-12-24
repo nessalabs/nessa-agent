@@ -33,7 +33,7 @@ export default story(
       env: { NESSA_EVAL_MODEL_CHOICES: onlyOffers(modelId, displayName) },
     })
     const client = await people.owner.app()
-    const { agents } = await client.agents.list()
+    const { items: agents } = await client.agents.list()
     const offered = agents.find(({ agent }) => agent === "codex")?.models
     assert.deepEqual(
       offered?.map((model) => model.modelId),
@@ -43,7 +43,7 @@ export default story(
     const selection = { ...before, client }
     const window = await people.owner.window("chromium")
     try {
-      await openChat(window.page, selection.conversationId)
+      await openChat(window.page, selection.sessionId)
       const view = await sendSelection(selection, window.page)
       await assertHandoff(selection, window.page, view)
       assert.deepEqual(window.errors(), [])

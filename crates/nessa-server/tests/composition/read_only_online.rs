@@ -13,12 +13,12 @@ mod retained_library;
 mod semantic;
 use fixtures::*;
 use nessa_client_core::composition;
-use nessa_contract_people::shapes::CredentialListParams;
+use nessa_contract_people::shapes::CredentialsListParams;
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
     shapes::{
-        ConversationCloseParams, ConversationRecordsHeadParams, ConversationRecordsHeadResult,
-        ConversationRecordsPageParams, RecordPageRequest,
+        RecordPageRequest, SessionsCloseParams, SessionsGetRecordsHeadParams,
+        SessionsGetRecordsHeadResult, SessionsListRecordsParams,
     },
 };
 use nessa_local_database::rusqlite::Connection;
@@ -30,7 +30,8 @@ use std::{
 };
 #[test]
 fn enrolled_peer_product_view_follows_only_its_current_grant() {
-    use nessa_contract_sessions::shapes::ConversationSubscribeParams;
+    use nessa_contract_desk::events::FOLLOWS_CHANGED;
+    use nessa_contract_sessions::{methods::names, shapes::SessionsFollowViewParams};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
@@ -47,79 +48,48 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     );
     assert_ne!(principal.as_str(), setup.owner);
 
-    let params = |conversation_id: &str| ConversationSubscribeParams {
-        conversation_id: conversation_id.to_owned(),
-        after: None,
+    let follow = |client: &mut WireClient, follow_id: &str, conversation_id: &str| {
+        let answer = client.call(
+            names::SESSIONS_FOLLOW_VIEW,
+            &SessionsFollowViewParams {
+                follow_id: serde_json::from_value(json!(follow_id)).unwrap(),
+                session_id: conversation_id.to_owned(),
+            },
+        );
+        assert_eq!(answer["ok"], true, "{answer}");
+        let told = client.value();
+        assert_eq!(told["payload"]["followId"], follow_id, "{told}");
+        told
     };
-    let ungranted = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
-        &params(&setup.empty),
-    );
-    assert_eq!(
-        ungranted["error"]["code"], "conversation_not_found",
-        "{ungranted}"
-    );
-    let admitted = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
-        &params(&setup.conversation),
-    );
-    assert_eq!(admitted["ok"], true, "{admitted}");
-    let subscription = &admitted["payload"]["subscriptionId"];
-    let view = client.value();
-    assert_eq!(
-        view["event"],
-        nessa_contract_sessions::events::CONVERSATION_VIEW,
-        "{view}"
-    );
-    let payload = &view["payload"];
-    assert_eq!(&payload["subscriptionId"], subscription);
-    assert_eq!(payload["view"]["conversationId"], setup.conversation);
+    let refused = |told: &Value| {
+        assert_eq!(told["payload"]["again"], false, "{told}");
+        assert_eq!(
+            told["payload"]["refusal"]["code"], "session_not_found",
+            "{told}"
+        );
+    };
+    let position = |told: &Value| -> u64 {
+        let position = told["payload"]["change"]["cursor"]["position"].as_str();
+        position.unwrap().parse().unwrap()
+    };
+    refused(&follow(&mut client, "ungranted", &setup.empty));
+    let first = follow(&mut client, "granted", &setup.conversation);
+    let view = &first["payload"]["change"]["view"];
+    assert_eq!(view["sessionId"], setup.conversation);
     for capability in ["queue", "steer", "resume", "permissions", "imageInput"] {
-        assert_eq!(payload["view"]["capabilities"][capability], false, "{view}");
+        assert_eq!(view["capabilities"][capability], false, "{first}");
     }
-    assert!(payload["view"]["runtime"].is_null(), "{view}");
-    let initial: u64 = payload["cursor"]["position"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
+    assert!(view["runtime"].is_null(), "{first}");
 
     gateway.commit_record_pilot();
     let changed = client.value();
-    assert_eq!(
-        changed["event"],
-        nessa_contract_sessions::events::CONVERSATION_VIEW,
-        "{changed}"
-    );
-    assert_eq!(&changed["payload"]["subscriptionId"], subscription);
-    let advanced: u64 = changed["payload"]["cursor"]["position"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert!(advanced > initial, "{view} / {changed}");
+    assert_eq!(changed["event"], FOLLOWS_CHANGED, "{changed}");
+    assert!(position(&changed) > position(&first), "{first} / {changed}");
 
     gateway.revoke_record_pilot();
     gateway.commit_record_pilot();
-    let ended = client.value();
-    assert_eq!(
-        ended["event"],
-        nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
-        "{ended}"
-    );
-    assert_eq!(&ended["payload"]["subscriptionId"], subscription);
-    assert_eq!(
-        ended["payload"]["code"], "conversation_not_found",
-        "{ended}"
-    );
-    let refused = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
-        &params(&setup.conversation),
-    );
-    assert_eq!(
-        refused["error"]["code"], "conversation_not_found",
-        "{refused}"
-    );
+    refused(&client.value());
+    refused(&follow(&mut client, "after-revoke", &setup.conversation));
 }
 
 #[test]
@@ -260,7 +230,7 @@ fn online_revocation_before_page_admission_has_no_page_effects() {
             > 0
     );
     assert_eq!(report["durable"]["progress"], Value::Null);
-    assert_eq!(report["transportFailure"]["productCode"], "unauthorized");
+    assert_eq!(report["transportFailure"]["productCode"], "not_signed_in");
     assert!(report["driverFailure"].is_object());
     let database = Connection::open(&cache).unwrap();
     for table in [
@@ -372,7 +342,7 @@ fn online_revocation_after_admission_preserves_confirmed_page() {
     let (ok, report) = command(record_command(&root, &cache, &setup, "100"), false);
     assert!(!ok);
     let report = report.unwrap();
-    assert_eq!(report["transportFailure"]["productCode"], "unauthorized");
+    assert_eq!(report["transportFailure"]["productCode"], "not_signed_in");
     assert_eq!(report["durable"]["progress"]["downloaded"], "1");
     assert_eq!(report["durable"]["progress"]["applied"], "0");
     assert_eq!(report["durable"]["status"], "unknown");
@@ -403,18 +373,18 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let mut client = WireClient::connect(&root);
     let head = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
-        &ConversationRecordsHeadParams {
-            conversation_id: setup.conversation.clone(),
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+        &SessionsGetRecordsHeadParams {
+            session_id: setup.conversation.clone(),
             receiver_id: setup.receiver.clone(),
             access_epoch: setup.epoch.to_string(),
         },
     );
     assert_eq!(head["ok"], true, "{head}");
-    let head: ConversationRecordsHeadResult =
+    let head: SessionsGetRecordsHeadResult =
         serde_json::from_value(head["payload"].clone()).unwrap();
-    let mut params = ConversationRecordsPageParams {
-        conversation_id: setup.conversation.clone(),
+    let mut params = SessionsListRecordsParams {
+        session_id: setup.conversation.clone(),
         access_epoch: setup.epoch.to_string(),
         request: RecordPageRequest {
             scope: head.scope,
@@ -426,33 +396,33 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         },
     };
     let accepted = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
         &params,
     );
     assert_eq!(accepted["ok"], true, "{accepted}");
-    assert_eq!(accepted["payload"]["records"].as_array().unwrap().len(), 1);
+    assert_eq!(accepted["payload"]["items"].as_array().unwrap().len(), 1);
     params.request.max_payload_bytes += 1;
     let refused = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
         &params,
     );
     assert_eq!(refused["ok"], false, "{refused}");
     assert_eq!(refused["error"]["code"], "invalid_request");
     let denied = client.call(
-        nessa_contract_people::methods::names::CREDENTIAL_LIST,
-        &CredentialListParams { after: None },
+        nessa_contract_people::methods::names::CREDENTIALS_LIST,
+        &CredentialsListParams { after: None },
     );
     assert_eq!(denied["ok"], false, "{denied}");
-    assert_eq!(denied["error"]["code"], "forbidden");
+    assert_eq!(denied["error"]["code"], "not_allowed");
     let denied = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_CLOSE,
-        &ConversationCloseParams {
-            conversation_id: setup.conversation,
+        nessa_contract_sessions::methods::names::SESSIONS_CLOSE,
+        &SessionsCloseParams {
+            session_id: setup.conversation,
             request_id: uuid(),
         },
     );
     assert_eq!(denied["ok"], false, "{denied}");
-    assert_eq!(denied["error"]["code"], "forbidden");
+    assert_eq!(denied["error"]["code"], "not_allowed");
 }
 
 /// Rows PC1, PC4: a device with no issued credential, or whose pinned status
@@ -592,9 +562,6 @@ fn online_terminal_status_purges_with_one_receipt() {
         .unwrap();
     assert_eq!(fenced, 1);
 }
-/// `fetch` end to end, through the client process: this gateway keeps no
-/// held files, so its `artifact.read` refusal comes back typed on one line,
-/// the exit is a failure, and nothing is written beside the output.
 #[test]
 fn online_fetch_refusal_writes_nothing_beside_its_output() {
     let directory = tempfile::tempdir().unwrap();
@@ -625,7 +592,7 @@ fn online_fetch_refusal_writes_nothing_beside_its_output() {
     assert_eq!(report["connectionCheck"], "performed");
     assert_eq!(
         report["fetchFailure"],
-        json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"unknown_method"}})
+        json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"not_supported"}})
     );
     assert_eq!(report["recheck"], Value::Null);
     assert_eq!(report["enrollment"]["phase"], "active");
@@ -746,23 +713,17 @@ fn follow_pass_report(child: &mut FollowChild, trigger: &str, facts: u64) -> (Va
     );
     (line["report"].clone(), at)
 }
-/// A view whose cursor moved, on this subscription. `during_pass` is `None`
-/// where the gateway's view may come before or after the pass ends.
-fn follow_view(child: &mut FollowChild, subscription: &Value, during_pass: Option<bool>) {
+fn follow_view(child: &mut FollowChild, during_pass: Option<bool>) {
     let (line, _) = follow_line(child, "view");
-    assert_eq!(line["subscriptionId"], *subscription, "{line}");
     assert!(line["cursor"]["position"].is_string(), "{line}");
     assert!(line["duringPass"].is_boolean(), "{line}");
     if let Some(during_pass) = during_pass {
         assert_eq!(line["duringPass"], during_pass, "{line}");
     }
 }
-/// The admitted subscription, and the identity it names.
-fn follow_subscribed(child: &mut FollowChild) -> Value {
-    let (line, _) = follow_line(child, "subscribed");
+fn follow_opened(child: &mut FollowChild) {
+    let (line, _) = follow_line(child, "following");
     assert_eq!(line["enrollment"]["phase"], "active", "{line}");
-    assert!(line["subscriptionId"].is_string(), "{line}");
-    line["subscriptionId"].clone()
 }
 fn follow_end(mut child: FollowChild, reason: &str) -> bool {
     let (line, _) = follow_line(&mut child, "ended");
@@ -776,9 +737,6 @@ fn percentile(sorted: &[f64], percent: usize) -> f64 {
     sorted[rank - 1]
 }
 
-/// Row W16: `follow`'s discovery and cache-open refusals come before
-/// `subscribed` and are the objects `sync-records` writes for them: one line,
-/// no `kind`, no `ended`; exit 1.
 #[test]
 fn online_follow_precondition_refusals_use_the_records_output() {
     let directory = tempfile::tempdir().unwrap();
@@ -818,11 +776,8 @@ fn online_follow_precondition_refusals_use_the_records_output() {
     assert_eq!(refused, run("sync-records", &setup.conversation));
 }
 
-/// Row W17 before subscribing: `follow`'s discovery answered
-/// `source_preparing` is asked again, and the follow subscribes rather than
-/// reporting the row W16 discovery refusal.
 #[test]
-fn online_follow_subscribes_after_a_preparing_discovery() {
+fn online_follow_opens_after_a_preparing_discovery() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     let _gateway = Gateway::start_mode(&root, "preparing-head");
@@ -836,7 +791,7 @@ fn online_follow_subscribes_after_a_preparing_discovery() {
         "100".into(),
         "1".into(),
     ]);
-    follow_subscribed(&mut child);
+    follow_opened(&mut child);
     follow_pass(&mut child, "recheck", 1);
     assert!(follow_end(child, "passesExhausted"));
 }
@@ -885,29 +840,20 @@ fn online_two_devices_follow_live_views_and_converge() {
         view
     };
 
-    // Steps 2–3 (W2, W4, W6): A subscribes; a commit lands while its
-    // recheck pass is reading the head (the fixture holds that read until
-    // the commit is acknowledged). The recheck already holds it, and the
-    // view that moved causes exactly one more pass. That view is taken by
-    // the gateway's own subscription task, so it may reach the client during
-    // the pass or after it; the session test pins the during-pass case.
     gateway.act("hold");
     let mut a = follow(&profile_a, "2");
-    let sub_a = follow_subscribed(&mut a);
+    follow_opened(&mut a);
     gateway.act("commit");
     gateway.act("release");
     follow_pass(&mut a, "recheck", 2);
-    follow_view(&mut a, &sub_a, None);
+    follow_view(&mut a, None);
     follow_pass(&mut a, "view", 2);
     assert!(follow_end(a, "passesExhausted"));
 
-    // Step 4: two live followers on one gateway, each on its own
-    // connection (a subscription id names one connection's subscription, so
-    // the two may be equal); B's recheck is its initial replay.
     let mut a = follow(&profile_a, "11");
     let mut b = follow(&profile_b, "11");
-    let sub_a = follow_subscribed(&mut a);
-    let sub_b = follow_subscribed(&mut b);
+    follow_opened(&mut a);
+    follow_opened(&mut b);
     follow_pass(&mut a, "recheck", 2);
     follow_pass(&mut b, "recheck", 2);
 
@@ -917,8 +863,8 @@ fn online_two_devices_follow_live_views_and_converge() {
     for commit in 1..=10 {
         gateway.act("commit");
         let acknowledged = Instant::now();
-        for (child, subscription) in [(&mut a, &sub_a), (&mut b, &sub_b)] {
-            follow_view(child, subscription, Some(false));
+        for child in [&mut a, &mut b] {
+            follow_view(child, Some(false));
             let visible = follow_pass(child, "view", 2 + commit);
             samples.push(
                 visible
@@ -936,17 +882,17 @@ fn online_two_devices_follow_live_views_and_converge() {
     // next follow's recheck from the checkpoint recovers it.
     gateway.act("commit");
     let mut a = follow(&profile_a, "2");
-    let sub_a = follow_subscribed(&mut a);
+    follow_opened(&mut a);
     follow_pass(&mut a, "recheck", 13);
     gateway.act("commit");
-    follow_view(&mut a, &sub_a, Some(false));
+    follow_view(&mut a, Some(false));
     follow_pass(&mut a, "view", 14);
     assert!(follow_end(a, "passesExhausted"));
 
     // Step 7: both devices and a fresh replay hold the same folded
     // view and progress, so neither cache has a duplicate or missing record.
     let mut b = follow(&profile_b, "1");
-    follow_subscribed(&mut b);
+    follow_opened(&mut b);
     let pass_report = follow_pass_report(&mut b, "recheck", 14).0;
     assert!(follow_end(b, "passesExhausted"));
     let fresh = setup_cache(&directory.path().join("fresh"));
@@ -977,27 +923,21 @@ fn online_two_devices_follow_live_views_and_converge() {
     assert_eq!(view_a, view_b);
     assert_eq!(view_a, show(&fresh, &setup.receiver));
 
-    // Step 8 (W10, A2): revoking B's receiver ends B's subscription
-    // `refused` with `unauthorized` before its next view. That authority
-    // refusal asks pinned status once. The receiver no longer holds the
-    // pairing, so the status is refused and nothing is purged. A goes on to
-    // its pass budget.
     let mut a = follow(&profile_a, "2");
     let mut b = follow(&profile_b, "5");
-    let sub_a = follow_subscribed(&mut a);
-    follow_subscribed(&mut b);
+    follow_opened(&mut a);
+    follow_opened(&mut b);
     follow_pass(&mut a, "recheck", 14);
     follow_pass(&mut b, "recheck", 14);
     gateway.act("revoke b");
     gateway.act("commit");
-    follow_view(&mut a, &sub_a, Some(false));
+    follow_view(&mut a, Some(false));
     follow_pass(&mut a, "view", 15);
     assert!(follow_end(a, "passesExhausted"));
     let (ended, _) = follow_line(&mut b, "ended");
-    assert_eq!(ended["reason"], "subscriptionEnded", "{ended}");
-    assert_eq!(ended["ended"]["productCode"], "refused", "{ended}");
-    assert_eq!(ended["cause"]["code"], "subscription", "{ended}");
-    assert_eq!(ended["cause"]["productCode"], "unauthorized", "{ended}");
+    assert_eq!(ended["reason"], "followRefused", "{ended}");
+    assert_eq!(ended["cause"]["code"], "follow", "{ended}");
+    assert_eq!(ended["cause"]["productCode"], "not_signed_in", "{ended}");
     assert_eq!(
         ended["recheck"]["enrollmentFailure"]["code"], "refused",
         "{ended}"
@@ -1026,7 +966,7 @@ fn online_two_devices_follow_live_views_and_converge() {
     let view_a = show(&cache_a, &setup.receiver);
     assert_eq!(view_a["facts"], "15", "{view_a}");
     let mut a = follow(&profile_a, "5");
-    follow_subscribed(&mut a);
+    follow_opened(&mut a);
     follow_pass(&mut a, "recheck", 15);
     drop(gateway);
     assert!(!follow_end(a, "connectionClosed"));
@@ -1192,9 +1132,6 @@ fn online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_vict
     let view = show(&cache_a, &setup.receiver);
     assert_eq!(view, show(&cache_b, &receiver_b));
 
-    // The gateway process is gone. Its subscriptions die with it. The restarted
-    // process commits before either device connects, so that commit is never
-    // seen live; the next recheck is what recovers it.
     drop(gateway);
     let mut gateway = Gateway::start_live(&root);
     gateway.act("commit");
@@ -1206,7 +1143,7 @@ fn online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_vict
             "100".into(),
             "1".into(),
         ]);
-        follow_subscribed(&mut child);
+        follow_opened(&mut child);
         follow_pass(&mut child, "recheck", seeded_facts + 1);
         assert!(follow_end(child, "passesExhausted"));
     };

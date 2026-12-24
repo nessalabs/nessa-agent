@@ -4,9 +4,9 @@ import { placePublished, type PublishedFile } from "./held-files"
 const file = (name: string, executionId?: string): PublishedFile => ({
   name,
   digest: `sha256:${"a".repeat(64)}`,
-  mimeType: "text/plain",
+  mediaType: "text/plain",
   size: 1,
-  ...(executionId === undefined ? {} : { executionId }),
+  ...(executionId === undefined ? {} : { turnId: executionId }),
 })
 
 describe("placePublished", () => {

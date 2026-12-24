@@ -29,7 +29,7 @@ export default story(
       "ask",
     )
 
-    const before = await client.sessions.get({ conversationId })
+    const before = await client.sessions.get({ sessionId: conversationId })
     const listed = await listedModels(client)
     const current = listed.find(
       (m) => m.agent === "codex" && m.modelId === before.runtime?.model,
@@ -59,7 +59,8 @@ export default story(
       const seenReview = await sendFromDock(client, conversationId, dock, reviewPrompt)
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId })).permissions?.length ?? 0,
+          (await client.sessions.get({ sessionId: conversationId })).permissions
+            ?.length ?? 0,
         (count) => count > 0,
         abort,
         "original review to open before staging model",
@@ -70,7 +71,7 @@ export default story(
       await box.fill(draft)
       await pickModel(window.page, dock, target.displayName)
 
-      const staged = await client.sessions.get({ conversationId })
+      const staged = await client.sessions.get({ sessionId: conversationId })
       assert.equal(staged.runtime?.model, current.modelId)
       assert.equal(staged.modelChange, undefined)
       assert.equal(await box.inputValue(), draft)
@@ -106,7 +107,7 @@ export default story(
       const seenNext = await sendFromDock(client, conversationId, dock, draft)
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.runtime?.model === target.modelId && view.modelChange === undefined
         },
         (applied) => applied,

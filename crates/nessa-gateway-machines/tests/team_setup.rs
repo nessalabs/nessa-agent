@@ -9,8 +9,8 @@ use nessa_aws_setup::application::{
 use nessa_aws_setup::domain::{Lifetime, Profile, ProfileKind};
 use nessa_aws_setup::infrastructure::MemoryCloud;
 use nessa_contract_machines::methods::{
-    CloudAwsAgain, CloudAwsApprove, CloudAwsBack, CloudAwsBegin, CloudAwsClose, CloudAwsGateway,
-    CloudAwsPlan, CloudAwsProfiles, CloudAwsRead, CloudAwsRemove,
+    AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
+    AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
 };
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
@@ -122,12 +122,12 @@ fn nothing(code: &'static str) -> Result<Value, Said> {
 
 async fn begun(area: &TeamSetupArea) -> Value {
     let begin = json!({ "profile": "team-0" });
-    ask::<CloudAwsBegin>(area, &caller(), begin).await.unwrap()["setup"].clone()
+    ask::<AwsSetupBegin>(area, &caller(), begin).await.unwrap()["setup"].clone()
 }
 
 async fn reaches(area: &TeamSetupArea, step: &str) -> Value {
     for _ in 0..2_000 {
-        let read = ask::<CloudAwsRead>(area, &caller(), json!({})).await;
+        let read = ask::<AwsSetupGet>(area, &caller(), json!({})).await;
         let setup = read.unwrap()["setup"].clone();
         if setup["step"] == step {
             return setup;
@@ -149,7 +149,7 @@ fn every_method_of_the_aws_setup_has_its_handler() {
     for name in manifest["methods"].as_object().unwrap().keys() {
         assert_eq!(
             routes.answers(name),
-            name.starts_with("cloud.aws."),
+            name.starts_with("awsSetup."),
             "{name}"
         );
     }
@@ -160,47 +160,47 @@ async fn a_gateway_without_the_setup_says_that_and_that_nothing_happened() {
     let area = TeamSetupArea { desk: None };
     let press = json!({ "setup": 1, "run": 1 });
     let named = json!({ "setup": 1 });
-    let refused = nothing("aws_setup_unavailable");
+    let refused = nothing("not_supported");
     let by = caller();
     assert_eq!(
-        ask::<CloudAwsProfiles>(&area, &by, json!({})).await,
+        ask::<AwsSetupListProfiles>(&area, &by, json!({})).await,
         refused
     );
-    assert_eq!(ask::<CloudAwsRead>(&area, &by, json!({})).await, refused);
+    assert_eq!(ask::<AwsSetupGet>(&area, &by, json!({})).await, refused);
     let begin = json!({ "profile": "team-0" });
-    assert_eq!(ask::<CloudAwsBegin>(&area, &by, begin).await, refused);
+    assert_eq!(ask::<AwsSetupBegin>(&area, &by, begin).await, refused);
     assert_eq!(
-        ask::<CloudAwsPlan>(&area, &by, press.clone()).await,
+        ask::<AwsSetupPlan>(&area, &by, press.clone()).await,
         refused
     );
     assert_eq!(
-        ask::<CloudAwsBack>(&area, &by, press.clone()).await,
+        ask::<AwsSetupGoBack>(&area, &by, press.clone()).await,
         refused
     );
     assert_eq!(
-        ask::<CloudAwsApprove>(&area, &by, press.clone()).await,
+        ask::<AwsSetupApprove>(&area, &by, press.clone()).await,
         refused
     );
     assert_eq!(
-        ask::<CloudAwsRemove>(&area, &by, press.clone()).await,
+        ask::<AwsSetupDelete>(&area, &by, press.clone()).await,
         refused
     );
-    assert_eq!(ask::<CloudAwsAgain>(&area, &by, press).await, refused);
+    assert_eq!(ask::<AwsSetupRetry>(&area, &by, press).await, refused);
     assert_eq!(
-        ask::<CloudAwsClose>(&area, &by, named.clone()).await,
+        ask::<AwsSetupClose>(&area, &by, named.clone()).await,
         refused
     );
-    assert_eq!(ask::<CloudAwsGateway>(&area, &by, named).await, refused);
+    assert_eq!(ask::<AwsSetupGetGateway>(&area, &by, named).await, refused);
 }
 
 #[tokio::test]
 async fn at_most_64_profiles_are_listed_and_the_rest_is_said() {
     let few = World::new().area();
-    let few = ask::<CloudAwsProfiles>(&few, &caller(), json!({})).await;
+    let few = ask::<AwsSetupListProfiles>(&few, &caller(), json!({})).await;
     assert_eq!(
         few.unwrap(),
         json!({
-            "profiles": [
+            "items": [
                 { "name": "team-0", "region": "eu-west-1", "kind": "singleSignOn" },
                 { "name": "team-1", "kind": "singleSignOn" },
             ],
@@ -211,9 +211,9 @@ async fn at_most_64_profiles_are_listed_and_the_rest_is_said() {
         names: 65,
         ..World::new()
     };
-    let many = ask::<CloudAwsProfiles>(&many.area(), &caller(), json!({})).await;
+    let many = ask::<AwsSetupListProfiles>(&many.area(), &caller(), json!({})).await;
     let many = many.unwrap();
-    assert_eq!(many["profiles"].as_array().unwrap().len(), 64);
+    assert_eq!(many["items"].as_array().unwrap().len(), 64);
     assert_eq!(many["truncated"], true);
 }
 
@@ -231,13 +231,13 @@ async fn a_setup_is_planned_by_who_pressed_and_shown_before_anything_is_applied(
         "gatewayAddress": "team.example.com",
         "adminEmail": "admin@example.com",
     });
-    let planning = ask::<CloudAwsPlan>(&area, &caller(), plan).await.unwrap();
+    let planning = ask::<AwsSetupPlan>(&area, &caller(), plan).await.unwrap();
     assert_eq!(planning["setup"]["step"], "planning");
     let shown = reaches(&area, "shown").await;
     assert_eq!(shown["changes"][0]["logicalId"], "GatewayInstance");
     assert_eq!(shown["changes"][0]["action"], "add");
     assert!(world.cloud.executions().is_empty());
-    let back = ask::<CloudAwsBack>(&area, &caller(), names(&shown)).await;
+    let back = ask::<AwsSetupGoBack>(&area, &caller(), names(&shown)).await;
     assert_eq!(back.unwrap()["setup"]["step"], "looking");
     reaches(&area, "offering").await;
     let kept = world.kept.lock().unwrap().clone();
@@ -253,37 +253,40 @@ async fn a_press_of_no_setup_or_of_an_earlier_view_changes_nothing() {
     let by = caller();
     let closed = nothing("aws_setup_not_open");
     assert_eq!(
-        ask::<CloudAwsApprove>(&area, &by, none.clone()).await,
+        ask::<AwsSetupApprove>(&area, &by, none.clone()).await,
         closed
     );
     assert_eq!(
-        ask::<CloudAwsRemove>(&area, &by, none.clone()).await,
+        ask::<AwsSetupDelete>(&area, &by, none.clone()).await,
         closed
     );
-    assert_eq!(ask::<CloudAwsAgain>(&area, &by, none.clone()).await, closed);
-    assert_eq!(ask::<CloudAwsBack>(&area, &by, none.clone()).await, closed);
-    assert_eq!(ask::<CloudAwsPlan>(&area, &by, none).await, closed);
+    assert_eq!(ask::<AwsSetupRetry>(&area, &by, none.clone()).await, closed);
+    assert_eq!(
+        ask::<AwsSetupGoBack>(&area, &by, none.clone()).await,
+        closed
+    );
+    assert_eq!(ask::<AwsSetupPlan>(&area, &by, none).await, closed);
     begun(&area).await;
     let mut earlier = names(&reaches(&area, "offering").await);
     earlier["run"] = json!(earlier["run"].as_u64().unwrap() + 7);
     let moved_on = nothing("aws_setup_moved_on");
     assert_eq!(
-        ask::<CloudAwsApprove>(&area, &by, earlier.clone()).await,
+        ask::<AwsSetupApprove>(&area, &by, earlier.clone()).await,
         moved_on
     );
     assert_eq!(
-        ask::<CloudAwsRemove>(&area, &by, earlier.clone()).await,
+        ask::<AwsSetupDelete>(&area, &by, earlier.clone()).await,
         moved_on
     );
     assert_eq!(
-        ask::<CloudAwsAgain>(&area, &by, earlier.clone()).await,
+        ask::<AwsSetupRetry>(&area, &by, earlier.clone()).await,
         moved_on
     );
     assert_eq!(
-        ask::<CloudAwsBack>(&area, &by, earlier.clone()).await,
+        ask::<AwsSetupGoBack>(&area, &by, earlier.clone()).await,
         moved_on
     );
-    assert_eq!(ask::<CloudAwsPlan>(&area, &by, earlier).await, moved_on);
+    assert_eq!(ask::<AwsSetupPlan>(&area, &by, earlier).await, moved_on);
 }
 
 #[tokio::test]
@@ -292,7 +295,7 @@ async fn a_setup_that_cannot_begin_says_why() {
     let area = world.area();
     let begin = |params| {
         let area = &area;
-        async move { ask::<CloudAwsBegin>(area, &caller(), params).await }
+        async move { ask::<AwsSetupBegin>(area, &caller(), params).await }
     };
     let other = begin(json!({ "profile": "other" })).await;
     assert_eq!(other, nothing("aws_profile_unknown"));
@@ -302,7 +305,7 @@ async fn a_setup_that_cannot_begin_says_why() {
         *world.refusing.lock().unwrap() = Some(error);
         assert_eq!(begin(json!({ "profile": "team-0" })).await, nothing(code));
     }
-    let read = ask::<CloudAwsRead>(&area, &caller(), json!({})).await;
+    let read = ask::<AwsSetupGet>(&area, &caller(), json!({})).await;
     assert_eq!(read.unwrap()["setup"], Value::Null);
 }
 
@@ -320,10 +323,10 @@ async fn where_the_gateway_answers_is_told_for_the_open_setup_only() {
     let world = World::new();
     let area = world.area();
     let by = caller();
-    let none = ask::<CloudAwsGateway>(&area, &by, json!({ "setup": 1 })).await;
+    let none = ask::<AwsSetupGetGateway>(&area, &by, json!({ "setup": 1 })).await;
     assert_eq!(none, nothing("aws_setup_not_open"));
     let setup = begun(&area).await["setup"].clone();
-    let told = ask::<CloudAwsGateway>(&area, &by, json!({ "setup": setup })).await;
+    let told = ask::<AwsSetupGetGateway>(&area, &by, json!({ "setup": setup })).await;
     assert_eq!(
         told.unwrap(),
         json!({
@@ -333,11 +336,11 @@ async fn where_the_gateway_answers_is_told_for_the_open_setup_only() {
         })
     );
     let other = json!({ "setup": setup.as_u64().unwrap() + 1 });
-    let other = ask::<CloudAwsGateway>(&area, &by, other).await;
+    let other = ask::<AwsSetupGetGateway>(&area, &by, other).await;
     assert_eq!(other, nothing("aws_setup_moved_on"));
     for (error, code) in stack_errors() {
         *world.refusing.lock().unwrap() = Some(error);
-        let refused = ask::<CloudAwsGateway>(&area, &by, json!({ "setup": setup })).await;
+        let refused = ask::<AwsSetupGetGateway>(&area, &by, json!({ "setup": setup })).await;
         assert_eq!(refused, nothing(code));
     }
 }
@@ -346,11 +349,11 @@ async fn planning(world: &World) -> (TeamSetupArea, Value) {
     let area = world.area();
     begun(&area).await;
     let offered = reaches(&area, "offering").await;
-    ask::<CloudAwsPlan>(&area, &caller(), names(&offered))
+    ask::<AwsSetupPlan>(&area, &caller(), names(&offered))
         .await
         .unwrap();
     let shown = reaches(&area, "shown").await;
-    ask::<CloudAwsApprove>(&area, &caller(), names(&shown))
+    ask::<AwsSetupApprove>(&area, &caller(), names(&shown))
         .await
         .unwrap();
     reaches(&area, "following").await;
@@ -359,17 +362,17 @@ async fn planning(world: &World) -> (TeamSetupArea, Value) {
 
 #[tokio::test]
 async fn a_setup_left_without_its_record_may_have_changed_something() {
-    let unknown = Err((Happened::Unknown, "aws_audit_unavailable", None));
+    let unknown = Err((Happened::Unknown, "audit_unavailable", None));
     let world = World::new();
     let (area, setup) = planning(&world).await;
     *world.unrecorded.lock().unwrap() = true;
-    let close = ask::<CloudAwsClose>(&area, &caller(), json!({ "setup": setup })).await;
+    let close = ask::<AwsSetupClose>(&area, &caller(), json!({ "setup": setup })).await;
     assert_eq!(close, unknown);
     let world = World::new();
     let (area, _) = planning(&world).await;
     *world.unrecorded.lock().unwrap() = true;
     let again = json!({ "profile": "team-0" });
-    let again = ask::<CloudAwsBegin>(&area, &caller(), again).await;
+    let again = ask::<AwsSetupBegin>(&area, &caller(), again).await;
     assert_eq!(again, unknown);
 }
 
@@ -379,9 +382,9 @@ async fn closing_ends_the_open_setup_and_closing_again_is_the_same() {
     let setup = begun(&area).await["setup"].clone();
     let close = json!({ "setup": setup });
     for _ in 0..2 {
-        let closed = ask::<CloudAwsClose>(&area, &caller(), close.clone()).await;
+        let closed = ask::<AwsSetupClose>(&area, &caller(), close.clone()).await;
         assert_eq!(closed, Ok(json!({})));
-        let read = ask::<CloudAwsRead>(&area, &caller(), json!({})).await;
+        let read = ask::<AwsSetupGet>(&area, &caller(), json!({})).await;
         assert_eq!(read.unwrap()["setup"], Value::Null);
     }
 }

@@ -564,8 +564,8 @@ mod tests {
         domain::{AudienceId, AuthContext, IssuanceCause},
     };
     use nessa_types::app_rights::{
-        AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
-        AppRightReach as Reach,
+        AppMethodRight, AppRightAccess as Access, AppRightGroup as Group, AppRightReach as Reach,
+        PluginRight,
     };
     use std::{
         fs,
@@ -597,7 +597,7 @@ mod tests {
         }
     }
 
-    fn request(id: &str, app: &str, capability: AppRight) -> IssueAppCredential {
+    fn request(id: &str, app: &str, capability: PluginRight) -> IssueAppCredential {
         IssueAppCredential {
             request_id: format!("register-{id}"),
             credential_id: CredentialId::new(id).unwrap(),
@@ -649,7 +649,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &other,
-                request("app-from-helper", "notes", AppRight::ChatsRead),
+                request("app-from-helper", "notes", PluginRight::SessionsRead),
                 &clock,
                 &policy,
             )),
@@ -657,7 +657,7 @@ mod tests {
         ));
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &panel,
-            request("app-from-panel", "notes", AppRight::ChatsRead),
+            request("app-from-panel", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -702,7 +702,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &owner,
-            request("app-from-owner", "notes", AppRight::ChatsRead),
+            request("app-from-owner", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -750,7 +750,7 @@ mod tests {
         let app_b = CredentialId::new("app-credential-b").unwrap();
         let issued = ready(store.issue_app(
             &owner,
-            request(app_a.as_str(), "calendar", AppRight::RecordsRead),
+            request(app_a.as_str(), "calendar", PluginRight::RecordsRead),
             &clock,
             &policy,
         ))
@@ -792,7 +792,7 @@ mod tests {
         ));
         ready(store.issue_app(
             &owner,
-            request(app_b.as_str(), "notes", AppRight::RecordsChange),
+            request(app_b.as_str(), "notes", PluginRight::RecordsChange),
             &clock,
             &policy,
         ))
@@ -811,7 +811,7 @@ mod tests {
         let before_replay = fs::read(&path).unwrap();
         let replay = ready(store.issue_app(
             &owner,
-            request(app_a.as_str(), "calendar", AppRight::RecordsRead),
+            request(app_a.as_str(), "calendar", PluginRight::RecordsRead),
             &reopen_time,
             &policy,
         ))
@@ -826,8 +826,8 @@ mod tests {
         assert_eq!(repeated_metadata, metadata);
         assert_eq!(repeated_transitions, transitions);
         for (app, operation) in [
-            ("calendar", AppRight::RecordsChange),
-            ("notes", AppRight::RecordsRead),
+            ("calendar", PluginRight::RecordsChange),
+            ("notes", PluginRight::RecordsRead),
         ] {
             assert!(matches!(
                 ready(store.issue_app(
@@ -844,7 +844,7 @@ mod tests {
         assert_eq!(binding.app().as_str(), "calendar");
         assert_eq!(
             binding.rights().iter().collect::<Vec<_>>(),
-            [AppRight::RecordsRead]
+            [PluginRight::RecordsRead]
         );
         assert_eq!(
             store.app_binding(&app_b, 120).unwrap().app().as_str(),
@@ -911,7 +911,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &owner,
-            request("app-old", "notes", AppRight::ChatsRead),
+            request("app-old", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -924,7 +924,7 @@ mod tests {
         let StoredProof::App(AppProof::AppBearer { scope, .. }) = &mut stored.verifier else {
             panic!("the app's credential is the newest");
         };
-        assert_eq!(scope.operations, ["chats.read"]);
+        assert_eq!(scope.operations, ["sessions.read"]);
         scope.operations = vec!["list".into(), "send".into()];
         let receipt = kept.issue_receipts.last_mut().unwrap();
         assert_eq!(receipt.credential_id, stored.metadata.id);
@@ -975,9 +975,9 @@ mod tests {
                 .execute(
                     &session,
                     AppCallFacts {
-                        method: "conversation.list",
+                        method: "sessions.list",
                         right: AppMethodRight {
-                            group: Group::Chats,
+                            group: Group::Sessions,
                             access: Access::Read,
                             reach: Reach::Own,
                         },
@@ -1008,10 +1008,10 @@ mod tests {
             .execute(&bootstrap.evidence, &audience),
         )
         .unwrap();
-        let mut approval = request("app-call", "notes", AppRight::ChatsRead);
+        let mut approval = request("app-call", "notes", PluginRight::SessionsRead);
         approval.rights = AppRights::new(
-            AppRight::ChatsRead,
-            &[AppRight::WorkspaceChange, AppRight::IssuesChange],
+            PluginRight::SessionsRead,
+            &[PluginRight::WindowChange, PluginRight::IssuesChange],
         );
         let IssueCredentialOutcome::Issued { evidence, .. } =
             ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
@@ -1048,10 +1048,10 @@ mod tests {
             ))
         };
         for (method, group, access) in [
-            ("conversation.list", Group::Chats, Access::Read),
-            ("issue.list", Group::Issues, Access::Read),
-            ("issue.create", Group::Issues, Access::Change),
-            ("reference.open", Group::Workspace, Access::Change),
+            ("sessions.list", Group::Sessions, Access::Read),
+            ("issues.list", Group::Issues, Access::Read),
+            ("issues.create", Group::Issues, Access::Change),
+            ("window.show", Group::Window, Access::Change),
         ] {
             assert!(
                 call(method, group, access, Reach::Own, &[]).is_ok(),
@@ -1066,9 +1066,9 @@ mod tests {
             );
         }
         for (method, group, access) in [
-            ("conversation.send", Group::Chats, Access::Change),
-            ("artifact.save", Group::Artifacts, Access::Change),
-            ("record.read", Group::Records, Access::Read),
+            ("sessions.send", Group::Sessions, Access::Change),
+            ("artifacts.create", Group::Artifacts, Access::Change),
+            ("records.get", Group::Records, Access::Read),
         ] {
             assert!(
                 matches!(
@@ -1089,7 +1089,7 @@ mod tests {
             assert!(
                 matches!(
                     call(
-                        "issue.create",
+                        "issues.create",
                         Group::Issues,
                         Access::Change,
                         Reach::Own,
@@ -1165,8 +1165,8 @@ mod tests {
             .unwrap();
         assert!(matches!(
             call(
-                "conversation.list",
-                Group::Chats,
+                "sessions.list",
+                Group::Sessions,
                 Access::Read,
                 Reach::Own,
                 &[]
@@ -1219,8 +1219,8 @@ mod tests {
 
         let mut apps = Vec::new();
         for (id, name, op) in [
-            ("app-a", "calendar", AppRight::ChatsRead),
-            ("app-b", "notes", AppRight::RecordsRead),
+            ("app-a", "calendar", PluginRight::SessionsRead),
+            ("app-b", "notes", PluginRight::RecordsRead),
         ] {
             let IssueCredentialOutcome::Issued { evidence, .. } =
                 ready(store.issue_app(&owner, request(id, name, op), &clock, &policy)).unwrap()
@@ -1256,7 +1256,7 @@ mod tests {
         };
         for (session, expected) in apps
             .iter()
-            .zip([AppRight::ChatsRead, AppRight::RecordsRead])
+            .zip([PluginRight::SessionsRead, PluginRight::RecordsRead])
         {
             assert_eq!(
                 ready(current.execute(session))
@@ -1334,8 +1334,8 @@ mod tests {
 
         let mut first_subject = None;
         for (id, operation) in [
-            ("app-a", AppRight::RecordsRead),
-            ("app-b", AppRight::RecordsChange),
+            ("app-a", PluginRight::RecordsRead),
+            ("app-b", PluginRight::RecordsChange),
         ] {
             let IssueCredentialOutcome::Issued {
                 metadata,
@@ -1368,7 +1368,7 @@ mod tests {
                 first_subject = Some(metadata.principal_id);
             }
         }
-        let mut ambiguous_retry = request("app-c", "calendar", AppRight::RecordsRead);
+        let mut ambiguous_retry = request("app-c", "calendar", PluginRight::RecordsRead);
         ambiguous_retry.request_id = "register-app-a".into();
         assert!(matches!(
             ready(store.issue_app(&owner, ambiguous_retry, &clock, &policy)),
@@ -1387,7 +1387,7 @@ mod tests {
         assert_eq!(preserved.app().as_str(), "calendar");
         assert_eq!(
             preserved.rights().iter().collect::<Vec<_>>(),
-            [AppRight::RecordsChange]
+            [PluginRight::RecordsChange]
         );
         let current_first = ready(store.read(&first)).unwrap();
         let current_second = ready(store.read(&second)).unwrap();
@@ -1426,7 +1426,7 @@ mod tests {
             metadata, evidence, ..
         } = ready(store.issue_app(
             &owner,
-            request("app-a", "notes", AppRight::UsageChangeEverywhere),
+            request("app-a", "notes", PluginRight::UsageChangeEverywhere),
             &clock,
             &policy,
         ))
@@ -1476,7 +1476,7 @@ mod tests {
             let called = ready(admit.execute(
                 &session,
                 AppCallFacts {
-                    method: "budget.set",
+                    method: "budgets.set",
                     right: AppMethodRight {
                         group: Group::Usage,
                         access: Access::Change,
@@ -1523,14 +1523,14 @@ mod tests {
         };
         let person = owner.context().principal_id().clone();
         let organization = owner.context().organization_id().clone();
-        let app = issue("app-a", AppRight::ChatsChangeEverywhere);
+        let app = issue("app-a", PluginRight::SessionsChangeEverywhere);
         let reach = |principal: &PrincipalId, at| store.reach(&organization, principal, at);
         let held = reach(&app, 120).unwrap().unwrap();
         assert_eq!(held.app.as_str(), "notes");
         assert_eq!(held.acts_for, person);
         assert_eq!(
             held.rights.iter().collect::<Vec<_>>(),
-            [AppRight::ChatsChangeEverywhere]
+            [PluginRight::SessionsChangeEverywhere]
         );
         assert_eq!(reach(&person, 120).unwrap(), None);
         assert_eq!(
@@ -1540,7 +1540,7 @@ mod tests {
             None
         );
         assert_eq!(reach(&app, 180).unwrap(), None, "expired");
-        assert_eq!(issue("app-b", AppRight::RecordsRead), app);
+        assert_eq!(issue("app-b", PluginRight::RecordsRead), app);
         assert_eq!(
             reach(&app, 120)
                 .unwrap()
@@ -1548,7 +1548,7 @@ mod tests {
                 .rights
                 .iter()
                 .collect::<Vec<_>>(),
-            [AppRight::RecordsRead],
+            [PluginRight::RecordsRead],
             "issued again with less, it reaches less at once"
         );
         store
@@ -1578,7 +1578,7 @@ mod tests {
             clock: &clock,
         };
         let owner = ready(auth.execute(&bootstrap.evidence, &audience)).unwrap();
-        let proposal = request("app-new", "calendar", AppRight::RecordsRead);
+        let proposal = request("app-new", "calendar", PluginRight::RecordsRead);
         let context = owner.context();
         let collision = app_principal(
             context.principal_id(),
@@ -1702,7 +1702,7 @@ mod tests {
                 cedar: &cedar,
                 advance: &advance,
             };
-            let mut approval = request("app-late", "notes", AppRight::RecordsRead);
+            let mut approval = request("app-late", "notes", PluginRight::RecordsRead);
             // It is the approving session, not the proposed app credential,
             // that expires during this second case.
             approval.expires_at = 250;
@@ -1758,7 +1758,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &other,
-                request("app-new", "notes", AppRight::RecordsRead),
+                request("app-new", "notes", PluginRight::RecordsRead),
                 &clock,
                 &policy
             )),
@@ -1768,7 +1768,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &owner,
-                request("app-new", "notes", AppRight::RecordsRead),
+                request("app-new", "notes", PluginRight::RecordsRead),
                 &clock,
                 &policy
             )),

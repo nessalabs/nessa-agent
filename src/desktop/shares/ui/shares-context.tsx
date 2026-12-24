@@ -79,18 +79,6 @@ const CandidatesContext = createContext<CandidatesRead>({
   reread: () => {},
 })
 
-/**
- * The window's sharing: the gateway for every share read and change, and
- * what is shared with the person, read when the window opens, when it is
- * focused, after the person changes a share, and every half minute (the
- * gateway sends no notice of a new share). Reads are numbered; an older
- * answer never replaces a newer one (`teams/model/team-reads.ts`). Each
- * newer read asks `share.chats` for every project it shares, numbered the
- * same way (`projectChatsAnswered`), and hands the chats the shares reach to
- * the window's conversations as guest chats (`guestChats`); a refused step
- * in one reads again. Other people's own gateways that offer the person
- * something (`reached`) are read on the same occasions.
- */
 export function SharesProvider({
   gateway: given,
   reached: givenReached,
@@ -262,7 +250,6 @@ export interface SharedPlace {
   readonly asked: () => number
   /** Which read answered `value`, counted as `asked` counts. */
   readonly askedAt: (value: SharesRead) => number
-  /** One shared project's chats, as `share.chats` on this gateway answered it. */
   readonly projectChats: (channelId: string) => ProjectChatsEntry<SharedChatSummary>
 }
 
@@ -335,7 +322,7 @@ export function useFreshShareCandidates(): Shown<Candidates> {
 /** The shares on one piece of work, read again on `reread`. */
 export function useWorkShares(
   gateway: SharesGateway | undefined,
-  kind: "channel" | "conversation" | "issue",
+  kind: "project" | "session" | "issue",
   id: string,
 ): readonly [Shown<SharesRead>, () => void] {
   const load = useCallback(

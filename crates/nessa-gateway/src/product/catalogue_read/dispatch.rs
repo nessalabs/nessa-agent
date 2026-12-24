@@ -9,8 +9,7 @@ use crate::conversation::application::{
 use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
 use nessa_contract_sessions::shapes::CatalogueReadErrorCode;
 use nessa_contract_sessions::shapes::{
-    ConversationCatalogueHeadParams, ConversationCatalogueManifestParams,
-    ConversationCatalogueResolveParams,
+    SessionsGetCatalogEntryParams, SessionsGetCatalogHeadParams, SessionsListCatalogParams,
 };
 use nessa_product_codecs::catalogue_read;
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError};
@@ -24,8 +23,8 @@ pub(in crate::product) async fn dispatch(
     lease: RecordReadLease,
 ) -> Result<(String, RecordReadLease), CatalogueReadErrorCode> {
     let operation = match frame.method.as_str() {
-        "conversation.catalogueHead" => {
-            let params: ConversationCatalogueHeadParams = serde_json::from_value(frame.params)
+        "sessions.getCatalogHead" => {
+            let params: SessionsGetCatalogHeadParams = serde_json::from_value(frame.params)
                 .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
             (
                 params.receiver_id,
@@ -34,8 +33,8 @@ pub(in crate::product) async fn dispatch(
                 CatalogueReadOperation::Head,
             )
         }
-        "conversation.catalogueManifest" => {
-            let params: ConversationCatalogueManifestParams = serde_json::from_value(frame.params)
+        "sessions.listCatalog" => {
+            let params: SessionsListCatalogParams = serde_json::from_value(frame.params)
                 .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
             let request = catalogue_read::decode_manifest(&params.request)
                 .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
@@ -47,10 +46,9 @@ pub(in crate::product) async fn dispatch(
                 CatalogueReadOperation::Manifest(request),
             )
         }
-        "conversation.catalogueResolve" => {
-            let params: ConversationCatalogueResolveParams =
-                serde_json::from_value(frame.params)
-                    .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
+        "sessions.getCatalogEntry" => {
+            let params: SessionsGetCatalogEntryParams = serde_json::from_value(frame.params)
+                .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
             let pass = catalogue_read::decode_pass(&params.pass)
                 .map_err(|_| CatalogueReadErrorCode::InvalidRequest)?;
             let epoch = decode_epoch(&params.access_epoch)
@@ -144,7 +142,7 @@ pub(super) fn encode_value(
         _ => return Err(CatalogueReadErrorCode::Unverifiable),
     }
     .map_err(|error| match error {
-        ReadEncodeError::ResponseTooLarge => CatalogueReadErrorCode::ResponseTooLarge,
+        ReadEncodeError::ResponseTooLarge => CatalogueReadErrorCode::TooLarge,
         ReadEncodeError::InvalidPayload => CatalogueReadErrorCode::Unverifiable,
     })
 }
@@ -153,8 +151,8 @@ fn error_code(error: CatalogueReadError) -> CatalogueReadErrorCode {
     match error {
         CatalogueReadError::Admission(refusal) => match refusal {
             ReadRefusal::InvalidRequest => CatalogueReadErrorCode::InvalidRequest,
-            ReadRefusal::Unauthorized => CatalogueReadErrorCode::Unauthorized,
-            ReadRefusal::Forbidden => CatalogueReadErrorCode::Forbidden,
+            ReadRefusal::Unauthorized => CatalogueReadErrorCode::NotSignedIn,
+            ReadRefusal::Forbidden => CatalogueReadErrorCode::NotAllowed,
             ReadRefusal::WrongOwner => CatalogueReadErrorCode::WrongOwner,
             ReadRefusal::WrongReceiver => CatalogueReadErrorCode::WrongReceiver,
             ReadRefusal::StaleEpoch => CatalogueReadErrorCode::StaleEpoch,

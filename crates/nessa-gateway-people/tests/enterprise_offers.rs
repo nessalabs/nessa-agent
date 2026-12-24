@@ -18,7 +18,7 @@ use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::{AudienceId, OrganizationId, PersonName, PrincipalId};
-use nessa_contract_people::methods::{ShareGrant, ShareRevoke};
+use nessa_contract_people::methods::{SharesRevoke, SharesSet};
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,
 };
@@ -297,13 +297,13 @@ impl Running {
         let mut params = naming(request, number);
         params["access"] = "use".into();
         let by = owner(signed_in("owner", "o1"));
-        let shared = ask::<ShareGrant>(&self.sharing, &by, params).await;
+        let shared = ask::<SharesSet>(&self.sharing, &by, params).await;
         shared.expect("shared")
     }
 
     async fn unshares(&self, request: &str, number: u128) -> Value {
         let by = owner(signed_in("owner", "o1"));
-        let revoked = ask::<ShareRevoke>(&self.sharing, &by, naming(request, number)).await;
+        let revoked = ask::<SharesRevoke>(&self.sharing, &by, naming(request, number)).await;
         revoked.expect("revoked")
     }
 
@@ -349,7 +349,7 @@ impl Running {
 fn naming(request: &str, number: u128) -> Value {
     json!({
         "requestId": request,
-        "resource": {"kind": "conversation", "id": chat(number)},
+        "resource": {"kind": "session", "id": chat(number)},
         "subject": {"kind": "person", "id": person(KAI).as_str(), "organizationId": "o2"},
     })
 }
@@ -429,7 +429,7 @@ async fn a_team_of_a_sibling_is_offered_what_a_person_is() {
     };
     let mut unknown = with("group-Sales");
     unknown["access"] = "read".into();
-    let refused = ask::<ShareGrant>(&gateway.sharing, &by, unknown).await;
+    let refused = ask::<SharesSet>(&gateway.sharing, &by, unknown).await;
     let gone = (
         nessa_gateway_frame::testing::Happened::Nothing,
         "share_subject_not_found",
@@ -438,7 +438,7 @@ async fn a_team_of_a_sibling_is_offered_what_a_person_is() {
     assert_eq!(refused, Err(gone));
     let mut design = with("group-Design");
     design["access"] = "read".into();
-    let shared = ask::<ShareGrant>(&gateway.sharing, &by, design).await;
+    let shared = ask::<SharesSet>(&gateway.sharing, &by, design).await;
     assert!(shared.is_ok(), "{shared:?}");
     let team = ShareSubject::Team {
         organization: org("o2"),
@@ -447,7 +447,7 @@ async fn a_team_of_a_sibling_is_offered_what_a_person_is() {
     assert!(gateway.ledger.get(&team).is_some_and(|offer| offer.live));
     let mut design = with("group-Design");
     design["requestId"] = "r2".into();
-    let revoked = ask::<ShareRevoke>(&gateway.sharing, &by, design).await;
+    let revoked = ask::<SharesRevoke>(&gateway.sharing, &by, design).await;
     assert!(revoked.is_ok(), "{revoked:?}");
     assert!(gateway.ledger.get(&team).is_some_and(|offer| !offer.live));
 }
@@ -614,7 +614,7 @@ async fn a_sibling_that_takes_nothing_in_cannot_be_shared_with() {
     let mut params = naming("r1", 1);
     params["access"] = "use".into();
     let by = owner(signed_in("owner", "o1"));
-    let refused = ask::<ShareGrant>(&gateway.sharing, &by, params).await;
+    let refused = ask::<SharesSet>(&gateway.sharing, &by, params).await;
     let gone = (
         nessa_gateway_frame::testing::Happened::Nothing,
         "share_subject_not_found",

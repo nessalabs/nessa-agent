@@ -38,7 +38,7 @@ fn a_page_fits_the_frame_and_the_next_page_follows_on() {
     let (mut offset, mut seen, mut pages) = (0, 0, 0);
     loop {
         let page = read_result(Some(&read), offset).unwrap();
-        let taken = page.files.as_ref().unwrap().len();
+        let taken = page.items.as_ref().unwrap().len();
         assert!((1..=MAX_PAGE_ROWS).contains(&taken));
         assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAGE_BYTES);
         seen += taken;

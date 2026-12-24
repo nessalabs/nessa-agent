@@ -24,10 +24,10 @@ use nessa_auth::{
 };
 use nessa_contract_sessions::methods::names;
 use nessa_contract_sessions::shapes::{
-    ConversationRecordsHeadResult, ConversationWebhookCursorResult, ConversationWebhookResetResult,
+    SessionsGetRecordsHeadResult, SessionsGetWebhookCursorResult, SessionsResetWebhookCursorResult,
 };
 use nessa_gateway_frame::Caller;
-use nessa_product_values::shapes::{ConversationErrorCode, RecordScope};
+use nessa_product_values::shapes::{RecordScope, SessionErrorCode};
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
@@ -53,14 +53,14 @@ impl From<&'static str> for WebhookRefused {
 }
 
 const UNKNOWN: WebhookRefused = WebhookRefused {
-    code: "temporarily_unavailable",
+    code: "busy",
     applied: Applied::Unknown,
 };
 
 impl ChatAccess {
     fn webhooks(&self) -> Result<Arc<WebhookRuntime>, WebhookRefused> {
         let runtime = self.state().accounts.webhooks.clone();
-        Ok(runtime.ok_or(ConversationErrorCode::ConversationsNotConfigured.as_str())?)
+        Ok(runtime.ok_or(SessionErrorCode::NotSupported.as_str())?)
     }
 
     async fn retained<T, F>(
@@ -83,11 +83,11 @@ impl ChatAccess {
         credential: CredentialId,
         chat: ConversationId,
         with_source_head: bool,
-    ) -> Result<ConversationWebhookCursorResult, WebhookRefused> {
+    ) -> Result<SessionsGetWebhookCursorResult, WebhookRefused> {
         let session = caller.session().clone();
         self.retained(move |state, runtime| async move {
             let asked = Asked {
-                method: names::CONVERSATION_WEBHOOK_CURSOR,
+                method: names::SESSIONS_GET_WEBHOOK_CURSOR,
                 canonical: with_source_head,
                 action: AccessAction::Shares,
             };
@@ -103,11 +103,11 @@ impl ChatAccess {
         credential: CredentialId,
         chat: ConversationId,
         request: Uuid,
-    ) -> Result<ConversationWebhookResetResult, WebhookRefused> {
+    ) -> Result<SessionsResetWebhookCursorResult, WebhookRefused> {
         let session = caller.session().clone();
         self.retained(move |state, runtime| async move {
             let asked = Asked {
-                method: names::CONVERSATION_WEBHOOK_RESET,
+                method: names::SESSIONS_RESET_WEBHOOK_CURSOR,
                 canonical: true,
                 action: AccessAction::Share,
             };
@@ -168,21 +168,18 @@ async fn admit(
         .await
         .map_err(admission_code)?;
         if decision != Decision::Allow {
-            return Err("forbidden");
+            return Err("not_allowed");
         }
     }
-    let (receivers, conversations, grants) = state
-        .reads
-        .passive_read
-        .as_ref()
-        .ok_or("conversations_not_configured")?;
+    let (receivers, conversations, grants) =
+        state.reads.passive_read.as_ref().ok_or("not_supported")?;
     let policy = state
         .reads
         .conversation_access
         .as_deref()
-        .ok_or("temporarily_unavailable")?;
+        .ok_or("unavailable")?;
     let binding = binding_of(receivers.as_ref(), session.context()).await;
-    if let Some(binding) = binding.map_err(|_| "forbidden")? {
+    if let Some(binding) = binding.map_err(|_| "not_allowed")? {
         let may = paired_owner_may(
             conversations.as_ref(),
             grants.as_ref(),
@@ -193,13 +190,13 @@ async fn admit(
             &conversation,
         );
         if !may.await {
-            return Err("forbidden");
+            return Err("not_allowed");
         }
     }
     let record = load_conversation(conversations.as_ref(), &conversation)
         .await
-        .map_err(|_| "temporarily_unavailable")?
-        .ok_or("conversation_not_found")?;
+        .map_err(|_| "busy")?
+        .ok_or("session_not_found")?;
     OwnerAccess::new(policy)
         .admit_to(
             if asked.canonical {
@@ -211,7 +208,7 @@ async fn admit(
             session.context().organization_id(),
             session.context().principal_id(),
         )
-        .map_err(|_| "forbidden")?;
+        .map_err(|_| "not_allowed")?;
     let snapshot = runtime
         .store()
         .reset_snapshot(credential.clone(), conversation)
@@ -223,19 +220,19 @@ async fn admit(
         OwnerRef::Group(_) => false,
     };
     if !owned_by_target || &followed.organization != record.organization() {
-        return Err("forbidden");
+        return Err("not_allowed");
     }
     let target = runtime
         .credentials()
         .read(&credential)
         .await
-        .map_err(|_| "temporarily_unavailable")?;
+        .map_err(|_| "busy")?;
     let now = state.clock.unix_seconds();
-    validate_target_snapshot(&target, followed, &state.gateway, now).map_err(|_| "forbidden")?;
+    validate_target_snapshot(&target, followed, &state.gateway, now).map_err(|_| "not_allowed")?;
     if target.origin.cause() != IssuanceCause::WebhookIssue
         || target.credential.issued_at() != snapshot.issued_at_ms / 1000
     {
-        return Err("forbidden");
+        return Err("not_allowed");
     }
     if matches!(asked.action, AccessAction::Share) {
         let ask = AccessAsk {
@@ -257,15 +254,13 @@ async fn admit(
         };
         match policy.evaluate(&ask) {
             AccessDecision::Allow { .. } => {}
-            AccessDecision::Deny(AccessDenial::Unavailable) => {
-                return Err("temporarily_unavailable")
-            }
-            AccessDecision::Deny(_) => return Err("forbidden"),
+            AccessDecision::Deny(AccessDenial::Unavailable) => return Err("busy"),
+            AccessDecision::Deny(_) => return Err("not_allowed"),
         }
     }
     let held = &hold.snapshot.credential;
     if !held.is_valid_at(state.clock.unix_seconds()) {
-        return Err("unauthorized");
+        return Err("not_signed_in");
     }
     let expires_at_ms = held
         .expires_at()
@@ -289,7 +284,7 @@ async fn place(
     runtime: &WebhookRuntime,
     admitted: Admitted,
     with_source_head: bool,
-) -> Result<ConversationWebhookCursorResult, WebhookRefused> {
+) -> Result<SessionsGetWebhookCursorResult, WebhookRefused> {
     let cursor = &admitted.snapshot.cursor;
     let held = Arc::new(Mutex::new(admitted.hold));
     let newest = if with_source_head {
@@ -297,24 +292,24 @@ async fn place(
         let (record, session) = (&admitted.record, &admitted.session);
         let of = owner_scope(registration, &cursor.scope, record, session)?;
         let read = runtime.owner_head(of, RecordReadLease::new(held.clone()));
-        Some(read.await.map_err(|_| "temporarily_unavailable")?)
+        Some(read.await.map_err(|_| "busy")?)
     } else {
         None
     };
     let expired = |expiry| state.clock.unix_milliseconds() >= expiry;
     if newest.is_some() && admitted.expires_at_ms.is_some_and(expired) {
-        return Err("unauthorized".into());
+        return Err("not_signed_in".into());
     }
     let observed_source_head = match newest.as_ref().map(|read| &read.value) {
-        Some(RecordReadValue::Head(head)) => Some(ConversationRecordsHeadResult {
+        Some(RecordReadValue::Head(head)) => Some(SessionsGetRecordsHeadResult {
             scope: scope(&head.scope),
             head: head.head.to_string(),
         }),
         None => None,
-        Some(_) => return Err("temporarily_unavailable".into()),
+        Some(_) => return Err("busy".into()),
     };
     let frozen = cursor.reset.filter(|_| cursor.reset_required);
-    Ok(ConversationWebhookCursorResult {
+    Ok(SessionsGetWebhookCursorResult {
         observed_source_head,
         scope: scope(&cursor.scope),
         position: cursor.position.to_string(),
@@ -328,7 +323,7 @@ async fn restart(
     runtime: &WebhookRuntime,
     admitted: Admitted,
     request: Uuid,
-) -> Result<ConversationWebhookResetResult, WebhookRefused> {
+) -> Result<SessionsResetWebhookCursorResult, WebhookRefused> {
     let Admitted {
         session,
         hold,
@@ -361,9 +356,9 @@ async fn restart(
         None => {
             let of = owner_scope(registration, &snapshot.cursor.scope, &record, &session)?;
             let read = runtime.owner_head(of, RecordReadLease::new(held.clone()));
-            let read = read.await.map_err(|_| "temporarily_unavailable")?;
+            let read = read.await.map_err(|_| "busy")?;
             let RecordReadValue::Head(head) = &read.value else {
-                return Err("temporarily_unavailable".into());
+                return Err("busy".into());
             };
             (head.scope.clone(), Some(read))
         }
@@ -404,7 +399,7 @@ fn not_restarted(error: OutboxError, kept: bool) -> WebhookRefused {
 fn store_error(error: OutboxError) -> &'static str {
     match error {
         OutboxError::Conflict | OutboxError::ResetRequired => "invalid_request",
-        _ => "temporarily_unavailable",
+        _ => "busy",
     }
 }
 fn scope(value: &Scope) -> RecordScope {
@@ -417,8 +412,8 @@ fn scope(value: &Scope) -> RecordScope {
         access_epoch: value.access_epoch().as_str().to_owned(),
     }
 }
-fn restarted(receipt: ResetReceipt) -> ConversationWebhookResetResult {
-    ConversationWebhookResetResult {
+fn restarted(receipt: ResetReceipt) -> SessionsResetWebhookCursorResult {
+    SessionsResetWebhookCursorResult {
         request_id: receipt.request.to_string(),
         receipt_id: receipt.receipt.to_string(),
         scope: scope(&receipt.scope),
@@ -438,14 +433,14 @@ fn owner_scope(
         .as_str()
         .strip_prefix("epoch-")
         .and_then(|e| e.parse().ok())
-        .ok_or("temporarily_unavailable")?;
+        .ok_or("unavailable")?;
     Ok(PrincipalRecordScope::new(
         registration,
         session.context().principal_id().clone(),
         record.organization().clone(),
         match record.owner().subject() {
             OwnerRef::Person(owner) => owner.clone(),
-            OwnerRef::Group(_) => return Err("forbidden"),
+            OwnerRef::Group(_) => return Err("not_allowed"),
         },
         record.id().clone(),
         epoch,

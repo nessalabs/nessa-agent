@@ -23,10 +23,10 @@ export default story(
       steps: [{ do: "text", chunks: ["ordinary seed"] }, { do: "end" }],
     })
     const seedPrompt = "ordinary chat in conversations"
-    await sendText(client, ordinary.conversationId, seedPrompt)
+    await sendText(client, ordinary.sessionId, seedPrompt)
     const seed = await waitForTurn(
       client,
-      ordinary.conversationId,
+      ordinary.sessionId,
       new Set(),
       seedPrompt,
       abort,
@@ -35,13 +35,13 @@ export default story(
     assert.equal(seed.turn.status, "completed")
 
     const builtIn = (await everyProject(client)).channels.find(
-      (each) => each.channelId === "default",
+      (each) => each.projectId === "default",
     )
     assert.ok(builtIn !== undefined)
     assert.equal(builtIn.coordinatorOn, true)
-    const coordinatorId = builtIn.coordinatorConversationId
+    const coordinatorId = builtIn.coordinatorSessionId
     assert.ok(typeof coordinatorId === "string")
-    assert.notEqual(ordinary.conversationId, coordinatorId)
+    assert.notEqual(ordinary.sessionId, coordinatorId)
 
     const conversations = { ...builtIn, windowId: "gateway-conversations" }
     const window = await people.owner.window("chromium")
@@ -71,10 +71,10 @@ export default story(
       "Conversations to list its coordinator first",
     )
 
-    const listedOwn = (await client.sessions.list()).conversations.find(
-      (each) => each.conversationId === ordinary.conversationId,
+    const listedOwn = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === ordinary.sessionId,
     )
-    assert.equal(listedOwn?.channelId, undefined)
+    assert.equal(listedOwn?.projectId, undefined)
 
     assert.equal(await startRow.count(), 1)
     await startRow.click({ timeout: STEP_MS })

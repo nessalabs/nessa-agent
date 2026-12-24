@@ -65,7 +65,7 @@ const file: FilePart = {
   version: 1,
   name: "report.html",
   digest: "sha256:" + "a".repeat(64),
-  mimeType: "text/html",
+  mediaType: "text/html",
   size: 12,
 }
 

@@ -105,7 +105,7 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
             StatusCode::OK,
             serde_json::json!({
                 "digest": digest_of(BYTES).to_string(),
-                "mimeType": PDF,
+                "mediaType": PDF,
                 "size": 20,
             })
         )
@@ -133,7 +133,7 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
             StatusCode::OK,
             serde_json::json!({
                 "digest": digest_of(b"small jpeg").to_string(),
-                "mimeType": "image/jpeg",
+                "mediaType": "image/jpeg",
                 "size": 10,
             })
         )
@@ -356,8 +356,6 @@ async fn every_refusal_has_its_status_and_code() {
         assert!(fixture.store.held().is_empty());
     }
     for (error, status, code) in [
-        // The words `conversation.send` uses for the same fact: this model is
-        // offered no images. Nothing is wrong with the image.
         (
             NormalizeError::NotOffered,
             StatusCode::UNSUPPORTED_MEDIA_TYPE,

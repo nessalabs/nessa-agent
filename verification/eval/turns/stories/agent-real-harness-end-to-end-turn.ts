@@ -22,14 +22,14 @@ export default story(
       () => ({ text: "pong" }),
       async (model) => {
         const client = await people.owner.app()
-        const { conversationId } = await newChat(client, { agent: "claude" })
+        const { sessionId: conversationId } = await newChat(client, { agent: "claude" })
 
         const prepared = await preparedMessage(conversationId, PROMPT)
         await client.chat.send(prepared)
 
         const turn = await waitFor(
           async () => {
-            const view = await client.sessions.get({ conversationId })
+            const view = await client.sessions.get({ sessionId: conversationId })
             const match = view.messages.find((each) => each.userText === PROMPT)
             if (match?.status === "failed" || match?.status === "cancelled") {
               throw new Error(

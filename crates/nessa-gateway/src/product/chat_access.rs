@@ -1,6 +1,6 @@
 use nessa_agent_domain::agent_execution::executions::SharedInitiator;
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::acting::ActsAs;
@@ -13,10 +13,10 @@ use crate::conversation::application::{
 };
 
 const ANSWERED_FOR_A_GRANTED_CHAT: [&str; 4] = [
-    "conversation.permissionReview",
-    "conversation.questionReview",
-    "conversation.receipt",
-    "conversation.messageStatus",
+    "reviews.read",
+    "questions.read",
+    "sessions.getReceipt",
+    "sessions.getNote",
 ];
 
 pub struct ChatAccess(ProductRouteState);
@@ -41,7 +41,7 @@ impl ChatAccess {
         let state = self.state();
         let session = caller.session();
         let Some(service) = state.conversation.service.as_deref() else {
-            return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
+            return Err(SessionErrorCode::NotSupported.as_str());
         };
         let told = |error: ConversationError| {
             trace_refusal_causes(method, &error);
@@ -49,7 +49,7 @@ impl ChatAccess {
         };
         let acts_as = match caller.admitted_as() {
             AdmittedAs::Share { person } if shared_use(method).is_some() => {
-                let person = SharedInitiator::new(person.as_str()).map_err(|_| "forbidden")?;
+                let person = SharedInitiator::new(person.as_str()).map_err(|_| "not_allowed")?;
                 ActsAs::through_a_share(service, chat, person)
                     .await
                     .map_err(told)?
@@ -62,7 +62,7 @@ impl ChatAccess {
             AdmittedAs::Share { .. }
             | AdmittedAs::Grant { .. }
             | AdmittedAs::App { .. }
-            | AdmittedAs::Visitor { .. } => return Err("forbidden"),
+            | AdmittedAs::Visitor { .. } => return Err("not_allowed"),
         };
         admit_command_target(state, session, chat, when_deleted).await?;
         if !ANSWERED_FOR_A_GRANTED_CHAT.contains(&method) {

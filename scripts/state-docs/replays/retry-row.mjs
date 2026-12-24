@@ -59,7 +59,7 @@ function buildTurns(tla) {
     if (mapped === undefined) throw new Error(`Unknown RetryRow status ${status}`)
     const isLatest = index === tla.tries.length - 1
     return {
-      executionId: `try-${index + 1}`,
+      turnId: `try-${index + 1}`,
       ...(index === 0 ? {} : { resumedFrom: `try-${index}` }),
       resumeAttempt: index,
       status: mapped,

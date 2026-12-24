@@ -1,5 +1,5 @@
 {
-  "agents": [
+  "items": [
     {
       "agent": "claude",
       "defaultModel": "claude-opus-5",

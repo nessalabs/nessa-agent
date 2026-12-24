@@ -88,7 +88,7 @@ to `auth/surfaces/nessa-cli.token`. A custom owner output is selected with
 credential, the supported API call is:
 
 ```sh
-nessa call pairing.create --params '{"enrollee":"gateway","samePerson":true}' \
+nessa call pairings.create --params '{"enrollee":"gateway","samePerson":true}' \
   --credential-file /absolute/path/to/owner.token
 ```
 
@@ -117,7 +117,7 @@ recorded on that page and in the
 
 ## Choice, activation and recovery
 
-`pairing.create` stores `samePerson` on the immutable invitation. The authenticated
+`pairings.create` stores `samePerson` on the immutable invitation. The authenticated
 exchange binds both true and false, and the client retains the exact choice.
 Changing it in transit prevents pairing. Restart before activation restores it.
 

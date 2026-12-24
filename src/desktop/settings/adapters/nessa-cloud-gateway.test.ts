@@ -20,10 +20,10 @@ describe("nessaCloudGateway and presentation mappings", () => {
     const disconnected: NessaCloudStatus = { state: "disconnected" }
     const answered = () => disconnected
     const { calls, asked } = answeringClient({
-      "nessaCloud.status": answered,
-      "nessaCloud.signIn": answered,
-      "nessaCloud.cancelSignIn": answered,
-      "nessaCloud.disconnect": answered,
+      "cloud.getStatus": answered,
+      "cloud.signIn": answered,
+      "cloud.cancelSignIn": answered,
+      "cloud.disconnect": answered,
     })
     const open = vi.fn()
     const gateway = nessaCloudGateway(async () => calls, open, 1500)
@@ -36,10 +36,10 @@ describe("nessaCloudGateway and presentation mappings", () => {
     gateway.open("https://cloud.nessalabs.ai/device?state=1")
 
     expect(asked).toEqual([
-      { method: "nessaCloud.status", params: {} },
-      { method: "nessaCloud.signIn", params: {} },
-      { method: "nessaCloud.cancelSignIn", params: {} },
-      { method: "nessaCloud.disconnect", params: {} },
+      { method: "cloud.getStatus", params: {} },
+      { method: "cloud.signIn", params: {} },
+      { method: "cloud.cancelSignIn", params: {} },
+      { method: "cloud.disconnect", params: {} },
     ])
     expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/device?state=1")
   })

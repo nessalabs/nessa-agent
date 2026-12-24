@@ -33,25 +33,28 @@ export default story(
       try {
         let releaseSwitch: (() => void) | undefined
         let releaseSend: (() => void) | undefined
-        await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
-          const server = socket.connectToServer()
-          socket.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (frame.params?.conversationId === selection.conversationId) {
-              if (frame.method === "conversation.switchAgent") {
-                releaseSwitch = () => server.send(raw)
-                return
+        await page.routeWebSocket(
+          /\/(?:browser\/session|connection)(?:\?|$)/,
+          (socket) => {
+            const server = socket.connectToServer()
+            socket.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (frame.params?.sessionId === selection.sessionId) {
+                if (frame.method === "sessions.setAgent") {
+                  releaseSwitch = () => server.send(raw)
+                  return
+                }
+                if (frame.method === "sessions.send") {
+                  releaseSend = () => server.send(raw)
+                  return
+                }
               }
-              if (frame.method === "conversation.send") {
-                releaseSend = () => server.send(raw)
-                return
-              }
-            }
-            server.send(raw)
-          })
-        })
+              server.send(raw)
+            })
+          },
+        )
         await page.reload({ waitUntil: "domcontentloaded" })
-        const dock = await openChat(page, selection.conversationId)
+        const dock = await openChat(page, selection.sessionId)
         const preview = dock.locator(chat.pendingModelSwitch)
         await pickModel(page, dock, selection.target.displayName)
         await preview.waitFor({ state: "visible" })
@@ -64,7 +67,7 @@ export default story(
           0,
         )
         const before = await selection.client.sessions.get({
-          conversationId: selection.conversationId,
+          sessionId: selection.sessionId,
         })
         assert.equal(before.model, selection.current.modelId)
         assert.equal(before.handoffs.length, 0)

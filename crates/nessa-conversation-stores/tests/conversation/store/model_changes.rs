@@ -12,7 +12,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::OpenError;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_types::agents::AgentId;
@@ -482,9 +482,9 @@ async fn spec_model_040_fallback_atomic_fault_injection() {
 #[tokio::test]
 async fn spec_model_040_s5a_replays_terminal_code_after_reopen() {
     for code in [
-        ConversationErrorCode::ModelUnavailable,
-        ConversationErrorCode::ApprovalModeUnavailable,
-        ConversationErrorCode::AgentUnsupported,
+        SessionErrorCode::ModelUnavailable,
+        SessionErrorCode::ApprovalModeUnavailable,
+        SessionErrorCode::AgentUnsupported,
     ] {
         let db = opened();
         let id = new_id();
@@ -524,11 +524,7 @@ async fn switch_failure_survives_reopen_and_applied_clears_it() {
             .await
             .unwrap();
         db.store
-            .note_switch_failure(
-                &id,
-                &m.request_id,
-                ConversationErrorCode::AgentSignInRequired,
-            )
+            .note_switch_failure(&id, &m.request_id, SessionErrorCode::AgentSignInRequired)
             .await
             .unwrap();
         drop(db.store);
@@ -540,7 +536,7 @@ async fn switch_failure_survives_reopen_and_applied_clears_it() {
         assert_eq!(
             s.failure_code,
             (state == ConversationAgentSwitchState::NotApplied)
-                .then_some(ConversationErrorCode::AgentSignInRequired)
+                .then_some(SessionErrorCode::AgentSignInRequired)
         );
         assert_eq!(
             reopened

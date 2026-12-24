@@ -31,7 +31,7 @@ function deferred<T>() {
 const UNTIL_MS = 300_000
 const REFRESH_MS = guestRefreshDelay({ untilMs: UNTIL_MS, serverNowMs: 0 })
 const offers = (...keys: string[]) => ({
-  offers: keys.map((gatewayKey, index) => ({
+  items: keys.map((gatewayKey, index) => ({
     offerId: `o${index}`,
     gatewayKey,
     from: "p",
@@ -259,14 +259,14 @@ describe("guest reach", () => {
     await settle()
     expect(views.get("k")).toEqual({ shown: "opening" })
     expect(fake.attests.length).toBe(2)
-    fake.attests[1]!.reject(new NessaRpcError("org_unavailable", ""))
+    fake.attests[1]!.reject(new NessaRpcError("unavailable", ""))
     await settle()
     expect(fake.attests.length).toBe(2)
     expect(fake.waits.at(-1)!.ms).toBe(1000)
   })
 
-  it("no_offer, org_not_linked and guest_capacity end the generation", async () => {
-    for (const code of ["no_offer", "org_not_linked", "guest_capacity"]) {
+  it("no_offer, organization_not_linked and guest_limit_reached end the generation", async () => {
+    for (const code of ["no_offer", "organization_not_linked", "guest_limit_reached"]) {
       const fake = new Fake()
       const { reach, views } = reaches(fake)
       reach.read(offers("k"))
@@ -345,25 +345,23 @@ describe("guest reach", () => {
     expect(guestReachOutcome(new NessaRpcError("statement_expired", ""))).toBe(
       "statement",
     )
-    expect(guestReachOutcome(new NessaRpcError("guest_unavailable", ""))).toBe("retry")
-    expect(guestReachOutcome(new NessaRpcError("temporarily_unavailable", ""))).toBe(
-      "retry",
-    )
+    expect(guestReachOutcome(new NessaRpcError("unavailable", ""))).toBe("retry")
+    expect(guestReachOutcome(new NessaRpcError("busy", ""))).toBe("retry")
     expect(guestReachOutcome(new Error("bug"))).toBe("ended")
   })
 
   it.each([
-    ["temporarily_unavailable", "retry"],
-    ["guest_unavailable", "retry"],
-    ["org_unavailable", "retry"],
+    ["busy", "retry"],
+    ["unavailable", "retry"],
+    ["unavailable", "retry"],
     ["statement_expired", "statement"],
     ["no_offer", "ended"],
   ])("reads a refusal %s from a call as %s", (code, outcome) => {
     const refused = new NessaRpcError(code, "")
-    const refusal = new Refusal("guest.dial", code, "no", { message: "", listed: true })
+    const refusal = new Refusal("guests.dial", code, "no", { message: "", listed: true })
     expect(guestReachOutcome(refusal)).toBe(outcome)
     expect(
-      guestReachOutcome(new CallFailed("guest.dial", "lost", "no", { cause: refused })),
+      guestReachOutcome(new CallFailed("guests.dial", "lost", "no", { cause: refused })),
     ).toBe(outcome)
   })
 

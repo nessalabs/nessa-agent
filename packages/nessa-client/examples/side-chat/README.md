@@ -12,8 +12,8 @@ does is these pieces put together:
 | --- | --- |
 | A view that opens beside | `views` in `manifest.json` |
 | A command on a chat | `commands` in `manifest.json`; `nessa.onCommand` tells the page which chat |
-| Full chat access | `chats.change.everywhere`, which lets the page call `nessa.client.sessions.fork` |
-| Opening a chat in the page's place | `nessa.open` with `opens: "here"`, which `workspace.change` allows |
+| Full chat access | `sessions.change.everywhere`, which lets the page call `nessa.client.sessions.fork` |
+| Opening a chat in the page's place | `nessa.open` with `opens: "here"`, which `window.change` allows |
 
 The page calls Nessa with the client Nessa puts in it, `window.nessa`
 ([In a plugin's page](../../README.md#in-a-plugins-page)).

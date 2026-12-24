@@ -50,7 +50,7 @@ const source = {
     kind: view === "picker" ? ("nessa" as const) : ("provider" as const),
     state: "armed" as const,
   },
-  sync: { state: "off" as const, sourceVersion: 1, lastOutcome: "complete" as const },
+  sync: { state: "off" as const, sourceRevision: 1, lastOutcome: "complete" as const },
 }
 const gateway: IssuesGateway = {
   ...memory,
@@ -62,8 +62,8 @@ const gateway: IssuesGateway = {
       }
   },
   slot: async (issueId) => ({
-    issueVersion: slotIssue?.version ?? 1,
-    sourceVersion: 1,
+    issueRevision: slotIssue?.revision ?? 1,
+    sourceRevision: 1,
     ...(issueId === slotIssue?.issueId
       ? {
           opened: {
@@ -95,7 +95,7 @@ const gateway: IssuesGateway = {
     const reviewsFor = open && "reviews" in open ? open.reviews : undefined
     if (view === "unavailable" && (open || poll)) throw new Error()
     return {
-      sourceVersion: 1,
+      sourceRevision: 1,
       more: view === "empty" || (view === "search" && !poll),
       issues:
         view === "empty"

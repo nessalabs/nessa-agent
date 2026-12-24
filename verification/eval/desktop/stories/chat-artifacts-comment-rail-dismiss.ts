@@ -13,7 +13,7 @@ export default story(
       "world.window.chromium",
       "world.window.webkit",
       "agent.mock",
-      "artifact.comments",
+      "artifacts.listComments",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -37,7 +37,7 @@ export default story(
     assert.ok(plan)
     await owner.artifacts.addComment(
       {
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
         anchor: { quote: "Marked words", prefix: "", suffix: "" },

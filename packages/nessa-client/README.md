@@ -19,13 +19,13 @@ over it. Read `connectionState` and subscribe to its changes to show recovery in
 The authentication types describe relationships: a `ProductPrincipal` acts through
 a `ProductMembership` in an organization. A credential authenticates that principal
 for a gateway audience. Each `ProductGrant` limits an action to a `ProductResource`.
-For example, `machines.read` is the policy action checked for `server.health`; it is
+For example, `machines.read` is the policy action checked for `gateway.getHealth`; it is
 not itself an RPC method. Grants and session snapshots do not replace the server's
 per-command check of current membership, credential validity, and policy.
 
 `ProductCredentialMetadata` contains no secret. The first issuance returns an
 `IssuedCredentialResult` with secret evidence; a duplicate request returns an
-`ExistingCredentialResult` without that secret. Pass your own `requestId` when you
+`CredentialsIssueResult` without that secret. Pass your own `requestId` when you
 may have to repeat an uncertain one.
 
 The generated symbol pages below explain the current methods and individual fields.
@@ -41,11 +41,11 @@ const client = await connect(options)
 const { channels } = await client.projects.list({})
 try {
   await client.sessions.rename(
-    { conversationId, title: "Release notes" },
+    { sessionId, title: "Release notes" },
     { signal, timeoutMs: 10_000 },
   )
 } catch (error) {
-  if (isRefusal(error, "conversation.rename")) console.log(error.code, error.applied)
+  if (isRefusal(error, "sessions.rename")) console.log(error.code, error.applied)
   else throw error
 }
 client.close()
@@ -76,44 +76,40 @@ client.close()
   ranges. `answerReview`, `cancelReview` and `answerQuestion` take what
   `permissionTargets` and `questionTargets` captured from a view.
 - The parameters and answers still have the gateway's names of today, such as
-  `conversationId`.
+  `sessionId`.
 
-- `client.agents.follow`, `client.artifacts.follow`, `client.issues.follow` and
-  `client.sessions.followList` follow what changes. Each is a loop: a turn gives
-  `{ start, changes }`. The loop comes back by itself after a lost connection, throws
-  only a refusal, and ends when it is left or its `signal` aborts. `onState` says when
-  it is live.
+- `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
+  `client.artifacts.follow` and `client.issues.follow` follow what changes. Each is a
+  loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
+  connection, throws only a refusal, and ends when it is left or its `signal` aborts.
+  `onState` says when it is live.
 
 The full rules are in [The client's groups](../../design/features/client/groups.md)
 and [Calls through the client](../../design/features/client/calls.md).
 
 ## Follow one session's events
 
-`client.subscribe` follows the events of one session. Authority comes from the
+`client.sessions.follow` follows the events of one session. Authority comes from the
 authenticated session; the gateway checks ownership and grants for each action.
 
 ```ts
-const conversationId = crypto.randomUUID()
-const executionId = crypto.randomUUID()
-await client.sessions.create({ conversationId })
-const events = await client.subscribe(conversationId)
-try {
-  await client.sessions.send({
-    conversationId,
-    executionId,
-    text: "Check the build",
-    attachments: [],
-    files: [],
-  })
-  for await (const batch of events) {
-    for (const event of batch.events) console.log(event.kind, event.executionId)
-    // Save batch.cursor only after applying the whole batch.
-    if (batch.events.some(event =>
-      event.kind === "turn.ended" && event.executionId === executionId
-    )) break
-  }
-} finally {
-  await events.close()
+const sessionId = crypto.randomUUID()
+const turnId = crypto.randomUUID()
+await client.sessions.create({ sessionId })
+await client.sessions.send({
+  sessionId,
+  turnId,
+  text: "Check the build",
+  attachments: [],
+  files: [],
+})
+const events = client.sessions.follow(sessionId, { from: "first" })
+for await (const { start, changes } of events) {
+  if (start) console.log("from the beginning")
+  for (const event of changes) console.log(event.kind, event.turnId)
+  if (changes.some(event =>
+    event.kind === "turn.ended" && event.turnId === turnId
+  )) break
 }
 ```
 
@@ -126,42 +122,22 @@ try {
   `sessions.stopTurn` stops the turn it is given. A newer turn never takes its place,
   and the agent stays open.
 
-`subscribe` follows ordered committed event batches from the captured head.
-Use `{ replay: true }` to start at the beginning or `{ after: savedCursor }` to
-resume, and optionally `kinds` to filter. An empty batch can advance the cursor
-past filtered facts. Cursors are opaque and belong to this conversation and stream
-incarnation; preserve them unchanged. A subscription opens no agent. Each iterator
-retains at most 16 batches while waiting for its single async consumer. All unanswered
-opens on a connection share a separate 16-batch buffer and an identity bound derived
-from the published limits of conversation, list, issue and artifact targets.
-Early semantic frames are validated before retention. An invalid early frame or
-buffer overflow ends every affected open explicitly and closes each actual handle
-when its reply arrives; an unanswered open cannot yet attribute unknown identities.
-Overflow
-closes it and iteration throws `NessaThreadSubscriptionError` with reason `lagging`;
-events are not silently coalesced. Gateway termination and disconnection also
-throw that typed error after already buffered batches. Reopen after recovery from
-the last cursor your application applied. A server `lastEventCursor` says what
-reached the socket, not what your application processed. A `for await` break,
-`close()`, or abort signal releases the subscription. Save checkpoints outside
-this client if they must survive process exit.
+`sessions.follow` tells each saved event once and in order, for as long as
+the loop runs, and opens no agent. It begins with the events saved from now on, or
+with the session's first one with `from: "first"`. `kinds` tells only those kinds. A lost
+connection, a restarted gateway and a slow loop are handled below the loop: it goes on after
+the last event it took. `start` says that the events begin afresh, which happens once at
+first and again only when the gateway no longer has that place. Each step has the
+`place` after it: keep it once the step is handled, and give it as `after` to go on in
+another process. A `break`, or an aborted
+`signal`, stops the follow. What cannot be followed is thrown as a `Refusal` with a
+`code`, such as `session_not_found` or `events_unsupported`. A turn that was cut
+off by the gateway going down gets no `turn.ended`: it is told as `state.changed` with the
+status `cancelled`, and what goes on after it is a turn with an id of its own. `onState` tells
+`opening`, `live`, `catching up` or `waiting`.
 
-### Event ordering contracts
-
-These are event-batch contracts, separate from replacement-view subscriptions.
-The linked tests force each ordering using controlled callbacks or requests.
-
-| Ordering | Observable result | Regression evidence |
-| --- | --- | --- |
-| Event batches arrive before open reply | Preserve batch order, including empty filtered checkpoints | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “follows semantic batches in order”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “retains early batches in order” |
-| Batches precede a terminal frame | Drain retained batches, then throw the typed terminal error | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Slow consumer or early batch overflow | End lagging and release the subscription; never coalesce semantic events | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “fails and closes” and “handles termination or overflow before open resolves”; [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds total early batches” |
-| Many unknown early identities or malformed early payload | Bounded retention; every affected open ends lagging or invalid_frame and releases its actual reply identity | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds unknown subscription identities” and “validates unknown early event payloads” |
-| Abort before open answers; follow same target again | Close the first actual handle before admitting the next open | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “closes an open given up on its way once answered”; [subscription-gate.ts](src/presentation/subscription-gate.ts) |
-| Abort during next, repeated close, or for-await break | Complete the wait and release once | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “abort completes”, “retains early batches”, and “for-await break” |
-| Connection lost or server supplies lastEventCursor | End the stream; application resumes from its last applied batch cursor, independent of wire delivery evidence | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “ends every subscription when its connection is lost”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Terminal cursor contradicts subscription kind before or after open reply | End invalid_frame and release once before handing cursor evidence to callbacks | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects terminal cursor evidence” |
-| Invalid event subscribe options | Reject the returned Promise with TypeError before RPC admission | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects malformed replay options before sending” |
+The rules, and the tests that hold each ordering, are in
+[Following changes](../../design/features/gateway/following.md).
 
 ## Connect
 
@@ -229,7 +205,7 @@ Product authentication is mandatory, including local development. `role`,
 `surface`, and `client` describe the client; they do not grant permissions.
 The handshake sends `surface.kind`, `surface.instance`, and `client.id`.
 Local credentials have no expiry by default. Issuance accepts optional future
-`expiresAt` seconds; session and credential metadata use `null` for no expiry.
+`expiresAtSeconds`; session and credential metadata use `null` for no expiry.
 
 Use `ClientPlatform.Node` for Node.js, `Browser` for browsers, or `Macos`, `Linux`,
 `Windows`, and `Other` for host-specific clients. IDs, instance names, versions,
@@ -256,10 +232,10 @@ remote endpoint to install.
 
 The adapter adds no lifecycle state, retries, authentication or policy. Configure
 the trusted gateway endpoint and authenticate the client in host composition
-using the [Connect prerequisites](#connect) above. Current `conversation.list`
-and `conversation.read` require the existing **`sessions.read`** permission;
+using the [Connect prerequisites](#connect) above. Current `sessions.list`
+and `sessions.get` require the existing **`sessions.read`** permission;
 these tools do not enable credentials limited to read-only grants. Each gateway
-request still checks current access. `conversation.read` may open or restore
+request still checks current access. `sessions.get` may open or restore
 provider state, including recovery of a pending approval-mode change; these are
 the existing endpoint semantics, not a passive retained-record read. Model
 arguments contain only the list filter or conversation identity; credentials and
@@ -277,14 +253,14 @@ const conversationTools = createConversationReadTools({
 const descriptors = conversationTools.tools
 const listed = await conversationTools.call("nessa_conversations_list", {})
 const archived = await conversationTools.call("nessa_conversations_list", { archived: true })
-const current = await conversationTools.call("nessa_conversation_read", { conversationId })
+const current = await conversationTools.call("nessa_conversation_read", { sessionId })
 // A host receiving a model tool call passes its name and decoded JSON arguments
 // to conversationTools.call(name, args), preserving typed errors for its caller.
 ```
 
 List results retain `complete`, including `false` when the bounded list or stored
 data could not provide the whole set. Reads retain the bounded replacement
-`ConversationView`, including `truncated`, `transcriptState`, lifecycle and pending
+`SessionView`, including `truncated`, `transcriptState`, lifecycle and pending
 permission evidence. Returned conversation text is untrusted content for the host
 to present to its model. Neither result proves permission to make a later request.
 
@@ -307,25 +283,25 @@ nessa.onContext(({ projectId }) => {
   document.title = projectId ?? "Not set up yet"
 })
 document.querySelector("#start")?.addEventListener("click", async () => {
-  const conversationId = crypto.randomUUID()
+  const sessionId = crypto.randomUUID()
   await nessa.client.sessions.create({
-    conversationId,
-    channelId: nessa.context?.projectId,
+    sessionId,
+    projectId: nessa.context?.projectId,
   })
   await nessa.client.sessions.send({
-    conversationId,
-    executionId: crypto.randomUUID(),
+    sessionId,
+    turnId: crypto.randomUUID(),
     text: "Check the build",
     attachments: [],
     files: [],
   })
-  await nessa.open({ kind: "chat", conversationId })
+  await nessa.open({ kind: "session", sessionId })
 })
 ```
 
 | Member | What it does |
 | --- | --- |
-| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. `files` puts a file's bytes into a chat (`upload`) and reads them back checked (`read`), as the app's own client does. |
+| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `revision_moved`. `files` puts a file's bytes into a chat (`upload`) and reads them back checked (`read`), as the app's own client does. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -363,19 +339,19 @@ const bytes = await crypto.subtle.digest("SHA-256", await text.arrayBuffer())
 const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("")}`
-const file = { digest, mimeType: text.type, size: text.size }
+const file = { digest, mediaType: text.type, size: text.size }
 const { artifacts, files, sessions } = nessa.client
-const begun = await sessions.beginAttachmentUpload({ conversationId, ...file })
+const begun = await sessions.beginAttachmentUpload({ sessionId, ...file })
 const upload =
   begun.ticket === null
     ? begun
-    : await files.upload({ ticket: begun.ticket, mimeType: text.type, bytes: text })
+    : await files.upload({ ticket: begun.ticket, mediaType: text.type, bytes: text })
 if (upload.digest === null || upload.size === null) throw new Error("Nothing was kept")
 await artifacts.addVersion(
   {
-    conversationId,
+    sessionId,
     artifactId,
-    baseVersion,
+    ifVersion,
     upload: { digest: upload.digest, size: upload.size },
     replace: false,
   },
@@ -474,7 +450,7 @@ dependency failures are retryable. Revoked or expired credentials, lost
 authorization, authentication rejection, incompatible protocols, normal shutdown,
 and unknown close codes stop recovery. `NessaConnectionClosedError` exposes the
 numeric `code`, typed `closeReason`, `retryable`, and optional `retryAfterMs`.
-`SessionCloseReason` provides discoverable reason constants. A network failure may
+`ConnectionCloseReason` provides discoverable reason constants. A network failure may
 prevent the server's reason from arriving; the next authentication then checks
 current authorization.
 
@@ -507,7 +483,7 @@ whose effect the types do not say.
   `getGatewayActivity()` how much is at work on it.
 - `client.connection.get()` reads the current authenticated session, including every
   restriction on its credential. One that exceeds the frame limit is refused
-  `response_too_large`.
+  `too_large`.
 - `client.organization.issueCredential` issues a scoped credential,
   `listCredentials` answers one page of credential metadata without secrets, and
   `revokeCredential` revokes one.
@@ -516,14 +492,21 @@ whose effect the types do not say.
   stored MCP servers. Variable values go out on a save and are never listed.
 - `client.sessions.get` returns a bounded replacement view of live output, waiting
   input, tools and permissions.
+- `client.sessions.followView(id, { signal, shown, onState })` follows that view. The
+  last change of a turn has the newest whole `view` and its `cursor`. With `more`, the
+  gateway is still reading a long history in. Pass the `cursor` of the last whole view on
+  the screen as `shown`, and only whole views come. One behind it in the same history is
+  not given: a turn without `changes` says that what is shown is still the newest the
+  gateway can tell. Following never starts the session's agent. See
+  [what a chat's view shows](../../docs/design/record-subscriptions.md).
 - `client.sessions.list({ archived? })` lists the caller's sessions, closed ones
   included, newest first. Archived ones are listed only when asked for. It opens no
   provider. `client.sessions.followList({ archived? })` follows the same list. A change
   has `rows`, one `removed` ID, what runs (`live`) or what other gateways share
   (`shared`).
-- `client.sessions.listAll({ archived?, cursor? })` reads one page of those summaries
-  in creation order. Go on from `cursor` until `complete` is true. A page with
-  `complete: false` is not every stored summary, including when it has no cursor.
+- `client.sessions.listAll({ archived?, after? })` reads one page of those summaries
+  in creation order. Go on from `next` until `complete` is true. A page with
+  `complete: false` is not every stored summary, including when it has no `next`.
 - `archive` and `unarchive` hide and restore a session in that list. They answer
   `applied: false` when it was already so, and `archive` also when nothing was said
   in the session yet.
@@ -531,8 +514,8 @@ whose effect the types do not say.
   line of 1–48 characters, without whitespace at either end or doubled inside, or it is
   refused `invalid_request`.
 - `delete` deletes a session permanently. Its history, uploads and summary are erased,
-  and the audit evidence is kept. Later calls on it are refused `conversation_deleted`
-  to its owner and `conversation_not_found` to anyone else. `conversation_erasure_incomplete`
+  and the audit evidence is kept. Later calls on it are refused `session_deleted`
+  to its owner and `session_not_found` to anyone else. `session_erase_incomplete`
   means that it was deleted and some stored data remains, and `audit_unavailable` that
   it was deleted and its record did not finish. For these two, delete it again; each
   start of the gateway tries again too. After any other code, list the sessions to see
@@ -545,23 +528,23 @@ credential is sent.
 ## Agent conversations
 
 ```ts
-const conversationId = crypto.randomUUID()
-const executionId = crypto.randomUUID()
-await client.sessions.create({ conversationId })
+const sessionId = crypto.randomUUID()
+const turnId = crypto.randomUUID()
+await client.sessions.create({ sessionId })
 await client.sessions.send({
-  conversationId,
-  executionId,
+  sessionId,
+  turnId,
   text: "Hello",
   attachments: [],
   files: [],
 })
-const view = await client.sessions.get({ conversationId })
+const view = await client.sessions.get({ sessionId })
 ```
 
 A conversation ID is a canonical lowercase hyphenated UUID. Message text is limited
 to 8 KiB of UTF-8, and execution and request IDs to 256 UTF-8 bytes. Text may be
 blank only when the message carries a file or an image. An intentional new send has a
-new `executionId`, even when its text is identical.
+new `turnId`, even when its text is identical.
 
 Nessa's own windows prepare a message once with `prepareSubmission`, from
 `@nessa/client/internal`, and send it with `client.chat.send`. The prepared message
@@ -584,10 +567,10 @@ import { permissionTargets } from "@nessa/client"
 const [waiting] = view.permissions
 if (waiting) {
   const review = await client.chat.readReview({
-    conversationId,
+    sessionId,
     review: waiting.review,
   })
-  const [target] = permissionTargets({ conversationId, permissions: [review] })
+  const [target] = permissionTargets({ sessionId, permissions: [review] })
   await client.chat.answerReview(target, review.options[0].id)
   // To dismiss a review that still waits instead:
   // await client.chat.cancelReview(target, "No longer needed")
@@ -608,10 +591,10 @@ import { questionTargets } from "@nessa/client"
 const [asked] = view.questions
 if (asked) {
   const question = await client.chat.readQuestion({
-    conversationId,
+    sessionId,
     question: asked.question,
   })
-  const [target] = questionTargets({ conversationId, questions: [question] })
+  const [target] = questionTargets({ sessionId, questions: [question] })
   // Render question.questions to collect its offered keys and values.
   await client.chat.answerQuestion(target, null) // decline the complete ask
 }
@@ -647,26 +630,26 @@ const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await bytes.ar
 const digest = `sha256:${[...hash].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
 
 // The conversation must exist first; `create` is idempotent.
-await client.sessions.create({ conversationId })
+await client.sessions.create({ sessionId })
 const begun = await client.sessions.beginAttachmentUpload({
-  conversationId,
+  sessionId,
   digest,
-  mimeType: "image/heic",
+  mediaType: "image/heic",
   size: bytes.size,
 })
 const stored =
   begun.ticket === null
     ? begun
-    : await client.files.upload({ ticket: begun.ticket, mimeType: "image/heic", bytes })
-const { digest: kept, mimeType, size } = stored
-if (kept === null || mimeType === null || size === null) throw new Error("Nothing was kept")
+    : await client.files.upload({ ticket: begun.ticket, mediaType: "image/heic", bytes })
+const { digest: kept, mediaType, size } = stored
+if (kept === null || mediaType === null || size === null) throw new Error("Nothing was kept")
 
 // Storage keeps any file; a message names only images. This is that step.
-const image = asImageAttachment({ digest: kept, mimeType, size })
+const image = asImageAttachment({ digest: kept, mediaType, size })
 if (image)
   await client.sessions.send({
-    conversationId,
-    executionId: crypto.randomUUID(),
+    sessionId,
+    turnId: crypto.randomUUID(),
     text: "What is in this picture?",
     attachments: [image],
     files: [],
@@ -701,7 +684,7 @@ A refused upload is a `Refusal` whose `code` says why:
 
 | `code` | Meaning | Ticket afterwards |
 | --- | --- | --- |
-| `temporarily_unavailable` | Too many uploads at once (503). | **Not spent**: try the same ticket again shortly. |
+| `busy` | Too many uploads at once (503). | **Not spent**: try the same ticket again shortly. |
 | `ticket_invalid` | Unknown, expired, or already used (401). | Spent; begin again. |
 | `size_mismatch`, `digest_mismatch` | Not the bytes the ticket was issued for (400, 422). | Spent. |
 | `upload_interrupted` | The body stopped arriving (400). | Spent. |
@@ -716,7 +699,7 @@ A refused upload is a `Refusal` whose `code` says why:
 An upload without an answer is a `CallFailed`: `timed_out` after this client's own three
 minutes, `cancelled`, `lost`, or `unreadable` for an answer this client does not know.
 The ticket is then spent or of unknown state. An upload is never repeated for you. Except after
-`temporarily_unavailable`, to try again begin again: bytes that did arrive answer
+`busy`, to try again begin again: bytes that did arrive answer
 `stored`.
 
 After `attachment_not_found` on a send, the conversation no longer holds a named image:
@@ -734,12 +717,12 @@ when it is not known, and choose again only when the review still waits.
 ### MCP Apps
 
 An MCP App is the UI of one MCP tool call, named by an `McpAppReference`: the
-call's `executionId` and `toolId`, and the host's own `instanceId` (a UUID) for
+call's `turnId` and `toolId`, and the host's own `instanceId` (a UUID) for
 this mount of it. The host makes the app's calls for it:
 
 ```ts
-const app = { executionId, toolId, instanceId: crypto.randomUUID() }
-const about = { conversationId, app, server: "charts" }
+const mountId = { turnId, toolId, instanceId: crypto.randomUUID() }
+const about = { sessionId, mountId, server: "charts" }
 const page = await client.plugins.getMcpAppResource({ ...about, uri })
 const html = await client.files.readAppResource(page)
 // …render `html` in a sandbox under page.csp and page.permissions…
@@ -748,7 +731,7 @@ const { resultJson } = await client.plugins.callMcpAppTool({
   tool: "delete_rows",
   argumentsJson: JSON.stringify({ rows: [1] }),
 })
-await client.plugins.releaseMcpApp({ conversationId, app })
+await client.plugins.releaseMcpApp({ sessionId, mountId })
 ```
 
 `readAppResource` sends one `GET /mcp-resources` to the gateway's own HTTP origin, with
@@ -759,7 +742,7 @@ ticket could not be audited). After any failure, ask for the resource again for 
 ticket.
 
 A destructive tool waits for the person's answer to a review with
-`origin: {kind: "app", server, tool}`, and the call waits as long as the contract says
+`origin: {kind: "mcpApp", server, tool}`, and the call waits as long as the contract says
 it may. What those deadlines cover, and what they do not, is the description of
 `mcpAppCallTiming`. `argumentsJson` is at most 32 KiB (`MAX_MCP_ARGUMENTS_BYTES`), the
 most a review shows. `mcpAppRequestProblem` says what is wrong with a tool's name, a
@@ -784,7 +767,7 @@ await client.plugins.sendMcpAppMessage(
 ```
 
 `sendMcpAppMessage` puts the text into the conversation as the person's turn,
-shown as the app's (`ConversationMessage.app`), and answers the turn it
+shown as the app's (`SessionMessage.mcpApp`), and answers the turn it
 became. Every new message waits on its own review; while a turn runs or input waits it
 is refused `turn_running`, never queued. The same `requestId` from the same
 mount is the same turn, and is not reviewed again (the design's M6).

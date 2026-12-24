@@ -19,7 +19,7 @@ export default story(
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
     const before = new Set(
-      (await client.sessions.list()).conversations.map((row) => row.conversationId),
+      (await client.sessions.list()).items.map((row) => row.sessionId),
     )
     const window = await people.owner.window("chromium")
     const field = window.page.getByRole("textbox", { name: "Message" }).first()
@@ -31,8 +31,8 @@ export default story(
       .click({ timeout: STEP_MS })
     const settled = await waitFor(
       async () => ({
-        listed: (await client.sessions.list()).conversations.filter(
-          (row) => !before.has(row.conversationId),
+        listed: (await client.sessions.list()).items.filter(
+          (row) => !before.has(row.sessionId),
         ),
         refused: await window.page.getByText("Agent needs setup").count(),
       }),
@@ -48,7 +48,7 @@ export default story(
     const [made] = settled.listed
     assert.equal(settled.listed.length, 1)
     const view = await waitFor(
-      () => client.sessions.get({ conversationId: made.conversationId }),
+      () => client.sessions.get({ sessionId: made.sessionId }),
       (read) => read.runtime !== undefined,
       abort,
       "the chat's agent to be known",
@@ -56,7 +56,7 @@ export default story(
     assert.equal(view.runtime?.agent, "codex")
     assert.equal(
       view.runtime?.model,
-      catalog.agents.find((agent) => agent.agent === "codex")?.defaultModel,
+      catalog.items.find((agent) => agent.agent === "codex")?.defaultModel,
     )
     await window.page.getByText(REPLY).first().waitFor({ timeout: STEP_MS })
     assert.equal(await window.page.getByText("Agent needs setup").count(), 0)

@@ -38,7 +38,7 @@ describe("the client as a page is given it", () => {
     expect(posted).toEqual([
       expect.objectContaining({
         method: "nessa/call",
-        params: { method: "record.list", params: {} },
+        params: { method: "records.list", params: {} },
       }),
     ])
   })

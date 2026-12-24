@@ -141,7 +141,7 @@ impl Setup {
         });
         let request = way_in
             .request(
-                "preview.open",
+                "previews.open",
                 "frame".into(),
                 params,
                 connected(person("ada", "acme")),
@@ -156,7 +156,7 @@ impl Setup {
 }
 
 fn of(port: u64) -> Value {
-    json!({ "conversationId": CHAT, "port": port })
+    json!({ "sessionId": CHAT, "port": port })
 }
 
 async fn settle() {
@@ -189,7 +189,9 @@ async fn a_ticket_reaches_the_service_once_it_is_held() {
 #[tokio::test(start_paused = true)]
 async fn each_refusal_has_its_own_code_and_opens_nothing() {
     let mut refusing = StandInGate::default();
-    refusing.refuses = Some(NotAdmitted { code: "forbidden" });
+    refusing.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     let admits = StandInGate::default();
     let no_worker = setup();
     *no_worker.workers.0.lock().unwrap() = None;
@@ -206,9 +208,9 @@ async fn each_refusal_has_its_own_code_and_opens_nothing() {
         owned: true,
     });
     let fine = setup();
-    let not_a_chat = json!({ "conversationId": "x", "port": 3000 });
+    let not_a_chat = json!({ "sessionId": "x", "port": 3000 });
     for (setup, gate, params, code) in [
-        (&fine, &refusing, of(3000), "forbidden"),
+        (&fine, &refusing, of(3000), "not_allowed"),
         (&fine, &admits, of(0), "invalid_request"),
         (&fine, &admits, of(65_536), "invalid_request"),
         (&fine, &admits, not_a_chat, "invalid_request"),
@@ -324,7 +326,7 @@ async fn a_person_who_may_not_any_more_is_refused_at_once() {
     setup.standing.is_lost();
     assert_eq!(setup.refused(ticket).await, NotShown::NotAllowed);
     let asked = setup.standing.asked();
-    assert!(asked.iter().all(|method| *method == "preview.open"));
+    assert!(asked.iter().all(|method| *method == "previews.open"));
 }
 
 async fn served(previews: Arc<Previews>) -> SocketAddr {

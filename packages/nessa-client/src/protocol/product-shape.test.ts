@@ -136,20 +136,20 @@ describe("the shape checker", () => {
 
 describe("an answer at the boundary", () => {
   it("is refused with the method and where it first differs", () => {
-    expect(() => fittingAnswer("terminal.focus", { extra: 1 })).toThrow(
+    expect(() => fittingAnswer("terminals.focus", { extra: 1 })).toThrow(
       NessaAnswerShapeError,
     )
-    expect(() => fittingAnswer("terminal.focus", { extra: 1 })).toThrow(
-      "Invalid terminal.focus answer: EmptyResult: unexpected extra",
+    expect(() => fittingAnswer("terminals.focus", { extra: 1 })).toThrow(
+      "Invalid terminals.focus answer: EmptyResult: unexpected extra",
     )
   })
 
   it("says so on the console, where the app's end-to-end checks read it", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
-      expect(() => fittingAnswer("terminal.focus", { secret: "hunter2" })).toThrow()
+      expect(() => fittingAnswer("terminals.focus", { secret: "hunter2" })).toThrow()
       expect(said).toHaveBeenCalledWith(
-        "Invalid terminal.focus answer: EmptyResult: unexpected secret",
+        "Invalid terminals.focus answer: EmptyResult: unexpected secret",
       )
       expect(JSON.stringify(said.mock.calls)).not.toContain("hunter2")
     } finally {
@@ -159,7 +159,7 @@ describe("an answer at the boundary", () => {
 
   it("is a copy, so what was checked is what the caller reads", () => {
     const answer = {}
-    const checked = fittingAnswer("terminal.focus", answer)
+    const checked = fittingAnswer("terminals.focus", answer)
     expect(checked).toEqual({})
     expect(checked).not.toBe(answer)
   })

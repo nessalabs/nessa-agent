@@ -16,7 +16,7 @@ export const openIssue: Action = {
         .create({
           projectId: parent?.projectId ?? random.pick(PROJECTS),
           title: `Opened ${random.int(1_000_000)}`,
-          ...(parent === undefined ? {} : { parent: parent.issueId }),
+          ...(parent === undefined ? {} : { parentIssueId: parent.issueId }),
         })
         .then(({ issue }) => issue)
       const refused = await refusal(opening)

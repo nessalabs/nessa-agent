@@ -110,7 +110,7 @@ export function inMemoryArtifacts({
   let added = 0
 
   const versionOf = (
-    file: Pick<FilePart, "artifactId" | "name" | "mimeType">,
+    file: Pick<FilePart, "artifactId" | "name" | "mediaType">,
     version: number,
     text: string,
     author: ArtifactAuthor,
@@ -119,7 +119,7 @@ export function inMemoryArtifacts({
     version,
     name: file.name,
     digest: digestOf(file.artifactId, version),
-    mimeType: file.mimeType,
+    mediaType: file.mediaType,
     size: encoder.encode(text).byteLength,
     author,
     recordedAt: now(),
@@ -184,7 +184,7 @@ export function inMemoryArtifacts({
 
   const shownOf = (found: Held): ArtifactVersion => {
     const { version, text } = newestOf(found)
-    const title = found.renamed ? undefined : headingOf(version.mimeType, text)
+    const title = found.renamed ? undefined : headingOf(version.mediaType, text)
     return title === undefined ? version : { ...version, title }
   }
 
@@ -240,7 +240,7 @@ export function inMemoryArtifacts({
       const { version, text } = newestOf(
         find({ gatewayId: LOCAL_GATEWAY_ID, artifactId: from }),
       )
-      const file = { artifactId: to, name: version.name, mimeType: version.mimeType }
+      const file = { artifactId: to, name: version.name, mediaType: version.mediaType }
       held.set(to, {
         listed: {
           kind: "page",
@@ -331,7 +331,7 @@ export function inMemoryArtifacts({
       const artifactId = `added-${added}`
       const text = "\n"
       const version = versionOf(
-        { artifactId, name, mimeType: "text/markdown" },
+        { artifactId, name, mediaType: "text/markdown" },
         1,
         text,
         person,
@@ -350,19 +350,19 @@ export function inMemoryArtifacts({
         change: 1,
         gone: false,
       })
-      const { mimeType, size, digest, recordedAt } = version
+      const { mediaType: mimeType, size, digest, recordedAt } = version
       return {
         artifactId,
         name,
-        mimeType,
+        mediaType: mimeType,
         kind: "document",
         size,
         version: 1,
         digest,
-        recordedAt,
+        recordedAtMs: recordedAt,
         publisher: "person",
         reach: "own",
-        change: 1,
+        revision: 1,
         ...(channelId === undefined ? {} : { channelId }),
       }
     },
@@ -408,13 +408,13 @@ export function inMemoryArtifacts({
               artifactId: newest.artifactId,
               name: newest.name,
               ...(newest.title === undefined ? {} : { title: newest.title }),
-              mimeType: newest.mimeType,
+              mediaType: newest.mediaType,
               kind: listed.kind,
               size: newest.size,
               version: newest.version,
               digest: newest.digest,
-              recordedAt,
-              change: found.change,
+              recordedAtMs: recordedAt,
+              revision: found.change,
               ...(openedAt !== undefined ? { openedAt } : {}),
               ...(recent
                 ? {
@@ -452,7 +452,9 @@ export function inMemoryArtifacts({
       const rows = everyKind
         .filter((row) => ask.kind === undefined || row.kind === ask.kind)
         .sort((a, b) =>
-          recent ? (b.recentAt ?? 0) - (a.recentAt ?? 0) : b.recordedAt - a.recordedAt,
+          recent
+            ? (b.recentAt ?? 0) - (a.recentAt ?? 0)
+            : b.recordedAtMs - a.recordedAtMs,
         )
       const from = ask.cursor?.seq ?? 0
       const page: LibraryPage = {

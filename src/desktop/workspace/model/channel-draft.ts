@@ -143,7 +143,7 @@ export function channelsIn(
 /** The last part of a path, as a row names a file or folder. */
 export function pathName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "")
-  return trimmed.split(/[\\/]/).pop() || trimmed
+  return trimmed.split(/[\\/]/).pop() || path
 }
 
 /** A path under the person's home, written from `~`. */
@@ -171,9 +171,8 @@ export type ChannelFailure =
   | "limit"
   | "conflict"
   | "invalid"
-  | "forbidden"
+  | "not_allowed"
   | "unavailable"
-  /** Where it runs changed since the window read it (`channel.setHome`). */
   | "place-changed"
   /** The box it would start on is not the person's any more. */
   | "box-not-found"
@@ -207,7 +206,7 @@ export function failureText(failure: ChannelFailure): string {
       return "This project was already made differently. Close this and start again."
     case "invalid":
       return "Something here isn’t one a project can hold. Check the name and instructions."
-    case "forbidden":
+    case "not_allowed":
       return "This window can’t make projects, or give one to that team."
     case "unavailable":
       return "Nessa didn’t answer. Try again."

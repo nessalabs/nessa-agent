@@ -13,7 +13,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const created = await newChat(client, { agent: "codex" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["earlier answer"] }, { do: "end" }],
@@ -29,7 +29,7 @@ export default story(
       "the earlier turn to complete",
     )
     assert.equal(firstSettled.turn.status, "completed")
-    assert.equal(firstSettled.turn.executionId, earlier.executionId)
+    assert.equal(firstSettled.turn.turnId, earlier.turnId)
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["retried answer"] }, { do: "end" }],
@@ -40,22 +40,22 @@ export default story(
     const settled = await waitForTurn(
       client,
       conversationId,
-      new Set([earlier.executionId]),
+      new Set([earlier.turnId]),
       retriedText,
       abort,
       "the prepared submission's turn to complete",
     )
     assert.equal(settled.turn.status, "completed")
-    assert.equal(settled.turn.executionId, submitted.executionId)
+    assert.equal(settled.turn.turnId, submitted.turnId)
 
     const again = await client.chat.send(prepared)
     assert.equal(
-      again.executionId,
-      submitted.executionId,
-      "resubmitting a settled request id must return the original executionId",
+      again.turnId,
+      submitted.turnId,
+      "resubmitting a settled request id must return the original turnId",
     )
 
-    const view = await client.sessions.get({ conversationId })
+    const view = await client.sessions.get({ sessionId: conversationId })
     const matching = view.messages.filter((each) => each.userText === retriedText)
     assert.equal(matching.length, 1, "the conversation must hold the resent message once")
   },

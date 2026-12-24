@@ -1,10 +1,10 @@
-import type { ConversationPermissionSelectionState } from "../generated/product.js"
+import type { SessionPermissionSelectionState } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { Refusal } from "./call-errors.js"
 
 export function reviewSelection(
   error: unknown,
-): ConversationPermissionSelectionState | undefined {
+): SessionPermissionSelectionState | undefined {
   if (!(error instanceof Refusal || error instanceof NessaRpcError)) return undefined
   const { details } = error
   if (

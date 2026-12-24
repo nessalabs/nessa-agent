@@ -14,7 +14,7 @@ use nessa_conversation_stores::conversation_test_support::{
 use nessa_gateway_sessions::contract_tests::{upkeep_contract, Listed, UpkeepHarness};
 use nessa_gateway_sessions::stand_ins::{Chat, KeptUpkeep};
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, ServiceUpkeep};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
@@ -175,14 +175,14 @@ async fn spec_sessarea_003_write_fails_or_breaks() {
     let title = ConversationTitle::new("Lost").unwrap();
 
     real.summaries.record_fails.store(true, Ordering::SeqCst);
-    let unwritten = lost(ConversationErrorCode::ConversationStorageUnavailable);
+    let unwritten = lost(SessionErrorCode::Unavailable);
     assert_eq!(real.upkeep.rename(opened(), title).await, unwritten);
     assert_eq!(real.upkeep.archive(opened(), true).await, unwritten);
 
     real.summaries.record_panics.store(true, Ordering::SeqCst);
     assert_eq!(
         real.upkeep.archive(opened(), true).await,
-        lost(ConversationErrorCode::TemporarilyUnavailable)
+        lost(SessionErrorCode::Busy)
     );
 }
 
@@ -232,7 +232,7 @@ async fn spec_sessarea_003_deletion_write_fails() {
     assert_eq!(
         failed,
         Err(Failed {
-            code: ConversationErrorCode::ConversationStorageUnavailable,
+            code: SessionErrorCode::Unavailable,
             applied: Applied::Unknown,
         })
     );
@@ -276,9 +276,7 @@ async fn spec_sessarea_013_causes_are_logged() {
     assert!(real.upkeep.rename(chat, title).await.is_err());
     let written = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
     assert!(
-        written.contains(
-            "method=\"conversation.rename\" code=\"conversation_not_found\" causes=not-found"
-        ),
+        written.contains("method=\"sessions.rename\" code=\"session_not_found\" causes=not-found"),
         "{written}"
     );
 }

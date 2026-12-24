@@ -2,14 +2,14 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactSource;
 use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
 use nessa_contract_work::methods::{
-    ArtifactChats, ArtifactChatsError, ArtifactLibrary, ArtifactLibraryError,
+    ArtifactsList, ArtifactsListError, ArtifactsListSessions, ArtifactsListSessionsError,
 };
 use nessa_contract_work::{
     limits::{DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS},
     shapes::{
-        ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactLibraryCursor,
-        ArtifactLibraryParams, ArtifactLibraryResult, ArtifactLibraryRow, ArtifactLibrarySort,
-        ArtifactReach,
+        ArtifactLibraryCursor, ArtifactLibraryRow, ArtifactLibrarySort, ArtifactReach,
+        ArtifactSession, ArtifactsListParams, ArtifactsListResult, ArtifactsListSessionsParams,
+        ArtifactsListSessionsResult,
     },
 };
 use nessa_conversation::application::{
@@ -27,12 +27,12 @@ use super::refusals::unread;
 use super::{artifact, chat, malformed, ArtifactsArea};
 
 #[async_trait]
-impl Handle<ArtifactLibrary> for ArtifactsArea {
+impl Handle<ArtifactsList> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactLibraryParams,
-    ) -> Result<ArtifactLibraryResult, Refused<ArtifactLibraryError>> {
+        params: ArtifactsListParams,
+    ) -> Result<ArtifactsListResult, Refused<ArtifactsListError>> {
         let (reader, artifacts) = self.acting(caller, caller.frame()).await?;
         let ask = ask(params).ok_or_else(malformed)?;
         let sort = ask.sort;
@@ -42,28 +42,28 @@ impl Handle<ArtifactLibrary> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactChats> for ArtifactsArea {
+impl Handle<ArtifactsListSessions> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactChatsParams,
-    ) -> Result<ArtifactChatsResult, Refused<ArtifactChatsError>> {
+        params: ArtifactsListSessionsParams,
+    ) -> Result<ArtifactsListSessionsResult, Refused<ArtifactsListSessionsError>> {
         let (reader, artifacts) = self.acting(caller, caller.frame()).await?;
-        let after = params.cursor.as_deref().map(chat).transpose()?;
+        let after = params.after.as_deref().map(chat).transpose()?;
         let page = artifacts
             .chats(reader, artifact(&params.artifact_id)?, after)
             .await
             .map_err(unread)?;
-        Ok(ArtifactChatsResult {
+        Ok(ArtifactsListSessionsResult {
             artifact_id: params.artifact_id,
-            chats: page
+            items: page
                 .rows
                 .into_iter()
-                .map(|ArtifactChatRow { link, made, title }| ArtifactChat {
-                    conversation_id: link.conversation.to_string(),
+                .map(|ArtifactChatRow { link, made, title }| ArtifactSession {
+                    session_id: link.conversation.to_string(),
                     title,
                     made,
-                    linked_at: link.linked_at_ms,
+                    linked_at_ms: link.linked_at_ms,
                 })
                 .collect(),
             next: page.next.map(|chat| chat.to_string()),
@@ -71,7 +71,7 @@ impl Handle<ArtifactChats> for ArtifactsArea {
     }
 }
 
-fn ask(params: ArtifactLibraryParams) -> Option<LibraryAsk> {
+fn ask(params: ArtifactsListParams) -> Option<LibraryAsk> {
     let sort = match params.sort {
         ArtifactLibrarySort::Newest => LibrarySort::Newest,
         ArtifactLibrarySort::Recent => LibrarySort::Recent,
@@ -89,11 +89,11 @@ fn ask(params: ArtifactLibraryParams) -> Option<LibraryAsk> {
     {
         return None;
     }
-    let cursor = match params.cursor {
+    let cursor = match params.after {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
             seq: listed(cursor.seq)?,
-            at: match cursor.at {
+            at: match cursor.at_ms {
                 Some(at) => Some(listed(at)?),
                 None => None,
             },
@@ -104,7 +104,7 @@ fn ask(params: ArtifactLibraryParams) -> Option<LibraryAsk> {
         sort,
         cursor,
         limit,
-        channel: match params.channel_id {
+        channel: match params.project_id {
             Some(channel) => Some(ChannelId::new(&channel).ok()?),
             None => None,
         },
@@ -118,7 +118,7 @@ fn ask(params: ArtifactLibraryParams) -> Option<LibraryAsk> {
             ArtifactReach::Share => LibraryReach::Share,
         }),
         kind: params.kind.map(domain_kind),
-        app: match params.app {
+        app: match params.plugin {
             Some(app) => Some(ExtensionAppId::new(app).ok()?),
             None => None,
         },
@@ -130,7 +130,7 @@ fn listed(place: u64) -> Option<u64> {
     i64::try_from(place).ok().map(i64::unsigned_abs)
 }
 
-fn fitted(sort: LibrarySort, page: LibraryPage) -> serde_json::Result<ArtifactLibraryResult> {
+fn fitted(sort: LibrarySort, page: LibraryPage) -> serde_json::Result<ArtifactsListResult> {
     let count = page.rows.len();
     let mut rows: Vec<(LibraryPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
     let mut used = 0_usize;
@@ -152,19 +152,19 @@ fn fitted(sort: LibrarySort, page: LibraryPage) -> serde_json::Result<ArtifactLi
     let next = next.map(|place| ArtifactLibraryCursor {
         incarnation: page.incarnation.clone(),
         seq: place.seq,
-        at: match sort {
+        at_ms: match sort {
             LibrarySort::Newest => None,
             LibrarySort::Recent => Some(place.at),
         },
     });
-    Ok(ArtifactLibraryResult {
-        rows: rows.into_iter().map(|(_, row)| row).collect(),
+    Ok(ArtifactsListResult {
+        items: rows.into_iter().map(|(_, row)| row).collect(),
         next,
         whole: page.whole,
         kinds: page
             .kinds
             .map(|kinds| kinds.into_iter().map(kind_told).collect()),
-        apps: page
+        plugins: page
             .apps
             .map(|apps| apps.iter().map(|app| app.as_str().to_owned()).collect()),
     })
@@ -172,35 +172,35 @@ fn fitted(sort: LibrarySort, page: LibraryPage) -> serde_json::Result<ArtifactLi
 
 fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
     ArtifactLibraryRow {
-        recent_at: match sort {
+        recent_at_ms: match sort {
             LibrarySort::Newest => None,
             LibrarySort::Recent => Some(row.artifact.at.at),
         },
-        conversation_id: row.conversation.map(|chat| chat.to_string()),
+        session_id: row.conversation.map(|chat| chat.to_string()),
         artifact_id: row.artifact.id.to_string(),
         name: row.artifact.name.as_str().to_owned(),
         title: row.artifact.title.map(|title| title.as_str().to_owned()),
-        mime_type: row.artifact.file.media_type().as_str().to_owned(),
+        media_type: row.artifact.file.media_type().as_str().to_owned(),
         kind: kind_told(row.kind),
         size: row.artifact.file.size(),
         version: u64::from(row.artifact.version),
         digest: row.artifact.file.digest().to_string(),
-        recorded_at: row.artifact.recorded_at_ms,
+        recorded_at_ms: row.artifact.recorded_at_ms,
         publisher: match row.artifact.source {
             ArtifactSource::Lease { .. } => ArtifactActorKind::Agent,
             ArtifactSource::Person | ArtifactSource::App { .. } => ArtifactActorKind::Person,
         },
-        app: row.artifact.source.app().map(|app| app.as_str().to_owned()),
+        plugin: row.artifact.source.app().map(|app| app.as_str().to_owned()),
         reach: match row.reach {
             LibraryReach::Own => ArtifactReach::Own,
             LibraryReach::Group => ArtifactReach::Group,
             LibraryReach::Share => ArtifactReach::Share,
         },
-        channel_id: row.channel,
+        project_id: row.channel,
         place: row.place.as_ref().map(place_told),
-        change: row.artifact.change,
-        chat_title: row.title,
-        opened_at: row.artifact.opened_at_ms,
+        revision: row.artifact.change,
+        session_title: row.title,
+        opened_at_ms: row.artifact.opened_at_ms,
     }
 }
 

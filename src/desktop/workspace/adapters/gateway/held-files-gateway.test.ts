@@ -10,18 +10,18 @@ import { qualifyEntityId } from "../../model/gateway-id"
 import { heldFilesGateway } from "./held-files-gateway"
 
 const remoteChat = qualifyEntityId("gw-2", "c1")
-const file = { digest: "sha256:d", mimeType: "text/markdown", size: 4 }
+const file = { digest: "sha256:d", mediaType: "text/markdown", size: 4 }
 const signal = () => new AbortController().signal
 const refused = (code: string) =>
-  new Refusal("artifact.read", code, "no", { message: code, listed: true })
+  new Refusal("artifacts.read", code, "no", { message: code, listed: true })
 const mismatch = () =>
-  new CallFailed("artifact.read", "unreadable", "no", { cause: new FileMismatch() })
+  new CallFailed("artifacts.read", "unreadable", "no", { cause: new FileMismatch() })
 
 function reading(inChat: Error, alone?: Error) {
   const asked: unknown[] = []
   const read = heldFilesGateway(async (gatewayId) => {
     return {
-      read: async ({ conversationId, artifactId }: HeldFileParams) => {
+      read: async ({ sessionId: conversationId, artifactId }: HeldFileParams) => {
         asked.push([gatewayId, conversationId ?? { artifactId }])
         if (conversationId !== undefined) throw inChat
         if (alone) throw alone
@@ -33,19 +33,18 @@ function reading(inChat: Error, alone?: Error) {
 }
 
 describe("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] an artifact's file", () => {
-  it.each([
-    "attachment_not_found",
-    "conversation_deleted",
-    "conversation_not_found",
-  ] as const)("is read by the artifact when its chat answers %s", async (code) => {
-    const { read, asked } = reading(refused(code))
-    const holder = artifactHolder(artifactIn(remoteChat, "a1"))
-    expect(await (await read(holder, file, signal())).text()).toBe("plan")
-    expect(asked).toEqual([
-      ["gw-2", "c1"],
-      ["gw-2", { artifactId: "a1" }],
-    ])
-  })
+  it.each(["attachment_not_found", "session_deleted", "session_not_found"] as const)(
+    "is read by the artifact when its chat answers %s",
+    async (code) => {
+      const { read, asked } = reading(refused(code))
+      const holder = artifactHolder(artifactIn(remoteChat, "a1"))
+      expect(await (await read(holder, file, signal())).text()).toBe("plan")
+      expect(asked).toEqual([
+        ["gw-2", "c1"],
+        ["gw-2", { artifactId: "a1" }],
+      ])
+    },
+  )
 
   it("is not asked for twice when the bytes are damaged, or in a chat's own message", async () => {
     const damaged = reading(mismatch())
@@ -63,7 +62,7 @@ describe("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] an ar
 
   it("says what the chat answered when the artifact is refused too", async () => {
     for (const alone of ["attachment_not_found", "invalid_request"]) {
-      const { read } = reading(refused("conversation_deleted"), refused(alone))
+      const { read } = reading(refused("session_deleted"), refused(alone))
       const holder = artifactHolder(artifactIn("c1", "a1"))
       await expect(read(holder, file, signal())).rejects.toMatchObject({
         reason: "deleted",
@@ -72,8 +71,8 @@ describe("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] an ar
   })
 
   it("does not say an artifact is gone when its gateway could not answer", async () => {
-    const busy = refused("temporarily_unavailable")
-    const { read } = reading(refused("conversation_deleted"), busy)
+    const busy = refused("busy")
+    const { read } = reading(refused("session_deleted"), busy)
     const holder = artifactHolder(artifactIn("c1", "a1"))
     await expect(read(holder, file, signal())).rejects.not.toMatchObject({
       reason: "deleted",

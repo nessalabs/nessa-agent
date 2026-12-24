@@ -238,7 +238,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         {
           ...held,
           contents: [
-            { copyId: tools.newId("copy"), at: tools.now, by: tools.you },
+            { copyId: tools.newId("copy"), atMs: tools.now, by: tools.you },
             ...held.contents,
           ],
         },
@@ -258,14 +258,14 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
             role: change.role,
             state: "invited",
             here: false,
-            change: 1,
+            revision: 1,
           },
         ],
       }
     case "set_role": {
       const person = changeable(held.people, change)
       return withPeople(held, person, [
-        { ...person, role: change.role, change: person.change + 1 },
+        { ...person, role: change.role, revision: person.revision + 1 },
       ])
     }
     case "remove_person":
@@ -280,7 +280,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         artifact: change.artifact,
         version: change.version,
         by: tools.you,
-        at: tools.now,
+        atMs: tools.now,
         url: `https://${releaseId}.nessa.page`,
         over: waitsForMerge(held, change.version) ? undefined : held.liveId,
       })
@@ -317,7 +317,7 @@ export function draftOf({ page, liveId }: HeldPage): PublishedPage["draft"] {
 }
 
 function draftRelease(draft: HeldDraft): HeldPage["releases"][number] {
-  const { releaseId, version, by, at } = draft
+  const { releaseId, version, by, atMs: at } = draft
   return { releaseId, by, at, ...(version === undefined ? {} : { version }) }
 }
 
@@ -355,6 +355,6 @@ function changeable(
   const found = people.find((each) => each.personId === personId)
   if (!found) return refuse({ kind: "gone" })
   if (found.role === "owner") refuse({ kind: "not_allowed" })
-  if (found.change !== overPerson) refuse({ kind: "changed_since" })
+  if (found.revision !== overPerson) refuse({ kind: "changed_since" })
   return found
 }

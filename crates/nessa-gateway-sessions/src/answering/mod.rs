@@ -5,8 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_contract_sessions::methods::{
-    ConversationAnswer, ConversationAnswerQuestion, ConversationCancel,
-    ConversationPermissionReview, ConversationQuestionReview,
+    QuestionsAnswer, QuestionsRead, ReviewsAnswer, ReviewsCancel, ReviewsRead,
 };
 use nessa_conversation::application::QuestionChoiceInput;
 use nessa_gateway_frame::Routes;
@@ -75,10 +74,10 @@ impl AnsweringArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationAnswer, _>(&area)
-            .on::<ConversationAnswerQuestion, _>(&area)
-            .on::<ConversationCancel, _>(&area)
-            .on::<ConversationPermissionReview, _>(&area)
-            .on::<ConversationQuestionReview, _>(&area)
+            .on::<ReviewsAnswer, _>(&area)
+            .on::<QuestionsAnswer, _>(&area)
+            .on::<ReviewsCancel, _>(&area)
+            .on::<ReviewsRead, _>(&area)
+            .on::<QuestionsRead, _>(&area)
     }
 }

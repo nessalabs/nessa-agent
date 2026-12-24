@@ -16,9 +16,10 @@ use nessa_auth::application::ports::{AccessAdmission, Clock};
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_contract_people::methods::{
-    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
+    SharesGetCandidates, SharesList, SharesListReceived, SharesListSessions, SharesRevoke,
+    SharesSet,
 };
-use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ShareAnswer, ShareAsk, SharedTarget,
     SharedWork,
@@ -95,7 +96,7 @@ pub trait SharedChats: Send + Sync {
         &self,
         caller: &Caller,
         project: &str,
-    ) -> Result<ShareChatsResult, NotShared>;
+    ) -> Result<SharesListSessionsResult, NotShared>;
 }
 
 pub struct SharingArea {
@@ -111,17 +112,17 @@ impl SharingArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ShareGrant, _>(&area)
-            .on::<ShareRevoke, _>(&area)
-            .on::<ShareList, _>(&area)
-            .on::<ShareReceived, _>(&area)
-            .on::<ShareChats, _>(&area)
-            .on::<ShareCandidates, _>(&area)
+            .on::<SharesSet, _>(&area)
+            .on::<SharesRevoke, _>(&area)
+            .on::<SharesList, _>(&area)
+            .on::<SharesListReceived, _>(&area)
+            .on::<SharesListSessions, _>(&area)
+            .on::<SharesGetCandidates, _>(&area)
     }
 
     fn shares<E: FromShares>(&self) -> Result<&dyn WorkShares, Refused<E>> {
         let shares = self.shares.as_deref();
-        shares.ok_or(Refused::Because(E::UNAVAILABLE))
+        shares.ok_or(Refused::nothing_done(E::UNAVAILABLE))
     }
 }
 

@@ -2158,7 +2158,7 @@ async fn live_notes(
     apps: &InstalledApps,
     package: &InlinePackage,
     digest: &str,
-    turned_off: Vec<nessa_types::app_rights::AppRight>,
+    turned_off: Vec<nessa_types::app_rights::PluginRight>,
 ) {
     apps.install(
         owner(),
@@ -2190,8 +2190,8 @@ fn approved_by_person(digest: &str) -> nessa_installed_apps::application::Update
 
 #[tokio::test]
 async fn spec_appright_004_an_install_that_names_no_choice_leaves_what_reaches_everywhere_off() {
-    use nessa_types::app_rights::AppRight;
-    for right in AppRight::ALL {
+    use nessa_types::app_rights::PluginRight;
+    for right in PluginRight::ALL {
         let name = right.as_str();
         let wide = name.ends_with(".everywhere") || name == "everything";
         for (turned_off, off) in [
@@ -2228,61 +2228,66 @@ async fn spec_appright_004_an_install_that_names_no_choice_leaves_what_reaches_e
 #[tokio::test]
 async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing_wide_on() {
     use nessa_installed_apps::application::{UpdateApproval, UpdateOutcome};
-    use nessa_types::app_rights::AppRight::{self, *};
+    use nessa_types::app_rights::PluginRight::{self, *};
     type Case = (
-        &'static [AppRight],
-        &'static [AppRight],
-        &'static [AppRight],
+        &'static [PluginRight],
+        &'static [PluginRight],
+        &'static [PluginRight],
         &'static [&'static str],
     );
     let cases: [Case; 8] = [
         (
-            &[ChatsChangeEverywhere],
+            &[SessionsChangeEverywhere],
             &[],
-            &[ChatsReadEverywhere, ChatsChangeEverywhere],
+            &[SessionsReadEverywhere, SessionsChangeEverywhere],
             &[],
         ),
         (
-            &[ChatsChangeEverywhere],
-            &[ChatsChangeEverywhere],
-            &[ChatsReadEverywhere, ChatsChangeEverywhere],
-            &["chats.change.everywhere", "chats.read.everywhere"],
+            &[SessionsChangeEverywhere],
+            &[SessionsChangeEverywhere],
+            &[SessionsReadEverywhere, SessionsChangeEverywhere],
+            &["sessions.change.everywhere", "sessions.read.everywhere"],
         ),
         (
-            &[ChatsChangeEverywhere],
+            &[SessionsChangeEverywhere],
             &[],
-            &[ChatsReadEverywhere],
-            &["chats.read.everywhere"],
+            &[SessionsReadEverywhere],
+            &["sessions.read.everywhere"],
         ),
         (
-            &[ChatsRead],
+            &[SessionsRead],
             &[],
-            &[ChatsRead, IssuesRead, TerminalsChangeEverywhere],
+            &[SessionsRead, IssuesRead, TerminalsChangeEverywhere],
             &["terminals.change.everywhere"],
         ),
         (
-            &[ChatsRead, ChatsChange],
-            &[ChatsChange],
-            &[ChatsRead, ChatsChange, ChatsReadEverywhere],
-            &["chats.change", "chats.read.everywhere"],
+            &[SessionsRead, SessionsChange],
+            &[SessionsChange],
+            &[SessionsRead, SessionsChange, SessionsReadEverywhere],
+            &["sessions.change", "sessions.read.everywhere"],
         ),
         (
-            &[ChatsReadEverywhere],
+            &[SessionsReadEverywhere],
             &[],
-            &[ChatsReadEverywhere, ChatsChangeEverywhere],
-            &["chats.change.everywhere"],
+            &[SessionsReadEverywhere, SessionsChangeEverywhere],
+            &["sessions.change.everywhere"],
         ),
-        (&[Everything], &[], &[Everything, ChatsReadEverywhere], &[]),
+        (
+            &[Everything],
+            &[],
+            &[Everything, SessionsReadEverywhere],
+            &[],
+        ),
         (
             &[Everything],
             &[Everything],
-            &[Everything, ChatsReadEverywhere],
-            &["chats.read.everywhere", "everything"],
+            &[Everything, SessionsReadEverywhere],
+            &["everything", "sessions.read.everywhere"],
         ),
     ];
     for (first, off, next, expected) in cases {
         let (_folder, apps, _audit) = apps_with_credentials();
-        let named = |rights: &[AppRight]| -> Vec<&str> {
+        let named = |rights: &[PluginRight]| -> Vec<&str> {
             rights.iter().map(|right| right.as_str()).collect()
         };
         let (package, digest) = version_of(&apps, "1.0.0", &named(first), &[], None).await;
@@ -2405,12 +2410,12 @@ async fn spec_plugin_005_blocked_cannot_set_up() {
 async fn spec_plugin_005_local_update_asks_again() {
     use nessa_apps_core::update::VersionTrust;
     use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
         &apps,
         "1.0.0",
-        &["chats.read", "chats.change"],
+        &["sessions.read", "sessions.change"],
         &[],
         Some("apps.example.com"),
     )
@@ -2418,12 +2423,18 @@ async fn spec_plugin_005_local_update_asks_again() {
     let (next, next_digest) = version_of(
         &apps,
         "1.1.0",
-        &["chats.read", "chats.change"],
+        &["sessions.read", "sessions.change"],
         &[],
         Some("apps.example.com"),
     )
     .await;
-    live_notes(&apps, &first, &first_digest, vec![AppRight::ChatsChange]).await;
+    live_notes(
+        &apps,
+        &first,
+        &first_digest,
+        vec![PluginRight::SessionsChange],
+    )
+    .await;
     let before = apps.read_setup(&id("notes")).await.unwrap();
     let chats = Chats::default();
     chats.hold("app:owner:notes", "n1", true);
@@ -2443,7 +2454,7 @@ async fn spec_plugin_005_local_update_asks_again() {
         (
             next_digest.as_str(),
             VersionTrust::Local,
-            vec![AppRight::ChatsChange]
+            vec![PluginRight::SessionsChange]
         )
     );
     assert_eq!(held_digest(&apps).await, first_digest, "nothing installed");
@@ -2504,7 +2515,7 @@ async fn spec_plugin_005_local_update_asks_again() {
             &next,
             Some(nessa_installed_apps::application::UpdateApproval {
                 reviewed_digest: next_digest.clone(),
-                turned_off: Some(vec![AppRight::ChatsRead]),
+                turned_off: Some(vec![PluginRight::SessionsRead]),
             }),
         )
         .await
@@ -2520,7 +2531,7 @@ async fn spec_plugin_005_local_update_asks_again() {
     assert_eq!(setup.project_id, before.project_id);
     assert_eq!(setup.step, before.step);
     assert_eq!(setup.generation.get(), before.generation.get() + 1);
-    assert_eq!(setup.turned_off, ["chats.change", "chats.read"]);
+    assert_eq!(setup.turned_off, ["sessions.change", "sessions.read"]);
     assert_eq!(
         setup.trust,
         VersionTrust::Local,
@@ -2540,7 +2551,7 @@ async fn spec_plugin_005_local_update_asks_again() {
                 installed_trust: "local",
                 widened: false,
                 approved_by: UpdateApprover::Person,
-                turned_off: vec!["chats.read", "chats.change"],
+                turned_off: vec!["sessions.read", "sessions.change"],
             },
             AppsEvent::CredentialsRevoked { revoked: 1 },
             AppsEvent::ConversationsStopped,
@@ -2576,12 +2587,12 @@ async fn spec_plugin_005_local_update_asks_again() {
 #[tokio::test]
 async fn spec_plugin_005_wider_update_asks_again() {
     use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
         &apps,
         "1.0.0",
-        &["chats.read", "chats.change"],
+        &["sessions.read", "sessions.change"],
         &[],
         Some("apps.example.com"),
     )
@@ -2589,7 +2600,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
     let (same, same_digest) = version_of(
         &apps,
         "1.1.0",
-        &["chats.change", "chats.read"],
+        &["sessions.change", "sessions.read"],
         &[],
         Some("apps.example.com"),
     )
@@ -2597,7 +2608,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
     let (narrower, narrower_digest) = version_of(
         &apps,
         "1.2.0",
-        &["chats.change"],
+        &["sessions.change"],
         &[],
         Some("apps.example.com"),
     )
@@ -2605,7 +2616,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
     let (github, github_digest) = version_of(
         &apps,
         "1.3.0",
-        &["chats.change", "issues.read.everywhere"],
+        &["sessions.change", "issues.read.everywhere"],
         &[],
         Some("apps.example.com"),
     )
@@ -2613,7 +2624,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
     let (notifying, notifying_digest) = version_of(
         &apps,
         "1.4.0",
-        &["chats.change"],
+        &["sessions.change"],
         &["notifications"],
         Some("apps.example.com"),
     )
@@ -2629,7 +2640,13 @@ async fn spec_plugin_005_wider_update_asks_again() {
             .await
             .unwrap();
     }
-    live_notes(&apps, &first, &first_digest, vec![AppRight::ChatsChange]).await;
+    live_notes(
+        &apps,
+        &first,
+        &first_digest,
+        vec![PluginRight::SessionsChange],
+    )
+    .await;
 
     let on_check = apps
         .update(owner(), None, "u1".into(), &same, None)
@@ -2640,7 +2657,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
     };
     assert_eq!(
         setup.turned_off,
-        vec!["chats.change".to_owned()],
+        vec!["sessions.change".to_owned()],
         "what was off stays off"
     );
     assert!(events(&audit).contains(&AppsEvent::UpdateRequested {
@@ -2651,7 +2668,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
         installed_trust: "team",
         widened: false,
         approved_by: UpdateApprover::SignatureCheck,
-        turned_off: vec!["chats.change"],
+        turned_off: vec!["sessions.change"],
     }));
     assert!(matches!(
         apps.update(owner(), None, "u2".into(), &narrower, None)
@@ -2687,8 +2704,8 @@ async fn spec_plugin_005_wider_update_asks_again() {
 #[tokio::test]
 async fn spec_plugin_005_an_update_that_cannot_end_the_app_or_be_recorded_installs_nothing() {
     let (_folder, apps, audit) = apps_with_credentials();
-    let (first, first_digest) = version_of(&apps, "1.0.0", &["chats.read"], &[], None).await;
-    let (next, next_digest) = version_of(&apps, "1.1.0", &["chats.read"], &[], None).await;
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["sessions.read"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "1.1.0", &["sessions.read"], &[], None).await;
     live_notes(&apps, &first, &first_digest, vec![]).await;
     let before = apps.read_setup(&id("notes")).await.unwrap();
     let chats = Chats::default();
@@ -2738,8 +2755,8 @@ async fn spec_plugin_005_an_update_that_cannot_end_the_app_or_be_recorded_instal
 #[tokio::test]
 async fn spec_plugin_005_an_app_not_set_up_is_not_updated() {
     let (_folder, apps, audit) = apps_with_credentials();
-    let (first, first_digest) = version_of(&apps, "1.0.0", &["chats.read"], &[], None).await;
-    let (next, next_digest) = version_of(&apps, "1.1.0", &["chats.read"], &[], None).await;
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["sessions.read"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "1.1.0", &["sessions.read"], &[], None).await;
     assert_eq!(
         apps.update(owner(), None, "u0".into(), &next, None).await,
         Err(AppsError::NotInstalled)
@@ -2771,8 +2788,8 @@ fn fits_below_two(listed: &[nessa_installed_apps::application::Installed]) -> bo
 async fn spec_plugin_005_an_update_the_list_cannot_hold_installs_nothing() {
     let (_folder, apps, audit) = apps_fitting(fits_below_two);
     let apps = apps.with_credentials(Arc::new(Principals));
-    let (first, first_digest) = version_of(&apps, "1.0.0", &["chats.read"], &[], None).await;
-    let (next, next_digest) = version_of(&apps, "2.0.0", &["chats.read"], &[], None).await;
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["sessions.read"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "2.0.0", &["sessions.read"], &[], None).await;
     live_notes(&apps, &first, &first_digest, vec![]).await;
     let recorded = events(&audit).len();
     let chats = Chats::default();
@@ -2861,7 +2878,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
     use nessa_apps_core::shipped::SHIPPED;
     use nessa_apps_core::update::VersionTrust;
     use nessa_installed_apps::application::{UpdateApproval, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, _audit) = apps_with_credentials();
     let shipped = SHIPPED[1];
     let offered = || async {
@@ -2883,7 +2900,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         shipped.app,
         shipped.digest,
         SetupChoice {
-            turned_off: Some(vec![AppRight::ChatsChange]),
+            turned_off: Some(vec![PluginRight::SessionsChange]),
             sidebar: true,
         },
     )
@@ -2905,7 +2922,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
             &other,
             Some(UpdateApproval {
                 reviewed_digest: other_digest.clone(),
-                turned_off: Some(vec![AppRight::ChatsChange]),
+                turned_off: Some(vec![PluginRight::SessionsChange]),
             }),
         )
         .await
@@ -2946,7 +2963,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
             before.install_id,
             before.project_id,
             before.trust,
-            vec!["chats.change".to_owned()]
+            vec!["sessions.change".to_owned()]
         )
     );
     assert_eq!(offered().await, vec![]);
@@ -2958,7 +2975,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         &other,
         Some(UpdateApproval {
             reviewed_digest: other_digest,
-            turned_off: Some(vec![AppRight::ChatsChange]),
+            turned_off: Some(vec![PluginRight::SessionsChange]),
         }),
     )
     .await
@@ -3038,7 +3055,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
     let (package, digest) = version_of(
         &apps,
         "1.0.0",
-        &["chats.read"],
+        &["sessions.read"],
         &[],
         Some("apps.example.com"),
     )
@@ -3058,7 +3075,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
             &read.package,
             &digest,
             SetupChoice {
-                turned_off: Some(vec![nessa_types::app_rights::AppRight::ChatsRead]),
+                turned_off: Some(vec![nessa_types::app_rights::PluginRight::SessionsRead]),
                 sidebar: false,
             },
         )
@@ -3720,11 +3737,11 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
     use nessa_apps_core::update::VersionTrust;
     use nessa_installed_apps::application::UpdateOutcome;
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
     let (next, _) = version_of(
         &starter,
         "1.1.0",
-        &["chats.read"],
+        &["sessions.read"],
         &[],
         Some("apps.example.com"),
     )
@@ -3763,10 +3780,10 @@ fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
 #[tokio::test]
 async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give() {
     use nessa_installed_apps::application::UpdateOutcome;
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
-    let asks = ["artifacts.change", "chats.change", "issues.change"];
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
+    let asks = ["artifacts.change", "sessions.change", "issues.change"];
     let (next, _) = version_of(&starter, "1.1.0", &asks, &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
@@ -3782,15 +3799,15 @@ async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give
     else {
         panic!("the update installed without asking: {answered:?}");
     };
-    assert_eq!(added, [AppRight::ChatsChange]);
+    assert_eq!(added, [PluginRight::SessionsChange]);
     assert_eq!(turned_off, []);
 }
 
 #[tokio::test]
 async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_a_change() {
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
     asked_before_rights(folder.path(), r#"["list","read","send"]"#, r#"["read"]"#);
@@ -3802,7 +3819,7 @@ async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_
             None,
             "p1".into(),
             id("notes"),
-            AppRight::ChatsChange,
+            PluginRight::SessionsChange,
             true,
         )
     };
@@ -3812,7 +3829,7 @@ async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_
             .map(|name| (*name).to_owned())
             .collect::<Vec<_>>()
     };
-    let both = words(&["chats.change", "chats.read"]);
+    let both = words(&["sessions.change", "sessions.read"]);
     let renamed = AppsEvent::PermissionsRenamed {
         install_id: "install-notes".into(),
         requested: (words(&["list", "read", "send"]), both.clone()),
@@ -3853,7 +3870,7 @@ fn lowered() -> AppsEvent {
 #[tokio::test]
 async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
     let audit = Arc::new(Kept::default());
@@ -3921,8 +3938,8 @@ async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
 #[tokio::test]
 async fn spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes() {
     let (_starting, starter, _) = apps();
-    let (first, first_digest) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
-    let (next, _) = version_of(&starter, "1.1.0", &["chats.read"], &[], None).await;
+    let (first, first_digest) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["sessions.read"], &[], None).await;
     for change in ["install", "update", "uninstall"] {
         let folder = tempfile::tempdir().unwrap();
         older_team_install(folder.path(), &first);
@@ -3975,7 +3992,7 @@ async fn spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes() {
 #[tokio::test]
 async fn spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_stops_the_app() {
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
     let audit = Arc::new(Kept::default());
@@ -3996,7 +4013,7 @@ async fn spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_sto
 #[tokio::test]
 async fn spec_plugin_005_an_app_is_not_removed_while_its_lowered_trust_is_owed() {
     let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let (first, _) = version_of(&starter, "1.0.0", &["sessions.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
     let audit = Arc::new(Kept::default());

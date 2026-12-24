@@ -209,7 +209,7 @@ export function useProviderCards(
             setTalking({
               ...key,
               talk: {
-                state: refusalCode(failure) === "forbidden" ? "revoked" : "unavailable",
+                state: refusalCode(failure) === "not_allowed" ? "revoked" : "unavailable",
               },
             })
         },

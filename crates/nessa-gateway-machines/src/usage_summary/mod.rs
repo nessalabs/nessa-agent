@@ -3,8 +3,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::{GroupAdmin, GroupsView};
 use nessa_auth::domain::GroupId;
-use nessa_contract_machines::methods::{UsageSummary, UsageSummaryError};
-use nessa_contract_machines::shapes::{BudgetScopeRef, UsageSummaryParams, UsageSummaryResult};
+use nessa_contract_machines::methods::{UsageGetSummary, UsageGetSummaryError};
+use nessa_contract_machines::shapes::{
+    BudgetScopeRef, UsageGetSummaryParams, UsageGetSummaryResult,
+};
 use nessa_conversation::application::ConversationCreations;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_issues::application::IssueStore;
@@ -36,21 +38,20 @@ pub struct UsageSummaryArea {
 
 impl UsageSummaryArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<UsageSummary, _>(&Arc::new(self))
+        Routes::new().on::<UsageGetSummary, _>(&Arc::new(self))
     }
 
-    async fn groups(&self, caller: &Caller) -> Result<GroupsView, Refused<UsageSummaryError>> {
+    async fn groups(&self, caller: &Caller) -> Result<GroupsView, Refused<UsageGetSummaryError>> {
         let groups = self.groups.as_ref().ok_or(UNREAD)?;
         let view = groups.groups(caller.organization()).await;
         view.map_err(|error| unread("groups", &error))
     }
 }
 
-const UNREAD: Refused<UsageSummaryError> =
-    Refused::Because(UsageSummaryError::BudgetStoreUnavailable);
-const INVALID: Refused<UsageSummaryError> = Refused::Shared(SharedRefusal::InvalidRequest);
+const UNREAD: Refused<UsageGetSummaryError> = Refused::Shared(SharedRefusal::Unavailable);
+const INVALID: Refused<UsageGetSummaryError> = Refused::Shared(SharedRefusal::InvalidRequest);
 
-fn unread(what: &str, error: &dyn std::fmt::Debug) -> Refused<UsageSummaryError> {
+fn unread(what: &str, error: &dyn std::fmt::Debug) -> Refused<UsageGetSummaryError> {
     tracing::warn!(what, ?error, "a usage summary source could not be read");
     UNREAD
 }
@@ -62,7 +63,7 @@ struct Asked {
     cursor: Option<String>,
 }
 
-fn asked(params: UsageSummaryParams) -> Result<Asked, Refused<UsageSummaryError>> {
+fn asked(params: UsageGetSummaryParams) -> Result<Asked, Refused<UsageGetSummaryError>> {
     let (Some(from), Some(to)) = (UtcDay::parse(&params.from), UtcDay::parse(&params.to)) else {
         return Err(INVALID);
     };
@@ -72,7 +73,7 @@ fn asked(params: UsageSummaryParams) -> Result<Asked, Refused<UsageSummaryError>
         ("person", team) => UsageGrouping::Person { team },
         _ => return Err(INVALID),
     };
-    let cursor = params.cursor;
+    let cursor = params.after;
     let cursor_fits = cursor
         .as_ref()
         .is_none_or(|cursor| (1..=MAX_CURSOR_BYTES).contains(&cursor.len()));
@@ -81,7 +82,7 @@ fn asked(params: UsageSummaryParams) -> Result<Asked, Refused<UsageSummaryError>
         .filter(|days| *days > 0 && cursor_fits)
         .ok_or(INVALID)?;
     if days > MAX_WINDOW_DAYS {
-        return Err(Refused::Because(UsageSummaryError::UsageWindowTooLong));
+        return Err(Refused::Because(UsageGetSummaryError::UsageWindowTooLong));
     }
     Ok(Asked {
         from,
@@ -106,12 +107,12 @@ fn subject(kind: &str, id: Option<&str>) -> BudgetScopeRef {
 }
 
 #[async_trait]
-impl Handle<UsageSummary> for UsageSummaryArea {
+impl Handle<UsageGetSummary> for UsageSummaryArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: UsageSummaryParams,
-    ) -> Result<UsageSummaryResult, Refused<UsageSummaryError>> {
+        params: UsageGetSummaryParams,
+    ) -> Result<UsageGetSummaryResult, Refused<UsageGetSummaryError>> {
         let worked_on = self.worked_on.as_ref().ok_or(UNREAD)?;
         let asked = asked(params)?;
         let organization = caller.organization();
@@ -126,7 +127,9 @@ impl Handle<UsageSummary> for UsageSummaryArea {
                 return Err(INVALID);
             }
             if !live_team(view, team) {
-                return Err(Refused::Because(UsageSummaryError::BudgetSubjectNotFound));
+                return Err(Refused::Because(
+                    UsageGetSummaryError::BudgetSubjectNotFound,
+                ));
             }
         }
         let (from_ms, to_ms) = (asked.from.start_ms(), asked.to.start_ms());
@@ -185,7 +188,7 @@ impl Handle<UsageSummary> for UsageSummaryArea {
             .filter(|_| numbers_fit);
         let (rows, total) =
             counts.ok_or_else(|| unread("counts", &"a count over the wire's integers"))?;
-        Ok(UsageSummaryResult {
+        Ok(UsageGetSummaryResult {
             from: asked.from.to_string(),
             to: asked.to.to_string(),
             as_of_ms: totals.as_of_ms,

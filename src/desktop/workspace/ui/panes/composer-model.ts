@@ -20,7 +20,7 @@ export function modelPickerNote(
   if (
     choice &&
     (choice.state === "refused" || choice.state === "unknown") &&
-    choice.code === "conversation_configuration_changed"
+    choice.code === "session_setup_changed"
   )
     return { tone: "warning", text: "This chat can’t be reopened." }
   if (busy) return undefined

@@ -1,8 +1,5 @@
 import { conversationErrorCode } from "../domain/conversation-error-code.js"
-import {
-  ConversationErrorCode,
-  type ConversationAgentExit,
-} from "../generated/product.js"
+import { SessionErrorCode, type SessionAgentExit } from "../generated/product.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import { refusalCode, refusalDetails } from "./refusal-code.js"
 
@@ -10,8 +7,8 @@ export const conversationCommandFailed = "Conversation command failed"
 export const conversationControlUnanswered =
   "Conversation control did not return a trustworthy acknowledgement"
 
-const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
-  conversations_not_configured: "This gateway is not set up to run conversations.",
+const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
+  not_supported: "This gateway does not offer that.",
   agent_not_configured:
     'This gateway is not set up for the agent this conversation asked for: its config.json names no runtime under that name. Add one under "agents.runtimes" and restart the gateway \u2014 from a Nessa checkout, `just server` writes one.',
   agent_unsupported:
@@ -22,7 +19,7 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
     "The agent's account does not offer this conversation's model, so nothing was sent. Choose a model the picker offers.",
   context_not_restored:
     "The agent could not reopen this chat's saved session, so nothing was sent. Start fresh to carry the chat on in a new session that is given the earlier turns.",
-  conversation_deleted:
+  session_deleted:
     "This conversation was deleted. Its identity is never used again, so start a new conversation.",
   agent_startup_deadline:
     "The agent was still starting and ran out of time, so nothing was sent. Starting it is slowest the first time after an install or update, while the operating system scans the runtime. Retry normally succeeds once the runtime is warm.",
@@ -46,9 +43,8 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
   share_comment_only:
     "You can comment on this chat but not send to it. Ask the owner for use access.",
   rule_not_found: "That project rule or proposal could not be found.",
-  rule_stale:
-    "That project rule changed since you last loaded it. Refresh and try again.",
-  stale_rule_basis:
+  revision_moved: "This changed since you last loaded it. Refresh and try again.",
+  rule_basis_moved:
     "A cited project rule changed or was retired since this ask was prepared.",
   rule_limit_reached: "This project reached its rule or proposal limit.",
   rule_question_not_allowed:
@@ -59,14 +55,14 @@ export function conversationRefusalText(error: unknown): string | undefined {
   const sent = refusalCode(error)
   const code = sent === undefined ? undefined : conversationErrorCode(sent)
   if (code === undefined) return undefined
-  return code === ConversationErrorCode.AgentExited
+  return code === SessionErrorCode.AgentExited
     ? exitedText(refusalDetails(error))
     : REFUSALS[code]
 }
 
 function exitedText(details: unknown): string {
-  const exit: ConversationAgentExit = fitsProductShape(details, "ConversationAgentExit")
-    ? (details as ConversationAgentExit)
+  const exit: SessionAgentExit = fitsProductShape(details, "SessionAgentExit")
+    ? (details as SessionAgentExit)
     : {}
   const how =
     exit.code !== undefined

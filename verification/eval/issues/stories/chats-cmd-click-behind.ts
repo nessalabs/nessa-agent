@@ -29,9 +29,9 @@ export default story(
       for (const word of ["Beta", "Alpha"]) {
         const chatId = randomUUID()
         await newChat(client, {
-          conversationId: chatId,
+          sessionId: chatId,
           agent: LEAD_AGENT,
-          channelId: id,
+          projectId: id,
         })
         await sendAndSettle(client, chatId, `Behind chat ${word}`, new Set(), abort)
       }
@@ -39,7 +39,7 @@ export default story(
     })
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)
-      return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
+      return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page

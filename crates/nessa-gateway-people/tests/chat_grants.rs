@@ -14,7 +14,7 @@ use nessa_auth::domain::{
     MAX_IDENTIFIER_BYTES,
 };
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
-use nessa_contract_people::methods::{ConversationShare, ConversationShares, ConversationUnshare};
+use nessa_contract_people::methods::{GrantsList, GrantsRevoke, GrantsSet};
 use nessa_conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
     ConversationCaller, ConversationError, ConversationFuture, ConversationRepository,
@@ -269,7 +269,7 @@ impl World {
 }
 
 fn naming(request: &str, chat: &str, credential: &str) -> Value {
-    json!({"requestId": request, "conversationId": chat, "credentialId": credential})
+    json!({"requestId": request, "sessionId": chat, "credentialId": credential})
 }
 
 fn with(mut params: Value, more: Value) -> Value {
@@ -293,16 +293,16 @@ fn driving(request: &str, credential: &str, policy: Value) -> Value {
 
 impl Asked {
     async fn share(&self, params: Value) -> Result<Value, Said> {
-        ask::<ConversationShare>(&self.area, &ada(), params).await
+        ask::<GrantsSet>(&self.area, &ada(), params).await
     }
 
     async fn unshare(&self, params: Value) -> Result<Value, Said> {
-        ask::<ConversationUnshare>(&self.area, &ada(), params).await
+        ask::<GrantsRevoke>(&self.area, &ada(), params).await
     }
 
     async fn page(&self, more: Value) -> Result<Value, Said> {
-        let whole = json!({"conversationId": CHAT, "pageSize": MAX_SHARE_PAGE});
-        ask::<ConversationShares>(&self.area, &ada(), with(whole, more)).await
+        let whole = json!({"sessionId": CHAT, "limit": MAX_SHARE_PAGE});
+        ask::<GrantsList>(&self.area, &ada(), with(whole, more)).await
     }
 
     async fn listed(&self) -> Vec<Value> {
@@ -330,21 +330,21 @@ async fn a_chat_is_shared_listed_changed_and_unshared() {
     assert_eq!(here.reviews.visibility(), 1);
     let phone = here.of("phone").await;
     assert_eq!(phone["capabilities"], json!(["read"]));
-    assert_eq!(phone["policyRevision"], shared["policyRevision"]);
+    assert_eq!(phone["revision"], shared["revision"]);
     assert!(phone.get("policy").is_none());
 
     let rules = json!({"allow": ["Read", "Grep"], "deny": ["Bash(rm -rf:*)"]});
     let drives = driving("two", "tablet", rules.clone());
-    let first = here.share(drives).await.unwrap()["policyRevision"].clone();
+    let first = here.share(drives).await.unwrap()["revision"].clone();
     assert_eq!(here.of("tablet").await["policy"], rules);
     let same = here.share(driving("three", "tablet", rules)).await.unwrap();
     assert_eq!(same["applied"], false);
-    assert_eq!(same["policyRevision"], first);
+    assert_eq!(same["revision"], first);
     assert_eq!(here.reviews.visibility(), 2);
     for preset in ["read_only_tools", "no_shell", "ask_everything", "all"] {
         let policy = json!({"preset": preset});
         let changed = here.share(driving(preset, "tablet", policy.clone())).await;
-        assert!(changed.unwrap()["policyRevision"].as_u64() > first.as_u64());
+        assert!(changed.unwrap()["revision"].as_u64() > first.as_u64());
         assert_eq!(here.of("tablet").await["policy"], policy);
     }
     assert_eq!(here.of("phone").await, phone);
@@ -371,18 +371,18 @@ async fn a_party_the_owner_cannot_share_with_is_refused() {
     let here = World::new().await.asks();
     for credential in ["stranger", "gone", "nobody"] {
         let refused = here.share(reading("one", CHAT, credential)).await;
-        assert_eq!(refused, nothing("share_target_not_paired"), "{credential}");
+        assert_eq!(refused, nothing("device_not_paired"), "{credential}");
     }
     for target in ["phone", "stranger", "nobody"] {
         for id in [NOBODYS, KAIS] {
             let refused = here.share(reading("two", id, target)).await;
-            assert_eq!(refused, nothing("conversation_not_found"), "{target} {id}");
+            assert_eq!(refused, nothing("session_not_found"), "{target} {id}");
         }
     }
-    let kais = json!({"conversationId": KAIS});
-    assert_eq!(here.page(kais).await, nothing("conversation_not_found"));
+    let kais = json!({"sessionId": KAIS});
+    assert_eq!(here.page(kais).await, nothing("session_not_found"));
     let refused = here.unshare(naming("three", KAIS, "phone")).await;
-    assert_eq!(refused, nothing("conversation_not_found"));
+    assert_eq!(refused, nothing("session_not_found"));
     assert!(here.listed().await.is_empty());
     assert_eq!(here.reviews.visibility(), 0);
 }
@@ -404,7 +404,7 @@ async fn a_deleted_chat_takes_no_new_share_and_still_lets_one_go() {
     let deleted = store.record_deletion(&chat(DELETED), deleted.unwrap());
     deleted.await.unwrap();
     let refused = here.share(reading("two", DELETED, "tablet")).await;
-    assert_eq!(refused, nothing("conversation_deleted"));
+    assert_eq!(refused, nothing("session_deleted"));
     let ended = here.unshare(naming("three", DELETED, "phone")).await;
     assert_eq!(ended.unwrap()["applied"], true);
 }
@@ -413,23 +413,23 @@ async fn a_deleted_chat_takes_no_new_share_and_still_lets_one_go() {
 async fn a_change_built_on_an_older_grant_changes_nothing() {
     let here = World::new().await.asks();
     let on = |request: &str, revision: &Value| {
-        let expected = json!({"expectedPolicyRevision": revision});
+        let expected = json!({"ifRevision": revision});
         with(reading(request, CHAT, "phone"), expected)
     };
     let first = here.share(reading("one", CHAT, "phone")).await.unwrap();
-    let first = first["policyRevision"].clone();
+    let first = first["revision"].clone();
     let comment = json!({"capabilities": ["read", "comment"]});
     let second = here.share(with(on("two", &first), comment)).await.unwrap();
-    let second = second["policyRevision"].clone();
+    let second = second["revision"].clone();
     let before = here.listed().await;
     let stale = here.share(on("three", &first)).await;
-    assert_eq!(stale, nothing("share_grant_changed"));
+    assert_eq!(stale, nothing("revision_moved"));
     let ending = |request: &str, revision: Value| {
-        let expected = json!({"expectedPolicyRevision": revision});
+        let expected = json!({"ifRevision": revision});
         with(naming(request, CHAT, "phone"), expected)
     };
     let stale = here.unshare(ending("four", first)).await;
-    assert_eq!(stale, nothing("share_grant_changed"));
+    assert_eq!(stale, nothing("revision_moved"));
     let past = json!(MAX_POLICY_REVISION + 1);
     assert_eq!(
         here.share(on("five", &past)).await,
@@ -468,8 +468,7 @@ async fn capabilities_and_a_policy_that_do_not_fit_are_refused() {
     let hosts = json!({"preset": "all", "commandHosts": ["devbox"]});
     let hosts = driving("two", "phone", hosts);
     assert!(
-        serde_json::from_value::<nessa_contract_people::shapes::ConversationShareParams>(hosts)
-            .is_err()
+        serde_json::from_value::<nessa_contract_people::shapes::GrantsSetParams>(hosts).is_err()
     );
     assert!(here.listed().await.is_empty());
     let longest = json!({"allow": [longest], "deny": []});
@@ -485,11 +484,11 @@ async fn ids_and_cursors_that_are_none_are_refused() {
         let refused = here.unshare(naming("two", id, credential)).await;
         assert_eq!(refused, nothing("invalid_request"));
     }
-    let cursor = |at: u64, id: &str| json!({"cursor": {"grantedAtMs": at, "credentialId": id}});
+    let cursor = |at: u64, id: &str| json!({"after": {"grantedAtMs": at, "credentialId": id}});
     for more in [
-        json!({"conversationId": "no chat"}),
-        json!({"pageSize": 0}),
-        json!({"pageSize": MAX_SHARE_PAGE + 1}),
+        json!({"sessionId": "no chat"}),
+        json!({"limit": 0}),
+        json!({"limit": MAX_SHARE_PAGE + 1}),
         cursor(1, " "),
         cursor(MAX_POLICY_REVISION + 1, "phone"),
     ] {
@@ -518,20 +517,20 @@ async fn a_paired_device_shares_nothing_whatever_it_names() {
     let here = world.asks();
     for id in [CHAT, KAIS, NOBODYS] {
         let shared = here.share(reading("one", id, "phone")).await;
-        assert_eq!(shared, nothing("forbidden"), "{id}");
+        assert_eq!(shared, nothing("not_allowed"), "{id}");
         let ended = here.unshare(naming("two", id, "phone")).await;
-        assert_eq!(ended, nothing("forbidden"), "{id}");
-        let page = here.page(json!({"conversationId": id})).await;
-        assert_eq!(page, nothing("forbidden"), "{id}");
+        assert_eq!(ended, nothing("not_allowed"), "{id}");
+        let page = here.page(json!({"sessionId": id})).await;
+        assert_eq!(page, nothing("not_allowed"), "{id}");
     }
 }
 
 #[tokio::test]
 async fn an_unreadable_pairing_stops_the_request() {
     for (refusal, code) in [
-        (ReadRefusal::Unauthorized, "unauthorized"),
-        (ReadRefusal::Unverifiable, "temporarily_unavailable"),
-        (ReadRefusal::Forbidden, "forbidden"),
+        (ReadRefusal::Unauthorized, "not_signed_in"),
+        (ReadRefusal::Unverifiable, "unavailable"),
+        (ReadRefusal::Forbidden, "not_allowed"),
     ] {
         let mut world = World::new().await;
         world.devices.unreadable = Some(("credential-ada", refusal));
@@ -582,7 +581,7 @@ async fn a_share_the_policy_refuses_names_the_rules_and_an_undecided_one_does_no
     });
     let here = world.asks();
     let (_, code, _) = here.share(reading("one", CHAT, "phone")).await.unwrap_err();
-    assert_eq!(code, "conversation_storage_unavailable");
+    assert_eq!(code, "unavailable");
     assert!(here.listed().await.is_empty());
 }
 
@@ -637,11 +636,7 @@ async fn a_store_that_fails_may_have_shared() {
     let mut world = World::new().await;
     world.grants = Some(Arc::new(Kept { grants: None }));
     let here = world.asks();
-    let unknown = Err((
-        Happened::Unknown,
-        "conversation_storage_unavailable",
-        None::<Value>,
-    ));
+    let unknown = Err((Happened::Unknown, "unavailable", None::<Value>));
     let shared = here.share(reading("one", CHAT, "phone")).await;
     assert_eq!(shared, unknown);
     let ended = here.unshare(naming("two", CHAT, "phone")).await;
@@ -658,15 +653,15 @@ async fn a_gateway_without_chats_says_so() {
         reviews: None,
         clock: Arc::new(Now),
     };
-    let without = || nothing::<Value>("conversations_not_configured");
+    let without = || nothing::<Value>("not_supported");
     let share = reading("one", CHAT, "phone");
-    let shared = ask::<ConversationShare>(&area, &ada(), share).await;
+    let shared = ask::<GrantsSet>(&area, &ada(), share).await;
     assert_eq!(shared, without());
     let unshare = naming("one", CHAT, "phone");
-    let ended = ask::<ConversationUnshare>(&area, &ada(), unshare).await;
+    let ended = ask::<GrantsRevoke>(&area, &ada(), unshare).await;
     assert_eq!(ended, without());
-    let list = json!({"conversationId": CHAT, "pageSize": 1});
-    let page = ask::<ConversationShares>(&area, &ada(), list).await;
+    let list = json!({"sessionId": CHAT, "limit": 1});
+    let page = ask::<GrantsList>(&area, &ada(), list).await;
     assert_eq!(page, without());
 }
 
@@ -703,7 +698,7 @@ async fn a_full_page_of_the_largest_grants_fits_one_frame() {
     let items = page["items"].as_array().unwrap();
     assert_eq!(items.len(), MAX_SHARE_PAGE);
     let last = &items[MAX_SHARE_PAGE - 1]["credentialId"];
-    assert_eq!(&page["cursor"]["credentialId"], last);
+    assert_eq!(&page["next"]["credentialId"], last);
     let frame = ResponseFrame::success(&"\"".repeat(256), &page).unwrap();
     let size = serde_json::to_string(&frame).unwrap().len();
     assert!(size <= MAX_PAYLOAD_BYTES as usize, "{size}");
@@ -717,24 +712,24 @@ async fn pages_go_on_after_their_cursor_until_the_last() {
     let grants = grants.map(|(n, at)| granted(n as u64, at, &comment));
     let here = keeping(grants.collect()).await;
     let mut seen = Vec::new();
-    let mut more = json!({"pageSize": 2});
+    let mut more = json!({"limit": 2});
     for left in [2, 1, 0] {
         let page = here.page(more).await.unwrap();
         assert_eq!(page["changeRevision"], MAX_POLICY_REVISION);
         seen.extend(page["items"].as_array().unwrap().clone());
-        assert_eq!(page.get("cursor").is_some(), left > 0);
-        more = json!({"pageSize": 2, "cursor": page["cursor"]});
+        assert_eq!(page.get("next").is_some(), left > 0);
+        more = json!({"limit": 2, "after": page["next"]});
     }
     let names = seen.iter().map(|one| one["credentialId"].as_str().unwrap());
     assert_eq!(names.clone().collect::<BTreeSet<_>>().len(), 5);
     assert!(names.is_sorted());
-    let between = json!({"cursor": {"grantedAtMs": 10, "credentialId": "m"}});
+    let between = json!({"after": {"grantedAtMs": 10, "credentialId": "m"}});
     let after = here.page(between).await.unwrap();
     assert_eq!(after["items"].as_array().unwrap().len(), 3);
-    let past = json!({"cursor": {"grantedAtMs": 25, "credentialId": "a"}});
+    let past = json!({"after": {"grantedAtMs": 25, "credentialId": "a"}});
     let after = here.page(past).await.unwrap();
     assert_eq!(after["items"], json!([]));
-    assert!(after.get("cursor").is_none());
+    assert!(after.get("next").is_none());
 }
 
 #[derive(Debug, PartialEq)]
@@ -790,7 +785,7 @@ async fn a_webhook_is_shared_with_through_its_registration() {
     world.webhooks = Some(hooks.clone());
     let here = world.asks();
     let shared = here.share(reading("one", CHAT, "hook")).await.unwrap();
-    assert_eq!(shared["policyRevision"], 7);
+    assert_eq!(shared["revision"], 7);
     here.share(reading("two", CHAT, "phone")).await.unwrap();
     here.unshare(naming("three", CHAT, "hook")).await.unwrap();
     here.unshare(naming("four", CHAT, "phone")).await.unwrap();
@@ -799,9 +794,9 @@ async fn a_webhook_is_shared_with_through_its_registration() {
     assert_eq!(here.reviews.visibility(), 4);
 
     let refused = here.share(reading("five", KAIS, "hook")).await;
-    assert_eq!(refused, nothing("conversation_not_found"));
+    assert_eq!(refused, nothing("session_not_found"));
     let refused = here.unshare(naming("six", KAIS, "hook")).await;
-    assert_eq!(refused, nothing("conversation_not_found"));
+    assert_eq!(refused, nothing("session_not_found"));
     assert_eq!(hooks.told.lock().unwrap().len(), 2);
 }
 
@@ -813,7 +808,7 @@ async fn webhooks_that_cannot_be_read_change_nothing() {
         told: Mutex::default(),
     }));
     let here = world.asks();
-    let unread = nothing("conversation_storage_unavailable");
+    let unread = nothing("unavailable");
     assert_eq!(here.share(reading("one", CHAT, "phone")).await, unread);
     assert_eq!(here.unshare(naming("two", CHAT, "phone")).await, unread);
     assert!(here.listed().await.is_empty());
@@ -825,14 +820,14 @@ fn the_schema_states_the_bounds_the_domain_keeps() {
     let schema: Value = serde_json::from_str(schema).unwrap();
     let shapes = &schema["$defs"];
     for list in ["allow", "deny"] {
-        let list = &shapes["ConversationToolPolicy"]["properties"][list];
+        let list = &shapes["SessionToolPolicy"]["properties"][list];
         assert_eq!(list["maxItems"], ToolRules::MAX_RULES);
         assert_eq!(list["items"]["x-utf8MaxBytes"], ToolRules::MAX_RULE_BYTES);
         assert_eq!(list["items"]["maxLength"], ToolRules::MAX_RULE_BYTES);
     }
-    let asked = &shapes["ConversationSharesParams"]["properties"];
-    assert_eq!(asked["pageSize"]["maximum"], MAX_SHARE_PAGE);
-    let page = &shapes["ConversationSharesResult"];
+    let asked = &shapes["GrantsListParams"]["properties"];
+    assert_eq!(asked["limit"]["maximum"], MAX_SHARE_PAGE);
+    let page = &shapes["GrantsListResult"];
     assert_eq!(page["properties"]["items"]["maxItems"], MAX_SHARE_PAGE);
     assert_eq!(page["x-maxGrants"], MAX_SHARE_GRANTS_PER_CONVERSATION);
     let revision = &page["properties"]["changeRevision"]["maximum"];

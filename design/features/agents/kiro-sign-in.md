@@ -23,7 +23,7 @@ person can close it
 
 - The descriptor's `ApiKeyLaunch::own_sign_in` says that a keyed agent runs on
   the login its `terminal_sign_in` command makes when Nessa keeps no key for
-  it. `agents.describe` publishes it as `ownSignIn`. The gateway's vendor part
+  it. `agents.listDetails` publishes it as `ownSignIn`. The gateway's vendor part
   (`crates/nessa-gateway-machines/src/agents/infrastructure/vendors/kiro.rs`) owns how
   to ask that login; the SDK Kiro binding (`own_login`) owns the environment it is
   asked in and where it lives. A test on each side pairs it with the descriptor

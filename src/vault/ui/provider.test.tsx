@@ -34,7 +34,7 @@ it("keeps the mounted dialog subscribed after StrictMode replay and a later tran
   let state: VaultState | "failed" = "unlocked"
   const source = vaultAt("unlocked", {
     status: vi.fn(async () => {
-      if (state === "failed") throw new VaultRefusal("vault_unavailable")
+      if (state === "failed") throw new VaultRefusal("unavailable")
       return standingAt(state)
     }),
   })

@@ -22,11 +22,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["panel list follow reply"] }, { do: "end" }],
     })
-    await newChat(client, { conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
     await sendText(client, conversationId, "Panel catalogue first")
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId })
+        const view = await client.sessions.get({ sessionId: conversationId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -42,7 +42,7 @@ export default story(
       "externally created conversation to appear in window list",
     )
 
-    await client.sessions.archive({ conversationId })
+    await client.sessions.archive({ sessionId: conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,
@@ -50,7 +50,7 @@ export default story(
       "externally archived conversation to leave active list",
     )
 
-    await client.sessions.unarchive({ conversationId })
+    await client.sessions.unarchive({ sessionId: conversationId })
     await waitFor(
       () => row.count(),
       (count) => count > 0,
@@ -58,7 +58,7 @@ export default story(
       "externally unarchived conversation to return to active list",
     )
 
-    await client.sessions.delete({ conversationId })
+    await client.sessions.delete({ sessionId: conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,

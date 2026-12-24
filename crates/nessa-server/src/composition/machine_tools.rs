@@ -271,7 +271,7 @@ async fn status(
                 MachineState::Stopping => "stopping",
                 MachineState::Broken => "broken",
             };
-            json!({ "machine": machine.index, "shape": machine.shape, "state": state, "endsAt": machine.until })
+            json!({ "machine": machine.index, "shape": machine.shape, "state": state, "endsAtSeconds": machine.until })
         })
         .collect();
     Ok(json!({ "ready": ready, "machines": machines }))
@@ -423,7 +423,7 @@ impl BuiltInServer for MachineTools {
         vec![
             tool(
                 STATUS,
-                "See the machine a Nessa plugin rented for this chat: whether it is ready, and endsAt, when it stops by itself (Unix seconds). In a chat of no such plugin every machine tool is refused (machines_not_allowed). No tool rents or gives back a machine: the person does.",
+                "See the machine a Nessa plugin rented for this chat: whether it is ready, and endsAtSeconds, when it stops by itself (Unix seconds). In a chat of no such plugin every machine tool is refused (machines_not_allowed). No tool rents or gives back a machine: the person does.",
                 json!({}),
                 &[],
                 true,

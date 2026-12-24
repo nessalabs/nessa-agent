@@ -431,7 +431,7 @@ fn a_reinstalled_host_is_refused_before_any_mint() {
     let mut link = Link::running(&target_name());
     link.0.borrow_mut().gateway = "g2".into();
     let receipt = run(Kind::Add, &mut link, &mut laptop, &[]);
-    assert_eq!(receipt.refusal(), Some("wrongGateway"));
+    assert_eq!(receipt.refusal(), Some("wrong_gateway"));
     assert_eq!(link.0.borrow().mints, 0);
     assert_eq!(laptop.rows[0].gateway_id, "g1");
 }

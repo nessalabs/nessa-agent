@@ -54,11 +54,11 @@ name `DecisionTenets`).
 ```mermaid
 stateDiagram-v2
     [*] --> None
-    None --> Confirmed: rule.change(confirm, person) / rev = 1
-    Confirmed --> Confirmed: rule.change(edit, person, baseRev == rev) / rev += 1
-    Confirmed --> Retired: rule.change(retire, person, baseRev == rev)
-    None --> Declined: rule question "Ask me each time" or rule.change(decline)
-    Confirmed --> Declined: rule.change(decline, person, baseRev == rev)
+    None --> Confirmed: projects.changeRule(confirm, person) / rev = 1
+    Confirmed --> Confirmed: projects.changeRule(edit, person, baseRev == rev) / rev += 1
+    Confirmed --> Retired: projects.changeRule(retire, person, baseRev == rev)
+    None --> Declined: rule question "Ask me each time" or projects.changeRule(decline)
+    Confirmed --> Declined: projects.changeRule(decline, person, baseRev == rev)
 ```
 
 ## Who owns what
@@ -70,7 +70,7 @@ stateDiagram-v2
   tables.
 - **Pure transitions, basis staleness, and rule-question eligibility**:
   `crates/nessa-conversation-core/src/project_rules.rs` (checked with Kani).
-- **Authorization for `rule.change` and `decision.settle`**: Cedar policies in
+- **Authorization for `projects.changeRule` and `decision.settle`**: Cedar policies in
   `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar`.
 
 ## Rules the model checks

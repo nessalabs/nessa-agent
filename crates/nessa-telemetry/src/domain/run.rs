@@ -254,10 +254,10 @@ mod tests {
 
     #[test]
     fn spec_devrun_004_a_name_from_elsewhere_is_told_only_when_it_is_a_name() {
-        let told = Failure::of_request("page.publish", "temporarily_unavailable");
+        let told = Failure::of_request("pages.publish", "temporarily_unavailable");
         assert_eq!(
             (told.step(), told.problem()),
-            ("page.publish", "temporarily_unavailable")
+            ("pages.publish", "temporarily_unavailable")
         );
         let private = Failure::of_request("open my doc", "https://nessa.page/#k");
         assert_eq!(

@@ -57,7 +57,7 @@ async fn every_agent_of_the_catalog_is_known_described_and_read() {
     let agents = agents(Probe { breaks: false });
     let served = agents.served();
     assert!(served.knows(AgentId::CLAUDE));
-    let described = served.described().agents;
+    let described = served.described().items;
     assert!(described.iter().any(|agent| agent.name == "claude"));
     let unasked = served.readings().await;
     assert_eq!(unasked, Err(NoReadings::Undetermined));

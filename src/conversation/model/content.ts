@@ -50,7 +50,7 @@ export function referencedContent(
     ...images.map((image) => ({
       type: "image-reference" as const,
       digest: image.digest,
-      mimeType: image.mimeType,
+      mediaType: image.mediaType,
       size: image.size,
     })),
     ...files.map((file) => ({ type: "file-reference" as const, path: file.path })),

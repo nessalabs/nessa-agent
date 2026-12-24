@@ -182,8 +182,8 @@ export function PlanInChat({
   executionId: string
 }) {
   const transcript = useRememberedTranscript(sessionId)
-  const live = transcript?.plan?.executionId === executionId ? transcript.plan : undefined
-  const plan = live ?? transcript?.plans?.find((each) => each.executionId === executionId)
+  const live = transcript?.plan?.turnId === executionId ? transcript.plan : undefined
+  const plan = live ?? transcript?.plans?.find((each) => each.turnId === executionId)
   const channel = useContext(ChannelContext)
   const tracked = live !== undefined && channel !== null
   const attach = useCallback(

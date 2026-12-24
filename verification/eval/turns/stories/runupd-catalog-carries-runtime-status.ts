@@ -32,10 +32,10 @@ export default story(
     assert.equal(listed.gatewayEpoch, status.gatewayEpoch)
     assert.deepEqual(
       listed.runtimes.map((each) => each.agent),
-      status.agents.map((each) => each.agent),
-      "agents.list carries a status for every agent agents.runtimeStatus names",
+      status.items.map((each) => each.agent),
+      "agents.list carries a status for every agent agents.listRuntimes names",
     )
-    for (const read of status.agents) {
+    for (const read of status.items) {
       const carried = listed.runtimes.find((each) => each.agent === read.agent)
       assert.ok(
         carried && carried.generation >= read.generation,

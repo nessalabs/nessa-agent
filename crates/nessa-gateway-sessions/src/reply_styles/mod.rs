@@ -4,7 +4,7 @@ mod handlers;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::methods::{ReplyStylesGet, ReplyStylesSet};
 use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
 use nessa_gateway_frame::Routes;
@@ -41,7 +41,7 @@ impl ReplyStyleArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ReplyStyleRead, _>(&area)
-            .on::<ReplyStyleSet, _>(&area)
+            .on::<ReplyStylesGet, _>(&area)
+            .on::<ReplyStylesSet, _>(&area)
     }
 }

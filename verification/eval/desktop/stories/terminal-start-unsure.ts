@@ -8,7 +8,7 @@ const started = {
   terminalId: `t_${"4".repeat(32)}`,
   title: NAME,
   kind: "shell",
-  requestId: "req-start-unsure",
+  ofRequestId: "req-start-unsure",
   folder: "/tmp/start-unsure",
   shell: "/bin/zsh",
   runsOn: "here",
@@ -31,10 +31,10 @@ export default story(
       {
         now: () => world.clock.wallNow(),
         handle: (method, _params, _socket, emitEvent) => {
-          if (method === "terminal.list") return { ok: true, payload: { terminals: [] } }
-          if (method !== "terminal.open") return undefined
+          if (method === "terminals.list") return { ok: true, payload: { items: [] } }
+          if (method !== "terminals.open") return undefined
           openAttempts += 1
-          emitEvent("terminal.listed", { terminals: [started] })
+          emitEvent("terminals.listChanged", { terminals: [started] })
           return {
             ok: false,
             error: {

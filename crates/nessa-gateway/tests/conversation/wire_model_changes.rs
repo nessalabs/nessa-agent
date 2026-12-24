@@ -74,7 +74,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
+        "items":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
@@ -125,7 +125,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
+        "items":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
@@ -185,7 +185,7 @@ async fn wire_control_budget(
     )
     .unwrap();
     let mut listed = state.agents.listed().unwrap();
-    listed.agents[0].models[0].model_id = model.as_str().to_owned();
+    listed.items[0].models[0].model_id = model.as_str().to_owned();
     state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
         listed,
     ));
@@ -592,7 +592,7 @@ fn reading_state() -> ProductRouteState {
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
+        "items":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]

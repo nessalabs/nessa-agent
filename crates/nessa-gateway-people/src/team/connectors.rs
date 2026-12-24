@@ -3,15 +3,15 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_auth::domain::GroupId;
 use nessa_contract_people::methods::{
-    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
+    ConnectorsAuthorize, ConnectorsCreate, ConnectorsDelete, ConnectorsList, ConnectorsRevoke,
 };
 use nessa_contract_people::methods::{
-    ConnectorAuthorizeError, ConnectorCreateError, ConnectorListError, ConnectorRemoveError,
-    ConnectorRevokeError,
+    ConnectorsAuthorizeError, ConnectorsCreateError, ConnectorsDeleteError, ConnectorsListError,
+    ConnectorsRevokeError,
 };
 use nessa_contract_people::shapes::{
-    ConnectorAuthorizeResult, ConnectorChangeResult, ConnectorCreateParams,
-    ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult, ConnectorRefParams,
+    ConnectorChangeResult, ConnectorKind as WireKind, ConnectorRefParams,
+    ConnectorsAuthorizeResult, ConnectorsCreateParams, ConnectorsListParams, ConnectorsListResult,
 };
 use nessa_deployment_core::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused};
@@ -35,7 +35,7 @@ const REMOVE_BACKOFF: Duration = Duration::from_millis(250);
 impl TeamArea {
     fn sign_ins<E: FromTeam>(&self) -> Result<&dyn ConnectorSignIns, Refused<E>> {
         let sign_ins = self.sign_ins.as_deref();
-        sign_ins.ok_or(Refused::Because(E::UNAVAILABLE))
+        sign_ins.ok_or(Refused::nothing_done(E::UNAVAILABLE))
     }
 
     async fn status(&self, caller: &Caller, connector: &TeamConnector) -> TeamConnectorStatus {
@@ -52,8 +52,8 @@ impl TeamArea {
         id: &ConnectorId,
         owner: &GroupId,
         installation: u64,
-    ) -> Result<ConnectorKind, Refused<ConnectorCreateError>> {
-        use ConnectorCreateError as Code;
+    ) -> Result<ConnectorKind, Refused<ConnectorsCreateError>> {
+        use ConnectorsCreateError as Code;
         let refused = Code::refused;
         let registry = self.registry()?;
         let asking = self.asking(caller).await?;
@@ -125,43 +125,43 @@ impl TeamArea {
 }
 
 #[async_trait]
-impl Handle<ConnectorList> for TeamArea {
+impl Handle<ConnectorsList> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConnectorListParams,
-    ) -> Result<ConnectorListResult, Refused<ConnectorListError>> {
+        params: ConnectorsListParams,
+    ) -> Result<ConnectorsListResult, Refused<ConnectorsListError>> {
         let owner = owner_filter(params.owner_id)?;
         let registry = self.registry()?;
         let asking = self.asking(caller).await?;
         let listed = registry.connectors(asking.who(), owner.as_ref()).await;
-        let (revision, listed) = listed.map_err(ConnectorListError::refused)?;
-        let mut connectors = Vec::with_capacity(listed.len());
+        let (revision, listed) = listed.map_err(ConnectorsListError::refused)?;
+        let mut items = Vec::with_capacity(listed.len());
         for listed in listed {
             let status = self.status(caller, &listed.connector).await;
-            connectors.push(connector(listed, status));
+            items.push(connector(listed, status));
         }
-        Ok(ConnectorListResult {
+        Ok(ConnectorsListResult {
             revision: revision.get(),
-            connectors,
+            items,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ConnectorCreate> for TeamArea {
+impl Handle<ConnectorsCreate> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConnectorCreateParams,
-    ) -> Result<ConnectorChangeResult, Refused<ConnectorCreateError>> {
+        params: ConnectorsCreateParams,
+    ) -> Result<ConnectorChangeResult, Refused<ConnectorsCreateError>> {
         let entropy = id_entropy(caller, "connector", &params.request_id);
         let id = ConnectorId::from_entropy(entropy);
         let owner = well_formed(GroupId::new(params.owner_id).ok())?;
         let name = well_formed(ConnectorName::new(params.name))?;
         let kind = match (params.kind, params.url.as_deref(), params.installation_id) {
             (WireKind::RemoteMcp, Some(url), None) => ConnectorKind::remote_mcp(url)
-                .ok_or(Refused::Because(ConnectorCreateError::ConnectorUrlInvalid))?,
+                .ok_or(Refused::Because(ConnectorsCreateError::ConnectorUrlInvalid))?,
             (WireKind::GithubApp, None, Some(installation)) => {
                 self.installed(caller, &id, &owner, installation).await?
             }
@@ -173,21 +173,21 @@ impl Handle<ConnectorCreate> for TeamArea {
             kind,
             name,
         });
-        self.change_connector(caller, params.request_id, params.revision, created)
+        self.change_connector(caller, params.request_id, params.if_revision, created)
             .await
     }
 }
 
 #[async_trait]
-impl Handle<ConnectorRemove> for TeamArea {
+impl Handle<ConnectorsDelete> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ConnectorRefParams,
-    ) -> Result<ConnectorChangeResult, Refused<ConnectorRemoveError>> {
+    ) -> Result<ConnectorChangeResult, Refused<ConnectorsDeleteError>> {
         let id = well_formed(ConnectorId::new(params.connector_id))?;
         let change = ConnectorChange::Remove(id.clone());
-        let removed = self.change_connector(caller, params.request_id, params.revision, change);
+        let removed = self.change_connector(caller, params.request_id, params.if_revision, change);
         let removed = removed.await?;
         self.forget_sign_in(caller, &id).await;
         Ok(removed)
@@ -195,13 +195,13 @@ impl Handle<ConnectorRemove> for TeamArea {
 }
 
 #[async_trait]
-impl Handle<ConnectorAuthorize> for TeamArea {
+impl Handle<ConnectorsAuthorize> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ConnectorRefParams,
-    ) -> Result<ConnectorAuthorizeResult, Refused<ConnectorAuthorizeError>> {
-        use ConnectorAuthorizeError as Code;
+    ) -> Result<ConnectorsAuthorizeResult, Refused<ConnectorsAuthorizeError>> {
+        use ConnectorsAuthorizeError as Code;
         let id = well_formed(ConnectorId::new(params.connector_id))?;
         let sign_ins = self.sign_ins()?;
         let registry = self.registry()?;
@@ -209,7 +209,7 @@ impl Handle<ConnectorAuthorize> for TeamArea {
         let connector = {
             let _still_a_member = self.membership_held(caller).await?;
             let asking = self.asking(caller).await?;
-            let revision = Revision::new(params.revision);
+            let revision = Revision::new(params.if_revision);
             let kept = registry.connector_to_manage(asking.who(), revision, &id);
             kept.await.map_err(Code::refused)?
         };
@@ -223,9 +223,11 @@ impl Handle<ConnectorAuthorize> for TeamArea {
                 TeamAuthorizeRefusal::RegistrationUnsupported => {
                     Code::ConnectorRegistrationUnsupported
                 }
-                TeamAuthorizeRefusal::Capacity => Code::ConnectorCapacity,
+                TeamAuthorizeRefusal::Capacity => Code::ConnectorLimitReached,
                 TeamAuthorizeRefusal::Removed => Code::ConnectorNotFound,
-                TeamAuthorizeRefusal::StoreUnavailable => Code::ConnectorStoreUnavailable,
+                TeamAuthorizeRefusal::StoreUnavailable => {
+                    return Refused::UnknownShared(SharedRefusal::Unavailable)
+                }
             })
         })?;
         Ok(authorized(answer))
@@ -233,30 +235,30 @@ impl Handle<ConnectorAuthorize> for TeamArea {
 }
 
 #[async_trait]
-impl Handle<ConnectorRevoke> for TeamArea {
+impl Handle<ConnectorsRevoke> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ConnectorRefParams,
-    ) -> Result<ConnectorChangeResult, Refused<ConnectorRevokeError>> {
-        use ConnectorRevokeError as Code;
+    ) -> Result<ConnectorChangeResult, Refused<ConnectorsRevokeError>> {
+        use ConnectorsRevokeError as Code;
         let id = well_formed(ConnectorId::new(&params.connector_id))?;
         let sign_ins = self.sign_ins()?;
         let registry = self.registry()?;
         let _still_a_member = self.membership_held(caller).await?;
         let asking = self.asking(caller).await?;
-        let revision = Revision::new(params.revision);
+        let revision = Revision::new(params.if_revision);
         let kept = registry.connector_to_manage(asking.who(), revision, &id);
         kept.await.map_err(Code::refused)?;
         let by = initiator(caller);
         let request = by_request(&by, &params.request_id);
         let revoked = sign_ins.revoke_once(caller.organization(), &id, &by, &request);
         let revoked = revoked.await;
-        let revoked = revoked.map_err(|_| Refused::Unknown(Code::ConnectorStoreUnavailable))?;
+        let revoked = revoked.map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
         Ok(ConnectorChangeResult {
             request_id: params.request_id,
             applied: revoked == TeamRevoke::Removed,
-            revision: params.revision,
+            revision: params.if_revision,
             connector_id: params.connector_id,
         })
     }

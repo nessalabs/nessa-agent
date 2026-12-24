@@ -20,9 +20,10 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{AudienceId, CredentialId};
 use nessa_contract_people::methods::{
-    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
+    CredentialsCreateLoginCode, CredentialsIssue, CredentialsIssueForWindow, CredentialsList,
+    CredentialsRevoke,
 };
-use nessa_contract_people::{limits::MAX_LISTED_CREDENTIALS, shapes::CredentialListResult};
+use nessa_contract_people::{limits::MAX_LISTED_CREDENTIALS, shapes::CredentialsListResult};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
@@ -275,25 +276,25 @@ fn world() -> World {
 
 impl World {
     async fn issue(&self, params: Value) -> Result<Value, Said> {
-        ask::<CredentialIssue>(&self.area, &caller(), params).await
+        ask::<CredentialsIssue>(&self.area, &caller(), params).await
     }
 
     async fn window(&self, client: &str) -> Result<Value, Said> {
         let params = json!({ "client": client });
-        ask::<CredentialIssueWindow>(&self.area, &caller(), params).await
+        ask::<CredentialsIssueForWindow>(&self.area, &caller(), params).await
     }
 
     async fn list(&self, params: Value) -> Result<Value, Said> {
-        ask::<CredentialList>(&self.area, &caller(), params).await
+        ask::<CredentialsList>(&self.area, &caller(), params).await
     }
 
     async fn revoke(&self, request: &str, credential: &str) -> Result<Value, Said> {
         let params = json!({ "requestId": request, "credentialId": credential });
-        ask::<CredentialRevoke>(&self.area, &caller(), params).await
+        ask::<CredentialsRevoke>(&self.area, &caller(), params).await
     }
 
     async fn code(&self) -> Result<Value, Said> {
-        ask::<BrowserLoginCode>(&self.area, &caller(), json!({})).await
+        ask::<CredentialsCreateLoginCode>(&self.area, &caller(), json!({})).await
     }
 
     fn fail(&self, error: CredentialAdminError) {
@@ -338,12 +339,12 @@ async fn a_credential_is_issued_once_listed_and_revoked() {
     assert_eq!(again["secretUnavailable"], true);
     assert!(again.get("secret").is_none());
     let mut other = reader("r-1");
-    other["expiresAt"] = json!(NOW + 60);
+    other["expiresAtSeconds"] = json!(NOW + 60);
     assert_eq!(world.issue(other).await, nothing("credential_conflict"));
 
     let listed = world.list(json!({})).await.unwrap();
     let ids = |listed: &Value| -> Vec<String> {
-        let listed = listed["credentials"].as_array().unwrap().iter();
+        let listed = listed["items"].as_array().unwrap().iter();
         let ids = listed.map(|credential| credential["id"].as_str().unwrap().to_owned());
         ids.collect()
     };
@@ -389,8 +390,8 @@ async fn spec_authz_009_made_again_is_listed_on_the_page_that_has_the_credential
     let (mut listed, mut named, mut params) = (Vec::new(), Vec::new(), json!({}));
     loop {
         let page = world.list(params).await.unwrap();
-        let page: CredentialListResult = serde_json::from_value(page).unwrap();
-        let on_page: Vec<_> = page.credentials.into_iter().map(|row| row.id).collect();
+        let page: CredentialsListResult = serde_json::from_value(page).unwrap();
+        let on_page: Vec<_> = page.items.into_iter().map(|row| row.id).collect();
         let expected = on_page.iter().filter(|id| outdated.contains(*id));
         let expected: Vec<_> = expected.cloned().collect();
         assert_eq!(page.outdated.clone().unwrap_or_default(), expected);
@@ -422,8 +423,8 @@ async fn what_does_not_hold_together_is_refused_before_the_store() {
     for params in [
         with("requestId", json!("")),
         with("requestId", json!("x".repeat(201))),
-        with("expiresAt", json!(NOW)),
-        with("expiresAt", json!(9_007_199_254_740_992_u64)),
+        with("expiresAtSeconds", json!(NOW)),
+        with("expiresAtSeconds", json!(9_007_199_254_740_992_u64)),
         with("grants", json!([])),
         elsewhere,
         someone,
@@ -503,11 +504,11 @@ async fn a_window_credential_names_its_client_and_who_asked() {
 async fn a_credential_of_another_gateway_is_not_ours_to_revoke() {
     let mut world = world();
     world.area.audience = AudienceId::new("elsewhere").unwrap();
-    assert_eq!(world.revoke("r-1", "first").await, nothing("forbidden"));
+    assert_eq!(world.revoke("r-1", "first").await, nothing("not_allowed"));
     let elsewhere = support::caller();
     let params = json!({ "requestId": "r-1", "credentialId": "first" });
-    let refused = ask::<CredentialRevoke>(&world.area, &elsewhere, params).await;
-    assert_eq!(refused, nothing("forbidden"));
+    let refused = ask::<CredentialsRevoke>(&world.area, &elsewhere, params).await;
+    assert_eq!(refused, nothing("not_allowed"));
 }
 
 #[tokio::test]
@@ -517,7 +518,7 @@ async fn a_revoke_whose_tunnel_secret_stays_says_that_it_happened_in_part() {
     let revoked = world.revoke("r-1", "first").await;
     assert_eq!(revoked, unknown("audit_unavailable"));
     let listed = world.list(json!({})).await.unwrap();
-    assert_eq!(listed["credentials"][0]["revokedAt"], NOW);
+    assert_eq!(listed["items"][0]["revokedAtSeconds"], NOW);
 }
 
 #[tokio::test]
@@ -549,7 +550,7 @@ async fn a_login_code_waits_for_its_credential_until_it_is_withdrawn() {
     let world = world();
     let minted = world.code().await.unwrap();
     assert_eq!(
-        (&minted["code"], &minted["expiresAt"]),
+        (&minted["code"], &minted["expiresAtSeconds"]),
         (&json!("c0de"), &json!(NOW + 120))
     );
     let id = minted["credentialId"].as_str().unwrap();
@@ -563,5 +564,5 @@ async fn a_login_code_waits_for_its_credential_until_it_is_withdrawn() {
     *world.codes.refuses.lock().unwrap() = Some(NotMinted::TooMany);
     assert_eq!(world.code().await, nothing("browser_login_codes_full"));
     *world.codes.refuses.lock().unwrap() = Some(NotMinted::Unavailable);
-    assert_eq!(world.code().await, nothing("temporarily_unavailable"));
+    assert_eq!(world.code().await, nothing("unavailable"));
 }

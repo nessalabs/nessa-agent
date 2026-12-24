@@ -38,7 +38,7 @@ export default story(
     )
 
     const listed = await client.agents.list()
-    const claudeEntry = listed.agents.find((each) => each.agent === "claude")
+    const claudeEntry = listed.items.find((each) => each.agent === "claude")
     const target = claudeEntry?.models.find(
       (row) => row.modelId === claudeEntry.defaultModel,
     )
@@ -51,8 +51,8 @@ export default story(
       "seed unsigned switch conversation",
       abort,
     )
-    const before = await client.sessions.get({ conversationId })
-    const own = listed.agents
+    const before = await client.sessions.get({ sessionId: conversationId })
+    const own = listed.items
       .find((each) => each.agent === "codex")
       ?.models.find((row) => row.modelId === before.model)
     assert.ok(own, "the gateway must list the conversation's own model")
@@ -96,7 +96,7 @@ export default story(
           "picker to revert to conversation's own model",
         )
 
-        const view = await client.sessions.get({ conversationId })
+        const view = await client.sessions.get({ sessionId: conversationId })
         assert.equal(view.model, before.model)
         assert.equal(view.handoffs.length, 0)
         assert.equal(

@@ -23,16 +23,16 @@ export default story(
         for (let step = 0; step < 6; step += 1) {
           const [edited, closed] = [made[(seed + step * 31) % made.length], made[step]]
           assert.ok(edited !== undefined && closed !== undefined)
-          const now = (await writer.issues.get({ issue: edited.issueId })).issue
+          const now = (await writer.issues.get({ issueId: edited.issueId })).issue
           await writer.issues.update({
-            issue: now.issueId,
-            version: now.version,
+            issueId: now.issueId,
+            ifRevision: now.revision,
             title: `Edited at step ${step}`,
           })
-          const shut = (await writer.issues.get({ issue: closed.issueId })).issue
+          const shut = (await writer.issues.get({ issueId: closed.issueId })).issue
           await writer.issues.setStatus({
-            issue: shut.issueId,
-            version: shut.version,
+            issueId: shut.issueId,
+            ifRevision: shut.revision,
             action: "close",
           })
         }

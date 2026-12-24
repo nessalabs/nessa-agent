@@ -38,32 +38,32 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
     let f = fixture().await;
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
     for method in [
-        "conversation.create",
-        "conversation.read",
-        "conversation.send",
-        "conversation.delete",
-        "conversation.rename",
-        "conversation.subscribe",
-        "conversation.followList",
-        "conversation.subscribeEvents",
-        "conversation.peek",
-        "conversation.readEarlier",
+        "sessions.create",
+        "sessions.get",
+        "sessions.send",
+        "sessions.delete",
+        "sessions.rename",
+        "sessions.followView",
+        "sessions.followList",
+        "sessions.follow",
+        "sessions.getActiveTurn",
+        "sessions.getEarlier",
         // A card shows what a review or question asks before it is answered.
-        "conversation.answer",
-        "conversation.permissionReview",
-        "conversation.answerQuestion",
-        "conversation.questionReview",
-        "channel.list",
-        "issue.follow",
-        "issue.setStatus",
-        "issue.handOff",
-        "attachment.begin",
-        "attachment.write",
-        "artifact.read",
+        "reviews.answer",
+        "reviews.read",
+        "questions.answer",
+        "questions.read",
+        "projects.list",
+        "issues.follow",
+        "issues.setStatus",
+        "issues.setLead",
+        "attachments.beginUpload",
+        "attachments.writeUpload",
+        "artifacts.read",
         "agents.list",
-        "server.health",
-        "server.reach",
-        "auth.session",
+        "gateway.getHealth",
+        "gateway.getReach",
+        "connection.get",
     ] {
         let action = published_methods::action_for_method(method);
         allow(decide(
@@ -78,20 +78,20 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
     }
     for method in [
         "agents.setExecutablePath",
-        "channel.create",
-        "issue.setSource",
-        "issue.sync",
+        "projects.create",
+        "issues.setSource",
+        "issues.syncSource",
         "mcp.servers.list",
-        "credential.issue",
-        "conversation.share",
-        "pairing.approve",
-        "pairing.setTunnel",
-        "pairing.tunnel",
-        "peer.relay",
-        "artifact.revise",
-        "artifact.delete",
-        "artifact.link",
-        "artifact.unlink",
+        "credentials.issue",
+        "grants.set",
+        "pairings.approve",
+        "pairings.setTunnel",
+        "pairings.getTunnel",
+        "peerGateways.setRelay",
+        "artifacts.addVersion",
+        "artifacts.delete",
+        "artifacts.linkSession",
+        "artifacts.unlinkSession",
         "unknown.future",
     ] {
         deny(decide(
@@ -108,7 +108,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         &e,
         &f,
         OwnerPhoneOperation::ProductMethod {
-            method: "conversation.send",
+            method: "sessions.send",
             published_action: Some("machines.read"),
         },
         &f.receiver,
@@ -145,15 +145,15 @@ async fn owner_phone_purpose_refuses_pairing_administration() {
     let f = fixture().await;
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
     for method in [
-        "pairing.pending",
-        "pairing.status",
-        "pairing.approve",
-        "pairing.deny",
-        "pairing.create",
-        "pairing.cancel",
-        "pairing.setLinking",
-        "pairing.setTunnel",
-        "pairing.tunnel",
+        "pairings.list",
+        "pairings.get",
+        "pairings.approve",
+        "pairings.deny",
+        "pairings.create",
+        "pairings.cancel",
+        "pairings.setLinking",
+        "pairings.setTunnel",
+        "pairings.getTunnel",
     ] {
         let action = published_methods::action_for_method(method);
         assert!(action.is_some(), "{method} is published");
@@ -188,7 +188,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
             &e,
             &f,
             OwnerPhoneOperation::ProductMethod {
-                method: "conversation.send",
+                method: "sessions.send",
                 published_action: Some("sessions.change"),
             },
             &receiver,
@@ -201,7 +201,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
         &e,
         &f,
         OwnerPhoneOperation::ProductMethod {
-            method: "conversation.send",
+            method: "sessions.send",
             published_action: Some("sessions.change"),
         },
         &maximum,
@@ -221,7 +221,7 @@ async fn owner_phone_cedar_evaluation_diagnostics_never_become_allow() {
             &e,
             &f,
             OwnerPhoneOperation::ProductMethod {
-                method: "conversation.send",
+                method: "sessions.send",
                 published_action: Some("sessions.change")
             },
             &f.receiver
@@ -240,7 +240,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         purpose: &f.purpose,
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
-            method: "conversation.send",
+            method: "sessions.send",
             published_action: Some("sessions.change"),
         },
     }));
@@ -254,7 +254,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         purpose: &f.purpose,
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
-            method: "conversation.send",
+            method: "sessions.send",
             published_action: Some("sessions.change"),
         },
     }));
@@ -582,7 +582,7 @@ async fn owner_phone_remember_is_refused_and_a_once_answer_stays_admitted() {
         &evaluator,
         &f,
         OwnerPhoneOperation::ProductMethod {
-            method: "conversation.answer",
+            method: "reviews.answer",
             published_action: Some("sessions.change"),
         },
         &f.receiver,

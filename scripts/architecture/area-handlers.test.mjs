@@ -9,7 +9,7 @@ answered_by_areas! {
 }
 `
 
-const failuresOf = (area, { listed = ["GroupList"], waiting = {}, base, file } = {}) =>
+const failuresOf = (area, { listed = ["GroupsList"], waiting = {}, base, file } = {}) =>
   areaHandlerFailures(
     new Map([
       [AREAS, list(...listed)],
@@ -29,21 +29,21 @@ const only = (failures, pattern) => {
 const handler = (method) => `impl Handle<${method}> for Area {}`
 
 test("[BORDER-012] a handler on the areas' list passes", () => {
-  assert.deepEqual(failuresOf(handler("GroupList")), [])
+  assert.deepEqual(failuresOf(handler("GroupsList")), [])
 })
 
 test("[BORDER-012] a handler that is written or registered off the list is refused", () => {
   for (const area of [
-    handler("FolderList"),
-    handler("methods::FolderList"),
-    handler("::nessa_contract_work::methods::FolderList"),
-    handler("\n    methods::FolderList,\n"),
-    "Routes::new().on::<FolderList, _>(&area)",
-    "Routes::new().on_within::<\n    methods::FolderList,\n    _,\n>(&area, LONG)",
+    handler("FoldersList"),
+    handler("methods::FoldersList"),
+    handler("::nessa_contract_work::methods::FoldersList"),
+    handler("\n    methods::FoldersList,\n"),
+    "Routes::new().on::<FoldersList, _>(&area)",
+    "Routes::new().on_within::<\n    methods::FoldersList,\n    _,\n>(&area, LONG)",
   ])
     only(
       failuresOf(area),
-      /^crates\/gate-people\/src\/groups\.rs: FolderList has a handler here.*answered_by_areas!/,
+      /^crates\/gate-people\/src\/groups\.rs: FoldersList has a handler here.*answered_by_areas!/,
     )
 })
 
@@ -58,9 +58,9 @@ test("[BORDER-012] the names in an answers! table are read, and only its own rul
   const rules =
     "macro_rules! answers { ($($m:ident => $f:path,)+) => { $(impl Handle<$m> for Area {})+ } }"
   const table = (method) => `${rules}\nanswers! { Area { ${method} => list, } }`
-  assert.deepEqual(failuresOf(table("GroupList")), [])
-  only(failuresOf(table("FolderList")), /FolderList has a handler here/)
-  only(failuresOf(`${rules} ${handler("FolderList")}`), /FolderList has a handler here/)
+  assert.deepEqual(failuresOf(table("GroupsList")), [])
+  only(failuresOf(table("FoldersList")), /FoldersList has a handler here/)
+  only(failuresOf(`${rules} ${handler("FoldersList")}`), /FoldersList has a handler here/)
   only(
     failuresOf(
       `${rules} macro_rules! more { ($m:ident) => { impl Handle<$m> for A {} } }`,
@@ -70,37 +70,37 @@ test("[BORDER-012] the names in an answers! table are read, and only its own rul
 })
 
 test("[BORDER-012] a comment, a text and a file outside the area's source don't count", () => {
-  assert.deepEqual(failuresOf(`// ${handler("FolderList")}`), [])
-  assert.deepEqual(failuresOf(`const A: &str = "${handler("FolderList")}";`), [])
+  assert.deepEqual(failuresOf(`// ${handler("FoldersList")}`), [])
+  assert.deepEqual(failuresOf(`const A: &str = "${handler("FoldersList")}";`), [])
   for (const file of ["crates/gate-people/tests/it.rs", "crates/gate-people-2/src/a.rs"])
-    assert.deepEqual(failuresOf(handler("FolderList"), { file }), [])
-  const commented = { listed: ["GroupList", "// FolderList"] }
-  only(failuresOf(handler("FolderList"), commented), /FolderList has a handler/)
+    assert.deepEqual(failuresOf(handler("FoldersList"), { file }), [])
+  const commented = { listed: ["GroupsList", "// FoldersList"] }
+  only(failuresOf(handler("FoldersList"), commented), /FoldersList has a handler/)
 })
 
 test("[BORDER-012] a handler that waits passes until it is connected or gone", () => {
-  const waiting = { FolderList: "P" }
-  assert.deepEqual(failuresOf(handler("FolderList"), { waiting }), [])
-  only(failuresOf("", { waiting }), /FolderList is connected or gone/)
+  const waiting = { FoldersList: "P" }
+  assert.deepEqual(failuresOf(handler("FoldersList"), { waiting }), [])
+  only(failuresOf("", { waiting }), /FoldersList is connected or gone/)
   only(
-    failuresOf(handler("FolderList"), { waiting, listed: ["FolderList"] }),
-    /FolderList is connected or gone/,
+    failuresOf(handler("FoldersList"), { waiting, listed: ["FoldersList"] }),
+    /FoldersList is connected or gone/,
   )
   only(
-    failuresOf(handler("FolderList"), { waiting: { FolderList: "Z" } }),
+    failuresOf(handler("FoldersList"), { waiting: { FoldersList: "Z" } }),
     /must name the piece/,
   )
 })
 
 test("[BORDER-012] the handlers that wait only become fewer", () => {
-  const waiting = { FolderList: "P" }
-  const since = (base) => failuresOf(handler("FolderList"), { waiting, base })
-  assert.deepEqual(since({ FolderList: "P", GroupMove: "P" }), [])
-  only(since({}), /FolderList was added to the list, which only shrinks/)
+  const waiting = { FoldersList: "P" }
+  const since = (base) => failuresOf(handler("FoldersList"), { waiting, base })
+  assert.deepEqual(since({ FoldersList: "P", GroupsMove: "P" }), [])
+  only(since({}), /FoldersList was added to the list, which only shrinks/)
   assert.equal(
     areaHandlerFailures(
       new Map([
-        [AREAS, list("GroupList")],
+        [AREAS, list("GroupsList")],
         ["crates/gate-people/src/a.rs", handler("constructor")],
       ]),
       ["crates/gate-people"],

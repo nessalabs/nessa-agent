@@ -55,8 +55,8 @@ export default story(
     )
     assert.equal(await box.inputValue(), "", "pasting a screenshot types no text")
 
-    const beforeView = await client.sessions.get({ conversationId: chatId })
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const promptText = "inspect pasted screenshot"
     await agent.queueTurn({
       steps: [
@@ -75,24 +75,24 @@ export default story(
     )
 
     const settledView = await waitFor(
-      () => client.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "pasted message turn to complete",
     )
     const turn = settledView.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     assert.ok(turn, "completed turn exists for pasted screenshot")
     const [image, ...more] = turn.attachments ?? []
     assert.ok(image && more.length === 0, "turn carries exactly one image attachment")
-    assert.equal(image.mimeType, "image/png")
+    assert.equal(image.mediaType, "image/png")
     assert.equal(image.size, TINY_PNG.length)
 
-    const expected = `pasted: ${image.mimeType} ${image.size} bytes for ${promptText}`
+    const expected = `pasted: ${image.mediaType} ${image.size} bytes for ${promptText}`
     const said = (turn.parts ?? [])
       .map((part) => part.text ?? "")
       .join("")

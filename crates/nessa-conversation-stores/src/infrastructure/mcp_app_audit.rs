@@ -33,7 +33,7 @@ use crate::application::{
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -115,8 +115,7 @@ impl McpAppAudit for DurableMcpAppAudit {
 }
 
 fn fact(record: &McpAppAuditRecord) -> Fact {
-    let failed =
-        |name, code: &ConversationErrorCode| Fact::new(name).word("failure", code.as_str());
+    let failed = |name, code: &SessionErrorCode| Fact::new(name).word("failure", code.as_str());
     let turn = |fact: Fact, execution: &str| fact.id("turn", &told_id(execution));
     let fact = match &record.phase {
         McpAppAuditPhase::Refused(code) => failed("app_call.refused", code),

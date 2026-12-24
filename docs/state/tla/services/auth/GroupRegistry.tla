@@ -60,7 +60,7 @@ BeginEdit(e) ==
   /\ base' = [base EXCEPT ![e] = rev]
   /\ UNCHANGED <<parent, status, members, active, rev, lost>>
 
-\* The fenced commit: a stale base is revision_conflict and changes nothing.
+\* The fenced commit: a stale base is revision_moved and changes nothing.
 Commit(e, par, st, mem) ==
   /\ base[e] # NoBase
   /\ base' = [base EXCEPT ![e] = NoBase]

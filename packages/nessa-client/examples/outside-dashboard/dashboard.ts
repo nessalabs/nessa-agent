@@ -77,7 +77,7 @@ export class Dashboard {
     try {
       const health = await client.connection.getGatewayHealth()
       const chats = await client.sessions.list().then(
-        (listed) => listed.conversations.length,
+        (listed) => listed.items.length,
         (error: unknown) => {
           if (revokedError(error)) throw error
           return undefined

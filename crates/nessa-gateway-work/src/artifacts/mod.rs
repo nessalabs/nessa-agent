@@ -13,8 +13,9 @@ use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::application::{Arranged, Artifact};
 use nessa_artifacts::domain::Place;
 use nessa_contract_work::methods::{
-    ArtifactChats, ArtifactCreate, ArtifactDelete, ArtifactLibrary, ArtifactLink, ArtifactMove,
-    ArtifactOpened, ArtifactRename, ArtifactUnlink,
+    ArtifactsCreateBlank, ArtifactsDelete, ArtifactsLinkSession, ArtifactsList,
+    ArtifactsListSessions, ArtifactsMarkOpened, ArtifactsMove, ArtifactsRename,
+    ArtifactsUnlinkSession,
 };
 use nessa_conversation::application::{
     ArtifactChatsPage, ArtifactReach, ConversationCaller, LibraryAsk, LibraryChange, LibraryPage,
@@ -116,15 +117,15 @@ impl ArtifactsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ArtifactLibrary, _>(&area)
-            .on::<ArtifactOpened, _>(&area)
-            .on::<ArtifactChats, _>(&area)
-            .on::<ArtifactCreate, _>(&area)
-            .on::<ArtifactRename, _>(&area)
-            .on::<ArtifactMove, _>(&area)
-            .on::<ArtifactDelete, _>(&area)
-            .on::<ArtifactLink, _>(&area)
-            .on::<ArtifactUnlink, _>(&area)
+            .on::<ArtifactsList, _>(&area)
+            .on::<ArtifactsMarkOpened, _>(&area)
+            .on::<ArtifactsListSessions, _>(&area)
+            .on::<ArtifactsCreateBlank, _>(&area)
+            .on::<ArtifactsRename, _>(&area)
+            .on::<ArtifactsMove, _>(&area)
+            .on::<ArtifactsDelete, _>(&area)
+            .on::<ArtifactsLinkSession, _>(&area)
+            .on::<ArtifactsUnlinkSession, _>(&area)
     }
 
     async fn acting<E>(

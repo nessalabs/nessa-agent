@@ -50,6 +50,19 @@ export const probes = [
   },
   {
     document: card,
+    name: "Close a view whose chat the window does not hold",
+    expectedRules: ["ViewOpensWithoutChat"],
+    mutate: (spec) =>
+      spec.replace('IF after = "gone" /\\ late # "gone"', 'IF after # "listed"'),
+  },
+  {
+    document: card,
+    name: "Keep the view when a chat opened from the Library leaves",
+    expectedRules: ["ViewLeavesWithChat"],
+    mutate: (spec) => spec.replace('IF after = "gone" /\\ late # "gone"', "IF FALSE"),
+  },
+  {
+    document: card,
     name: "Open a card without closing the other",
     expectedRules: ["OneCard"],
     mutate: (spec) =>
@@ -179,7 +192,7 @@ probes.push(
   },
   {
     document: versions,
-    name: "Answer changes.file without hashing what was read",
+    name: "Answer changes.readFile without hashing what was read",
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) =>
       spec.replace("fileAns' = {IF disk # shown.ver", "fileAns' = {IF FALSE"),

@@ -125,7 +125,7 @@ fn row_json(row: &RemoteRow) -> Value {
         "gatewayId": row.gateway_id,
         "buildVersion": row.build_version,
         "localPort": row.local_port,
-        "addedAt": row.added_at,
+        "addedAtSeconds": row.added_at,
     })
 }
 

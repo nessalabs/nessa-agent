@@ -3,10 +3,12 @@ use nessa_contract_desk::shapes::FollowsEnded;
 
 mod agents;
 mod artifact;
+mod events;
 mod grants;
 pub(super) mod held_list;
 mod issues;
 mod list;
+mod view;
 
 impl Client {
     async fn follow_agents(&mut self, follow: &str) -> Value {
@@ -40,7 +42,7 @@ impl Client {
     }
 }
 
-fn refusal(told: &Value) -> String {
+pub(super) fn refusal(told: &Value) -> String {
     assert_eq!(told["event"], "follows.ended", "{told}");
     let ended: FollowsEnded = serde_json::from_value(told["payload"].clone()).unwrap();
     assert!(!ended.again, "{told}");

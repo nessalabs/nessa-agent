@@ -200,7 +200,13 @@ impl ConversationService {
         let thread = made.clone();
         let ((receipt, replay), inherited) = nessa_telemetry::spawn(async move {
             service
-                .place_owned_thread(&parent, &id, &caller, preparation.environment.as_deref())
+                .place_owned_thread(
+                    &parent,
+                    &id,
+                    &caller,
+                    preparation.environment.as_deref(),
+                    preparation.agent.as_deref(),
+                )
                 .await
                 .map_err(CreationFailure::Target)?;
             let prepared = match service
@@ -233,6 +239,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         place: Option<&str>,
+        agent: Option<&str>,
     ) -> Result<(), ConversationError> {
         let Some(place) = place.filter(|place| *place != "here") else {
             return Ok(());
@@ -243,7 +250,9 @@ impl ConversationService {
         }
         let (channel, _) = self.thread_start(parent).await?;
         let channel = self.channel_for_creation(caller, channel.as_ref()).await?;
-        self.place_on_a_machine(id, place, channel.as_ref(), caller)
+        let agent = agent.map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput));
+        let agent = self.agent_to_start(agent.transpose()?, channel.as_ref())?;
+        self.place_on_a_machine(id, place, channel.as_ref(), agent, caller)
             .await
             .map(drop)
     }
@@ -1140,6 +1149,7 @@ impl Resources {
         // This writer has acknowledged its own history. The existing Resources
         // adapter, not a redundant storage lease, retains the other obligations.
         *history = None;
+        service.turns_ended(&self.id);
         if !self.sdk_cleanup_acknowledged(service, acquisition).await? {
             return Ok(false);
         }

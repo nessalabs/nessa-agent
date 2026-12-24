@@ -177,7 +177,7 @@ callers. No behaviour change.
 ```mermaid
 flowchart TB
     subgraph Callers
-        A1[Admin RPC<br/>credential.issue / credential.revoke]
+        A1[Admin RPC<br/>credentials.issue / credentials.revoke]
         A2[Offline command<br/>bootstrap / recover_owner / provision_surface]
     end
 

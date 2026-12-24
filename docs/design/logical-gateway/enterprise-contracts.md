@@ -15,11 +15,11 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Lease term: epoch | `DeploymentLease` (P2-2). A restore writes the restored lease at `grant.epoch` through `adopt_restore` (§13) | `d_<D>.deployment_lease.epoch` | every fence, `LeaderRoute`, egress `EpochView` |
 | Lease term: store incarnation | Three writers, each making a fresh random value: (1) the column default at schema creation, which also covers `DeploymentAdministration::recreate` because it recreates the schema; (2) `DeploymentAdministration::adopt_restore` (P2-H); (3) a local `BackupRestore`: its accept step (`restore_command.rs`, edited by P2-5 thread 5.0), and its install before the first database is replaced (`serving_restore.rs`). A host update that is rolled back removes the file from the copy it puts back (`host_install/infrastructure/files.rs`), so writer (1) makes the next one. Locally, writer (1) is `LocalLease`, which writes a random value when the file is absent. P2-5 thread 5.0 adds the column and the file. Nothing else writes it: `scripts/architecture/store-owners.mjs` ("a new store incarnation") refuses any other file that calls `fresh_incarnation`, `write_fresh_incarnation` or `adopt_restore`, or writes the column. | `d_<D>.deployment_lease.store_incarnation`; locally the file `<namespace>/deployment.incarnation`, beside `deployment.epoch` (§1.1) | leader (`LeaseGrant.store`), token mint, egress `EpochView`, runner adopt, `InstanceKey`, `u_<D>` keys, the places clients follow from |
 | Who pays a turn; its budget accounts; initiator; owning group; origin kind | leader at turn admission, as `TeamTurnFacts` inside `HostTurnFacts` | turn record (`InvocationRecord.host_facts`, fenced event store) | token mint, successor turn (copied unchanged), audit. The egress reads them only through token claims |
-| Which providers a team or the org has a key for | leader, through `modelAccount.setKey/clearKey` | `team_profiles` store, document `model_accounts` of the org | leader at turn admission |
-| Provider key material | leader, through `modelAccount.setKey` | `SecretStore` org scope, subject `model-key:<group>:<provider>` | egress `ModelKeys` (read-only) |
-| Ledger row (the spend of one upstream request) | `nessa-model-egress` only | `u_<D>.model_usage`, primary key `request_id`; locally the table `model_usage` in `<namespace>/egress/ledger.sqlite` (§3) | `modelUsage.list`, `usage.summary` (P3-3), stress |
-| Cost limits | leader, through `budget.set/remove` -> `CostLimitStore` | `u_<D>.cost_limits` (plus a version bump on `budget_accounts`) | egress `admit`, inside the account lock |
-| Budget counters (settled and reserved, per account and period) | egress `admit`/`settle`, in the same transaction as the row. Every applicable account is booked, whether or not it has a limit (§5) | `u_<D>.budget_accounts` | `budget.list`, `usage.summary`; invariant `CountersMatchLedger` |
+| Which providers a team or the org has a key for | leader, through `modelKeys.set/clearKey` | `team_profiles` store, document `model_accounts` of the org | leader at turn admission |
+| Provider key material | leader, through `modelKeys.set` | `SecretStore` org scope, subject `model-key:<group>:<provider>` | egress `ModelKeys` (read-only) |
+| Ledger row (the spend of one upstream request) | `nessa-model-egress` only | `u_<D>.model_usage`, primary key `request_id`; locally the table `model_usage` in `<namespace>/egress/ledger.sqlite` (§3) | `usage.listModelRequests`, `usage.getSummary` (P3-3), stress |
+| Cost limits | leader, through `budgets.set/remove` -> `CostLimitStore` | `u_<D>.cost_limits` (plus a version bump on `budget_accounts`) | egress `admit`, inside the account lock |
+| Budget counters (settled and reserved, per account and period) | egress `admit`/`settle`, in the same transaction as the row. Every applicable account is booked, whether or not it has a limit (§5) | `u_<D>.budget_accounts` | `budgets.list`, `usage.getSummary`; invariant `CountersMatchLedger` |
 | Budget refusal of a turn | egress `admit` | `u_<D>.budget_refusals`, keyed with `store_incarnation` | leader records it on the turn (`SessionChange::TurnOutcome`) and ends the turn with `budgetExhausted` |
 | Turn revocation | leader | `u_<D>.turn_revocations`, keyed with `store_incarnation` | egress, inside `admit` |
 | The local egress file (every `u_<D>` table of a local deployment) | `composition/egress.rs` creates and opens it; no other module opens it. No restore writes, copies or deletes it, and the backup inventory does not include it. It is deleted only with its namespace | `<namespace>/egress/ledger.sqlite`, outside the live root of a local restore (§3, §13) | the local egress |
@@ -47,7 +47,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Stress step names and assertions | the phase that owns the step file | `phases.json` row `stress` | stress harness |
 | Whether a phase is finished | the PR that finishes it, which sets its row's `done: true` | `phases.json` row `done` | `phase-table.mjs` (`doneViolations`, §16) |
 
-The leader also writes into `u_<D>` without a leader fence: `CostLimitStore` (on `budget.set/remove`) and `TurnRevocations::revoke`. This is a recorded decision (§17 decision 18), and a deposed leader's write there is harmless. A `CostLimitStore` write is a compare-and-set on the limits revision and idempotent on its request id, so a zombie's write either applies an admin's own change once or is `Stale`. A revocation is keyed by its run's `(store_incarnation, conversation, turn, run_epoch)`, so a zombie can revoke only a run of its own term, which is already dead.
+The leader also writes into `u_<D>` without a leader fence: `CostLimitStore` (on `budgets.set/remove`) and `TurnRevocations::revoke`. This is a recorded decision (§17 decision 18), and a deposed leader's write there is harmless. A `CostLimitStore` write is a compare-and-set on the limits revision and idempotent on its request id, so a zombie's write either applies an admin's own change once or is `Stale`. A revocation is keyed by its run's `(store_incarnation, conversation, turn, run_epoch)`, so a zombie can revoke only a run of its own term, which is already dead.
 
 ## 1. Shared types (exact Rust; crate and file; owning phase)
 
@@ -208,7 +208,7 @@ pub struct LedgerRow {
     pub admitted_at_ms: u64, pub settled_at_ms: Option<u64>,       // store clock
 }
 // domain/budget.rs
-pub const MAX_COST_LIMITS: usize = 1024;                            // budget.list is whole up to this (x-whole, §15)
+pub const MAX_COST_LIMITS: usize = 1024;                            // budgets.list is whole up to this (x-whole, §15)
 pub struct CostMicros(i64);                                         // micro-USD, >= 0
 pub enum BudgetScope { Organization, Team(String), Person(String) }
 pub enum LimitPeriod { Day, Month }                                 // UTC, store clock
@@ -276,7 +276,7 @@ impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; 
 `Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). `ProfileId` is a domain value (`domain::ProfileId`, `domain/profile_id.rs`) that `agent_profiles` (5b) uses. The codec sits in `application` because the domain layer may not name serde or `nessa_deployment::application`; `Revision` is `nessa_deployment::application::Revision`. The encoding is versioned camelCase JSON with unknown fields refused; it checks the shape of each id (including the payer group and the three accounts) on encode and on decode, and refuses facts over `HostTurnFacts::MAX_BYTES` as `FactsError::TooLarge` and decides nothing about who pays (that is `model_accounts::payer`, §2.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
 
 As built (P2-5a PR 2c-1, `design/features/gateway/team-turns.md`):
-- The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `ConversationMessage.turnFacts`. `ConversationTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
+- The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `SessionMessage.turnFacts`. `SessionTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
 - Admission (`service/sharing/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, inside the caller's admission, only while the chat holds no work and no change is pending (checked again under the lock, after a restored chat's history is prepared), best effort (a failure is logged and the turn runs on what the chat runs), under a request id derived from the turn and the chat's and profile's agent and model (TeamProfile `Align`). The record names the agent and model the chat runs (`FactsFromSession`): a turn admitted while the chat is busy, or by a scheduled send, runs on those. `TeamTurnStart::facts` picks the payer for that agent's `LaunchAgent::provider`, before the chat is marked as owing work, and the submitter saves the facts (`Submitter::with_host_facts`). A retry the agent already has carries its live record's facts. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable` (Cedar `conversation.choose_runtime`, §14.2). The facts are taken from the owner and profile read again under `OwnerMoves::steady`, held until the turn record is saved.
 - `TurnAccounts.team` is the owning group unless the organization's root owns the chat.
 - The turn-origin audit record does not carry the facts yet.
@@ -457,7 +457,7 @@ pub struct AdmitRequest { pub request: RequestId, pub run: RunRef, pub accounts:
 pub trait EgressStore: Send + Sync + 'static {        // scope u_<D>; no leader fence (the egress is its only writer)
     async fn admit(&self, a: &AdmitRequest) -> Result<Admission, EgressStoreError>;           // §5 transaction; a refusal writes its refused_budget row and budget_refusals row here
     async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError>;                   // row once by request_id + counters + permit removal, one transaction (§5)
-    async fn rows(&self, q: &RowQuery) -> Result<RowPage, EgressStoreError>;                   // read-only, stable pages, for modelUsage.list
+    async fn rows(&self, q: &RowQuery) -> Result<RowPage, EgressStoreError>;                   // read-only, stable pages, for usage.listModelRequests
 }
 pub struct RowQuery { pub from_ms: u64, pub to_ms: u64, pub conversation: Option<String>, pub cursor: Option<String>, pub limit: u16 }
 pub struct RowPage { pub rows: Vec<LedgerRow>, pub next: Option<String> }
@@ -472,7 +472,7 @@ pub enum EgressStoreError { Unavailable(String), Corrupt(String) }
 
 // application/limits.rs
 #[async_trait]
-pub trait CostLimitStore: Send + Sync + 'static {    // writer: the leader's budget service, on budget.set/remove
+pub trait CostLimitStore: Send + Sync + 'static {    // writer: the leader's budget service, on budgets.set/remove
     async fn list(&self) -> Result<LimitsAt, EgressStoreError>;
     async fn put(&self, request: &str, expected: u64, limit: &CostLimit) -> Result<LimitApplied, EgressStoreError>;
     async fn remove(&self, request: &str, expected: u64, scope: &BudgetScope, period: LimitPeriod) -> Result<LimitApplied, EgressStoreError>;
@@ -574,18 +574,18 @@ Where the crate differs from the sketch above, the crate is the authority:
 - A token whose run epoch is above the lease term even after a refresh is refused (`StaleEpoch`): the egress admits only at an epoch the term authority knows. The `authorization` scheme is matched without regard to case.
 - `nessa egress serve` reads the turn signer's public key before it takes the ledger hold. Locally, when the signer folder has no key yet, it creates the pair the same way the gateway does (only on a missing file, one creator by a hard link of a staged file), so the gateway and the egress always meet on one key; a damaged key stops it.
 - `nessa egress serve` listens only on a loopback address on `NESSA_EGRESS_LISTEN`, because there it takes every caller as the local workload; sandboxes reach it on `NESSA_EGRESS_WORKLOAD_LISTEN` over mTLS (§8 as built). Passthrough routes (`count_tokens`, `/models`) refuse a revoked turn too. Turn tokens are signed by the deployment signer in the secrets store under the turn-token signing domain, and the egress checks them with that signer's public row (§8 as built).
-- The reads are their own port, `UsageRead` (a supertrait of `EgressStore`): `rows(RowQuery)` pages `model_usage` by `seq`, filtered by admission time, conversation and owning group; `accounts()` reads every account and period's `settled` and `reserved` counters (the contract suite checks `CountersMatchLedger` with it); `spend()` reads only the accounts of the periods current on the store's clock, which `budget.list` shows.
+- The reads are their own port, `UsageRead` (a supertrait of `EgressStore`): `rows(RowQuery)` pages `model_usage` by `seq`, filtered by admission time, conversation and owning group; `accounts()` reads every account and period's `settled` and `reserved` counters (the contract suite checks `CountersMatchLedger` with it); `spend()` reads only the accounts of the periods current on the store's clock, which `budgets.list` shows.
 - Each `cost_limits` row keeps the limits revision that last set it (`CostLimit.revision`, the wire's `BudgetLimitView.revision`), stamped by the store like `set_at_ms`.
-- A limit change's `requestId` names one command: `limit_requests` keeps the command's fingerprint (set: scope, period, amount and who set it; remove: scope, period and who removed it). A retry of the same command answers its first result; the same id with another command is `LimitApplied::Reused`, answered `request_reused`. `CostLimitStore::replayed` lets `budget.set` answer a retry before it checks the subject again.
-- One ledger holds one deployment's rows, which is one organization's. `modelUsage.list` still filters rows by the session's organization (`RowQuery.organization`); `cost_limits` has no organization column.
+- A limit change's `requestId` names one command: `limit_requests` keeps the command's fingerprint (set: scope, period, amount and who set it; remove: scope, period and who removed it). A retry of the same command answers its first result; the same id with another command is `LimitApplied::Reused`, answered `request_reused`. `CostLimitStore::replayed` lets `budgets.set` answer a retry before it checks the subject again.
+- One ledger holds one deployment's rows, which is one organization's. `usage.listModelRequests` still filters rows by the session's organization (`RowQuery.organization`); `cost_limits` has no organization column.
 - Where the ledger lives has one owner, `Place` in `composition/egress.rs`, which both `nessa egress serve` and the leader's `ledger_routes` go through: locally it is always `<namespace>/egress/ledger.sqlite`, so the two never read different ledgers. `NESSA_LEDGER_DATABASE_URL` (the Postgres ledger, §3) is read only by the shared deployment's `Place`, which arrives with the hosted egress (H-B).
 - Removing a limit that does not exist changes no limit and moves no revision; it is remembered under its request id at that revision, so its retry answers the same and the id cannot name another command.
-- `modelUsage.list`'s `groupId` names the rows' direct owner (`owning_group_id`), except the root group, which names every row of the organization. `budget_store_unavailable` also answers when the group registry a subject check reads is unavailable.
+- `usage.listModelRequests`'s `groupId` names the rows' direct owner (`owning_group_id`), except the root group, which names every row of the organization. `unavailable` also answers when the group registry a subject check reads is unavailable.
 - Every answer the handlers' tests read is checked against its `v1.json` result definition, so a hand-written wire mapping cannot drift from the schema (the generated Rust types carry wire enums such as `unsplitCeiling` as plain strings).
 - The ledger schema changed after #1781 without a version bump: no release carried the egress yet, so no ledger outside a development machine has the earlier shape. A development ledger from #1781's or #1789's build is removed by hand (later changes: per-limit `revision`, `limit_requests.command`, `budget_permits.seq`).
 - Locally the gateway runs the egress in-process (`egress::serve_local`, as built in P2-5a PR 2c-2b) on a loopback address it keeps in `<namespace>/egress/listen`, so one process holds the ledger; a gateway with an org sandbox provider leaves it to `nessa egress serve`, which its sandboxes reach on the workload listener. A set `NESSA_LEDGER_DATABASE_URL` is refused locally rather than ignored.
 - A team-owned chat on a local gateway with no sandbox provider runs its agent on this machine through the local team host (`nessa_gateway::local_team`): its model endpoint is the in-process egress, its credential is a turn token its token helper (`<namespace>/agents/nessa-token-helper`, which runs `nessa token-helper <provider>`) asks of a per-run socket named in `NESSA_TOKEN_SOCKET`, minted only for the turn the run is bound to, as the `local:local` workload. The agent's stdin is held from the moment a new turn binds until the egress confirms the previous turn's revocation (stand-in MCP channels are not held). Its MCP servers are the ones the chat's session is offered, as for any chat here. Feature file `design/features/gateway/turn-tokens.md` TTOKEN-008..010.
-- The leader's `budget.*` and `modelUsage.list` handlers (`crates/nessa-gateway-machines/src/budgets`) reach the ledger through `Ledger { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` opens at gateway start over the same local file. A shared deployment gets none until the hosted egress (H-B) opens the shared ledger, and the methods answer `budget_store_unavailable`. `budget.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budget.remove` names any limit. `modelUsage.list` with the root group's id lists every row.
+- The leader's `budgets.*` and `usage.listModelRequests` handlers (`crates/nessa-gateway-machines/src/budgets`) reach the ledger through `Ledger { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` opens at gateway start over the same local file. A shared deployment gets none until the hosted egress (H-B) opens the shared ledger, and the methods answer `unavailable`. `budgets.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budgets.delete` names any limit. `usage.listModelRequests` with the root group's id lists every row.
 - `EpochView::refresh()` reads the lease row now. The proxy calls it once when a token's epoch is above the cached one, so a new leader's first token is not refused for up to a TTL.
 - `model_usage` has a `seq` column (the page cursor) and keeps ids as text. Organization limits are stored with scope id `''`. The `seq` is taken when a request is admitted (kept on its `budget_permits` row) or, for a row written without a permit, when the row is written, so pages are in admission order. A page never passes an open permit: a row whose `seq` is above any open permit's waits until that permit ends, so a cursor never skips a row that settles late. A page that returned rows and was cut short by an open permit still carries a cursor; a page that returned no rows carries none, so a reader keeps the cursor it read with and a paging loop always moves forward. A permit stuck open under a live holder (a settle and its forfeit both failed) holds back later rows until the next holder reconciles it. A provider request id outside 1 to 256 bytes is not recorded.
 - The SQLite and Postgres stores are opened only in `crates/nessa-server/src/composition/egress.rs` (`Ledger::over(SqlStore)`; `scripts/architecture/store-owners.mjs` names it). There is no `infrastructure/sqlite.rs` or `postgres.rs`.
@@ -605,7 +605,7 @@ pub trait ModelAccountStore: Send + Sync {                   // adapter over Reg
 pub fn payer(accounts: &ModelAccounts, owning: &GroupId, root: &GroupId, provider: EgressProvider) -> Result<Payer, PayerMissing>;
 ```
 
-The leader writes key material to `SecretStore` org scope, subject `model-key:<group>:<provider>`, on `modelAccount.setKey`, after one probe of the provider. The registry doc holds only which providers have a key.
+The leader writes key material to `SecretStore` org scope, subject `model-key:<group>:<provider>`, on `modelKeys.set`, after one probe of the provider. The registry doc holds only which providers have a key.
 
 Contract suite:
 - The payer never depends on the initiator (a property test over all initiators).
@@ -615,13 +615,13 @@ Contract suite:
 As built (P2-5a PR 2b):
 - `ModelAccountStore` is a third document kind, `model_accounts`, in the leader's fenced `team_profiles` SQL store (`infrastructure/agent_profiles`), because a local deployment has no `RegistryStore`; the store's fence replaces the `epoch` argument. It has `read`, `replayed` and `apply(org, expected, request, change, fingerprint)`, and answers `Committed`, `Repeated`, `Stale` or `Reused`. Every committed change moves the revision, clearing an absent key too. A kept request is per caller (`principal \u{1f} requestId`) and its command includes a SHA-256 over the organization, group, provider name and key, so the same id with another key is refused `request_reused`. The `documents.kind` CHECK gains `model_accounts` in place (no release carried the `team_profiles` store, and CODING_STANDARDS forbids a schema version bump), so a store made before this change is reset, not upgraded. A group that holds a key is not deleted (`GroupResources::keeps` answers `OwnsResources`).
 - A key change (`crates/nessa-gateway-machines/src/model_accounts/command.rs`) runs: replay check, group check, one probe of the provider (outside the lock), then under the leader's key lock (one lock for every key change): replay check, the group check again under the registry's admission hold (a set), revision check, key write or delete, then the flag and request commit; if that commit does not commit (on a store error, only once a second read shows the request unrecorded), the key found before the write is put back (the model's `Fail` step). `clearKey` takes any group id, so a key a crash left for a since deleted group can be removed (ModelAccountKeys model, `docs/state/services/gateway/model-account-keys.md`). The probe is `GET /v1/models?limit=1` (Anthropic, `anthropic-version: 2023-06-01`) or `GET /models` under the OpenAI base; 2xx accepts; 401 refuses `model_key_rejected`, and so does 403 from Anthropic, while 403 from OpenAI accepts (a restricted OpenAI key may not list models but still serves Responses); anything else refuses `model_provider_unanswered` (added to `ModelAccountErrorCode`). A crash between the key write and the commit leaves the key unrecorded until the admin's retry or the next change (the model's `leftover`).
-- The key is written to the deployment's secrets store (`ModelKeyWriter` on `DeploymentSecrets`, which answers the key it replaced), on local and shared deployments alike; the probe uses the same upstream bases as the egress (`NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL`). A key service that does not answer is `model_account_store_unavailable` and nothing is saved. Key changes are not yet written to an audit record: they go to `AuditSink` when P2-3 stage 3 ships it.
-- `modelAccount.get` reads `fallsBackToOrganization` as: a team (not the root) with no key for a provider the root holds a key for.
+- The key is written to the deployment's secrets store (`ModelKeyWriter` on `DeploymentSecrets`, which answers the key it replaced), on local and shared deployments alike; the probe uses the same upstream bases as the egress (`NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL`). A key service that does not answer is `unavailable` and nothing is saved. Key changes are not yet written to an audit record: they go to `AuditSink` when P2-3 stage 3 ships it.
+- `modelKeys.list` reads `fallsBackToOrganization` as: a team (not the root) with no key for a provider the root holds a key for.
 
 ### 2.3 Agent profiles (P2-5 thread 5b; `nessa-conversation::application::agent_profiles`)
 
 ```rust
-pub const MAX_PROFILES: usize = 256;                         // profile.list is whole up to this (x-whole, §15)
+pub const MAX_PROFILES: usize = 256;                         // agentProfiles.list is whole up to this (x-whole, §15)
 pub use crate::domain::ProfileId;                           // pf_[a-z2-7]{10}; defined in domain/profile_id.rs (5.0)
 pub struct AgentProfile { pub id: ProfileId, pub owner: GroupId, pub name: ProfileName, pub agent: AgentId,
                           pub model: ModelId, pub approval_mode: ApprovalMode, pub connectors: BTreeSet<ConnectorId> }
@@ -644,16 +644,16 @@ pub trait ProfileBindings: Send + Sync {                     // same store, tabl
 Rules. Each one that decides who may act is a Cedar decision (§14).
 - `profile_in_use`: a profile cannot be removed while a conversation is bound to it.
 - `profile_agent_unsupported`: the agent must be Claude or Codex. OpenCode and any other agent are refused.
-- `profile_capacity`: refused when `MAX_PROFILES` is reached.
-- `conversation.setProfile` binds only a group-owned conversation, and only to a profile that its owner may use.
-- `owner.transfer` of a bound conversation to another group needs a usable `profileId`.
+- `profile_limit_reached`: refused when `MAX_PROFILES` is reached.
+- `sessions.setProfile` binds only a group-owned conversation, and only to a profile that its owner may use.
+- `owners.set` of a bound conversation to another group needs a usable `profileId`.
 - Turn start re-checks the binding. Turn start is the authority (TeamProfile).
 
 ### 2.4 Team connectors (P2-5 thread 5b; `nessa-mcp-authorization`, plus composition)
 
 ```rust
 // crates/nessa-mcp-authorization/src/application/team_connectors.rs
-pub const MAX_TEAM_CONNECTORS: usize = 256;                  // connector.list is whole up to this (x-whole, §15)
+pub const MAX_TEAM_CONNECTORS: usize = 256;                  // connectors.list is whole up to this (x-whole, §15)
 pub struct ConnectorId(String);                              // cn_[a-z2-7]{10}
 pub enum ConnectorKind { RemoteMcp { url: Url }, GithubApp { app: u64, installation: u64, host: HostName } }
 pub struct TeamConnector { pub id: ConnectorId, pub owner: GroupId, pub kind: ConnectorKind, pub name: String }
@@ -690,7 +690,7 @@ pub trait GithubInstallationTokens: Send + Sync {            // JWT from the org
 }
 ```
 
-**As built (5b, GitHub App half).** The org registers its own App with GitHub's manifest flow: `githubApp.register` (Cedar `connector.manage` on the root's `github-app` resource) answers a one-time start link on the gateway's origin; the start page binds the attempt to the browser by cookie and posts the manifest to GitHub; the callback converts the code; a confirm page names the App's slug and owner before it is stored. The registration and its key are one secrets row (`github-app`), written at the absent revision, so a second registration answers `AlreadyRegistered`. `githubApp.read` answers the App and its install link. `connector.create` with `github_app` checks the installation belongs to that App. `gitCredential.mint` asks `connector.use` (method `git/credential`) before and after the mint and requires the same installation both times. Sandbox egress allows the git hosts of the profile's GitHub App connectors. Models: `GithubInstallationTokens.tla`, `GithubAppRegistration.tla`.
+**As built (5b, GitHub App half).** The org registers its own App with GitHub's manifest flow: `githubApp.register` (Cedar `connector.manage` on the root's `github-app` resource) answers a one-time start link on the gateway's origin; the start page binds the attempt to the browser by cookie and posts the manifest to GitHub; the callback converts the code; a confirm page names the App's slug and owner before it is stored. The registration and its key are one secrets row (`github-app`), written at the absent revision, so a second registration answers `AlreadyRegistered`. `githubApp.get` answers the App and its install link. `connectors.create` with `github_app` checks the installation belongs to that App. `gitCredential.mint` asks `connector.use` (method `git/credential`) before and after the mint and requires the same installation both times. Sandbox egress allows the git hosts of the profile's GitHub App connectors. Models: `GithubInstallationTokens.tla`, `GithubAppRegistration.tla`.
 
 **Refresh.** `AuthorizationOwner` keeps its domain machine (`domain/machine.rs`) and single flight. Its refresh changes as follows:
 - `Claim` is `apply(epoch, expected r, row with claim)`. On `Stale` or `Deposed`, it does not POST.
@@ -698,7 +698,7 @@ pub trait GithubInstallationTokens: Send + Sync {            // JWT from the org
 - A claim from a lower epoch found on load leads to `NeedsConsent`. The old refresh token is never re-sent.
 
 **Consent (ConnectorRefresh model, R2-M5):**
-1. `connector.authorize` opens an attempt on the leader. The attempt is held in memory only: nonce, PKCE verifier, connector, the browser session that called it, and a deadline. It answers the consent URL with `state = <deployment>.<nonce>`. Starting a new attempt supersedes the older one. Every authorize URL asks for `prompt=consent` where the provider supports it. GitHub OAuth Apps cannot force a prompt: a person who authorized the client once is redirected with a code at once. So a code for such a provider counts as obtainable by a lure, and step 2's one delivery is what stops the lure, not the prompt.
+1. `connectors.authorize` opens an attempt on the leader. The attempt is held in memory only: nonce, PKCE verifier, connector, the browser session that called it, and a deadline. It answers the consent URL with `state = <deployment>.<nonce>`. Starting a new attempt supersedes the older one. Every authorize URL asks for `prompt=consent` where the provider supports it. GitHub OAuth Apps cannot force a prompt: a person who authorized the client once is redirected with a code at once. So a code for such a provider counts as obtainable by a lure, and step 2's one delivery is what stops the lure, not the prompt.
 2. The provider redirects the browser to the cell's callback host. `deliver` parses the deployment, finds its leader over `LeaderRoute`, and hands over `(code, state)`. The leader accepts only the latest attempt with that nonce. **One delivery per attempt (`OneDelivery`):** the first callback carrying the nonce ends the attempt for every later callback, whatever its session, code or outcome; a replay finds `NoSuchAttempt`. The leader exchanges the code with that attempt's verifier and holds the result as **pending**, together with the account identity the provider returned. Nothing is stored.
 3. The browser is redirected to the confirm page on the deployment's own origin A, with the nonce. The page requires the cookie session that started the attempt (`SessionBound`). The first arrival carrying the nonce settles the attempt: from the starting session, the page shows the provider account and the admin confirms it, and only then does the leader `apply` the token row (`ConsentByOwnAdmin`, the `Confirm` step); from any other session, or none, it is refused and the pending result is discarded. A later arrival with that nonce finds `NoSuchAttempt`. The model's `Callback` is the callback together with this first arrival.
 4. An admin confirms only an account that the admin controls. So a code injected into the admin's own browser waits for a confirmation that never comes.
@@ -716,7 +716,7 @@ Contract suites:
 - `ConsentCallbackHost`: an unknown or expired nonce is refused; a state for deployment B is never delivered to A; a delivered callback reaches only the leader; a confirm from another browser session is refused; nothing is stored before the confirm; a second callback with a delivered nonce finds `NoSuchAttempt`; **a callback refused for its session ends the attempt**, so the same nonce later presented from the starting session, with any code, finds `NoSuchAttempt`; every authorize URL of a provider that supports it carries `prompt=consent`.
 - `GithubInstallationTokens`: one mint for N concurrent callers; expiry is respected.
 
-**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. `GithubInstallationTokens` comes with the next PR.
+**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connectors.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. `GithubInstallationTokens` comes with the next PR.
 
 **As built (5b, relay half).** A team chat's MCP stand-ins are chosen per provider open: `McpServerSource::servers_for(session)` asks `ConversationService::team_session`, which answers `Personal` for a person's chat (the configured servers, as before) or the stand-ins for its profile's remote connectors now (an unbound or unusable profile gets none), beside the built-in servers whose `person_credentials()` is false. The relay holds the same `TeamRelay` (a `TeamSlot` filled once the conversation service and the team owner are composed, before the relay listens; unfilled, every hello is refused `unavailable`) and admits a team chat's hello only against that list, keyed `team_digest(org, connector, url)`. The remote is opened with `McpServers::open_remote_authorized`, whose authorization is `TeamConnectorOwner::bearer(org, connector)` for that session alone; a 401 passes the last generation back as `rejected`, so a refresh runs through real turns. Every request that reaches what the server holds asks the owner's `CallGate`, here `ConversationService::connector_use`: the turn running now (its initiator as the `AgentTurn` principal), the profile read now, the chat's owner as context `chat`, and Cedar `connector.use`; a refusal answers JSON-RPC -32001 (`connector_use_denied`) and is not sent. Each decision goes to `ConnectorUseAudit` (locally `DurableConnectorUseAudit`, one synced record a decision under `audit/connector-use`) before it is answered, and a decision that cannot be recorded is refused (`connector_use_unavailable`). A GitHub App connector is not offered as a stand-in; its tokens are minted by `gitCredential.mint`.
 
@@ -1070,14 +1070,14 @@ fn creations(&self, organization: &OrganizationId, from_ms: u64, to_ms: u64) -> 
 pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count: u32 }
 ```
 
-`usage.summary` is put together in the machines area, `crates/nessa-gateway-machines/src/usage_summary`, (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationCreations::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
+`usage.getSummary` is put together in the machines area, `crates/nessa-gateway-machines/src/usage_summary`, (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationCreations::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
 
 **Rules (P3-3a).**
 - The ledger answers groups and whole in one statement, so one snapshot, with the store clock at the read as `as_of_ms`.
-- The root group is the organization, as in `budget.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only charged rows count (`LedgerOutcome::charged`: `settled` and `forfeit`). A `provider_refused` row is written for refusals the egress makes itself as well as the provider's, costs 0, and is not counted.
+- The root group is the organization, as in `budgets.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only charged rows count (`LedgerOutcome::charged`: `settled` and `forfeit`). A `provider_refused` row is written for refusals the egress makes itself as well as the provider's, costs 0, and is not counted.
 - The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
 - `activity` counts a close as a `statusChanged` entry from an open status to a closed one, and leaves out what a tracker did. `creations` counts by the owner a conversation was made for, in the default app namespace.
-- Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
+- Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `unavailable` (any of the three sources).
 - Feature file: `design/features/gateway/usage-summary.md`.
 
 **Reconciliation (P3-3c).** A `Scheduler` job (`reconcile_provider_days`) runs on the leader, hourly. For each report account it takes the UTC days from the day after its last written day (at most 31 a run; an account with no day yet starts at the last final day, which the ledger keeps as its first day until it is written) to the last day over for 48 hours, in order, and asks `ProviderUsageReport::day`; a day with no final report, an open permit or a failed report stops that account until the next run. Model: [UsageReconcile](../../state/services/gateway/usage-reconcile.md). Feature file: `design/features/gateway/usage-reconcile.md`.
@@ -1086,7 +1086,7 @@ pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count
 - It records the metric `nessa.egress.reconcile_drift_micros` (provider minus ledger) per written day and warns when the drift is over max(1 %, $1). The audit event waits for `AuditSink` (P2-3 stage 3).
 - Report accounts are an operator file until the secret store carries them: `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`), `{"finalAfterMs"?, "everyMs"?, "accounts": [{"payerKind": "team"|"organization", "payerGroup", "provider": "anthropic"|"openai", "adminKey", "scope"?}]}`, unknown fields refused, and so are a payer and provider named twice, one workspace or project named for two payers whatever their keys, and one admin key's default scope named for two payers (for OpenAI also the whole organization beside a project). Each payer needs a provider scope only Nessa uses: an Anthropic workspace (cost is reported per workspace, not per key; `""` is the default workspace) or an OpenAI project (`""` is the whole organization).
 - Adapters: Anthropic `GET /v1/organizations/cost_report` (`x-api-key` admin key, `group_by[]=workspace_id`, amounts in cents as decimal text), OpenAI `GET {base}/organization/costs` (admin key as bearer, `project_ids`, amounts in dollars). Both use the egress's provider base URLs. Amounts are parsed as decimal text and rounded up to the micro-dollar; a credit is taken off the day's sum, which is never under zero.
-- `usage.summary` answers `reconciledThrough` (the earliest of the last written days of the report accounts the file names now, null when there is none or one has no day yet; the composition gives the ledger the accounts in `UsageWindow::payers`) and `unattributedMicros` (the window's days, absent under a team filter).
+- `usage.getSummary` answers `reconciledThrough` (the earliest of the last written days of the report accounts the file names now, null when there is none or one has no day yet; the composition gives the ledger the accounts in `UsageWindow::payers`) and `unattributedMicros` (the window's days, absent under a team filter).
 - The job runs where the leader opens the ledger, which today is a local deployment; a shared deployment gets it with its ledger (P2-H).
 
 ## 3. The ledger row
@@ -1126,7 +1126,7 @@ The outcomes:
 - `provider_refused`: a 4xx or 5xx came before any stream, or the model has no price. The cost is 0.
 - `refused_*`: the cost is 0.
 
-The wire shape is `ModelUsageRow` in `protocol/product/v1.json`, returned by `modelUsage.list` (grant `usage.manage`). Stress and P3-3 read the row as it is.
+The wire shape is `ModelUsageRow` in `protocol/product/v1.json`, returned by `usage.listModelRequests` (grant `usage.manage`). Stress and P3-3 read the row as it is.
 
 Deleted (P2-5a PR 2c-3): `token_usage`, `UsageLedger`, `TurnUsage`, the usage flush (`record_settled_usage`, which ran before an unfinished mark was cleared and before an owner transfer), and `nessa-conversation/src/application/service/usage_ledger.rs`. Outcome row S1b is retired; N-P5-1 replaces it. A metadata file made before keeps an unused `token_usage` table (no schema version change, per CODING_STANDARDS); nothing reads or writes it.
 
@@ -1167,7 +1167,7 @@ Invariants:
 
 The organization limit counts all of the organization's spend. Falling back from a keyless team to the org key is a payer rule, never a budget rule.
 
-Methods: `budget.list/set/remove` (grant `usage.manage`) are implemented by P2-5. P3-3 adds only `usage.summary`, reconciliation and the UI.
+Methods: `budgets.list/set/remove` (grant `usage.manage`) are implemented by P2-5. P3-3 adds only `usage.getSummary`, reconciliation and the UI.
 
 ## 6. Refusal wire
 
@@ -1176,8 +1176,8 @@ Methods: `budget.list/set/remove` (grant `usage.manage`) are implemented by P2-5
 | egress -> agent: bad token | 401, provider `authentication_error`; the `TokenRefusal` reason goes in the metric only | the agent re-runs its helper |
 | egress -> agent: budget | 403 `permission_error`, message `nessa_budget_exhausted` (Anthropic and OpenAI shapes in `turn-token.schema.json#/$defs/EgressRefusalBody`); a `refused_budget` row; a `budget_refusals` row | as built (P2-5a 2c-2c): before it answers, the egress tells the leader through `BudgetRefusalWatch::refused` (at most `REFUSAL_WATCH_WAIT`, 5 s); the leader records the refusal on that turn's session record (`SessionChange::TurnOutcome`, first outcome stays) and stops the turn; model `gateway-budget-exhausted`. A hosted egress (separate process) tells nobody yet: reading `budget_refusals` on wake is the follow-up |
 | egress -> agent: key removed | 403 `permission_error`, `nessa_key_removed`; a `refused_key_removed` row with the turn's payer | the turn fails; the next turn's admission picks the org key (`payerFallback: true`) |
-| leader -> client | `ConversationMessage.budgetExhausted: ConversationBudgetExhausted{scope, period, periodEndMs}` | the person resumes after an admin raises the limit or the period ends |
-| product errors | `ConversationErrorCode` adds `profile_required` (a team chat has no profile), `profile_not_usable`, `model_account_missing`, `owner_required` (hosted: a person cannot own a conversation, m8), and `sandbox_reset_denied` (P2-6); plus `BudgetErrorCode`, `ProfileErrorCode` (with `profile_forbidden`, 5b), `ConnectorErrorCode` (with `connector_forbidden`, 5b), `ModelAccountErrorCode`, each with its `*RevisionConflictDetails`; `ChannelErrorCode` adds `owner_required` and `profile_not_usable` for `channel.create` and `owner.transfer` (5b) | — |
+| leader -> client | `SessionMessage.budgetExhausted: SessionBudgetExhausted{scope, period, periodEndMs}` | the person resumes after an admin raises the limit or the period ends |
+| product errors | `SessionErrorCode` adds `profile_required` (a team chat has no profile), `profile_not_usable`, `model_account_missing`, `owner_required` (hosted: a person cannot own a conversation, m8), and `sandbox_reset_denied` (P2-6); plus `BudgetErrorCode`, `ProfileErrorCode` (with `not_allowed`, 5b), `ConnectorErrorCode` (with `not_allowed`, 5b), `ModelAccountErrorCode`, each with its `*RevisionConflictDetails`; `ProjectErrorCode` adds `owner_required` and `profile_not_usable` for `projects.create` and `owners.set` (5b) | — |
 
 Both agents retry a 403 (`scripts/agent-launch/pinned-agents.test.mjs` checks the retry; the attempt counts were observed while settling it and are not asserted): Claude ACP 0.76.0 runs its helper again before each retry and gave up after 11 attempts with `authentication_failed`; Codex ACP 1.12.0 retries without running its helper and ended the turn after 6 attempts. So nothing may rely on the agent stopping after one 403: the leader ends a budget-refused turn itself (row above), a key-removed turn is retried by the agent until it gives up, and every retry the egress refuses is one more zero-cost row. `modelBudget` and `ConversationModelBudget` are deleted. The leader never parses the agent's failure text.
 
@@ -1263,7 +1263,7 @@ This is the ModelEgress `SuccessorInheritsFacts` action. Its probe "Recompute th
 
 | Dialer | Target | Listener | TLS terminator | Credential |
 |---|---|---|---|---|
-| Browser / desktop / CLI / phone | `https://A` (`NESSA_PUBLIC_ORIGIN`), `/session` | gateway `NESSA_PORT` behind the front (Fly `tls+http` / Caddy) | front | cookie (pages) or bearer (`session.authenticate`) under `ServedOrigin` |
+| Browser / desktop / CLI / phone | `https://A` (`NESSA_PUBLIC_ORIGIN`), `/connection` | gateway `NESSA_PORT` behind the front (Fly `tls+http` / Caddy) | front | cookie (pages) or bearer (`connection.authenticate`) under `ServedOrigin` |
 | Runner (in sandbox) | `wss://A/v1/sandbox-runner` | gateway, bearer-class route (Host = A, no Origin), relayed by a standby to the leader | front | bootstrap token `nsb1` (first hello), session token `nss1` (later); both carry `storeIncarnation` |
 | Model forwarder (runner, `127.0.0.1:7480`) | `NESSA_MODEL_EGRESS_URL` (`https://egress.A`). In P2-H one egress process serves the cell's one deployment. In P3 one egress process per cell serves its N deployments: every `egress.A` of the cell reaches it, and it keeps an `EpochView`, a `ModelKeys` and a `u_<D>` handle per deployment, chosen by the token's `deployment` claim after that claim is checked against the workload name (§8 step 3) | `nessa egress serve`, its own process | **the egress itself**: raw TCP passthrough at the front (Fly service `handlers = []`; Caddy `layer4`) | mTLS sandbox workload certificate (sandbox root CA only) plus the turn token |
 | Turn and task uids | `127.0.0.1:7480`; the CONNECT proxy `127.0.0.1:7481`, through `HTTPS_PROXY`/`HTTP_PROXY`/git `http.proxy` | runner | none (CONNECT tunnels carry end-to-end TLS) | none; the allow set comes from `egressPolicy` |
@@ -1296,13 +1296,13 @@ Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressP
 
 ### 11.3 Hosted person-owned chats
 
-Hosted refuses person-owned conversations (M18, m9). It does this with two Cedar forbids in `profiles.cedar` over the context key `hosted` (§14), which P2-H's hosted composition sets with `CedarConversationAccessPolicy::hosted()` (5b builds the switch and its tests; no composition sets it before H-B): `hosted.no_person_owner` on `channel.create` and `owner.transfer`, and `hosted.no_person_conversation` on `conversation.act` and `attachment.keep` over a person-owned conversation, which closes every other way a person's chat would start or run (a new chat outside a project, a fork, an agent's thread). It is answered as `owner_required` (`ConversationErrorCode`, and `ChannelErrorCode` for the channel and transfer methods). P2-H's hosted composition test asserts it and builds nothing of its own.
+Hosted refuses person-owned conversations (M18, m9). It does this with two Cedar forbids in `profiles.cedar` over the context key `hosted` (§14), which P2-H's hosted composition sets with `CedarConversationAccessPolicy::hosted()` (5b builds the switch and its tests; no composition sets it before H-B): `hosted.no_person_owner` on `projects.create` and `owners.set`, and `hosted.no_person_conversation` on `conversation.act` and `attachment.keep` over a person-owned conversation, which closes every other way a person's chat would start or run (a new chat outside a project, a fork, an agent's thread). It is answered as `owner_required` (`SessionErrorCode`, and `ProjectErrorCode` for the channel and transfer methods). P2-H's hosted composition test asserts it and builds nothing of its own.
 
 ## 12. ServedOrigin and the hosted configuration
 
 ### 12.1 Origin rules
 
-A Host other than A answers 421, except `/health`. Host is compared with A's authority exactly as `NESSA_PUBLIC_ORIGIN` spells it, ignoring ASCII case, so a spelled default port (`A:443`) is refused like any other Host. A local client on the cell's own machine reaches the gateway through A as well (`nessa call --gateway https://A`): a loopback Host is refused, and in public mode the gateway neither prints the loopback sign-in link nor publishes its local endpoint record, so it may listen on a non-loopback address (`NESSA_HOST=0.0.0.0`) behind its TLS front. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/session`, `/v1/sandbox-runner`, and the ticket routes `/attachments`, `/mcp-resources`) need Host = A and either no Origin, Origin = A, or one of the local origins the desktop shell and a development window use (`tauri://localhost`, a loopback `http(s)` origin): the credential on these routes is in-band, so the Origin is defence in depth and the desktop app's window can still reach a hosted gateway. Cookie routes admit Origin = A only. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
+A Host other than A answers 421, except `/health`. Host is compared with A's authority exactly as `NESSA_PUBLIC_ORIGIN` spells it, ignoring ASCII case, so a spelled default port (`A:443`) is refused like any other Host. A local client on the cell's own machine reaches the gateway through A as well (`nessa call --gateway https://A`): a loopback Host is refused, and in public mode the gateway neither prints the loopback sign-in link nor publishes its local endpoint record, so it may listen on a non-loopback address (`NESSA_HOST=0.0.0.0`) behind its TLS front. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/connection`, `/v1/sandbox-runner`, and the ticket routes `/attachments`, `/mcp-resources`) need Host = A and either no Origin, Origin = A, or one of the local origins the desktop shell and a development window use (`tauri://localhost`, a loopback `http(s)` origin): the credential on these routes is in-band, so the Origin is defence in depth and the desktop app's window can still reach a hosted gateway. Cookie routes admit Origin = A only. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
 
 ### 12.2 Config and env (the one table)
 
@@ -1413,7 +1413,7 @@ Schema additions:
 - Actions:
   - `profile.read`, `profile.manage` and `connector.attach`: Person -> Profile;
   - `connector.read` and `connector.manage`: Person -> Connector;
-  - `conversation.set_profile`, `conversation.steer` and `conversation.choose_runtime`: Person -> Conversation;
+  - `conversation.set_profile`, `sessions.steer` and `conversation.choose_runtime`: Person -> Conversation;
   - `connector.use`: AgentTurn -> Connector;
   - `sandbox.reset`: Person -> Conversation;
   - `sandbox.egress`: Conversation -> EgressHost.
@@ -1471,8 +1471,8 @@ when { resource.ownerKind == "person" };
 
 // Anyone in the owning group may steer a team chat. The steered input is
 // recorded with steeredBy; the turn's initiator and payer do not change.
-@id("conversation.steer")
-permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.steer", resource is NessaConversation::Conversation)
+@id("sessions.steer")
+permit (principal is NessaConversation::Person, action == NessaConversation::Action::"sessions.steer", resource is NessaConversation::Conversation)
 when { principal.organization == resource.organization && principal in resource.owner && resource.ownerKind == "group" && !resource.deleted };
 
 // The owner picks a chat's agent and model (setModel, switchAgent), except in
@@ -1487,7 +1487,7 @@ when { resource.ownerKind == "group" && context has teamProfiles && context.team
 
 // A hosted organization gateway keeps no person-owned work (answered owner_required).
 @id("hosted.no_person_owner")
-forbid (principal, action in [NessaConversation::Action::"channel.create", NessaConversation::Action::"owner.transfer"], resource is NessaConversation::Catalogue)
+forbid (principal, action in [NessaConversation::Action::"projects.create", NessaConversation::Action::"owners.set"], resource is NessaConversation::Catalogue)
 when { context has hosted && context.hosted && resource.ownerKind == "person" };
 
 @id("hosted.no_person_conversation")
@@ -1518,11 +1518,11 @@ Where "a person's own sign-ins never enter a team chat" is enforced:
 Tests: a Cedar unit test for each permit and forbid, with each forbid also tested while its permit is artificially widened.
 
 `hosted.no_person_owner` has an evaluator test for each creation path:
-- `conversation.create` in a person channel;
-- `channel.create` for a person;
-- `owner.transfer` to a person.
+- `sessions.create` in a person channel;
+- `projects.create` for a person;
+- `owners.set` to a person.
 
-`conversation.create` gets its owner from its channel. P2-5b adds a composition test that every creation path in `crates/nessa-gateway/src/product/conversation.rs` reaches the forbid when `hosted` is set.
+`sessions.create` gets its owner from its channel. P2-5b adds a composition test that every creation path in `crates/nessa-gateway/src/product/conversation.rs` reaches the forbid when `hosted` is set.
 
 ## 15. Where the wire lands (R2-B1 and the lead's call)
 
@@ -1536,12 +1536,12 @@ The entries move with their handlers, so the PR of the thread that builds a hand
 
 | Thread | Methods | Edits |
 |---|---|---|
-| P2-5a | `budget.list/set/remove`, `modelUsage.list`, `modelAccount.get/setKey/clearKey` | `ConversationMessage.budgetExhausted`, `ConversationMessage.turnFacts`, `ConversationErrorCode` += `model_account_missing`; `x-whole` on `BudgetListResult.limits` (`crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS`) |
-| P2-5b | `profile.list/save/remove/attachConnector/detachConnector`, `connector.list/create/remove/authorize/revoke`, `conversation.setProfile` | `OwnerTransferParams.profileId`, `ConversationErrorCode` += `profile_required`, `profile_not_usable`, `owner_required`; `x-whole` on `ProfileListResult.profiles` (`crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES`) and `ConnectorListResult.connectors` (`crates/nessa-mcp-authorization/src/application/team_connectors.rs#MAX_TEAM_CONNECTORS`) |
-| P2-6d | `conversation.resetSandbox` | `ConversationView.sandbox`, `ConversationErrorCode` += `sandbox_reset_denied` |
-| P3-3a | `usage.summary` | none |
+| P2-5a | `budgets.list/set/remove`, `usage.listModelRequests`, `modelKeys.list/setKey/clearKey` | `SessionMessage.budgetExhausted`, `SessionMessage.turnFacts`, `SessionErrorCode` += `model_account_missing`; `x-whole` on `BudgetsListResult.limits` (`crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS`) |
+| P2-5b | `agentProfiles.list/save/remove/attachConnector/detachConnector`, `connectors.list/create/remove/authorize/revoke`, `sessions.setProfile` | `OwnersSetParams.profileId`, `SessionErrorCode` += `profile_required`, `profile_not_usable`, `owner_required`; `x-whole` on `AgentProfilesListResult.profiles` (`crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES`) and `ConnectorsListResult.connectors` (`crates/nessa-mcp-authorization/src/application/team_connectors.rs#MAX_TEAM_CONNECTORS`) |
+| P2-6d | `sessions.resetSandbox` | `SessionView.sandbox`, `SessionErrorCode` += `sandbox_reset_denied` |
+| P3-3a | `usage.getSummary` | none |
 
-The shared `ConversationErrorCode` entry of P2-5 lists four values. The first of 5a and 5b to merge moves only its own values and their sentences, and leaves the rest in the entry for the other.
+The shared `SessionErrorCode` entry of P2-5 lists four values. The first of 5a and 5b to merge moves only its own values and their sentences, and leaves the rest in the entry for the other.
 
 The rule, which has the same shape as the allowlist:
 - The handler's PR moves its entries into `manifest.json`, `surface-hints.json` and `v1.json`, together with the handler, the dispatch arm in `socket.rs` (which P2-5, P2-6 and P3-3 may edit because they consume P2-2), the constant each `x-whole` names, and every struct-literal site of an edited def (for example `nessa-projection/src/projection.rs`). It deletes the moved entries from `pending-wire.json` in the same PR.

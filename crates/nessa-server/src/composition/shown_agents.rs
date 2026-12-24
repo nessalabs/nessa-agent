@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_machines::shapes::{AgentsDescribeResult, AgentsListResult};
+use nessa_contract_machines::shapes::{AgentsListDetailsResult, AgentsListResult};
 use nessa_gateway::product::shown_agents::{
     AgentChanges, AgentReading, NoReadings, NotListed, ShownAgents,
 };
@@ -36,7 +36,7 @@ impl ShownAgents for GatewayAgents {
         })
     }
 
-    fn described(&self) -> AgentsDescribeResult {
+    fn described(&self) -> AgentsListDetailsResult {
         describe(&self.shown.gateway_catalog)
     }
 

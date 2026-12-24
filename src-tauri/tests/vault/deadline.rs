@@ -64,7 +64,7 @@ fn a_change_deadline_preserves_mutation_uncertainty_and_never_replays() {
         vault.close();
         assert!(matches!(result, Err(Failure::VaultChangeNotConfirmed)));
         assert_eq!(vault.interrupted.load(Ordering::SeqCst), 7);
-        assert_eq!(serde_json::to_value(Failure::VaultChangeNotConfirmed).unwrap(), "vault_change_not_confirmed");
+        assert_eq!(serde_json::to_value(Failure::VaultChangeNotConfirmed).unwrap(), "vault_change_unconfirmed");
     });
 }
 

@@ -28,6 +28,6 @@ export async function seedIssue(
   const action = MOVE[status]
   if (action === undefined) return opened
   return client.issues
-    .setStatus({ issue: opened.issueId, version: opened.version, action })
+    .setStatus({ issueId: opened.issueId, ifRevision: opened.revision, action })
     .then(({ issue }) => issue)
 }

@@ -15,30 +15,32 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.app()
     const chat = randomUUID()
-    await newChat(owner, { conversationId: chat, agent: AGENT })
+    await newChat(owner, { sessionId: chat, agent: AGENT })
     const { app } = await installedApp(world, owner, "helper", ["everything"])
     try {
       const names = async (client: typeof owner) =>
-        (await everyProject(client)).channels.map(({ channelId }) => channelId).sort()
+        (await everyProject(client)).channels
+          .map(({ projectId: channelId }) => channelId)
+          .sort()
       assert.deepEqual(await names(app), await names(owner))
-      assert.equal(
-        (await app.sessions.get({ conversationId: chat })).conversationId,
-        chat,
-      )
+      assert.equal((await app.sessions.get({ sessionId: chat })).sessionId, chat)
       assert.deepEqual(
-        (await app.agents.list()).agents.map(({ agent }) => agent),
-        (await owner.agents.list()).agents.map(({ agent }) => agent),
+        (await app.agents.list()).items.map(({ agent }) => agent),
+        (await owner.agents.list()).items.map(({ agent }) => agent),
       )
-      assert.equal(await refusal(app.agents.listAccounts()), "forbidden")
+      assert.equal(await refusal(app.agents.listAccounts()), "not_allowed")
       assert.equal(
-        await refusal(app.plugins.list().then(({ apps }) => apps)),
-        "forbidden",
+        await refusal(app.plugins.list().then(({ items: apps }) => apps)),
+        "not_allowed",
       )
       assert.equal(
         await refusal(
-          app.plugins.issueCredential({ appId: "helper" }, { requestId: randomUUID() }),
+          app.plugins.issueCredential(
+            { pluginId: "helper" },
+            { requestId: randomUUID() },
+          ),
         ),
-        "forbidden",
+        "not_allowed",
       )
     } finally {
       app.close()

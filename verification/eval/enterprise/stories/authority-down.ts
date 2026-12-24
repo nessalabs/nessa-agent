@@ -53,8 +53,8 @@ export default story(
       const beforeB = await ownerB.organization.getEnterprise()
       const keysA = await ownerA.organization.listKeys()
       const keysB = await ownerB.organization.listKeys()
-      const keyA = keysA.keys[0]
-      const keyB = keysB.keys[0]
+      const keyA = keysA.items[0]
+      const keyB = keysB.items[0]
       assert.ok(keyA, "org A exposes a signing key")
       assert.ok(keyB, "org B exposes a signing key")
 
@@ -91,11 +91,11 @@ export default story(
 
       const freshSearch = await waitFor(
         () => ownerA.organization.searchEnterprisePeople({ query: "" }),
-        (page) => page.people.length > 0,
+        (page) => page.items.length > 0,
         abort,
         "directory search lists joined people while the enterprise view is fresh",
       )
-      assert.ok(freshSearch.people.length > 0)
+      assert.ok(freshSearch.items.length > 0)
 
       await harness.authorityDown()
 
@@ -109,7 +109,7 @@ export default story(
 
       const ownChoices = await ownerA.organization.listOwners()
       assert.ok(
-        ownChoices.owners.length > 0,
+        ownChoices.items.length > 0,
         "own members keep working while the authority is unreachable",
       )
 
@@ -144,7 +144,7 @@ export default story(
         query: "",
       })
       assert.ok(
-        recovered.people.length > 0,
+        recovered.items.length > 0,
         "cross-organization directory search recovers on the next signed view",
       )
     } finally {

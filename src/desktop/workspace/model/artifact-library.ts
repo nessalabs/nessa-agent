@@ -29,13 +29,13 @@ export interface LibraryWireRow {
   readonly artifactId: string
   readonly name: string
   readonly title?: string
-  readonly mimeType: string
+  readonly mediaType: string
   readonly kind: LibraryKind
   readonly size: number
   readonly version: number
   readonly digest: string
-  readonly recordedAt: number
-  readonly change: number
+  readonly recordedAtMs: number
+  readonly revision: number
   readonly publisher: "person" | "agent"
   readonly app?: string
   readonly reach: LibraryReach
@@ -74,7 +74,7 @@ export interface LibraryPage {
   readonly apps?: readonly string[]
 }
 
-export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"
+export type LibraryRefusal = "unavailable" | "not_allowed" | "stale-cursor" | "failed"
 
 export class LibraryRefused extends Error {
   readonly refusal: LibraryRefusal

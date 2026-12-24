@@ -5,7 +5,7 @@ import {
   questionDetails,
   questionTargets,
   reviewDetails,
-  ConversationErrorCode,
+  SessionErrorCode,
   conversationErrorCode,
   isRetryableConnectionError,
   NessaConnectionClosedError,
@@ -13,42 +13,37 @@ import {
   NessaRpcError,
   refusalCode,
   NessaSessionUnavailableError,
-  subscriptionLimits,
   CallFailed,
   Refusal,
   conversationCommandFailed,
   conversationRefusalText,
   channelRules,
-  type Channel as WireChannel,
+  type Project as WireChannel,
   type ClientChat,
   type ClientFollows,
   type ClientGroups,
-  type ProfileListResult,
+  type AgentProfilesListResult,
   type ConnectionState,
   heldConversationList,
   conversationTitle,
   conversationWorkspaceTimeoutMs,
   ordinaryWaitMs,
   type AgentsListResult,
-  type ConversationQuestionEntry,
-  type ConversationSummary,
-  type ConversationEarlier,
-  type ConversationPoint,
-  type ConversationView,
-  type ConversationViewCursor,
+  type SessionQuestionEntry,
+  type SessionSummary as SessionRow,
+  type SessionEarlier,
+  type SessionPoint,
+  type SessionView,
+  type SessionViewCursor,
   type ImageAttachment,
   type UploadedFileAttachment,
-  type ArtifactChanged,
   type PermissionReviewWaiting,
   type PreparedSubmission,
   type QuestionDetail,
   type QuestionDetails,
   type ReviewDetail,
   type ReviewDetails,
-  type Subscription,
-  type SubscriptionApi,
-  type SubscriptionEnd,
-  type ViewFrame,
+  type SessionViewFollowed,
 } from "@nessa/client/internal"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
@@ -129,13 +124,12 @@ export interface GatewayClient {
     | "addNote"
   >
   readonly files: UploadingClient["files"]
-  readonly subscriptions: Pick<SubscriptionApi, "view">
   readonly agents: Pick<ClientGroups["agents"], "list"> & ClientFollows["agents"]
   readonly projects: Pick<ClientGroups["projects"], "list">
   readonly organization: Pick<ClientGroups["organization"], "listAgentProfiles">
   readonly connection: Pick<ClientGroups["connection"], "setGatewayAutoContinue">
   readonly sessions: UploadingClient["sessions"] &
-    ClientFollows["sessions"] &
+    Pick<ClientFollows["sessions"], "followView" | "followList"> &
     Pick<
       ClientGroups["sessions"],
       | "create"
@@ -154,10 +148,9 @@ export interface GatewayClient {
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
   on(
-    event: "permission.reviewWaiting",
+    event: "reviews.waitingChanged",
     handler: (payload: PermissionReviewWaiting) => void,
   ): () => void
-  on(event: "artifact.changed", handler: (payload: ArtifactChanged) => void): () => void
   close(): void
 }
 
@@ -238,13 +231,6 @@ export interface GatewaySource<
   /** Reports each adopted client, including the one already held. */
   followClient(listener: (client: C) => void): () => void
   followListings(listener: (stamp: DescribedStamp) => void): () => void
-  /**
-   * Makes one of an app's calls in conversation `conversationId`, following
-   * that conversation (a conversation taken out is not followed, P9). The
-   * call may wait on a review the gateway opens for it, which changes nothing
-   * a list row says: without the conversation's own subscription its review
-   * is not drawn (#436). The call settles as `call` does.
-   */
   appCall<T>(conversationId: string, call: () => Promise<T>): Promise<T>
   /**
    * The chats shared with the person, each a session carrying its `access`,
@@ -270,7 +256,7 @@ export interface GuestChat {
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   /** Its summary, when a shared project's chat list named it. */
-  readonly row?: ConversationSummary
+  readonly row?: SessionRow
   /** The name of the personal gateway it is on, while that gateway is away. */
   readonly away?: string
 }
@@ -278,7 +264,7 @@ export interface GuestChat {
 /** Who is told each conversation view as it is applied, and each conversation deleted (#384). */
 export interface GatewayViewObserver {
   /** A view, in the order its conversation's frames were applied. */
-  observe(view: ConversationView): void
+  observe(view: SessionView): void
   /** The gateway said the conversation was deleted; its id is never used again. */
   forget(conversationId: string): void
 }
@@ -286,7 +272,7 @@ export interface GatewayViewObserver {
 /** What one conversation's latest frame left: its view, its count, and where it was read. */
 interface Read {
   /** The view as the gateway sent it. */
-  readonly sent: ConversationView
+  readonly sent: SessionView
   /** `sent`, the view this read stands on. */
   readonly view: ViewWithEarlier
   /** When `sent` arrived, on the window's clock. */
@@ -294,7 +280,8 @@ interface Read {
   /** What a person could see of `view` ([`viewKey`]). */
   readonly key: string
   readonly transcript: Transcript
-  readonly cursor: ConversationViewCursor
+  readonly cursor: SessionViewCursor
+  readonly whole: boolean
 }
 
 /**
@@ -306,7 +293,7 @@ interface Read {
  * when this changes (`view_key`, row S9), so it is what decides here.
  */
 function viewKey(
-  view: ConversationView,
+  view: SessionView,
   details: readonly ReviewDetail[],
   questions: readonly QuestionDetail[],
 ): string {
@@ -315,8 +302,8 @@ function viewKey(
     revision: undefined,
     serverNowMs: undefined,
     // A review's or question's content, once read, never changes under its key.
-    reviews: details.map((detail) => [detail.entry.review, detail.state]),
-    asked: questions.map((detail) => [detail.entry.question, detail.state]),
+    reviews: details.map((detail) => [detail.entry.reviewId, detail.state]),
+    asked: questions.map((detail) => [detail.entry.questionSetId, detail.state]),
   })
 }
 
@@ -327,85 +314,33 @@ function waitsOnPerson(transcript: Transcript | undefined): boolean {
   )
 }
 
-/** A caller waiting for a subscription's first frame. */
 interface Waiter<T> {
   readonly snapshot?: "selection" | "preference"
   resolve(value: T): void
   reject(error: unknown): void
 }
 
-/**
- * One subscription the source keeps: the open on its way or the handle it
- * gave, and who waits for its first frame. `token` names the current open:
- * frames and the end of any other are let go (D13).
- */
-interface Followed<T> {
-  handle: Subscription | undefined
-  /** The ACK of a live open's close, retained across superseding opens. */
-  closing: Promise<void> | undefined
-  /**
-   * Gives the current open up: closed now, or once answered. The client sends
-   * the next subscribe to this target only after that close (D23).
-   */
-  giveUp: AbortController | undefined
-  /** Whether a frame of the current open has been applied. */
+const MOST_CHATS_FOLLOWED = 8
+
+interface FollowedView {
+  stop: AbortController | undefined
   applied: boolean
-  opening: Promise<void> | undefined
-  /**
-   * The current open's subscribe, settled once the client has answered it
-   * and, when given up, closed it: what an open past the limit waits for
-   * (D25). Never rejects.
-   */
-  subscribing: Promise<void> | undefined
-  token: object
-  readonly waiters: Set<Waiter<T>>
+  readonly waiters: Set<Waiter<Transcript>>
 }
 
-type FollowedView = Followed<Transcript>
-
 interface ListedRows {
-  readonly conversations: readonly ConversationSummary[]
+  readonly conversations: readonly SessionRow[]
   readonly complete: boolean
 }
 
-const followed = <T>(): Followed<T> => ({
-  handle: undefined,
-  closing: undefined,
-  giveUp: undefined,
-  applied: false,
-  opening: undefined,
-  subscribing: undefined,
-  token: {},
-  waiters: new Set(),
-})
-
-/**
- * Lets the current open of `follow` go, list or conversation alike: no frame
- * or end of it applies after, nothing is on its way, and its subscription is
- * closed — now, or once answered, and before this target is subscribed again
- * (D23, D24). Who waits for a frame keeps waiting for the next open's.
- */
-const letGo = <T>(follow: Followed<T>) => {
-  follow.token = {}
-  // Closing explicitly removes the live handle's abort listener. Its ACK
-  // must arrive before the next subscribe, as for an aborted pending open.
-  if (follow.handle) {
-    const closing = follow.handle.close()
-    follow.closing = Promise.all([follow.closing, closing]).then(noop)
-    // Disposal need not wait, but a replacement open must observe a failed
-    // close rather than treating it as permission to subscribe again.
-    void follow.closing.catch(noop)
-  }
-  follow.giveUp?.abort()
-  follow.giveUp = undefined
-  follow.handle = undefined
-  follow.opening = undefined
-  follow.subscribing = undefined
+const letGo = (follow: FollowedView) => {
+  follow.stop?.abort()
+  follow.stop = undefined
   follow.applied = false
 }
 
 const settle = <T>(
-  follow: Pick<Followed<T>, "waiters">,
+  follow: { readonly waiters: Set<Waiter<T>> },
   outcome: { value: T } | { error: unknown },
 ) => {
   const waiters = [...follow.waiters]
@@ -438,7 +373,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * are still waiting, each time that set changes. An empty list means none.
    */
   readonly onAsksWaiting?: (asks: readonly WaitingReview[]) => void
-  readonly onArtifactChanged?: (change: ArtifactChanged) => void
   /** Reads a message's images back to upload them; without it, a message with images is refused. */
   readonly imageBytes?: ImageBytes
   /**
@@ -462,7 +396,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // fact `takenOut` reads (R8).
   const removedIds = new Set<string>()
   const takenOut = (sessionId: string) => removedIds.has(sessionId)
-  const rows = new Map<string, ConversationSummary>()
+  const rows = new Map<string, SessionRow>()
   // This window's clock less the gateway's, as the newest list frame paired them.
   let gatewayOffsetMs = 0
   // The channels the gateway last listed, the default one first. Kept when a
@@ -493,15 +427,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // can show a question the other cannot answer.
   type QuestionReads = {
     readonly loader: QuestionDetails
-    lists: Record<"view" | "row", readonly ConversationQuestionEntry[]>
+    lists: Record<"view" | "row", readonly SessionQuestionEntry[]>
   }
   const questionReads = new Map<string, QuestionReads>()
   const followQuestions = (one: QuestionReads) => {
     const seen = new Set<string>()
     one.loader.follow(
       [...one.lists.view, ...one.lists.row].filter((entry) => {
-        if (seen.has(entry.question)) return false
-        seen.add(entry.question)
+        if (seen.has(entry.questionSetId)) return false
+        seen.add(entry.questionSetId)
         return true
       }),
     )
@@ -509,7 +443,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const askedQuestions = (
     sessionId: string,
     place: "view" | "row",
-    entries: readonly ConversationQuestionEntry[],
+    entries: readonly SessionQuestionEntry[],
   ): readonly QuestionDetail[] => {
     let one = questionReads.get(sessionId)
     if (!one) {
@@ -519,7 +453,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           read: (question, signal) =>
             client("person").then((connected) =>
               connected.chat.readQuestion(
-                { conversationId: sessionId, question },
+                { sessionId: sessionId, questionSetId: question },
                 { signal },
               ),
             ),
@@ -534,7 +468,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
     one.lists[place] = entries
     followQuestions(one)
-    return entries.flatMap((entry) => one.loader.get(entry.question) ?? [])
+    return entries.flatMap((entry) => one.loader.get(entry.questionSetId) ?? [])
   }
   const letQuestionsGo = (sessionId: string, place: "view" | "row" | "all") => {
     const one = questionReads.get(sessionId)
@@ -547,7 +481,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
     followQuestions(one)
   }
-  const rowQuestionDetails = (sessionId: string, row: ConversationSummary) =>
+  const rowQuestionDetails = (sessionId: string, row: SessionRow) =>
     askedQuestions(sessionId, "row", row.questions ?? [])
   // The keys of what a conversation's window had read whole when it let the
   // conversation go: an answer to one of them answers what the person saw.
@@ -558,11 +492,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         sessionId,
         new Set([
           ...(reviews.get(sessionId)?.details() ?? []).flatMap((detail) =>
-            detail.state === "loaded" ? [detail.entry.review] : [],
+            detail.state === "loaded" ? [detail.entry.reviewId] : [],
           ),
           ...(reads.get(sessionId)?.sent.questions ?? []).flatMap((entry) =>
-            questionReads.get(sessionId)?.loader.get(entry.question)?.state === "loaded"
-              ? [entry.question]
+            questionReads.get(sessionId)?.loader.get(entry.questionSetId)?.state ===
+            "loaded"
+              ? [entry.questionSetId]
               : [],
           ),
         ]),
@@ -711,17 +646,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * that failure. The caller closes the client and fails the attempt.
    */
   const adopt = (connected: C): WorkspaceSourceError | undefined => {
-    const offReviews = connected.on("permission.reviewWaiting", (payload) => {
+    const offReviews = connected.on("reviews.waitingChanged", (payload) => {
       const reviews = waitingReviews(payload)
       if (reviews) noteReviews(reviews)
-    })
-    const offArtifacts = connected.on("artifact.changed", (change) => {
-      options.onArtifactChanged?.(change)
     })
     const off = connected.onConnectionStateChange((state) => {
       if (current?.client !== connected) return
       if (state.status === "connected") {
-        // Back: every subscription ended `disconnected` with the connection.
         restore()
         resync()
       } else if (state.status === "reconnecting" || state.status === "closed") {
@@ -745,7 +676,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (state.status === "closed") {
       off()
       offReviews()
-      offArtifacts()
       return connectFailure(state.error)
     }
     current = {
@@ -753,7 +683,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       off: () => {
         off()
         offReviews()
-        offArtifacts()
       },
     }
     for (const listener of clientListeners) listener(connected)
@@ -865,7 +794,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /** The model a session is known to run on: the gateway's own word for it, from its last frame. */
-  const runsOn = (view: ConversationView | undefined) =>
+  const runsOn = (view: SessionView | undefined) =>
     runningModel(view, gatewayAgents) ?? heldModel(view)
   const knownModel = (sessionId: string) => runsOn(reads.get(sessionId)?.view)
   /**
@@ -933,7 +862,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // The one the window holds off screen (`keepFollowing`): never the one let go.
   let kept: string | null = null
   /** The chats shared with the person (`guests`), each with the row it is published from. */
-  const guestChats = new Map<string, GuestChat & { readonly row: ConversationSummary }>()
+  const guestChats = new Map<string, GuestChat & { readonly row: SessionRow }>()
   /**
    * A guest chat refused: how often in a row, and the open again it waits
    * for. Its own clock, doubling to a minute, since only a newer read of
@@ -987,10 +916,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     string,
     { title: string; stored: boolean; before: ReadonlySet<string | null> }
   >()
-  // The subscribes of conversations let go past the limit while on their
-  // way: the gateway counts one against the limit until it is answered and
-  // closed, so the next open waits for them (D25).
-  let evicted: Promise<void> | undefined
   // How many list frames have come: only the newest queued is applied (D18).
   let listFrames = 0
   // The frame that last named each session, and the newest complete frame
@@ -1032,12 +957,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const listed = new Set<string>()
     for (const row of result.conversations) {
       // A newer complete frame already left this row out.
-      if ((omittedAt.get(row.conversationId) ?? 0) > clock) continue
-      listed.add(row.conversationId)
-      const named = namedAt.get(row.conversationId) ?? 0
-      if (clock >= named) namedAt.set(row.conversationId, clock)
-      rows.set(row.conversationId, row)
-      publish(row.conversationId)
+      if ((omittedAt.get(row.sessionId) ?? 0) > clock) continue
+      listed.add(row.sessionId)
+      const named = namedAt.get(row.sessionId) ?? 0
+      if (clock >= named) namedAt.set(row.sessionId, clock)
+      rows.set(row.sessionId, row)
+      publish(row.sessionId)
     }
     if (!result.complete) {
       noteAsks()
@@ -1085,16 +1010,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           {
             ...applied,
             conversations: applied.conversations
-              .filter(
-                (row) =>
-                  !(crossed.has(row.conversationId) && takenOut(row.conversationId)),
-              )
+              .filter((row) => !(crossed.has(row.sessionId) && takenOut(row.sessionId)))
               .map((row) => {
-                const renamed = crossedRenames.get(row.conversationId)
+                const renamed = crossedRenames.get(row.sessionId)
                 const newest =
-                  renaming.get(row.conversationId) === renamed ||
-                  (!renaming.has(row.conversationId) &&
-                    rows.get(row.conversationId)?.title === renamed?.title)
+                  renaming.get(row.sessionId) === renamed ||
+                  (!renaming.has(row.sessionId) &&
+                    rows.get(row.sessionId)?.title === renamed?.title)
                 if (!renamed?.stored) return row
                 // A frame cannot be ordered against the rename's answer. One
                 // that says a title from before the rename was read before it
@@ -1103,10 +1025,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
                 if (!renamed.before.has(row.title)) return row
                 if (newest) return { ...row, title: renamed.title }
                 // A later title is known: the newest stored here, else the row's.
-                const later = renaming.get(row.conversationId)
-                const title = later?.stored
-                  ? later.title
-                  : rows.get(row.conversationId)?.title
+                const later = renaming.get(row.sessionId)
+                const title = later?.stored ? later.title : rows.get(row.sessionId)?.title
                 return title === undefined ? row : { ...row, title }
               }),
           },
@@ -1125,17 +1045,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       }
     })
     listing = settled
-  }
-
-  /** The source's reason for a subscription's end, as a refusal of the call that waited on it. */
-  const endRefusal = (end: SubscriptionEnd): WorkspaceSourceError => {
-    if (end.reason !== "refused" || end.code === undefined)
-      return new WorkspaceSourceError(
-        end.reason === "too_large" || end.reason === "invalid_frame"
-          ? "not-supported"
-          : "unavailable",
-      )
-    return refusedWith(end.code)
   }
 
   const openList = (who: Caller): void => {
@@ -1181,7 +1090,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               return show()
             }
             notListed()
-            if (code !== undefined) failed(refusedWith(code), { code })
+            if (code !== undefined)
+              failed(refusedWith(code), new NessaRpcError(code, code))
           },
         },
       )
@@ -1199,7 +1109,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       listFollow = undefined
       notListed()
       const closed = error instanceof CallFailed && error.reason === "not_connected"
-      if (!closed) failed(listRefusal(error), error)
+      if (!closed) failed(followRefusal(error), error)
       scheduleRetry()
     }
   }
@@ -1344,7 +1254,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const reapply = (sessionId: string) => {
     const latest = reads.get(sessionId)
     if (!disposed && latest)
-      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs)
+      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs, latest.whole)
   }
 
   const forget = (sessionId: string) => {
@@ -1358,18 +1268,18 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    */
   const readEarlierPage = async (
     sessionId: string,
-    before: ConversationPoint | number,
+    before: SessionPoint | number,
     after?: number,
-  ): Promise<ConversationEarlier | undefined> => {
+  ): Promise<SessionEarlier | undefined> => {
     return within((live) =>
       dispatch(live, (connected) =>
         connected.sessions.getEarlier({
-          conversationId: sessionId,
+          sessionId: sessionId,
           ...(typeof before === "number" ? { beforeTurn: before } : { before }),
           ...(after === undefined ? {} : { fromTurn: after }),
         }),
       ).catch((error: unknown) => {
-        if (refusalCode(error) === ConversationErrorCode.InvalidRequest) return undefined
+        if (refusalCode(error) === SessionErrorCode.InvalidRequest) return undefined
         throw error
       }),
     )
@@ -1392,8 +1302,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    */
   const withHeld = (
     sessionId: string,
-    view: ConversationView,
-    cursor: ConversationViewCursor,
+    view: SessionView,
+    cursor: SessionViewCursor,
   ): ViewWithEarlier => {
     const before = reads.get(sessionId)
     const sameHistory = before?.cursor.incarnation === cursor.incarnation
@@ -1426,9 +1336,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    */
   const applyRead = (
     sessionId: string,
-    view: ConversationView,
-    cursor: ConversationViewCursor,
+    view: SessionView,
+    cursor: SessionViewCursor,
     receivedAtMs: number,
+    whole: boolean,
   ): Transcript => {
     const sent = view
     // The turns read before the view's first one are drawn in front of it.
@@ -1442,7 +1353,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       loader = reviewDetails({
         read: (review, signal) =>
           client("person").then((connected) =>
-            connected.chat.readReview({ conversationId: sessionId, review }, { signal }),
+            connected.chat.readReview(
+              { sessionId: sessionId, reviewId: review },
+              { signal },
+            ),
           ),
         changed,
       })
@@ -1467,7 +1381,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       details,
       asked,
     )
-    reads.set(sessionId, { sent, view: shown, receivedAtMs, key, transcript, cursor })
+    reads.set(sessionId, {
+      sent,
+      view: shown,
+      receivedAtMs,
+      key,
+      transcript,
+      cursor,
+      whole,
+    })
     tellApps(() => options.apps?.observe(sent))
     emit({ kind: "transcript", transcript })
     guestRefusals.delete(sessionId)
@@ -1476,31 +1398,35 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return transcript
   }
 
-  /** A view frame of the current subscription: applied unless behind the cursor applied (D8). */
   const viewFrame = (
     sessionId: string,
     follow: FollowedView,
-    frame: ViewFrame,
-    snapshot: boolean,
+    { cursor, view }: SessionViewFollowed,
+    whole: boolean,
   ) => {
-    // Read as the frame arrives: the moment its `serverNowMs` is paired with.
     const receivedAtMs = clock.now()
-    const held = reads.get(sessionId)
-    if (held && behind(frame.cursor, held.cursor)) return
-    if (
-      !follow.applied &&
-      ((snapshot && frame.view.conversationId !== sessionId) ||
-        ([...follow.waiters].some((waiter) => waiter.snapshot === "selection") &&
-          !usableSelection(frame.view.runtime?.agent, heldModel(frame.view))))
-    ) {
-      settle(follow, { error: new WorkspaceSourceError("unavailable") })
-      return
+    const choosing = [...follow.waiters].some((waiter) => waiter.snapshot === "selection")
+    if (!follow.applied && choosing) {
+      if (!usableSelection(view.runtime?.agent, heldModel(view))) {
+        settle(follow, { error: new WorkspaceSourceError("unavailable") })
+        return
+      }
     }
-    const transcript = applyRead(sessionId, frame.view, frame.cursor, receivedAtMs)
-    // Read back, it was made after all (its creation's answer was lost).
+    const transcript = applyRead(sessionId, view, cursor, receivedAtMs, whole)
     notCreated.delete(sessionId)
     follow.applied = true
     settle(follow, { value: transcript })
+  }
+
+  const stillShown = (sessionId: string, follow: FollowedView) => {
+    const last = reads.get(sessionId)
+    if (!last) return
+    if ([...follow.waiters].some((waiter) => waiter.snapshot === "selection")) {
+      settle(follow, { error: new WorkspaceSourceError("unavailable") })
+      return
+    }
+    follow.applied = true
+    settle(follow, { value: last.transcript })
   }
 
   /**
@@ -1512,15 +1438,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (takenOut(sessionId)) throw new WorkspaceSourceError("unknown-session")
   }
 
-  /**
-   * A refusal of a conversation's subscription: gone takes the session out
-   * (and a deletion its apps' calls with it); refused for good lets the
-   * subscription go until asked again (R11, D10); anything else is a gap, and
-   * the subscription is opened again on the retry clock.
-   */
   const refused = (
     sessionId: string,
-    follow: Followed<Transcript>,
+    follow: FollowedView,
     refusal: unknown,
     deleted: boolean,
   ) => {
@@ -1555,7 +1475,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       return
     }
     if (refusedForGood(refusal)) {
-      console.warn("[nessa] conversation subscription let go", { sessionId })
+      console.warn("[nessa] conversation follow let go", { sessionId })
       unfollow(sessionId, refusal)
       return
     }
@@ -1564,131 +1484,74 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
-  /** How a conversation's subscription ended decides what follows (D3, D4, D5, D10). */
-  const viewEnded = (sessionId: string, follow: FollowedView, end: SubscriptionEnd) => {
-    // Ended, even before its open finished: that open is let go.
-    follow.handle = undefined
-    follow.opening = undefined
-    follow.subscribing = undefined
-    follow.applied = false
-    follow.token = {}
-    if (end.reason === "disconnected") return
-    if (end.reason === "lagging") {
-      open(sessionId, follow, "stream")
-      return
-    }
-    refused(
-      sessionId,
-      follow,
-      endRefusal(end),
-      end.reason === "refused" && end.code === ConversationErrorCode.ConversationDeleted,
-    )
+  const open = (sessionId: string, follow: FollowedView, who: Caller) => {
+    if (follow.stop) return
+    follow.stop = new AbortController()
+    void followView(sessionId, follow, follow.stop, who)
   }
 
-  /**
-   * Opens `sessionId`'s subscription from the cursor last applied, unless one
-   * is open or on its way: the one place it is opened (D14). A cursor ahead
-   * of the history the gateway holds opens once more without it.
-   */
-  const open = (sessionId: string, follow: FollowedView, who: Caller) => {
-    if (follow.handle || follow.opening) return
-    const snapshot = [...follow.waiters].some((waiter) => waiter.snapshot !== undefined)
-    const token = {}
-    follow.token = token
-    follow.applied = false
-    const { signal } = (follow.giveUp = new AbortController())
-    const current = () =>
-      follow.token === token && views.get(sessionId) === follow && !disposed
-    let deleted = false
-    const subscribe = async (connected: C, after: ConversationViewCursor | undefined) =>
-      connected.subscriptions.view(
-        sessionId,
-        {
-          view: (frame) => {
-            if (current()) viewFrame(sessionId, follow, frame, snapshot)
-          },
-          ended: (end) => {
-            if (current()) viewEnded(sessionId, follow, end)
-          },
+  const followView = async (
+    sessionId: string,
+    follow: FollowedView,
+    stop: AbortController,
+    who: Caller,
+  ): Promise<void> => {
+    const current = () => follow.stop === stop && !disposed
+    const trace: ReadTrace = { subject: "conversation", sessionId }
+    noteReadAsked(trace)
+    let asked = false
+    try {
+      const held = await client(who)
+      const { sessions } = held
+      asked = true
+      const last = reads.get(sessionId)
+      const steps = sessions.followView(sessionId, {
+        shown: last?.whole ? last.cursor : undefined,
+        signal: stop.signal,
+        onState: (state, code) => {
+          if (!current() || state !== "waiting") return
+          follow.applied = false
+          if (code === undefined) {
+            if (held.connectionState.status !== "connected")
+              settle(follow, { error: new WorkspaceSourceError("unavailable") })
+            return
+          }
+          gap = true
+          const error = refusedWith(code)
+          noteTraced(trace, error, new NessaRpcError(code, code))
+          settle(follow, { error })
         },
-        after === undefined ? { signal } : { after, signal },
-      )
-    const opening = within(
-      async (live) => {
-        const connected = await client(who)
-        if (follow.closing) await follow.closing
-        if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-        if (evicted) {
-          await evicted
-          if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-        }
-        let handle: Subscription
-        try {
-          const subscribing = subscribe(
-            connected,
-            snapshot ? undefined : reads.get(sessionId)?.cursor,
-          ).catch((error: unknown) => {
-            if (!(error instanceof NessaRpcError) || error.code !== "cursor_ahead")
-              throw error
-            // The client is ahead of the history the gateway holds: start over.
-            reads.delete(sessionId)
-            forget(sessionId)
-            unpageable.delete(sessionId)
-            dropReviews(sessionId, true)
-            if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-            return subscribe(connected, undefined)
-          })
-          follow.subscribing = subscribing.then(noop, noop)
-          handle = await subscribing
-        } catch (error) {
-          // Given up on its way: the answer of an open let go once answered,
-          // as for the list.
-          if (signal.aborted) throw new WorkspaceSourceError("unavailable")
-          deleted = deletedConversation(error)
-          throw error
-        }
-        if (!live() || !current()) {
-          void handle.close().catch(noop)
-          throw new WorkspaceSourceError("unavailable")
-        }
-        follow.handle = handle
-      },
-      { subject: "conversation", sessionId },
-    )
-    follow.opening = opening
-    opening.then(
-      () => {
-        if (follow.opening === opening) follow.opening = undefined
-      },
-      (error: unknown) => {
-        if (follow.opening === opening) follow.opening = undefined
-        if (follow.token !== token || views.get(sessionId) !== follow) return
-        // Let go: anything it brings later is not this follow's.
-        follow.token = {}
-        refused(sessionId, follow, error, deleted)
-      },
-    )
+      })
+      for await (const { changes, more } of steps) {
+        if (!current()) return
+        const newest = changes.at(-1)
+        if (newest) viewFrame(sessionId, follow, newest, !more)
+        else stillShown(sessionId, follow)
+      }
+    } catch (error) {
+      if (!current()) return
+      letGo(follow)
+      if (error instanceof CallFailed && error.reason === "not_connected") {
+        settle(follow, { error: new WorkspaceSourceError("unavailable") })
+        return scheduleRetry()
+      }
+      const said = followRefusal(error)
+      const unreadable = asked && !(said instanceof WorkspaceSourceError)
+      const refusal = unreadable ? new WorkspaceSourceError("not-supported") : said
+      noteTraced(trace, refusal, error)
+      refused(sessionId, follow, refusal, deletedConversation(error))
+    }
   }
 
   const viewFollow = (sessionId: string): FollowedView => {
     let follow = views.get(sessionId)
     if (follow) views.delete(sessionId)
     else {
-      follow = followed<Transcript>()
-      while (views.size >= subscriptionLimits.conversationTargets) {
+      follow = { stop: undefined, applied: false, waiters: new Set() }
+      while (views.size >= MOST_CHATS_FOLLOWED) {
         // The least recently opened, passing over the one kept.
         const oldest = [...views.keys()].find((id) => id !== kept)
         if (oldest === undefined) break
-        // Answered and closed before this one is subscribed (D25); one
-        // already answered is closed at once, ahead of the next subscribe.
-        const leaving = views.get(oldest)
-        if (leaving?.opening && leaving.subscribing) {
-          const waiting = Promise.all([evicted, leaving.subscribing]).then(noop)
-          evicted = waiting
-          void waiting.then(() => {
-            if (evicted === waiting) evicted = undefined
-          })
-        }
         unfollow(oldest, new WorkspaceSourceError("unavailable"))
         // Not followed, it says only what its row says (`needs-you` is a frame's).
         reads.delete(oldest)
@@ -1737,7 +1600,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const creating = new Set<string>()
   const notCreated = new Set<string>()
 
-  /** The conversation as its subscription last said it, waiting for the first frame when none is held (D20). */
   const transcriptOf = (
     sessionId: string,
     who: Caller,
@@ -1771,12 +1633,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (options.listed !== false) void followAgents()
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
-  /** Closes every subscription; the conversations followed are opened again from their cursors (`restore`). */
   const stopStreams = () => {
     cancelRetry?.()
     cancelRetry = undefined
-    // An open on its way is let go too, so a listener back before it is
-    // answered opens anew, after its close (D24).
     listFollow?.abort()
     listFollow = undefined
     notListed()
@@ -1801,7 +1660,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     await transcriptOf(sessionId, "person", ended)
     const listed = reads
       .get(sessionId)
-      ?.sent.permissions.some((entry) => entry.review === key)
+      ?.sent.permissions.some((entry) => entry.reviewId === key)
     const loader = reviews.get(sessionId)
     const detail = held ? loader?.get(key) : await loader?.settled(key)
     if (!listed || !detail) throw new WorkspaceSourceError("not-waiting")
@@ -1809,7 +1668,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (detail.state !== "loaded") throw new WorkspaceSourceError("not-supported")
     const permission = detail.shown
     const [target] = permissionTargets({
-      conversationId: sessionId,
+      sessionId: sessionId,
       permissions: [permission],
     })
     if (!target) throw new WorkspaceSourceError("not-waiting")
@@ -1942,15 +1801,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       ) => {
         try {
           return prepareSubmission({
-            conversationId: sessionId,
+            sessionId: sessionId,
             // The message's id is its turn's: a message the gateway already
             // took is answered from that turn, never taken twice.
-            executionId: messageId,
-            expectedAskId,
+            turnId: messageId,
+            ifAskId: expectedAskId,
             ...(returnsAsk ? { returnsAsk: true as const } : {}),
             ...(followUpOf === undefined ? {} : { followUpOf }),
             ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
-            expectedSelection: { agent, model: modelId },
+            ifSelection: { agent, model: modelId },
             // Each send is a command of its own. A command the gateway refused
             // keeps that answer, and one whose answer was lost reads as
             // unresolved for good, so sending again under it could never send.
@@ -1988,7 +1847,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const result = await dispatch(live, (connected) =>
             connected.sessions.setProfile(
               {
-                conversationId: sessionId,
+                sessionId: sessionId,
                 profileId,
                 ...(message.profileIfUnbound ? { ifUnbound: true } : {}),
               },
@@ -2015,14 +1874,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await dispatch(live, (connected) => {
             held(sessionId)
             return connected.sessions.create({
-              conversationId: sessionId,
+              sessionId: sessionId,
               agent,
               model: model.modelId,
               // The access chosen in the home; the gateway asks when told none,
               // or starts as the channel says.
               ...(access ? { approvalMode: access } : {}),
               // The channel it is in for its whole life; none is the default one.
-              ...(channelId ? { channelId } : {}),
+              ...(channelId ? { projectId: channelId } : {}),
             })
           })
           notCreated.delete(sessionId)
@@ -2041,7 +1900,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         submitted: PreparedSubmission,
       ) => {
         await dispatch(live, async (connected) => {
-          held(submitted.conversationId)
+          held(submitted.sessionId)
           try {
             dispatched = true
             return await connected.chat.send(submitted, {
@@ -2056,8 +1915,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }
         })
         // Taken out while it was on its way: sent, but not followed (R8).
-        if (!takenOut(submitted.conversationId)) follow(submitted.conversationId, "held")
-        publish(submitted.conversationId)
+        if (!takenOut(submitted.sessionId)) follow(submitted.sessionId, "held")
+        publish(submitted.sessionId)
       }
       const send = async () => {
         if (prepared) {
@@ -2109,7 +1968,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const channel = channelId === undefined ? undefined : gatewayChannelId(channelId)
         const listed = await dispatch(live, (connected) => {
           return connected.organization.listAgentProfiles(
-            channel ? { channelId: channel } : { conversationId: sessionId },
+            channel ? { projectId: channel } : { sessionId: sessionId },
           )
         })
         return chatProfiles(listed)
@@ -2122,13 +1981,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       within(async (live) => {
         try {
           await dispatch(live, (connected) => {
-            return connected.sessions.getIdentity({ conversationId: sessionId })
+            return connected.sessions.getIdentity({ sessionId: sessionId })
           })
           return "kept"
         } catch (error) {
           const code = conversationCodeOf(error)
-          if (code === ConversationErrorCode.ConversationDeleted) return "deleted"
-          if (code === ConversationErrorCode.ConversationNotFound) return "missing"
+          if (code === SessionErrorCode.SessionDeleted) return "deleted"
+          if (code === SessionErrorCode.SessionNotFound) return "missing"
           throw error
         }
       }),
@@ -2176,7 +2035,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     startFresh: (sessionId) =>
       within((live) =>
         dispatch(live, (connected) =>
-          connected.sessions.startFresh({ conversationId: sessionId }),
+          connected.sessions.startFresh({ sessionId: sessionId }),
         ).then(
           (started) => started.applied,
           (error: unknown) => {
@@ -2201,22 +2060,25 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (key === undefined || (!held && !readBefore.get(sessionId)?.has(key)))
           throw new WorkspaceSourceError("not-waiting")
         const rowLists = () =>
-          rows.get(sessionId)?.questions?.some((entry) => entry.question === key) ?? false
+          rows.get(sessionId)?.questions?.some((entry) => entry.questionSetId === key) ??
+          false
         if (!(held?.state === "loaded" && rowLists()))
           await transcriptOf(sessionId, "person", ended)
         const listed =
           rowLists() ||
-          (reads.get(sessionId)?.sent.questions.some((entry) => entry.question === key) ??
+          (reads
+            .get(sessionId)
+            ?.sent.questions.some((entry) => entry.questionSetId === key) ??
             false)
         const detail = held ? shared()?.get(key) : await shared()?.settled(key)
         const target =
           listed && detail?.state === "loaded"
             ? questionTargets({
-                conversationId: sessionId,
+                sessionId: sessionId,
                 questions: [detail.shown],
               }).find(
                 (asked) =>
-                  asked.executionId === executionId && asked.questionId === questionId,
+                  asked.turnId === executionId && asked.questionId === questionId,
               )
             : undefined
         if (!target) throw new WorkspaceSourceError("not-waiting")
@@ -2248,7 +2110,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const view = reads.get(sessionId)?.view
         const queued = view
           ? executionTargets({
-              conversationId: view.conversationId,
+              sessionId: view.sessionId,
               messages: view.messages.filter((turn) => turn.status === "queued"),
               pending: view.pending,
             })
@@ -2257,22 +2119,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await dispatch(live, (connected) => {
             held(sessionId)
             return connected.sessions.stopTurn({
-              conversationId: target.conversationId,
-              executionId: target.executionId,
+              sessionId: target.sessionId,
+              turnId: target.turnId,
             })
           })
         const stopped = await dispatch(live, async (connected) => {
           held(sessionId)
           const { sessions } = connected
           const dropsBefore = drops
-          const { executionId } = await sessions.getActiveTurn(
-            { conversationId: sessionId },
+          const { turnId: executionId } = await sessions.getActiveTurn(
+            { sessionId: sessionId },
             { signal: ended },
           )
           if (!live() || drops !== dropsBefore)
             throw new WorkspaceSourceError("unavailable")
           if (executionId === null) return false
-          await sessions.stopTurn({ conversationId: sessionId, executionId })
+          await sessions.stopTurn({ sessionId: sessionId, turnId: executionId })
           return true
         })
         if (!stopped && queued.length === 0) throw new WorkspaceSourceError("not-waiting")
@@ -2284,7 +2146,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         await dispatch(live, (connected) => {
           held(sessionId)
           return connected.sessions.setApprovalMode({
-            conversationId: sessionId,
+            sessionId: sessionId,
             mode,
           })
         })
@@ -2310,11 +2172,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             held(sessionId)
             if (method === "setModel")
               return connected.chat.setModel(
-                { conversationId: sessionId, agent, model: modelId },
+                { sessionId: sessionId, agent, model: modelId },
                 { requestId },
               )
             const switched = await connected.chat.setAgent(
-              { conversationId: sessionId, agent, model: modelId },
+              { sessionId: sessionId, agent, model: modelId },
               { requestId },
             )
             if (switched.requestId !== requestId)
@@ -2356,7 +2218,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           // behind it (C5); and sent only while the archive's call is open (C6).
           await within(() =>
             dispatch(live, (connected) =>
-              connected.sessions.archive({ conversationId: sessionId }),
+              connected.sessions.archive({ sessionId: sessionId }),
             ),
           )
           remove(sessionId)
@@ -2388,7 +2250,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await within(() =>
             dispatch(live, (connected) => {
               held(sessionId)
-              return connected.sessions.rename({ conversationId: sessionId, title })
+              return connected.sessions.rename({ sessionId: sessionId, title })
             }),
           )
           asked.stored = true
@@ -2404,20 +2266,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         })
         await turn
       }),
-    // The gateway lists the fork as it lists the conversation it was made
-    // from, under its title and last words, not running and not archived
-    // (`ConversationSummary::after_forking`), so the row is said at once, in
-    // the list's turn (W6); the list frames after it say it again with the
-    // gateway's own times. The fork itself is asked outside that turn: it
-    // opens an agent, and a rename or archive meanwhile does not wait on it.
     fork: (sessionId) =>
       within(async (live) => {
         const conversationId = crypto.randomUUID()
         await dispatch(live, (connected) => {
           held(sessionId)
           return connected.sessions.fork({
-            sourceConversationId: sessionId,
-            conversationId,
+            sourceSessionId: sessionId,
+            sessionId: conversationId,
           })
         })
         const { turn, settled } = inTurn(listing, async () => {
@@ -2426,7 +2282,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             const at = clock.now()
             rows.set(conversationId, {
               ...source,
-              conversationId,
+              sessionId: conversationId,
               createdAtMs: at,
               updatedAtMs: at,
               running: false,
@@ -2451,7 +2307,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           held(sessionId)
           await within((_live, ended) =>
             dispatch(live, (connected) =>
-              connected.sessions.delete({ conversationId: sessionId }, { signal: ended }),
+              connected.sessions.delete({ sessionId: sessionId }, { signal: ended }),
             ).catch((error: unknown) => {
               if (deletedAnyway(error)) gone()
               throw error
@@ -2517,8 +2373,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         guestChats.set(sessionId, {
           ...chat,
           row: chat.row ?? {
-            conversationId: sessionId,
-            ...(chat.channelId === undefined ? {} : { channelId: chat.channelId }),
+            sessionId: sessionId,
+            ...(chat.channelId === undefined ? {} : { projectId: chat.channelId }),
             title: chat.title ?? null,
             preview: null,
             createdAtMs: 0,
@@ -2551,7 +2407,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             unsettled?.text === text ? unsettled.requestId : crypto.randomUUID()
           try {
             await connected.chat.addNote(
-              { conversationId: sessionId, text, delivery: "record_only" },
+              { sessionId: sessionId, text, delivery: "record_only" },
               { requestId, signal: ended },
             )
             notes.delete(sessionId)
@@ -2602,13 +2458,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 function noop() {}
 
 function refusedWith(code: string): WorkspaceSourceError {
+  if (code === "too_large") return new WorkspaceSourceError("not-supported")
   const known = conversationErrorCode(code)
   return new WorkspaceSourceError(
     known === undefined ? "unavailable" : reasonFor(known, false),
   )
 }
 
-function listRefusal(error: unknown): unknown {
+function followRefusal(error: unknown): unknown {
   if (error instanceof Refusal) return refusedWith(error.code)
   if (error instanceof CallFailed)
     return new WorkspaceSourceError(
@@ -2617,29 +2474,16 @@ function listRefusal(error: unknown): unknown {
   return refusalOf(error)
 }
 
-function chatProfiles(listed: ProfileListResult): ChatProfiles {
+function chatProfiles(listed: AgentProfilesListResult): ChatProfiles {
   return {
-    profiles: listed.profiles.map(({ profileId, name, agent, model, approvalMode }) => ({
+    profiles: listed.items.map(({ profileId, name, agent, model, approvalMode }) => ({
       id: profileId,
       name,
       agent,
       model,
       access: approvalMode,
     })),
-    ...(listed.conversationProfileId ? { bound: listed.conversationProfileId } : {}),
-  }
-}
-
-/** Whether `cursor` is behind `applied` in the same stored history (D8). Another history replaces. */
-function behind(
-  cursor: ConversationViewCursor,
-  applied: ConversationViewCursor,
-): boolean {
-  if (cursor.incarnation !== applied.incarnation) return false
-  try {
-    return BigInt(cursor.position) < BigInt(applied.position)
-  } catch {
-    return false
+    ...(listed.sessionProfileId ? { bound: listed.sessionProfileId } : {}),
   }
 }
 
@@ -2650,7 +2494,7 @@ function behind(
 function standIn(image: DraftImage): ImageAttachment {
   return {
     digest: `sha256:${"0".repeat(64)}`,
-    mimeType: image.mimeType as ImageAttachment["mimeType"],
+    mediaType: image.mimeType as ImageAttachment["mediaType"],
     size: image.size,
   }
 }
@@ -2659,7 +2503,7 @@ function standIn(image: DraftImage): ImageAttachment {
 function fileStandIn(file: DraftImage): UploadedFileAttachment {
   return {
     digest: `sha256:${"0".repeat(64)}`,
-    mimeType: file.mimeType,
+    mediaType: file.mimeType,
     size: file.size,
     name: file.name,
   }
@@ -2712,7 +2556,7 @@ async function upload<T>(
   /** Aborted when the call this upload is part of ends. */
   ended: AbortSignal,
   stage: (
-    described: { digest: string; mimeType: string; size: number },
+    described: { digest: string; mediaType: string; size: number },
     bytes: Blob,
     staging: { signal: AbortSignal; wait: (ms: number) => Promise<void> },
   ) => Promise<T>,
@@ -2728,7 +2572,7 @@ async function upload<T>(
   }
   try {
     return await stage(
-      { digest: await read.digest(bytes), mimeType: draft.mimeType, size: bytes.size },
+      { digest: await read.digest(bytes), mediaType: draft.mimeType, size: bytes.size },
       bytes,
       {
         signal: ended,
@@ -2741,7 +2585,7 @@ async function upload<T>(
     // same answer to the message itself is (`reasonFor`).
     const gone =
       error.reason === "conversation-deleted" ||
-      refusalCode(error) === "conversation_not_found"
+      refusalCode(error) === "session_not_found"
     throw new WorkspaceSourceError(
       gone
         ? "unknown-session"
@@ -2763,10 +2607,10 @@ function gone(error: unknown): boolean {
 
 /** Whether the gateway answered that a conversation was deleted, which it never reuses the id of. */
 function deletedConversation(error: unknown): boolean {
-  return conversationCodeOf(error) === ConversationErrorCode.ConversationDeleted
+  return conversationCodeOf(error) === SessionErrorCode.SessionDeleted
 }
 
-function conversationCodeOf(error: unknown): ConversationErrorCode | undefined {
+function conversationCodeOf(error: unknown): SessionErrorCode | undefined {
   const code = refusalCode(error)
   return code === undefined ? undefined : conversationErrorCode(code)
 }
@@ -2852,21 +2696,16 @@ function noteReadRefused(
 function readTrace(subject: "index" | "conversation", sessionId?: string) {
   return {
     subject,
-    method: subject === "index" ? "conversation.followList" : "conversation.subscribe",
+    method: subject === "index" ? "sessions.followList" : "sessions.followView",
     ...(sessionId === undefined ? {} : { sessionId }),
   }
 }
 
-/**
- * A delete refused with one of the two codes that say it happened anyway
- * (`conversation.delete`): its stored data, or the record of it, did not
- * finish.
- */
 function deletedAnyway(error: unknown): boolean {
   const { code } = readHint(error)
   return (
-    code === ConversationErrorCode.ConversationErasureIncomplete ||
-    code === ConversationErrorCode.AuditUnavailable
+    code === SessionErrorCode.SessionEraseIncomplete ||
+    code === SessionErrorCode.AuditUnavailable
   )
 }
 
@@ -2897,9 +2736,9 @@ async function everyProject(
   let after: string | undefined
   for (let page = 0; page <= channelRules.maxChannels + 1; page += 1) {
     const listed = await projects.list(after === undefined ? {} : { after })
-    found.push(...listed.channels)
+    found.push(...listed.items)
     if (listed.complete) return found
-    after = listed.cursor
+    after = listed.next
   }
   throw new Error("The gateway's channels do not end")
 }
@@ -2959,142 +2798,132 @@ export function refusalOf(error: unknown): unknown {
  * the command certainly did nothing (`uncertain` false); one that may have
  * taken effect is `unavailable`, which `failure.ts` keeps for that.
  */
-function reasonFor(
-  code: ConversationErrorCode,
-  uncertain: boolean,
-): WorkspaceFailureReason {
+function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailureReason {
   switch (code) {
     // The gateway holds no such conversation for this caller, or it was deleted.
-    case ConversationErrorCode.ConversationNotFound:
-    case ConversationErrorCode.ConversationDeleted:
+    case SessionErrorCode.SessionNotFound:
+    case SessionErrorCode.SessionDeleted:
       return "unknown-session"
     // The review was answered, withdrawn, or never asked.
-    case ConversationErrorCode.StalePermission:
-    case ConversationErrorCode.AskNotSettled:
+    case SessionErrorCode.StalePermission:
+    case SessionErrorCode.AskNotSettled:
       return "not-waiting"
     // Refused for good, whatever the timing: the gateway cannot do this here
     // (an SSH host it does not name, or one running another build, included),
     // this window asked it wrongly, or it cannot read this conversation's
     // saved state or its configuration changed under it — asking again
     // changes nothing.
-    case ConversationErrorCode.AgentNotConfigured:
+    case SessionErrorCode.AgentNotConfigured:
       return uncertain ? "unavailable" : "agent-not-configured"
-    case ConversationErrorCode.AgentUnavailable:
+    case SessionErrorCode.AgentUnavailable:
       return "agent-unavailable"
-    case ConversationErrorCode.AgentUnsupported:
-    case ConversationErrorCode.ContextNotRestored:
-    case ConversationErrorCode.ConversationsNotConfigured:
-    case ConversationErrorCode.ChannelNotFound:
-    case ConversationErrorCode.EnvironmentNotConfigured:
-    case ConversationErrorCode.ModelChangeNotApplied:
-    case ConversationErrorCode.SelectionChanged:
-    case ConversationErrorCode.ModelUnavailable:
-    case ConversationErrorCode.ModelNotOfferedByProvider:
-    case ConversationErrorCode.ImageInputUnsupported:
-    case ConversationErrorCode.ApprovalModeUnavailable:
-    case ConversationErrorCode.AgentSignInRequired: // no retry differs until someone signs it in where it runs
-    case ConversationErrorCode.UnknownMethod:
-    case ConversationErrorCode.InvalidRequest:
-    case ConversationErrorCode.SubmissionConflict:
-    case ConversationErrorCode.ConversationStateUnreadable:
-    case ConversationErrorCode.ConversationConfigurationChanged:
-    case ConversationErrorCode.ShareTargetNotPaired:
-    case ConversationErrorCode.ShareGrantChanged:
-    case ConversationErrorCode.ShareCommentOnly:
-    case ConversationErrorCode.CapabilitiesRefused:
-    case ConversationErrorCode.IdempotencyConflict:
-    case ConversationErrorCode.DrivePolicyUnenforceable:
-    case ConversationErrorCode.Revoked:
-    case ConversationErrorCode.ProfileRequired:
-    case ConversationErrorCode.ProfileNotUsable:
-    case ConversationErrorCode.ModelAccountMissing:
-    case ConversationErrorCode.OwnerRequired:
-    case ConversationErrorCode.SandboxResetDenied:
-    case ConversationErrorCode.MethodUnavailable:
+    case SessionErrorCode.AgentUnsupported:
+    case SessionErrorCode.ContextNotRestored:
+    case SessionErrorCode.NotSupported:
+    case SessionErrorCode.ProjectNotFound:
+    case SessionErrorCode.EnvironmentNotConfigured:
+    case SessionErrorCode.ModelChangeNotApplied:
+    case SessionErrorCode.SelectionChanged:
+    case SessionErrorCode.ModelUnavailable:
+    case SessionErrorCode.ModelNotOfferedByProvider:
+    case SessionErrorCode.ImageInputUnsupported:
+    case SessionErrorCode.ApprovalModeUnavailable:
+    case SessionErrorCode.AgentSignInRequired:
+    case SessionErrorCode.InvalidRequest:
+    case SessionErrorCode.RequestReused:
+    case SessionErrorCode.SessionUnreadable:
+    case SessionErrorCode.SessionSetupChanged:
+    case SessionErrorCode.DeviceNotPaired:
+    case SessionErrorCode.ShareCommentOnly:
+    case SessionErrorCode.CapabilitiesRefused:
+    case SessionErrorCode.DrivePolicyUnenforceable:
+    case SessionErrorCode.Revoked:
+    case SessionErrorCode.ProfileRequired:
+    case SessionErrorCode.ProfileNotUsable:
+    case SessionErrorCode.ModelAccountMissing:
+    case SessionErrorCode.OwnerRequired:
+    case SessionErrorCode.SandboxResetDenied:
       return uncertain ? "unavailable" : "not-supported"
-    case ConversationErrorCode.DeferredSourceUnavailable:
+    case SessionErrorCode.DeferredSourceUnavailable:
       return "source-gone"
-    case ConversationErrorCode.DeferredSourceChanged:
+    case SessionErrorCode.DeferredSourceChanged:
       return "source-changed"
     // Not done now, or not known to be: busy, starting, stopped, storage or
     // audit that did not answer, an outcome the gateway could not settle.
-    case ConversationErrorCode.ApprovalModeNotApplied:
-    case ConversationErrorCode.ApprovalModeUncertain:
-    case ConversationErrorCode.ModelChangeUncertain:
-    case ConversationErrorCode.ApprovalRequestConflict:
-    case ConversationErrorCode.TurnRunning:
-    case ConversationErrorCode.ConversationCapacity:
-    case ConversationErrorCode.AppLimitReached:
-    case ConversationErrorCode.ConversationClosed:
-    case ConversationErrorCode.ConversationStorageUnavailable:
-    case ConversationErrorCode.TemporarilyUnavailable:
-    case ConversationErrorCode.AuditUnavailable:
-    case ConversationErrorCode.SubmissionUnresolved:
-    case ConversationErrorCode.SteeringUnconfirmed:
-    case ConversationErrorCode.AgentStartupDeadline:
-    case ConversationErrorCode.AgentExited:
-    case ConversationErrorCode.SandboxUnavailable:
-    case ConversationErrorCode.EnvironmentUnavailable:
-    case ConversationErrorCode.AgentOperationFailed:
-    case ConversationErrorCode.AttachmentNotFound:
-    case ConversationErrorCode.AttachmentUnavailable:
-    case ConversationErrorCode.AttachmentCapacity:
-    case ConversationErrorCode.AttachmentStorageUnavailable:
-    case ConversationErrorCode.AttachmentCleanupUnavailable:
-    case ConversationErrorCode.UploadTicketInvalid:
-    case ConversationErrorCode.UploadFailed:
-    case ConversationErrorCode.UnsupportedImage:
-    case ConversationErrorCode.ImageTooLarge:
-    case ConversationErrorCode.ConversationErasureIncomplete:
-    case ConversationErrorCode.MessageQuotaExceeded:
-    case ConversationErrorCode.ArtifactNotFound:
-    case ConversationErrorCode.StaleVersion:
-    case ConversationErrorCode.ReplaceRequired:
-    case ConversationErrorCode.EditNotFound:
-    case ConversationErrorCode.EditAmbiguous:
-    case ConversationErrorCode.NotADocument:
-    case ConversationErrorCode.VersionCap:
-    case ConversationErrorCode.Quota:
-    case ConversationErrorCode.OutputsFull:
-    case ConversationErrorCode.CommentTargetGone:
-    case ConversationErrorCode.RateLimited:
-    case ConversationErrorCode.ExplainWindowExpired:
-    case ConversationErrorCode.RuleNotFound:
-    case ConversationErrorCode.RuleStale:
-    case ConversationErrorCode.StaleRuleBasis:
-    case ConversationErrorCode.RuleLimitReached:
-    case ConversationErrorCode.RuleQuestionNotAllowed:
-    case ConversationErrorCode.AskNotReturned:
+    case SessionErrorCode.ApprovalModeNotApplied:
+    case SessionErrorCode.ApprovalModeUncertain:
+    case SessionErrorCode.ModelChangeUncertain:
+    case SessionErrorCode.TurnRunning:
+    case SessionErrorCode.SessionLimitReached:
+    case SessionErrorCode.PluginLimitReached:
+    case SessionErrorCode.SessionClosed:
+    case SessionErrorCode.Unavailable:
+    case SessionErrorCode.Busy:
+    case SessionErrorCode.AuditUnavailable:
+    case SessionErrorCode.SubmissionUnresolved:
+    case SessionErrorCode.SteeringUnconfirmed:
+    case SessionErrorCode.AgentStartupDeadline:
+    case SessionErrorCode.AgentExited:
+    case SessionErrorCode.SandboxUnavailable:
+    case SessionErrorCode.EnvironmentUnavailable:
+    case SessionErrorCode.AgentOperationFailed:
+    case SessionErrorCode.AttachmentNotFound:
+    case SessionErrorCode.AttachmentUnavailable:
+    case SessionErrorCode.AttachmentLimitReached:
+    case SessionErrorCode.AttachmentCleanupUnavailable:
+    case SessionErrorCode.UploadTicketInvalid:
+    case SessionErrorCode.UploadFailed:
+    case SessionErrorCode.UnsupportedImage:
+    case SessionErrorCode.ImageTooLarge:
+    case SessionErrorCode.SessionEraseIncomplete:
+    case SessionErrorCode.NoteLimitReached:
+    case SessionErrorCode.ArtifactNotFound:
+    case SessionErrorCode.RevisionMoved:
+    case SessionErrorCode.ReplaceRequired:
+    case SessionErrorCode.EditNotFound:
+    case SessionErrorCode.EditAmbiguous:
+    case SessionErrorCode.NotADocument:
+    case SessionErrorCode.VersionLimitReached:
+    case SessionErrorCode.ArtifactLimitReached:
+    case SessionErrorCode.OutputLimitReached:
+    case SessionErrorCode.CommentTargetGone:
+    case SessionErrorCode.RateLimited:
+    case SessionErrorCode.ExplainWindowExpired:
+    case SessionErrorCode.RuleNotFound:
+    case SessionErrorCode.RuleBasisMoved:
+    case SessionErrorCode.RuleLimitReached:
+    case SessionErrorCode.RuleQuestionNotAllowed:
+    case SessionErrorCode.AskNotReturned:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before
     // injection. The attempt is settled, so it is not a clean refusal.
-    case ConversationErrorCode.RevokedAfterSave:
+    case SessionErrorCode.RevokedAfterSave:
       return "unavailable"
     // A native steer was saved, then could not be checked because the grant
     // record could not be read. The attempt is settled, so it is not a clean
     // refusal.
-    case ConversationErrorCode.UnavailableAfterSave:
+    case SessionErrorCode.UnavailableAfterSave:
       return "unavailable"
     // An MCP App's own calls: this source makes none, so none of these can
     // answer it; one that did would be no answer it knows.
-    case ConversationErrorCode.McpAppUnknown:
-    case ConversationErrorCode.McpServerMismatch:
-    case ConversationErrorCode.McpToolNotForApp:
-    case ConversationErrorCode.McpSessionUnavailable:
-    case ConversationErrorCode.McpApprovalDenied:
-    case ConversationErrorCode.McpApprovalExpired:
-    case ConversationErrorCode.McpCancelled:
-    case ConversationErrorCode.McpRequestTooLarge:
-    case ConversationErrorCode.McpResultTooLarge:
-    case ConversationErrorCode.McpTimedOut:
-    case ConversationErrorCode.McpRemoteError:
-    case ConversationErrorCode.McpUnauthorized:
-    case ConversationErrorCode.McpUnreachable:
-    case ConversationErrorCode.McpInsufficientScope:
+    case SessionErrorCode.McpAppUnknown:
+    case SessionErrorCode.McpServerMismatch:
+    case SessionErrorCode.McpToolNotForApp:
+    case SessionErrorCode.McpServerUnavailable:
+    case SessionErrorCode.McpApprovalDenied:
+    case SessionErrorCode.McpApprovalExpired:
+    case SessionErrorCode.McpCancelled:
+    case SessionErrorCode.McpRequestTooLarge:
+    case SessionErrorCode.McpResultTooLarge:
+    case SessionErrorCode.McpTimedOut:
+    case SessionErrorCode.McpRemoteError:
+    case SessionErrorCode.McpUnauthorized:
+    case SessionErrorCode.McpUnreachable:
+    case SessionErrorCode.McpInsufficientScope:
       return "unavailable"
   }
 }
 
-function sameRow(held: ConversationSummary, next: ConversationSummary): boolean {
+function sameRow(held: SessionRow, next: SessionRow): boolean {
   return JSON.stringify(held) === JSON.stringify(next)
 }

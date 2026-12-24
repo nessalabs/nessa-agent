@@ -170,7 +170,7 @@ export default story(
       await sendText(client, chatId, prompt)
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId: chatId })
+          const view = await client.sessions.get({ sessionId: chatId })
           return (
             view.messages.length >= turn &&
             view.messages.at(-1)?.userText === prompt &&
@@ -203,7 +203,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ sessionId: chatId })
         const only = view.messages[0]
         return (
           view.earlier === true &&
@@ -263,7 +263,7 @@ export default story(
     await stopButton.click()
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ sessionId: chatId })
         return view.messages.at(-1)?.status === "cancelled"
       },
       (stopped) => stopped,

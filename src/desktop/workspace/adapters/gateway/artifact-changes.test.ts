@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { following, Refusal, type ArtifactFollowed } from "@nessa/client/internal"
+import { following, Refusal, type ArtifactsFollowed } from "@nessa/client/internal"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
@@ -12,21 +12,21 @@ import {
 const conversationId = "6f0c3c1e-6a8f-4f4e-9b38-1c5f1b0a2d11"
 const artifactId = "a".repeat(32)
 
-type Link = FakeFollowGateway<ArtifactFollowed, unknown>
+type Link = FakeFollowGateway<ArtifactsFollowed, unknown>
 
 const refused = (code: string) =>
-  new Refusal("artifact.follow", code, "no", { message: code, listed: true })
+  new Refusal("artifacts.follow", code, "no", { message: code, listed: true })
 
 function gateway() {
-  const opened: { artifactId: string; link: Link }[] = []
+  const opened: { artifactId: string; conversationId?: string; link: Link }[] = []
   const waits: { ms: number; run: () => void }[] = []
   let answer: (link: Link) => void = (link) => stands(link, 1)
   const connect = (): ArtifactFollowClient => ({
     artifacts: {
-      follow: (followed, options) => {
+      follow: (followed, { sessionId: through, ...options } = {}) => {
         const link: Link = new FakeFollowGateway()
         link.whenOpened = () => queueMicrotask(() => answer(link))
-        opened.push({ artifactId: followed, link })
+        opened.push({ artifactId: followed, conversationId: through, link })
         return following(link, { after: () => () => undefined, chance: () => 0 }, options)
       },
     },
@@ -56,7 +56,7 @@ function gateway() {
 }
 
 const stands = (link: Link, change: number) =>
-  link.tell({ whole: true, change: { version: 1, change } })
+  link.tell({ whole: true, change: { version: 1, revision: change } })
 const refuses = (code: string) => (link: Link) =>
   link.end({ again: false, refusal: refused(code) })
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -131,7 +131,7 @@ describe("an artifact followed by itself", () => {
   it("[ARTIFACT-023|test|refused-and-asked-again] asks again after a refusal, on the same connection or the next, for everyone who looks", async () => {
     const { hub, opened, waits, answers, passWait, reconnect } = gateway()
     const heard: ArtifactChange[] = []
-    answers(refuses("unauthorized"))
+    answers(refuses("not_signed_in"))
     hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(waits.map(({ ms }) => ms)).toEqual([1_000]))
     hub.follow(alone, (change) => heard.push(change))
@@ -186,64 +186,32 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
-  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells", async () => {
-    const { hub, waits, answers } = gateway()
-    answers(refuses("forbidden"))
-    const gatewayId = "guest:k.1"
+  it("[ARTIFACT-023|test|heard-through-its-chat] a guest follows it through the chat that was shared with them", async () => {
+    const { hub, opened } = gateway()
     const heard: ArtifactChange[] = []
-    const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
+    const key = artifactIn(qualifyEntityId("guest:k.1", conversationId), artifactId)
     hub.follow(key, (change) => heard.push(change))
-    await vi.waitFor(() => expect(waits).toHaveLength(1))
-    hub.take(gatewayId, {
-      conversationId,
-      artifactId,
-      kind: "comments",
-      version: 1,
-      change: 2,
-    })
-    expect(heard).toEqual([{ kind: "changed", key, change: 2 }])
-  })
-
-  it("[ARTIFACT-023|test|renamed] hears the number of every kind of change", async () => {
-    const { hub } = gateway()
-    const heard: ArtifactChange[] = []
-    hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(heard).toHaveLength(1))
-    const inChat = artifactIn(qualifyEntityId("gw-2", conversationId), artifactId)
-    const kinds = ["version", "comments", "renamed", "moved"] as const
-    for (const [at, kind] of kinds.entries())
-      hub.take("gw-2", { conversationId, artifactId, kind, version: 1, change: at + 2 })
-    expect(heard.slice(1)).toEqual(
-      [2, 3, 4, 5].map((change) => ({ kind: "changed", key: inChat, change })),
-    )
+    expect(opened).toMatchObject([{ artifactId, conversationId }])
+    stands(opened[0]!.link, 2)
+    await vi.waitFor(() => expect(heard).toHaveLength(2))
+    expect(heard.at(-1)).toEqual({ kind: "changed", key, change: 2 })
   })
-})
 
-describe("artifact changes", () => {
-  it("tells each change to whoever follows its artifact on its gateway, whichever chat it came through", () => {
-    const { hub } = gateway()
-    const remote = qualifyEntityId("gw-2", conversationId)
-    const local: ArtifactChange[] = []
-    const far: ArtifactChange[] = []
-    hub.follow(artifactIn(conversationId, artifactId), (change) => local.push(change))
-    const stop = hub.follow({ gatewayId: "gw-2", artifactId }, (change) =>
-      far.push(change),
-    )
-    hub.take("gw-2", {
+  it("[ARTIFACT-023|test|taken-out-of-its-chat] is followed by itself once its chat no longer has it", async () => {
+    const { hub, opened, waits } = gateway()
+    const heard: ArtifactChange[] = []
+    const key = artifactIn(conversationId, artifactId)
+    hub.follow(key, (change) => heard.push(change))
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    refuses("artifact_not_found")(opened[0]!.link)
+    await vi.waitFor(() => expect(heard).toHaveLength(2))
+    expect(opened.map((follow) => follow.conversationId)).toEqual([
       conversationId,
-      artifactId,
-      kind: "version",
-      version: 2,
-      change: 3,
-    })
-    hub.take("local", { conversationId, artifactId, kind: "comments", change: 4 })
-    stop()
-    hub.take("gw-2", { conversationId, artifactId, kind: "unpublished", change: 5 })
-    expect(far).toEqual([
-      { kind: "changed", key: artifactIn(remote, artifactId), change: 3 },
+      undefined,
     ])
-    expect(local).toEqual([
-      { kind: "changed", key: artifactIn(conversationId, artifactId), change: 4 },
-    ])
+    refuses("invalid_request")(opened[1]!.link)
+    await vi.waitFor(() => expect(heard.at(-1)).toEqual({ kind: "removed", key }))
+    expect(waits).toEqual([])
   })
 })

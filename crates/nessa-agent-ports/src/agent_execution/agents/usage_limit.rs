@@ -82,7 +82,7 @@ impl AccountPlan {
     }
 
     /// Whether `url` is a link the limit row may open. The wire's
-    /// `ConversationUsageLimit.upgradeUrl` pattern is the rule: `https`, an
+    /// `SessionUsageLimit.upgradeUrl` pattern is the rule: `https`, an
     /// ASCII host, an optional port, then printable ASCII only, at most
     /// [`Self::MAX_URL_BYTES`]; `protocol/product/samples/upgrade-urls.json`
     /// holds the cases both sides are tested on.

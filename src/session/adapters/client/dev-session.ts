@@ -3,7 +3,7 @@ import {
   endedCall,
   RetryableConnectError,
   type ServerHealthResult,
-  type ProductSessionReady,
+  type ConnectionReady,
   type CredentialSource,
   type GatewayEndpointSource,
   type Stage,
@@ -16,7 +16,7 @@ import { host } from "../../../host"
 
 export type EstablishedDevSession = {
   client: WindowClient
-  hello: ProductSessionReady
+  hello: ConnectionReady
   health: ServerHealthResult
 }
 

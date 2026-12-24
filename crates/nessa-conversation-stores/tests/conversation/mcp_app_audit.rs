@@ -4,7 +4,7 @@ use super::*;
 use crate::application::{ContextDrop, McpAppRef, TicketEnd};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A clock that answers what it is told, one tick per question.
@@ -111,7 +111,7 @@ async fn a_resource_read_records_the_uri_it_asked_for() {
     let directory = root.path().join("mcp-apps");
     let audit = audit_at(&directory, 500);
     let mut record = call(
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
+        McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
         app_initiator(),
     );
     record.ask = McpAppAsk::ReadResource {
@@ -143,7 +143,7 @@ async fn every_phase_of_one_request_is_its_own_record() {
     let review = || "permission-1".to_string();
     let cases = [
         (
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpServerMismatch),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpServerMismatch),
             app_initiator(),
             json!({"kind": "refused", "code": "mcp_server_mismatch"}),
         ),
@@ -239,15 +239,15 @@ async fn every_phase_of_one_request_is_its_own_record() {
         (
             McpAppAuditPhase::MessageNotSent {
                 execution_id: "turn-9".into(),
-                code: ConversationErrorCode::SubmissionConflict,
+                code: SessionErrorCode::RequestReused,
             },
             app_initiator(),
-            json!({"kind": "message_not_sent", "executionId": "turn-9", "code": "submission_conflict"}),
+            json!({"kind": "message_not_sent", "executionId": "turn-9", "code": "request_reused"}),
         ),
         (
             McpAppAuditPhase::MessageUnresolved {
                 execution_id: "turn-9".into(),
-                code: ConversationErrorCode::SubmissionUnresolved,
+                code: SessionErrorCode::SubmissionUnresolved,
             },
             app_initiator(),
             json!({"kind": "message_unresolved", "executionId": "turn-9", "code": "submission_unresolved"}),
@@ -325,7 +325,7 @@ async fn each_withdrawal_and_failure_keeps_its_cause() {
     let directory = root.path().join("mcp-apps");
     audit_at(&directory, 1)
         .record(call(
-            McpAppAuditPhase::Completed(McpAppOutcome::Failed(ConversationErrorCode::McpTimedOut)),
+            McpAppAuditPhase::Completed(McpAppOutcome::Failed(SessionErrorCode::McpTimedOut)),
             McpAppInitiator::System,
         ))
         .await
@@ -365,7 +365,7 @@ async fn each_context_drop_keeps_its_cause_and_each_message_outcome_its_code() {
         .record(call(
             McpAppAuditPhase::MessageSent {
                 execution_id: "turn-9".into(),
-                code: Some(ConversationErrorCode::AuditUnavailable),
+                code: Some(SessionErrorCode::AuditUnavailable),
             },
             app_initiator(),
         ))
@@ -495,7 +495,7 @@ async fn a_record_larger_than_any_stored_is_refused_rather_than_written() {
     let directory = root.path().join("mcp-apps");
     let audit = audit_at(&directory, 1);
     let mut record = call(
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
+        McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
         app_initiator(),
     );
     record.ask = McpAppAsk::ReadResource {
@@ -651,7 +651,7 @@ async fn an_apps_message_and_its_context_record_what_they_asked_and_turn_running
         let directory = root.path().join("mcp-apps");
         let audit = audit_at(&directory, 500);
         let mut record = call(
-            McpAppAuditPhase::Refused(ConversationErrorCode::TurnRunning),
+            McpAppAuditPhase::Refused(SessionErrorCode::TurnRunning),
             app_initiator(),
         );
         record.ask = ask;
@@ -672,10 +672,10 @@ async fn spec_devrun_010_each_step_of_an_apps_call_is_told_once_without_the_app(
     let permission_id = || "permission-1".to_owned();
     let ticket_digest = || "ab".repeat(32);
     let execution_id = || "turn-2".to_owned();
-    let code = ConversationErrorCode::McpTimedOut;
+    let code = SessionErrorCode::McpTimedOut;
     let steps = [
         (
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
             "refused failure=mcp_app_unknown",
         ),
         (McpAppAuditPhase::Admitted, "admitted"),

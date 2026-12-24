@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The gateway source's access: the composer shield's choice reaches the
- * gateway (`conversation.create`'s `approvalMode`, `conversation.setApprovalMode`),
- * and the conversation's committed mode is what the transcript says.
- */
 import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import type { WorkspaceUpdate } from "../../application/ports"
@@ -52,7 +47,7 @@ describe("access", () => {
     })
     const create = gateway.calls.find((call) => call.method === "create")
     expect(create?.args[0]).toMatchObject({
-      conversationId: conversationS,
+      sessionId: conversationS,
       approvalMode: "full",
     })
   })

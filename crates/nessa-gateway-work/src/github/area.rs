@@ -1,10 +1,12 @@
+use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_contract_work::methods::{
-    GithubAddComment, GithubCancel, GithubComments, GithubConnect, GithubDisconnect, GithubFeed,
-    GithubLiveEvents, GithubReactComment, GithubRepositories, GithubStatus, GithubUnreactComment,
+    GithubAddComment, GithubAddReaction, GithubCancelConnect, GithubConnect, GithubDisconnect,
+    GithubGetFeed, GithubGetStatus, GithubListComments, GithubListRepositories,
+    GithubRemoveReaction, GithubSetLiveEvents,
 };
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_github_access::{GithubAccess, GithubConnections};
@@ -82,17 +84,17 @@ impl GithubArea {
             changes: Mutex::new(()),
         });
         Routes::new()
-            .on::<GithubStatus, _>(&desk)
-            .on::<GithubLiveEvents, _>(&desk)
+            .on::<GithubGetStatus, _>(&desk)
+            .on::<GithubSetLiveEvents, _>(&desk)
             .on::<GithubConnect, _>(&desk)
-            .on::<GithubCancel, _>(&desk)
+            .on::<GithubCancelConnect, _>(&desk)
             .on::<GithubDisconnect, _>(&desk)
-            .on::<GithubRepositories, _>(&desk)
-            .on::<GithubFeed, _>(&desk)
-            .on::<GithubComments, _>(&desk)
+            .on::<GithubListRepositories, _>(&desk)
+            .on::<GithubGetFeed, _>(&desk)
+            .on::<GithubListComments, _>(&desk)
             .on::<GithubAddComment, _>(&desk)
-            .on::<GithubReactComment, _>(&desk)
-            .on::<GithubUnreactComment, _>(&desk)
+            .on::<GithubAddReaction, _>(&desk)
+            .on::<GithubRemoveReaction, _>(&desk)
     }
 }
 
@@ -102,7 +104,7 @@ impl Desk {
             .area
             .github
             .as_ref()
-            .ok_or(Refused::Because(E::NOT_CONFIGURED))?;
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let unlock = match &self.area.vault {
             None => Unlock(None),
             Some(vault) => Unlock(Some(

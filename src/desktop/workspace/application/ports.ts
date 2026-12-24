@@ -311,16 +311,6 @@ export interface WorkspaceSource {
     attempt: ModelAttempt,
     initiator: Initiator,
   ): Promise<ModelReceipt>
-  /**
-   * Changes the approval preset the session's agent runs at (`access.ts`),
-   * for every review decided after it. Resolves once the source has
-   * committed it; the conversation saying so reaches subscribers as an
-   * update. A source that cannot change it now refuses: the gateway changes
-   * it only while no turn runs (`conversation.setApprovalMode`), and refuses
-   * one the session's model does not offer. Like an answer, the gateway's
-   * source records nothing itself: the gateway records the change, its
-   * refusal included, as this window's authenticated caller.
-   */
   setAccess(sessionId: string, mode: AccessMode, initiator: Initiator): Promise<void>
   /**
    * Turns this gateway's usage-limit continuation preference on or off.
@@ -502,20 +492,6 @@ export interface ChangesSource {
   guide(sessionId: string): Promise<GuideAnswer | null>
 }
 
-/**
- * Who a session is shared with, and sharing it (nessa_ui#128, #129): the
- * gateway's `conversation.share`, `.unshare` and `.shares`, the linked
- * devices it could be shared with, and the hosts the owner's turns may run
- * commands on. `adapters/gateway/sharing-gateway.ts` implements it over the
- * window's client, `adapters/in-memory/in-memory-sharing.ts` for the sample
- * and tests. Every call settles: it answers, or rejects with a typed
- * `SharingError`, `unanswered` when no answer came and it is not known
- * whether the change was made. A share or revoke is retried under the same
- * `requestId` only by asking again with it; the window does not, and reads
- * the grants again after either outcome instead. A share or revoke built on
- * a grant names its policy revision, and is refused `changed` when the grant
- * has moved since.
- */
 export interface SharingSource {
   /** The session's grants, oldest first. */
   grants(sessionId: string): Promise<readonly ShareGrant[]>
@@ -559,14 +535,6 @@ export function sharingFailure(error: unknown): SharingFailure {
   return "unanswered"
 }
 
-/**
- * Making channels (`channel.create`): `adapters/gateway/channel-gateway.ts`
- * over the window's client, `adapters/in-memory/in-memory-channels.ts` for
- * the sample and tests. A made channel is answered with its id as the index
- * names it, and the source's index lists it from then on. A call settles: it
- * answers, or rejects with a typed `ChannelCreationError`. Asking again with
- * the same `requestId` and the same draft answers the channel it made.
- */
 export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
   /** Whether `create` takes the draft's issue source (a gateway that mirrors GitHub). */
@@ -592,21 +560,8 @@ export interface ChannelSource {
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
   readIcon?(channelId: string): Promise<string | null>
-  /**
-   * Who the person may give a channel on `gatewayId` to (`owner.choices`):
-   * themself, then each team they reach. Absent where channels have no
-   * owners to choose.
-   */
   ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
-  /**
-   * Who reaches work `owner` owns on `gatewayId` (`owner.people`), the person
-   * first. `complete` is false when the gateway listed only the first of them.
-   */
   ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
-  /**
-   * Give a made channel, with its conversations, to `to` (`owner.transfer`).
-   * Refused with the gateway's reason as a `ChannelCreationError`.
-   */
   transferOwner?(channelId: string, to: ChannelOwner, requestId: string): Promise<void>
   seedFolder?(
     channelId: string,
@@ -615,13 +570,11 @@ export interface ChannelSource {
   ): Promise<{ readonly received: number; readonly seeded: boolean }>
 }
 
-/** The people `owner.people` lists, and whether that is all of them. */
 export interface OwnerPeople {
   readonly people: readonly OwnerPerson[]
   readonly complete: boolean
 }
 
-/** A person who reaches an owner's work, as `owner.people` lists them. */
 export interface OwnerPerson {
   readonly principalId: string
   readonly displayName?: string
@@ -890,7 +843,7 @@ export interface PublishedOutputs {
 
 export type WorkspaceHeldFiles = (
   holder: string,
-  file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  file: { readonly digest: string; readonly mediaType: string; readonly size: number },
   signal: AbortSignal,
 ) => Promise<Blob>
 

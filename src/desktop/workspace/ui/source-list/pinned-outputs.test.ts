@@ -7,7 +7,7 @@ const file = (artifactId: string, name: string, digest: string) => ({
   artifactId,
   name,
   digest,
-  mimeType: "text/html",
+  mediaType: "text/html",
   size: 1,
 })
 

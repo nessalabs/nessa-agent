@@ -3,12 +3,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_compute::domain::{GroupName, GroupRequest};
 use nessa_contract_machines::methods::{
-    ComputeAddresses, ComputeGroup, ComputeGroups, ComputeOffers, ComputePrices, ComputeStart,
-    ComputeStop,
+    ComputeGroupsGet, ComputeGroupsList, ComputeGroupsListAddresses, ComputeGroupsStart,
+    ComputeGroupsStop, ComputeOffersList, ComputePricesList,
 };
 use nessa_contract_machines::methods::{
-    ComputeAddressesError, ComputeGroupError, ComputeGroupsError, ComputeOffersError,
-    ComputePricesError, ComputeStartError, ComputeStopError,
+    ComputeGroupsGetError, ComputeGroupsListAddressesError, ComputeGroupsListError,
+    ComputeGroupsStartError, ComputeGroupsStopError, ComputeOffersListError,
+    ComputePricesListError,
 };
 use nessa_contract_machines::shapes::{
     ComputeAddress, ComputeAddresses as Addresses, ComputeCloudParams, ComputeGroup as Group,
@@ -25,65 +26,69 @@ use super::told::{fitting, wire_group, wire_offer, wire_price, wire_summary};
 use super::{person, RentedMachinesArea};
 
 #[async_trait]
-impl Handle<ComputeOffers> for RentedMachinesArea {
+impl Handle<ComputeOffersList> for RentedMachinesArea {
     async fn handle(
         &self,
         _: &Caller,
         params: ComputeCloudParams,
-    ) -> Result<Offers, Refused<ComputeOffersError>> {
+    ) -> Result<Offers, Refused<ComputeOffersListError>> {
         let offers = self.desk.offers(cloud_of(params.cloud)).await?;
-        let (offers, complete) = fitting(offers.into_iter().map(wire_offer));
-        Ok(Offers { offers, complete })
+        let (items, complete) = fitting(offers.into_iter().map(wire_offer));
+        Ok(Offers { items, complete })
     }
 }
 
 #[async_trait]
-impl Handle<ComputePrices> for RentedMachinesArea {
-    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Prices, Refused<ComputePricesError>> {
+impl Handle<ComputePricesList> for RentedMachinesArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<Prices, Refused<ComputePricesListError>> {
         let list = self.desk.prices().await;
         let checked_on = list.as_ref().map(|list| list.checked_on().to_owned());
         let prices = list.as_ref().map(|list| list.prices()).unwrap_or_default();
-        let (prices, complete) = fitting(prices.iter().cloned().map(wire_price));
+        let (items, complete) = fitting(prices.iter().cloned().map(wire_price));
         Ok(Prices {
             checked_on,
-            prices,
+            items,
             complete,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ComputeGroups> for RentedMachinesArea {
+impl Handle<ComputeGroupsList> for RentedMachinesArea {
     async fn handle(
         &self,
         _: &Caller,
         params: ComputeCloudParams,
-    ) -> Result<Groups, Refused<ComputeGroupsError>> {
+    ) -> Result<Groups, Refused<ComputeGroupsListError>> {
         let groups = self.desk.groups(cloud_of(params.cloud)).await?;
-        let (groups, complete) = fitting(groups.iter().map(wire_summary));
-        Ok(Groups { groups, complete })
+        let (items, complete) = fitting(groups.iter().map(wire_summary));
+        Ok(Groups { items, complete })
     }
 }
 
 #[async_trait]
-impl Handle<ComputeGroup> for RentedMachinesArea {
+impl Handle<ComputeGroupsGet> for RentedMachinesArea {
     async fn handle(
         &self,
         _: &Caller,
         params: ComputeGroupParams,
-    ) -> Result<Group, Refused<ComputeGroupError>> {
+    ) -> Result<Group, Refused<ComputeGroupsGetError>> {
         let (cloud, group) = group_of(params)?;
         Ok(wire_group(self.desk.group(cloud, &group).await?))
     }
 }
 
 #[async_trait]
-impl Handle<ComputeStart> for RentedMachinesArea {
+impl Handle<ComputeGroupsStart> for RentedMachinesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ComputeStartParams,
-    ) -> Result<Group, Refused<ComputeStartError>> {
+    ) -> Result<Group, Refused<ComputeGroupsStartError>> {
         let request = GroupRequest {
             name: named(GroupName::parse(&params.group))?,
             size: small(params.size)?,
@@ -105,12 +110,12 @@ impl Handle<ComputeStart> for RentedMachinesArea {
 }
 
 #[async_trait]
-impl Handle<ComputeStop> for RentedMachinesArea {
+impl Handle<ComputeGroupsStop> for RentedMachinesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ComputeGroupParams,
-    ) -> Result<ComputeStopResult, Refused<ComputeStopError>> {
+    ) -> Result<ComputeStopResult, Refused<ComputeGroupsStopError>> {
         let (cloud, group) = group_of(params)?;
         let stopped = self.desk.stop(cloud, &group, &person(caller)).await?;
         Ok(ComputeStopResult {
@@ -120,22 +125,19 @@ impl Handle<ComputeStop> for RentedMachinesArea {
 }
 
 #[async_trait]
-impl Handle<ComputeAddresses> for RentedMachinesArea {
+impl Handle<ComputeGroupsListAddresses> for RentedMachinesArea {
     async fn handle(
         &self,
         _: &Caller,
         params: ComputeGroupParams,
-    ) -> Result<Addresses, Refused<ComputeAddressesError>> {
+    ) -> Result<Addresses, Refused<ComputeGroupsListAddressesError>> {
         let (cloud, group) = group_of(params)?;
         let found = self.desk.addresses(cloud, &group).await?;
         let addresses = found.into_iter().map(|(machine, address)| ComputeAddress {
             machine: machine.into(),
             address: address.map(|address| address.to_string()),
         });
-        let (addresses, complete) = fitting(addresses);
-        Ok(Addresses {
-            addresses,
-            complete,
-        })
+        let (items, complete) = fitting(addresses);
+        Ok(Addresses { items, complete })
     }
 }

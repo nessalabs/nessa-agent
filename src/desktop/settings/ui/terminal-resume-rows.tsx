@@ -3,7 +3,7 @@ import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type {
   TerminalResumeRule,
-  TerminalResumeSettings,
+  TerminalsSetResumeSettingsParams,
   TerminalResumeState,
 } from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
@@ -106,7 +106,7 @@ export function TerminalResumeRows() {
       },
     )
   }
-  const save = (settings: TerminalResumeSettings, kept?: () => void) => {
+  const save = (settings: TerminalsSetResumeSettingsParams, kept?: () => void) => {
     if (phase.kind !== "ready") return
     change((each) => each.set(settings), { ...phase.state, settings }, kept)
   }

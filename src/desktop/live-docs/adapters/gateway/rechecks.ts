@@ -1,4 +1,4 @@
-import type { DocKeepResult } from "@nessa/client/internal"
+import type { DocsKeepResult } from "@nessa/client/internal"
 import type { Lock } from "@nessalabs/nessa-sync-web"
 import type { KeptAt, Keeping } from "../../application/kept"
 import { isAccessOver } from "./access-over"
@@ -50,7 +50,7 @@ export function createRechecks({
       if (!isCurrent()) return true
       const has = numbers.get(nameOf(at)) ?? UNUSED_NUMBERS
       const missing = Math.max(0, UNUSED_NUMBERS - has)
-      let kept: DocKeepResult
+      let kept: DocsKeepResult
       try {
         kept = await from.keep(at.stream, missing)
       } catch (cause) {

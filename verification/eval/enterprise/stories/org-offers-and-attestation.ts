@@ -102,8 +102,15 @@ export default story(
 
     const { organizationId } = await admin.connection.get()
     const keys = await sender.organization.listKeys()
-    assert.equal(keys.organizationId, organizationId, "org.keys names the organization")
-    assert.ok(keys.keys.length > 0, "org.keys returns at least one signing key")
+    assert.equal(
+      keys.organizationId,
+      organizationId,
+      "organization.listKeys names the organization",
+    )
+    assert.ok(
+      keys.items.length > 0,
+      "organization.listKeys returns at least one signing key",
+    )
 
     const peerGateway = ed25519()
     const gatewayKey = hex(peerGateway.raw)
@@ -161,8 +168,8 @@ export default story(
     assert.equal(registered.gatewayKey, gatewayKey)
     assert.equal(registered.owner, people.sender.principalId)
     assert.ok(
-      keys.keys.some((key) => signedBy(registration.statement, key)),
-      "the gateway registration is signed by a key org.keys names",
+      keys.items.some((key) => signedBy(registration.statement, key)),
+      "the gateway registration is signed by a key organization.listKeys names",
     )
 
     const { offerId } = await sender.sharing.createShareOffer(
@@ -175,8 +182,8 @@ export default story(
     )
     const reaching = await teammate.sharing.listShareOffers()
     assert.ok(
-      reaching.offers.some((offer) => offer.offerId === offerId),
-      "the teammate's share.offers lists the offer made to them",
+      reaching.items.some((offer) => offer.offerId === offerId),
+      "the teammate's shareOffers.list lists the offer made to them",
     )
 
     const guest = ed25519()
@@ -197,8 +204,8 @@ export default story(
       "the guest session lapses within five minutes",
     )
     assert.ok(
-      keys.keys.some((key) => signedBy(session.statement, key)),
-      "the guest session is signed by a key org.keys names",
+      keys.items.some((key) => signedBy(session.statement, key)),
+      "the guest session is signed by a key organization.listKeys names",
     )
 
     const unreached = await refusalCode(

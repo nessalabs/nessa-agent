@@ -13,7 +13,7 @@ export type RuntimeCommandProblem =
   | { readonly kind: "rate-limited"; readonly retryAfterMs: number }
   | { readonly kind: "invalid"; readonly reason: AgentRuntimeInvalidReason }
   | { readonly kind: "managed" }
-  | { readonly kind: "forbidden" }
+  | { readonly kind: "not_allowed" }
   | { readonly kind: "not-saved" }
   | { readonly kind: "busy" }
   | { readonly kind: "in-progress" }
@@ -69,10 +69,12 @@ const commandCodes: ReadonlySet<string> = new Set(
   Object.values(AgentRuntimeCommandErrorCode),
 )
 
-type Refusal = AgentRuntimeCommandErrorCode | "forbidden" | "invalid_request"
+type Refusal =
+  AgentRuntimeCommandErrorCode | "not_allowed" | "invalid_request" | "unavailable"
 
 function refusalOf(code: string): Refusal | undefined {
-  return commandCodes.has(code) || code === "forbidden" || code === "invalid_request"
+  return commandCodes.has(code) ||
+    ["not_allowed", "invalid_request", "unavailable"].includes(code)
     ? (code as Refusal)
     : undefined
 }
@@ -105,12 +107,13 @@ function problemFor(
     }
     case "agent_runtime_managed":
       return { kind: "managed" }
-    case "forbidden":
-      return { kind: "forbidden" }
+    case "not_allowed":
+      return { kind: "not_allowed" }
     case "agent_runtime_storage_failed":
     case "agent_runtime_audit_failed":
       return { kind: "not-saved" }
-    case "temporarily_unavailable":
+    case "busy":
+    case "unavailable":
     case "request_reused":
       return { kind: "busy" }
     case "invalid_request":
@@ -120,7 +123,7 @@ function problemFor(
     case "not_a_catalog_agent":
     case "gateway_cannot_restart":
       return { kind: "refused" }
-    case "conversations_not_configured":
+    case "not_supported":
       return { kind: "no-agents" }
   }
 }
@@ -173,7 +176,7 @@ export function agentRuntimesGateway(options: {
             agent,
             ...(launchDigest === undefined
               ? { enabled: false }
-              : { enabled: true, launchDigest }),
+              : { enabled: true, ifLaunchDigest: launchDigest }),
           },
           { requestId },
         )

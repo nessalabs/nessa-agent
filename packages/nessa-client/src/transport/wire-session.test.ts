@@ -42,7 +42,7 @@ describe("WireSession", () => {
       })
       const raisedSettled = vi.fn()
       void raised
-        .request("conversation.create", {}, { atLeastMs: 10_000 })
+        .request("sessions.create", {}, { atLeastMs: 10_000 })
         .catch(raisedSettled)
       await vi.advanceTimersByTimeAsync(9_000)
       expect(raisedSettled).not.toHaveBeenCalled()
@@ -57,7 +57,7 @@ describe("WireSession", () => {
       })
       const configuredSettled = vi.fn()
       void configured
-        .request("conversation.create", {}, { atLeastMs: 25 })
+        .request("sessions.create", {}, { atLeastMs: 25 })
         .catch(configuredSettled)
       await vi.advanceTimersByTimeAsync(9_000)
       expect(configuredSettled).not.toHaveBeenCalled()
@@ -71,7 +71,7 @@ describe("WireSession", () => {
       })
       const endlessSettled = vi.fn()
       void endless
-        .request("conversation.create", {}, { atLeastMs: 2 ** 40 })
+        .request("sessions.create", {}, { atLeastMs: 2 ** 40 })
         .catch(endlessSettled)
       await vi.advanceTimersByTimeAsync(10_000)
       expect(endlessSettled).not.toHaveBeenCalled()
@@ -93,10 +93,10 @@ describe("WireSession", () => {
       requestTimeoutMs: 25,
       newRunId: counted(),
     })
-    const unanswered = await session.request("server.health", {}).catch(failedRun)
+    const unanswered = await session.request("gateway.getHealth", {}).catch(failedRun)
     expect(unanswered).toBe("1")
-    await expect(session.request("server.health", {})).rejects.toThrow(
-      "request timeout: server.health",
+    await expect(session.request("gateway.getHealth", {})).rejects.toThrow(
+      "request timeout: gateway.getHealth",
     )
   })
 
@@ -158,9 +158,9 @@ describe("WireSession", () => {
     })
     // Each quote is escaped once more in the frame: 2 bytes become 4.
     const quotes = '"'.repeat(bounds.maxRequestFrameBytes / 2)
-    const refused = session.request("conversation.send", { text: quotes })
+    const refused = session.request("sessions.send", { text: quotes })
     await expect(refused).rejects.toBeInstanceOf(NessaRequestTooLargeError)
-    await expect(refused).rejects.toMatchObject({ method: "conversation.send" })
+    await expect(refused).rejects.toMatchObject({ method: "sessions.send" })
     expect(sent).toEqual([])
     // At the limit exactly, it is sent.
     const envelope = JSON.stringify({
@@ -195,7 +195,7 @@ describe("WireSession", () => {
       id: "1",
       ok: false,
       error: {
-        code: "unauthorized",
+        code: "not_signed_in",
         message: "invalid auth token",
         applied: "no",
       },
@@ -203,7 +203,7 @@ describe("WireSession", () => {
 
     await expect(pending).rejects.toBeInstanceOf(NessaRpcError)
     await expect(pending).rejects.toMatchObject({
-      code: "unauthorized",
+      code: "not_signed_in",
       message: "invalid auth token",
       runId: "1",
     })
@@ -220,14 +220,14 @@ describe("WireSession", () => {
       clock: systemClock,
       newRunId: counted(),
     })
-    const first = session.request("server.health", {})
-    const second = session.request("credential.list", {})
+    const first = session.request("gateway.getHealth", {})
+    const second = session.request("credentials.list", {})
 
-    session.dispatchClose(4001, "unauthorized")
+    session.dispatchClose(4001, "not_signed_in")
 
     for (const pending of [first, second]) {
       await expect(pending).rejects.toBeInstanceOf(NessaConnectionClosedError)
-      await expect(pending).rejects.toMatchObject({ code: 4001, reason: "unauthorized" })
+      await expect(pending).rejects.toMatchObject({ code: 4001, reason: "not_signed_in" })
     }
   })
 
@@ -252,11 +252,11 @@ describe("WireSession", () => {
       bounds.maxRecordResponseBytes,
     )
 
-    const record = session.request(ProductMethod.ConversationRecordsPage, {})
+    const record = session.request(ProductMethod.SessionsListRecords, {})
     listeners.get("message")?.({ data: wire("1") })
     await expect(record).resolves.toEqual(payload)
 
-    const ordinary = session.request(ProductMethod.ServerHealth, {})
+    const ordinary = session.request(ProductMethod.GatewayGetHealth, {})
     listeners.get("message")?.({ data: wire("2") })
     await expect(ordinary).rejects.toMatchObject({ code: 1009 })
     expect(close).toHaveBeenCalledOnce()
@@ -277,7 +277,7 @@ describe("WireSession", () => {
       clock: systemClock,
       newRunId: counted(),
     })
-    const pending = session.request(ProductMethod.ConversationRecordsPage, {})
+    const pending = session.request(ProductMethod.SessionsListRecords, {})
     listeners.get("message")?.({
       data: "😀".repeat(Math.floor(bounds.maxRecordResponseBytes / 4) + 1),
     })
@@ -313,7 +313,9 @@ it.each([
         clock: systemClock,
         newRunId: counted(),
       })
-      const refused = session.request("group.rename", {}).catch((error: unknown) => error)
+      const refused = session
+        .request("groups.rename", {})
+        .catch((error: unknown) => error)
       const error = { code: "name_taken", message: "taken", applied: said, hint: "later" }
       deliver({ data: JSON.stringify({ type: "res", id, ok: false, error }) })
       const thrown = await refused

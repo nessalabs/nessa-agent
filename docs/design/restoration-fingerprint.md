@@ -106,7 +106,7 @@ belongs to the previous context.
    when no provider is attached. `wire_view` puts that model on the view.
    The desktop reads it. It does not substitute the catalogue default.
 6. A model change that the window does not send, or that the gateway refuses
-   as `conversation_configuration_changed`, says the chat cannot be reopened.
+   as `session_setup_changed`, says the chat cannot be reopened.
    An uncertain model change that is not that refusal still says the change
    is not confirmed.
 7. The executable path, the staged-runtime arguments composition recorded,

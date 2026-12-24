@@ -24,8 +24,8 @@ pub(super) fn in_parts<T: Serialize>(items: Vec<T>) -> Vec<Vec<T>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::outlet::fits;
     use super::*;
-    use crate::product::subscription::fits;
     use serde_json::json;
 
     #[test]
@@ -37,7 +37,7 @@ mod tests {
             "place": "p".repeat(1024),
             "whole": true,
             "more": true,
-            "change": {"shared": {"part": 4095, "of": 4096, "complete": false, "conversations": [chats]}},
+            "change": {"shared": {"part": 4095, "of": 4096, "complete": false, "sessions": [chats]}},
         });
         assert!(fits(&frame));
     }

@@ -22,7 +22,7 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
@@ -110,7 +110,7 @@ pub(super) async fn library_reader(
 ) -> Result<(), &'static str> {
     match catalogue_reader(state, session).await?.reader {
         Reader::Owner => Ok(()),
-        _ => Err("forbidden"),
+        _ => Err("not_allowed"),
     }
 }
 
@@ -211,8 +211,6 @@ async fn unpaired_may_see_review(
     })
 }
 
-/// Admit a paired credential's peek, earlier-turns or subscription read through
-/// pairing's grant.
 pub(super) async fn admit_paired_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -220,14 +218,13 @@ pub(super) async fn admit_paired_read(
 ) -> Result<bool, &'static str> {
     if !matches!(
         method,
-        "conversation.peek"
-            | "conversation.readEarlier"
-            | "conversation.subscribe"
-            | "conversation.subscribeEvents"
-            | "conversation.list"
-            | "conversation.observe"
-            | "conversation.followList"
-            | "conversation.unsubscribe"
+        "sessions.getActiveTurn"
+            | "sessions.getEarlier"
+            | "sessions.followView"
+            | "sessions.follow"
+            | "sessions.list"
+            | "sessions.listAll"
+            | "sessions.followList"
             | "grants.follow"
     ) {
         return Ok(false);
@@ -237,17 +234,14 @@ pub(super) async fn admit_paired_read(
     }
     match admit_grant(state, session, PAIRING_GRANT).await {
         Ok(()) => Ok(true),
-        Err("forbidden") => {
-            let own = action_for_method(method).ok_or("unknown_method")?;
+        Err("not_allowed") => {
+            let own = action_for_method(method).ok_or("not_supported")?;
             admit_grant(state, session, own).await.map(|()| true)
         }
         Err(code) => Err(code),
     }
 }
 
-/// Whether `session` may read conversation `id` (`conversation.read`). An
-/// ungranted id answers `conversation_not_found`, as one that does not exist
-/// does (row G12).
 pub(super) async fn admit_conversation(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -256,12 +250,12 @@ pub(super) async fn admit_conversation(
     let reader = reader(state, session).await?;
     if let Reader::OwnerPhone(phone) = &reader {
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
-            return Err("temporarily_unavailable");
+            return Err("busy");
         };
         let target = load_conversation(conversations.as_ref(), id)
             .await
-            .map_err(|_| "temporarily_unavailable")?
-            .ok_or("conversation_not_found")?;
+            .map_err(|_| "busy")?
+            .ok_or("session_not_found")?;
         return phone
             .admit_conversation(&target, AccessAction::Read)
             .map(|()| None)
@@ -317,7 +311,7 @@ pub(super) async fn peer_artifact_read(
         return Ok(None);
     }
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return Err("temporarily_unavailable");
+        return Err("busy");
     };
     let access = PairedAccess::new(access_policy(state)?, party(&binding, session));
     let (conversation, held) = paired_facts(
@@ -359,11 +353,11 @@ pub(super) async fn admit_command_target(
         return Ok(());
     };
     let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
-        return Err("temporarily_unavailable");
+        return Err("busy");
     };
     if let Some(target) = load_conversation(repository.as_ref(), id)
         .await
-        .map_err(|_| "temporarily_unavailable")?
+        .map_err(|_| "busy")?
     {
         let action = if target.deletion().is_some() {
             when_deleted
@@ -443,30 +437,29 @@ pub(super) async fn admit_list(
 
 fn paired_action(method: &str) -> AccessAction {
     match method {
-        "conversation.send"
-        | "conversation.steer"
-        | "conversation.stop"
-        | "conversation.answer"
-        | "conversation.permissionReview"
-        | "conversation.questionReview"
-        | "conversation.answerQuestion"
-        | "conversation.cancel"
-        | "conversation.receipt" => AccessAction::Drive,
-        "conversation.message" | "conversation.messageStatus" => AccessAction::Comment,
+        "sessions.send"
+        | "sessions.steer"
+        | "turns.stop"
+        | "reviews.answer"
+        | "reviews.read"
+        | "questions.read"
+        | "questions.answer"
+        | "reviews.cancel"
+        | "sessions.getReceipt" => AccessAction::Drive,
+        "sessions.addNote" | "sessions.getNote" => AccessAction::Comment,
         _ => AccessAction::Write,
     }
 }
 
-const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.list",
-    "conversation.observe",
-    "conversation.subscribe",
-    "conversation.subscribeEvents",
-    "conversation.peek",
-    "conversation.followList",
-    "conversation.unsubscribe",
+const ADMITTED_BY_ITS_OWN_CHECK: [&str; 8] = [
+    "sessions.get",
+    "sessions.getEarlier",
+    "sessions.list",
+    "sessions.listAll",
+    "sessions.followView",
+    "sessions.follow",
+    "sessions.getActiveTurn",
+    "sessions.followList",
 ];
 
 /// Admitted, a request is answered with who it is from: a turn it starts, or
@@ -484,7 +477,7 @@ pub(super) async fn admit_request(
     }
     let method = frame.method.as_str();
     let as_owner = || async {
-        let action = action_for_method(method).ok_or("unknown_method")?;
+        let action = action_for_method(method).ok_or("not_supported")?;
         admit_grant(state, session, action).await?;
         Ok(Initiation::owner())
     };
@@ -498,8 +491,6 @@ pub(super) async fn admit_request(
     {
         return as_owner().await;
     }
-    // Ordinary reads and subscription tasks ask the same paired-read owner
-    // before the manifest's owner-surface fallback.
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }
@@ -544,7 +535,7 @@ pub(super) async fn admit_request(
         .map_err(paired_code)?;
     // Every paired permit asks for a grant held, so an admitted command
     // always has one.
-    let held = held.ok_or("forbidden")?;
+    let held = held.ok_or("not_allowed")?;
     if matches!(action, AccessAction::Comment | AccessAction::Drive) {
         // The audit names the grant's principal and the epoch just read, and
         // the person when a same-person link is committed. A failure refuses
@@ -579,9 +570,9 @@ const PAIRING_GRANT: &str = PAIRED_READER[0];
 
 /// The command's request id, or the frame id when the command names none.
 fn command_request_id(frame: &RequestFrame) -> String {
-    frame
-        .params
-        .get("requestId")
+    ["requestId", "ofRequestId"]
+        .iter()
+        .find_map(|name| frame.params.get(name))
         .and_then(serde_json::Value::as_str)
         .filter(|id| !id.trim().is_empty())
         .unwrap_or(frame.id.as_str())
@@ -600,7 +591,7 @@ async fn shared_or_owner(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    let action = action_for_method(frame.method.as_str()).ok_or("unknown_method")?;
+    let action = action_for_method(frame.method.as_str()).ok_or("not_supported")?;
     admit_grant(state, session, action).await?;
     shared_standing(state, session, frame).await
 }
@@ -612,8 +603,8 @@ async fn admit_guest(
 ) -> Result<Initiation, &'static str> {
     match super::socket::guest_admits(state, session, &frame.method) {
         Ok(true) => shared_standing(state, session, frame).await,
-        Ok(false) => Err("forbidden"),
-        Err(_) => Err("temporarily_unavailable"),
+        Ok(false) => Err("not_allowed"),
+        Err(_) => Err("busy"),
     }
 }
 
@@ -640,14 +631,14 @@ pub(super) async fn shared_standing(
     {
         Ok(CommandStanding::Owner) => Ok(Initiation::owner()),
         Ok(CommandStanding::Shared { person, .. }) => Ok(Initiation::shared(person)),
-        Err(SharedRefusal::NotFound) => Err(ConversationErrorCode::ConversationNotFound.as_str()),
-        Err(SharedRefusal::Deleted) if frame.method.starts_with("artifact.") => {
-            Err(ConversationErrorCode::ConversationNotFound.as_str())
+        Err(SharedRefusal::NotFound) => Err(SessionErrorCode::SessionNotFound.as_str()),
+        Err(SharedRefusal::Deleted) if frame.method.starts_with("artifacts.") => {
+            Err(SessionErrorCode::SessionNotFound.as_str())
         }
-        Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
-        Err(SharedRefusal::CommentOnly) => Err(ConversationErrorCode::ShareCommentOnly.as_str()),
-        Err(SharedRefusal::Forbidden) => Err("forbidden"),
-        Err(SharedRefusal::Unavailable) => Err("temporarily_unavailable"),
+        Err(SharedRefusal::Deleted) => Err(SessionErrorCode::SessionDeleted.as_str()),
+        Err(SharedRefusal::CommentOnly) => Err(SessionErrorCode::ShareCommentOnly.as_str()),
+        Err(SharedRefusal::Forbidden) => Err("not_allowed"),
+        Err(SharedRefusal::Unavailable) => Err("busy"),
     }
 }
 
@@ -657,8 +648,10 @@ pub(super) async fn shared_standing(
 /// use the chat. Every other command is never admitted through a share.
 pub(super) fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
-        "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
-        "artifact.comment" | "artifact.reply" | "artifact.resolve" => Some(SharedUse::Comment),
+        "sessions.listDecisions" | "decisions.setAutoPick" => Some(SharedUse::Drive),
+        "artifacts.addComment" | "artifacts.addReply" | "artifacts.resolveComment" => {
+            Some(SharedUse::Comment)
+        }
         _ => paired_use(method),
     }
 }
@@ -674,10 +667,10 @@ pub(super) fn paired_use(method: &str) -> Option<SharedUse> {
 fn drive_target(frame: &RequestFrame) -> Result<ConversationId, &'static str> {
     frame
         .params
-        .get("conversationId")
+        .get("sessionId")
         .and_then(serde_json::Value::as_str)
         .and_then(|id| conversation_id(id).ok())
-        .ok_or(ConversationErrorCode::InvalidRequest.as_str())
+        .ok_or(SessionErrorCode::InvalidRequest.as_str())
 }
 
 /// What a command carries, as far as the policy may care: images named by
@@ -693,7 +686,7 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
     RequestShape {
         attachments: non_empty("attachments"),
         files: non_empty("files"),
-        receipt_operation: (frame.method == "conversation.receipt")
+        receipt_operation: (frame.method == "sessions.getReceipt")
             .then(|| {
                 frame
                     .params
@@ -709,10 +702,10 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
 /// not see is one that does not exist.
 fn paired_code(refusal: PairedRefusal) -> &'static str {
     match refusal {
-        PairedRefusal::NotFound => ConversationErrorCode::ConversationNotFound.as_str(),
-        PairedRefusal::Deleted => ConversationErrorCode::ConversationDeleted.as_str(),
-        PairedRefusal::Forbidden => "forbidden",
-        PairedRefusal::Unavailable => ConversationErrorCode::TemporarilyUnavailable.as_str(),
+        PairedRefusal::NotFound => SessionErrorCode::SessionNotFound.as_str(),
+        PairedRefusal::Deleted => SessionErrorCode::SessionDeleted.as_str(),
+        PairedRefusal::Forbidden => "not_allowed",
+        PairedRefusal::Unavailable => SessionErrorCode::Busy.as_str(),
     }
 }
 
@@ -720,13 +713,13 @@ fn paired_code(refusal: PairedRefusal) -> &'static str {
 /// conversation it cannot see.
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
-        ReadRefusal::WrongOwner => ConversationErrorCode::ConversationNotFound.as_str(),
-        ReadRefusal::Unauthorized => "unauthorized",
-        ReadRefusal::Unverifiable => ConversationErrorCode::TemporarilyUnavailable.as_str(),
+        ReadRefusal::WrongOwner => SessionErrorCode::SessionNotFound.as_str(),
+        ReadRefusal::Unauthorized => "not_signed_in",
+        ReadRefusal::Unverifiable => SessionErrorCode::Busy.as_str(),
         ReadRefusal::InvalidRequest
         | ReadRefusal::Forbidden
         | ReadRefusal::WrongReceiver
-        | ReadRefusal::StaleEpoch => "forbidden",
+        | ReadRefusal::StaleEpoch => "not_allowed",
     }
 }
 

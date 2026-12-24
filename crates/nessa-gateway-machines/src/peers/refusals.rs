@@ -1,7 +1,8 @@
 use nessa_contract_machines::methods::{
-    PeerEnrollError, PeerFollowError, PeerForgetError, PeerListError, PeerRelayError,
+    PeerGatewaysAddError, PeerGatewaysListError, PeerGatewaysRemoveError,
+    PeerGatewaysSetCopiedError, PeerGatewaysSetRelayError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_peer_gateways::infrastructure::PeerError;
 use nessa_product_values::SharedRefusal;
 
@@ -14,14 +15,14 @@ macro_rules! from_peer_error {
     } never { $($never:ident)* })*) => {$(
         impl From<NotPaired> for Refused<$error> {
             fn from(_: NotPaired) -> Self {
-                Self::Because($error::PeerNotConfigured)
+                Refused::Shared(SharedRefusal::NotSupported)
             }
         }
 
         impl From<ByPeer> for Refused<$error> {
             fn from(ByPeer(error): ByPeer) -> Self {
                 match error {
-                    $(PeerError::$failure => Self::$how($error::$code),)*
+                    $(PeerError::$failure => refused!($how $error, $code),)*
                     $(PeerError::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                 }
             }
@@ -30,46 +31,46 @@ macro_rules! from_peer_error {
 }
 
 from_peer_error! {
-    PeerListError {
-        Unavailable => Because PeerUnavailable,
+    PeerGatewaysListError {
+        Unavailable => Because Unavailable,
     } never {
         Busy Unreachable InvitationRefused WrongInvitation OwnGateway Exists Capacity NotFound
         AuditUnavailable
     }
-    PeerEnrollError {
-        Busy => Because PeerBusy,
+    PeerGatewaysAddError {
+        Busy => Because Busy,
         WrongInvitation => Because PeerWrongInvitation,
         OwnGateway => Unknown PeerOwnGateway,
         Exists => Unknown PeerExists,
-        Capacity => Unknown PeerCapacity,
+        Capacity => Unknown PeerLimitReached,
         Unreachable => Unknown PeerUnreachable,
         InvitationRefused => Unknown PeerInvitationRefused,
-        Unavailable => Unknown PeerUnavailable,
-        AuditUnavailable => Unknown PeerAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {
         NotFound
     }
-    PeerRelayError {
-        Busy => Because PeerBusy,
+    PeerGatewaysSetRelayError {
+        Busy => Because Busy,
         NotFound => Because PeerNotFound,
-        Unavailable => Unknown PeerUnavailable,
-        AuditUnavailable => Unknown PeerAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {
         Unreachable InvitationRefused WrongInvitation OwnGateway Exists Capacity
     }
-    PeerForgetError {
-        Busy => Because PeerBusy,
+    PeerGatewaysRemoveError {
+        Busy => Because Busy,
         NotFound => Because PeerNotFound,
-        Unavailable => Unknown PeerUnavailable,
-        AuditUnavailable => Unknown PeerAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {
         Unreachable InvitationRefused WrongInvitation OwnGateway Exists Capacity
     }
-    PeerFollowError {
-        Busy => Because PeerBusy,
+    PeerGatewaysSetCopiedError {
+        Busy => Because Busy,
         NotFound => Because PeerNotFound,
-        Unavailable => Unknown PeerUnavailable,
-        AuditUnavailable => Unknown PeerAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {
         Unreachable InvitationRefused WrongInvitation OwnGateway Exists Capacity
     }

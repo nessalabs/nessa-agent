@@ -18,7 +18,8 @@ use nessa_auth::domain::org_statement::{
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
 use nessa_contract_people::methods::{
-    OrgAttestGateway, OrgAttestSession, OrgKeys, ShareOffer, ShareOfferRevoke, ShareOffers,
+    OrganizationAttestGateway, OrganizationAttestGuest, OrganizationListKeys, ShareOffersCreate,
+    ShareOffersList, ShareOffersRevoke,
 };
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
@@ -248,13 +249,13 @@ fn an_offer(gateway: &DeviceKey) -> Value {
 #[tokio::test]
 async fn keys_name_the_organization_signing_key_and_relay() {
     let fixture = fixture(Offers::default());
-    let keys = ask::<OrgKeys>(&fixture.area, &caller("kai"), json!({})).await;
+    let keys = ask::<OrganizationListKeys>(&fixture.area, &caller("kai"), json!({})).await;
     assert_eq!(
         keys.unwrap(),
         json!({
             "organizationId": "org-1",
             "organizationName": "org-1",
-            "keys": [key_of(&fixture.org_key).hex()],
+            "items": [key_of(&fixture.org_key).hex()],
             "relay": "relay.example:7443",
         })
     );
@@ -274,7 +275,7 @@ async fn a_gateway_is_attested_only_with_its_own_proof_for_the_callers_person() 
         let area = &fixture.area;
         async move {
             let params = registration(&key, at, &proof);
-            ask::<OrgAttestGateway>(area, &caller(by), params).await
+            ask::<OrganizationAttestGateway>(area, &caller(by), params).await
         }
     };
     for (at, proof) in [
@@ -322,7 +323,7 @@ async fn a_guest_session_is_signed_only_where_an_offer_from_that_gateway_reaches
         let area = &fixture.area;
         async move {
             let params = guest_session(&gateway, &guest);
-            ask::<OrgAttestSession>(area, &caller(by), params).await
+            ask::<OrganizationAttestGuest>(area, &caller(by), params).await
         }
     };
     assert_eq!(attest("reader").await, nothing("no_offer"));
@@ -364,7 +365,7 @@ async fn a_guest_session_for_a_person_in_every_team_fits_a_relay_credential() {
         ..Offers::default()
     });
     let params = guest_session(&gateway, &guest);
-    let sealed = ask::<OrgAttestSession>(&fixture.area, &caller("reader"), params).await;
+    let sealed = ask::<OrganizationAttestGuest>(&fixture.area, &caller("reader"), params).await;
     let statement = sealed.unwrap()["statement"].as_str().unwrap().to_owned();
     assert!(statement.len() > 2048);
     assert!(Credential::new(statement.into_bytes()).is_some());
@@ -379,7 +380,7 @@ async fn an_offer_is_made_listed_and_withdrawn() {
         ..Offers::default()
     });
     let (area, reader) = (&fixture.area, caller("reader"));
-    let made = ask::<ShareOffer>(area, &reader, an_offer(&gateway)).await;
+    let made = ask::<ShareOffersCreate>(area, &reader, an_offer(&gateway)).await;
     assert_eq!(made.unwrap(), json!({ "offerId": "offer-1" }));
     assert_eq!(
         *fixture.offers.asked.lock().unwrap(),
@@ -393,8 +394,8 @@ async fn an_offer_is_made_listed_and_withdrawn() {
     );
 
     let listed = |params| async move {
-        let listed = ask::<ShareOffers>(area, &caller("reader"), params).await;
-        listed.unwrap()["offers"].clone()
+        let listed = ask::<ShareOffersList>(area, &caller("reader"), params).await;
+        listed.unwrap()["items"].clone()
     };
     assert_eq!(
         listed(json!({})).await,
@@ -410,7 +411,7 @@ async fn an_offer_is_made_listed_and_withdrawn() {
     assert_eq!(sent[0]["offerId"], "offer-out");
 
     let params = json!({ "offerId": "offer-out" });
-    let withdrawn = ask::<ShareOfferRevoke>(area, &reader, params).await;
+    let withdrawn = ask::<ShareOffersRevoke>(area, &reader, params).await;
     assert_eq!(withdrawn.unwrap(), json!({}));
     assert_eq!(*fixture.offers.withdrawn.lock().unwrap(), ["offer-out"]);
 }
@@ -434,43 +435,43 @@ async fn each_refusal_of_the_registry_has_its_code() {
             match method {
                 "attestGateway" => {
                     let params = registration(&key, NOW, proof);
-                    ask::<OrgAttestGateway>(area, &by, params).await
+                    ask::<OrganizationAttestGateway>(area, &by, params).await
                 }
                 "attestSession" => {
                     let params = guest_session(&key, &key);
-                    ask::<OrgAttestSession>(area, &by, params).await
+                    ask::<OrganizationAttestGuest>(area, &by, params).await
                 }
-                "offer" => ask::<ShareOffer>(area, &by, an_offer(&key)).await,
+                "offer" => ask::<ShareOffersCreate>(area, &by, an_offer(&key)).await,
                 "revoke" => {
                     let params = json!({ "offerId": "offer-1" });
-                    ask::<ShareOfferRevoke>(area, &by, params).await
+                    ask::<ShareOffersRevoke>(area, &by, params).await
                 }
-                _ => ask::<ShareOffers>(area, &by, json!({})).await,
+                _ => ask::<ShareOffersList>(area, &by, json!({})).await,
             }
         }
     };
     for (method, refusal, code) in [
         ("attestGateway", Of::NotAMember, "not_a_member"),
         ("attestGateway", Of::StaleProof, "gateway_proof_invalid"),
-        ("attestGateway", Of::Capacity, "offer_capacity"),
+        ("attestGateway", Of::Capacity, "offer_limit_reached"),
         ("attestSession", Of::NoOffer, "no_offer"),
-        ("attestSession", Of::Capacity, "offer_capacity"),
+        ("attestSession", Of::Capacity, "offer_limit_reached"),
         ("offer", Of::Invalid, "invalid_request"),
         ("offer", Of::NotAMember, "not_a_member"),
         ("offer", Of::NotRegistered, "not_registered"),
         ("offer", Of::SubjectNotFound, "subject_not_found"),
-        ("offer", Of::Capacity, "offer_capacity"),
+        ("offer", Of::Capacity, "offer_limit_reached"),
         ("revoke", Of::NotAMember, "not_a_member"),
         ("revoke", Of::NotFound, "offer_not_found"),
-        ("revoke", Of::Capacity, "offer_capacity"),
+        ("revoke", Of::Capacity, "offer_limit_reached"),
         ("offers", Of::NotAMember, "not_a_member"),
-        ("offers", Of::Unavailable, "org_unavailable"),
+        ("offers", Of::Unavailable, "unavailable"),
     ] {
         assert_eq!(refused(refusal, method).await, nothing(code), "{method}");
     }
     for method in ["attestGateway", "attestSession", "offer", "revoke"] {
         let lost = refused(Of::Unavailable, method).await;
-        assert_eq!(lost, unknown("org_unavailable"), "{method}");
+        assert_eq!(lost, unknown("unavailable"), "{method}");
     }
 }
 
@@ -482,13 +483,19 @@ async fn an_ill_formed_request_reaches_nobody() {
     let refused = nothing("invalid_request");
     for (gateway, proof) in [("short", "a".repeat(128)), (&key.hex(), "a".repeat(127))] {
         let params = json!({ "gatewayKey": gateway, "provedAtMs": NOW, "proof": proof });
-        assert_eq!(ask::<OrgAttestGateway>(area, &by, params).await, refused);
+        assert_eq!(
+            ask::<OrganizationAttestGateway>(area, &by, params).await,
+            refused
+        );
     }
     let params = json!({ "gatewayKey": key.hex(), "guestKey": "short" });
-    assert_eq!(ask::<OrgAttestSession>(area, &by, params).await, refused);
+    assert_eq!(
+        ask::<OrganizationAttestGuest>(area, &by, params).await,
+        refused
+    );
     let mut params = an_offer(&key);
     params["subject"]["kind"] = json!("nobody");
-    assert_eq!(ask::<ShareOffer>(area, &by, params).await, refused);
+    assert_eq!(ask::<ShareOffersCreate>(area, &by, params).await, refused);
     assert!(fixture.offers.registered.lock().unwrap().is_empty());
     assert!(fixture.offers.asked.lock().unwrap().is_empty());
 }

@@ -37,7 +37,7 @@ export class PretendVault implements VaultSource {
     state: this.state,
     shortPassword: this.keyStore,
     retryAfterSeconds: this.retryAfterSeconds,
-    ...(this.codeSetAt === undefined ? {} : { recoveryCodeSetAt: this.codeSetAt }),
+    ...(this.codeSetAt === undefined ? {} : { recoveryCodeSetAtMs: this.codeSetAt }),
   })
   setup = async (password: string): Promise<VaultState> => {
     this.calls.push(`setup ${password}`)

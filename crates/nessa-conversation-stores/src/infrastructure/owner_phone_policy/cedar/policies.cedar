@@ -27,11 +27,10 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "sessions.read" &&
-    ["conversation.read", "conversation.list", "conversation.observe",
-     "conversation.receipt", "conversation.messageStatus", "conversation.permissionReview",
-     "conversation.questionReview", "conversation.subscribe", "conversation.followList",
-     "conversation.subscribeEvents", "conversation.peek", "conversation.readEarlier",
-     "conversation.unsubscribe"].contains(context.method)
+    ["sessions.get", "sessions.list", "sessions.listAll",
+     "sessions.getReceipt", "sessions.getNote", "reviews.read",
+     "questions.read", "sessions.followView", "sessions.followList",
+     "sessions.follow", "sessions.getActiveTurn", "sessions.getEarlier"].contains(context.method)
 };
 
 @id("owner-phone.chat-changes")
@@ -39,11 +38,11 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "sessions.change" &&
-    ["conversation.create", "conversation.send", "conversation.steer",
-     "conversation.remove", "conversation.stop", "conversation.message",
-     "conversation.answer", "conversation.answerQuestion", "conversation.cancel",
-     "conversation.close", "conversation.archive", "conversation.unarchive",
-     "conversation.delete", "conversation.rename", "conversation.reorder"].contains(context.method)
+    ["sessions.create", "sessions.send", "sessions.steer",
+     "turns.remove", "turns.stop", "sessions.addNote",
+     "reviews.answer", "questions.answer", "reviews.cancel",
+     "sessions.close", "sessions.archive", "sessions.unarchive",
+     "sessions.delete", "sessions.rename", "sessions.reorderTurns"].contains(context.method)
 };
 
 @id("owner-phone.uploads")
@@ -51,17 +50,14 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "artifacts.change" &&
-    ["attachment.begin", "attachment.write"].contains(context.method)
+    ["attachments.beginUpload", "attachments.writeUpload"].contains(context.method)
 };
 
-// The phone's sidebar lists the owner's channels. Listing reads only the
-// catalogue; making a channel names a folder on the owner's machine, which
-// stays the desktop's to do, so channel.create is not this purpose.
 @id("owner-phone.channel-list")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
-    context.publishedAction == "projects.read" && context.method == "channel.list"
+    context.publishedAction == "projects.read" && context.method == "projects.list"
 };
 
 @id("owner-phone.task-reads")
@@ -69,7 +65,7 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "issues.read" &&
-    ["issue.follow", "issue.children", "issue.read"].contains(context.method)
+    ["issues.follow", "issues.listChildren", "issues.get"].contains(context.method)
 };
 
 @id("owner-phone.task-changes")
@@ -77,8 +73,8 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "issues.change" &&
-    ["issue.create", "issue.setStatus", "issue.handOff",
-     "issue.update", "issue.comment"].contains(context.method)
+    ["issues.create", "issues.setStatus", "issues.setLead",
+     "issues.update", "issues.addComment"].contains(context.method)
 };
 
 @id("owner-phone.native-read-methods")
@@ -86,28 +82,28 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     ((context.publishedAction == "sessions.history" &&
-      ["conversation.recordsHead", "conversation.recordsPage", "conversation.catalogueHead",
-       "conversation.catalogueManifest", "conversation.catalogueResolve"].contains(context.method)) ||
-     (context.publishedAction == "artifacts.read" && context.method == "artifact.read"))
+      ["sessions.getRecordsHead", "sessions.listRecords", "sessions.getCatalogHead",
+       "sessions.listCatalog", "sessions.getCatalogEntry"].contains(context.method)) ||
+     (context.publishedAction == "artifacts.read" && context.method == "artifacts.read"))
 };
 
 @id("owner-phone.current-session")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
-when { context has method && context.method == "auth.session" && !(context has publishedAction) };
+when { context has method && context.method == "connection.get" && !(context has publishedAction) };
 
 @id("owner-phone.configured-runtimes")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
     ((context.publishedAction == "machines.read" &&
-      ["server.health", "server.reach"].contains(context.method)) ||
+      ["gateway.getHealth", "gateway.getReach"].contains(context.method)) ||
      (context.publishedAction == "agents.read" &&
       ["agents.list", "agents.follow"].contains(context.method)))
 };
 
 // The service owns the default fact; Cedar owns which creation selections this purpose permits.
 @id("owner-phone.creation-approval")
-permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"conversation.create", resource is NessaPhone::Scope)
+permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"sessions.create", resource is NessaPhone::Scope)
 when {
     (context has requestedMode && context.requestedMode == "ask") ||
     (!(context has requestedMode) && context.defaultMode == "ask")

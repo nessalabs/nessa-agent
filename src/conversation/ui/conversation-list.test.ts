@@ -78,8 +78,8 @@ async function gatewayWithClosedConversation(
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "e1",
+      sessionId: written,
+      turnId: "e1",
       requestId: "a1",
       text: "Book the   Lisbon flight",
       attachments: [],
@@ -254,8 +254,8 @@ it("puts a row back and says why when the gateway refuses to archive it", async 
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "e1",
+      sessionId: written,
+      turnId: "e1",
       requestId: "a1",
       text: "Book the Lisbon flight",
       attachments: [],
@@ -302,8 +302,8 @@ it("announces each action, even the same one twice", async () => {
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: other,
-      executionId: "e2",
+      sessionId: other,
+      turnId: "e2",
       requestId: "a2",
       text: "Book the Lisbon flight too",
       attachments: [],
@@ -379,9 +379,7 @@ it("keeps the row of an open conversation the list has not caught up with out wh
       const listing = await effects.list(archived)
       return {
         ...listing,
-        conversations: listing.conversations.filter(
-          (row) => row.conversationId !== written,
-        ),
+        conversations: listing.conversations.filter((row) => row.sessionId !== written),
       }
     },
     archive: async (id: string, archived: boolean) => {
@@ -542,8 +540,8 @@ it("PL2: Messages stays current through another caller's create, archive, undo a
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: written,
-        executionId: "external-turn",
+        sessionId: written,
+        turnId: "external-turn",
         requestId: "external-send",
         text: "External conversation",
         attachments: [],
@@ -584,8 +582,8 @@ it("PL4: leaving Messages closes both list follows; a later external change appl
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "gone-turn",
+      sessionId: written,
+      turnId: "gone-turn",
       requestId: "gone-send",
       text: "After leaving",
       attachments: [],

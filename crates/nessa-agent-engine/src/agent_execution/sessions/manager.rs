@@ -2720,6 +2720,19 @@ impl SessionManager {
         self.validate_observation_owner(&event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
         let mut evidence = self.evidence.lock().await;
+        if matches!(event.update(), ExecutionUpdate::PermissionCancelled(_))
+            && evidence
+                .invocation(event.execution_id())
+                .is_some_and(|(_, record)| {
+                    record
+                        .events
+                        .iter()
+                        .rev()
+                        .any(|saved| saved.update() == event.update())
+                })
+        {
+            return self.save_observed(&mut evidence).await;
+        }
         let usage = Self::usage_after(&mut evidence, &event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
         // Output from an abandoned caller wait still belongs to its original
@@ -2821,6 +2834,16 @@ impl SessionManager {
         index: usize,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), StorageError> {
+        self.finish_stopped(index, result, None).await
+    }
+    /// Save a result together with the ending of the captured `stop` that cut
+    /// the turn, so no process can die knowing one and not the other.
+    pub(crate) async fn finish_stopped(
+        &self,
+        index: usize,
+        result: Result<ExecutionOutcome, AgentError>,
+        stop: Option<InvocationCancellationEvent>,
+    ) -> Result<(), StorageError> {
         let result = result.map_err(AgentError::bounded);
         let mut evidence = self.evidence.lock().await;
         let local_outcome = Self::validate_result(&evidence, index, &result)?;
@@ -2831,13 +2854,34 @@ impl SessionManager {
         let before = record.result.clone();
         let prior_outcome = record.local_outcome;
         let execution_id = record.request.execution_id.clone();
+        let ending = stop.and_then(|stop| {
+            let last = record.scheduling.last()?;
+            (last.stage == InvocationStage::Running).then(|| InvocationSchedulingEvent {
+                kind: last.kind,
+                target: last.target.clone(),
+                before: Some(last.stage),
+                stage: InvocationStage::Cancelled,
+                cause: stop.cause,
+                actor: stop.actor,
+                steering_failure: None,
+                at_ms: Some(self.message_commit_clock.unix_milliseconds()),
+            })
+        });
+        let mut changes = Vec::new();
         if before.as_ref() != Some(&result) || prior_outcome != local_outcome {
-            evidence.record(vec![SessionChange::LocalSettlement {
-                execution_id,
+            changes.push(SessionChange::LocalSettlement {
+                execution_id: execution_id.clone(),
                 before,
                 after: result,
                 local_outcome,
-            }])?;
+            });
+        }
+        changes.extend(ending.map(|event| SessionChange::SchedulingTransition {
+            execution_id,
+            event,
+        }));
+        if !changes.is_empty() {
+            evidence.record(changes)?;
         }
         self.save_observed(&mut evidence).await
     }

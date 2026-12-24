@@ -28,7 +28,7 @@ import {
   type FollowsChanged,
   type FollowsEnded,
 } from "../generated/product.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
@@ -45,7 +45,7 @@ export const defaultUrl = "ws://127.0.0.1:7421"
 
 type EstablishedSession = {
   wire: WireSession
-  ready: ProductSessionReady
+  ready: ConnectionReady
   profile: "product"
   url: string
 }

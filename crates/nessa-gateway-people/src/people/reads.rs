@@ -2,11 +2,12 @@ use async_trait::async_trait;
 use nessa_auth::application::hosted_people::{InviteId, InvitedBy, WaitingInvite};
 use nessa_auth::application::identity_verifier::MembershipSource;
 use nessa_contract_people::methods::{
-    PersonInvites, PersonInvitesError, PersonMembership, PersonMembershipError,
+    InvitesList, InvitesListError, OrganizationGetMembershipSource,
+    OrganizationGetMembershipSourceError,
 };
 use nessa_contract_people::shapes::{
-    MembershipSource as WireSource, PersonInvite, PersonInvitesParams, PersonInvitesResult,
-    PersonMembershipResult,
+    InvitesListParams, InvitesListResult, MembershipSource as WireSource,
+    OrganizationGetMembershipSourceResult, PersonInvite,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -17,14 +18,15 @@ use super::{wire_role, PeopleArea};
 const INVITES_PAGE: usize = 32;
 
 #[async_trait]
-impl Handle<PersonMembership> for PeopleArea {
+impl Handle<OrganizationGetMembershipSource> for PeopleArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<PersonMembershipResult, Refused<PersonMembershipError>> {
+    ) -> Result<OrganizationGetMembershipSourceResult, Refused<OrganizationGetMembershipSourceError>>
+    {
         let roster = self.roster.as_ref();
-        Ok(PersonMembershipResult {
+        Ok(OrganizationGetMembershipSourceResult {
             source: roster.map(|roster| wire_source(roster.source)),
             managed: roster.is_some_and(|roster| roster.people.manages(roster.source)),
         })
@@ -32,12 +34,12 @@ impl Handle<PersonMembership> for PeopleArea {
 }
 
 #[async_trait]
-impl Handle<PersonInvites> for PeopleArea {
+impl Handle<InvitesList> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonInvitesParams,
-    ) -> Result<PersonInvitesResult, Refused<PersonInvitesError>> {
+        params: InvitesListParams,
+    ) -> Result<InvitesListResult, Refused<InvitesListError>> {
         let after = match params.after {
             Some(after) => Some(
                 InviteId::parse(&after).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?,
@@ -50,17 +52,17 @@ impl Handle<PersonInvites> for PeopleArea {
     }
 }
 
-fn page(mut waiting: Vec<WaitingInvite>, after: Option<&InviteId>) -> PersonInvitesResult {
+fn page(mut waiting: Vec<WaitingInvite>, after: Option<&InviteId>) -> InvitesListResult {
     waiting.retain(|invite| after.is_none_or(|after| &invite.id > after));
     waiting.sort_by(|left, right| left.id.cmp(&right.id));
     let more = waiting.len() > INVITES_PAGE;
     waiting.truncate(INVITES_PAGE);
-    PersonInvitesResult {
+    InvitesListResult {
         next: waiting
             .last()
             .filter(|_| more)
             .map(|last| last.id.as_str().to_owned()),
-        invites: waiting.into_iter().map(wire_invite).collect(),
+        items: waiting.into_iter().map(wire_invite).collect(),
     }
 }
 
@@ -74,8 +76,8 @@ fn wire_invite(invite: WaitingInvite) -> PersonInvite {
             InvitedBy::Principal(principal) => Some(principal.as_str().to_owned()),
             InvitedBy::Deployment | InvitedBy::Provider => None,
         },
-        invited_at: invite.at,
-        expires_at: invite.expires_at,
+        invited_at_seconds: invite.at,
+        expires_at_seconds: invite.expires_at,
     }
 }
 

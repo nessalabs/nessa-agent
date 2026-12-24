@@ -9,7 +9,7 @@ fn schema() -> Value {
 fn the_domain_bounds_agree_with_the_published_schema() {
     let defs = &schema()["$defs"];
     assert_eq!(
-        defs["ChangesReadResult"]["properties"]["files"]["maxItems"],
+        defs["ChangesListResult"]["properties"]["items"]["maxItems"],
         json!(crate::changes_wire::MAX_PAGE_ROWS)
     );
     assert_eq!(
@@ -17,11 +17,11 @@ fn the_domain_bounds_agree_with_the_published_schema() {
         json!(nessa_changes::domain::MAX_PATH_BYTES)
     );
     assert_eq!(
-        defs["ChangesFileParams"]["properties"]["maxBytes"]["maximum"],
+        defs["ChangesReadFileParams"]["properties"]["maxBytes"]["maximum"],
         json!(nessa_changes::application::MAX_FILE_RANGE_BYTES)
     );
     assert_eq!(
-        defs["ChangesFileResult"]["properties"]["limit"]["const"],
+        defs["ChangesReadFileResult"]["properties"]["limit"]["const"],
         json!(MAX_TEXT_BYTES)
     );
     let parts_cap = defs["ChangeGuide"]["properties"]["parts"]["maxItems"]

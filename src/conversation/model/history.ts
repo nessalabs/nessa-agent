@@ -1,12 +1,3 @@
-/**
- * What a bounded conversation view says about history it did not draw.
- *
- * The gateway owns these facts (`truncated`, `earlier`, `transcriptState`).
- * This names them once, for every surface that shows the view: the panel's
- * controls and the desktop transcript. A surface does not fold committed
- * records to fill in what the view left out; turns before the first one it
- * lists are read from the gateway (`conversation.readEarlier`).
- */
 import type { ConversationTranscriptState } from "./types"
 
 /**

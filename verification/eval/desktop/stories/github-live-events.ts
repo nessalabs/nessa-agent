@@ -50,30 +50,30 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "github.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "github.getStatus",
         "github.connect",
-        "github.liveEvents",
+        "github.setLiveEvents",
         "github.disconnect",
-        "vault.status",
+        "vault.getStatus",
       ],
       handle: (method, params) => {
-        if (method === "github.status") {
+        if (method === "github.getStatus") {
           return { ok: true, payload: connectionPayload() }
         }
         if (method === "github.connect") {
@@ -81,7 +81,7 @@ export default story(
           liveEnabled = false
           return { ok: true, payload: connectionPayload() }
         }
-        if (method === "github.liveEvents") {
+        if (method === "github.setLiveEvents") {
           const desired = Boolean((params as { enabled?: boolean } | undefined)?.enabled)
           if (desired && failLiveEnable) {
             return {

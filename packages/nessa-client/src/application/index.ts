@@ -1,16 +1,3 @@
-/**
- * Application layer — connect flow and session policy.
- *
- * Orchestrates the handshake sequence (challenge → connect) on top of
- * transport. No React, no UI — just use-case steps the server expects.
- *
- * ```
- * waitForConnectChallenge(session)
- *      │
- *      ▼
- * runProductHandshake(session, options) ──► ProductSessionReady
- * ```
- */
 export type { EventHandler, NessaClientEvents } from "./events.js"
 export type { NessaClientConnectOptions, ProductConnectOptions } from "./options.js"
 export {

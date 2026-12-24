@@ -1,22 +1,22 @@
 use nessa_auth::application::hosted_people::HostedPeopleError;
 use nessa_auth::application::people_admin::PersonAdminError;
 use nessa_contract_people::methods::{
-    PersonInviteError, PersonInvitesError, PersonRemoveError, PersonRenameError,
-    PersonRestoreError, PersonSetRoleError, PersonWithdrawInviteError,
+    InvitesCreateError, InvitesListError, InvitesRevokeError, PeopleRemoveError, PeopleRenameError,
+    PeopleRestoreError, PeopleSetRoleError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
-pub(super) fn not_renamed(error: PersonAdminError) -> Refused<PersonRenameError> {
+pub(super) fn not_renamed(error: PersonAdminError) -> Refused<PeopleRenameError> {
     match error {
-        PersonAdminError::NotFound => Refused::Because(PersonRenameError::PersonNotFound),
-        PersonAdminError::Capacity => Refused::Because(PersonRenameError::PersonCapacity),
+        PersonAdminError::NotFound => Refused::Because(PeopleRenameError::PersonNotFound),
+        PersonAdminError::Capacity => Refused::Because(PeopleRenameError::PersonLimitReached),
         PersonAdminError::RevisionConflict { revision } => {
-            Refused::Shared(SharedRefusal::RevisionMoved { revision })
+            Refused::Shared(SharedRefusal::RevisionMoved {
+                revision: Some(revision),
+            })
         }
-        PersonAdminError::Unavailable => {
-            Refused::Unknown(PersonRenameError::PersonStoreUnavailable)
-        }
+        PersonAdminError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
     }
 }
 
@@ -37,11 +37,11 @@ macro_rules! from_roster {
                         Refused::Because(Self::MANAGED_BY_PROVIDER)
                     }
                     HostedPeopleError::Invalid => Refused::Shared(SharedRefusal::InvalidRequest),
-                    HostedPeopleError::Deposed => Refused::Because(Self::PersonStoreUnavailable),
+                    HostedPeopleError::Deposed => Refused::Shared(SharedRefusal::Unavailable),
                     HostedPeopleError::Unavailable $(| HostedPeopleError::$never)* => {
-                        Refused::Unknown(Self::PersonStoreUnavailable)
+                        Refused::UnknownShared(SharedRefusal::Unavailable)
                     }
-                    $(HostedPeopleError::$refusal => Refused::Because(Self::$code),)*
+                    $(HostedPeopleError::$refusal => refused!(Because Self, $code),)*
                 }
             }
         }
@@ -49,31 +49,31 @@ macro_rules! from_roster {
 }
 
 from_roster! {
-    PersonInviteError {
+    InvitesCreateError {
         Conflict => PersonStandingConflict,
-        Capacity => PersonCapacity,
+        Capacity => PersonLimitReached,
     } never { NotFound LastAdmin }
-    PersonInvitesError {} never { NotFound Conflict LastAdmin Capacity }
-    PersonWithdrawInviteError {
+    InvitesListError {} never { NotFound Conflict LastAdmin Capacity }
+    InvitesRevokeError {
         NotFound => InviteNotFound,
         Conflict => PersonStandingConflict,
-        Capacity => PersonCapacity,
+        Capacity => PersonLimitReached,
     } never { LastAdmin }
-    PersonRemoveError {
+    PeopleRemoveError {
         NotFound => PersonNotFound,
         LastAdmin => PersonLastAdmin,
         Conflict => PersonStandingConflict,
-        Capacity => PersonCapacity,
+        Capacity => PersonLimitReached,
     } never {}
-    PersonRestoreError {
+    PeopleRestoreError {
         NotFound => PersonNotFound,
         Conflict => PersonStandingConflict,
-        Capacity => PersonCapacity,
+        Capacity => PersonLimitReached,
     } never { LastAdmin }
-    PersonSetRoleError {
+    PeopleSetRoleError {
         NotFound => PersonNotFound,
         LastAdmin => PersonLastAdmin,
         Conflict => PersonStandingConflict,
-        Capacity => PersonCapacity,
+        Capacity => PersonLimitReached,
     } never {}
 }

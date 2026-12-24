@@ -1,6 +1,6 @@
 use super::{
     aways::{now_ms, Aways},
-    FarMachine, MoveFailure, Told,
+    AskForSignIn, AsksFor, FarMachine, MoveFailure, SignIn, Told,
 };
 use crate::domain::{AwayError, AwayMachine, AwayRecord};
 use nessa_agent_domain::agent_execution::{
@@ -18,6 +18,7 @@ const TROUBLE: usize = 500;
 pub(super) struct Hand {
     pub record: AwayRecord,
     pub reached: Option<Arc<dyn FarMachine>>,
+    pub sign_in: SignIn,
     pub who: String,
 }
 
@@ -26,7 +27,20 @@ impl Hand {
         Self {
             record,
             reached: None,
+            sign_in: SignIn::ItsOwn,
             who: who.to_owned(),
+        }
+    }
+
+    pub fn asks_for(&self, agent: &str) -> AskForSignIn {
+        let machine = self.record.away.machine();
+        AskForSignIn {
+            asks_for: AsksFor::Message,
+            thread: self.record.thread.clone(),
+            machine: (machine != Machine::NotHeld).then(|| self.record.machine.id.clone()),
+            made_for_it: machine != Machine::Theirs,
+            agent: agent.to_owned(),
+            who: self.who.clone(),
         }
     }
 }
@@ -284,11 +298,11 @@ impl Aways {
     }
 
     async fn bring(&self, hand: &mut Hand) -> Result<Vec<String>, AwayError> {
-        let far = self.reach(hand).await?;
         if hand.record.away.work() == Work::There {
-            self.settled_there(hand, far.as_ref()).await?;
+            self.settled_there(hand).await?;
             self.happens(hand, Event::TurnsBack, "files_return", "the turn ended")?;
         }
+        let far = self.reach(hand).await?;
         let folder = far.folder(&hand.record.far_root()).await?;
         let key = hand.record.move_key();
         let home = hand.record.folder.clone();

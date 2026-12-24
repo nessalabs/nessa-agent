@@ -29,9 +29,9 @@ interface World {
   readonly lost: boolean
 }
 
-const limits: BridgeLimits = { calls: 2, bytes: 45 }
+const limits: BridgeLimits = { calls: 2, bytes: 48 }
 const shown: BridgeShown = { view: "main", place: "pane" }
-const large = { note: "0123456" }
+const large = { note: "01234567" }
 
 type Step = typeof bridgeStep
 
@@ -62,7 +62,7 @@ function events(world: World): readonly BridgeEvent[] {
         type: "frameCall" as const,
         document,
         id,
-        method: "issue.create",
+        method: "issues.create",
         params: {},
       })),
     )
@@ -79,7 +79,7 @@ function events(world: World): readonly BridgeEvent[] {
       type: "frameCall",
       document: bridge.document,
       id: 4,
-      method: "issue.create",
+      method: "issues.create",
       params: large,
     },
     ...[bridge.document, bridge.document - 1]
@@ -372,7 +372,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
                   {
                     document: event.document,
                     id: event.id as number,
-                    method: "issue.create",
+                    method: "issues.create",
                     params: {},
                     bytes: 15,
                   },
@@ -581,7 +581,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         type: "frameCall",
         document: 0,
         id: {},
-        method: "issue.create",
+        method: "issues.create",
         params: {},
       })[1],
     ).toEqual([])
@@ -592,7 +592,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
       type: "frameCall",
       document: 0,
       id: "x".repeat(limits.bytes),
-      method: "issue.create",
+      method: "issues.create",
       params: {},
     })
     expect(same.waiting).toEqual([])
@@ -619,7 +619,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
       type: "frameCall",
       document: 0,
       id,
-      method: "issue.create",
+      method: "issues.create",
       params,
     })
     const [held] = bridgeStep(openBridge("a", shown, limits), call(1, {}))

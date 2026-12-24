@@ -20,13 +20,13 @@ sources:
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-server/src/composition/native_pairing.rs
   - crates/nessa-conversation/src/application/live_changes.rs
-  - crates/nessa-gateway/src/product/subscription/target.rs
+  - crates/nessa-gateway/src/product/following/view.rs
 diagramLinks: {}
 ---
 
 # One record change, end to end
 
-This page follows one new physical record for a single conversation. The gateway commits it first. A follower learns the new head only when it asks, or when a subscription view reports a new cursor and the follow loop asks. An origin window reads the local store. An open peer window waits for the follower cache to advance.
+This page follows one new physical record for a single conversation. The gateway commits it first. A follower learns the new head only when it asks, or when a followed view reports a new cursor and the follow loop asks. An origin window reads the local store. An open peer window waits for the follower cache to advance.
 
 The pass copies from the follower's saved position up to the head captured at the start. Records written after that capture stay on the gateway until another `begin_pass`.
 
@@ -54,7 +54,7 @@ sequenceDiagram
         Core->>Cache: apply the commit plan
         Cache->>Cache: fold and commit SQLite
         opt Peer observer installed and committed fact count increases
-            Cache-->>View: wake this conversation's subscription
+            Cache-->>View: wake this conversation's follow
             View->>Cache: read the retained transcript
         end
     end
@@ -63,21 +63,21 @@ sequenceDiagram
 
 ## The gateway commits the record
 
-`RecordWriter` in `crates/nessa-session-store/src/record_writer.rs` is the exclusive semantic save owner. Units stay private until a durable completion. The physical append goes through the event stream (`record.rs` `append_encoded_batch`, and the batch helpers beside it). After that commit, `NessaRecordSource::head` can return the new position. `RecordChanges` wakes local subscription tasks. The wake is a signal that something committed. It does not carry the record body to followers.
+`RecordWriter` in `crates/nessa-session-store/src/record_writer.rs` is the exclusive semantic save owner. Units stay private until a durable completion. The physical append goes through the event stream (`record.rs` `append_encoded_batch`, and the batch helpers beside it). After that commit, `NessaRecordSource::head` can return the new position. `RecordChanges` wakes local follows. The wake is a signal that something committed. It does not carry the record body to followers.
 
-A passive read is a separate request. `conversation.recordsHead` and `conversation.recordsPage` are admitted on the product socket, then `ReadRecords` reads `NessaRecordSource` for the authorized scope. The source enqueues `Command::Head` or `Command::Page` onto its worker and waits for that worker. The page is committed frames only.
+A passive read is a separate request. `sessions.getRecordsHead` and `sessions.listRecords` are admitted on the product socket, then `ReadRecords` reads `NessaRecordSource` for the authorized scope. The source enqueues `Command::Head` or `Command::Page` onto its worker and waits for that worker. The page is committed frames only.
 
 ## The follower captures a head
 
 `run_records` calls `begin_pass`. Inside the library that function authorizes the exact scope, loads the local checkpoint, then reads `head`. A missing checkpoint starts at position 0. A saved checkpoint with a different scope is `ScopeMismatch`. A head older than the local position is `SourceBehindCheckpoint`. Otherwise the pass freezes `target` and sets `next` to the loaded position.
 
-In this repository the authorizer and the record source are both the gateway session. `GatewayAuthorizer::authorize` calls `discover`, which performs `conversation.recordsHead` and checks that the origin is this gateway and the schema is the physical record schema. `RecordSource::head` discovers again and returns `IdentityChanged` when the scope drifted. So the first pass pays for more than one head RPC before any page.
+In this repository the authorizer and the record source are both the gateway session. `GatewayAuthorizer::authorize` calls `discover`, which performs `sessions.getRecordsHead` and checks that the origin is this gateway and the schema is the physical record schema. `RecordSource::head` discovers again and returns `IdentityChanged` when the scope drifted. So the first pass pays for more than one head RPC before any page.
 
 `check-records` uses the same begin path with `max_pages` of 0, so the loop body never calls `step`.
 
 ## One page is validated and saved
 
-Each `step` authorizes again, builds a `PageRequest` from `next` and the frozen `target`, and calls `page`. The adapter's `conversation.recordsPage` decodes the wire page. `validate_page` then checks the echo, the bounds, and the positions. An empty page, a gap, a duplicate id inside the page, a foreign scope, or a record past `target` is a validation error. The in-memory pass does not advance.
+Each `step` authorizes again, builds a `PageRequest` from `next` and the frozen `target`, and calls `page`. The adapter's `sessions.listRecords` decodes the wire page. `validate_page` then checks the echo, the bounds, and the positions. An empty page, a gap, a duplicate id inside the page, a foreign scope, or a record past `target` is a validation error. The in-memory pass does not advance.
 
 `ReadOnlyCache::apply_plan` opens an immediate SQLite transaction. It refuses a fenced receiver, a scope change, a fact id already stored with a different meaning, and a local `downloaded` position that is not the plan's expected position. When the plan is exactly what is already stored, the call succeeds again. Otherwise it folds `plan.records()` through `TranscriptFold`, writes `downloaded`, `applied`, and `facts` from that fold, inserts the raw rows, and commits. If `candidate.downloaded()` is not the plan's next position, the cache returns `Corrupt` and does not commit.
 
@@ -85,7 +85,7 @@ After the loop, a successful `run_records` calls `observe_head` with `pass.targe
 
 ## What causes the next pass
 
-`follow` runs a recheck pass as soon as the subscription's first view is in hand. The comment on that loop says the recheck covers at least the cursor in the first view, so a later view with the same cursor has no record the cache lacks. `wait` then returns views. A cursor that differs from the one already seen starts another pass. A view whose cursor is unchanged is a live-fact change such as title or agent state, and the loop does not copy records for it.
+`follow` runs a recheck pass as soon as the follow's first view is in hand. The comment on that loop says the recheck covers at least the cursor in the first view, so a later view with the same cursor has no record the cache lacks. `wait` then returns views. A cursor that differs from the one already seen starts another pass. A view whose cursor is unchanged is a live-fact change such as title or agent state, and the loop does not copy records for it.
 
 An incomplete pass, because `max_pages` ran out before `next == target`, sets the next trigger to `Incomplete` and continues on the same connection. The durable checkpoint is the resume point.
 
@@ -96,8 +96,8 @@ An incomplete pass, because `max_pages` ran out before `next == target`, sets th
 The peer poller installs a conversation wake on its retained cache. The cache
 compares the folded semantic fact count with durable progress inside the page
 transaction. After SQLite commits and the cache finishes publishing its fold,
-the observer signals the existing conversation view subscription for that ID.
-The subscription reads the retained transcript again.
+the observer signals the follow of that conversation.
+The follow reads the retained transcript again.
 
 The cache stays quiet for a repeated page, a head observation, a fragment that
 adds no committed facts, or a failed commit. A withdrawn grant still removes

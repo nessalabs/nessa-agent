@@ -1,4 +1,5 @@
 use nessa_agent_domain::agent_execution::executions::SharedInitiator;
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_session_view::domain::ConversationId;
 
@@ -19,6 +20,18 @@ fn code(method: &str, error: &ConversationError) -> &'static str {
     error_code(error).as_str()
 }
 
+pub(in crate::product) async fn reads_through(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    chat: &ConversationId,
+) -> Result<CommentReader, &'static str> {
+    admit_conversation(state, session, chat).await?;
+    Ok(match peer_artifact_read(state, session, chat).await? {
+        Some(()) => CommentReader::AdmittedByGrant,
+        None => CommentReader::Checked,
+    })
+}
+
 impl ArtifactAccess {
     pub fn over(state: ProductRouteState) -> Self {
         Self(state)
@@ -33,13 +46,7 @@ impl ArtifactAccess {
         caller: &Caller,
         chat: &ConversationId,
     ) -> Result<CommentReader, &'static str> {
-        admit_conversation(&self.0, caller.session(), chat).await?;
-        Ok(
-            match peer_artifact_read(&self.0, caller.session(), chat).await? {
-                Some(()) => CommentReader::AdmittedByGrant,
-                None => CommentReader::Checked,
-            },
-        )
+        reads_through(&self.0, caller.session(), chat).await
     }
 
     pub async fn to_change(
@@ -69,8 +76,8 @@ impl ArtifactAccess {
                     .conversation
                     .service
                     .as_deref()
-                    .ok_or("temporarily_unavailable")?;
-                let person = SharedInitiator::new(person.clone()).map_err(|_| "forbidden")?;
+                    .ok_or("unavailable")?;
+                let person = SharedInitiator::new(person.clone()).map_err(|_| "not_allowed")?;
                 ActsAs::through_a_share(service, chat, person)
                     .await
                     .map_err(|error| code(method, &error))?

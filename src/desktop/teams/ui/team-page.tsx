@@ -242,9 +242,9 @@ function OneTeamPage({
             Teams
           </button>
           {above.slice(1).map((each) => (
-            <span key={each.id} className="teams-crumb-step">
+            <span key={each.groupId} className="teams-crumb-step">
               <DesktopIcon name="chevronRight" />
-              <button type="button" onClick={() => onOpenTeam(each.id)}>
+              <button type="button" onClick={() => onOpenTeam(each.groupId)}>
                 {each.name}
               </button>
             </span>
@@ -418,10 +418,10 @@ function OneTeamPage({
           <div className="teams-card">
             {inside.map((child) => (
               <button
-                key={child.id}
+                key={child.groupId}
                 type="button"
                 className="teams-item"
-                onClick={() => onOpenTeam(child.id)}
+                onClick={() => onOpenTeam(child.groupId)}
               >
                 <TeamMark name={child.name} />
                 <span className="teams-row-text">

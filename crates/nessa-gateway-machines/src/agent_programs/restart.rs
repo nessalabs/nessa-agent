@@ -36,7 +36,7 @@ impl AgentProgramsArea {
         request_id: String,
     ) -> Result<bool, Refused<Error>> {
         let sources = self.parts.shown.launch_sources.clone();
-        let sources = sources.ok_or(Refused::Because(Error::ConversationsNotConfigured))?;
+        let sources = sources.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let by = self.initiator(caller);
         let command = serde_json::json!(["launch_sources", by.principal_id, request_id]);
         let command = command.to_string();
@@ -46,7 +46,7 @@ impl AgentProgramsArea {
                 return Ok(true);
             }
         }
-        let started = self.parts.shown.composed()?.agents;
+        let started = self.parts.shown.composed()?.items;
         let started = started.iter().filter_map(|row| {
             let source = match row.launch_source {
                 AgentStartedSource::Default => StartedSource::Default,

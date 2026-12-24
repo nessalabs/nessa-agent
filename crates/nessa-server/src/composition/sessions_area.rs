@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_contract_sessions::methods::names;
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationObserveCursor, ConversationObserveResult, ConversationView,
-    ConversationWebhookCursorResult, ConversationWebhookResetResult,
+    SessionObserveCursor, SessionView, SessionsGetWebhookCursorResult, SessionsListAllResult,
+    SessionsListResult, SessionsResetWebhookCursorResult,
 };
 use nessa_conversation::application::{AccessAction, PermissionRuleCatalog};
 use nessa_gateway::product::{ChatAccess, NotRead, ProductRouteState, WebhookRefused};
@@ -120,13 +120,9 @@ impl ChatViews for Door {
             .map_err(Shut::told)
     }
 
-    async fn read(
-        &self,
-        caller: &Caller,
-        chat: &ConversationId,
-    ) -> Result<ConversationView, Unread> {
+    async fn read(&self, caller: &Caller, chat: &ConversationId) -> Result<SessionView, Unread> {
         let read = self.0.read(caller, chat).await;
-        read.map_err(unread(names::CONVERSATION_READ))
+        read.map_err(unread(names::SESSIONS_GET))
     }
 
     async fn earlier(
@@ -138,26 +134,22 @@ impl ChatViews for Door {
         self.0
             .earlier(caller, chat, &before, after.as_ref())
             .await
-            .map_err(unread(names::CONVERSATION_READ_EARLIER))
+            .map_err(unread(names::SESSIONS_GET_EARLIER))
     }
 
-    async fn list(
-        &self,
-        caller: &Caller,
-        archived: bool,
-    ) -> Result<ConversationListResult, Unread> {
+    async fn list(&self, caller: &Caller, archived: bool) -> Result<SessionsListResult, Unread> {
         let listed = self.0.list(caller, archived).await;
-        listed.map_err(unread(names::CONVERSATION_LIST))
+        listed.map_err(unread(names::SESSIONS_LIST))
     }
 
     async fn observe(
         &self,
         caller: &Caller,
         archived: bool,
-        from: Option<ConversationObserveCursor>,
-    ) -> Result<ConversationObserveResult, Unread> {
+        from: Option<SessionObserveCursor>,
+    ) -> Result<SessionsListAllResult, Unread> {
         let page = self.0.observe(caller, archived, from).await;
-        page.map_err(unread(names::CONVERSATION_OBSERVE))
+        page.map_err(unread(names::SESSIONS_LIST_ALL))
     }
 }
 
@@ -175,7 +167,7 @@ impl WebhookPlaces for Door {
         caller: &Caller,
         Followed { webhook, chat }: Followed,
         with_newest: bool,
-    ) -> Result<ConversationWebhookCursorResult, NotPlaced> {
+    ) -> Result<SessionsGetWebhookCursorResult, NotPlaced> {
         self.0
             .webhook_place(caller, webhook, chat, with_newest)
             .await
@@ -187,7 +179,7 @@ impl WebhookPlaces for Door {
         caller: &Caller,
         Followed { webhook, chat }: Followed,
         request: Uuid,
-    ) -> Result<ConversationWebhookResetResult, NotPlaced> {
+    ) -> Result<SessionsResetWebhookCursorResult, NotPlaced> {
         self.0
             .restart_webhook(caller, webhook, chat, request)
             .await

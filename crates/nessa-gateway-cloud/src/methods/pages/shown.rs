@@ -84,8 +84,8 @@ pub(super) fn summary(view: &PageView) -> PageSummary {
             .flatten()
             .map(u64::from),
         release: release.filter(|_| state == PageState::Live),
-        published_at: published_at.filter(|_| state == PageState::Live),
-        change: view.page.revision,
+        published_at_ms: published_at.filter(|_| state == PageState::Live),
+        revision: view.page.revision,
         seen: view.seen,
     }
 }
@@ -101,7 +101,7 @@ pub(super) fn page(view: &PageView) -> Result<Page, PageProblem> {
         live: PageLive {
             together: live.together,
             anyone: live.anyone.map(to_wire_anyone),
-            change: live.revision,
+            revision: live.revision,
         },
         badge: view.badge,
         server_unlock: (view.page.reach == PageReach::Private).then_some(false),
@@ -118,7 +118,7 @@ pub(super) fn page(view: &PageView) -> Result<Page, PageProblem> {
                 .as_ref()
                 .map(|(_, version)| u64::from(*version)),
             by: shown_name(draft.by.as_deref()),
-            at: draft.at_ms,
+            at_ms: draft.at_ms,
             has_live: draft.has_live,
         }),
     })
@@ -130,8 +130,8 @@ pub(super) fn release(release: ReleaseView) -> PageRelease {
         artifact_version: release.artifact_version.map(u64::from),
         note: release.note,
         by: shown_name(release.by.as_deref()),
-        at: release.at_ms,
-        last_live_at: release.last_live_at_ms,
+        at_ms: release.at_ms,
+        last_live_at_ms: release.last_live_at_ms,
         live: release.live,
     }
 }

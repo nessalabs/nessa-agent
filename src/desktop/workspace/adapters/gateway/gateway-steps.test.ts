@@ -1,10 +1,10 @@
 /** A gateway tool call as a step of its message: kind, status, times on this device's clock, input, and an edit's diff. */
 import { describe, expect, it } from "vitest"
-import type { ConversationTool } from "@nessa/client/internal"
+import type { SessionTool } from "@nessa/client/internal"
 import { askedReason, lineDelta, toolStep } from "./gateway-steps"
 
-const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
-  executionId: "e1",
+const tool = (change: Partial<SessionTool> = {}): SessionTool => ({
+  turnId: "e1",
   toolId: "t1",
   title: "Run pnpm test",
   kind: "execute",
@@ -207,7 +207,7 @@ it("keeps only gateway-associated background calls running after their turn ends
 })
 
 describe("a call to Nessa's shell", () => {
-  const shell = (change: Partial<ConversationTool>) =>
+  const shell = (change: Partial<SessionTool>) =>
     toolStep(tool({ title: "mcp__nessa__shell", ...change }), clock).label
   const mcp = (argumentsJson?: string) => ({
     server: "nessa",
@@ -334,10 +334,10 @@ it("maps subagent tool steps onto the parent step on this device's clock", () =>
 
 describe("a call to Nessa's thread tools names its thread", () => {
   const made = "0a1b2c3d-1111-4222-8333-444455556666"
-  const call = (tool: string, change: Partial<ConversationTool> = {}) =>
+  const call = (tool: string, change: Partial<SessionTool> = {}) =>
     toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: tool,
         kind: "other",
@@ -448,7 +448,7 @@ describe("a browser tool call that asked first", () => {
   const browser = (tool: string, structured: unknown, argumentsJson = "{}") =>
     toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: tool,
         kind: "other",
@@ -488,7 +488,7 @@ describe("a browser tool call that asked first", () => {
   it("[BROWSER-038|test|folded-from-result] reads a harness that passes only the call's title and text", () => {
     const step = toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: "browser_act",
         kind: "execute",
@@ -505,7 +505,7 @@ describe("a browser tool call that asked first", () => {
     })
     const wrapped = toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t2",
         title: "mcp__nessa-agents__browser_navigate",
         kind: "execute",

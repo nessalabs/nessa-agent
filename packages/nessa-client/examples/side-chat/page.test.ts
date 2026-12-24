@@ -18,7 +18,7 @@ interface Asked {
   readonly params: {
     readonly method?: string
     readonly params?: Readonly<Record<string, string | boolean>>
-    readonly conversationId?: string
+    readonly sessionId?: string
     readonly opens?: string
   }
 }
@@ -76,7 +76,7 @@ function openPage() {
     tell({
       jsonrpc: "2.0",
       method: "nessa/command",
-      params: { id: "start", reference: { kind: "chat", conversationId } },
+      params: { id: "start", reference: { kind: "session", sessionId: conversationId } },
     })
   return {
     asked,
@@ -107,14 +107,14 @@ function openPage() {
 
 function resultOf({ method, params }: Asked, title: string | null = null): unknown {
   if (method === "nessa/open") return {}
-  const conversationId = params.params?.conversationId
-  return params.method === "conversation.read"
-    ? { ...conversationRead, conversationId, title }
-    : { conversationId }
+  const conversationId = params.params?.sessionId
+  return params.method === "sessions.get"
+    ? { ...conversationRead, sessionId: conversationId, title }
+    : { sessionId: conversationId }
 }
 
 const forks = (asked: readonly Asked[]) =>
-  asked.filter((ask) => ask.params.method === "conversation.fork")
+  asked.filter((ask) => ask.params.method === "sessions.fork")
 const opens = (asked: readonly Asked[]) =>
   asked.filter((ask) => ask.method === "nessa/open")
 
@@ -140,11 +140,11 @@ describe("the side chat page", () => {
     await page.pick(c1)
     expect(page.says()).toContain("Starting a side chat…")
     expect(page.last().params).toEqual({
-      method: "conversation.fork",
+      method: "sessions.fork",
       params: {
-        conversationId: made(1),
+        sessionId: made(1),
         requestId: made(2),
-        sourceConversationId: c1,
+        sourceSessionId: c1,
         title: "Side chat",
         side: true,
       },
@@ -153,7 +153,7 @@ describe("the side chat page", () => {
     await page.answer()
     expect(page.last()).toMatchObject({
       method: "nessa/open",
-      params: { kind: "chat", conversationId: made(1), opens: "here" },
+      params: { kind: "session", sessionId: made(1), opens: "here" },
     })
     await page.answer()
     expect(page.asked).toHaveLength(3)
@@ -190,12 +190,12 @@ describe("the side chat page", () => {
   it("[SIDECHAT-002|test|says-what-to-turn-on] names the permission that is off", async () => {
     const copying = openPage()
     await copying.pick(c1)
-    await copying.refuse("forbidden")
+    await copying.refuse("not_allowed")
     expect(copying.says()).toContain("“Use all your chats”")
     const opening = openPage()
     await opening.pick(c1)
     await opening.answer()
-    await opening.refuse("forbidden")
+    await opening.refuse("not_allowed")
     expect(opening.says()).toContain("“Open chats and web pages in Nessa’s window”")
     expect(opening.offers()).toBe("Try again")
     await opening.press()
@@ -208,12 +208,12 @@ describe("the side chat page", () => {
     await page.refuse("app_session_closed")
     expect(page.says()).toContain("Your chat is unchanged")
     await page.press()
-    await page.refuse("conversation_storage_unavailable")
+    await page.refuse("unavailable")
     await page.press()
-    await page.refuse("conversation_not_found")
+    await page.refuse("session_not_found")
     await page.press()
     await page.answer()
-    expect(forks(page.asked).map((ask) => ask.params.params?.conversationId)).toEqual([
+    expect(forks(page.asked).map((ask) => ask.params.params?.sessionId)).toEqual([
       made(1),
       made(1),
       made(1),
@@ -225,7 +225,7 @@ describe("the side chat page", () => {
     const page = openPage()
     await page.pick(c1)
     await page.refuse("submission_unresolved")
-    expect(page.last().params).toMatchObject({ conversationId: made(1), opens: "here" })
+    expect(page.last().params).toMatchObject({ sessionId: made(1), opens: "here" })
     for (let left = 50; left > 0; left -= 1) {
       await page.refuse("not_found")
       await vi.advanceTimersByTimeAsync(200)
@@ -234,7 +234,7 @@ describe("the side chat page", () => {
     expect(page.says()).toContain("Couldn’t start the side chat")
     await page.press()
     await page.answer()
-    expect(page.last().params.params?.conversationId).toBe(made(3))
+    expect(page.last().params.params?.sessionId).toBe(made(3))
   })
 
   it("[SIDECHAT-002|test|picked-twice-makes-one] makes one side chat when the same chat is picked again while it starts", async () => {
@@ -253,8 +253,8 @@ describe("the side chat page", () => {
       const page = openPage()
       await page.choose(c1)
       expect(page.last().params).toEqual({
-        method: "conversation.read",
-        params: { conversationId: c1 },
+        method: "sessions.get",
+        params: { sessionId: c1 },
       })
       await page.answer(page.last(), resultOf(page.last(), title))
       return forks(page.asked).at(-1)?.params.params?.title
@@ -274,7 +274,7 @@ describe("the side chat page", () => {
   it("[SIDECHAT-001|test|named-after-its-chat] still starts one when the title cannot be read", async () => {
     const page = openPage()
     await page.choose(c1)
-    await page.refuse("conversation_storage_unavailable")
+    await page.refuse("unavailable")
     expect(page.last().params.params?.title).toBe("Side chat")
   })
 
@@ -284,9 +284,9 @@ describe("the side chat page", () => {
     const first = page.last()
     await page.pick(c2)
     await page.answer(first)
-    expect(
-      forks(page.asked).map((ask) => ask.params.params?.sourceConversationId),
-    ).toEqual([c2])
+    expect(forks(page.asked).map((ask) => ask.params.params?.sourceSessionId)).toEqual([
+      c2,
+    ])
   })
 
   it("[SIDECHAT-002|test|newest-pick-opens] opens only the chat picked last", async () => {
@@ -298,6 +298,6 @@ describe("the side chat page", () => {
     await page.answer(first)
     expect(opens(page.asked)).toHaveLength(0)
     await page.answer(second)
-    expect(opens(page.asked).map((ask) => ask.params.conversationId)).toEqual([made(3)])
+    expect(opens(page.asked).map((ask) => ask.params.sessionId)).toEqual([made(3)])
   })
 })

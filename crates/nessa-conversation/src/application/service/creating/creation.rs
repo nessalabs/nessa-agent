@@ -487,7 +487,7 @@ fn binding(
     }
     .map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();
-    digest.update(b"nessa.conversation.create\0");
+    digest.update(b"nessa.sessions.create\0");
     digest.update(canonical);
     Ok(CreationBinding::new(
         caller.actor()?,

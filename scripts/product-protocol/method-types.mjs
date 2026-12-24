@@ -65,9 +65,9 @@ export function constantName(name) {
 const READ_BACK = new Set([
   "AccountKeyErrorCode",
   "ChangesErrorCode",
-  "ChannelErrorCode",
+  "ProjectErrorCode",
   "CloudUsageErrorCode",
-  "ConversationErrorCode",
+  "SessionErrorCode",
   "CopiesErrorCode",
   "DocErrorCode",
   "NessaCloudErrorCode",
@@ -143,11 +143,10 @@ fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
       ? `${read}.map(Self::${variantName(code)})`
       : `Some(Self::${variantName(code)}(${read}))`
   }
-  const read =
-    readBack && codes.length > 0
-      ? `impl ReadBack for ${name} { fn from_wire(code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None } } }
+  const read = readBack
+    ? `impl ReadBack for ${name} { fn from_wire(${codes.length ? "" : "_"}code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { ${codes.length ? `match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None }` : "None"} } }
 `
-      : ""
+    : ""
   return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
 impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }
@@ -233,11 +232,10 @@ export function rustValues(errors, lanes, fields, { ordinaryMs, travelMs }) {
   const pattern = (name) => `Self::${variant(name)}${fields[name] ? " { .. }" : ""}`
   const detailed = Object.entries(fields).map(
     ([name, names]) =>
-      `Self::${variant(name)} { ${names.join(",")} } => Some(json!({ ${names.map((field) => `"${field}": ${field}`).join(",")} }))`,
+      `Self::${variant(name)} { ${names.map((field) => `${field}: Some(${field})`).join(",")} } => Some(json!({ ${names.map((field) => `"${field}": ${field}`).join(",")} }))`,
   )
-  const meant = new Map(
-    errors.filter(({ name }) => !fields[name]).map(({ name, code }) => [code, name]),
-  )
+  const bare = ({ name }) =>
+    `Self::${variant(name)}${fields[name] ? ` { ${fields[name].map((field) => `${field}: None`).join(",")} }` : ""}`
   return `//! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
 use std::time::Duration;
 
@@ -271,16 +269,16 @@ impl ProductLane {
 /// Why any method may be refused, whatever it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SharedRefusal {
-${errors.map(({ name, meaning }) => `/// ${meaning}\n${variant(name)}${fields[name] ? ` { ${fields[name].map((field) => `/// The ${field} there is now.\n${field}: u64`).join(",")} }` : ""},`).join("\n")}
+${errors.map(({ name, meaning }) => `/// ${meaning}\n${variant(name)}${fields[name] ? ` { ${fields[name].map((field) => `/// The ${field} there is now, where the refusal knows it.\n${field}: Option<u64>`).join(",")} }` : ""},`).join("\n")}
 }
 
 impl SharedRefusal {
     /// Every code a shared refusal is spelled with, in manifest order.
     pub const CODES: &'static [&'static str] = &[${spelled.map((code) => JSON.stringify(code)).join(",")}];
 
-    /// The refusal a code spells, when the code alone says all of it.
+    /// The refusal a code spells, without what may come beside it.
     pub fn from_code(code: &str) -> Option<Self> {
-        match code { ${[...meant].map(([code, name]) => `${JSON.stringify(code)} => Some(Self::${variant(name)})`).join(",")}, _ => None }
+        [${[...errors].reverse().map(bare).join(",")}].into_iter().find(|refusal| refusal.code() == code)
     }
 }
 

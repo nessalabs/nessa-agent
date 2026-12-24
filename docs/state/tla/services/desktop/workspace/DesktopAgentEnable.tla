@@ -9,7 +9,7 @@
 \* count again from one.
 \*
 \* The window learns the agent's description (its launch and whether it is
-\* enabled) only from agents.describe reads. A listing frame tells it a
+\* enabled) only from agents.listDetails reads. A listing frame tells it a
 \* newer snapshot exists, and it reads describe again; frames arrive in
 \* order, so the model lets the window ask whenever the gateway has
 \* published past the description it holds. A read answers what the

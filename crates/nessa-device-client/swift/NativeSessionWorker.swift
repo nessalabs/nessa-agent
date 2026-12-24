@@ -26,9 +26,9 @@ public final class NativeSessionWorker: @unchecked Sendable {
 
     /// Compose a session off the caller's executor. Cancellation before this call
     /// refuses construction; once queued, await its result and close its owner.
-    /// `tunnel` is the origin `server.reach` last named; status and product
+    /// `tunnel` is the origin `gateway.getReach` last named; status and product
     /// dials fall back on it when the direct one does not connect. `relay` is
-    /// the relay `server.reach` last named (`host:port`); product dials and
+    /// the relay `gateway.getReach` last named (`host:port`); product dials and
     /// retained reads fall back on it when the direct one does not connect.
     /// With none, the session dials no relay. Like `tunnel`, one this build
     /// cannot read is left out rather than refused. `address` is nil for a
@@ -194,22 +194,20 @@ public final class NativeSessionWorker: @unchecked Sendable {
         }
     }
     public func follow(
-        conversation: String, afterIncarnation: String?, afterPosition: String?
+        conversation: String, shown: ViewPlace?
     ) async throws -> NativeFollow {
         try await follow(
-            conversation: conversation, afterIncarnation: afterIncarnation,
-            afterPosition: afterPosition, capture: { $0 })
+            conversation: conversation, shown: shown, capture: { $0 })
     }
     /// Capture a bounded passive value off UI before releasing admission.
     public func follow<Value: Sendable>(
-        conversation: String, afterIncarnation: String?, afterPosition: String?,
+        conversation: String, shown: ViewPlace?,
         capture: @escaping @Sendable (NativeFollow) throws -> Value
     ) async throws -> Value {
         try await perform { session, stop in
             try capture(
                 try session.follow(
-                    conversation: conversation, afterIncarnation: afterIncarnation,
-                    afterPosition: afterPosition, stop: stop))
+                    conversation: conversation, shown: shown, stop: stop))
         }
     }
     public func refresh() async throws -> NativeRefresh {

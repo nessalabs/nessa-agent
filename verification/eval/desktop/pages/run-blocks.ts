@@ -35,8 +35,8 @@ export async function replyWithRunBlocks(
     "run blocks check ready",
     abort,
   )
-  const before = await client.sessions.get({ conversationId: chatId })
-  const seen = new Set(before.messages.map((message) => message.executionId))
+  const before = await client.sessions.get({ sessionId: chatId })
+  const seen = new Set(before.messages.map((message) => message.turnId))
   const marker = "runnable shell and console blocks"
   await agent.queueTurn({
     steps: [
@@ -47,10 +47,10 @@ export async function replyWithRunBlocks(
   await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.sessions.get({ conversationId: chatId }),
+    () => client.sessions.get({ sessionId: chatId }),
     (view) =>
       view.messages.some(
-        (message) => !seen.has(message.executionId) && message.status === "completed",
+        (message) => !seen.has(message.turnId) && message.status === "completed",
       ),
     abort,
     "run-block reply to settle",
@@ -163,9 +163,9 @@ export async function runBlockButtonsStay(
       abort,
       "the run to print",
     )
-    const terminal = (await client.window.listTerminals()).terminals.find(
+    const terminal = (await client.window.listTerminals()).items.find(
       (each) =>
-        each.kind === "run" && each.conversationId === chatId && each.state === "running",
+        each.kind === "run" && each.sessionId === chatId && each.state === "running",
     )
     assert.ok(terminal, "the gateway lists the running run")
     return terminal.terminalId

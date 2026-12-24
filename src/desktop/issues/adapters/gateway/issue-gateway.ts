@@ -46,12 +46,12 @@ export function issueGateway(
     },
     children: async (issue, cursor) =>
       (await issues()).listChildren({
-        issue,
+        parentIssueId: issue,
         ...whose,
-        ...(cursor === undefined ? {} : { cursor: { number: cursor } }),
+        ...(cursor === undefined ? {} : { after: { number: cursor } }),
       }),
     read: async (issueId, options) =>
-      (await issues()).get({ issue: issueId, ...options, ...whose }),
+      (await issues()).get({ issueId: issueId, ...options, ...whose }),
     readText: async (params) => (await issues()).getText({ ...params, ...whose }),
     create: async ({ project, ...params }) =>
       (await (await issues()).create({ ...params, projectId: gatewayProjectId(project) }))
@@ -64,7 +64,7 @@ export function issueGateway(
     sync: async (project) =>
       (await issues()).syncSource({ projectId: gatewayProjectId(project) }),
     readGithub: async (issueId, refresh) =>
-      (await issues()).getGithub({ issue: issueId, refresh }),
+      (await issues()).getGithub({ issueId: issueId, refresh }),
     ...(owner
       ? {}
       : {
@@ -76,7 +76,7 @@ export function issueGateway(
                 closeSlot: issues.closeSlot,
                 readTransfer: plugins.readTransfer,
               },
-              { issue: issueId, slot: "issue.details" },
+              { issueId: issueId, slot: "issue.details" },
             )
           },
           slotCall: async (params: { page: string; call: IssueSlotCall }) =>
@@ -97,15 +97,15 @@ export function issueGateway(
             if (poll) {
               const { status } = await api.syncSource({
                 projectId,
-                providerSourceVersion: version,
+                ifSourceRevision: version,
               })
-              if (status.sourceVersion !== version) throw new IssuesNotOffered()
+              if (status.sourceRevision !== version) throw new IssuesNotOffered()
             } else {
               const current = await api.getSource({ projectId })
               if (
                 current.projectId !== projectId ||
                 current.source.kind !== "provider" ||
-                current.sync.sourceVersion !== version ||
+                current.sync.sourceRevision !== version ||
                 !current.availableProvider
               )
                 throw new IssuesNotOffered()
@@ -113,13 +113,13 @@ export function issueGateway(
             }
             const { providerBoard } = await api.list({
               projectId,
-              providerSourceVersion: version,
+              ifSourceRevision: version,
               ...(open && "reviews" in open ? { providerReviewsFor: open.reviews } : {}),
               ...(open && "discussion" in open
                 ? { providerDiscussionFor: open.discussion }
                 : {}),
             })
-            if (providerBoard?.sourceVersion !== version) throw new IssuesNotOffered()
+            if (providerBoard?.sourceRevision !== version) throw new IssuesNotOffered()
             return providerBoard
           },
         }),

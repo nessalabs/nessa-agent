@@ -7,14 +7,14 @@ const turns: Turn[] = [
   {
     id: "user",
     from: "user",
-    executionId: "run",
+    turnId: "run",
     content: textContent("Inspect"),
     receipt: "delivered",
   },
   {
     id: "answer",
     from: "assistant",
-    executionId: "run",
+    turnId: "run",
     text: "  Done.\n",
     thought: "  Inspect first.\n",
     parts: [
@@ -32,7 +32,7 @@ const turns: Turn[] = [
   },
 ]
 const tool: ConversationView["tools"][number] = {
-  executionId: "run",
+  turnId: "run",
   toolId: "shell",
   title: "Shell",
   kind: "execute",
@@ -100,14 +100,14 @@ it("scopes reused provider tool IDs to their execution and preserves cancellatio
     {
       id: "user2",
       from: "user",
-      executionId: "run2",
+      turnId: "run2",
       content: textContent("Again"),
       receipt: "delivered",
     },
     {
       id: "answer2",
       from: "assistant",
-      executionId: "run2",
+      turnId: "run2",
       text: "",
       status: "cancelled",
       parts: [{ offset: 0, kind: "tool", text: "", toolId: "shell", noticeId: "" }],
@@ -116,7 +116,7 @@ it("scopes reused provider tool IDs to their execution and preserves cancellatio
   const transcript = agentTranscript(
     "chat",
     [...turns, ...second],
-    [tool, { ...tool, executionId: "run2", status: "failed" }],
+    [tool, { ...tool, turnId: "run2", status: "failed" }],
   )
   expect(transcript.turns).toHaveLength(2)
   expect(transcript.resultByCallId.size).toBe(2)
@@ -132,7 +132,7 @@ it("places the shared answer after all injected steering inputs without fake fai
     {
       id: "steer-one",
       from: "user",
-      executionId: "s1",
+      turnId: "s1",
       steeringTarget: "run",
       steeringOffset: 2,
       content: textContent("hey"),
@@ -141,7 +141,7 @@ it("places the shared answer after all injected steering inputs without fake fai
     {
       id: "injected-one",
       from: "assistant",
-      executionId: "s1",
+      turnId: "s1",
       text: "",
       status: "injected",
       parts: [],
@@ -149,7 +149,7 @@ it("places the shared answer after all injected steering inputs without fake fai
     {
       id: "steer-two",
       from: "user",
-      executionId: "s2",
+      turnId: "s2",
       steeringTarget: "run",
       steeringOffset: 2,
       content: textContent("how are you?"),
@@ -158,7 +158,7 @@ it("places the shared answer after all injected steering inputs without fake fai
     {
       id: "injected-two",
       from: "assistant",
-      executionId: "s2",
+      turnId: "s2",
       text: "",
       status: "injected",
       parts: [],
@@ -187,7 +187,7 @@ it("preserves provider message boundaries, steering positions and exact chunk wh
     {
       id: "response",
       from: "assistant",
-      executionId: "run",
+      turnId: "run",
       text: "",
       status: "completed",
       parts: [
@@ -237,7 +237,7 @@ it("preserves provider message boundaries, steering positions and exact chunk wh
     {
       id: "steer",
       from: "user",
-      executionId: "s",
+      turnId: "s",
       steeringTarget: "run",
       steeringOffset: 3,
       receipt: "delivered",
@@ -298,7 +298,7 @@ it("merges text across an omitted tool only when messageId is defined", () => {
     {
       id: "turn-defined",
       from: "assistant",
-      executionId: "exec-1",
+      turnId: "exec-1",
       text: "First second.",
       parts: [
         {
@@ -336,7 +336,7 @@ it("merges text across an omitted tool only when messageId is defined", () => {
     {
       id: "turn-undef",
       from: "assistant",
-      executionId: "exec-2",
+      turnId: "exec-2",
       text: "First second.",
       parts: [
         { offset: 0, kind: "text", text: "First ", toolId: "", noticeId: "" },
@@ -364,14 +364,14 @@ it("handles 200+ turns with tools and steering inputs accurately", () => {
       {
         id: `user-${i}`,
         from: "user",
-        executionId,
+        turnId: executionId,
         content: textContent(`Question ${i}`),
         receipt: "delivered",
       },
       {
         id: `assistant-${i}`,
         from: "assistant",
-        executionId,
+        turnId: executionId,
         text: `Answer ${i}`,
         status: "completed",
         parts: [
@@ -382,7 +382,7 @@ it("handles 200+ turns with tools and steering inputs accurately", () => {
       },
     )
     largeTools.push({
-      executionId,
+      turnId: executionId,
       toolId: `tool-${i}`,
       title: `Tool ${i}`,
       kind: "execute",
@@ -394,7 +394,7 @@ it("handles 200+ turns with tools and steering inputs accurately", () => {
       largeTurns.push({
         id: `steer-${i}`,
         from: "user",
-        executionId: `steer-exec-${i}`,
+        turnId: `steer-exec-${i}`,
         steeringTarget: executionId,
         steeringOffset: 1,
         content: textContent(`Steer ${i}`),

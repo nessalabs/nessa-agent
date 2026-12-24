@@ -1,36 +1,3 @@
-//! Where an MCP App resource's bytes wait for their one redemption over
-//! `GET /mcp-resources` (#348).
-//!
-//! ```text
-//! conversation service ──issue──▶ ResourceTicketStore ◀──redeem── GET /mcp-resources ──▶ McpAppAudit
-//!                                   │ held: digest ─▶ bytes, the reading call's record, deadline
-//!       McpAppAudit ◀── audit_ticket_ends ◀── TicketEvents ◀┘ each unredeemed end
-//! ```
-//!
-//! Arrows are calls. The store keeps each ticket's [`ResourceTicketDigest`],
-//! never the ticket, and finds a redemption by the digest of what it
-//! presented. A ticket ends exactly once
-//! (`every_ticket_ends_once_whatever_ends_it`): redeemed, expired, released
-//! with its app or conversation, or dropped with the store. Each end frees
-//! the held bytes, and each is audited against the `mcp.readResource` call
-//! that read the bytes ([`HeldResource::record`]):
-//! - its issue by the conversation service (`TicketIssued`), naming the
-//!   ticket by [`ResourceTicketDigest::of`] the ticket `issue` answered,
-//!   while the ticket is still pending: not redeemable, and its end not the
-//!   store's to report;
-//! - its redemption by the route, which records [`Redemption::audit_record`]
-//!   (`TicketRedeemed`) and awaits it before it serves the bytes;
-//! - every unredeemed end of an active ticket through [`TicketEvents`]
-//!   (`TicketEnded`, by its cause and who caused it), which composition
-//!   points at [`audit_ticket_ends`], which shares
-//!   [`crate::application::audit_records`] with context drops;
-//! - a pending ticket's end by the conversation service, after its issue,
-//!   from what [`ResourceTickets::activate`] answers.
-//!
-//! Expiry is found on every call the store answers, and by
-//! [`ResourceTicketStore::sweep_periodically`] between them, so an
-//! unredeemed ticket's bytes are let go of, and its end reported, within one
-//! sweep period of its deadline even when nothing else happens.
 use crate::application::{
     HeldResource, McpAppAudit, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     ResourceTickets, TicketEnd, TicketRefusal, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,

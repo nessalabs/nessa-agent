@@ -28,7 +28,7 @@ export default story(
         code: "label_taken",
       },
     )
-    const labels = (await accounts.listAccounts()).accounts
+    const labels = (await accounts.listAccounts()).items
       .filter((row) => row.agent === "codex")
       .map((row) => row.label)
     assert.equal(labels.filter((label) => label === "Work").length, 1)

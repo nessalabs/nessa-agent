@@ -92,7 +92,7 @@ open children that are at work (their agent is running a turn) or were made
 and not yet given work. At or past `subagents.maxLiveThreads` it refuses with
 `thread_limit_reached`. Inside its turn the agent sends a made thread its
 work or closes it, or waits with `subscribe` and the busy thread's
-`executionId` for its turn to end, then creates the next. A place frees when
+`turnId` for its turn to end, then creates the next. A place frees when
 the child's agent goes idle, which can follow the turn's end by a moment, so a
 refusal right after the wait is tried again. The agent cannot end its turn and
 create the next thread from the report's turn instead: only a turn the person

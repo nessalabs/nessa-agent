@@ -33,10 +33,10 @@ pub enum ArtifactSource {
         turn: Option<ExecutionId>,
     },
     /// Written by the person in the record's actor, from a surface of
-    /// theirs (`artifact.revise`): never the first version of a name.
+    /// theirs (`artifacts.addVersion`): never the first version of a name.
     Person,
     /// Written by the installed app `app` for the person in the record's
-    /// actor (`artifact.save` on the app's own session). The person is the
+    /// actor (`artifacts.create` on the app's own session). The person is the
     /// one who acted, as for [`Self::Person`]; the app is named beside them
     /// and is never a person of its own. It may be the first version of a
     /// name. This type does not check that the app was allowed to write

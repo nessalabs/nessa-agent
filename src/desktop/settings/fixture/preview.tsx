@@ -18,6 +18,7 @@ import {
 } from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
+import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
@@ -68,7 +69,7 @@ import { TeamsProvider } from "../ui/teams-context"
 import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import describedAgents from "../../../../protocol/defaults/agents-described.json"
-import type { AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import type { TeamPerson, WaitingInvite } from "../../teams"
 
 const params = new URLSearchParams(window.location.search)
@@ -152,14 +153,14 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
   list: async () => ({
     state: "connected",
     streamState: "live",
-    hooks: [
+    items: [
       {
         hookId: "hook_preview_github",
         label: "GitHub PR alerts",
         provider: "github",
-        conversationId: "11111111-1111-4111-8111-111111111111",
+        sessionId: "11111111-1111-4111-8111-111111111111",
         url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-        createdAt: 1_750_000_000,
+        createdAtSeconds: 1_750_000_000,
         deliveredCount: 4,
         needsSigningSecret: false,
       },
@@ -167,9 +168,9 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
         hookId: "hook_preview_stripe",
         label: "Payments",
         provider: "stripe",
-        conversationId: "11111111-1111-4111-8111-111111111111",
+        sessionId: "11111111-1111-4111-8111-111111111111",
         url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-        createdAt: 1_750_000_050,
+        createdAtSeconds: 1_750_000_050,
         deliveredCount: 0,
         needsSigningSecret: true,
       },
@@ -180,9 +181,9 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
       hookId: "hook_preview_created",
       label: input.label,
       provider: input.provider,
-      conversationId: input.conversationId,
+      sessionId: input.sessionId,
       url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-      createdAt: 1_750_000_100,
+      createdAtSeconds: 1_750_000_100,
       deliveredCount: 0,
       needsSigningSecret: sendersWithTheirOwnSecret.has(input.provider),
     },
@@ -198,30 +199,35 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
   revoke: async () => ({
     state: "connected",
     streamState: "idle",
-    hooks: [],
+    items: [],
   }),
   deadLetters: async () => ({
     items: [
       {
-        id: "dl_1",
+        deadLetterId: "dl_1",
         hookId: "hook_preview_github",
         hookLabel: "GitHub PR alerts",
         provider: "github",
         count: 3,
-        at: 1_750_000_060,
+        atSeconds: 1_750_000_060,
         reason: "invalid_signature",
       },
-      { id: "dl_2", count: 12, at: 1_750_000_070, reason: "given_up" },
+      { deadLetterId: "dl_2", count: 12, atSeconds: 1_750_000_070, reason: "given_up" },
       {
-        id: "dl_3",
+        deadLetterId: "dl_3",
         hookId: "hook_preview_github",
         hookLabel: "GitHub PR alerts",
         provider: "github",
         count: 1,
-        at: 1_750_000_080,
+        atSeconds: 1_750_000_080,
         reason: "turn_unconfirmed",
       },
-      { id: "dl_4", count: 7, at: 1_750_000_090, reason: "unknown_hook" },
+      {
+        deadLetterId: "dl_4",
+        count: 7,
+        atSeconds: 1_750_000_090,
+        reason: "unknown_hook",
+      },
     ],
   }),
   dismissDeadLetter: async () => ({ items: [] }),
@@ -231,7 +237,7 @@ const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
   list: async () => ({
     state: "disconnected",
     streamState: "idle",
-    hooks: [],
+    items: [],
   }),
   deadLetters: async () => ({ items: [] }),
 }
@@ -392,15 +398,20 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
     list: async () => ({
       revision,
       teams: [
-        { id: "org", parentId: null, name: "Acme Corp", memberCount: orgPeople.length },
         {
-          id: "eng",
+          groupId: "org",
+          parentId: null,
+          name: "Acme Corp",
+          memberCount: orgPeople.length,
+        },
+        {
+          groupId: "eng",
           parentId: "org",
           name: "Engineering",
           memberCount: engMemberIds.size,
         },
         {
-          id: "design",
+          groupId: "design",
           parentId: "org",
           name: "Design",
           memberCount: designMemberIds.size,
@@ -565,7 +576,7 @@ const cloudBoxesFixture: GatewayRegistryPort = {
   deleteCloudBox: pending,
   cloudBoxes: {
     list: async () => ({
-      boxes: [
+      items: [
         boxOf("Studio", "running", { extraMachines: ["vm-second"] }),
         boxOf("Notes", "asking"),
         boxOf("Archive", "refused", { refusedFor: "lost_its_label", lostItsLabel: true }),
@@ -634,7 +645,7 @@ const rentedMachinesFixture = (connected: boolean): RentedMachinesGateway => ({
   accounts: async () => ({
     ok: true,
     value: {
-      accounts: [
+      items: [
         { cloud: "modal", connected, endsMachinesItself: true },
         { cloud: "lambda", connected, endsMachinesItself: false },
       ],
@@ -646,10 +657,17 @@ const rentedMachinesFixture = (connected: boolean): RentedMachinesGateway => ({
   groups: async (cloud) => ({
     ok: true,
     value: {
-      groups:
+      items:
         cloud === "modal"
           ? []
-          : [{ group: "sweep-lr", machines: 4, ready: true, endsAt: 1_700_097_600 }],
+          : [
+              {
+                group: "sweep-lr",
+                machines: 4,
+                ready: true,
+                endsAtSeconds: 1_700_097_600,
+              },
+            ],
       complete: true,
     },
   }),
@@ -660,12 +678,22 @@ const rentedMachinesPreviews: Readonly<Record<string, RentedMachinesGateway>> = 
   "accounts-clouds": rentedMachinesFixture(true),
 }
 
+const awayKeysFixture = (saved: boolean): AwayKeysGateway => ({
+  read: async () => ({ ok: true, keys: [{ agent: "claude", saved }] }),
+  save: pending,
+  remove: pending,
+})
+const awayKeysPreviews: Readonly<Record<string, AwayKeysGateway>> = {
+  accounts: awayKeysFixture(false),
+  "accounts-clouds": awayKeysFixture(true),
+}
+
 const permissionRulesFixture: PermissionRulesGateway = {
   read: async () => ({
     ok: true,
     rules: [
       {
-        id: "pr_preview_1",
+        ruleId: "pr_preview_1",
         revision: "1",
         workspace: "/workspace/app",
         source: "claude",
@@ -702,7 +730,8 @@ const pluginsAppsFixture = pluginsPreview
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
   pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
-if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
+if (pluginsPreview || view?.startsWith("accounts"))
+  learnAgents(describedAgents as AgentsListDetailsResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
   list: async () => ({
@@ -942,6 +971,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                           >
                                             <RentedMachinesProvider
                                               gateway={rentedMachinesPreviews[view ?? ""]}
+                                              awayKeys={awayKeysPreviews[view ?? ""]}
                                             >
                                               <CloudProvider
                                                 sources={cloudPreview}

@@ -112,13 +112,18 @@ where
 
     async fn read(&mut self) -> Result<Read<S::Change>, NotRead> {
         let (access, source, after) = (&self.access, &mut self.source, self.after.as_ref());
-        in_turn(&self.turns.read, self.limits.read, async {
-            let caller = access.admit().await?;
-            let read = source.read(&caller, after).await?;
-            access.admit().await?;
-            Ok(read)
-        })
-        .await
+        loop {
+            let read = in_turn(&self.turns.read, self.limits.read, async {
+                let caller = access.admit().await?;
+                let read = source.read(&caller, after).await?;
+                access.admit().await?;
+                Ok(read)
+            });
+            match read.await {
+                Err(NotRead::Later(wait)) => clock::sleep(wait).await,
+                read => return read,
+            }
+        }
     }
 
     async fn ask_when_due(&mut self, caller: &mut Caller) -> Result<(), Ended> {
@@ -199,7 +204,7 @@ where
             .map(|Row { change, place }| Ok((json(change)?, place.clone())))
             .collect::<Result<_, Ended>>()?;
         let (place, facts, reads_on, look_again) = match read.then {
-            Then::ReadOn(place) => (Some(place), Vec::new(), true, None),
+            Then::ReadOn(place) => (place, Vec::new(), true, None),
             Then::Rest {
                 place,
                 facts,
@@ -255,7 +260,7 @@ impl Found {
         };
         if place.is_none() {
             let all = fingerprint(rows.iter().map(|(change, _)| change).chain(&facts));
-            if caller.whole.replace(all) == Some(all) {
+            if caller.whole.replace(all) == Some(all) && (reads_on || caller.level) {
                 return Vec::new();
             }
         } else {

@@ -49,14 +49,14 @@ fn projected(
     let attachments: Vec<_> = uploads(record)
         .map(|(file, name)| TranscriptAttachment {
             attachment_id: file.digest().to_string(),
-            mime_type: file.media_type().as_str().to_owned(),
+            media_type: file.media_type().as_str().to_owned(),
             size: file.size(),
             name: name.map(str::to_owned),
         })
         .collect();
     Some(TranscriptTurn {
         turn,
-        execution_id: Some(message.execution_id),
+        turn_id: Some(message.execution_id),
         said: message.user_text,
         reply: message
             .parts
@@ -175,11 +175,11 @@ pub fn page(
         .map_err(|_| PageError::InvalidCursor)?;
     let (root_conversation_id, parent_conversation_id) = lineage(id, snapshot);
     let mut result = TranscriptPage {
-        conversation_id: id.to_string(),
-        root_conversation_id,
-        parent_conversation_id,
+        session_id: id.to_string(),
+        root_session_id: root_conversation_id,
+        parent_session_id: parent_conversation_id,
         omitted_turns: fork.map_or(0, |(_, history)| u64::from(history.omitted())),
-        turns: Vec::new(),
+        items: Vec::new(),
         next: None,
     };
     let mut stepper = TranscriptPageStepper::for_transcript(limit);
@@ -191,7 +191,7 @@ pub fn page(
         let mut turn = if let Some(previous) = copied.get(index) {
             TranscriptTurn {
                 turn: index as u64,
-                execution_id: None,
+                turn_id: None,
                 said: previous.said().unwrap_or_default().into(),
                 reply: previous.reply().unwrap_or_default().into(),
                 tools: None,
@@ -200,7 +200,7 @@ pub fn page(
             }
         } else {
             let record = &records[index - copied.len()];
-            let Some(turn) = projected(&result.conversation_id, record, index as u64, tools) else {
+            let Some(turn) = projected(&result.session_id, record, index as u64, tools) else {
                 continue;
             };
             turn
@@ -213,7 +213,7 @@ pub fn page(
             result.next = Some(next);
             break;
         }
-        result.turns.push(turn);
+        result.items.push(turn);
     }
     Ok(result)
 }

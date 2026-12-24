@@ -22,7 +22,7 @@ export default story(
   },
   async (context) => {
     const selection = await seedSelection(context, "claude", "codex")
-    const { client, conversationId, target, destination, abort } = selection
+    const { client, sessionId: conversationId, target, destination, abort } = selection
     const window = await context.people.owner.window("chromium")
     const { page } = window
     try {
@@ -37,7 +37,7 @@ export default story(
         applied: true,
         approvalMode: "ask",
       })
-      const applied = await client.sessions.get({ conversationId })
+      const applied = await client.sessions.get({ sessionId: conversationId })
       assert.equal(applied.handoffs.length, 1)
       assert.equal(applied.model, target.modelId)
       assert.equal(applied.messages.length, 1)

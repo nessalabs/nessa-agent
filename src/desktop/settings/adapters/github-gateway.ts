@@ -25,18 +25,17 @@ const refusals: Record<GithubRefusal, string> = {
   [GithubRefusalCode.VaultLocked]: "Unlock Nessa to access your GitHub connection.",
   [GithubRefusalCode.GithubLiveUnavailable]:
     "Couldn't change live GitHub events. Check your connection and the Nessa App's repository permissions, then try again.",
-  [GithubRefusalCode.GithubLiveCapacity]:
+  [GithubRefusalCode.GithubLiveLimitReached]:
     "Live events support up to 16 selected repositories. Choose fewer repositories on GitHub and try again.",
-  [GithubRefusalCode.GithubNotConfigured]:
-    "GitHub sign-in isn't available on this gateway.",
+  [GithubRefusalCode.NotSupported]: "GitHub sign-in isn't available on this gateway.",
   [GithubRefusalCode.GithubUnreachable]:
     "Couldn't reach GitHub. Check the connection and try again.",
   [GithubRefusalCode.GithubNotConnected]: "Connect GitHub first, then try again.",
   [GithubRefusalCode.GithubRejected]:
     "GitHub refused the Nessa app. Update Nessa and try again.",
-  [GithubRefusalCode.GithubStorageUnavailable]:
+  [GithubRefusalCode.Unavailable]:
     "Couldn't remove the sign-in. It is still in use; try again.",
-  [GithubRefusalCode.GithubAuditUnavailable]:
+  [GithubRefusalCode.AuditUnavailable]:
     "Couldn't keep a record of the change. Try again.",
   [GithubRefusalCode.Forbidden]:
     "This window isn't allowed to change the GitHub sign-in.",

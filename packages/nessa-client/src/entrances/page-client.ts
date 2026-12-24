@@ -46,9 +46,9 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
   })
   const files = chatFiles({
     upload: pieceUpload((piece, options) =>
-      calls.request("attachment.write", piece, options),
+      calls.request("attachments.writeUpload", piece, options),
     ),
-    readRange: (range, options) => calls.request("artifact.read", range, options),
+    readRange: (range, options) => calls.request("artifacts.read", range, options),
     clock: systemClock,
   })
   const client = Object.freeze({ ...groupsOf(pluginGroups, calls), files })

@@ -1,5 +1,7 @@
 use super::{validator, CallError, Job, Probe, Session, Unavailable};
-use nessa_contract_work::shapes::{ProviderCloseOutcome as Outcome, ProviderCloseParams};
+use nessa_contract_work::shapes::{
+    IssueProvidersCloseIssueParams, ProviderCloseOutcome as Outcome,
+};
 use nessa_issues::application::provider::{Checkpoint, ContentKind};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -21,7 +23,7 @@ impl Job {
     pub(crate) fn close(
         probe: &Probe,
         before: &Checkpoint,
-        params: &ProviderCloseParams,
+        params: &IssueProvidersCloseIssueParams,
     ) -> Result<Self, Unavailable> {
         let (handle, descriptor) = before
             .descriptors

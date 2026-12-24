@@ -183,9 +183,9 @@ describe("organization edits, every order up to five steps", () => {
     const refused = orgEditReducer(saving, {
       type: "saveRefused",
       seq: 1,
-      refusal: "forbidden",
+      refusal: "not_allowed",
     })
-    expect(refused.refusal).toEqual({ kind: "rule", refusal: "forbidden" })
+    expect(refused.refusal).toEqual({ kind: "rule", refusal: "not_allowed" })
     const again = orgEditReducer(
       orgEditReducer(refused, { type: "rereadDone", rereads: 1 }),
       {

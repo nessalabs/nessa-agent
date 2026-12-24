@@ -2,9 +2,9 @@ use super::super::artifacts::library;
 use super::*;
 use crate::product::following::OneArtifact;
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, Read, Then};
-use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use std::sync::atomic::AtomicUsize;
 
 struct ArtifactFixture {
@@ -30,7 +30,11 @@ impl ArtifactFixture {
 
     async fn stands(&self) -> u64 {
         let caller = caller(&self.inner.session, "look".into());
-        let read = self.inner.service.readable_artifact(&caller, self.id()).await;
+        let read = self
+            .inner
+            .service
+            .readable_artifact(&caller, self.id())
+            .await;
         read.unwrap().change
     }
 }
@@ -40,7 +44,7 @@ impl SourceHarness for ArtifactFixture {
     type Source = OneArtifact;
 
     async fn follow(&self) -> OneArtifact {
-        OneArtifact::new(&self.inner.state, self.id())
+        OneArtifact::new(&self.inner.state, self.id(), None)
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -50,15 +54,15 @@ impl SourceHarness for ArtifactFixture {
     async fn change(&self) -> String {
         let count = self.comments.fetch_add(1, Ordering::SeqCst);
         let ask = json!({"requestId": format!("comment {count}"), "artifactId": self.artifact, "version": 1, "text": "Shorter."});
-        self.inner.carried_out("artifact.comment", ask).await;
-        format!("\"change\":{}", self.stands().await)
+        self.inner.carried_out("artifacts.addComment", ask).await;
+        format!("\"revision\":{}", self.stands().await)
     }
 }
 
 impl Client {
     async fn follow_artifact(&mut self, follow: &str, artifact: &str) -> Value {
         let ask = json!({"followId": follow, "artifactId": artifact});
-        self.ask("artifact.follow", ask).await
+        self.ask("artifacts.follow", ask).await
     }
 
     async fn stands(&mut self, follow: &str) -> (u64, u64) {
@@ -67,7 +71,7 @@ impl Client {
         let change = &told["payload"]["change"];
         (
             change["version"].as_u64().unwrap(),
-            change["change"].as_u64().unwrap(),
+            change["revision"].as_u64().unwrap(),
         )
     }
 }
@@ -83,7 +87,7 @@ async fn spec_artstore_028_a_follower_hears_each_change() {
         inner, artifact, ..
     } = ArtifactFixture::new().await;
     let folder = json!({"requestId": "folder", "name": "Trips", "place": {}});
-    let folder = inner.carried_out("folder.create", folder).await["folder"]["folderId"].clone();
+    let folder = inner.carried_out("folders.create", folder).await["folder"]["folderId"].clone();
     let other = inner.note("other.md").await;
     let mut client = inner.connect();
     assert_eq!(client.follow_artifact("plan", &artifact).await["ok"], true);
@@ -91,15 +95,19 @@ async fn spec_artstore_028_a_follower_hears_each_change() {
     assert_eq!(version, 1);
     for (method, params) in [
         (
-            "artifact.rename",
-            json!({"requestId": "rename", "artifactId": artifact, "expectedName": "plan.md", "name": "trip.md"}),
+            "artifacts.rename",
+            json!({"requestId": "rename", "artifactId": artifact, "ifName": "plan.md", "name": "trip.md"}),
         ),
         (
-            "artifact.move",
+            "artifacts.move",
             json!({"requestId": "move", "artifactId": artifact, "place": {"folderId": folder}}),
         ),
         (
-            "artifact.comment",
+            "folders.delete",
+            json!({"requestId": "empty", "folderId": folder}),
+        ),
+        (
+            "artifacts.addComment",
             json!({"requestId": "comment", "artifactId": artifact, "version": 1, "text": "Shorter."}),
         ),
     ] {
@@ -109,9 +117,11 @@ async fn spec_artstore_028_a_follower_hears_each_change() {
         at = now;
     }
     let elsewhere = json!({"requestId": "elsewhere", "artifactId": other, "version": 1, "text": "Not this one."});
-    inner.carried_out("artifact.comment", elsewhere).await;
+    inner.carried_out("artifacts.addComment", elsewhere).await;
     client.nothing_told("plan").await;
-    let stopped = client.ask("follows.stop", json!({"followId": "plan"})).await;
+    let stopped = client
+        .ask("follows.stop", json!({"followId": "plan"}))
+        .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
     inner.delete_note(&artifact).await;
     client.nothing_told("plan").await;
@@ -127,15 +137,9 @@ async fn spec_artstore_029_a_deleted_artifact_ends_its_follow() {
     client.follow_artifact("plan", &artifact).await;
     client.stands("plan").await;
     inner.delete_note(&artifact).await;
-    assert_eq!(
-        refusal(&client.told("plan").await),
-        "artifact_not_found"
-    );
+    assert_eq!(refusal(&client.told("plan").await), "artifact_not_found");
     client.follow_artifact("again", &artifact).await;
-    assert_eq!(
-        refusal(&client.told("again").await),
-        "artifact_not_found"
-    );
+    assert_eq!(refusal(&client.told("again").await), "artifact_not_found");
     client.close().await;
 }
 
@@ -151,11 +155,11 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
     grants(&inner.authority, &["machines.read", "agents.read"]);
     let mut stranger = inner.connect();
     stranger.follow_artifact("plan", artifact).await;
-    assert_eq!(refusal(&stranger.told("plan").await), "forbidden");
+    assert_eq!(refusal(&stranger.told("plan").await), "not_allowed");
     let gone = caller(&inner.session, "elsewhere".into());
     let deleted = inner.service.delete_artifact(gone, fixture.id()).await;
     deleted.unwrap();
-    assert_eq!(refusal(&client.told("plan").await), "forbidden");
+    assert_eq!(refusal(&client.told("plan").await), "not_allowed");
     stranger.close().await;
     client.close().await;
 }
@@ -165,7 +169,7 @@ async fn spec_artstore_029_a_paired_device_and_another_person_follow_nothing() {
     let allowed = nessa_types::permissions::person_and(&[]);
     for (principal, paired, refused) in [
         ("someone-else", false, "artifact_not_found"),
-        ("principal", true, "forbidden"),
+        ("principal", true, "not_allowed"),
     ] {
         let ArtifactFixture {
             inner, artifact, ..
@@ -199,10 +203,7 @@ async fn spec_artstore_029_a_gateway_that_keeps_no_artifacts_says_so_for_good() 
     let mut client = inner.connect();
     let artifact = ArtifactId::from_bytes([7; 16]).to_string();
     client.follow_artifact("plan", &artifact).await;
-    assert_eq!(
-        refusal(&client.told("plan").await),
-        "unknown_method"
-    );
+    assert_eq!(refusal(&client.told("plan").await), "not_supported");
     client.close().await;
 }
 

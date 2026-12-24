@@ -11,13 +11,13 @@ function over(answers: Answers) {
 }
 
 const refused = () => {
-  throw refusing("forbidden")
+  throw refusing("not_allowed")
 }
 
 it("reads the remembered rules and names the press in a removal", async () => {
   const { gateway, asked } = over({
-    "conversation.permissionRules": ({ requestId }) => ({ requestId, rules: [] }),
-    "conversation.revokePermissionRule": ({ requestId }) => ({
+    "permissionRules.list": ({ requestId }) => ({ requestId, items: [] }),
+    "permissionRules.revoke": ({ requestId }) => ({
       requestId,
       applied: false,
     }),
@@ -32,8 +32,8 @@ it("reads the remembered rules and names the press in a removal", async () => {
 
 it("reads the trusted servers and names the one it stops trusting", async () => {
   const { gateway, asked } = over({
-    "apps.trusted": () => ({ servers: ["board"] }),
-    "apps.untrust": ({ requestId }) => ({ requestId, applied: true }),
+    "plugins.listTrusted": () => ({ items: ["board"] }),
+    "plugins.revokeTrust": ({ requestId }) => ({ requestId, applied: true }),
   })
   expect(await gateway.trustedApps?.read()).toEqual({ ok: true, servers: ["board"] })
   expect(await gateway.trustedApps?.untrust("board", "r2")).toEqual({
@@ -45,12 +45,12 @@ it("reads the trusted servers and names the one it stops trusting", async () => 
 
 it("says a refused or unanswered call did not happen as asked", async () => {
   const { gateway } = over({
-    "conversation.permissionRules": refused,
-    "conversation.revokePermissionRule": () => {
+    "permissionRules.list": refused,
+    "permissionRules.revoke": () => {
       throw losing()
     },
-    "apps.trusted": refused,
-    "apps.untrust": refused,
+    "plugins.listTrusted": refused,
+    "plugins.revokeTrust": refused,
   })
   expect(await gateway.read()).toEqual({ ok: false })
   expect(await gateway.revoke("rule", "r1")).toEqual({ ok: false })

@@ -68,9 +68,9 @@ export default story(
         .first()
         .waitFor({ timeout: STEP_MS })
 
-      const running = await client.sessions.get({ conversationId })
+      const running = await client.sessions.get({ sessionId: conversationId })
       const task = (running.tools ?? []).find(
-        (tool) => tool.executionId === turn.executionId && tool.backgroundTaskId,
+        (tool) => tool.turnId === turn.turnId && tool.backgroundTaskId,
       )
       assert.ok(task, "background tool row must exist")
       assert.equal(task.status, "running")
@@ -94,14 +94,13 @@ export default story(
 
       const completed = await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           const original = (view.tools ?? []).find(
-            (tool) =>
-              tool.toolId === task.toolId && tool.executionId === task.executionId,
+            (tool) => tool.toolId === task.toolId && tool.turnId === task.turnId,
           )
           const continuation = view.messages.find(
             (message) =>
-              message.executionId === `background-${task.backgroundTaskId}` &&
+              message.turnId === `background-${task.backgroundTaskId}` &&
               isEnded(message.status),
           )
           return original?.status === "completed" && continuation !== undefined
@@ -117,7 +116,7 @@ export default story(
       assert.equal(completed.continuation.userText, "")
       assert.equal(
         completed.view.messages.filter(
-          (message) => message.executionId === completed.continuation.executionId,
+          (message) => message.turnId === completed.continuation.turnId,
         ).length,
         1,
       )

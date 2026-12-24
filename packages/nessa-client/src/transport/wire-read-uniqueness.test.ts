@@ -54,23 +54,23 @@ it("rejects raw duplicates in the answers to reads and preserves unique foreign 
     })
     const cases = [
       {
-        call: () => session.request("conversation.recordsHead", {}),
+        call: () => session.request("sessions.getRecordsHead", {}),
         payload: { scope, head: "1" },
       },
       {
-        call: () => session.request("conversation.recordsPage", {}),
+        call: () => session.request("sessions.listRecords", {}),
         payload: { request, records: [{ position: "1", id: "record", payload: "AQ==" }] },
       },
       {
-        call: () => session.request("conversation.catalogueHead", {}),
+        call: () => session.request("sessions.getCatalogHead", {}),
         payload: { scope, head: "1" },
       },
       {
-        call: () => session.request("conversation.catalogueManifest", {}),
+        call: () => session.request("sessions.listCatalog", {}),
         payload: { request: manifest, entries: [descriptor], hasMore: false },
       },
       {
-        call: () => session.request("conversation.catalogueResolve", {}),
+        call: () => session.request("sessions.getCatalogEntry", {}),
         payload: { pass, descriptor, entry: descriptor, payload: "" },
       },
     ]

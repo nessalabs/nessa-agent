@@ -32,10 +32,10 @@ pub struct CopiesArea {
 
 answers! {
     CopiesArea {
-        CopiesStatus => status,
+        CopiesGetStatus => status,
         CopiesSet => set,
         CopiesSetArtifact => set_artifact,
-        CopiesComputers => computers,
+        CopiesListComputers => computers,
         CopiesList => list,
         CopiesFind => find,
         CopiesRead => read,
@@ -46,8 +46,8 @@ impl CopiesArea {
     fn keeper(&self) -> Result<&Arc<CopyKeeper>, Refusal> {
         self.keeper.as_ref().map_err(|why| {
             own(match why {
-                NoCopies::NotConfigured => CopiesErrorCode::NessaCloudNotConfigured,
-                NoCopies::StorageUnavailable => CopiesErrorCode::CopiesStorageUnavailable,
+                NoCopies::NotConfigured => CopiesErrorCode::CloudNotSetUp,
+                NoCopies::StorageUnavailable => CopiesErrorCode::Unavailable,
             })
         })
     }

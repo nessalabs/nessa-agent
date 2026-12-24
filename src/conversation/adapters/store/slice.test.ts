@@ -37,7 +37,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 const view = (id: string, text = ""): ConversationView => ({
-  conversationId: id,
+  sessionId: id,
   artifacts: [],
   notes: [],
   unreadable: [],
@@ -182,7 +182,7 @@ describe("gateway conversation projection", () => {
     expect(conversation.serverConversationId).toBeTruthy()
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId: conversation.serverConversationId,
+        sessionId: conversation.serverConversationId,
         text: "hello",
       }),
     )
@@ -210,7 +210,7 @@ describe("gateway conversation projection", () => {
     store.dispatch(setDraft({ draft: textContent("later"), id: "c0" }))
     await Promise.resolve()
     expect(send).toHaveBeenCalledTimes(2)
-    expect(new Set(send.mock.calls.map(([input]) => input.executionId)).size).toBe(2)
+    expect(new Set(send.mock.calls.map(([input]) => input.turnId)).size).toBe(2)
     gate.resolve()
     await Promise.all([first, second])
     expect(store.getState().conversation.conversations[0]!.draft).toEqual(
@@ -264,17 +264,16 @@ describe("gateway conversation projection", () => {
     expect(turn).toMatchObject({ from: "user", receipt: "unknown", content })
     expect(store.getState().conversation.conversations[0]!.turns).toHaveLength(1)
     fail = false
-    if (turn.from !== "user" || !turn.executionId)
-      throw new Error("missing receipt identity")
+    if (turn.from !== "user" || !turn.turnId) throw new Error("missing receipt identity")
     await store.dispatch(
       controlConversation({
         id: "c0",
         control: {
           kind: "retry",
           target: executionTargets({
-            conversationId:
+            sessionId:
               store.getState().conversation.conversations[0]!.serverConversationId!,
-            messages: [{ executionId: turn.executionId }],
+            messages: [{ turnId: turn.turnId }],
             pending: [],
           })[0]!,
         },
@@ -300,7 +299,7 @@ describe("gateway conversation projection", () => {
             ...view(id, "B"),
             messages: [
               {
-                executionId: "B",
+                turnId: "B",
                 userText: "Later",
                 attachments: [],
                 files: [],
@@ -315,7 +314,7 @@ describe("gateway conversation projection", () => {
     )
     await store.dispatch(sendDraft({ content: textContent("local") }))
     const turn = store.getState().conversation.conversations[0]?.turns[0]
-    if (!turn || turn.from !== "user" || !turn.executionId)
+    if (!turn || turn.from !== "user" || !turn.turnId)
       throw new Error("missing uncertain submission")
     expect(turn.observedInput).toBeNull()
     await store.dispatch(followConversation("c0"))
@@ -325,9 +324,9 @@ describe("gateway conversation projection", () => {
         control: {
           kind: "retry",
           target: executionTargets({
-            conversationId:
+            sessionId:
               store.getState().conversation.conversations[0]!.serverConversationId!,
-            messages: [{ executionId: turn.executionId }],
+            messages: [{ turnId: turn.turnId }],
             pending: [],
           })[0]!,
         },
@@ -337,7 +336,7 @@ describe("gateway conversation projection", () => {
       store
         .getState()
         .conversation.conversations[0]?.turns.find(
-          (held) => held.from === "user" && held.executionId === turn.executionId,
+          (held) => held.from === "user" && held.turnId === turn.turnId,
         ),
     ).toMatchObject({ observedInput: "B", receipt: "unknown" })
   })
@@ -367,14 +366,13 @@ describe("gateway conversation projection", () => {
     const sending = store.dispatch(sendDraft({ content: textContent("hello") }))
     await Promise.resolve()
     const turn = store.getState().conversation.conversations[0]!.turns[0]!
-    if (turn.from !== "user" || !turn.executionId) throw new Error("missing turn")
+    if (turn.from !== "user" || !turn.turnId) throw new Error("missing turn")
     const stopping = store.dispatch(stopGenerating(undefined))
     await Promise.resolve()
     expect(stop).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId:
-          store.getState().conversation.conversations[0]!.serverConversationId,
-        executionId: turn.executionId,
+        sessionId: store.getState().conversation.conversations[0]!.serverConversationId,
+        turnId: turn.turnId,
       }),
     )
     expect(close).not.toHaveBeenCalled()
@@ -396,10 +394,10 @@ describe("gateway conversation projection", () => {
     const stop = vi.fn(async () => {})
     const close = vi.fn(async () => {})
     const seen = view("rev")
-    seen.conversationId = serverId(1)
+    seen.sessionId = serverId(1)
     seen.messages = [
       {
-        executionId: "active",
+        turnId: "active",
         parts: [
           {
             offset: 0,
@@ -417,7 +415,7 @@ describe("gateway conversation projection", () => {
     ]
     seen.pending = [
       {
-        executionId: "queued",
+        turnId: "queued",
         text: "later",
         attachments: [],
         files: [],
@@ -439,7 +437,7 @@ describe("gateway conversation projection", () => {
     await store.dispatch(followConversation(id))
     await store.dispatch(stopGenerating({ conversationId: id }))
     expect(stop).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: serverId(1), executionId: "active" }),
+      expect.objectContaining({ sessionId: serverId(1), turnId: "active" }),
     )
     expect(close).not.toHaveBeenCalled()
   })
@@ -644,9 +642,9 @@ describe("gateway conversation projection", () => {
         control: {
           kind: "remove",
           target: executionTargets({
-            conversationId:
+            sessionId:
               store.getState().conversation.conversations[0]!.serverConversationId!,
-            messages: [{ executionId: "queued" }],
+            messages: [{ turnId: "queued" }],
             pending: [],
           })[0]!,
         },
@@ -654,23 +652,23 @@ describe("gateway conversation projection", () => {
     )
     expect(answer).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId: id,
-        review: "0".repeat(32),
-        executionId: "execution",
+        sessionId: id,
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
       }),
       "deny",
     )
     expect(cancel).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId: id,
-        review: "0".repeat(32),
-        executionId: "execution",
+        sessionId: id,
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
       }),
     )
     expect(remove).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: id, executionId: "queued" }),
+      expect.objectContaining({ sessionId: id, turnId: "queued" }),
     )
   })
 
@@ -757,8 +755,8 @@ it("viewsEqual distinguishes identical views from non-revision changes", async (
     ...structuredClone(base),
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "exec-1",
+        reviewId: "0".repeat(32),
+        turnId: "exec-1",
         permissionId: "perm-1",
         toolId: "tool-1",
         title: "Shell",
@@ -783,7 +781,7 @@ it("viewsEqual distinguishes identical views from non-revision changes", async (
     ...structuredClone(base),
     tools: [
       {
-        executionId: "exec-1",
+        turnId: "exec-1",
         toolId: "tool-1",
         title: "Shell",
         kind: "execute",
@@ -834,11 +832,11 @@ it("viewsEqual distinguishes identical views from non-revision changes", async (
 
 function reviewTarget(conversationId: string) {
   return permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "execution",
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
         options: [{ id: "deny" }],
       },

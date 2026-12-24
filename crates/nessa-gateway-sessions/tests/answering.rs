@@ -8,8 +8,7 @@ use nessa_agent_ports::agent_execution::permissions::{
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
-    ConversationAnswer, ConversationAnswerQuestion, ConversationCancel,
-    ConversationPermissionReview, ConversationQuestionReview,
+    QuestionsAnswer, QuestionsRead, ReviewsAnswer, ReviewsCancel, ReviewsRead,
 };
 use nessa_conversation::application::{
     error_code, AccessAction, ConversationCaller, ConversationError, ListedPermissionRule,
@@ -23,7 +22,7 @@ use nessa_gateway_sessions::stand_ins::{
 use nessa_gateway_sessions::{
     AnsweringArea, Asked, Beside, KeptRules, NoConversations, NotRun, RulesFailed, Shut, Standings,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -32,11 +31,11 @@ const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 const TEXT: &[u8] = b"may it run?";
 
 const METHODS: [&str; 5] = [
-    "conversation.answer",
-    "conversation.answerQuestion",
-    "conversation.cancel",
-    "conversation.permissionReview",
-    "conversation.questionReview",
+    "reviews.answer",
+    "questions.answer",
+    "reviews.cancel",
+    "reviews.read",
+    "questions.read",
 ];
 
 const COMMANDS: usize = 3;
@@ -112,13 +111,13 @@ fn nothing(code: &'static str) -> Said {
 
 fn about(chat: &str, key: &str, more: Value) -> Value {
     let mut params = json!({
-        "conversationId": chat,
+        "sessionId": chat,
         "requestId": "request",
-        "executionId": "turn",
+        "turnId": "turn",
         "permissionId": "asks",
         "questionId": "asks",
-        "review": key,
-        "question": key,
+        "reviewId": key,
+        "questionSetId": key,
     });
     let given = params.as_object_mut().unwrap();
     given.extend(more.as_object().unwrap().clone());
@@ -134,26 +133,32 @@ async fn call_with(
     let mut params = params;
     let given = params.as_object_mut().unwrap();
     let (unknown, more): (&[&str], _) = match method {
-        "conversation.answer" => (&["questionId", "question"], json!({ "optionId": "allow" })),
-        "conversation.answerQuestion" => (&["permissionId", "review"], json!({})),
-        "conversation.cancel" => (&["questionId", "question"], json!({ "reason": "not now" })),
-        "conversation.permissionReview" => (
+        "reviews.answer" => (
+            &["questionId", "questionSetId"],
+            json!({ "optionId": "allow" }),
+        ),
+        "questions.answer" => (&["permissionId", "reviewId"], json!({})),
+        "reviews.cancel" => (
+            &["questionId", "questionSetId"],
+            json!({ "reason": "not now" }),
+        ),
+        "reviews.read" => (
             &[
                 "requestId",
-                "executionId",
+                "turnId",
                 "permissionId",
                 "questionId",
-                "question",
+                "questionSetId",
             ],
             json!({ "offset": 0, "maxBytes": 32_768 }),
         ),
         _ => (
             &[
                 "requestId",
-                "executionId",
+                "turnId",
                 "permissionId",
                 "questionId",
-                "review",
+                "reviewId",
             ],
             json!({ "offset": 0, "maxBytes": 32_768 }),
         ),
@@ -165,15 +170,11 @@ async fn call_with(
         given.entry(name.clone()).or_insert_with(|| value.clone());
     }
     match method {
-        "conversation.answer" => ask::<ConversationAnswer>(area, caller, params).await,
-        "conversation.answerQuestion" => {
-            ask::<ConversationAnswerQuestion>(area, caller, params).await
-        }
-        "conversation.cancel" => ask::<ConversationCancel>(area, caller, params).await,
-        "conversation.permissionReview" => {
-            ask::<ConversationPermissionReview>(area, caller, params).await
-        }
-        _ => ask::<ConversationQuestionReview>(area, caller, params).await,
+        "reviews.answer" => ask::<ReviewsAnswer>(area, caller, params).await,
+        "questions.answer" => ask::<QuestionsAnswer>(area, caller, params).await,
+        "reviews.cancel" => ask::<ReviewsCancel>(area, caller, params).await,
+        "reviews.read" => ask::<ReviewsRead>(area, caller, params).await,
+        _ => ask::<QuestionsRead>(area, caller, params).await,
     }
 }
 
@@ -184,19 +185,19 @@ async fn call(area: &AnsweringArea, method: &str) -> Result<Value, Said> {
 async fn choose(area: &AnsweringArea, option: &str) -> Result<Value, Said> {
     let option = json!({ "optionId": option });
     let params = about(CHAT, &key(), option);
-    call_with(area, &me(), "conversation.answer", params).await
+    call_with(area, &me(), "reviews.answer", params).await
 }
 
 #[tokio::test]
 async fn spec_sessarea_090_an_answer_reaches_what_was_asked() {
     for (method, came) in [
         (
-            "conversation.answer",
+            "reviews.answer",
             AnswerCame::Chosen("allow".to_owned(), PermissionCaller::Grant),
         ),
-        ("conversation.answerQuestion", AnswerCame::Said(None)),
+        ("questions.answer", AnswerCame::Said(None)),
         (
-            "conversation.cancel",
+            "reviews.cancel",
             AnswerCame::Cancelled("not now".to_owned()),
         ),
     ] {
@@ -227,7 +228,7 @@ async fn spec_sessarea_090_what_a_question_was_answered_is_kept() {
         { "key": "two", "values": [], "ownWords": "mine" },
     ] });
     let params = about(CHAT, &key(), choices);
-    call_with(&setup.area, &me(), "conversation.answerQuestion", params)
+    call_with(&setup.area, &me(), "questions.answer", params)
         .await
         .unwrap();
     let said = vec!["one=a+b".to_owned(), "two=mine".to_owned()];
@@ -294,25 +295,25 @@ async fn spec_sessarea_091_a_choice_that_may_not_be_remembered_answers_nothing()
     let away = StandInPhone::forbidding(Shut::NotAllowed);
     let here = StandInPhone::default;
     for (phone, role, rules, code) in [
-        (away, admin(), None, "forbidden"),
-        (
-            here(),
-            Err(AccessError::Unavailable),
-            None,
-            "temporarily_unavailable",
-        ),
+        (away, admin(), None, "not_allowed"),
+        (here(), Err(AccessError::Unavailable), None, "unavailable"),
         (
             here(),
             Err(AccessError::CredentialRevoked),
             None,
-            "unauthorized",
+            "not_signed_in",
         ),
-        (here(), admin(), Some(RulesFailed::NotAllowed), "forbidden"),
+        (
+            here(),
+            admin(),
+            Some(RulesFailed::NotAllowed),
+            "not_allowed",
+        ),
         (
             here(),
             admin(),
             Some(RulesFailed::Unavailable),
-            "temporarily_unavailable",
+            "unavailable",
         ),
     ] {
         let mut setup = setup(StandInDoor::default(), phone, standings(role));
@@ -339,11 +340,8 @@ async fn spec_sessarea_091_an_answer_for_this_once_asks_nobody_who_they_are() {
 async fn spec_sessarea_086_the_door_is_asked_once_and_names_the_method() {
     for method in METHODS {
         for (why, code) in [
-            (Shut::NotAllowed, "forbidden"),
-            (
-                Shut::Because("conversation_deleted"),
-                "conversation_deleted",
-            ),
+            (Shut::NotAllowed, "not_allowed"),
+            (Shut::Because("session_deleted"), "session_deleted"),
         ] {
             let setup = behind(StandInDoor::shut(why));
             assert_eq!(call(&setup.area, method).await, Err(nothing(code)));
@@ -377,7 +375,7 @@ async fn spec_sessarea_086_an_answer_keeps_who_gave_it_apart_from_whose_chat_it_
     };
     let caller = admitted(person("person", "org"), share);
     let params = about(CHAT, &key(), json!({}));
-    call_with(&setup.area, &caller, "conversation.answer", params)
+    call_with(&setup.area, &caller, "reviews.answer", params)
         .await
         .unwrap();
     let came = setup.kept.came();
@@ -456,7 +454,7 @@ async fn spec_sessarea_088_a_refused_answer_says_whether_the_choice_is_spent() {
         });
         let details = Some(json!({ "selectionState": said }));
         assert_eq!(
-            call(&setup.area, "conversation.answer").await,
+            call(&setup.area, "reviews.answer").await,
             Err((Happened::Nothing, "stale_permission", details))
         );
     }
@@ -470,7 +468,7 @@ async fn spec_sessarea_012_no_answering() {
     for method in METHODS {
         assert_eq!(
             call(&setup.area, method).await,
-            Err(nothing("conversations_not_configured")),
+            Err(nothing("not_supported")),
             "{method}"
         );
     }

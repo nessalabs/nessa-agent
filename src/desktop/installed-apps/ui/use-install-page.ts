@@ -10,10 +10,11 @@ export function useInstallPage():
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     const installed =
-      listing.kind === "ready" && listing.apps.some((app) => app.appId === review.appId)
+      listing.kind === "ready" &&
+      listing.apps.some((app) => app.pluginId === review.pluginId)
     if (!(await (installed ? update(gateway, pkg) : setUp(gateway, pkg, review))))
       return false
-    await openInstalledApp(review.appId, pkg, review.digest)
+    await openInstalledApp(review.pluginId, pkg, review.digest)
     return true
   }
 }

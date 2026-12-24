@@ -3,9 +3,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_contract_work::methods::names;
 use nessa_contract_work::shapes::{
-    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName, IssueSlotResult,
-    IssueStartLead, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderProbeParams,
+    IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
+    IssueStartLead, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
+    IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_gateway_work::artifacts::{AskedRange, FilesArea, HeldBy, HeldFiles, NoRange};
 use nessa_gateway_work::issues::{
@@ -136,7 +136,7 @@ impl Trackers for ToTrackers {
     async fn sync(
         &self,
         caller: &Caller,
-        params: &IssueSyncParams,
+        params: &IssuesSyncSourceParams,
     ) -> Result<IssueSyncStatus, TrackerRefused> {
         self.0.sync(caller, params).await
     }
@@ -147,8 +147,8 @@ impl Trackers for ToTrackers {
         board: &Board,
         issue: &Issue,
         slot: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused> {
-        let method = names::ISSUE_SLOT;
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
+        let method = names::ISSUES_OPEN_SLOT;
         self.0
             .open_page(method, caller, &at(board), issue, slot)
             .await
@@ -158,9 +158,9 @@ impl Trackers for ToTrackers {
         &self,
         caller: &Caller,
         board: &Board,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused> {
-        let method = names::ISSUE_SLOT_CALL;
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
+        let method = names::ISSUES_CALL_SLOT;
         self.0.call_page(method, caller, &at(board), params).await
     }
 
@@ -171,7 +171,7 @@ impl Trackers for ToTrackers {
     async fn probe(
         &self,
         caller: &Caller,
-        params: ProviderProbeParams,
+        params: IssueProvidersCheckParams,
     ) -> Result<(), ProbeRefused> {
         self.0.probe(caller, params).await
     }
@@ -179,7 +179,7 @@ impl Trackers for ToTrackers {
     async fn close_issue(
         &self,
         caller: &Caller,
-        params: ProviderCloseParams,
+        params: IssueProvidersCloseIssueParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused> {
         self.0.close_issue(caller, params).await
     }
@@ -209,7 +209,7 @@ pub(crate) fn issues_area(state: &ProductRouteState) -> IssuesArea {
 }
 
 pub(crate) fn with_work_areas(state: ProductRouteState) -> ProductRouteState {
-    if !state.methods_not_set_up().contains(&"issue.update") {
+    if !state.methods_not_set_up().contains(&"issues.update") {
         return state;
     }
     let files = FilesArea {
@@ -222,8 +222,8 @@ pub(crate) fn with_work_areas(state: ProductRouteState) -> ProductRouteState {
 #[test]
 fn a_refusal_of_a_thread_or_the_params_has_its_own_code() {
     for (refused, expected) in [
-        (Refused::ThreadNotFound, "issue_thread_not_found"),
-        (Refused::ThreadNotStarted, "issue_thread_not_started"),
+        (Refused::ThreadNotFound, "session_not_found"),
+        (Refused::ThreadNotStarted, "session_not_started"),
         (Refused::Issue(IssueError::NotFound), "issue_not_found"),
         (Refused::Invalid, "invalid_request"),
     ] {
@@ -238,18 +238,18 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
     let shared: Vec<(&str, SharedAction)> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())
-        .filter(|method| method.starts_with("issue."))
+        .filter(|method| method.starts_with("issues."))
         .filter_map(|method| shared_action(method).map(|action| (method, action)))
         .collect();
     assert_eq!(
         shared,
         vec![
-            ("issue.list", SharedAction::Read),
-            ("issue.read", SharedAction::Read),
-            ("issue.readText", SharedAction::Read),
-            ("issue.comment", SharedAction::Comment),
-            ("issue.follow", SharedAction::Read),
-            ("issue.children", SharedAction::Read),
+            ("issues.list", SharedAction::Read),
+            ("issues.get", SharedAction::Read),
+            ("issues.getText", SharedAction::Read),
+            ("issues.addComment", SharedAction::Comment),
+            ("issues.follow", SharedAction::Read),
+            ("issues.listChildren", SharedAction::Read),
         ]
     );
 }
@@ -259,7 +259,7 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
     use crate::product::method_list::ProductMethod;
     for method in ProductMethod::ALL
         .iter()
-        .filter(|method| method.as_str().starts_with("issue."))
+        .filter(|method| method.as_str().starts_with("issues."))
     {
         let reached = shared_action(method.as_str()).is_some();
         assert_eq!(method.guest(), reached, "{}", method.as_str());
@@ -270,42 +270,42 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
 fn a_guest_calls_only_the_methods_listed_here() {
     use crate::product::method_list::ProductMethod;
     let listed = [
-        "artifact.comment",
-        "artifact.comments",
-        "artifact.get",
-        "artifact.read",
-        "artifact.replies",
-        "artifact.reply",
-        "artifact.resolve",
-        "artifact.versions",
-        "conversation.answer",
-        "conversation.answerQuestion",
-        "conversation.decisions",
-        "conversation.message",
-        "conversation.messageStatus",
-        "conversation.observe",
-        "conversation.peek",
-        "conversation.permissionReview",
-        "conversation.questionReview",
-        "conversation.read",
-        "conversation.readEarlier",
-        "conversation.receipt",
-        "conversation.send",
-        "conversation.steer",
-        "conversation.stop",
-        "conversation.subscribe",
-        "conversation.subscribeEvents",
-        "conversation.unsubscribe",
+        "artifacts.addComment",
+        "artifacts.addReply",
+        "artifacts.follow",
+        "artifacts.get",
+        "artifacts.listComments",
+        "artifacts.listReplies",
+        "artifacts.listVersions",
+        "artifacts.read",
+        "artifacts.resolveComment",
         "follows.stop",
-        "guest.refresh",
-        "issue.children",
-        "issue.comment",
-        "issue.follow",
-        "issue.list",
-        "issue.read",
-        "issue.readText",
-        "share.chats",
-        "share.received",
+        "guests.refresh",
+        "issues.addComment",
+        "issues.follow",
+        "issues.get",
+        "issues.getText",
+        "issues.list",
+        "issues.listChildren",
+        "questions.answer",
+        "questions.read",
+        "reviews.answer",
+        "reviews.read",
+        "sessions.addNote",
+        "sessions.follow",
+        "sessions.followView",
+        "sessions.get",
+        "sessions.getActiveTurn",
+        "sessions.getEarlier",
+        "sessions.getNote",
+        "sessions.getReceipt",
+        "sessions.listAll",
+        "sessions.listDecisions",
+        "sessions.send",
+        "sessions.steer",
+        "shares.listReceived",
+        "shares.listSessions",
+        "turns.stop",
     ];
     let guest: Vec<&str> = ProductMethod::ALL
         .iter()

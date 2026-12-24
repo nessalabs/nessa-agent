@@ -126,7 +126,7 @@ it("draws the files the agent published one after another as one list of cards, 
   const asked: [string, string][] = []
   const read: HeldFileReader = async (conversationId, file) => {
     asked.push([conversationId, file.digest])
-    return new Blob(["png"], { type: file.mimeType })
+    return new Blob(["png"], { type: file.mediaType })
   }
   const digest = `sha256:${"a".repeat(64)}`
   const store = testStore()
@@ -149,7 +149,7 @@ it("draws the files the agent published one after another as one list of cards, 
                   version: 1,
                   name: "chart.png",
                   digest,
-                  mimeType: "image/png",
+                  mediaType: "image/png",
                   size: 3,
                 },
                 {
@@ -158,7 +158,7 @@ it("draws the files the agent published one after another as one list of cards, 
                   version: 1,
                   name: "data.csv",
                   digest,
-                  mimeType: "text/csv",
+                  mediaType: "text/csv",
                   size: 3,
                 },
               ],

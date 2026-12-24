@@ -323,7 +323,6 @@ pub struct GrantUse {
     pub conversation_id: ConversationId,
     /// The Cedar action, `conversation.comment` or `conversation.drive`.
     pub action: &'static str,
-    /// The socket method, such as `conversation.send` or `conversation.steer`.
     pub command: String,
     pub principal_id: PrincipalId,
     pub receiver_id: String,
@@ -367,7 +366,6 @@ impl ResourceKind {
     }
 }
 
-/// One grant as the owner sees it in `conversation.shares`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrant {
     pub conversation_id: ConversationId,
@@ -386,12 +384,6 @@ pub struct ShareGrant {
     pub granted_at_ms: u64,
 }
 
-/// The grants on one conversation, and the catalogue revision they were read
-/// with. A grant, a revoke, or a replacement of the receiver or credential
-/// moves `change_revision`. A change of capabilities or constraints, for the
-/// same receiver and credential, does not. `conversation.shares` names it on
-/// every page, so a later page belongs to the same read only when it names
-/// the same revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrantList {
     pub grants: Vec<ShareGrant>,
@@ -422,15 +414,8 @@ impl ShareGrantTransition {
 /// refused `InvalidInput` (row J30).
 pub const MAX_POLICY_REVISION: u64 = 9_007_199_254_740_991;
 
-/// The most grants one conversation holds. A grant past it is refused
-/// `InvalidInput`. `conversation.shares` returns them a page at a time, so
-/// one answer does not have to hold all of them (`docs/limits.md`).
 pub const MAX_SHARE_GRANTS_PER_CONVERSATION: i64 = 64;
 
-/// The most Drive grants one conversation holds. A grant or change past it
-/// is refused `InvalidInput` (row J9, `docs/limits.md`). One
-/// `conversation.shares` page fits the frame because of its page size, not
-/// because of this bound (row J10).
 pub const MAX_DRIVE_GRANTS_PER_CONVERSATION: i64 = 8;
 
 /// One owner decision about one paired party and one conversation, with who
@@ -656,15 +641,12 @@ impl RevisionHold {
     }
 }
 
-/// What `conversation.share` answers: whether it changed anything, and the
-/// grant's policy revision once it was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantedShare {
     pub applied: bool,
     pub policy_revision: u64,
 }
 
-/// The owner's share commands: `conversation.share`, `.unshare`, `.shares`.
 pub struct ShareConversation<'a> {
     pub conversations: &'a dyn ConversationRepository,
     pub receivers: &'a dyn ReceiverAuthority,
@@ -683,33 +665,6 @@ pub struct ShareConversation<'a> {
 }
 
 impl ShareConversation<'_> {
-    /// Grant `credential`'s receiver `capabilities` on `id` with `policy`, or
-    /// replace the capabilities and constraints it holds there. A drive grant
-    /// needs a policy and any other grant takes none; either mistake is
-    /// `InvalidInput` and writes nothing (row J3). Comment and drive are
-    /// asked of Cedar (`grant.comment`, `grant.drive`) before they are
-    /// written. A denial writes nothing and carries the policy ids Cedar
-    /// named. The capability is the decision: a gateway principal is granted
-    /// comment or drive when those permits allow it. The use case does not
-    /// match a gateway principal on its own.
-    /// The credential must have an active receiver
-    /// binding and a registry answer about that exact credential, or
-    /// `ShareTargetNotPaired`. Whether the caller may share this
-    /// conversation with it is the access policy's (`conversation.share`):
-    /// the conversation the caller's and not deleted, the party paired by
-    /// the caller in its organization, holding `conversation.read` on this
-    /// gateway (an environment's credential serves and can never read, so a
-    /// share to it would record a reader that is not one). Ownership is
-    /// asked first (`conversation.act`), before the credential is looked
-    /// at, so a caller that may not act on `id` is told what acting on it
-    /// would tell it (`NotFound`, `Deleted`) whatever credential it names;
-    /// one that may is told `ShareTargetNotPaired` for a party the policy
-    /// refuses. The store asks ownership again in the transaction that
-    /// writes the grant (row G8). Either kind of party reads only what it is
-    /// granted (`docs/design/auth/peer-gateways.md`, row H8).
-    ///
-    /// Answers the grant's policy revision once the share is made, which a
-    /// later change to it names as `expected_policy_revision` (row J29).
     #[allow(clippy::too_many_arguments)]
     pub async fn share(
         &self,
@@ -916,8 +871,6 @@ impl ShareConversation<'_> {
         self.grants.grants(id).await
     }
 
-    /// The caller may list `id`'s shares, deleted or not
-    /// (`conversation.shares`).
     async fn owner_of(
         &self,
         caller: &ConversationCaller,

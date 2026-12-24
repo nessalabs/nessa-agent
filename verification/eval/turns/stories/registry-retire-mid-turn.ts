@@ -25,9 +25,9 @@ export default story(
     publishCatalogAgents(world.controlDir, [entry])
     const client = await people.owner.app()
     const described = async () =>
-      (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA)
+      (await client.agents.listDetails()).items.find((agent) => agent.name === QUOKKA)
     const listed = async () =>
-      (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
+      (await client.agents.list()).items.some((agent) => agent.agent === QUOKKA)
 
     const offered = await waitFor(
       described,
@@ -36,7 +36,11 @@ export default story(
       "quokka to be offered",
     )
     await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest: offered?.launch?.launchDigest ?? "" },
+      {
+        agent: QUOKKA,
+        enabled: true,
+        ifLaunchDigest: offered?.launch?.launchDigest ?? "",
+      },
       { requestId: "enable-quokka" },
     )
     await waitFor(listed, (value) => value, abort, "the enabled quokka to be listed")
@@ -66,7 +70,8 @@ export default story(
       })
       await sendFromDock(client, conversationId, dock, ACROSS)
       const review = await waitFor(
-        async () => (await client.sessions.get({ conversationId })).permissions[0],
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).permissions[0],
         (entry) => entry !== undefined,
         abort,
         "the running turn to ask before it finishes",
@@ -80,7 +85,7 @@ export default story(
         abort,
         "quokka to leave the catalog while its turn runs",
       )
-      const midTurn = await client.sessions.get({ conversationId })
+      const midTurn = await client.sessions.get({ sessionId: conversationId })
       const running = midTurn.messages.find((message) => message.userText === ACROSS)
       assert.ok(running !== undefined, "the running turn left the chat")
       assert.equal(
@@ -89,8 +94,8 @@ export default story(
         "the turn ended before quokka was retired",
       )
       assert.equal(
-        midTurn.permissions[0]?.review,
-        review.review,
+        midTurn.permissions[0]?.reviewId,
+        review.reviewId,
         "the running turn's question was dropped when quokka was retired",
       )
       await answerReviewCard(
@@ -116,19 +121,20 @@ export default story(
       )
       assert.equal(replyText(across.turn), "Started. Finished.")
       assert.equal(await listed(), false, "a retired catalog agent stays listed")
-      const kept = await client.sessions.get({ conversationId })
+      const kept = await client.sessions.get({ sessionId: conversationId })
       assert.ok(
         kept.messages.some((message) => message.userText === ACROSS),
         "a chat on a retired catalog agent can still be read",
       )
 
       await waitFor(
-        async () => (await client.sessions.get({ conversationId })).lifecycle.phase,
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).lifecycle.phase,
         (phase) => phase === "absent",
         abort,
         "the retired agent's idle harness to be ended",
       )
-      const unopened = await client.sessions.get({ conversationId })
+      const unopened = await client.sessions.get({ sessionId: conversationId })
       assert.equal(
         unopened.lifecycle.phase,
         "absent",
@@ -154,7 +160,7 @@ export default story(
         "the message to a retired catalog agent to be shown as not sent",
       )
       assert.ok(
-        (await client.sessions.get({ conversationId })).messages.every(
+        (await client.sessions.get({ sessionId: conversationId })).messages.every(
           (message) => message.userText !== AFTER,
         ),
         "a message refused because its agent was retired was kept as a turn",

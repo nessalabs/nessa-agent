@@ -4,7 +4,7 @@ A Rust **library** for Nessa-owned identity/access contracts. This first slice
 contains domain models, application DTOs, verification/state/policy ports,
 session identity assembly, current-state authorization, and an embedded Cedar
 adapter and a durable local credential backend. It has no executable or hosted
-identity-provider SDK. The server now integrates these contracts on `/session`;
+identity-provider SDK. The server now integrates these contracts on `/connection`;
 see [local setup and guarantees](../../docs/adr/done/0010-local-authentication.md).
 Publishing remains disabled while the initial API is reviewed.
 
@@ -269,7 +269,7 @@ containing errors are treated as failures even if another policy could permit.
 
 `tests/cedar_flow.rs` exercises authentication through actual Cedar decisions using
 injected test-only credential and state adapters. It covers current-state changes
-rather than caching a decision from login. The `/session` gateway also has a real SDK lifecycle test in
+rather than caching a decision from login. The `/connection` gateway also has a real SDK lifecycle test in
 `scripts/smoke-auth.mjs`.
 
 No external authorization service is called. Policies are parsed once; each check

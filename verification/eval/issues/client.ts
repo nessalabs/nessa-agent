@@ -25,11 +25,14 @@ export async function ownerConnection<T>(
   gateway: GatewayEndpoint,
   instance: string,
   use: (client: PersonClient) => Promise<T>,
+  reconnect?: { readonly maxAttempts?: number },
 ): Promise<T> {
   const client = await connectPerson(
     gateway,
     `eval-issues-${instance}-${process.pid}`,
     readFileSync(gateway.ownerTokenFile, "utf8").trim(),
+    "panel",
+    reconnect,
   )
   try {
     return await use(client)
@@ -75,11 +78,11 @@ export async function everyIssue(
     const page = await client.issues.list({
       includeClosed: true,
       ...(projectId === undefined ? {} : { projectId }),
-      ...(before === undefined ? {} : { before }),
+      ...(before === undefined ? {} : { after: before }),
     })
     if (page.restarted === true) cards.length = 0
-    cards.push(...page.issues)
-    if (!page.more || page.before === undefined) return cards
-    before = page.before
+    cards.push(...page.items)
+    if (!page.more || page.next === undefined) return cards
+    before = page.next
   }
 }

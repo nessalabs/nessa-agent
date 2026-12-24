@@ -12,15 +12,15 @@ const credential = {
   principalId: "outside-app:req:Board",
   organizationId: "org",
   audienceId: "gw",
-  issuedAt: 1,
-  expiresAt: null,
-  revokedAt: null,
+  issuedAtSeconds: 1,
+  expiresAtSeconds: null,
+  revokedAtSeconds: null,
   grants: [],
 }
 
 function keys(answers: Answers) {
   const { calls, asked } = answeringClient({
-    "auth.session": () => ({
+    "connection.get": () => ({
       version: 1,
       gatewayId: "gw",
       buildVersion: "0.2.1",
@@ -29,7 +29,7 @@ function keys(answers: Answers) {
       membershipId: "membership",
       credentialId: "mine",
       audienceId: "gw",
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [],
       complete: true,
       methods: [],
@@ -40,7 +40,7 @@ function keys(answers: Answers) {
     gateway: outsideKeysGateway(async () => calls),
     issued: () =>
       asked
-        .filter(({ method }) => method === "credential.issue")
+        .filter(({ method }) => method === "credentials.issue")
         .map((each) => each.params),
     asked,
   }
@@ -49,7 +49,7 @@ function keys(answers: Answers) {
 const issues = () => ({ credential, secret: "s" })
 
 it("issues an integration key on this gateway with the scope's grants", async () => {
-  const { gateway, issued } = keys({ "credential.issue": issues })
+  const { gateway, issued } = keys({ "credentials.issue": issues })
   expect(await gateway.make("Board", "chats", "req")).toEqual({
     credentialId: "c1",
     secret: "s",
@@ -65,7 +65,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
         role: "member",
         state: "active",
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         ...[...readPermissions, ...workPermissions].map((action) => ({
           action,
@@ -78,13 +78,13 @@ it("issues an integration key on this gateway with the scope's grants", async ()
 
 it("says no secret when the gateway answered this request before", async () => {
   const { gateway } = keys({
-    "credential.issue": () => ({ credential, secretUnavailable: true }),
+    "credentials.issue": () => ({ credential, secretUnavailable: true }),
   })
   expect(await gateway.make("Board", "health", "req")).toEqual({ credentialId: "c1" })
 })
 
 it("sends the same issue for a retry of the same request", async () => {
-  const { gateway, issued } = keys({ "credential.issue": issues })
+  const { gateway, issued } = keys({ "credentials.issue": issues })
   await gateway.make("Board", "chats", "req")
   await gateway.make("Board", "chats", "req")
   expect(issued()).toHaveLength(2)
@@ -93,10 +93,10 @@ it("sends the same issue for a retry of the same request", async () => {
 
 it("says plainly why a key was not made or revoked", async () => {
   const { gateway } = keys({
-    "credential.issue": () => {
+    "credentials.issue": () => {
       throw losing()
     },
-    "credential.revoke": () => {
+    "credentials.revoke": () => {
       throw refusing("credential_not_found")
     },
   })
@@ -105,7 +105,7 @@ it("says plainly why a key was not made or revoked", async () => {
   )
   await expect(gateway.revoke("c1", "req")).rejects.toThrow(/^the gateway refused it$/)
   const away = keys({
-    "auth.session": () => {
+    "connection.get": () => {
       throw losing()
     },
   })
@@ -115,7 +115,7 @@ it("says plainly why a key was not made or revoked", async () => {
 })
 
 it("keeps a long many-byte name inside the gateway's identifier limit", async () => {
-  const { gateway, issued } = keys({ "credential.issue": issues })
+  const { gateway, issued } = keys({ "credentials.issue": issues })
   const requestId = "0b4c8a52-1d7e-4f8a-9c3b-5e6f7a8b9c0d"
   await gateway.make("🦊".repeat(60), "health", requestId)
   const sent = issued()[0] as { principal: { id: string } }
@@ -127,28 +127,26 @@ it("keeps a long many-byte name inside the gateway's identifier limit", async ()
 
 it("lists every page of keys and revokes one under its request", async () => {
   const { gateway, asked } = keys({
-    "credential.list": ({ after }) =>
+    "credentials.list": ({ after }) =>
       after === undefined
-        ? { credentials: [credential], next: "c1" }
+        ? { items: [credential], next: "c1" }
         : {
-            credentials: [
-              { ...credential, id: "c2", principalId: "outside-app:req2:Clock" },
-            ],
+            items: [{ ...credential, id: "c2", principalId: "outside-app:req2:Clock" }],
           },
-    "credential.revoke": () => ({ credentialId: "c2", revision: 2 }),
+    "credentials.revoke": () => ({ credentialId: "c2", revision: 2 }),
   })
   expect((await gateway.list()).map((key) => key.name)).toEqual(["Board", "Clock"])
   await gateway.revoke("c2", "again")
   expect(asked.at(-1)).toEqual({
-    method: "credential.revoke",
+    method: "credentials.revoke",
     params: { credentialId: "c2", requestId: "again" },
   })
 })
 
 it("lists a key the gateway names as one to make again", async () => {
   const { gateway } = keys({
-    "credential.list": () => ({
-      credentials: [
+    "credentials.list": () => ({
+      items: [
         {
           ...credential,
           grants: [

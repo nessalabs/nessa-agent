@@ -197,7 +197,7 @@ async fn spec_pagepub_014_what_was_shown_for_another_account_or_address_is_not_p
             .await
             .unwrap_err()
             .cause(),
-        "stale_change"
+        "page_changed"
     );
     assert!(fixture.cloud.calls().is_empty());
     let old_name = publish("request_b", shown(ACCOUNT, "https://trip-old.nessa.page/"));
@@ -208,7 +208,7 @@ async fn spec_pagepub_014_what_was_shown_for_another_account_or_address_is_not_p
             .await
             .unwrap_err()
             .cause(),
-        "stale_change"
+        "page_changed"
     );
     assert_eq!(fixture.cloud.created(), 0);
     let expected = "https://trip-saurav.nessa.page/";
@@ -295,7 +295,7 @@ async fn spec_pagepub_003_a_change_between_the_look_and_the_switch_is_refused() 
                 .await
                 .unwrap_err()
                 .cause(),
-            "stale_change"
+            "page_changed"
         );
     }
     assert_eq!(fixture.cloud.switches().len(), 1);

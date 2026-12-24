@@ -2,14 +2,16 @@
 /* Generated from protocol/product/manifest.json. Do not edit. */
 import type {
   AccountKeyAcceptReplacedParams,
-  AccountKeyApprovalsParams,
-  AccountKeyApprovalsResult,
   AccountKeyApproveParams,
   AccountKeyChangeResult,
-  AccountKeyConfirmParams,
+  AccountKeyConfirmRequestParams,
   AccountKeyDenyParams,
-  AccountKeyDevicesParams,
-  AccountKeyDevicesResult,
+  AccountKeyListApprovalsParams,
+  AccountKeyListApprovalsResult,
+  AccountKeyListDevicesParams,
+  AccountKeyListDevicesResult,
+  AccountKeyListUnlocksParams,
+  AccountKeyListUnlocksResult,
   AccountKeyRecoverParams,
   AccountKeyRemoveDeviceParams,
   AccountKeyReplaceCodeParams,
@@ -17,27 +19,29 @@ import type {
   AccountKeySetServerAccessParams,
   AccountKeySignOutDeviceParams,
   AccountKeyStatus,
-  AccountKeyUnlocksParams,
-  AccountKeyUnlocksResult,
-  Agent37SaveParams,
+  Agent37ConnectParams,
   Agent37Status,
   AgentAccount,
-  AgentAccountAddParams,
-  AgentAccountListResult,
-  AgentAccountRemoveParams,
-  AgentAccountRenameParams,
-  AgentAccountSetDefaultParams,
-  AgentAccountSetKeyParams,
-  AgentAccountSignInCommandParams,
-  AgentAccountSignInCommandResult,
+  AgentAccountsAddParams,
+  AgentAccountsDeleteParams,
+  AgentAccountsGetSignInCommandParams,
+  AgentAccountsGetSignInCommandResult,
+  AgentAccountsListResult,
+  AgentAccountsRenameParams,
+  AgentAccountsSetDefaultParams,
+  AgentAccountsSetKeyParams,
+  AgentProfilesDeleteParams,
+  AgentProfilesListParams,
+  AgentProfilesListResult,
+  AgentProfilesSaveParams,
   AgentsApplyLaunchSourcesParams,
   AgentsApplyLaunchSourcesResult,
-  AgentsDescribeResult,
+  AgentsCheckRuntimesParams,
+  AgentsCheckRuntimesResult,
   AgentsFollowParams,
+  AgentsListDetailsResult,
   AgentsListResult,
-  AgentsRecheckRuntimesParams,
-  AgentsRecheckRuntimesResult,
-  AgentsRuntimeStatusResult,
+  AgentsListRuntimesResult,
   AgentsSetEnabledParams,
   AgentsSetEnabledResult,
   AgentsSetExecutablePathParams,
@@ -46,144 +50,83 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksParams,
   AgentsSetNativeHooksResult,
-  AppRecordDeleteParams,
-  AppRecordDeleteResult,
-  AppRecordListParams,
-  AppRecordListResult,
-  AppRecordReadParams,
-  AppRecordReadResult,
-  AppRecordWriteParams,
-  AppRecordWriteResult,
-  AppReview,
-  AppsApproveVersionParams,
-  AppsApproveVersionResult,
-  AppsBlockSourceParams,
-  AppsBlockSourceResult,
-  AppsCatalogueReadParams,
-  AppsCatalogueResult,
-  AppsInstallParams,
-  AppsInstallResult,
-  AppsInstalledResult,
-  AppsIssueCredentialParams,
-  AppsIssueCredentialResult,
-  AppsPackageResult,
-  AppsPermissionsParams,
-  AppsPermissionsResult,
-  AppsReadParams,
-  AppsReviewParams,
-  AppsRevokeCredentialsParams,
-  AppsRevokeCredentialsResult,
-  AppsSetMountedParams,
-  AppsSetMountedResult,
-  AppsSetPermissionParams,
-  AppsSetPermissionResult,
-  AppsStarterParams,
-  AppsStopParams,
-  AppsStopResult,
-  AppsTransferBeginParams,
-  AppsTransferBeginResult,
-  AppsTransferReadParams,
-  AppsTransferReadResult,
-  AppsTransferWriteParams,
-  AppsTransferWriteResult,
-  AppsTrustedResult,
-  AppsUninstallParams,
-  AppsUninstallResult,
-  AppsUntrustParams,
-  AppsUntrustResult,
-  AppsUpdateParams,
-  AppsUpdateResult,
-  ArtifactChatsParams,
-  ArtifactChatsResult,
-  ArtifactCommentParams,
   ArtifactCommentResult,
-  ArtifactCommentsParams,
-  ArtifactCommentsResult,
-  ArtifactCreateParams,
-  ArtifactDeleteParams,
-  ArtifactFollowParams,
-  ArtifactFollowed,
-  ArtifactGetParams,
-  ArtifactGetResult,
-  ArtifactLibraryParams,
-  ArtifactLibraryResult,
   ArtifactLinkParams,
-  ArtifactMoveParams,
-  ArtifactOpenedParams,
-  ArtifactOpenedResult,
   ArtifactPlacement,
-  ArtifactReadParams,
-  ArtifactReadResult,
-  ArtifactRenameParams,
-  ArtifactRepliesParams,
-  ArtifactRepliesResult,
-  ArtifactReplyParams,
-  ArtifactResolveParams,
-  ArtifactReviseParams,
-  ArtifactSaveParams,
-  ArtifactSaveResult,
-  ArtifactVersionsParams,
-  ArtifactVersionsResult,
-  ArtifactWriteResult,
-  AttachmentBeginParams,
-  AttachmentBeginResult,
-  AttachmentWriteParams,
-  AttachmentWriteResult,
-  AwsProfilesResult,
+  ArtifactsAddCommentParams,
+  ArtifactsAddReplyParams,
+  ArtifactsAddVersionParams,
+  ArtifactsAddVersionResult,
+  ArtifactsCreateBlankParams,
+  ArtifactsCreateParams,
+  ArtifactsCreateResult,
+  ArtifactsDeleteParams,
+  ArtifactsFollowParams,
+  ArtifactsFollowed,
+  ArtifactsGetParams,
+  ArtifactsGetResult,
+  ArtifactsListCommentsParams,
+  ArtifactsListCommentsResult,
+  ArtifactsListParams,
+  ArtifactsListRepliesParams,
+  ArtifactsListRepliesResult,
+  ArtifactsListResult,
+  ArtifactsListSessionsParams,
+  ArtifactsListSessionsResult,
+  ArtifactsListVersionsParams,
+  ArtifactsListVersionsResult,
+  ArtifactsMarkOpenedParams,
+  ArtifactsMarkOpenedResult,
+  ArtifactsMoveParams,
+  ArtifactsReadParams,
+  ArtifactsReadResult,
+  ArtifactsRenameParams,
+  ArtifactsResolveCommentParams,
+  AttachmentsBeginUploadParams,
+  AttachmentsBeginUploadResult,
+  AttachmentsReadParams,
+  AttachmentsWriteUploadParams,
+  AttachmentsWriteUploadResult,
+  AwayKeyDeleteParams,
+  AwayKeyLendParams,
+  AwayKeySetParams,
+  AwayKeys,
   AwsSetupBeginParams,
   AwsSetupCloseParams,
-  AwsSetupGatewayParams,
-  AwsSetupGatewayResult,
+  AwsSetupGetGatewayParams,
+  AwsSetupGetGatewayResult,
+  AwsSetupGetResult,
+  AwsSetupListProfilesResult,
   AwsSetupPlanParams,
   AwsSetupPressParams,
-  AwsSetupReadResult,
   AwsSetupResult,
-  BoatSaveParams,
+  BoatConnectParams,
   BoatStatus,
-  BrowserLoginCodeResult,
+  BoxesCreateParams,
+  BoxesDeleteResult,
+  BoxesEnsureParams,
+  BoxesListResult,
+  BoxesRemoveParams,
+  BoxesRemoveResult,
+  BoxesRenameParams,
+  BoxesSetProviderParams,
+  BoxesWakeResult,
   BudgetChangeResult,
-  BudgetListResult,
-  BudgetRemoveParams,
-  BudgetSetParams,
-  ChangesFileParams,
-  ChangesFileResult,
-  ChangesGuideReadParams,
-  ChangesGuideReadResult,
-  ChangesGuideSetParams,
-  ChangesGuideSetResult,
-  ChangesReadParams,
-  ChangesReadResult,
-  ChannelCreateParams,
-  ChannelCreateResult,
-  ChannelFolderPackParams,
-  ChannelFolderPackResult,
-  ChannelFolderReadParams,
-  ChannelFolderReadResult,
-  ChannelFolderSeedParams,
-  ChannelFolderSeedResult,
-  ChannelIconParams,
-  ChannelIconResult,
-  ChannelListParams,
-  ChannelListResult,
-  ChannelSetCoordinatorParams,
-  ChannelSetCoordinatorResult,
-  ChannelSetDefaultsParams,
-  ChannelSetDefaultsResult,
-  ChannelSetHomeParams,
-  ChannelSetHomeResult,
-  CloudBoxCreateParams,
+  BudgetsDeleteParams,
+  BudgetsListResult,
+  BudgetsSetParams,
+  ChangesGetGuideParams,
+  ChangesGetGuideResult,
+  ChangesListParams,
+  ChangesListResult,
+  ChangesReadFileParams,
+  ChangesReadFileResult,
+  ChangesSetGuideParams,
+  ChangesSetGuideResult,
   CloudBoxCreateResult,
-  CloudBoxDeleteResult,
-  CloudBoxEnsureParams,
   CloudBoxIdParams,
-  CloudBoxRemoveParams,
-  CloudBoxRemoveResult,
-  CloudBoxRenameParams,
   CloudBoxResult,
-  CloudBoxWakeResult,
-  CloudBoxesListResult,
   CloudChoice,
-  CloudChooseParams,
   CloudUsage,
   ComputeAccounts,
   ComputeAddresses,
@@ -203,103 +146,20 @@ import type {
   ComputeStartJobParams,
   ComputeStartParams,
   ComputeStopResult,
-  ConnectorAuthorizeResult,
+  ConnectionAuthenticateParams,
+  ConnectionReady,
+  ConnectionRefreshParams,
   ConnectorChangeResult,
-  ConnectorCreateParams,
-  ConnectorListParams,
-  ConnectorListResult,
   ConnectorRefParams,
-  ConversationAnswerParams,
-  ConversationAnswerQuestionParams,
-  ConversationArchiveParams,
-  ConversationCancelParams,
-  ConversationCatalogueHeadParams,
-  ConversationCatalogueHeadResult,
-  ConversationCatalogueManifestParams,
-  ConversationCatalogueManifestResult,
-  ConversationCatalogueResolveParams,
-  ConversationCatalogueResolveResult,
-  ConversationCloseParams,
-  ConversationCommandReceipt,
-  ConversationCreateParams,
-  ConversationCreateResult,
-  ConversationDecisionsParams,
-  ConversationDecisionsResult,
-  ConversationDeleteParams,
-  ConversationEarlier,
-  ConversationFollowListParams,
-  ConversationForkParams,
-  ConversationListFollowed,
-  ConversationListParams,
-  ConversationListResult,
-  ConversationMessageParams,
-  ConversationMessageReceipt,
-  ConversationMessageStatusParams,
-  ConversationMessageStatusResult,
-  ConversationMutationResult,
-  ConversationObserveParams,
-  ConversationObserveResult,
-  ConversationPauseAutoPickParams,
-  ConversationPauseAutoPickResult,
-  ConversationPeekResult,
-  ConversationPermissionReviewParams,
-  ConversationPermissionReviewResult,
-  ConversationPermissionRulesParams,
-  ConversationPermissionRulesResult,
-  ConversationQuestionReviewParams,
-  ConversationQuestionReviewResult,
-  ConversationReadAttachmentParams,
-  ConversationReadEarlierParams,
-  ConversationReadParams,
-  ConversationReadTranscriptParams,
-  ConversationReceipt,
-  ConversationReceiptParams,
-  ConversationReceiptResult,
-  ConversationRecordsHeadParams,
-  ConversationRecordsHeadResult,
-  ConversationRecordsPageParams,
-  ConversationRecordsPageResult,
-  ConversationRemoveParams,
-  ConversationRenameParams,
-  ConversationReorderParams,
-  ConversationReorderResult,
-  ConversationResetSandboxParams,
-  ConversationResetSandboxResult,
-  ConversationRevokePermissionRuleParams,
-  ConversationRevokePermissionRuleResult,
-  ConversationSearchTranscriptParams,
-  ConversationSendParams,
-  ConversationSetApprovalModeParams,
-  ConversationSetApprovalModeResult,
-  ConversationSetModelParams,
-  ConversationSetModelResult,
-  ConversationSetProfileParams,
-  ConversationSetUsageLimitAutoContinueParams,
-  ConversationSetUsageLimitAutoContinueResult,
-  ConversationShareParams,
-  ConversationShareResult,
-  ConversationSharesParams,
-  ConversationSharesResult,
-  ConversationStartFreshParams,
-  ConversationStopParams,
-  ConversationSubscribeEventsParams,
-  ConversationSubscribeParams,
-  ConversationSubscribeResult,
-  ConversationSwitchAgentParams,
-  ConversationSwitchAgentResult,
-  ConversationUnshareParams,
-  ConversationUnsubscribeParams,
-  ConversationView,
-  ConversationWebhookCursorParams,
-  ConversationWebhookCursorResult,
-  ConversationWebhookResetParams,
-  ConversationWebhookResetResult,
-  ConversationWhoamiParams,
+  ConnectorsAuthorizeResult,
+  ConnectorsCreateParams,
+  ConnectorsListParams,
+  ConnectorsListResult,
   CopiesChangeResult,
-  CopiesComputersParams,
-  CopiesComputersResult,
   CopiesFindParams,
   CopiesFindResult,
+  CopiesListComputersParams,
+  CopiesListComputersResult,
   CopiesListParams,
   CopiesListResult,
   CopiesReadParams,
@@ -307,416 +167,560 @@ import type {
   CopiesSetArtifactParams,
   CopiesSetParams,
   CopiesStatus,
-  CredentialIssueParams,
-  CredentialIssueWindowParams,
-  CredentialListParams,
-  CredentialListResult,
-  CredentialRevokeParams,
-  CredentialRevokeResult,
-  DecisionExplainParams,
-  DecisionExplainResult,
-  DecisionForgetNoteParams,
-  DecisionForgetNoteResult,
-  DecisionHelperQueueParams,
-  DecisionHelperQueueResult,
-  DecisionHelperSettingsParams,
+  CredentialsCreateLoginCodeResult,
+  CredentialsIssueForWindowParams,
+  CredentialsIssueParams,
+  CredentialsIssueResult,
+  CredentialsListParams,
+  CredentialsListResult,
+  CredentialsRevokeParams,
+  CredentialsRevokeResult,
   DecisionHelperSettingsState,
-  DecisionLogParams,
-  DecisionLogResult,
-  DecisionOverviewParams,
-  DecisionOverviewResult,
-  DecisionSetHelperParams,
-  DecisionSetHelperResult,
-  DecisionShowAnywayParams,
-  DecisionShowAnywayResult,
-  DevicesListResult,
-  DirectoryGrantsParams,
-  DirectoryGrantsResult,
-  DirectoryRevokeParams,
-  DirectoryRevokeResult,
-  DirectorySearchParams,
-  DirectorySearchResult,
-  DirectoryShareParams,
-  DirectoryShareResult,
-  DirectoryTeamsParams,
-  DirectoryTeamsResult,
-  DocChangeParams,
-  DocChangeResult,
-  DocDoneParams,
-  DocDoneResult,
-  DocJoinParams,
-  DocJoinResult,
-  DocKeepParams,
-  DocKeepResult,
-  DocLeaveParams,
-  DocPartParams,
-  DocPartResult,
-  DocPersonKeyResult,
-  DocPresenceParams,
+  DecisionsDeleteHelperNoteParams,
+  DecisionsDeleteHelperNoteResult,
+  DecisionsExplainParams,
+  DecisionsExplainResult,
+  DecisionsGetHelperParams,
+  DecisionsGetHelperQueueParams,
+  DecisionsGetHelperQueueResult,
+  DecisionsGetOverviewParams,
+  DecisionsGetOverviewResult,
+  DecisionsListSettledParams,
+  DecisionsListSettledResult,
+  DecisionsSetAutoPickParams,
+  DecisionsSetAutoPickResult,
+  DecisionsSetHelperParams,
+  DecisionsSetHelperResult,
+  DecisionsShowAnywayParams,
+  DecisionsShowAnywayResult,
+  DocsChangeParams,
+  DocsChangeResult,
+  DocsGetPartParams,
+  DocsGetPartResult,
+  DocsGetPersonKeyResult,
+  DocsJoinParams,
+  DocsJoinResult,
+  DocsKeepParams,
+  DocsKeepResult,
+  DocsLeaveParams,
+  DocsSaveVersionParams,
+  DocsSaveVersionResult,
+  DocsSetPresenceParams,
   EmptyResult,
-  EnterpriseAdminsSetParams,
-  EnterpriseInspectInviteResult,
-  EnterpriseInviteParams,
-  EnterpriseInviteResult,
-  EnterpriseInvitesResult,
+  EnterpriseCreateInviteParams,
+  EnterpriseCreateInviteResult,
+  EnterpriseGetInviteResult,
+  EnterpriseGetResult,
   EnterpriseJoinResult,
   EnterpriseLeaveResult,
-  EnterprisePeopleParams,
-  EnterprisePeopleResult,
-  EnterprisePersonRenameParams,
+  EnterpriseListInvitesResult,
+  EnterpriseListPeopleParams,
+  EnterpriseListPeopleResult,
+  EnterpriseListTeamsParams,
+  EnterpriseListTeamsResult,
   EnterprisePersonStandingParams,
-  EnterprisePrepareAdminParams,
-  EnterprisePrepareAdminResult,
-  EnterpriseRemoveOrgParams,
+  EnterprisePrepareChangeParams,
+  EnterprisePrepareChangeResult,
+  EnterpriseRemoveOrganizationParams,
+  EnterpriseRenamePersonParams,
   EnterpriseRevisionResult,
+  EnterpriseRevokeInviteParams,
+  EnterpriseSearchPeopleParams,
+  EnterpriseSearchPeopleResult,
+  EnterpriseSetAdminsParams,
   EnterpriseSetIdentityParams,
   EnterpriseSetPolicyParams,
-  EnterpriseStatusResult,
   EnterpriseTokenParams,
-  EnterpriseWithdrawInviteParams,
-  ExistingCredentialResult,
   FolderChangeResult,
-  FolderCreateParams,
-  FolderDeleteParams,
-  FolderListParams,
-  FolderListResult,
-  FolderMoveParams,
-  FolderRenameParams,
+  FolderGrantsListParams,
+  FolderGrantsListResult,
+  FolderGrantsRevokeParams,
+  FolderGrantsRevokeResult,
+  FolderGrantsSetParams,
+  FolderGrantsSetResult,
+  FoldersCreateParams,
+  FoldersDeleteParams,
+  FoldersListParams,
+  FoldersListResult,
+  FoldersMoveParams,
+  FoldersRenameParams,
   FollowsStopParams,
+  GatewayDrainResult,
+  GatewayGetActivityResult,
+  GatewayGetReachResult,
+  GatewaySetAutoContinueParams,
+  GatewaySetAutoContinueResult,
   GithubAddCommentParams,
   GithubAddCommentResult,
-  GithubAppReadParams,
-  GithubAppReadResult,
+  GithubAddReactionParams,
+  GithubAddReactionResult,
+  GithubAppGetParams,
+  GithubAppGetResult,
   GithubAppRegisterParams,
   GithubAppRegisterResult,
-  GithubCommentsParams,
-  GithubCommentsResult,
   GithubConnection,
-  GithubFeedParams,
-  GithubFeedResult,
-  GithubLiveEventsParams,
-  GithubReactCommentParams,
-  GithubReactCommentResult,
-  GithubRepositoriesResult,
-  GithubUnreactCommentParams,
-  GithubUnreactCommentResult,
+  GithubGetFeedParams,
+  GithubGetFeedResult,
+  GithubListCommentsParams,
+  GithubListCommentsResult,
+  GithubListRepositoriesResult,
+  GithubRemoveReactionParams,
+  GithubRemoveReactionResult,
+  GithubSetLiveEventsParams,
   GrantFollowed,
   GrantsFollowParams,
+  GrantsListParams,
+  GrantsListResult,
+  GrantsRevokeParams,
+  GrantsSetParams,
+  GrantsSetResult,
   GroupChangeResult,
-  GroupCreateParams,
-  GroupDeleteParams,
-  GroupListResult,
   GroupMemberParams,
-  GroupMembersParams,
-  GroupMembersResult,
-  GroupMoveParams,
-  GroupRenameParams,
-  GuestDialParams,
-  GuestDialResult,
-  GuestHangUpParams,
-  GuestKeyResult,
-  GuestRefreshParams,
-  GuestRefreshResult,
-  IssueChildrenParams,
-  IssueChildrenResult,
-  IssueCommentParams,
-  IssueCommentResult,
-  IssueCreateParams,
-  IssueCreateResult,
-  IssueFollowParams,
-  IssueFollowed,
-  IssueHandOffParams,
-  IssueHandOffResult,
-  IssueLinkExternalParams,
-  IssueLinkExternalResult,
-  IssueListParams,
-  IssueListResult,
-  IssueReadGithubParams,
-  IssueReadGithubResult,
-  IssueReadParams,
-  IssueReadResult,
-  IssueReadSourceParams,
-  IssueReadTextParams,
-  IssueReadTextResult,
-  IssueSetHelperParams,
-  IssueSetHelperResult,
-  IssueSetSourceParams,
-  IssueSetStatusParams,
-  IssueSetStatusResult,
-  IssueSlotCallParams,
-  IssueSlotCallResult,
-  IssueSlotCloseParams,
-  IssueSlotParams,
-  IssueSlotResult,
+  GroupsCreateParams,
+  GroupsDeleteParams,
+  GroupsListMembersParams,
+  GroupsListMembersResult,
+  GroupsListResult,
+  GroupsMoveParams,
+  GroupsRenameParams,
+  GuestsDialParams,
+  GuestsDialResult,
+  GuestsGetKeyResult,
+  GuestsHangUpParams,
+  GuestsRefreshParams,
+  GuestsRefreshResult,
+  InvitesCreateParams,
+  InvitesCreateResult,
+  InvitesListParams,
+  InvitesListResult,
+  InvitesRevokeParams,
+  IssueProvidersCheckParams,
+  IssueProvidersCheckResult,
+  IssueProvidersCloseIssueParams,
+  IssueProvidersCloseIssueResult,
   IssueSourceResult,
-  IssueSyncParams,
-  IssueSyncResult,
-  IssueUpdateParams,
-  IssueUpdateResult,
   IssuedCredentialResult,
+  IssuesAddCommentParams,
+  IssuesAddCommentResult,
+  IssuesCallSlotParams,
+  IssuesCallSlotResult,
+  IssuesCloseSlotParams,
+  IssuesCreateParams,
+  IssuesCreateResult,
+  IssuesFollowParams,
+  IssuesFollowed,
+  IssuesGetGithubParams,
+  IssuesGetGithubResult,
+  IssuesGetParams,
+  IssuesGetResult,
+  IssuesGetSourceParams,
+  IssuesGetTextParams,
+  IssuesGetTextResult,
+  IssuesListChildrenParams,
+  IssuesListChildrenResult,
+  IssuesListParams,
+  IssuesListResult,
+  IssuesOpenSlotParams,
+  IssuesOpenSlotResult,
+  IssuesSetExternalLinkParams,
+  IssuesSetExternalLinkResult,
+  IssuesSetHelperParams,
+  IssuesSetHelperResult,
+  IssuesSetLeadParams,
+  IssuesSetLeadResult,
+  IssuesSetSourceParams,
+  IssuesSetStatusParams,
+  IssuesSetStatusResult,
+  IssuesSyncSourceParams,
+  IssuesSyncSourceResult,
+  IssuesUpdateParams,
+  IssuesUpdateResult,
   LibraryChangeResult,
-  McpCallToolParams,
-  McpCallToolResult,
-  McpReadResourceParams,
-  McpReadResourceResult,
-  McpReleaseAppParams,
-  McpSendMessageParams,
-  McpSendMessageResult,
+  MachinesGetOverviewResult,
+  McpAppsCallToolParams,
+  McpAppsCallToolResult,
+  McpAppsGetResourceParams,
+  McpAppsGetResourceResult,
+  McpAppsReleaseParams,
+  McpAppsSendMessageParams,
+  McpAppsSendMessageResult,
+  McpAppsSetModelContextParams,
   McpServersAuthorizeParams,
   McpServersAuthorizeResult,
-  McpServersInspectParams,
-  McpServersInspectResult,
+  McpServersCheckParams,
+  McpServersCheckResult,
+  McpServersDeleteParams,
   McpServersListResult,
-  McpServersRemoveParams,
   McpServersRevokeParams,
   McpServersRevokeResult,
   McpServersSaveParams,
   McpServersWriteResult,
-  McpUpdateModelContextParams,
   ModelAccountChangeResult,
-  ModelAccountClearKeyParams,
-  ModelAccountParams,
-  ModelAccountSetKeyParams,
   ModelAccountView,
-  ModelUsageListParams,
-  ModelUsageListResult,
+  ModelKeysDeleteParams,
+  ModelKeysListParams,
+  ModelKeysSetParams,
   NessaCloudDeadLettersResult,
-  NessaCloudDismissDeadLetterParams,
-  NessaCloudHookCreateParams,
-  NessaCloudHookCreateResult,
-  NessaCloudHookRevokeParams,
-  NessaCloudHookSetSigningSecretParams,
   NessaCloudHooksListResult,
   NessaCloudStatus,
-  OrgAttestGatewayParams,
-  OrgAttestSessionParams,
-  OrgGatewayProofParams,
-  OrgGatewayProofResult,
-  OrgKeysResult,
-  OrgLinkParams,
-  OrgLinkStatusResult,
-  OrgPolicyGetResult,
-  OrgPolicySetParams,
-  OrgPolicySetResult,
-  OrgStatementResult,
-  OrgUnlinkResult,
-  OwnerChoicesResult,
-  OwnerPeopleParams,
-  OwnerPeopleResult,
-  OwnerTransferParams,
-  OwnerTransferResult,
+  OrganizationAttestGatewayParams,
+  OrganizationAttestGuestParams,
+  OrganizationGetMembershipSourceResult,
+  OrganizationGetPolicyResult,
+  OrganizationLinkParams,
+  OrganizationLinkStatusResult,
+  OrganizationListKeysResult,
+  OrganizationProveGatewayParams,
+  OrganizationProveGatewayResult,
+  OrganizationSetPolicyParams,
+  OrganizationSetPolicyResult,
+  OrganizationStatementResult,
+  OrganizationUnlinkResult,
+  OwnersListPeopleParams,
+  OwnersListPeopleResult,
+  OwnersListResult,
+  OwnersSetParams,
+  OwnersSetResult,
   PageArtifactResult,
   PageChangeResult,
-  PageCheckOutParams,
-  PageCloseDraftParams,
-  PageCopyParams,
-  PageDeleteParams,
-  PageDeleteResult,
-  PageFindParams,
-  PageFindResult,
-  PageInviteParams,
-  PageListParams,
-  PageListResult,
-  PagePeopleParams,
-  PagePeopleResult,
   PagePersonResult,
-  PagePublishDraftParams,
-  PagePublishParams,
-  PageReadParams,
-  PageReleasesParams,
-  PageReleasesResult,
-  PageRemovePersonParams,
-  PageRemovePersonResult,
-  PageReplaceLinkParams,
-  PageRestoreParams,
-  PageRestoreSaveParams,
-  PageRestoreSaveResult,
-  PageResult,
-  PageSavesParams,
-  PageSavesResult,
-  PageSetAccessParams,
-  PageSetLiveParams,
-  PageSetOptionsParams,
-  PageSetRoleParams,
-  PageSetServerUnlockParams,
-  PageStandingParams,
-  PageStandingResult,
-  PageTakeDownParams,
-  PageVisitsParams,
-  PageVisitsResult,
-  PairingApproveParams,
-  PairingApproveResult,
-  PairingCreateParams,
-  PairingCreateResult,
+  PagesCloseDraftParams,
+  PagesCopyParams,
+  PagesCreateArtifactParams,
+  PagesDeleteParams,
+  PagesDeleteResult,
+  PagesFindByArtifactParams,
+  PagesFindByArtifactResult,
+  PagesGetParams,
+  PagesGetResult,
+  PagesGetStandingParams,
+  PagesGetStandingResult,
+  PagesInviteParams,
+  PagesListParams,
+  PagesListPeopleParams,
+  PagesListPeopleResult,
+  PagesListReleasesParams,
+  PagesListReleasesResult,
+  PagesListResult,
+  PagesListSavesParams,
+  PagesListSavesResult,
+  PagesListVisitsParams,
+  PagesListVisitsResult,
+  PagesPublishDraftParams,
+  PagesPublishParams,
+  PagesRemovePersonParams,
+  PagesRemovePersonResult,
+  PagesReplaceLinkParams,
+  PagesRestoreReleaseParams,
+  PagesRestoreSaveParams,
+  PagesRestoreSaveResult,
+  PagesSetAccessParams,
+  PagesSetLiveParams,
+  PagesSetOptionsParams,
+  PagesSetRoleParams,
+  PagesSetServerUnlockParams,
+  PagesUnpublishParams,
   PairingInvitationParams,
   PairingOwnerStatus,
-  PairingPendingResult,
-  PairingSetLinkingParams,
-  PairingSetLinkingResult,
-  PairingSetTunnelParams,
-  PairingSetTunnelResult,
-  PairingTunnelResult,
-  PeerEnrollParams,
-  PeerFollowParams,
-  PeerFollowResult,
-  PeerForgetParams,
+  PairingsApproveParams,
+  PairingsApproveResult,
+  PairingsCreateParams,
+  PairingsCreateResult,
+  PairingsGetTunnelResult,
+  PairingsListResult,
+  PairingsSetLinkingParams,
+  PairingsSetLinkingResult,
+  PairingsSetTunnelParams,
+  PairingsSetTunnelResult,
   PeerGateway,
-  PeerListResult,
-  PeerRelayParams,
+  PeerGatewaysAddParams,
+  PeerGatewaysListResult,
+  PeerGatewaysRemoveParams,
+  PeerGatewaysSetCopiedParams,
+  PeerGatewaysSetCopiedResult,
+  PeerGatewaysSetRelayParams,
+  PeopleRemoveParams,
+  PeopleRenameParams,
+  PeopleRenameResult,
+  PeopleRestoreParams,
+  PeopleSetRoleParams,
+  PermissionRulesListParams,
+  PermissionRulesListResult,
+  PermissionRulesRevokeParams,
+  PermissionRulesRevokeResult,
   PersonChangeResult,
-  PersonInviteParams,
-  PersonInviteResult,
-  PersonInvitesParams,
-  PersonInvitesResult,
-  PersonMembershipResult,
-  PersonRemoveParams,
-  PersonRenameParams,
-  PersonRenameResult,
-  PersonRestoreParams,
-  PersonSetRoleParams,
-  PersonWithdrawInviteParams,
   PhoneAuthorizationStatus,
-  PhoneAuthorizeParams,
   PhoneDiscovery,
-  PhoneEndpointParams,
-  PhoneStatusParams,
-  PreviewOpenParams,
+  PhonesAuthorizeParams,
+  PhonesGetAuthorizationParams,
+  PhonesGetEndpointParams,
+  PluginPackageResult,
+  PluginReview,
+  PluginsBeginTransferParams,
+  PluginsBeginTransferResult,
+  PluginsCreateStarterParams,
+  PluginsGetCatalogPackageParams,
+  PluginsGetPackageParams,
+  PluginsGetPermissionsParams,
+  PluginsGetPermissionsResult,
+  PluginsInstallParams,
+  PluginsInstallResult,
+  PluginsIssueCredentialParams,
+  PluginsIssueCredentialResult,
+  PluginsListCatalogResult,
+  PluginsListResult,
+  PluginsListTrustedResult,
+  PluginsReadTransferParams,
+  PluginsReadTransferResult,
+  PluginsReviewParams,
+  PluginsRevokeCredentialsParams,
+  PluginsRevokeCredentialsResult,
+  PluginsRevokeTrustParams,
+  PluginsRevokeTrustResult,
+  PluginsSetPermissionParams,
+  PluginsSetPermissionResult,
+  PluginsSetPinnedParams,
+  PluginsSetPinnedResult,
+  PluginsSetSourceBlockedParams,
+  PluginsSetSourceBlockedResult,
+  PluginsSetVersionApprovedParams,
+  PluginsSetVersionApprovedResult,
+  PluginsStopSessionsParams,
+  PluginsStopSessionsResult,
+  PluginsUninstallParams,
+  PluginsUninstallResult,
+  PluginsUpdateParams,
+  PluginsUpdateResult,
+  PluginsWriteTransferParams,
+  PluginsWriteTransferResult,
   PreviewOpenResult,
-  ProductSessionReady,
+  PreviewsOpenParams,
   ProfileChangeResult,
   ProfileConnectorParams,
-  ProfileListParams,
-  ProfileListResult,
-  ProfileRemoveParams,
-  ProfileSaveParams,
-  ProjectRulesParams,
-  ProjectRulesResult,
-  ProviderCloseParams,
-  ProviderCloseResult,
-  ProviderProbeParams,
-  ProviderProbeResult,
-  ReferenceOpenParams,
-  ReferenceOpenResult,
-  RemoteAddParams,
-  RemoteCredentialResult,
+  ProjectsChangeRuleParams,
+  ProjectsChangeRuleResult,
+  ProjectsCreateParams,
+  ProjectsCreateResult,
+  ProjectsGetIconParams,
+  ProjectsGetIconResult,
+  ProjectsListParams,
+  ProjectsListResult,
+  ProjectsListRulesParams,
+  ProjectsListRulesResult,
+  ProjectsPackFolderParams,
+  ProjectsPackFolderResult,
+  ProjectsReadFolderPackParams,
+  ProjectsReadFolderPackResult,
+  ProjectsSetCoordinatorParams,
+  ProjectsSetCoordinatorResult,
+  ProjectsSetDefaultsParams,
+  ProjectsSetDefaultsResult,
+  ProjectsSetHomeParams,
+  ProjectsSetHomeResult,
+  ProjectsWriteFolderPackParams,
+  ProjectsWriteFolderPackResult,
+  QuestionsAnswerParams,
+  QuestionsReadParams,
+  QuestionsReadResult,
+  RecordsDeleteParams,
+  RecordsDeleteResult,
+  RecordsGetParams,
+  RecordsGetResult,
+  RecordsListParams,
+  RecordsListResult,
+  RecordsSetParams,
+  RecordsSetResult,
   RemoteGateway,
+  RemoteGatewaysAddParams,
+  RemoteGatewaysGetCredentialResult,
+  RemoteGatewaysListResult,
   RemoteIdParams,
-  RemoteListResult,
-  ReplyStyleReadParams,
-  ReplyStyleSetParams,
   ReplyStyles,
-  RuleChangeParams,
-  RuleChangeResult,
-  ServerActivityResult,
-  ServerDrainResult,
+  ReplyStylesGetParams,
+  ReplyStylesSetParams,
+  ReviewsAnswerParams,
+  ReviewsCancelParams,
+  ReviewsReadParams,
+  ReviewsReadResult,
   ServerHealthResult,
-  ServerReachResult,
-  SessionAuthenticateParams,
+  SessionCommandReceipt,
+  SessionCreateResult,
+  SessionEarlier,
+  SessionEvent,
   SessionIdentity,
-  SessionRefreshParams,
-  ShareCandidatesParams,
-  ShareCandidatesResult,
+  SessionMessageReceipt,
+  SessionMutationResult,
+  SessionReceipt,
+  SessionSendParams,
+  SessionView,
+  SessionViewFollowed,
+  SessionsAddNoteParams,
+  SessionsArchiveParams,
+  SessionsCloseParams,
+  SessionsCreateParams,
+  SessionsDeleteParams,
+  SessionsFollowListParams,
+  SessionsFollowParams,
+  SessionsFollowViewParams,
+  SessionsForkParams,
+  SessionsGetActiveTurnResult,
+  SessionsGetCatalogEntryParams,
+  SessionsGetCatalogEntryResult,
+  SessionsGetCatalogHeadParams,
+  SessionsGetCatalogHeadResult,
+  SessionsGetEarlierParams,
+  SessionsGetIdentityParams,
+  SessionsGetNoteParams,
+  SessionsGetNoteResult,
+  SessionsGetParams,
+  SessionsGetReceiptParams,
+  SessionsGetReceiptResult,
+  SessionsGetRecordsHeadParams,
+  SessionsGetRecordsHeadResult,
+  SessionsGetTranscriptParams,
+  SessionsGetWebhookCursorParams,
+  SessionsGetWebhookCursorResult,
+  SessionsListAllParams,
+  SessionsListAllResult,
+  SessionsListCatalogParams,
+  SessionsListCatalogResult,
+  SessionsListDecisionsParams,
+  SessionsListDecisionsResult,
+  SessionsListFollowed,
+  SessionsListParams,
+  SessionsListRecordsParams,
+  SessionsListRecordsResult,
+  SessionsListResult,
+  SessionsRenameParams,
+  SessionsReorderTurnsParams,
+  SessionsReorderTurnsResult,
+  SessionsResetSandboxParams,
+  SessionsResetSandboxResult,
+  SessionsResetWebhookCursorParams,
+  SessionsResetWebhookCursorResult,
+  SessionsSearchTranscriptParams,
+  SessionsSetAgentParams,
+  SessionsSetAgentResult,
+  SessionsSetApprovalModeParams,
+  SessionsSetApprovalModeResult,
+  SessionsSetModelParams,
+  SessionsSetModelResult,
+  SessionsSetProfileParams,
+  SessionsStartFreshParams,
   ShareChangeResult,
-  ShareChatsParams,
-  ShareChatsResult,
-  ShareGrantParams,
-  ShareListParams,
-  ShareListResult,
-  ShareOfferParams,
-  ShareOfferResult,
-  ShareOfferRevokeParams,
-  ShareOffersParams,
-  ShareOffersResult,
-  ShareReceivedParams,
-  ShareReceivedResult,
-  ShareRevokeParams,
-  TabOpenParams,
-  TabOpenResult,
-  TerminalCloseParams,
-  TerminalDetachParams,
-  TerminalForgetSavedParams,
-  TerminalHistoryParams,
-  TerminalInputParams,
-  TerminalListResult,
-  TerminalOpenParams,
-  TerminalOpenResult,
-  TerminalReadParams,
-  TerminalReadResult,
-  TerminalRenameParams,
-  TerminalResumeSettings,
+  ShareOffersCreateParams,
+  ShareOffersCreateResult,
+  ShareOffersListParams,
+  ShareOffersListResult,
+  ShareOffersRevokeParams,
+  SharesGetCandidatesParams,
+  SharesGetCandidatesResult,
+  SharesListParams,
+  SharesListReceivedParams,
+  SharesListReceivedResult,
+  SharesListResult,
+  SharesListSessionsParams,
+  SharesListSessionsResult,
+  SharesRevokeParams,
+  SharesSetParams,
   TerminalResumeState,
   TerminalViewParams,
+  TerminalsCloseParams,
+  TerminalsDeleteSavedParams,
+  TerminalsDetachParams,
+  TerminalsGetHistoryParams,
+  TerminalsGetTextParams,
+  TerminalsGetTextResult,
+  TerminalsListResult,
+  TerminalsOpenParams,
+  TerminalsOpenResult,
+  TerminalsRenameParams,
+  TerminalsSetResumeSettingsParams,
+  TerminalsWriteParams,
   TranscriptAttachmentRange,
   TranscriptPage,
-  UsageSummaryParams,
-  UsageSummaryResult,
+  TurnsRemoveParams,
+  TurnsStopParams,
+  UsageGetSummaryParams,
+  UsageGetSummaryResult,
+  UsageListModelRequestsParams,
+  UsageListModelRequestsResult,
   VaultPassphraseChangeStatus,
   VaultPassphraseParams,
   VaultRecoveryCode,
   VaultRecoveryCodeParams,
   VaultStatus,
-  VisitorStatementParams,
-  VisitorStatementResult,
+  VisitorsAttestParams,
+  VisitorsAttestResult,
   VoiceCall,
   VoiceCallLeaseParams,
-  VoiceCallLeaseResult,
-  VoiceReadParams,
-  VoiceReadResult,
-  VoiceSaveKeyParams,
+  VoiceCallToolParams,
+  VoiceCallToolResult,
+  VoiceRenewCallResult,
+  VoiceSetKeyParams,
   VoiceStartCallParams,
   VoiceStatus,
-  WorkspaceAnswerParams,
-  WorkspaceAnswerResult,
-  WorkspaceArrangeParams,
-  WorkspaceClosePaneParams,
+  WebhooksCreateParams,
+  WebhooksCreateResult,
+  WebhooksRemoveDeadLetterParams,
+  WebhooksRevokeParams,
+  WebhooksSetSigningSecretParams,
+  WindowAnswerParams,
+  WindowAnswerResult,
+  WindowArrangeParams,
+  WindowClosePaneParams,
+  WindowOpenTabParams,
+  WindowOpenTabResult,
+  WindowPublishParams,
+  WindowPublishResult,
+  WindowShowParams,
+  WindowShowResult,
   WorkspaceControlResult,
-  WorkspacePublishParams,
-  WorkspacePublishResult,
   WorkspaceReadResult,
 } from "./product.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
 export interface ProductMethods {
-  "session.authenticate": {
-    params: SessionAuthenticateParams
-    result: ProductSessionReady
+  "connection.authenticate": {
+    params: ConnectionAuthenticateParams
+    result: ConnectionReady
   }
-  "auth.session": { params: Record<string, never>; result: ProductSessionReady }
-  "session.refresh": { params: SessionRefreshParams; result: ProductSessionReady }
-  "server.health": {
+  "connection.get": { params: Record<string, never>; result: ConnectionReady }
+  "connection.refresh": { params: ConnectionRefreshParams; result: ConnectionReady }
+  "gateway.getHealth": {
     params: Record<string, never>
     result: ServerHealthResult
     errors: never
   }
-  "server.reach": {
+  "gateway.getReach": {
     params: Record<string, never>
-    result: ServerReachResult
+    result: GatewayGetReachResult
     errors: never
   }
-  "providers.closeIssue": {
-    params: ProviderCloseParams
-    result: ProviderCloseResult
-    errors: "issues_unavailable" | "issue_source_stale"
+  "issueProviders.closeIssue": {
+    params: IssueProvidersCloseIssueParams
+    result: IssueProvidersCloseIssueResult
+    errors: never
   }
-  "providers.probe": {
-    params: ProviderProbeParams
-    result: ProviderProbeResult
+  "issueProviders.check": {
+    params: IssueProvidersCheckParams
+    result: IssueProvidersCheckResult
     errors: "audit_unavailable"
   }
-  "server.activity": {
+  "gateway.getActivity": {
     params: Record<string, never>
-    result: ServerActivityResult
+    result: GatewayGetActivityResult
     errors: never
   }
-  "server.drain": {
+  "gateway.drain": {
     params: Record<string, never>
-    result: ServerDrainResult
+    result: GatewayDrainResult
     errors: never
   }
-  "server.reopen": { params: Record<string, never>; result: EmptyResult; errors: never }
-  "credential.issue": {
-    params: Omit<CredentialIssueParams, "requestId">
-    result: IssuedCredentialResult | ExistingCredentialResult
+  "gateway.reopen": { params: Record<string, never>; result: EmptyResult; errors: never }
+  "credentials.issue": {
+    params: Omit<CredentialsIssueParams, "requestId">
+    result: IssuedCredentialResult | CredentialsIssueResult
     requestId: true
     errors:
       | "credential_capacity"
@@ -724,8 +728,8 @@ export interface ProductMethods {
       | "credential_store_unavailable"
       | "display_name_required"
   }
-  "credential.issueWindow": {
-    params: CredentialIssueWindowParams
+  "credentials.issueForWindow": {
+    params: CredentialsIssueForWindowParams
     result: IssuedCredentialResult
     errors:
       | "credential_capacity"
@@ -733,14 +737,14 @@ export interface ProductMethods {
       | "credential_not_found"
       | "credential_store_unavailable"
   }
-  "credential.list": {
-    params: CredentialListParams
-    result: CredentialListResult
+  "credentials.list": {
+    params: CredentialsListParams
+    result: CredentialsListResult
     errors: "credential_store_unavailable"
   }
-  "credential.revoke": {
-    params: Omit<CredentialRevokeParams, "requestId">
-    result: CredentialRevokeResult
+  "credentials.revoke": {
+    params: Omit<CredentialsRevokeParams, "requestId">
+    result: CredentialsRevokeResult
     requestId: true
     errors:
       | "audit_unavailable"
@@ -749,103 +753,93 @@ export interface ProductMethods {
       | "credential_not_found"
       | "credential_store_unavailable"
   }
-  "group.list": {
+  "groups.list": {
     params: Record<string, never>
-    result: GroupListResult
-    errors: "group_store_unavailable"
+    result: GroupsListResult
+    errors: never
   }
-  "group.members": {
-    params: GroupMembersParams
-    result: GroupMembersResult
-    errors: "group_not_found" | "group_store_unavailable"
+  "groups.listMembers": {
+    params: GroupsListMembersParams
+    result: GroupsListMembersResult
+    errors: "group_not_found"
   }
-  "group.create": {
-    params: GroupCreateParams
+  "groups.create": {
+    params: GroupsCreateParams
     result: GroupChangeResult
     errors:
       | "group_parent_not_found"
       | "group_too_deep"
       | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+      | "group_limit_reached"
   }
-  "person.rename": {
-    params: PersonRenameParams
-    result: PersonRenameResult
-    errors: "person_not_found" | "person_capacity" | "person_store_unavailable"
+  "people.rename": {
+    params: PeopleRenameParams
+    result: PeopleRenameResult
+    errors: "person_not_found" | "person_limit_reached"
   }
-  "person.membership": {
+  "organization.getMembershipSource": {
     params: Record<string, never>
-    result: PersonMembershipResult
+    result: OrganizationGetMembershipSourceResult
     errors: never
   }
-  "person.invite": {
-    params: PersonInviteParams
-    result: PersonInviteResult
+  "invites.create": {
+    params: InvitesCreateParams
+    result: InvitesCreateResult
     errors:
-      | "person_capacity"
-      | "person_store_unavailable"
+      | "person_limit_reached"
       | "membership_managed_by_provider"
       | "person_standing_conflict"
   }
-  "person.invites": {
-    params: PersonInvitesParams
-    result: PersonInvitesResult
-    errors: "person_store_unavailable" | "membership_managed_by_provider"
+  "invites.list": {
+    params: InvitesListParams
+    result: InvitesListResult
+    errors: "membership_managed_by_provider"
   }
-  "person.withdrawInvite": {
-    params: PersonWithdrawInviteParams
+  "invites.revoke": {
+    params: InvitesRevokeParams
     result: PersonChangeResult
     errors:
-      | "person_capacity"
-      | "person_store_unavailable"
+      | "person_limit_reached"
       | "membership_managed_by_provider"
       | "invite_not_found"
       | "person_standing_conflict"
   }
-  "person.remove": {
-    params: PersonRemoveParams
+  "people.remove": {
+    params: PeopleRemoveParams
     result: PersonChangeResult
     errors:
       | "person_not_found"
-      | "person_capacity"
-      | "person_store_unavailable"
+      | "person_limit_reached"
       | "membership_managed_by_provider"
       | "person_standing_conflict"
       | "person_last_admin"
   }
-  "person.restore": {
-    params: PersonRestoreParams
+  "people.restore": {
+    params: PeopleRestoreParams
     result: PersonChangeResult
     errors:
       | "person_not_found"
-      | "person_capacity"
-      | "person_store_unavailable"
+      | "person_limit_reached"
       | "membership_managed_by_provider"
       | "person_standing_conflict"
   }
-  "person.setRole": {
-    params: PersonSetRoleParams
+  "people.setRole": {
+    params: PeopleSetRoleParams
     result: PersonChangeResult
     errors:
       | "person_not_found"
-      | "person_capacity"
-      | "person_store_unavailable"
+      | "person_limit_reached"
       | "membership_managed_by_provider"
       | "person_standing_conflict"
       | "person_last_admin"
   }
-  "group.rename": {
-    params: GroupRenameParams
+  "groups.rename": {
+    params: GroupsRenameParams
     result: GroupChangeResult
-    errors:
-      | "group_not_found"
-      | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+    errors: "group_not_found" | "group_member_not_found" | "group_limit_reached"
   }
-  "group.move": {
-    params: GroupMoveParams
+  "groups.move": {
+    params: GroupsMoveParams
     result: GroupChangeResult
     errors:
       | "group_not_found"
@@ -854,11 +848,10 @@ export interface ProductMethods {
       | "group_cycle"
       | "group_too_deep"
       | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+      | "group_limit_reached"
   }
-  "group.delete": {
-    params: GroupDeleteParams
+  "groups.delete": {
+    params: GroupsDeleteParams
     result: GroupChangeResult
     errors:
       | "group_not_found"
@@ -867,21 +860,19 @@ export interface ProductMethods {
       | "group_owns_resources"
       | "group_has_shares"
       | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+      | "group_limit_reached"
   }
-  "group.addMember": {
+  "groups.addMember": {
     params: GroupMemberParams
     result: GroupChangeResult
     errors:
       | "group_not_found"
       | "group_root_fixed"
-      | "group_already_member"
+      | "group_member_exists"
       | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+      | "group_limit_reached"
   }
-  "group.removeMember": {
+  "groups.removeMember": {
     params: GroupMemberParams
     result: GroupChangeResult
     errors:
@@ -889,30 +880,27 @@ export interface ProductMethods {
       | "group_root_fixed"
       | "group_not_member"
       | "group_member_not_found"
-      | "group_capacity"
-      | "group_store_unavailable"
+      | "group_limit_reached"
   }
-  "browser.loginCode": {
+  "credentials.createLoginCode": {
     params: Record<string, never>
-    result: BrowserLoginCodeResult
+    result: CredentialsCreateLoginCodeResult
     errors: "browser_login_codes_full"
   }
-  "conversation.create": {
-    params: Omit<ConversationCreateParams, "requestId">
-    result: ConversationCreateResult
+  "sessions.create": {
+    params: Omit<SessionsCreateParams, "requestId">
+    result: SessionCreateResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -929,12 +917,10 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "submission_conflict"
       | "submission_unresolved"
-      | "channel_not_found"
-      | "app_limit_reached"
+      | "project_not_found"
+      | "plugin_limit_reached"
       | "revoked"
       | "owner_required"
       | "profile_required"
@@ -945,21 +931,19 @@ export interface ProductMethods {
       | "model_change_not_applied"
       | "turn_running"
   }
-  "conversation.read": {
-    params: ConversationReadParams
-    result: ConversationView
+  "sessions.get": {
+    params: SessionsGetParams
+    result: SessionView
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -976,7 +960,6 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "profile_required"
       | "profile_not_usable"
@@ -984,9 +967,9 @@ export interface ProductMethods {
       | "owner_required"
       | "revoked"
   }
-  "conversation.recordsHead": {
-    params: ConversationRecordsHeadParams
-    result: ConversationRecordsHeadResult
+  "sessions.getRecordsHead": {
+    params: SessionsGetRecordsHeadParams
+    result: SessionsGetRecordsHeadResult
     errors:
       | "wrong_owner"
       | "wrong_receiver"
@@ -998,9 +981,9 @@ export interface ProductMethods {
       | "record_too_large"
       | "source_preparing"
   }
-  "conversation.recordsPage": {
-    params: ConversationRecordsPageParams
-    result: ConversationRecordsPageResult
+  "sessions.listRecords": {
+    params: SessionsListRecordsParams
+    result: SessionsListRecordsResult
     errors:
       | "wrong_owner"
       | "wrong_receiver"
@@ -1012,50 +995,44 @@ export interface ProductMethods {
       | "record_too_large"
       | "source_preparing"
   }
-  "conversation.list": {
-    params: ConversationListParams
-    result: ConversationListResult
+  "sessions.list": {
+    params: SessionsListParams
+    result: SessionsListResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_configuration_changed"
+      | "session_setup_changed"
   }
-  "conversation.observe": {
-    params: ConversationObserveParams
-    result: ConversationObserveResult
+  "sessions.listAll": {
+    params: SessionsListAllParams
+    result: SessionsListAllResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_configuration_changed"
+      | "session_setup_changed"
   }
-  "conversation.send": {
-    params: Omit<ConversationSendParams, "requestId">
-    result: ConversationReceipt
+  "sessions.send": {
+    params: Omit<SessionSendParams, "requestId">
+    result: SessionReceipt
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1072,9 +1049,7 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "submission_conflict"
       | "submission_unresolved"
       | "steering_unconfirmed"
       | "revoked"
@@ -1092,30 +1067,28 @@ export interface ProductMethods {
       | "owner_required"
       | "model_account_missing"
       | "drive_policy_unenforceable"
-      | "app_limit_reached"
+      | "plugin_limit_reached"
       | "image_input_unsupported"
       | "attachment_not_found"
       | "attachment_unavailable"
       | "comment_target_gone"
-      | "message_quota_exceeded"
-      | "outputs_full"
+      | "note_limit_reached"
+      | "output_limit_reached"
   }
-  "conversation.steer": {
-    params: Omit<ConversationSendParams, "requestId">
-    result: ConversationReceipt
+  "sessions.steer": {
+    params: Omit<SessionSendParams, "requestId">
+    result: SessionReceipt
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1132,9 +1105,7 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "submission_conflict"
       | "submission_unresolved"
       | "steering_unconfirmed"
       | "revoked"
@@ -1152,30 +1123,28 @@ export interface ProductMethods {
       | "owner_required"
       | "model_account_missing"
       | "drive_policy_unenforceable"
-      | "app_limit_reached"
+      | "plugin_limit_reached"
       | "image_input_unsupported"
       | "attachment_not_found"
       | "attachment_unavailable"
       | "comment_target_gone"
-      | "message_quota_exceeded"
-      | "outputs_full"
+      | "note_limit_reached"
+      | "output_limit_reached"
   }
-  "conversation.remove": {
-    params: Omit<ConversationRemoveParams, "requestId">
-    result: ConversationMutationResult
+  "turns.remove": {
+    params: Omit<TurnsRemoveParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1192,25 +1161,22 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
   }
-  "conversation.stop": {
-    params: Omit<ConversationStopParams, "requestId">
-    result: ConversationCommandReceipt
+  "turns.stop": {
+    params: Omit<TurnsStopParams, "requestId">
+    result: SessionCommandReceipt
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1227,9 +1193,7 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "submission_conflict"
       | "submission_unresolved"
       | "steering_unconfirmed"
       | "turn_running"
@@ -1238,44 +1202,39 @@ export interface ProductMethods {
       | "unavailable_after_save"
       | "share_comment_only"
   }
-  "conversation.receipt": {
-    params: ConversationReceiptParams
-    result: ConversationReceiptResult
+  "sessions.getReceipt": {
+    params: SessionsGetReceiptParams
+    result: SessionsGetReceiptResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_unavailable"
       | "agent_operation_failed"
       | "revoked"
       | "share_comment_only"
-      | "submission_conflict"
       | "submission_unresolved"
-      | "channel_not_found"
+      | "project_not_found"
   }
-  "conversation.message": {
-    params: Omit<ConversationMessageParams, "requestId">
-    result: ConversationMessageReceipt
+  "sessions.addNote": {
+    params: Omit<SessionsAddNoteParams, "requestId">
+    result: SessionMessageReceipt
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1292,48 +1251,42 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "idempotency_conflict"
-      | "message_quota_exceeded"
+      | "note_limit_reached"
       | "revoked"
       | "share_comment_only"
   }
-  "conversation.messageStatus": {
-    params: ConversationMessageStatusParams
-    result: ConversationMessageStatusResult
+  "sessions.getNote": {
+    params: SessionsGetNoteParams
+    result: SessionsGetNoteResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_unavailable"
       | "agent_operation_failed"
       | "revoked"
       | "share_comment_only"
   }
-  "conversation.answer": {
-    params: Omit<ConversationAnswerParams, "requestId">
-    result: ConversationMutationResult
+  "reviews.answer": {
+    params: Omit<ReviewsAnswerParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1350,69 +1303,62 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "stale_permission"
       | "submission_unresolved"
       | "revoked"
       | "share_comment_only"
   }
-  "conversation.permissionReview": {
-    params: ConversationPermissionReviewParams
-    result: ConversationPermissionReviewResult
+  "reviews.read": {
+    params: ReviewsReadParams
+    result: ReviewsReadResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_unavailable"
       | "agent_operation_failed"
       | "revoked"
       | "share_comment_only"
       | "stale_permission"
   }
-  "conversation.questionReview": {
-    params: ConversationQuestionReviewParams
-    result: ConversationQuestionReviewResult
+  "questions.read": {
+    params: QuestionsReadParams
+    result: QuestionsReadResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_unavailable"
       | "agent_operation_failed"
       | "revoked"
       | "share_comment_only"
       | "stale_permission"
   }
-  "conversation.answerQuestion": {
-    params: Omit<ConversationAnswerQuestionParams, "requestId">
-    result: ConversationMutationResult
+  "questions.answer": {
+    params: Omit<QuestionsAnswerParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1429,29 +1375,26 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "stale_permission"
       | "submission_unresolved"
       | "revoked"
       | "share_comment_only"
   }
-  "conversation.cancel": {
-    params: Omit<ConversationCancelParams, "requestId">
-    result: ConversationMutationResult
+  "reviews.cancel": {
+    params: Omit<ReviewsCancelParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1468,29 +1411,26 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "stale_permission"
       | "submission_unresolved"
       | "revoked"
       | "share_comment_only"
   }
-  "conversation.close": {
-    params: Omit<ConversationCloseParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.close": {
+    params: Omit<SessionsCloseParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1507,79 +1447,88 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "attachment_cleanup_unavailable"
   }
-  "conversation.archive": {
-    params: Omit<ConversationArchiveParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.archive": {
+    params: Omit<SessionsArchiveParams, "requestId">
+    result: SessionMutationResult
     requestId: true
   }
-  "conversation.unarchive": {
-    params: Omit<ConversationArchiveParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.unarchive": {
+    params: Omit<SessionsArchiveParams, "requestId">
+    result: SessionMutationResult
     requestId: true
   }
-  "conversation.rename": {
-    params: Omit<ConversationRenameParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.rename": {
+    params: Omit<SessionsRenameParams, "requestId">
+    result: SessionMutationResult
     requestId: true
   }
-  "conversation.decisions": {
-    params: ConversationDecisionsParams
-    result: ConversationDecisionsResult
+  "sessions.listDecisions": {
+    params: SessionsListDecisionsParams
+    result: SessionsListDecisionsResult
   }
-  "conversation.pauseAutoPick": {
-    params: ConversationPauseAutoPickParams
-    result: ConversationPauseAutoPickResult
+  "decisions.setAutoPick": {
+    params: DecisionsSetAutoPickParams
+    result: DecisionsSetAutoPickResult
   }
-  "decision.explain": { params: DecisionExplainParams; result: DecisionExplainResult }
-  "decision.log": { params: DecisionLogParams; result: DecisionLogResult }
-  "decision.overview": { params: DecisionOverviewParams; result: DecisionOverviewResult }
-  "decision.helperSettings": {
-    params: DecisionHelperSettingsParams
+  "decisions.explain": { params: DecisionsExplainParams; result: DecisionsExplainResult }
+  "decisions.listSettled": {
+    params: DecisionsListSettledParams
+    result: DecisionsListSettledResult
+  }
+  "decisions.getOverview": {
+    params: DecisionsGetOverviewParams
+    result: DecisionsGetOverviewResult
+  }
+  "decisions.getHelper": {
+    params: DecisionsGetHelperParams
     result: DecisionHelperSettingsState
   }
-  "decision.setHelper": {
-    params: DecisionSetHelperParams
-    result: DecisionSetHelperResult
+  "decisions.setHelper": {
+    params: DecisionsSetHelperParams
+    result: DecisionsSetHelperResult
   }
-  "decision.helperQueue": {
-    params: DecisionHelperQueueParams
-    result: DecisionHelperQueueResult
+  "decisions.getHelperQueue": {
+    params: DecisionsGetHelperQueueParams
+    result: DecisionsGetHelperQueueResult
   }
-  "decision.showAnyway": {
-    params: DecisionShowAnywayParams
-    result: DecisionShowAnywayResult
+  "decisions.showAnyway": {
+    params: DecisionsShowAnywayParams
+    result: DecisionsShowAnywayResult
   }
-  "decision.forgetNote": {
-    params: DecisionForgetNoteParams
-    result: DecisionForgetNoteResult
+  "decisions.deleteHelperNote": {
+    params: DecisionsDeleteHelperNoteParams
+    result: DecisionsDeleteHelperNoteResult
   }
-  "project.rules": { params: ProjectRulesParams; result: ProjectRulesResult }
-  "rule.change": { params: RuleChangeParams; result: RuleChangeResult }
-  "conversation.delete": {
-    params: Omit<ConversationDeleteParams, "requestId">
-    result: ConversationMutationResult
+  "projects.listRules": {
+    params: ProjectsListRulesParams
+    result: ProjectsListRulesResult
+  }
+  "projects.changeRule": {
+    params: ProjectsChangeRuleParams
+    result: ProjectsChangeRuleResult
+  }
+  "sessions.delete": {
+    params: Omit<SessionsDeleteParams, "requestId">
+    result: SessionMutationResult
     requestId: true
   }
-  "conversation.reorder": {
-    params: Omit<ConversationReorderParams, "requestId">
-    result: ConversationReorderResult
+  "sessions.reorderTurns": {
+    params: Omit<SessionsReorderTurnsParams, "requestId">
+    result: SessionsReorderTurnsResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1596,72 +1545,67 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "submission_unresolved"
   }
-  "artifact.read": {
-    params: ArtifactReadParams
-    result: ArtifactReadResult
+  "artifacts.read": {
+    params: ArtifactsReadParams
+    result: ArtifactsReadResult
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
       | "attachment_not_found"
       | "attachment_unavailable"
       | "artifact_not_found"
   }
-  "artifact.get": {
-    params: ArtifactGetParams
-    result: ArtifactGetResult
-    errors: "artifact_not_found" | "conversation_not_found"
+  "artifacts.get": {
+    params: ArtifactsGetParams
+    result: ArtifactsGetResult
+    errors: "artifact_not_found" | "session_not_found"
   }
-  "artifact.versions": {
-    params: ArtifactVersionsParams
-    result: ArtifactVersionsResult
-    errors: "artifact_not_found" | "conversation_not_found"
+  "artifacts.listVersions": {
+    params: ArtifactsListVersionsParams
+    result: ArtifactsListVersionsResult
+    errors: "artifact_not_found" | "session_not_found"
   }
-  "artifact.library": {
-    params: ArtifactLibraryParams
-    result: ArtifactLibraryResult
+  "artifacts.list": {
+    params: ArtifactsListParams
+    result: ArtifactsListResult
     errors: never
   }
-  "artifact.opened": {
-    params: ArtifactOpenedParams
-    result: ArtifactOpenedResult
-    errors: "artifact_not_found" | "conversation_not_found"
+  "artifacts.markOpened": {
+    params: ArtifactsMarkOpenedParams
+    result: ArtifactsMarkOpenedResult
+    errors: "artifact_not_found" | "session_not_found"
   }
-  "artifact.revise": {
-    params: Omit<ArtifactReviseParams, "requestId">
-    result: ArtifactWriteResult
+  "artifacts.addVersion": {
+    params: Omit<ArtifactsAddVersionParams, "requestId">
+    result: ArtifactsAddVersionResult
     requestId: true
     errors:
       | "artifact_not_found"
-      | "conversation_not_found"
+      | "session_not_found"
       | "capabilities_refused"
       | "quota"
-      | "idempotency_conflict"
-      | "stale_version"
       | "replace_required"
       | "not_a_document"
-      | "version_cap"
+      | "version_limit_reached"
       | "attachment_not_found"
   }
-  "artifact.save": {
-    params: Omit<ArtifactSaveParams, "requestId">
-    result: ArtifactSaveResult
+  "artifacts.create": {
+    params: Omit<ArtifactsCreateParams, "requestId">
+    result: ArtifactsCreateResult
     requestId: true
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_state_unreadable"
-      | "conversation_configuration_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
+      | "session_not_found"
+      | "session_deleted"
+      | "session_unreadable"
+      | "session_setup_changed"
+      | "session_limit_reached"
+      | "session_closed"
       | "audit_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "agent_unsupported"
       | "agent_not_configured"
       | "agent_unavailable"
@@ -1677,215 +1621,198 @@ export interface ProductMethods {
       | "deferred_source_changed"
       | "environment_not_configured"
       | "environment_unavailable"
-      | "channel_not_found"
+      | "project_not_found"
       | "owner_required"
-      | "method_unavailable"
-      | "app_limit_reached"
+      | "plugin_limit_reached"
       | "revoked"
-      | "submission_conflict"
       | "submission_unresolved"
-      | "idempotency_conflict"
       | "replace_required"
-      | "version_cap"
-      | "quota"
-      | "outputs_full"
+      | "version_limit_reached"
+      | "artifact_limit_reached"
+      | "output_limit_reached"
   }
-  "tab.open": { params: TabOpenParams; result: TabOpenResult }
-  "record.list": {
-    params: AppRecordListParams
-    result: AppRecordListResult
-    errors: "app_not_installed" | "apps_storage_unavailable"
+  "window.openTab": { params: WindowOpenTabParams; result: WindowOpenTabResult }
+  "records.list": {
+    params: RecordsListParams
+    result: RecordsListResult
+    errors: "plugin_not_installed"
   }
-  "record.read": {
-    params: AppRecordReadParams
-    result: AppRecordReadResult
-    errors: "apps_storage_unavailable"
+  "records.get": { params: RecordsGetParams; result: RecordsGetResult; errors: never }
+  "records.set": {
+    params: RecordsSetParams
+    result: RecordsSetResult
+    errors: "plugin_not_installed" | "record_limit_reached"
   }
-  "record.write": {
-    params: AppRecordWriteParams
-    result: AppRecordWriteResult
-    errors:
-      | "app_not_installed"
-      | "app_record_conflict"
-      | "app_records_full"
-      | "apps_storage_unavailable"
+  "records.delete": {
+    params: RecordsDeleteParams
+    result: RecordsDeleteResult
+    errors: "plugin_not_installed" | "audit_unavailable"
   }
-  "record.delete": {
-    params: AppRecordDeleteParams
-    result: AppRecordDeleteResult
-    errors:
-      | "app_not_installed"
-      | "app_record_conflict"
-      | "apps_audit_unavailable"
-      | "apps_storage_unavailable"
-  }
-  "reference.open": {
-    params: ReferenceOpenParams
-    result: ReferenceOpenResult
+  "window.show": {
+    params: WindowShowParams
+    result: WindowShowResult
     errors: "not_found"
   }
-  "artifact.comments": {
-    params: ArtifactCommentsParams
-    result: ArtifactCommentsResult
-    errors: "artifact_not_found" | "conversation_not_found"
+  "artifacts.listComments": {
+    params: ArtifactsListCommentsParams
+    result: ArtifactsListCommentsResult
+    errors: "artifact_not_found" | "session_not_found"
   }
-  "artifact.replies": {
-    params: ArtifactRepliesParams
-    result: ArtifactRepliesResult
-    errors: "artifact_not_found" | "conversation_not_found" | "comment_target_gone"
+  "artifacts.listReplies": {
+    params: ArtifactsListRepliesParams
+    result: ArtifactsListRepliesResult
+    errors: "artifact_not_found" | "session_not_found" | "comment_target_gone"
   }
-  "artifact.comment": {
-    params: Omit<ArtifactCommentParams, "requestId">
+  "artifacts.addComment": {
+    params: Omit<ArtifactsAddCommentParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
     errors:
       | "artifact_not_found"
-      | "conversation_not_found"
+      | "session_not_found"
       | "capabilities_refused"
       | "comment_target_gone"
       | "quota"
       | "rate_limited"
-      | "idempotency_conflict"
   }
-  "artifact.reply": {
-    params: Omit<ArtifactReplyParams, "requestId">
+  "artifacts.addReply": {
+    params: Omit<ArtifactsAddReplyParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
     errors:
       | "artifact_not_found"
-      | "conversation_not_found"
+      | "session_not_found"
       | "capabilities_refused"
       | "comment_target_gone"
       | "quota"
       | "rate_limited"
-      | "idempotency_conflict"
   }
-  "artifact.resolve": {
-    params: Omit<ArtifactResolveParams, "requestId">
+  "artifacts.resolveComment": {
+    params: Omit<ArtifactsResolveCommentParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
     errors:
       | "artifact_not_found"
-      | "conversation_not_found"
+      | "session_not_found"
       | "capabilities_refused"
       | "comment_target_gone"
       | "rate_limited"
-      | "idempotency_conflict"
   }
-  "attachment.begin": {
-    params: Omit<AttachmentBeginParams, "requestId">
-    result: AttachmentBeginResult
+  "attachments.beginUpload": {
+    params: Omit<AttachmentsBeginUploadParams, "requestId">
+    result: AttachmentsBeginUploadResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "image_input_unsupported"
-      | "attachment_capacity"
-      | "attachment_storage_unavailable"
+      | "attachment_limit_reached"
       | "audit_unavailable"
   }
-  "attachment.write": {
-    params: AttachmentWriteParams
-    result: AttachmentWriteResult
+  "attachments.writeUpload": {
+    params: AttachmentsWriteUploadParams
+    result: AttachmentsWriteUploadResult
     errors:
-      | "conversations_not_configured"
       | "upload_ticket_invalid"
       | "upload_failed"
       | "image_input_unsupported"
       | "unsupported_image"
       | "image_too_large"
-      | "attachment_storage_unavailable"
       | "audit_unavailable"
   }
-  "agentAccount.list": {
+  "agentAccounts.list": {
     params: Record<string, never>
-    result: AgentAccountListResult
-    errors: "account_store_unavailable"
+    result: AgentAccountsListResult
+    errors: never
   }
-  "agentAccount.add": {
-    params: Omit<AgentAccountAddParams, "requestId">
+  "agentAccounts.add": {
+    params: Omit<AgentAccountsAddParams, "requestId">
     result: AgentAccount
     requestId: true
     errors:
-      | "account_limit_reached"
-      | "account_not_found"
-      | "account_store_unavailable"
-      | "agent_unavailable"
-      | "label_taken"
+      "account_limit_reached" | "account_not_found" | "agent_unavailable" | "label_taken"
   }
-  "agentAccount.rename": {
-    params: AgentAccountRenameParams
+  "agentAccounts.rename": {
+    params: AgentAccountsRenameParams
     result: AgentAccount
-    errors: "account_not_found" | "account_store_unavailable" | "label_taken"
+    errors: "account_not_found" | "label_taken"
   }
-  "agentAccount.setDefault": {
-    params: AgentAccountSetDefaultParams
+  "agentAccounts.setDefault": {
+    params: AgentAccountsSetDefaultParams
     result: EmptyResult
-    errors: "account_not_active" | "account_not_found" | "account_store_unavailable"
+    errors: "account_not_active" | "account_not_found"
   }
-  "agentAccount.setKey": {
-    params: Omit<AgentAccountSetKeyParams, "requestId">
+  "agentAccounts.setKey": {
+    params: Omit<AgentAccountsSetKeyParams, "requestId">
     result: AgentAccount
     requestId: true
-    errors:
-      | "account_not_active"
-      | "account_not_found"
-      | "account_store_unavailable"
-      | "agent_unavailable"
+    errors: "account_not_active" | "account_not_found" | "agent_unavailable"
   }
-  "agentAccount.remove": {
-    params: AgentAccountRemoveParams
+  "agentAccounts.delete": {
+    params: AgentAccountsDeleteParams
     result: AgentAccount
-    errors: "account_not_found" | "account_store_unavailable"
+    errors: "account_not_found"
   }
-  "agentAccount.signInCommand": {
-    params: AgentAccountSignInCommandParams
-    result: AgentAccountSignInCommandResult
+  "agentAccounts.getSignInCommand": {
+    params: AgentAccountsGetSignInCommandParams
+    result: AgentAccountsGetSignInCommandResult
     errors:
       | "account_not_active"
       | "account_not_found"
-      | "account_store_unavailable"
       | "agent_not_installed"
       | "agent_signs_in_with_its_provider"
       | "agent_unavailable"
   }
+  "awayKeys.list": {
+    params: Record<string, never>
+    result: AwayKeys
+    errors: "vault_locked"
+  }
+  "awayKeys.set": {
+    params: Omit<AwayKeySetParams, "requestId">
+    result: AwayKeys
+    requestId: true
+    errors: "audit_unavailable" | "away_key_not_taken" | "vault_locked"
+  }
+  "awayKeys.delete": {
+    params: Omit<AwayKeyDeleteParams, "requestId">
+    result: AwayKeys
+    requestId: true
+    errors: "audit_unavailable" | "away_key_not_taken" | "vault_locked"
+  }
+  "awayKeys.lend": {
+    params: Omit<AwayKeyLendParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "away_key_not_taken"
+  }
   "agents.list": {
     params: Record<string, never>
     result: AgentsListResult
-    errors: "conversations_not_configured"
+    errors: never
   }
-  "agents.describe": {
+  "agents.listDetails": {
     params: Record<string, never>
-    result: AgentsDescribeResult
+    result: AgentsListDetailsResult
     errors: never
   }
   "agents.applyLaunchSources": {
     params: Omit<AgentsApplyLaunchSourcesParams, "requestId">
     result: AgentsApplyLaunchSourcesResult
     requestId: true
-    errors:
-      | "agent_runtime_audit_failed"
-      | "conversations_not_configured"
-      | "gateway_cannot_restart"
+    errors: "agent_runtime_audit_failed" | "gateway_cannot_restart"
   }
   "agents.setLaunchSource": {
     params: Omit<AgentsSetLaunchSourceParams, "requestId">
     result: AgentsSetLaunchSourceResult
     requestId: true
-    errors:
-      | "agent_runtime_audit_failed"
-      | "agent_runtime_storage_failed"
-      | "conversations_not_configured"
+    errors: "agent_runtime_audit_failed" | "agent_runtime_storage_failed"
   }
   "agents.setNativeHooks": {
     params: Omit<AgentsSetNativeHooksParams, "requestId">
     result: AgentsSetNativeHooksResult
     requestId: true
-    errors:
-      | "agent_runtime_audit_failed"
-      | "agent_runtime_storage_failed"
-      | "conversations_not_configured"
+    errors: "agent_runtime_audit_failed" | "agent_runtime_storage_failed"
   }
   "agents.follow": {
     params: AgentsFollowParams
@@ -1894,14 +1821,14 @@ export interface ProductMethods {
     errors: "follow_limit_reached"
   }
   "follows.stop": { params: FollowsStopParams; result: EmptyResult; errors: never }
-  "agents.runtimeStatus": {
+  "agents.listRuntimes": {
     params: Record<string, never>
-    result: AgentsRuntimeStatusResult
+    result: AgentsListRuntimesResult
     errors: never
   }
-  "agents.recheckRuntimes": {
-    params: Omit<AgentsRecheckRuntimesParams, "requestId">
-    result: AgentsRecheckRuntimesResult
+  "agents.checkRuntimes": {
+    params: Omit<AgentsCheckRuntimesParams, "requestId">
+    result: AgentsCheckRuntimesResult
     requestId: true
     errors: "agent_runtime_managed" | "rate_limited"
   }
@@ -1914,7 +1841,6 @@ export interface ProductMethods {
       | "agent_runtime_audit_failed"
       | "agent_runtime_managed"
       | "agent_runtime_storage_failed"
-      | "conversations_not_configured"
   }
   "agents.setEnabled": {
     params: Omit<AgentsSetEnabledParams, "requestId">
@@ -1923,26 +1849,23 @@ export interface ProductMethods {
     errors:
       | "agent_runtime_audit_failed"
       | "agent_runtime_storage_failed"
-      | "conversations_not_configured"
       | "launch_changed"
       | "not_a_catalog_agent"
   }
-  "conversation.setApprovalMode": {
-    params: Omit<ConversationSetApprovalModeParams, "requestId">
-    result: ConversationSetApprovalModeResult
+  "sessions.setApprovalMode": {
+    params: Omit<SessionsSetApprovalModeParams, "requestId">
+    result: SessionsSetApprovalModeResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -1959,20 +1882,19 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "approval_mode_not_applied"
       | "model_change_not_applied"
   }
-  "conversation.setUsageLimitAutoContinue": {
-    params: Omit<ConversationSetUsageLimitAutoContinueParams, "requestId">
-    result: ConversationSetUsageLimitAutoContinueResult
+  "gateway.setAutoContinue": {
+    params: Omit<GatewaySetAutoContinueParams, "requestId">
+    result: GatewaySetAutoContinueResult
     requestId: true
     errors: never
   }
-  "conversation.catalogueHead": {
-    params: ConversationCatalogueHeadParams
-    result: ConversationCatalogueHeadResult
+  "sessions.getCatalogHead": {
+    params: SessionsGetCatalogHeadParams
+    result: SessionsGetCatalogHeadResult
     errors:
       | "wrong_owner"
       | "wrong_receiver"
@@ -1983,9 +1905,9 @@ export interface ProductMethods {
       | "source_unavailable"
       | "oversized_entry"
   }
-  "conversation.catalogueManifest": {
-    params: ConversationCatalogueManifestParams
-    result: ConversationCatalogueManifestResult
+  "sessions.listCatalog": {
+    params: SessionsListCatalogParams
+    result: SessionsListCatalogResult
     errors:
       | "wrong_owner"
       | "wrong_receiver"
@@ -1996,9 +1918,9 @@ export interface ProductMethods {
       | "source_unavailable"
       | "oversized_entry"
   }
-  "conversation.catalogueResolve": {
-    params: ConversationCatalogueResolveParams
-    result: ConversationCatalogueResolveResult
+  "sessions.getCatalogEntry": {
+    params: SessionsGetCatalogEntryParams
+    result: SessionsGetCatalogEntryResult
     errors:
       | "wrong_owner"
       | "wrong_receiver"
@@ -2009,21 +1931,19 @@ export interface ProductMethods {
       | "source_unavailable"
       | "oversized_entry"
   }
-  "mcp.callTool": {
-    params: Omit<McpCallToolParams, "requestId">
-    result: McpCallToolResult
+  "mcpApps.callTool": {
+    params: Omit<McpAppsCallToolParams, "requestId">
+    result: McpAppsCallToolResult
     requestId: true
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_state_unreadable"
-      | "conversation_configuration_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
+      | "session_not_found"
+      | "session_deleted"
+      | "session_unreadable"
+      | "session_setup_changed"
+      | "session_limit_reached"
+      | "session_closed"
       | "audit_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "agent_unsupported"
       | "agent_not_configured"
       | "agent_unavailable"
@@ -2043,7 +1963,7 @@ export interface ProductMethods {
       | "mcp_request_too_large"
       | "mcp_approval_denied"
       | "mcp_approval_expired"
-      | "mcp_session_unavailable"
+      | "mcp_server_unavailable"
       | "mcp_timed_out"
       | "mcp_result_too_large"
       | "mcp_unreachable"
@@ -2051,21 +1971,19 @@ export interface ProductMethods {
       | "mcp_insufficient_scope"
       | "mcp_remote_error"
   }
-  "mcp.readResource": {
-    params: Omit<McpReadResourceParams, "requestId">
-    result: McpReadResourceResult
+  "mcpApps.getResource": {
+    params: Omit<McpAppsGetResourceParams, "requestId">
+    result: McpAppsGetResourceResult
     requestId: true
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_state_unreadable"
-      | "conversation_configuration_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
+      | "session_not_found"
+      | "session_deleted"
+      | "session_unreadable"
+      | "session_setup_changed"
+      | "session_limit_reached"
+      | "session_closed"
       | "audit_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "agent_unsupported"
       | "agent_not_configured"
       | "agent_unavailable"
@@ -2081,7 +1999,7 @@ export interface ProductMethods {
       | "mcp_app_unknown"
       | "mcp_server_mismatch"
       | "mcp_cancelled"
-      | "mcp_session_unavailable"
+      | "mcp_server_unavailable"
       | "mcp_timed_out"
       | "mcp_result_too_large"
       | "mcp_unreachable"
@@ -2089,31 +2007,25 @@ export interface ProductMethods {
       | "mcp_insufficient_scope"
       | "mcp_remote_error"
   }
-  "mcp.releaseApp": {
-    params: Omit<McpReleaseAppParams, "requestId">
-    result: ConversationMutationResult
+  "mcpApps.release": {
+    params: Omit<McpAppsReleaseParams, "requestId">
+    result: SessionMutationResult
     requestId: true
-    errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_configuration_changed"
+    errors: "session_not_found" | "session_deleted" | "session_setup_changed"
   }
-  "mcp.sendMessage": {
-    params: Omit<McpSendMessageParams, "requestId">
-    result: McpSendMessageResult
+  "mcpApps.sendMessage": {
+    params: Omit<McpAppsSendMessageParams, "requestId">
+    result: McpAppsSendMessageResult
     requestId: true
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_state_unreadable"
-      | "conversation_configuration_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
+      | "session_not_found"
+      | "session_deleted"
+      | "session_unreadable"
+      | "session_setup_changed"
+      | "session_limit_reached"
+      | "session_closed"
       | "audit_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "agent_unsupported"
       | "agent_not_configured"
       | "agent_unavailable"
@@ -2133,7 +2045,6 @@ export interface ProductMethods {
       | "mcp_approval_denied"
       | "mcp_approval_expired"
       | "turn_running"
-      | "submission_conflict"
       | "submission_unresolved"
       | "approval_mode_not_applied"
       | "model_change_uncertain"
@@ -2142,24 +2053,22 @@ export interface ProductMethods {
       | "profile_required"
       | "profile_not_usable"
       | "model_account_missing"
-      | "app_limit_reached"
+      | "plugin_limit_reached"
       | "revoked"
   }
-  "mcp.updateModelContext": {
-    params: Omit<McpUpdateModelContextParams, "requestId">
-    result: ConversationMutationResult
+  "mcpApps.setModelContext": {
+    params: Omit<McpAppsSetModelContextParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversation_not_found"
-      | "conversation_deleted"
-      | "conversation_storage_unavailable"
-      | "conversation_state_unreadable"
-      | "conversation_configuration_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
+      | "session_not_found"
+      | "session_deleted"
+      | "session_unreadable"
+      | "session_setup_changed"
+      | "session_limit_reached"
+      | "session_closed"
       | "audit_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "agent_unsupported"
       | "agent_not_configured"
       | "agent_unavailable"
@@ -2180,59 +2089,49 @@ export interface ProductMethods {
   "mcpServers.list": {
     params: Record<string, never>
     result: McpServersListResult
-    errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+    errors: "mcp_config_invalid" | "mcp_config_too_large" | "mcp_config_unavailable"
   }
   "mcpServers.save": {
     params: McpServersSaveParams
     result: McpServersWriteResult
     errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_invalid"
-      | "mcp_servers_reserved_name"
-      | "mcp_servers_not_found"
-      | "mcp_servers_revision_conflict"
-      | "mcp_servers_busy"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+      | "mcp_server_invalid"
+      | "mcp_server_reserved_name"
+      | "mcp_server_not_found"
+      | "mcp_config_moved"
+      | "mcp_config_invalid"
+      | "mcp_config_too_large"
+      | "mcp_config_unavailable"
       | "audit_unavailable"
-      | "mcp_servers_stopping"
-      | "mcp_servers_authorization_held"
+      | "mcp_server_stopping"
+      | "mcp_server_authorization_held"
   }
-  "mcpServers.remove": {
-    params: McpServersRemoveParams
+  "mcpServers.delete": {
+    params: McpServersDeleteParams
     result: McpServersWriteResult
     errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_reserved_name"
-      | "mcp_servers_not_found"
-      | "mcp_servers_revision_conflict"
-      | "mcp_servers_busy"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+      | "mcp_server_reserved_name"
+      | "mcp_server_not_found"
+      | "mcp_config_moved"
+      | "mcp_config_invalid"
+      | "mcp_config_too_large"
+      | "mcp_config_unavailable"
       | "audit_unavailable"
-      | "mcp_servers_stopping"
-      | "mcp_servers_authorization_held"
+      | "mcp_server_stopping"
+      | "mcp_server_authorization_held"
   }
-  "mcpServers.inspect": {
-    params: McpServersInspectParams
-    result: McpServersInspectResult
+  "mcpServers.check": {
+    params: McpServersCheckParams
+    result: McpServersCheckResult
     errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_invalid"
-      | "mcp_servers_reserved_name"
-      | "mcp_servers_not_found"
-      | "mcp_servers_busy"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+      | "mcp_server_invalid"
+      | "mcp_server_reserved_name"
+      | "mcp_server_not_found"
+      | "mcp_config_invalid"
+      | "mcp_config_too_large"
+      | "mcp_config_unavailable"
       | "audit_unavailable"
-      | "mcp_servers_stopping"
+      | "mcp_server_stopping"
       | "mcp_server_start_failed"
       | "mcp_server_timed_out"
       | "mcp_server_gone"
@@ -2241,564 +2140,397 @@ export interface ProductMethods {
       | "mcp_server_unreachable"
       | "mcp_server_unauthorized"
       | "mcp_server_insufficient_scope"
-      | "mcp_server_session_collision"
+      | "mcp_server_connection_collision"
   }
   "mcpServers.authorize": {
     params: McpServersAuthorizeParams
     result: McpServersAuthorizeResult
     errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_not_found"
-      | "mcp_servers_revision_conflict"
-      | "mcp_servers_busy"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+      | "mcp_server_not_found"
+      | "mcp_config_moved"
+      | "mcp_config_invalid"
+      | "mcp_config_too_large"
+      | "mcp_config_unavailable"
       | "audit_unavailable"
-      | "mcp_servers_store_unavailable"
-      | "mcp_servers_registration_unsupported"
-      | "mcp_servers_discovery_failed"
-      | "mcp_servers_authorization_incomplete"
+      | "mcp_server_registration_unsupported"
+      | "mcp_server_discovery_failed"
+      | "mcp_server_authorization_incomplete"
   }
   "mcpServers.revoke": {
     params: McpServersRevokeParams
     result: McpServersRevokeResult
     errors:
-      | "mcp_servers_not_configured"
-      | "mcp_servers_not_found"
-      | "mcp_servers_revision_conflict"
-      | "mcp_servers_config_invalid"
-      | "mcp_servers_config_too_large"
-      | "mcp_servers_storage_unavailable"
+      | "mcp_server_not_found"
+      | "mcp_config_moved"
+      | "mcp_config_invalid"
+      | "mcp_config_too_large"
+      | "mcp_config_unavailable"
   }
-  "apps.trusted": {
+  "plugins.listTrusted": {
     params: Record<string, never>
-    result: AppsTrustedResult
+    result: PluginsListTrustedResult
     errors: never
   }
-  "apps.untrust": {
-    params: Omit<AppsUntrustParams, "requestId">
-    result: AppsUntrustResult
+  "plugins.revokeTrust": {
+    params: Omit<PluginsRevokeTrustParams, "requestId">
+    result: PluginsRevokeTrustResult
     requestId: true
     errors: never
   }
-  "apps.starter": {
-    params: AppsStarterParams
-    result: AppsPackageResult
+  "plugins.createStarter": {
+    params: PluginsCreateStarterParams
+    result: PluginPackageResult
     errors:
-      | "apps_not_configured"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_not_found"
-      | "app_transfer_capacity"
-      | "apps_storage_unavailable"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_not_found"
+      | "plugin_transfer_limit_reached"
   }
-  "apps.review": {
-    params: AppsReviewParams
-    result: AppReview
+  "plugins.review": {
+    params: PluginsReviewParams
+    result: PluginReview
     errors:
-      | "apps_not_configured"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_not_found"
-      | "apps_storage_unavailable"
+      "plugin_package_invalid" | "plugin_package_too_large" | "plugin_transfer_not_found"
   }
-  "apps.install": {
-    params: Omit<AppsInstallParams, "requestId">
-    result: AppsInstallResult
+  "plugins.install": {
+    params: Omit<PluginsInstallParams, "requestId">
+    result: PluginsInstallResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_not_found"
-      | "app_review_stale"
-      | "app_blocked"
-      | "app_already_installed"
-      | "apps_limit_reached"
-      | "app_not_installed"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_not_found"
+      | "plugin_review_stale"
+      | "plugin_blocked"
+      | "plugin_exists"
+      | "plugin_limit_reached"
+      | "plugin_not_installed"
+      | "audit_unavailable"
   }
-  "apps.update": {
-    params: Omit<AppsUpdateParams, "requestId">
-    result: AppsUpdateResult
+  "plugins.update": {
+    params: Omit<PluginsUpdateParams, "requestId">
+    result: PluginsUpdateResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_not_found"
-      | "app_review_stale"
-      | "app_blocked"
-      | "apps_limit_reached"
-      | "app_not_installed"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_not_found"
+      | "plugin_review_stale"
+      | "plugin_blocked"
+      | "plugin_limit_reached"
+      | "plugin_not_installed"
+      | "audit_unavailable"
+      | "plugin_credential_conflict"
   }
-  "apps.installed": {
+  "plugins.list": {
     params: Record<string, never>
-    result: AppsInstalledResult
-    errors: "apps_not_configured" | "apps_storage_unavailable"
+    result: PluginsListResult
+    errors: never
   }
-  "apps.read": {
-    params: AppsReadParams
-    result: AppsPackageResult
+  "plugins.getPackage": {
+    params: PluginsGetPackageParams
+    result: PluginPackageResult
     errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_capacity"
-      | "apps_storage_unavailable"
+      | "plugin_not_installed"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_limit_reached"
   }
-  "apps.catalogue": {
+  "plugins.listCatalog": {
     params: Record<string, never>
-    result: AppsCatalogueResult
-    errors: "apps_not_configured" | "apps_storage_unavailable"
+    result: PluginsListCatalogResult
+    errors: never
   }
-  "apps.catalogueRead": {
-    params: AppsCatalogueReadParams
-    result: AppsPackageResult
+  "plugins.getCatalogPackage": {
+    params: PluginsGetCatalogPackageParams
+    result: PluginPackageResult
     errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_capacity"
-      | "apps_storage_unavailable"
+      | "plugin_not_installed"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_limit_reached"
   }
-  "apps.uninstall": {
-    params: Omit<AppsUninstallParams, "requestId">
-    result: AppsUninstallResult
+  "plugins.uninstall": {
+    params: Omit<PluginsUninstallParams, "requestId">
+    result: PluginsUninstallResult
+    requestId: true
+    errors: "plugin_not_installed" | "audit_unavailable" | "plugin_credential_conflict"
+  }
+  "plugins.setVersionApproved": {
+    params: Omit<PluginsSetVersionApprovedParams, "requestId">
+    result: PluginsSetVersionApprovedResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+      | "plugin_package_invalid"
+      | "plugin_package_too_large"
+      | "plugin_transfer_not_found"
+      | "plugin_review_stale"
+      | "plugin_source_missing"
+      | "plugin_rule_limit_reached"
+      | "audit_unavailable"
   }
-  "apps.approveVersion": {
-    params: Omit<AppsApproveVersionParams, "requestId">
-    result: AppsApproveVersionResult
+  "plugins.setSourceBlocked": {
+    params: Omit<PluginsSetSourceBlockedParams, "requestId">
+    result: PluginsSetSourceBlockedResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_package_invalid"
-      | "app_package_too_large"
-      | "app_transfer_not_found"
-      | "app_review_stale"
-      | "app_source_missing"
-      | "app_team_rules_full"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
+      "plugin_rule_limit_reached" | "audit_unavailable" | "plugin_credential_conflict"
   }
-  "apps.blockSource": {
-    params: Omit<AppsBlockSourceParams, "requestId">
-    result: AppsBlockSourceResult
+  "plugins.setPinned": {
+    params: Omit<PluginsSetPinnedParams, "requestId">
+    result: PluginsSetPinnedResult
+    requestId: true
+    errors: "plugin_not_installed" | "audit_unavailable"
+  }
+  "plugins.getPermissions": {
+    params: PluginsGetPermissionsParams
+    result: PluginsGetPermissionsResult
+    errors: "plugin_not_installed"
+  }
+  "plugins.setPermission": {
+    params: Omit<PluginsSetPermissionParams, "requestId">
+    result: PluginsSetPermissionResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_team_rules_full"
-      | "app_request_conflict"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+      | "plugin_not_installed"
+      | "plugin_permission_not_requested"
+      | "audit_unavailable"
+      | "plugin_credential_conflict"
   }
-  "apps.setMounted": {
-    params: Omit<AppsSetMountedParams, "requestId">
-    result: AppsSetMountedResult
+  "plugins.issueCredential": {
+    params: Omit<PluginsIssueCredentialParams, "requestId">
+    result: PluginsIssueCredentialResult
     requestId: true
     errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
+      | "plugin_not_installed"
+      | "plugin_blocked"
+      | "plugin_review_stale"
+      | "plugin_requests_nothing"
+      | "audit_unavailable"
+      | "plugin_credential_conflict"
   }
-  "apps.permissions": {
-    params: AppsPermissionsParams
-    result: AppsPermissionsResult
-    errors: "apps_not_configured" | "app_not_installed" | "apps_storage_unavailable"
-  }
-  "apps.setPermission": {
-    params: Omit<AppsSetPermissionParams, "requestId">
-    result: AppsSetPermissionResult
+  "plugins.revokeCredentials": {
+    params: Omit<PluginsRevokeCredentialsParams, "requestId">
+    result: PluginsRevokeCredentialsResult
     requestId: true
-    errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "app_permission_not_requested"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+    errors: "audit_unavailable" | "plugin_credential_conflict"
   }
-  "apps.issueCredential": {
-    params: Omit<AppsIssueCredentialParams, "requestId">
-    result: AppsIssueCredentialResult
+  "plugins.stopSessions": {
+    params: Omit<PluginsStopSessionsParams, "requestId">
+    result: PluginsStopSessionsResult
     requestId: true
-    errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "app_blocked"
-      | "app_review_stale"
-      | "app_requests_nothing"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+    errors: "plugin_not_installed" | "audit_unavailable"
   }
-  "apps.revokeCredentials": {
-    params: Omit<AppsRevokeCredentialsParams, "requestId">
-    result: AppsRevokeCredentialsResult
-    requestId: true
-    errors:
-      | "apps_not_configured"
-      | "apps_audit_unavailable"
-      | "app_credential_conflict"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+  "plugins.beginTransfer": {
+    params: PluginsBeginTransferParams
+    result: PluginsBeginTransferResult
+    errors: "plugin_transfer_limit_reached" | "plugin_package_too_large"
   }
-  "apps.stop": {
-    params: Omit<AppsStopParams, "requestId">
-    result: AppsStopResult
-    requestId: true
-    errors:
-      | "apps_not_configured"
-      | "app_not_installed"
-      | "apps_storage_unavailable"
-      | "apps_audit_unavailable"
-      | "app_credentials_unavailable"
-      | "app_conversations_unavailable"
+  "plugins.writeTransfer": {
+    params: PluginsWriteTransferParams
+    result: PluginsWriteTransferResult
+    errors: "plugin_transfer_not_found" | "plugin_transfer_mismatch"
   }
-  "apps.transferBegin": {
-    params: AppsTransferBeginParams
-    result: AppsTransferBeginResult
-    errors: "apps_not_configured" | "app_transfer_capacity" | "app_package_too_large"
+  "plugins.readTransfer": {
+    params: PluginsReadTransferParams
+    result: PluginsReadTransferResult
+    errors: "plugin_transfer_not_found"
   }
-  "apps.transferWrite": {
-    params: AppsTransferWriteParams
-    result: AppsTransferWriteResult
-    errors: "apps_not_configured" | "app_transfer_not_found" | "app_transfer_mismatch"
-  }
-  "apps.transferRead": {
-    params: AppsTransferReadParams
-    result: AppsTransferReadResult
-    errors: "apps_not_configured" | "app_transfer_not_found"
-  }
-  "phone.endpoint": {
-    params: PhoneEndpointParams
+  "phones.getEndpoint": {
+    params: PhonesGetEndpointParams
     result: PhoneDiscovery
-    errors: "pairing_not_configured" | "pairing_unavailable"
+    errors: never
   }
-  "phone.authorize": {
-    params: PhoneAuthorizeParams
+  "phones.authorize": {
+    params: PhonesAuthorizeParams
     result: PhoneAuthorizationStatus
     errors:
-      | "pairing_not_configured"
       | "pairing_not_found"
       | "pairing_conflict"
       | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
-      | "pairing_capacity"
+      | "pairing_limit_reached"
       | "pairing_slot_occupied"
   }
-  "phone.status": {
-    params: PhoneStatusParams
+  "phones.getAuthorization": {
+    params: PhonesGetAuthorizationParams
     result: PhoneAuthorizationStatus
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.create": {
-    params: PairingCreateParams
-    result: PairingCreateResult
+  "pairings.create": {
+    params: PairingsCreateParams
+    result: PairingsCreateResult
     errors:
-      | "pairing_not_configured"
       | "pairing_not_found"
       | "pairing_conflict"
       | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
-      | "pairing_capacity"
+      | "pairing_limit_reached"
       | "pairing_slot_occupied"
   }
-  "pairing.pending": {
+  "pairings.list": {
     params: Record<string, never>
-    result: PairingPendingResult
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+    result: PairingsListResult
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.status": {
+  "pairings.get": {
     params: PairingInvitationParams
     result: PairingOwnerStatus
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.approve": {
-    params: PairingApproveParams
-    result: PairingApproveResult
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+  "pairings.approve": {
+    params: PairingsApproveParams
+    result: PairingsApproveResult
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.deny": {
+  "pairings.deny": {
     params: PairingInvitationParams
     result: PairingOwnerStatus
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.cancel": {
+  "pairings.cancel": {
     params: PairingInvitationParams
     result: PairingOwnerStatus
-    errors:
-      | "pairing_not_configured"
-      | "pairing_not_found"
-      | "pairing_conflict"
-      | "pairing_ineligible"
-      | "pairing_busy"
-      | "pairing_unavailable"
+    errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
   }
-  "pairing.setLinking": {
-    params: PairingSetLinkingParams
-    result: PairingSetLinkingResult
+  "pairings.setLinking": {
+    params: PairingsSetLinkingParams
+    result: PairingsSetLinkingResult
+    errors: "pairing_address_in_use" | "audit_unavailable"
+  }
+  "pairings.setTunnel": {
+    params: PairingsSetTunnelParams
+    result: PairingsSetTunnelResult
     errors:
-      | "pairing_busy"
       | "pairing_address_in_use"
-      | "pairing_unavailable"
-      | "pairing_audit_unavailable"
-  }
-  "pairing.setTunnel": {
-    params: PairingSetTunnelParams
-    result: PairingSetTunnelResult
-    errors:
-      | "pairing_busy"
-      | "pairing_address_in_use"
-      | "pairing_unavailable"
-      | "pairing_audit_unavailable"
+      | "audit_unavailable"
       | "pairing_linking_off"
       | "pairing_tunnel_incomplete"
   }
-  "pairing.tunnel": {
+  "pairings.getTunnel": {
     params: Record<string, never>
-    result: PairingTunnelResult
-    errors: "pairing_busy" | "pairing_unavailable"
+    result: PairingsGetTunnelResult
+    errors: never
   }
-  "github.liveEvents": {
-    params: GithubLiveEventsParams
+  "github.setLiveEvents": {
+    params: GithubSetLiveEventsParams
     result: GithubConnection
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_live_unavailable"
-      | "github_live_capacity"
+    errors: "vault_locked" | "github_live_unavailable" | "github_live_limit_reached"
   }
-  "github.status": {
+  "github.getStatus": {
     params: Record<string, never>
     result: GithubConnection
-    errors: "github_not_configured" | "vault_locked" | "github_live_unavailable"
+    errors: "vault_locked" | "github_live_unavailable"
   }
   "github.connect": {
     params: Record<string, never>
     result: GithubConnection
     errors:
-      | "github_not_configured"
       | "vault_locked"
       | "github_unreachable"
       | "github_rejected"
-      | "github_storage_unavailable"
-      | "github_audit_unavailable"
+      | "audit_unavailable"
       | "github_live_unavailable"
   }
-  "devices.list": {
+  "machines.getOverview": {
     params: Record<string, never>
-    result: DevicesListResult
+    result: MachinesGetOverviewResult
     errors: never
   }
-  "github.cancel": {
+  "github.cancelConnect": {
     params: Record<string, never>
     result: GithubConnection
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_storage_unavailable"
-      | "github_audit_unavailable"
-      | "github_live_unavailable"
+    errors: "vault_locked" | "audit_unavailable" | "github_live_unavailable"
   }
   "github.disconnect": {
     params: Record<string, never>
     result: GithubConnection
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_storage_unavailable"
-      | "github_audit_unavailable"
-      | "github_live_unavailable"
+    errors: "vault_locked" | "audit_unavailable" | "github_live_unavailable"
   }
-  "github.repositories": {
+  "github.listRepositories": {
     params: Record<string, never>
-    result: GithubRepositoriesResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+    result: GithubListRepositoriesResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
-  "github.feed": {
-    params: GithubFeedParams
-    result: GithubFeedResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+  "github.getFeed": {
+    params: GithubGetFeedParams
+    result: GithubGetFeedResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
-  "github.comments": {
-    params: GithubCommentsParams
-    result: GithubCommentsResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+  "github.listComments": {
+    params: GithubListCommentsParams
+    result: GithubListCommentsResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
   "github.addComment": {
     params: GithubAddCommentParams
     result: GithubAddCommentResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
-  "github.reactComment": {
-    params: GithubReactCommentParams
-    result: GithubReactCommentResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+  "github.addReaction": {
+    params: GithubAddReactionParams
+    result: GithubAddReactionResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
-  "github.unreactComment": {
-    params: GithubUnreactCommentParams
-    result: GithubUnreactCommentResult
-    errors:
-      | "github_not_configured"
-      | "vault_locked"
-      | "github_not_connected"
-      | "github_unreachable"
+  "github.removeReaction": {
+    params: GithubRemoveReactionParams
+    result: GithubRemoveReactionResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
-  "peer.enroll": {
-    params: PeerEnrollParams
+  "peerGateways.add": {
+    params: PeerGatewaysAddParams
     result: PeerGateway
     errors:
-      | "peer_not_configured"
-      | "peer_busy"
       | "peer_unreachable"
       | "peer_invitation_refused"
       | "peer_wrong_invitation"
       | "peer_own_gateway"
       | "peer_exists"
-      | "peer_capacity"
-      | "peer_unavailable"
-      | "peer_audit_unavailable"
+      | "peer_limit_reached"
+      | "audit_unavailable"
   }
-  "peer.list": {
+  "peerGateways.list": {
     params: Record<string, never>
-    result: PeerListResult
-    errors: "peer_not_configured" | "peer_unavailable"
+    result: PeerGatewaysListResult
+    errors: never
   }
-  "peer.forget": {
-    params: PeerForgetParams
+  "peerGateways.remove": {
+    params: PeerGatewaysRemoveParams
     result: PeerGateway
-    errors:
-      | "peer_not_configured"
-      | "peer_busy"
-      | "peer_not_found"
-      | "peer_unavailable"
-      | "peer_audit_unavailable"
+    errors: "peer_not_found" | "audit_unavailable"
   }
-  "peer.relay": {
-    params: PeerRelayParams
+  "peerGateways.setRelay": {
+    params: PeerGatewaysSetRelayParams
     result: PeerGateway
-    errors:
-      | "peer_not_configured"
-      | "peer_busy"
-      | "peer_not_found"
-      | "peer_unavailable"
-      | "peer_audit_unavailable"
+    errors: "peer_not_found" | "audit_unavailable"
   }
-  "peer.follow": {
-    params: PeerFollowParams
-    result: PeerFollowResult
-    errors:
-      | "peer_not_configured"
-      | "peer_busy"
-      | "peer_not_found"
-      | "peer_unavailable"
-      | "peer_audit_unavailable"
+  "peerGateways.setCopied": {
+    params: PeerGatewaysSetCopiedParams
+    result: PeerGatewaysSetCopiedResult
+    errors: "peer_not_found" | "audit_unavailable"
   }
-  "remote.list": {
+  "remoteGateways.list": {
     params: Record<string, never>
-    result: RemoteListResult
+    result: RemoteGatewaysListResult
     errors: "vault_locked"
   }
-  "remote.add": {
-    params: RemoteAddParams
+  "remoteGateways.add": {
+    params: RemoteGatewaysAddParams
     result: RemoteGateway
     errors:
       | "vault_locked"
-      | "wrongGateway"
-      | "remote_already_added"
-      | "remote_limit"
+      | "wrong_gateway"
+      | "remote_exists"
+      | "remote_limit_reached"
       | "remote_no_port"
       | "audit_unavailable"
   }
-  "remote.remove": {
+  "remoteGateways.remove": {
     params: RemoteIdParams
     result: RemoteGateway
     errors: "vault_locked" | "remote_not_found" | "audit_unavailable"
   }
-  "remote.credential": {
+  "remoteGateways.getCredential": {
     params: RemoteIdParams
-    result: RemoteCredentialResult
+    result: RemoteGatewaysGetCredentialResult
     errors: "vault_locked" | "remote_not_found"
   }
   "grants.follow": {
@@ -2807,259 +2539,218 @@ export interface ProductMethods {
     change: GrantFollowed
     errors: "follow_limit_reached"
   }
-  "conversation.subscribe": {
-    params: ConversationSubscribeParams
-    result: ConversationSubscribeResult
-  }
-  "conversation.followList": {
-    params: ConversationFollowListParams
+  "sessions.followView": {
+    params: SessionsFollowViewParams
     result: EmptyResult
-    change: ConversationListFollowed
+    change: SessionViewFollowed
     errors: "follow_limit_reached"
   }
-  "conversation.unsubscribe": {
-    params: ConversationUnsubscribeParams
-    result: ConversationSubscribeResult
+  "sessions.followList": {
+    params: SessionsFollowListParams
+    result: EmptyResult
+    change: SessionsListFollowed
+    errors: "follow_limit_reached"
   }
-  "conversation.share": {
-    params: Omit<ConversationShareParams, "requestId">
-    result: ConversationShareResult
+  "grants.set": {
+    params: Omit<GrantsSetParams, "requestId">
+    result: GrantsSetResult
     requestId: true
     errors:
       | "capabilities_refused"
-      | "conversation_deleted"
-      | "conversation_not_found"
-      | "conversation_storage_unavailable"
-      | "conversations_not_configured"
-      | "share_grant_changed"
-      | "share_target_not_paired"
+      | "session_deleted"
+      | "session_not_found"
+      | "device_not_paired"
   }
-  "conversation.unshare": {
-    params: Omit<ConversationUnshareParams, "requestId">
-    result: ConversationMutationResult
+  "grants.revoke": {
+    params: Omit<GrantsRevokeParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors: "session_deleted" | "session_not_found"
+  }
+  "grants.list": {
+    params: GrantsListParams
+    result: GrantsListResult
+    errors: "session_deleted" | "session_not_found"
+  }
+  "folderGrants.set": {
+    params: Omit<FolderGrantsSetParams, "requestId">
+    result: FolderGrantsSetResult
     requestId: true
     errors:
-      | "conversation_deleted"
-      | "conversation_not_found"
-      | "conversation_storage_unavailable"
-      | "conversations_not_configured"
-      | "share_grant_changed"
+      "not_a_folder" | "path_not_found" | "device_not_paired" | "folder_not_supported"
   }
-  "conversation.shares": {
-    params: ConversationSharesParams
-    result: ConversationSharesResult
-    errors:
-      | "conversation_deleted"
-      | "conversation_not_found"
-      | "conversation_storage_unavailable"
-      | "conversations_not_configured"
-  }
-  "directory.share": {
-    params: Omit<DirectoryShareParams, "requestId">
-    result: DirectoryShareResult
+  "folderGrants.revoke": {
+    params: Omit<FolderGrantsRevokeParams, "requestId">
+    result: FolderGrantsRevokeResult
     requestId: true
-    errors:
-      | "directory_unavailable"
-      | "not_a_file"
-      | "not_found"
-      | "request_conflict"
-      | "share_target_not_paired"
-      | "unsupported"
+    errors: "device_not_paired"
   }
-  "directory.revoke": {
-    params: Omit<DirectoryRevokeParams, "requestId">
-    result: DirectoryRevokeResult
-    requestId: true
-    errors: "directory_unavailable" | "request_conflict" | "share_target_not_paired"
-  }
-  "directory.grants": {
-    params: DirectoryGrantsParams
-    result: DirectoryGrantsResult
-    errors: "directory_unavailable"
-  }
-  "conversation.permissionRules": {
-    params: ConversationPermissionRulesParams
-    result: ConversationPermissionRulesResult
-  }
-  "conversation.revokePermissionRule": {
-    params: Omit<ConversationRevokePermissionRuleParams, "requestId">
-    result: ConversationRevokePermissionRuleResult
-    requestId: true
-  }
-  "workspace.publish": {
-    params: WorkspacePublishParams
-    result: WorkspacePublishResult
+  "folderGrants.list": {
+    params: FolderGrantsListParams
+    result: FolderGrantsListResult
     errors: never
   }
-  "workspace.answer": {
-    params: WorkspaceAnswerParams
-    result: WorkspaceAnswerResult
+  "permissionRules.list": {
+    params: PermissionRulesListParams
+    result: PermissionRulesListResult
+  }
+  "permissionRules.revoke": {
+    params: Omit<PermissionRulesRevokeParams, "requestId">
+    result: PermissionRulesRevokeResult
+    requestId: true
+  }
+  "window.publish": {
+    params: WindowPublishParams
+    result: WindowPublishResult
     errors: never
   }
-  "workspace.read": {
+  "window.answer": {
+    params: WindowAnswerParams
+    result: WindowAnswerResult
+    errors: never
+  }
+  "window.get": {
     params: Record<string, never>
     result: WorkspaceReadResult
     errors: never
   }
-  "workspace.arrange": {
-    params: WorkspaceArrangeParams
+  "window.arrange": {
+    params: WindowArrangeParams
     result: WorkspaceControlResult
     errors:
-      | "conversation_not_found"
+      | "session_not_found"
       | "window_unavailable"
       | "window_busy"
       | "window_not_answering"
       | "audit_unavailable"
-      | "conversation_not_listed"
+      | "session_not_listed"
       | "not_on_screen"
       | "tab_not_found"
       | "no_session_list"
-      | "no_chat_focused"
+      | "no_session_focused"
       | "no_room"
       | "covered"
   }
-  "workspace.closePane": {
-    params: WorkspaceClosePaneParams
+  "window.closePane": {
+    params: WindowClosePaneParams
     result: WorkspaceControlResult
     errors:
-      | "conversation_not_found"
+      | "session_not_found"
       | "window_unavailable"
       | "window_busy"
       | "window_not_answering"
       | "audit_unavailable"
-      | "conversation_not_listed"
+      | "session_not_listed"
       | "not_on_screen"
       | "tab_not_found"
       | "no_session_list"
-      | "no_chat_focused"
+      | "no_session_focused"
       | "no_room"
       | "covered"
   }
-  "channel.create": {
-    params: Omit<ChannelCreateParams, "requestId">
-    result: ChannelCreateResult
+  "projects.create": {
+    params: Omit<ProjectsCreateParams, "requestId">
+    result: ProjectsCreateResult
     requestId: true
     errors:
-      | "conversations_not_configured"
       | "owner_required"
-      | "channel_storage_unavailable"
-      | "channel_folder_not_found"
-      | "channel_folder_not_a_directory"
-      | "channel_folder_refused"
-      | "channel_resource_not_found"
-      | "channel_limit_reached"
-      | "channel_request_conflict"
-      | "channel_issues_source_not_found"
-      | "channel_issues_source_not_connected"
-      | "channel_issues_source_unauthorized"
-      | "channel_issues_source_unreachable"
+      | "project_folder_not_found"
+      | "project_folder_not_a_directory"
+      | "project_folder_refused"
+      | "project_resource_not_found"
+      | "project_limit_reached"
+      | "project_issues_source_not_found"
+      | "project_issues_source_not_connected"
+      | "project_issues_source_unauthorized"
+      | "project_issues_source_unreachable"
   }
-  "owner.transfer": {
-    params: Omit<OwnerTransferParams, "requestId">
-    result: OwnerTransferResult
+  "owners.set": {
+    params: Omit<OwnersSetParams, "requestId">
+    result: OwnersSetResult
     requestId: true
-    errors:
-      | "channel_holds_issues"
-      | "channel_request_conflict"
-      | "channel_storage_unavailable"
-      | "conversations_not_configured"
-      | "owner_required"
-      | "profile_not_usable"
+    errors: "project_holds_issues" | "owner_required" | "profile_not_usable"
   }
-  "owner.choices": {
+  "owners.list": {
     params: Record<string, never>
-    result: OwnerChoicesResult
+    result: OwnersListResult
     errors: never
   }
-  "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult; errors: never }
-  "channel.list": {
-    params: ChannelListParams
-    result: ChannelListResult
-    errors:
-      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+  "owners.listPeople": {
+    params: OwnersListPeopleParams
+    result: OwnersListPeopleResult
+    errors: never
   }
-  "channel.setCoordinator": {
-    params: Omit<ChannelSetCoordinatorParams, "requestId">
-    result: ChannelSetCoordinatorResult
+  "projects.list": {
+    params: ProjectsListParams
+    result: ProjectsListResult
+    errors: "owner_required"
+  }
+  "projects.setCoordinator": {
+    params: Omit<ProjectsSetCoordinatorParams, "requestId">
+    result: ProjectsSetCoordinatorResult
     requestId: true
-    errors:
-      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+    errors: "owner_required"
   }
-  "channel.setDefaults": {
-    params: Omit<ChannelSetDefaultsParams, "requestId">
-    result: ChannelSetDefaultsResult
+  "projects.setDefaults": {
+    params: Omit<ProjectsSetDefaultsParams, "requestId">
+    result: ProjectsSetDefaultsResult
     requestId: true
-    errors:
-      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+    errors: "owner_required"
   }
-  "channel.setHome": {
-    params: Omit<ChannelSetHomeParams, "requestId">
-    result: ChannelSetHomeResult
+  "projects.setHome": {
+    params: Omit<ProjectsSetHomeParams, "requestId">
+    result: ProjectsSetHomeResult
     requestId: true
-    errors:
-      | "conversations_not_configured"
-      | "owner_required"
-      | "channel_storage_unavailable"
-      | "place_changed"
-      | "box_not_found"
+    errors: "owner_required" | "box_not_found"
   }
-  "channel.folderPack": {
-    params: Omit<ChannelFolderPackParams, "requestId">
-    result: ChannelFolderPackResult
+  "projects.packFolder": {
+    params: Omit<ProjectsPackFolderParams, "requestId">
+    result: ProjectsPackFolderResult
     requestId: true
-    errors:
-      | "conversations_not_configured"
-      | "owner_required"
-      | "channel_storage_unavailable"
-      | "channel_folder_too_large"
+    errors: "owner_required" | "project_folder_too_large"
   }
-  "channel.folderRead": {
-    params: ChannelFolderReadParams
-    result: ChannelFolderReadResult
-    errors:
-      | "conversations_not_configured"
-      | "owner_required"
-      | "channel_storage_unavailable"
-      | "channel_copy_gone"
+  "projects.readFolderPack": {
+    params: ProjectsReadFolderPackParams
+    result: ProjectsReadFolderPackResult
+    errors: "owner_required" | "folder_pack_gone"
   }
-  "channel.icon": {
-    params: ChannelIconParams
-    result: ChannelIconResult
-    errors:
-      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+  "projects.getIcon": {
+    params: ProjectsGetIconParams
+    result: ProjectsGetIconResult
+    errors: "owner_required"
   }
-  "channel.folderSeed": {
-    params: Omit<ChannelFolderSeedParams, "requestId">
-    result: ChannelFolderSeedResult
+  "projects.writeFolderPack": {
+    params: Omit<ProjectsWriteFolderPackParams, "requestId">
+    result: ProjectsWriteFolderPackResult
     requestId: true
-    errors:
-      | "conversations_not_configured"
-      | "owner_required"
-      | "channel_storage_unavailable"
-      | "channel_folder_too_large"
-      | "channel_copy_mismatch"
+    errors: "owner_required" | "project_folder_too_large" | "folder_pack_mismatch"
   }
-  "replyStyle.read": { params: ReplyStyleReadParams; result: ReplyStyles }
-  "replyStyle.set": { params: ReplyStyleSetParams; result: ReplyStyles }
-  "conversation.subscribeEvents": {
-    params: ConversationSubscribeEventsParams
-    result: ConversationSubscribeResult
-  }
-  "conversation.readEarlier": {
-    params: ConversationReadEarlierParams
-    result: ConversationEarlier
+  "replyStyles.get": { params: ReplyStylesGetParams; result: ReplyStyles }
+  "replyStyles.set": { params: ReplyStylesSetParams; result: ReplyStyles }
+  "sessions.follow": {
+    params: SessionsFollowParams
+    result: EmptyResult
+    change: SessionEvent
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "follow_limit_reached"
+      | "events_unsupported"
+      | "event_history_pruned"
+      | "event_history_gap"
+      | "event_too_large"
+  }
+  "sessions.getEarlier": {
+    params: SessionsGetEarlierParams
+    result: SessionEarlier
+    errors:
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3076,91 +2767,79 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
   }
-  "conversation.whoami": {
-    params: ConversationWhoamiParams
+  "sessions.getIdentity": {
+    params: SessionsGetIdentityParams
     result: SessionIdentity
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_operation_failed"
   }
-  "conversation.readTranscript": {
-    params: ConversationReadTranscriptParams
+  "sessions.getTranscript": {
+    params: SessionsGetTranscriptParams
     result: TranscriptPage
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_operation_failed"
   }
-  "conversation.searchTranscript": {
-    params: ConversationSearchTranscriptParams
+  "sessions.searchTranscript": {
+    params: SessionsSearchTranscriptParams
     result: TranscriptPage
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_operation_failed"
   }
-  "conversation.readAttachment": {
-    params: ConversationReadAttachmentParams
+  "attachments.read": {
+    params: AttachmentsReadParams
     result: TranscriptAttachmentRange
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_closed"
+      | "session_setup_changed"
       | "agent_operation_failed"
       | "attachment_not_found"
       | "attachment_unavailable"
-      | "attachment_storage_unavailable"
   }
-  "conversation.peek": {
-    params: ConversationReadParams
-    result: ConversationPeekResult
+  "sessions.getActiveTurn": {
+    params: SessionsGetParams
+    result: SessionsGetActiveTurnResult
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3177,25 +2856,22 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
   }
-  "conversation.setModel": {
-    params: Omit<ConversationSetModelParams, "requestId">
-    result: ConversationSetModelResult
+  "sessions.setModel": {
+    params: Omit<SessionsSetModelParams, "requestId">
+    result: SessionsSetModelResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3212,29 +2888,26 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "selection_changed"
       | "model_change_not_applied"
       | "turn_running"
       | "profile_not_usable"
   }
-  "conversation.switchAgent": {
-    params: Omit<ConversationSwitchAgentParams, "requestId">
-    result: ConversationSwitchAgentResult
+  "sessions.setAgent": {
+    params: Omit<SessionsSetAgentParams, "requestId">
+    result: SessionsSetAgentResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3251,28 +2924,25 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
       | "model_change_not_applied"
       | "turn_running"
       | "profile_not_usable"
   }
-  "conversation.startFresh": {
-    params: Omit<ConversationStartFreshParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.startFresh": {
+    params: Omit<SessionsStartFreshParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3289,25 +2959,22 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
   }
-  "conversation.fork": {
-    params: Omit<ConversationForkParams, "requestId">
-    result: ConversationCreateResult
+  "sessions.fork": {
+    params: Omit<SessionsForkParams, "requestId">
+    result: SessionCreateResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "conversation_capacity"
-      | "conversation_closed"
-      | "conversation_configuration_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
       | "audit_unavailable"
       | "context_not_restored"
       | "agent_not_configured"
@@ -3324,12 +2991,10 @@ export interface ProductMethods {
       | "model_not_offered_by_provider"
       | "approval_mode_unavailable"
       | "approval_mode_uncertain"
-      | "approval_request_conflict"
       | "model_change_uncertain"
-      | "submission_conflict"
       | "submission_unresolved"
-      | "channel_not_found"
-      | "app_limit_reached"
+      | "project_not_found"
+      | "plugin_limit_reached"
       | "revoked"
       | "owner_required"
       | "profile_required"
@@ -3340,25 +3005,18 @@ export interface ProductMethods {
       | "model_change_not_applied"
       | "turn_running"
   }
-  "vault.status": {
-    params: Record<string, never>
-    result: VaultStatus
-    errors: "vault_unavailable"
-  }
-  "vault.setup": {
+  "vault.getStatus": { params: Record<string, never>; result: VaultStatus; errors: never }
+  "vault.create": {
     params: VaultPassphraseParams
     result: VaultStatus
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
       | "vault_passphrase_policy"
-      | "vault_busy"
       | "vault_already_configured"
-      | "vault_capacity"
-      | "vault_migration_unavailable"
+      | "vault_limit_reached"
       | "vault_device_key_unavailable"
       | "vault_recovery_code_needed"
   }
@@ -3366,60 +3024,52 @@ export interface ProductMethods {
     params: VaultPassphraseParams
     result: VaultStatus
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
       | "vault_passphrase_policy"
       | "vault_wrong_passphrase"
-      | "vault_busy"
       | "vault_cooldown"
-      | "vault_migration_unavailable"
       | "vault_device_key_missing"
       | "vault_device_key_unavailable"
   }
-  "vault.changePassphrase": {
+  "vault.setPassphrase": {
     params: VaultPassphraseParams
     result: VaultPassphraseChangeStatus
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
       | "vault_passphrase_policy"
-      | "vault_busy"
       | "vault_device_key_unavailable"
       | "vault_recovery_code_needed"
-      | "vault_change_unchanged"
-      | "vault_change_unchanged_audit_unavailable"
-      | "vault_change_not_confirmed"
-      | "vault_change_not_confirmed_audit_unavailable"
-      | "vault_changed_audit_unavailable"
+      | "vault_unchanged"
+      | "vault_unchanged_unrecorded"
+      | "vault_change_unconfirmed"
+      | "vault_change_unconfirmed_unrecorded"
+      | "vault_changed_unrecorded"
   }
-  "vault.makeRecoveryCode": {
+  "vault.createRecoveryCode": {
     params: Record<string, never>
     result: VaultRecoveryCode
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
       | "vault_password_change_needed"
   }
   "vault.confirmRecoveryCode": {
     params: VaultRecoveryCodeParams
     result: VaultStatus
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
-      | "vault_busy"
-      | "vault_capacity"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
+      | "vault_limit_reached"
       | "vault_recovery_code_needed"
       | "vault_recovery_code_invalid"
       | "vault_wrong_recovery_code"
@@ -3430,657 +3080,576 @@ export interface ProductMethods {
     params: VaultRecoveryCodeParams
     result: VaultStatus
     errors:
-      | "vault_unavailable"
       | "vault_locked"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
-      | "vault_busy"
+      | "vault_connection_closed"
+      | "vault_held_elsewhere"
+      | "audit_unavailable"
       | "vault_recovery_code_invalid"
       | "vault_wrong_recovery_code"
   }
   "vault.lock": {
     params: Record<string, never>
     result: VaultStatus
-    errors:
-      | "vault_unavailable"
-      | "vault_session_closed"
-      | "vault_session_owned"
-      | "vault_audit_unavailable"
+    errors: "vault_connection_closed" | "vault_held_elsewhere" | "audit_unavailable"
   }
-  "boat.status": {
+  "boat.getStatus": {
     params: Record<string, never>
     result: BoatStatus
-    errors: "boat_storage_unavailable" | "boat_unreachable"
+    errors: "boat_unreachable"
   }
-  "boat.save": {
-    params: BoatSaveParams
+  "boat.connect": {
+    params: BoatConnectParams
     result: BoatStatus
     errors:
       | "vault_locked"
-      | "boat_worker_unavailable"
       | "boat_environment_blocks_credentials"
       | "boat_resource_missing"
-      | "boat_storage_unavailable"
       | "boat_unreachable"
   }
   "boat.signIn": {
     params: Record<string, never>
     result: BoatStatus
-    errors:
-      | "vault_locked"
-      | "boat_sign_in_unavailable"
-      | "boat_storage_unavailable"
-      | "boat_unreachable"
+    errors: "vault_locked" | "boat_sign_in_unavailable" | "boat_unreachable"
   }
   "boat.cancelSignIn": {
     params: Record<string, never>
     result: BoatStatus
-    errors: "boat_storage_unavailable" | "boat_unreachable"
+    errors: "boat_unreachable"
   }
   "boat.disconnect": {
     params: Record<string, never>
     result: BoatStatus
-    errors: "vault_locked" | "boat_storage_unavailable" | "boat_unreachable"
+    errors: "vault_locked" | "boat_unreachable"
   }
-  "agent37.status": {
+  "agent37.getStatus": {
     params: Record<string, never>
     result: Agent37Status
-    errors: "agent37_storage_unavailable" | "agent37_unavailable"
+    errors: "agent37_unavailable"
   }
-  "agent37.save": {
-    params: Agent37SaveParams
+  "agent37.connect": {
+    params: Agent37ConnectParams
     result: Agent37Status
     errors:
       | "vault_locked"
-      | "agent37_not_configured"
+      | "agent37_not_connected"
       | "agent37_unavailable"
       | "agent37_resource_missing"
-      | "agent37_storage_unavailable"
       | "agent37_unreachable"
   }
   "agent37.disconnect": {
     params: Record<string, never>
     result: Agent37Status
-    errors: "vault_locked" | "agent37_not_configured" | "agent37_storage_unavailable"
+    errors: "vault_locked" | "agent37_not_connected"
   }
-  "cloud.read": {
+  "boxes.getProvider": {
     params: Record<string, never>
     result: CloudChoice
-    errors: "cloud_storage_unavailable"
+    errors: never
   }
-  "cloud.choose": {
-    params: CloudChooseParams
+  "boxes.setProvider": {
+    params: BoxesSetProviderParams
     result: CloudChoice
-    errors: "vault_locked" | "cloud_not_configured" | "cloud_storage_unavailable"
+    errors: "vault_locked" | "box_provider_not_connected"
   }
-  "preview.open": {
-    params: PreviewOpenParams
+  "previews.open": {
+    params: PreviewsOpenParams
     result: PreviewOpenResult
     errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
   }
-  "cloud.aws.profiles": {
+  "awsSetup.listProfiles": {
     params: Record<string, never>
-    result: AwsProfilesResult
-    errors: "aws_setup_unavailable"
+    result: AwsSetupListProfilesResult
+    errors: never
   }
-  "cloud.aws.begin": {
+  "awsSetup.begin": {
     params: AwsSetupBeginParams
     result: AwsSetupResult
     errors:
-      | "aws_setup_unavailable"
       | "aws_profile_unknown"
       | "aws_region_needed"
       | "aws_denied"
       | "aws_unavailable"
       | "aws_stack_stuck"
-      | "aws_audit_unavailable"
+      | "audit_unavailable"
   }
-  "cloud.aws.read": {
+  "awsSetup.get": {
     params: Record<string, never>
-    result: AwsSetupReadResult
-    errors: "aws_setup_unavailable"
+    result: AwsSetupGetResult
+    errors: never
   }
-  "cloud.aws.plan": {
+  "awsSetup.plan": {
     params: AwsSetupPlanParams
     result: AwsSetupResult
-    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+    errors: "aws_setup_not_open" | "aws_setup_moved_on"
   }
-  "cloud.aws.back": {
+  "awsSetup.goBack": {
     params: AwsSetupPressParams
     result: AwsSetupResult
-    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+    errors: "aws_setup_not_open" | "aws_setup_moved_on"
   }
-  "cloud.aws.approve": {
+  "awsSetup.approve": {
     params: AwsSetupPressParams
     result: AwsSetupResult
-    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+    errors: "aws_setup_not_open" | "aws_setup_moved_on"
   }
-  "cloud.aws.remove": {
+  "awsSetup.delete": {
     params: AwsSetupPressParams
     result: AwsSetupResult
-    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+    errors: "aws_setup_not_open" | "aws_setup_moved_on"
   }
-  "cloud.aws.again": {
+  "awsSetup.retry": {
     params: AwsSetupPressParams
     result: AwsSetupResult
-    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+    errors: "aws_setup_not_open" | "aws_setup_moved_on"
   }
-  "cloud.aws.close": {
+  "awsSetup.close": {
     params: AwsSetupCloseParams
     result: EmptyResult
-    errors: "aws_setup_unavailable" | "aws_audit_unavailable"
+    errors: "audit_unavailable"
   }
-  "cloud.aws.gateway": {
-    params: AwsSetupGatewayParams
-    result: AwsSetupGatewayResult
+  "awsSetup.getGateway": {
+    params: AwsSetupGetGatewayParams
+    result: AwsSetupGetGatewayResult
     errors:
-      | "aws_setup_unavailable"
       | "aws_setup_not_open"
       | "aws_setup_moved_on"
       | "aws_denied"
       | "aws_unavailable"
       | "aws_stack_stuck"
   }
-  "cloud.boxes.list": {
-    params: Record<string, never>
-    result: CloudBoxesListResult
-    errors: "cloud_box_storage_unavailable"
-  }
-  "cloud.boxes.create": {
-    params: CloudBoxCreateParams
+  "boxes.list": { params: Record<string, never>; result: BoxesListResult; errors: never }
+  "boxes.create": {
+    params: BoxesCreateParams
     result: CloudBoxCreateResult
     errors:
       | "vault_locked"
-      | "cloud_not_configured"
-      | "cloud_box_on_another_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_several_machines"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
-      | "cloud_box_not_active"
-      | "cloud_box_being_removed"
-      | "cloud_box_stopping"
-      | "cloud_box_not_running"
-      | "cloud_box_machine_gone"
-      | "cloud_box_another_machine"
-      | "cloud_box_lost_its_label"
-      | "cloud_box_still_being_set_up"
-      | "cloud_box_admission_refused"
-      | "cloud_box_bootstrap_failed"
-      | "cloud_box_not_found"
-      | "cloud_box_already_exists"
-      | "cloud_box_image_missing"
+      | "box_provider_not_connected"
+      | "box_on_another_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_several_machines"
+      | "box_no_clear_answer"
+      | "box_not_active"
+      | "box_being_removed"
+      | "box_stopping"
+      | "box_not_running"
+      | "box_machine_gone"
+      | "box_another_machine"
+      | "box_lost_its_label"
+      | "box_still_being_set_up"
+      | "box_admission_refused"
+      | "box_bootstrap_failed"
+      | "box_not_found"
+      | "box_exists"
+      | "box_image_missing"
   }
-  "cloud.boxes.ensure": {
-    params: CloudBoxEnsureParams
+  "boxes.ensure": {
+    params: BoxesEnsureParams
     result: CloudBoxCreateResult
     errors:
       | "vault_locked"
-      | "cloud_not_configured"
-      | "cloud_box_on_another_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_several_machines"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
-      | "cloud_box_not_active"
-      | "cloud_box_being_removed"
-      | "cloud_box_stopping"
-      | "cloud_box_not_running"
-      | "cloud_box_machine_gone"
-      | "cloud_box_another_machine"
-      | "cloud_box_lost_its_label"
-      | "cloud_box_still_being_set_up"
-      | "cloud_box_admission_refused"
-      | "cloud_box_bootstrap_failed"
-      | "cloud_box_image_missing"
+      | "box_provider_not_connected"
+      | "box_on_another_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_several_machines"
+      | "box_no_clear_answer"
+      | "box_not_active"
+      | "box_being_removed"
+      | "box_stopping"
+      | "box_not_running"
+      | "box_machine_gone"
+      | "box_another_machine"
+      | "box_lost_its_label"
+      | "box_still_being_set_up"
+      | "box_admission_refused"
+      | "box_bootstrap_failed"
+      | "box_image_missing"
   }
-  "cloud.boxes.wake": {
+  "boxes.wake": {
     params: CloudBoxIdParams
-    result: CloudBoxWakeResult
+    result: BoxesWakeResult
     errors:
       | "vault_locked"
-      | "cloud_not_configured"
-      | "cloud_box_on_another_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_several_machines"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
-      | "cloud_box_not_active"
-      | "cloud_box_being_removed"
-      | "cloud_box_stopping"
-      | "cloud_box_not_running"
-      | "cloud_box_machine_gone"
-      | "cloud_box_another_machine"
-      | "cloud_box_lost_its_label"
-      | "cloud_box_still_being_set_up"
-      | "cloud_box_admission_refused"
-      | "cloud_box_bootstrap_failed"
-      | "cloud_box_not_found"
+      | "box_provider_not_connected"
+      | "box_on_another_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_several_machines"
+      | "box_no_clear_answer"
+      | "box_not_active"
+      | "box_being_removed"
+      | "box_stopping"
+      | "box_not_running"
+      | "box_machine_gone"
+      | "box_another_machine"
+      | "box_lost_its_label"
+      | "box_still_being_set_up"
+      | "box_admission_refused"
+      | "box_bootstrap_failed"
+      | "box_not_found"
   }
-  "cloud.boxes.sleep": {
+  "boxes.sleep": {
     params: CloudBoxIdParams
     result: CloudBoxResult
     errors:
       | "vault_locked"
-      | "cloud_not_configured"
-      | "cloud_box_on_another_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_several_machines"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
-      | "cloud_box_not_found"
-      | "cloud_box_not_active"
-      | "cloud_box_active_work"
-      | "cloud_box_stopping"
-      | "cloud_box_still_running"
-      | "cloud_box_being_removed"
-      | "cloud_box_not_running"
-      | "cloud_box_machine_gone"
-      | "cloud_box_bootstrap_failed"
+      | "box_provider_not_connected"
+      | "box_on_another_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_several_machines"
+      | "box_no_clear_answer"
+      | "box_not_found"
+      | "box_not_active"
+      | "box_active_work"
+      | "box_stopping"
+      | "box_still_running"
+      | "box_being_removed"
+      | "box_not_running"
+      | "box_machine_gone"
+      | "box_bootstrap_failed"
   }
-  "cloud.boxes.rename": {
-    params: CloudBoxRenameParams
+  "boxes.rename": {
+    params: BoxesRenameParams
     result: CloudBoxResult
-    errors:
-      "cloud_box_not_found" | "cloud_box_being_removed" | "cloud_box_storage_unavailable"
+    errors: "box_not_found" | "box_being_removed"
   }
-  "cloud.boxes.delete": {
+  "boxes.delete": {
     params: CloudBoxIdParams
-    result: CloudBoxDeleteResult
+    result: BoxesDeleteResult
     errors:
       | "vault_locked"
-      | "cloud_not_configured"
-      | "cloud_box_on_another_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_several_machines"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
-      | "cloud_box_not_found"
-      | "cloud_box_not_active"
-      | "cloud_box_in_use"
-      | "cloud_box_being_removed"
-      | "cloud_box_machine_gone"
+      | "box_provider_not_connected"
+      | "box_on_another_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_several_machines"
+      | "box_no_clear_answer"
+      | "box_not_found"
+      | "box_not_active"
+      | "box_in_use"
+      | "box_being_removed"
+      | "box_machine_gone"
   }
-  "cloud.boxes.remove": {
-    params: Omit<CloudBoxRemoveParams, "requestId">
-    result: CloudBoxRemoveResult
+  "boxes.remove": {
+    params: Omit<BoxesRemoveParams, "requestId">
+    result: BoxesRemoveResult
     requestId: true
     errors:
       | "vault_locked"
-      | "cloud_box_not_found"
-      | "cloud_box_not_active"
-      | "cloud_box_in_use"
-      | "cloud_box_on_this_account"
-      | "cloud_box_not_offered"
-      | "cloud_box_held"
-      | "cloud_box_sign_in_refused"
-      | "cloud_box_no_funds"
-      | "cloud_box_account_not_ready"
-      | "cloud_box_no_clear_answer"
-      | "cloud_box_storage_unavailable"
+      | "box_not_found"
+      | "box_not_active"
+      | "box_in_use"
+      | "box_on_this_account"
+      | "box_not_offered"
+      | "box_held"
+      | "box_sign_in_refused"
+      | "box_no_funds"
+      | "box_account_not_ready"
+      | "box_no_clear_answer"
   }
-  "conversation.webhook.cursor": {
-    params: ConversationWebhookCursorParams
-    result: ConversationWebhookCursorResult
-    errors: "conversations_not_configured" | "conversation_not_found"
+  "sessions.getWebhookCursor": {
+    params: SessionsGetWebhookCursorParams
+    result: SessionsGetWebhookCursorResult
+    errors: "session_not_found"
   }
-  "conversation.webhook.reset": {
-    params: ConversationWebhookResetParams
-    result: ConversationWebhookResetResult
-    errors: "conversations_not_configured" | "conversation_not_found"
+  "sessions.resetWebhookCursor": {
+    params: SessionsResetWebhookCursorParams
+    result: SessionsResetWebhookCursorResult
+    errors: "session_not_found"
   }
-  "conversation.resetSandbox": {
-    params: Omit<ConversationResetSandboxParams, "requestId">
-    result: ConversationResetSandboxResult
+  "sessions.resetSandbox": {
+    params: Omit<SessionsResetSandboxParams, "requestId">
+    result: SessionsResetSandboxResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
       | "agent_unsupported"
       | "sandbox_reset_denied"
       | "environment_not_configured"
       | "turn_running"
-      | "conversation_configuration_changed"
+      | "session_setup_changed"
   }
-  "voice.status": {
+  "voice.getStatus": {
     params: Record<string, never>
     result: VoiceStatus
-    errors: "voice_not_configured" | "vault_locked" | "voice_storage_unavailable"
+    errors: "vault_locked"
   }
-  "voice.saveKey": {
-    params: VoiceSaveKeyParams
+  "voice.setKey": {
+    params: VoiceSetKeyParams
     result: VoiceStatus
-    errors:
-      | "voice_not_configured"
-      | "vault_locked"
-      | "voice_storage_unavailable"
-      | "voice_audit_unavailable"
+    errors: "vault_locked" | "audit_unavailable"
   }
-  "voice.forgetKey": {
+  "voice.deleteKey": {
     params: Record<string, never>
     result: VoiceStatus
-    errors:
-      | "voice_not_configured"
-      | "vault_locked"
-      | "voice_storage_unavailable"
-      | "voice_audit_unavailable"
+    errors: "vault_locked" | "audit_unavailable"
   }
   "voice.startCall": {
     params: VoiceStartCallParams
     result: VoiceCall
     errors:
-      | "voice_not_configured"
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "vault_locked"
       | "voice_key_missing"
       | "voice_key_rejected"
       | "voice_unreachable"
-      | "voice_storage_unavailable"
-      | "voice_audit_unavailable"
+      | "audit_unavailable"
   }
-  "voice.read": {
-    params: VoiceReadParams
-    result: VoiceReadResult
+  "voice.callTool": {
+    params: VoiceCallToolParams
+    result: VoiceCallToolResult
     errors:
-      | "voice_not_configured"
       | "voice_grant_unknown"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "decision_not_waiting"
-      | "voice_audit_unavailable"
+      | "audit_unavailable"
   }
   "voice.renewCall": {
     params: VoiceCallLeaseParams
-    result: VoiceCallLeaseResult
-    errors: "voice_not_configured" | "voice_grant_unknown"
+    result: VoiceRenewCallResult
+    errors: "voice_grant_unknown"
   }
   "voice.endCall": {
     params: VoiceCallLeaseParams
     result: EmptyResult
-    errors: "voice_not_configured" | "voice_grant_unknown" | "voice_audit_unavailable"
+    errors: "voice_grant_unknown" | "audit_unavailable"
   }
-  "terminal.open": {
-    params: Omit<TerminalOpenParams, "requestId">
-    result: TerminalOpenResult
+  "terminals.open": {
+    params: Omit<TerminalsOpenParams, "requestId">
+    result: TerminalsOpenResult
     requestId: true
     errors:
-      | "terminal_unavailable"
-      | "channel_not_found"
-      | "conversation_not_found"
+      | "project_not_found"
+      | "session_not_found"
       | "terminal_folder_missing"
-      | "terminal_limit"
+      | "terminal_limit_reached"
       | "terminal_start_failed"
       | "terminal_not_found"
   }
-  "terminal.list": {
+  "terminals.list": {
     params: Record<string, never>
-    result: TerminalListResult
-    errors: "terminal_unavailable"
+    result: TerminalsListResult
+    errors: never
   }
-  "terminal.attach": {
+  "terminals.attach": {
     params: TerminalViewParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found" | "terminal_limit"
+    errors: "terminal_not_found" | "terminal_limit_reached"
   }
-  "terminal.focus": {
+  "terminals.focus": {
     params: TerminalViewParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found"
+    errors: "terminal_not_found"
   }
-  "terminal.fit": {
+  "terminals.fit": {
     params: TerminalViewParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found"
+    errors: "terminal_not_found"
   }
-  "terminal.detach": {
-    params: TerminalDetachParams
+  "terminals.detach": {
+    params: TerminalsDetachParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found"
+    errors: "terminal_not_found"
   }
-  "terminal.input": {
-    params: TerminalInputParams
+  "terminals.write": {
+    params: TerminalsWriteParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found"
+    errors: "terminal_not_found"
   }
-  "terminal.history": {
-    params: TerminalHistoryParams
+  "terminals.getHistory": {
+    params: TerminalsGetHistoryParams
     result: EmptyResult
-    errors: "terminal_unavailable" | "terminal_not_found"
+    errors: "terminal_not_found"
   }
-  "terminal.read": {
-    params: TerminalReadParams
-    result: TerminalReadResult
-    errors: "terminal_unavailable" | "terminal_not_found" | "terminal_limit"
+  "terminals.getText": {
+    params: TerminalsGetTextParams
+    result: TerminalsGetTextResult
+    errors: "terminal_not_found" | "terminal_limit_reached"
   }
-  "terminal.close": {
-    params: TerminalCloseParams
+  "terminals.close": {
+    params: TerminalsCloseParams
     result: EmptyResult
-    errors:
-      | "terminal_unavailable"
-      | "terminal_not_found"
-      | "terminal_resume_storage_unavailable"
+    errors: "terminal_not_found" | "terminal_resume_unavailable"
   }
-  "terminal.rename": {
-    params: TerminalRenameParams
+  "terminals.rename": {
+    params: TerminalsRenameParams
     result: EmptyResult
-    errors:
-      | "terminal_unavailable"
-      | "terminal_not_found"
-      | "terminal_closing"
-      | "terminal_resume_storage_unavailable"
+    errors: "terminal_not_found" | "terminal_closing" | "terminal_resume_unavailable"
   }
-  "terminal.resumeSettings": {
+  "terminals.getResumeSettings": {
     params: Record<string, never>
     result: TerminalResumeState
-    errors: "terminal_unavailable"
+    errors: never
   }
-  "terminal.setResumeSettings": {
-    params: TerminalResumeSettings
+  "terminals.setResumeSettings": {
+    params: TerminalsSetResumeSettingsParams
     result: TerminalResumeState
     errors:
-      | "terminal_unavailable"
-      | "terminal_resume_storage_unavailable"
-      | "terminal_resume_rules_limit"
+      | "terminal_resume_unavailable"
+      | "terminal_resume_rule_limit_reached"
       | "terminal_resume_rule_invalid"
   }
-  "terminal.forgetSaved": {
-    params: TerminalForgetSavedParams
+  "terminals.deleteSaved": {
+    params: TerminalsDeleteSavedParams
     result: TerminalResumeState
-    errors:
-      | "terminal_unavailable"
-      | "terminal_not_found"
-      | "terminal_resume_storage_unavailable"
+    errors: "terminal_not_found" | "terminal_resume_unavailable"
   }
-  "issue.create": {
-    params: IssueCreateParams
-    result: IssueCreateResult
+  "issues.create": {
+    params: IssuesCreateParams
+    result: IssuesCreateResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
       | "issue_parent_too_deep"
       | "issue_parent_other_project"
-      | "issue_project_external"
-      | "issue_too_many_links"
-      | "issue_thread_not_found"
-      | "issue_thread_not_started"
+      | "project_issues_external"
+      | "issue_link_limit_reached"
+      | "session_not_found"
+      | "session_not_started"
   }
-  "issue.list": {
-    params: IssueListParams
-    result: IssueListResult
-    errors: "issue_not_permitted" | "issues_unavailable"
+  "issues.list": { params: IssuesListParams; result: IssuesListResult; errors: never }
+  "issues.get": {
+    params: IssuesGetParams
+    result: IssuesGetResult
+    errors: "issue_not_found"
   }
-  "issue.read": {
-    params: IssueReadParams
-    result: IssueReadResult
-    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
-  }
-  "issue.slot": {
-    params: IssueSlotParams
-    result: IssueSlotResult
+  "issues.openSlot": {
+    params: IssuesOpenSlotParams
+    result: IssuesOpenSlotResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
       | "issue_slot_closed"
-      | "issue_slot_capacity"
+      | "issue_slot_limit_reached"
       | "issue_source_unreachable"
   }
-  "issue.slotCall": {
-    params: IssueSlotCallParams
-    result: IssueSlotCallResult
+  "issues.callSlot": {
+    params: IssuesCallSlotParams
+    result: IssuesCallSlotResult
+    errors: "issue_not_found" | "issue_slot_closed" | "issue_source_unreachable"
+  }
+  "issues.closeSlot": {
+    params: IssuesCloseSlotParams
+    result: EmptyResult
+    errors: never
+  }
+  "issues.getText": {
+    params: IssuesGetTextParams
+    result: IssuesGetTextResult
+    errors: "issue_not_found"
+  }
+  "issues.update": {
+    params: IssuesUpdateParams
+    result: IssuesUpdateResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
-      | "issue_slot_closed"
-      | "issue_source_unreachable"
-  }
-  "issue.slotClose": { params: IssueSlotCloseParams; result: EmptyResult; errors: never }
-  "issue.readText": {
-    params: IssueReadTextParams
-    result: IssueReadTextResult
-    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
-  }
-  "issue.update": {
-    params: IssueUpdateParams
-    result: IssueUpdateResult
-    errors:
-      | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
       | "issue_unchanged"
       | "issue_mirror_field"
       | "issue_own_parent"
       | "issue_parent_cycle"
       | "issue_parent_too_deep"
       | "issue_parent_other_project"
-      | "issue_project_external"
+      | "project_issues_external"
   }
-  "issue.setStatus": {
-    params: IssueSetStatusParams
-    result: IssueSetStatusResult
+  "issues.setStatus": {
+    params: IssuesSetStatusParams
+    result: IssuesSetStatusResult
+    errors: "issue_not_found" | "issue_status_move"
+  }
+  "issues.setLead": {
+    params: IssuesSetLeadParams
+    result: IssuesSetLeadResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
-      | "issue_status_move"
-  }
-  "issue.handOff": {
-    params: IssueHandOffParams
-    result: IssueHandOffResult
-    errors:
-      | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
       | "issue_closed"
-      | "issue_already_there"
-      | "issue_not_there"
-      | "issue_thread_not_found"
-      | "issue_thread_not_started"
+      | "already_linked"
+      | "not_linked"
+      | "session_not_found"
+      | "session_not_started"
   }
-  "issue.setHelper": {
-    params: IssueSetHelperParams
-    result: IssueSetHelperResult
+  "issues.setHelper": {
+    params: IssuesSetHelperParams
+    result: IssuesSetHelperResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
       | "issue_closed"
-      | "issue_already_there"
-      | "issue_not_there"
-      | "issue_too_many_helpers"
-      | "issue_thread_not_found"
+      | "already_linked"
+      | "not_linked"
+      | "issue_helper_limit_reached"
+      | "session_not_found"
   }
-  "issue.comment": {
-    params: IssueCommentParams
-    result: IssueCommentResult
-    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  "issues.addComment": {
+    params: IssuesAddCommentParams
+    result: IssuesAddCommentResult
+    errors: "issue_not_found"
   }
-  "issue.linkExternal": {
-    params: IssueLinkExternalParams
-    result: IssueLinkExternalResult
+  "issues.setExternalLink": {
+    params: IssuesSetExternalLinkParams
+    result: IssuesSetExternalLinkResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_stale"
-      | "issue_already_there"
-      | "issue_not_there"
-      | "issue_too_many_links"
+      | "already_linked"
+      | "not_linked"
+      | "issue_link_limit_reached"
       | "issue_mirror_field"
   }
-  "changes.read": {
-    params: ChangesReadParams
-    result: ChangesReadResult
+  "changes.list": {
+    params: ChangesListParams
+    result: ChangesListResult
     errors:
-      | "conversation_not_found"
-      | "changes_unavailable"
+      | "session_not_found"
+      | "not_a_repository"
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
-  "changes.file": {
-    params: ChangesFileParams
-    result: ChangesFileResult
+  "changes.readFile": {
+    params: ChangesReadFileParams
+    result: ChangesReadFileResult
     errors:
-      | "conversation_not_found"
-      | "changes_unavailable"
+      | "session_not_found"
+      | "not_a_repository"
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
-  "changes.guide.read": {
-    params: ChangesGuideReadParams
-    result: ChangesGuideReadResult
+  "changes.getGuide": {
+    params: ChangesGetGuideParams
+    result: ChangesGetGuideResult
     errors:
-      | "conversation_not_found"
-      | "changes_unavailable"
+      | "session_not_found"
+      | "not_a_repository"
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
-  "changes.guide.set": {
-    params: ChangesGuideSetParams
-    result: ChangesGuideSetResult
+  "changes.setGuide": {
+    params: ChangesSetGuideParams
+    result: ChangesSetGuideResult
     errors:
-      | "conversation_not_found"
-      | "changes_unavailable"
+      | "session_not_found"
+      | "not_a_repository"
       | "changes_git_unavailable"
       | "changes_git_failed"
-      | "guide_stale"
       | "guide_unknown_path"
       | "guide_incomplete"
       | "guide_parts_out_of_range"
@@ -4088,133 +3657,115 @@ export interface ProductMethods {
       | "guide_bad_sequence"
       | "guide_too_large"
   }
-  "issue.readSource": {
-    params: IssueReadSourceParams
+  "issues.getSource": {
+    params: IssuesGetSourceParams
     result: IssueSourceResult
-    errors: "issue_not_permitted" | "issues_unavailable"
+    errors: never
   }
-  "issue.setSource": {
-    params: IssueSetSourceParams
+  "issues.setSource": {
+    params: IssuesSetSourceParams
     result: IssueSourceResult
     errors:
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_source_stale"
       | "issue_source_not_connected"
       | "issue_source_not_found"
       | "issue_source_unauthorized"
       | "issue_source_unreachable"
   }
-  "issue.sync": {
-    params: IssueSyncParams
-    result: IssueSyncResult
-    errors:
-      | "issue_not_permitted"
-      | "issues_unavailable"
-      | "issue_project_not_external"
-      | "issue_source_pending"
-      | "issue_source_stale"
+  "issues.syncSource": {
+    params: IssuesSyncSourceParams
+    result: IssuesSyncSourceResult
+    errors: "project_issues_not_external" | "issue_source_pending"
   }
-  "issue.readGithub": {
-    params: IssueReadGithubParams
-    result: IssueReadGithubResult
+  "issues.getGithub": {
+    params: IssuesGetGithubParams
+    result: IssuesGetGithubResult
     errors:
       | "issue_not_found"
-      | "issue_not_permitted"
-      | "issues_unavailable"
       | "issue_source_not_connected"
       | "issue_source_unauthorized"
       | "issue_source_unreachable"
       | "issue_source_rate_limited"
   }
-  "issue.follow": {
-    params: IssueFollowParams
+  "issues.follow": {
+    params: IssuesFollowParams
     result: EmptyResult
-    change: IssueFollowed
+    change: IssuesFollowed
     errors: "follow_limit_reached" | "issue_not_permitted"
   }
-  "issue.children": {
-    params: IssueChildrenParams
-    result: IssueChildrenResult
-    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  "issues.listChildren": {
+    params: IssuesListChildrenParams
+    result: IssuesListChildrenResult
+    errors: "issue_not_found"
   }
-  "share.grant": {
-    params: Omit<ShareGrantParams, "requestId">
+  "shares.set": {
+    params: Omit<SharesSetParams, "requestId">
     result: ShareChangeResult
     requestId: true
-    errors:
-      | "share_not_found"
-      | "share_subject_not_found"
-      | "share_changed"
-      | "share_capacity"
-      | "share_store_unavailable"
+    errors: "share_not_found" | "share_subject_not_found" | "share_limit_reached"
   }
-  "share.revoke": {
-    params: Omit<ShareRevokeParams, "requestId">
+  "shares.revoke": {
+    params: Omit<SharesRevokeParams, "requestId">
     result: ShareChangeResult
     requestId: true
-    errors: "share_not_found" | "share_changed" | "share_store_unavailable"
+    errors: "share_not_found"
   }
-  "share.list": {
-    params: ShareListParams
-    result: ShareListResult
-    errors: "share_not_found" | "share_store_unavailable"
+  "shares.list": {
+    params: SharesListParams
+    result: SharesListResult
+    errors: "share_not_found"
   }
-  "share.received": {
-    params: ShareReceivedParams
-    result: ShareReceivedResult
-    errors: "share_store_unavailable"
+  "shares.listReceived": {
+    params: SharesListReceivedParams
+    result: SharesListReceivedResult
+    errors: never
   }
-  "share.chats": {
-    params: ShareChatsParams
-    result: ShareChatsResult
-    errors: "share_store_unavailable"
+  "shares.listSessions": {
+    params: SharesListSessionsParams
+    result: SharesListSessionsResult
+    errors: never
   }
-  "share.candidates": {
-    params: ShareCandidatesParams
-    result: ShareCandidatesResult
-    errors: "share_store_unavailable"
+  "shares.getCandidates": {
+    params: SharesGetCandidatesParams
+    result: SharesGetCandidatesResult
+    errors: never
   }
-  "org.keys": { params: Record<string, never>; result: OrgKeysResult; errors: never }
-  "org.attestGateway": {
-    params: OrgAttestGatewayParams
-    result: OrgStatementResult
-    errors:
-      "gateway_proof_invalid" | "not_a_member" | "offer_capacity" | "org_unavailable"
+  "organization.listKeys": {
+    params: Record<string, never>
+    result: OrganizationListKeysResult
+    errors: never
   }
-  "org.attestSession": {
-    params: OrgAttestSessionParams
-    result: OrgStatementResult
-    errors: "no_offer" | "not_a_member" | "offer_capacity" | "org_unavailable"
+  "organization.attestGateway": {
+    params: OrganizationAttestGatewayParams
+    result: OrganizationStatementResult
+    errors: "gateway_proof_invalid" | "not_a_member" | "offer_limit_reached"
   }
-  "share.offer": {
-    params: Omit<ShareOfferParams, "requestId">
-    result: ShareOfferResult
+  "organization.attestGuest": {
+    params: OrganizationAttestGuestParams
+    result: OrganizationStatementResult
+    errors: "no_offer" | "not_a_member" | "offer_limit_reached"
+  }
+  "shareOffers.create": {
+    params: Omit<ShareOffersCreateParams, "requestId">
+    result: ShareOffersCreateResult
     requestId: true
     errors:
-      | "not_a_member"
-      | "not_registered"
-      | "offer_capacity"
-      | "org_unavailable"
-      | "subject_not_found"
+      "not_a_member" | "not_registered" | "offer_limit_reached" | "subject_not_found"
   }
-  "share.offerRevoke": {
-    params: ShareOfferRevokeParams
+  "shareOffers.revoke": {
+    params: ShareOffersRevokeParams
     result: EmptyResult
-    errors: "not_a_member" | "offer_capacity" | "offer_not_found" | "org_unavailable"
+    errors: "not_a_member" | "offer_limit_reached" | "offer_not_found"
   }
-  "share.offers": {
-    params: ShareOffersParams
-    result: ShareOffersResult
-    errors: "not_a_member" | "org_unavailable"
+  "shareOffers.list": {
+    params: ShareOffersListParams
+    result: ShareOffersListResult
+    errors: "not_a_member"
   }
-  "org.link": {
-    params: OrgLinkParams
-    result: OrgLinkStatusResult
+  "organization.link": {
+    params: OrganizationLinkParams
+    result: OrganizationLinkStatusResult
     errors:
-      | "org_link_changed"
-      | "org_link_unavailable"
-      | "org_mismatch"
+      | "organization_mismatch"
       | "person_mismatch"
       | "statement_bad_signature"
       | "statement_expired"
@@ -4228,192 +3779,137 @@ export interface ProductMethods {
       | "statement_unknown_signer"
       | "statement_wrong_kind"
   }
-  "org.gatewayProof": {
-    params: OrgGatewayProofParams
-    result: OrgGatewayProofResult
-    errors: "org_link_unavailable" | "org_mismatch" | "person_mismatch"
+  "organization.proveGateway": {
+    params: OrganizationProveGatewayParams
+    result: OrganizationProveGatewayResult
+    errors: "organization_mismatch" | "person_mismatch"
   }
-  "org.unlink": {
+  "organization.unlink": {
     params: Record<string, never>
-    result: OrgUnlinkResult
-    errors: "org_link_unavailable"
+    result: OrganizationUnlinkResult
+    errors: never
   }
-  "enterprise.status": {
+  "enterprise.get": {
     params: Record<string, never>
-    result: EnterpriseStatusResult
-    errors: "enterprise_not_configured" | "enterprise_unavailable"
+    result: EnterpriseGetResult
+    errors: never
   }
   "enterprise.leave": {
     params: Record<string, never>
     result: EnterpriseLeaveResult
     errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_of_one"
-      | "enterprise_refused"
-      | "enterprise_publication_too_large"
+      "enterprise_of_one" | "enterprise_refused" | "enterprise_publication_too_large"
   }
-  "enterprise.inspectInvite": {
+  "enterprise.getInvite": {
     params: EnterpriseTokenParams
-    result: EnterpriseInspectInviteResult
-    errors:
-      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
+    result: EnterpriseGetInviteResult
+    errors: "invite_token_invalid"
   }
   "enterprise.join": {
     params: EnterpriseTokenParams
     result: EnterpriseJoinResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "invite_token_invalid"
-      | "enterprise_refused"
+    errors: "invite_token_invalid" | "enterprise_refused"
   }
-  "enterprise.repin": {
+  "enterprise.renewLink": {
     params: EnterpriseTokenParams
     result: EnterpriseRevisionResult
-    errors:
-      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
+    errors: "invite_token_invalid"
   }
-  "enterprise.invites": {
+  "enterprise.listInvites": {
     params: Record<string, never>
-    result: EnterpriseInvitesResult
-    errors: "enterprise_not_configured" | "enterprise_unavailable"
+    result: EnterpriseListInvitesResult
+    errors: never
   }
-  "enterprise.prepareAdmin": {
-    params: EnterprisePrepareAdminParams
-    result: EnterprisePrepareAdminResult
-    errors: "enterprise_not_configured" | "enterprise_unavailable"
+  "enterprise.prepareChange": {
+    params: EnterprisePrepareChangeParams
+    result: EnterprisePrepareChangeResult
+    errors: never
   }
-  "enterprise.invite": {
-    params: EnterpriseInviteParams
-    result: EnterpriseInviteResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+  "enterprise.createInvite": {
+    params: EnterpriseCreateInviteParams
+    result: EnterpriseCreateInviteResult
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.withdrawInvite": {
-    params: EnterpriseWithdrawInviteParams
+  "enterprise.revokeInvite": {
+    params: EnterpriseRevokeInviteParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.removeOrg": {
-    params: EnterpriseRemoveOrgParams
+  "enterprise.removeOrganization": {
+    params: EnterpriseRemoveOrganizationParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
   "enterprise.setPolicy": {
     params: EnterpriseSetPolicyParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
   "enterprise.setIdentity": {
     params: EnterpriseSetIdentityParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.admins.set": {
-    params: EnterpriseAdminsSetParams
+  "enterprise.setAdmins": {
+    params: EnterpriseSetAdminsParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.person.rename": {
-    params: EnterprisePersonRenameParams
+  "enterprise.renamePerson": {
+    params: EnterpriseRenamePersonParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.person.suspend": {
+  "enterprise.suspendPerson": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.person.remove": {
+  "enterprise.removePerson": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.person.restore": {
+  "enterprise.restorePerson": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "enterprise_refused"
-      | "enterprise_sign_in_required"
+    errors: "enterprise_refused" | "enterprise_sign_in_required"
   }
-  "enterprise.people": {
-    params: EnterprisePeopleParams
-    result: EnterprisePeopleResult
-    errors: "enterprise_not_configured" | "enterprise_unavailable" | "enterprise_refused"
+  "enterprise.listPeople": {
+    params: EnterpriseListPeopleParams
+    result: EnterpriseListPeopleResult
+    errors: "enterprise_refused"
   }
-  "org.policy.get": {
+  "organization.getPolicy": {
     params: Record<string, never>
-    result: OrgPolicyGetResult
-    errors: "org_policy_unavailable"
+    result: OrganizationGetPolicyResult
+    errors: never
   }
-  "org.policy.set": {
-    params: OrgPolicySetParams
-    result: OrgPolicySetResult
-    errors: "org_policy_unavailable" | "org_policy_capacity"
+  "organization.setPolicy": {
+    params: OrganizationSetPolicyParams
+    result: OrganizationSetPolicyResult
+    errors: "organization_policy_limit_reached"
   }
-  "directory.search": {
-    params: DirectorySearchParams
-    result: DirectorySearchResult
-    errors:
-      | "enterprise_not_configured"
-      | "enterprise_unavailable"
-      | "directory_view_too_old"
-      | "directory_cursor_stale"
+  "enterprise.searchPeople": {
+    params: EnterpriseSearchPeopleParams
+    result: EnterpriseSearchPeopleResult
+    errors: "directory_view_too_old" | "page_expired"
   }
-  "directory.teams": {
-    params: DirectoryTeamsParams
-    result: DirectoryTeamsResult
-    errors:
-      "enterprise_not_configured" | "enterprise_unavailable" | "directory_view_too_old"
+  "enterprise.listTeams": {
+    params: EnterpriseListTeamsParams
+    result: EnterpriseListTeamsResult
+    errors: "directory_view_too_old"
   }
-  "org.linkStatus": {
+  "organization.getLink": {
     params: Record<string, never>
-    result: OrgLinkStatusResult
-    errors: "org_link_unavailable"
+    result: OrganizationLinkStatusResult
+    errors: never
   }
-  "guest.refresh": {
-    params: GuestRefreshParams
-    result: GuestRefreshResult
+  "guests.refresh": {
+    params: GuestsRefreshParams
+    result: GuestsRefreshResult
     errors:
-      | "guest_session_ended"
+      | "guest_ended"
       | "not_a_guest"
       | "statement_bad_signature"
       | "statement_expired"
@@ -4427,18 +3923,17 @@ export interface ProductMethods {
       | "statement_unknown_signer"
       | "statement_wrong_kind"
   }
-  "guest.key": {
+  "guests.getKey": {
     params: Record<string, never>
-    result: GuestKeyResult
-    errors: "guest_unavailable" | "org_not_linked"
+    result: GuestsGetKeyResult
+    errors: "organization_not_linked"
   }
-  "guest.dial": {
-    params: GuestDialParams
-    result: GuestDialResult
+  "guests.dial": {
+    params: GuestsDialParams
+    result: GuestsDialResult
     errors:
-      | "guest_capacity"
-      | "guest_unavailable"
-      | "org_not_linked"
+      | "guest_limit_reached"
+      | "organization_not_linked"
       | "statement_bad_signature"
       | "statement_expired"
       | "statement_malformed"
@@ -4450,78 +3945,73 @@ export interface ProductMethods {
       | "statement_unknown_signer"
       | "statement_wrong_kind"
   }
-  "guest.hangUp": {
-    params: GuestHangUpParams
+  "guests.hangUp": {
+    params: GuestsHangUpParams
     result: EmptyResult
-    errors: "guest_unavailable" | "org_not_linked"
+    errors: "organization_not_linked"
   }
-  "visitor.statement": {
-    params: VisitorStatementParams
-    result: VisitorStatementResult
+  "visitors.attest": {
+    params: VisitorsAttestParams
+    result: VisitorsAttestResult
     errors:
       | "not_active_member"
-      | "not_person_session"
+      | "not_a_person"
       | "sharing_in_off"
       | "target_has_no_origin"
       | "target_not_joined"
       | "view_too_old"
   }
-  "budget.list": {
+  "budgets.list": {
     params: Record<string, never>
-    result: BudgetListResult
-    errors: "budget_store_unavailable"
+    result: BudgetsListResult
+    errors: never
   }
-  "budget.set": {
-    params: Omit<BudgetSetParams, "requestId">
+  "budgets.set": {
+    params: Omit<BudgetsSetParams, "requestId">
     result: BudgetChangeResult
     requestId: true
-    errors: "budget_subject_not_found" | "budget_capacity" | "budget_store_unavailable"
+    errors: "budget_subject_not_found" | "budget_limit_reached"
   }
-  "budget.remove": {
-    params: Omit<BudgetRemoveParams, "requestId">
+  "budgets.delete": {
+    params: Omit<BudgetsDeleteParams, "requestId">
     result: BudgetChangeResult
     requestId: true
-    errors: "budget_store_unavailable"
+    errors: never
   }
-  "modelUsage.list": {
-    params: ModelUsageListParams
-    result: ModelUsageListResult
-    errors: "budget_subject_not_found" | "budget_store_unavailable"
+  "usage.listModelRequests": {
+    params: UsageListModelRequestsParams
+    result: UsageListModelRequestsResult
+    errors: "budget_subject_not_found"
   }
-  "usage.summary": {
-    params: UsageSummaryParams
-    result: UsageSummaryResult
-    errors:
-      "usage_window_too_long" | "budget_subject_not_found" | "budget_store_unavailable"
+  "usage.getSummary": {
+    params: UsageGetSummaryParams
+    result: UsageGetSummaryResult
+    errors: "usage_window_too_long" | "budget_subject_not_found"
   }
-  "modelAccount.get": {
-    params: ModelAccountParams
+  "modelKeys.list": {
+    params: ModelKeysListParams
     result: ModelAccountView
-    errors: "group_not_found" | "model_account_store_unavailable"
+    errors: "group_not_found"
   }
-  "modelAccount.setKey": {
-    params: Omit<ModelAccountSetKeyParams, "requestId">
+  "modelKeys.set": {
+    params: Omit<ModelKeysSetParams, "requestId">
     result: ModelAccountChangeResult
     requestId: true
-    errors:
-      | "group_not_found"
-      | "model_key_rejected"
-      | "model_provider_unanswered"
-      | "model_account_store_unavailable"
+    errors: "group_not_found" | "model_key_rejected" | "model_provider_unanswered"
   }
-  "modelAccount.clearKey": {
-    params: Omit<ModelAccountClearKeyParams, "requestId">
+  "modelKeys.delete": {
+    params: Omit<ModelKeysDeleteParams, "requestId">
     result: ModelAccountChangeResult
     requestId: true
-    errors: "model_account_store_unavailable"
+    errors: never
   }
-  "profile.list": {
-    params: ProfileListParams
-    result: ProfileListResult
-    errors: "profile_store_unavailable"
+  "agentProfiles.list": {
+    params: AgentProfilesListParams
+    result: AgentProfilesListResult
+    errors: never
   }
-  "profile.save": {
-    params: Omit<ProfileSaveParams, "requestId">
+  "agentProfiles.save": {
+    params: Omit<AgentProfilesSaveParams, "requestId">
     result: ProfileChangeResult
     requestId: true
     errors:
@@ -4529,21 +4019,15 @@ export interface ProductMethods {
       | "profile_owner_not_found"
       | "profile_agent_unsupported"
       | "profile_model_unknown"
-      | "profile_capacity"
-      | "profile_store_unavailable"
-      | "profile_forbidden"
+      | "profile_limit_reached"
   }
-  "profile.remove": {
-    params: Omit<ProfileRemoveParams, "requestId">
+  "agentProfiles.delete": {
+    params: Omit<AgentProfilesDeleteParams, "requestId">
     result: ProfileChangeResult
     requestId: true
-    errors:
-      | "profile_not_found"
-      | "profile_in_use"
-      | "profile_store_unavailable"
-      | "profile_forbidden"
+    errors: "profile_not_found" | "profile_in_use"
   }
-  "profile.attachConnector": {
+  "agentProfiles.addConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
@@ -4551,205 +4035,167 @@ export interface ProductMethods {
       | "profile_not_found"
       | "connector_not_found"
       | "connector_not_attachable"
-      | "profile_capacity"
-      | "profile_store_unavailable"
-      | "profile_forbidden"
+      | "profile_limit_reached"
   }
-  "profile.detachConnector": {
+  "agentProfiles.removeConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
-    errors: "profile_not_found" | "profile_store_unavailable" | "profile_forbidden"
+    errors: "profile_not_found"
   }
-  "connector.list": {
-    params: ConnectorListParams
-    result: ConnectorListResult
-    errors: "connector_store_unavailable"
+  "connectors.list": {
+    params: ConnectorsListParams
+    result: ConnectorsListResult
+    errors: never
   }
-  "connector.create": {
-    params: Omit<ConnectorCreateParams, "requestId">
+  "connectors.create": {
+    params: Omit<ConnectorsCreateParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
     errors:
       | "connector_not_found"
       | "connector_owner_not_found"
       | "connector_url_invalid"
-      | "connector_capacity"
-      | "connector_store_unavailable"
-      | "connector_forbidden"
+      | "connector_limit_reached"
       | "github_app_not_registered"
       | "github_app_unavailable"
       | "github_installation_unknown"
   }
-  "connector.remove": {
+  "connectors.delete": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
-    errors:
-      | "connector_not_found"
-      | "connector_in_use"
-      | "connector_store_unavailable"
-      | "connector_forbidden"
+    errors: "connector_not_found" | "connector_in_use"
   }
-  "conversation.setProfile": {
-    params: Omit<ConversationSetProfileParams, "requestId">
-    result: ConversationMutationResult
+  "sessions.setProfile": {
+    params: Omit<SessionsSetProfileParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
-      | "conversations_not_configured"
-      | "conversation_not_found"
-      | "conversation_deleted"
+      | "session_not_found"
+      | "session_deleted"
       | "capabilities_refused"
-      | "conversation_state_unreadable"
-      | "conversation_storage_unavailable"
+      | "session_unreadable"
       | "deferred_source_unavailable"
       | "deferred_source_changed"
-      | "idempotency_conflict"
       | "profile_not_usable"
-      | "conversation_configuration_changed"
+      | "session_setup_changed"
       | "revoked"
   }
-  "connector.authorize": {
+  "connectors.authorize": {
     params: Omit<ConnectorRefParams, "requestId">
-    result: ConnectorAuthorizeResult
+    result: ConnectorsAuthorizeResult
     requestId: true
     errors:
       | "connector_not_found"
       | "connector_registration_unsupported"
       | "connector_discovery_failed"
-      | "connector_capacity"
-      | "connector_store_unavailable"
-      | "connector_forbidden"
+      | "connector_limit_reached"
   }
-  "connector.revoke": {
+  "connectors.revoke": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
-    errors: "connector_not_found" | "connector_store_unavailable" | "connector_forbidden"
+    errors: "connector_not_found"
   }
-  "githubApp.read": {
-    params: GithubAppReadParams
-    result: GithubAppReadResult
-    errors:
-      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
+  "githubApp.get": {
+    params: GithubAppGetParams
+    result: GithubAppGetResult
+    errors: "github_app_unavailable"
   }
   "githubApp.register": {
     params: Omit<GithubAppRegisterParams, "requestId">
     result: GithubAppRegisterResult
     requestId: true
-    errors:
-      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
+    errors: "github_app_unavailable"
   }
-  "nessaCloud.status": {
+  "cloud.getStatus": {
     params: Record<string, never>
     result: NessaCloudStatus
-    errors:
-      "vault_locked" | "nessa_cloud_not_configured" | "nessa_cloud_storage_unavailable"
+    errors: "vault_locked" | "cloud_not_set_up"
   }
-  "nessaCloud.signIn": {
-    params: Record<string, never>
-    result: NessaCloudStatus
-    errors:
-      | "vault_locked"
-      | "nessa_cloud_not_configured"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
-      | "nessa_cloud_callback_unavailable"
-  }
-  "nessaCloud.cancelSignIn": {
+  "cloud.signIn": {
     params: Record<string, never>
     result: NessaCloudStatus
     errors:
       | "vault_locked"
-      | "nessa_cloud_not_configured"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+      | "cloud_not_set_up"
+      | "audit_unavailable"
+      | "cloud_sign_in_unavailable"
   }
-  "nessaCloud.disconnect": {
+  "cloud.cancelSignIn": {
     params: Record<string, never>
     result: NessaCloudStatus
-    errors:
-      | "vault_locked"
-      | "nessa_cloud_not_configured"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+    errors: "vault_locked" | "cloud_not_set_up" | "audit_unavailable"
   }
-  "nessaCloudHooks.list": {
+  "cloud.disconnect": {
+    params: Record<string, never>
+    result: NessaCloudStatus
+    errors: "vault_locked" | "cloud_not_set_up" | "audit_unavailable"
+  }
+  "webhooks.list": {
     params: Record<string, never>
     result: NessaCloudHooksListResult
     errors:
-      | "nessa_cloud_not_configured"
-      | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
-  "nessaCloudHooks.create": {
-    params: NessaCloudHookCreateParams
-    result: NessaCloudHookCreateResult
+  "webhooks.create": {
+    params: WebhooksCreateParams
+    result: WebhooksCreateResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
       | "hook_limit_reached"
-      | "conversation_not_found"
-      | "conversation_forbidden"
+      | "session_not_found"
       | "webhooks_paused"
   }
-  "nessaCloudHooks.setSigningSecret": {
-    params: NessaCloudHookSetSigningSecretParams
+  "webhooks.setSigningSecret": {
+    params: WebhooksSetSigningSecretParams
     result: NessaCloudHooksListResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
       | "hook_limit_reached"
       | "hook_not_found"
   }
-  "nessaCloudHooks.revoke": {
-    params: NessaCloudHookRevokeParams
+  "webhooks.revoke": {
+    params: WebhooksRevokeParams
     result: NessaCloudHooksListResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
       | "hook_limit_reached"
       | "hook_not_found"
       | "webhooks_paused"
   }
-  "nessaCloudHooks.deadLetters": {
+  "webhooks.listDeadLetters": {
     params: Record<string, never>
     result: NessaCloudDeadLettersResult
     errors:
-      | "nessa_cloud_not_configured"
-      | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
-  "nessaCloudHooks.dismissDeadLetter": {
-    params: NessaCloudDismissDeadLetterParams
+  "webhooks.removeDeadLetter": {
+    params: WebhooksRemoveDeadLetterParams
     result: NessaCloudDeadLettersResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "nessa_cloud_storage_unavailable"
-      | "nessa_cloud_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
       | "dead_letter_not_found"
   }
-  "artifact.create": {
-    params: Omit<ArtifactCreateParams, "requestId">
+  "artifacts.createBlank": {
+    params: Omit<ArtifactsCreateBlankParams, "requestId">
     result: ArtifactPlacement
     requestId: true
     errors:
@@ -4758,77 +4204,52 @@ export interface ProductMethods {
       | "project_not_found"
       | "different_owner"
       | "artifact_storage_full"
-      | "request_conflict"
-      | "library_storage_unavailable"
   }
-  "artifact.rename": {
-    params: Omit<ArtifactRenameParams, "requestId">
+  "artifacts.rename": {
+    params: Omit<ArtifactsRenameParams, "requestId">
+    result: ArtifactPlacement
+    requestId: true
+    errors: "artifact_not_found" | "type_changed"
+  }
+  "artifacts.move": {
+    params: Omit<ArtifactsMoveParams, "requestId">
     result: ArtifactPlacement
     requestId: true
     errors:
-      | "artifact_not_found"
-      | "stale_change"
-      | "type_changed"
-      | "request_conflict"
-      | "library_storage_unavailable"
+      "artifact_not_found" | "folder_not_found" | "project_not_found" | "different_owner"
   }
-  "artifact.move": {
-    params: Omit<ArtifactMoveParams, "requestId">
-    result: ArtifactPlacement
-    requestId: true
-    errors:
-      | "artifact_not_found"
-      | "folder_not_found"
-      | "project_not_found"
-      | "different_owner"
-      | "request_conflict"
-      | "library_storage_unavailable"
-  }
-  "artifact.delete": {
-    params: Omit<ArtifactDeleteParams, "requestId">
+  "artifacts.delete": {
+    params: Omit<ArtifactsDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
-    errors: "artifact_not_found" | "library_storage_unavailable"
+    errors: "artifact_not_found"
   }
-  "artifact.chats": {
-    params: ArtifactChatsParams
-    result: ArtifactChatsResult
-    errors: "artifact_not_found" | "library_storage_unavailable"
+  "artifacts.listSessions": {
+    params: ArtifactsListSessionsParams
+    result: ArtifactsListSessionsResult
+    errors: "artifact_not_found"
   }
-  "artifact.link": {
+  "artifacts.linkSession": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
-    errors:
-      | "artifact_not_found"
-      | "conversation_not_found"
-      | "links_full"
-      | "request_conflict"
-      | "library_storage_unavailable"
+    errors: "artifact_not_found" | "session_not_found" | "link_limit_reached"
   }
-  "artifact.unlink": {
+  "artifacts.unlinkSession": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
-    errors:
-      | "artifact_not_found"
-      | "conversation_not_found"
-      | "request_conflict"
-      | "library_storage_unavailable"
+    errors: "artifact_not_found" | "session_not_found"
   }
-  "artifact.follow": {
-    params: ArtifactFollowParams
+  "artifacts.follow": {
+    params: ArtifactsFollowParams
     result: EmptyResult
-    change: ArtifactFollowed
+    change: ArtifactsFollowed
     errors: "follow_limit_reached" | "artifact_not_found"
   }
-  "folder.list": {
-    params: FolderListParams
-    result: FolderListResult
-    errors: "library_storage_unavailable"
-  }
-  "folder.create": {
-    params: Omit<FolderCreateParams, "requestId">
+  "folders.list": { params: FoldersListParams; result: FoldersListResult; errors: never }
+  "folders.create": {
+    params: Omit<FoldersCreateParams, "requestId">
     result: FolderChangeResult
     requestId: true
     errors:
@@ -4836,21 +4257,15 @@ export interface ProductMethods {
       | "project_not_found"
       | "different_owner"
       | "library_limit_reached"
-      | "request_conflict"
-      | "library_storage_unavailable"
   }
-  "folder.rename": {
-    params: Omit<FolderRenameParams, "requestId">
+  "folders.rename": {
+    params: Omit<FoldersRenameParams, "requestId">
     result: FolderChangeResult
     requestId: true
-    errors:
-      | "folder_not_found"
-      | "stale_change"
-      | "request_conflict"
-      | "library_storage_unavailable"
+    errors: "folder_not_found"
   }
-  "folder.move": {
-    params: Omit<FolderMoveParams, "requestId">
+  "folders.move": {
+    params: Omit<FoldersMoveParams, "requestId">
     result: FolderChangeResult
     requestId: true
     errors:
@@ -4859,186 +4274,166 @@ export interface ProductMethods {
       | "folder_cycle"
       | "different_owner"
       | "library_limit_reached"
-      | "request_conflict"
-      | "library_storage_unavailable"
   }
-  "folder.delete": {
-    params: Omit<FolderDeleteParams, "requestId">
+  "folders.delete": {
+    params: Omit<FoldersDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
-    errors: "folder_not_found" | "request_conflict" | "library_storage_unavailable"
+    errors: "folder_not_found"
   }
-  "doc.join": {
-    params: DocJoinParams
-    result: DocJoinResult
+  "docs.join": {
+    params: DocsJoinParams
+    result: DocsJoinResult
     errors:
-      | "not_available_yet"
       | "artifact_not_found"
       | "not_a_document"
       | "missing_changes"
       | "invalid_change"
-      | "too_large"
-      | "live_full"
+      | "doc_too_large"
+      | "live_limit_reached"
       | "live_ended"
-      | "version_cap"
+      | "version_limit_reached"
   }
-  "doc.keep": {
-    params: DocKeepParams
-    result: DocKeepResult
+  "docs.keep": {
+    params: DocsKeepParams
+    result: DocsKeepResult
     errors:
-      | "not_available_yet"
       | "artifact_not_found"
       | "not_a_document"
-      | "too_large"
-      | "live_full"
+      | "doc_too_large"
+      | "live_limit_reached"
       | "live_ended"
-      | "version_cap"
+      | "version_limit_reached"
   }
-  "doc.personKey": {
+  "docs.getPersonKey": {
     params: Record<string, never>
-    result: DocPersonKeyResult
-    errors: "not_available_yet"
+    result: DocsGetPersonKeyResult
+    errors: never
   }
-  "doc.part": {
-    params: DocPartParams
-    result: DocPartResult
-    errors: "not_available_yet" | "live_ended"
+  "docs.getPart": {
+    params: DocsGetPartParams
+    result: DocsGetPartResult
+    errors: "live_ended"
   }
-  "doc.change": {
-    params: DocChangeParams
-    result: DocChangeResult
+  "docs.change": {
+    params: DocsChangeParams
+    result: DocsChangeResult
     errors:
-      | "not_available_yet"
       | "artifact_not_found"
       | "read_only"
       | "missing_changes"
       | "invalid_change"
-      | "too_large"
-      | "live_full"
+      | "doc_too_large"
+      | "live_limit_reached"
       | "live_ended"
-      | "version_cap"
+      | "version_limit_reached"
   }
-  "doc.presence": {
-    params: DocPresenceParams
+  "docs.setPresence": {
+    params: DocsSetPresenceParams
     result: EmptyResult
     errors:
-      | "not_available_yet"
       | "artifact_not_found"
       | "read_only"
-      | "too_large"
-      | "live_full"
+      | "doc_too_large"
+      | "live_limit_reached"
       | "live_ended"
   }
-  "doc.done": {
-    params: DocDoneParams
-    result: DocDoneResult
+  "docs.saveVersion": {
+    params: DocsSaveVersionParams
+    result: DocsSaveVersionResult
     errors:
-      | "not_available_yet"
       | "artifact_not_found"
       | "read_only"
-      | "too_large"
+      | "doc_too_large"
       | "live_ended"
-      | "version_cap"
+      | "version_limit_reached"
   }
-  "doc.leave": {
-    params: DocLeaveParams
-    result: EmptyResult
-    errors: "not_available_yet"
-  }
-  "page.list": {
-    params: PageListParams
-    result: PageListResult
+  "docs.leave": { params: DocsLeaveParams; result: EmptyResult; errors: never }
+  "pages.list": {
+    params: PagesListParams
+    result: PagesListResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
   }
-  "page.find": {
-    params: PageFindParams
-    result: PageFindResult
+  "pages.findByArtifact": {
+    params: PagesFindByArtifactParams
+    result: PagesFindByArtifactResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
       | "artifact_not_found"
   }
-  "page.read": {
-    params: PageReadParams
-    result: PageResult
+  "pages.get": {
+    params: PagesGetParams
+    result: PagesGetResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
   }
-  "page.releases": {
-    params: PageReleasesParams
-    result: PageReleasesResult
+  "pages.listReleases": {
+    params: PagesListReleasesParams
+    result: PagesListReleasesResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
   }
-  "page.saves": {
-    params: PageSavesParams
-    result: PageSavesResult
+  "pages.listSaves": {
+    params: PagesListSavesParams
+    result: PagesListSavesResult
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
       | "save_not_found"
   }
-  "page.visits": {
-    params: PageVisitsParams
-    result: PageVisitsResult
+  "pages.listVisits": {
+    params: PagesListVisitsParams
+    result: PagesListVisitsResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
   }
-  "page.publish": {
-    params: Omit<PagePublishParams, "requestId">
+  "pages.publish": {
+    params: Omit<PagesPublishParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5049,26 +4444,24 @@ export interface ProductMethods {
       | "shared_content_stays"
       | "already_published"
   }
-  "page.restore": {
-    params: Omit<PageRestoreParams, "requestId">
+  "pages.restoreRelease": {
+    params: Omit<PagesRestoreReleaseParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5077,50 +4470,45 @@ export interface ProductMethods {
       | "shared_content_stays"
       | "not_live"
   }
-  "page.restoreSave": {
-    params: Omit<PageRestoreSaveParams, "requestId">
-    result: PageRestoreSaveResult
+  "pages.restoreSave": {
+    params: Omit<PagesRestoreSaveParams, "requestId">
+    result: PagesRestoreSaveResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "save_not_found"
   }
-  "page.setAccess": {
-    params: Omit<PageSetAccessParams, "requestId">
+  "pages.setAccess": {
+    params: Omit<PagesSetAccessParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5131,213 +4519,191 @@ export interface ProductMethods {
       | "shared_content_stays"
       | "not_live"
   }
-  "page.replaceLink": {
-    params: Omit<PageReplaceLinkParams, "requestId">
+  "pages.replaceLink": {
+    params: Omit<PagesReplaceLinkParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "not_live"
   }
-  "page.setOptions": {
-    params: Omit<PageSetOptionsParams, "requestId">
+  "pages.setOptions": {
+    params: Omit<PagesSetOptionsParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "shared_content_stays"
   }
-  "page.setLive": {
-    params: Omit<PageSetLiveParams, "requestId">
+  "pages.setLive": {
+    params: Omit<PagesSetLiveParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "artifact_not_found"
   }
-  "page.setServerUnlock": {
-    params: Omit<PageSetServerUnlockParams, "requestId">
+  "pages.setServerUnlock": {
+    params: Omit<PagesSetServerUnlockParams, "requestId">
     result: PageChangeResult
     requestId: true
-    errors: "not_available_yet"
+    errors: never
   }
-  "page.takeDown": {
-    params: Omit<PageTakeDownParams, "requestId">
+  "pages.unpublish": {
+    params: Omit<PagesUnpublishParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "not_live"
   }
-  "page.delete": {
-    params: Omit<PageDeleteParams, "requestId">
-    result: PageDeleteResult
+  "pages.delete": {
+    params: Omit<PagesDeleteParams, "requestId">
+    result: PagesDeleteResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
   }
-  "page.invite": {
-    params: Omit<PageInviteParams, "requestId">
+  "pages.invite": {
+    params: Omit<PagesInviteParams, "requestId">
     result: PagePersonResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "person_not_found"
       | "already_invited"
   }
-  "page.setRole": {
-    params: Omit<PageSetRoleParams, "requestId">
+  "pages.setRole": {
+    params: Omit<PagesSetRoleParams, "requestId">
     result: PagePersonResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "person_not_found"
   }
-  "page.removePerson": {
-    params: Omit<PageRemovePersonParams, "requestId">
-    result: PageRemovePersonResult
+  "pages.removePerson": {
+    params: Omit<PagesRemovePersonParams, "requestId">
+    result: PagesRemovePersonResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "person_not_found"
   }
-  "page.publishDraft": {
-    params: Omit<PagePublishDraftParams, "requestId">
+  "pages.publishDraft": {
+    params: Omit<PagesPublishDraftParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5346,61 +4712,53 @@ export interface ProductMethods {
       | "release_not_found"
       | "person_not_found"
   }
-  "page.closeDraft": {
-    params: Omit<PageCloseDraftParams, "requestId">
+  "pages.closeDraft": {
+    params: Omit<PagesCloseDraftParams, "requestId">
     result: PageChangeResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "draft_not_found"
       | "release_not_found"
   }
-  "page.people": {
-    params: PagePeopleParams
-    result: PagePeopleResult
+  "pages.listPeople": {
+    params: PagesListPeopleParams
+    result: PagesListPeopleResult
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
   }
-  "page.copy": {
-    params: Omit<PageCopyParams, "requestId">
+  "pages.copy": {
+    params: Omit<PagesCopyParams, "requestId">
     result: PageArtifactResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5408,30 +4766,27 @@ export interface ProductMethods {
       | "folder_not_found"
       | "project_not_found"
       | "library_limit_reached"
-      | "version_cap"
+      | "version_limit_reached"
       | "release_not_found"
       | "copies_off"
   }
-  "page.checkOut": {
-    params: Omit<PageCheckOutParams, "requestId">
+  "pages.createArtifact": {
+    params: Omit<PagesCreateArtifactParams, "requestId">
     result: PageArtifactResult
     requestId: true
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "stale_change"
+      | "page_role_too_low"
+      | "page_changed"
       | "access_changed"
       | "page_limit_reached"
       | "publishing_paused"
       | "page_stopped"
-      | "request_conflict"
       | "publish_unconfirmed"
-      | "page_storage_unavailable"
-      | "page_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
@@ -5439,136 +4794,116 @@ export interface ProductMethods {
       | "folder_not_found"
       | "project_not_found"
       | "library_limit_reached"
-      | "version_cap"
+      | "version_limit_reached"
       | "unpublished_versions"
       | "release_not_found"
       | "copies_off"
   }
-  "page.standing": {
-    params: PageStandingParams
-    result: PageStandingResult
+  "pages.getStanding": {
+    params: PagesGetStandingParams
+    result: PagesGetStandingResult
     errors:
-      | "not_available_yet"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "page_not_found"
-      | "not_allowed"
-      | "page_storage_unavailable"
+      | "page_role_too_low"
       | "artifact_not_found"
       | "release_not_found"
-      | "stale_change"
+      | "page_changed"
   }
-  "copies.status": {
+  "copies.getStatus": {
     params: Record<string, never>
     result: CopiesStatus
     errors:
-      | "nessa_cloud_not_configured"
-      | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "copies_storage_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
   "copies.set": {
     params: Omit<CopiesSetParams, "requestId">
     result: CopiesChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
-      | "request_conflict"
-      | "copies_storage_unavailable"
   }
   "copies.setArtifact": {
     params: Omit<CopiesSetArtifactParams, "requestId">
     result: CopiesChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "artifact_not_found"
       | "not_copyable"
-      | "request_conflict"
-      | "copies_storage_unavailable"
   }
-  "copies.computers": {
-    params: CopiesComputersParams
-    result: CopiesComputersResult
+  "copies.listComputers": {
+    params: CopiesListComputersParams
+    result: CopiesListComputersResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
-      | "copies_storage_unavailable"
   }
   "copies.list": {
     params: CopiesListParams
     result: CopiesListResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "computer_not_found"
-      | "copies_storage_unavailable"
   }
   "copies.find": {
     params: CopiesFindParams
     result: CopiesFindResult
     errors:
-      | "nessa_cloud_not_configured"
-      | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "copies_storage_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
   "copies.read": {
     params: CopiesReadParams
     result: CopiesReadResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "computer_not_found"
       | "copy_not_found"
       | "copy_unreadable"
-      | "copies_storage_unavailable"
   }
-  "accountKey.status": {
+  "accountKey.getStatus": {
     params: Record<string, never>
     result: AccountKeyStatus
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
   }
   "accountKey.create": {
     params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_exists"
       | "recovery_code_missing"
   }
@@ -5577,32 +4912,28 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_exists"
       | "approval_not_found"
   }
   "accountKey.confirmRequest": {
-    params: Omit<AccountKeyConfirmParams, "requestId">
+    params: Omit<AccountKeyConfirmRequestParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "approval_not_found"
       | "approval_number_wrong"
   }
@@ -5611,44 +4942,39 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "approval_not_found"
   }
-  "accountKey.approvals": {
-    params: AccountKeyApprovalsParams
-    result: AccountKeyApprovalsResult
+  "accountKey.listApprovals": {
+    params: AccountKeyListApprovalsParams
+    result: AccountKeyListApprovalsResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
   }
   "accountKey.approve": {
     params: Omit<AccountKeyApproveParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "approval_not_found"
       | "approval_number_wrong"
       | "recovery_code_needed"
@@ -5658,15 +4984,13 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "approval_not_found"
       | "recovery_code_needed"
   }
@@ -5675,44 +4999,39 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_exists"
       | "recovery_code_missing"
       | "recovery_code_wrong"
   }
-  "accountKey.devices": {
-    params: AccountKeyDevicesParams
-    result: AccountKeyDevicesResult
+  "accountKey.listDevices": {
+    params: AccountKeyListDevicesParams
+    result: AccountKeyListDevicesResult
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
   }
   "accountKey.removeDevice": {
     params: Omit<AccountKeyRemoveDeviceParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "device_not_found"
       | "last_device"
       | "recovery_code_missing"
@@ -5724,27 +5043,24 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "audit_unavailable"
   }
   "accountKey.replaceCode": {
     params: Omit<AccountKeyReplaceCodeParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "recovery_code_missing"
       | "recovery_code_needed"
       | "recovery_code_wrong"
@@ -5754,15 +5070,13 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "account_key_exists"
   }
   "accountKey.setServerAccess": {
@@ -5770,38 +5084,33 @@ export interface ProductMethods {
     result: AccountKeyChangeResult
     requestId: true
     errors:
-      | "nessa_cloud_not_configured"
+      | "cloud_not_set_up"
       | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
       | "account_key_missing"
       | "account_key_replaced"
-      | "request_conflict"
-      | "account_key_storage_unavailable"
-      | "account_key_audit_unavailable"
+      | "audit_unavailable"
       | "not_confirmed"
       | "recovery_code_missing"
   }
-  "accountKey.unlocks": {
-    params: AccountKeyUnlocksParams
-    result: AccountKeyUnlocksResult
-    errors: "not_available_yet"
+  "accountKey.listUnlocks": {
+    params: AccountKeyListUnlocksParams
+    result: AccountKeyListUnlocksResult
+    errors: never
   }
-  "nessaCloud.usage": {
+  "cloud.getUsage": {
     params: Record<string, never>
     result: CloudUsage
     errors:
-      | "nessa_cloud_not_configured"
-      | "vault_locked"
-      | "nessa_cloud_not_connected"
-      | "nessa_cloud_upstream_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
-  "compute.accounts": {
+  "computeAccounts.list": {
     params: Record<string, never>
     result: ComputeAccounts
     errors: "compute_storage_unavailable" | "vault_locked"
   }
-  "compute.connect": {
+  "computeAccounts.connect": {
     params: ComputeConnectParams
     result: ComputeAccounts
     errors:
@@ -5820,7 +5129,7 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.disconnect": {
+  "computeAccounts.disconnect": {
     params: ComputeDisconnectParams
     result: ComputeAccounts
     errors:
@@ -5838,12 +5147,12 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.prices": {
+  "computePrices.list": {
     params: Record<string, never>
     result: ComputePrices
     errors: "compute_not_configured"
   }
-  "compute.offers": {
+  "computeOffers.list": {
     params: ComputeCloudParams
     result: ComputeOffers
     errors:
@@ -5860,7 +5169,7 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "vault_locked"
   }
-  "compute.groups": {
+  "computeGroups.list": {
     params: ComputeCloudParams
     result: ComputeGroups
     errors:
@@ -5877,7 +5186,7 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "vault_locked"
   }
-  "compute.group": {
+  "computeGroups.get": {
     params: ComputeGroupParams
     result: ComputeGroup
     errors:
@@ -5894,7 +5203,7 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "vault_locked"
   }
-  "compute.start": {
+  "computeGroups.start": {
     params: ComputeStartParams
     result: ComputeGroup
     errors:
@@ -5916,7 +5225,7 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.stop": {
+  "computeGroups.stop": {
     params: ComputeGroupParams
     result: ComputeStopResult
     errors:
@@ -5934,7 +5243,7 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.addresses": {
+  "computeGroups.listAddresses": {
     params: ComputeGroupParams
     result: ComputeAddresses
     errors:
@@ -5951,7 +5260,7 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "vault_locked"
   }
-  "compute.run": {
+  "computeGroups.runScript": {
     params: ComputeRunParams
     result: ComputeRunResult
     errors:
@@ -5970,7 +5279,7 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.startJob": {
+  "computeJobs.start": {
     params: ComputeStartJobParams
     result: EmptyResult
     errors:
@@ -5990,7 +5299,7 @@ export interface ProductMethods {
       | "compute_unrecorded"
       | "vault_locked"
   }
-  "compute.readJob": {
+  "computeJobs.get": {
     params: ComputeReadJobParams
     result: ComputeJobRead
     errors:
@@ -6008,7 +5317,7 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "vault_locked"
   }
-  "compute.stopJob": {
+  "computeJobs.stop": {
     params: ComputeJobParams
     result: EmptyResult
     errors:
@@ -6032,12 +5341,13 @@ export interface ProductMethods {
 /** The codes any method may be refused with. */
 export const sharedRefusals = [
   "invalid_request",
-  "forbidden",
-  "unauthorized",
-  "response_too_large",
-  "temporarily_unavailable",
-  "unknown_method",
-  "revision_conflict",
+  "not_allowed",
+  "not_signed_in",
+  "too_large",
+  "busy",
+  "unavailable",
+  "not_supported",
+  "revision_moved",
   "request_reused",
 ] as const
 export type SharedRefusal = (typeof sharedRefusals)[number]

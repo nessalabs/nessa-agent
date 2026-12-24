@@ -39,7 +39,7 @@ function refusalCode(promise: Promise<unknown>): Promise<string> {
 }
 
 async function waitingInvites(client: PersonClient) {
-  return (await client.organization.listInvites()).invites
+  return (await client.organization.listInvites()).items
 }
 
 async function nameOf(client: PersonClient, principalId: string) {
@@ -183,12 +183,12 @@ export default story(
             role: "member",
           }),
         ),
-        "forbidden",
+        "not_allowed",
       )
 
       const conversationId = randomUUID()
       await newChat(member.client, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
       })
       const firstPrompt = `roster member turn ${seed}`
@@ -244,7 +244,7 @@ export default story(
       )
       sessions.push(restored)
       assert.equal(restored.client.productSession?.principalId, memberId)
-      const kept = await restored.client.sessions.get({ conversationId })
+      const kept = await restored.client.sessions.get({ sessionId: conversationId })
       assert.ok(kept.messages.some((each) => each.userText === firstPrompt))
       await replyTurn({
         client: restored.client,
@@ -328,7 +328,7 @@ export default story(
           viewport: ownerWindow.page.viewportSize() ?? undefined,
         })
         try {
-          const root = (await admin.client.organization.listGroups()).groups.find(
+          const root = (await admin.client.organization.listGroups()).items.find(
             (group) => group.parentId === null,
           )
           assert.ok(root, "organization root team exists")

@@ -4,12 +4,13 @@ use std::collections::{BTreeSet, HashMap};
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::{GroupAdminError, GroupsView, ReachingPerson};
 use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
-use nessa_contract_people::methods::ShareCandidates;
-use nessa_contract_people::methods::ShareCandidatesError;
+use nessa_contract_people::methods::SharesGetCandidates;
+use nessa_contract_people::methods::SharesGetCandidatesError;
 use nessa_contract_people::shapes::{
-    OwnerPerson, ShareCandidateTeam, ShareCandidatesParams, ShareCandidatesResult,
+    OwnerPerson, ShareCandidateTeam, SharesGetCandidatesParams, SharesGetCandidatesResult,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::{acts_for, invalid, SharingArea};
@@ -18,12 +19,12 @@ const MOST_PEOPLE: usize = 128;
 const MOST_TEAMS: usize = 256;
 
 #[async_trait]
-impl Handle<ShareCandidates> for SharingArea {
+impl Handle<SharesGetCandidates> for SharingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ShareCandidatesParams,
-    ) -> Result<ShareCandidatesResult, Refused<ShareCandidatesError>> {
+        params: SharesGetCandidatesParams,
+    ) -> Result<SharesGetCandidatesResult, Refused<SharesGetCandidatesError>> {
         let needle = params.query.map(|query| query.to_lowercase());
         let matches = |text: &str| match &needle {
             Some(needle) => text.to_lowercase().contains(needle),
@@ -79,8 +80,8 @@ impl Handle<ShareCandidates> for SharingArea {
     }
 }
 
-fn unavailable() -> Refused<ShareCandidatesError> {
-    Refused::Because(ShareCandidatesError::ShareStoreUnavailable)
+fn unavailable() -> Refused<SharesGetCandidatesError> {
+    Refused::Shared(SharedRefusal::Unavailable)
 }
 
 struct Teams<'a> {
@@ -121,7 +122,10 @@ impl<'a> Teams<'a> {
     }
 }
 
-fn fitted(people: Vec<ReachingPerson>, teams: Vec<ShareCandidateTeam>) -> ShareCandidatesResult {
+fn fitted(
+    people: Vec<ReachingPerson>,
+    teams: Vec<ShareCandidateTeam>,
+) -> SharesGetCandidatesResult {
     let (teams, all_teams) = fit(teams, MOST_TEAMS, LISTED_ROOM_BYTES / 2);
     let used = serde_json::to_vec(&teams).map_or(LISTED_ROOM_BYTES, |bytes| bytes.len());
     let people = people.into_iter().map(|person| OwnerPerson {
@@ -131,7 +135,7 @@ fn fitted(people: Vec<ReachingPerson>, teams: Vec<ShareCandidateTeam>) -> ShareC
     });
     let room = LISTED_ROOM_BYTES.saturating_sub(used);
     let (people, all_people) = fit(people.collect(), MOST_PEOPLE, room);
-    ShareCandidatesResult {
+    SharesGetCandidatesResult {
         people,
         teams,
         complete: all_people && all_teams,

@@ -18,7 +18,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await newChat(owner, {
+    const { sessionId: conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
@@ -62,7 +62,7 @@ export default story(
       "LONGMSG-001: the plugin's long message shows its opening",
     )
     await waitFor(
-      () => owner.sessions.get({ conversationId }),
+      () => owner.sessions.get({ sessionId: conversationId }),
       ({ messages }) =>
         messages.some(
           (message) => message.plugin === WEEK_HELPER && message.status === "completed",

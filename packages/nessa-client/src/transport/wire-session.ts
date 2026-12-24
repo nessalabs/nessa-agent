@@ -45,17 +45,17 @@ function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): numbe
  * subscriber, so subscribing late cannot miss the state.
  */
 const REPLACING_EVENTS: ReadonlySet<string> = new Set([
-  ProductEvent.PermissionReviewWaiting,
-  ProductEvent.PairingWaiting,
-  ProductEvent.BrowserAgent,
+  ProductEvent.ReviewsWaitingChanged,
+  ProductEvent.PairingsWaitingChanged,
+  ProductEvent.WindowAgentTabsChanged,
 ])
 
 const LARGE_ANSWERS: ReadonlySet<string> = new Set([
-  ProductMethod.ConversationRecordsHead,
-  ProductMethod.ConversationRecordsPage,
-  ProductMethod.ConversationCatalogueHead,
-  ProductMethod.ConversationCatalogueManifest,
-  ProductMethod.ConversationCatalogueResolve,
+  ProductMethod.SessionsGetRecordsHead,
+  ProductMethod.SessionsListRecords,
+  ProductMethod.SessionsGetCatalogHead,
+  ProductMethod.SessionsListCatalog,
+  ProductMethod.SessionsGetCatalogEntry,
 ])
 const MAX_FORGOTTEN_READS = 256
 

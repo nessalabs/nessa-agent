@@ -39,25 +39,25 @@ export default story(
       assert.ok(orgB, "org B identifies itself")
 
       const groupsBefore = await ownerB.organization.listGroups()
-      const root = groupsBefore.groups.find((group) => group.parentId === null)
+      const root = groupsBefore.items.find((group) => group.parentId === null)
       assert.ok(root, "org B groups have a root")
       const teamName = "sibling-team"
       const createdTeam = await ownerB.organization.createGroup({
-        revision: groupsBefore.revision,
-        parentId: root.id,
+        ifRevision: groupsBefore.revision,
+        parentId: root.groupId,
         name: teamName,
       })
 
       const listedDirectory = await waitFor(
         () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
-          page.people.some((entry) =>
+          page.items.some((entry) =>
             entry.organizations.some((org) => org.organization === orgB.organizationId),
           ),
         abort,
         "org A directory lists org B person",
       )
-      const personB = listedDirectory.people.find((entry) =>
+      const personB = listedDirectory.items.find((entry) =>
         entry.organizations.some((org) => org.organization === orgB.organizationId),
       )
       assert.ok(personB, "org B person appears in org A directory")
@@ -66,7 +66,7 @@ export default story(
         query: ` ${personB.name.toUpperCase()} `,
       })
       assert.ok(
-        targeted.people.some(
+        targeted.items.some(
           (entry) =>
             entry.person === personB.person &&
             entry.organizations.some((org) => org.organization === orgB.organizationId),
@@ -80,7 +80,7 @@ export default story(
             organization: orgB.organizationId,
           }),
         (answer) =>
-          answer.teams.some(
+          answer.items.some(
             (team) =>
               team.group === createdTeam.groupId &&
               team.name === teamName &&
@@ -93,14 +93,14 @@ export default story(
 
       const policyBefore = await ownerB.organization.getPolicy()
       const hiddenSaved = await ownerB.organization.setPolicy({
-        revision: policyBefore.revision,
+        ifRevision: policyBefore.revision,
         rule: { directory: "hidden", sharingOut: true, sharingIn: true },
       })
 
       await waitFor(
         () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
-          !page.people.some((entry) =>
+          !page.items.some((entry) =>
             entry.organizations.some((org) => org.organization === orgB.organizationId),
           ),
         abort,
@@ -111,7 +111,7 @@ export default story(
         query: personB.name,
       })
       assert.equal(
-        hiddenSearch.people.some((entry) => entry.person === personB.person),
+        hiddenSearch.items.some((entry) => entry.person === personB.person),
         false,
         "hidden sibling person is not found by targeted search",
       )
@@ -121,20 +121,20 @@ export default story(
           ownerA.organization.listEnterpriseTeams({
             organization: orgB.organizationId,
           }),
-        (answer) => answer.teams.length === 0 && answer.complete === true,
+        (answer) => answer.items.length === 0 && answer.complete === true,
         abort,
         "org B teams disappear from org A once org B is hidden",
       )
 
       await ownerB.organization.setPolicy({
-        revision: hiddenSaved.revision,
+        ifRevision: hiddenSaved.revision,
         rule: { directory: "listed", sharingOut: true, sharingIn: true },
       })
 
       await waitFor(
         () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
-          page.people.some(
+          page.items.some(
             (entry) =>
               entry.person === personB.person &&
               entry.organizations.some((org) => org.organization === orgB.organizationId),
@@ -149,7 +149,7 @@ export default story(
             organization: orgB.organizationId,
           }),
         (answer) =>
-          answer.teams.some(
+          answer.items.some(
             (team) =>
               team.group === createdTeam.groupId &&
               team.name === teamName &&

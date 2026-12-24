@@ -44,7 +44,7 @@ use nessa_agent_ports::agent_execution::{
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::view::{
     ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
@@ -1224,7 +1224,7 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
     );
     assert_eq!(
         crate::application::error_code(&refused),
-        ConversationErrorCode::ConversationStateUnreadable
+        SessionErrorCode::SessionUnreadable
     );
     // Nothing ran, nothing was accounted for, and nothing was written over it.
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened);
@@ -1302,7 +1302,7 @@ async fn l2_a_sandbox_the_environment_cannot_enforce_is_refused_and_nothing_runs
     ));
     assert_eq!(
         crate::application::error_code(&refused),
-        ConversationErrorCode::SandboxUnavailable
+        SessionErrorCode::SandboxUnavailable
     );
     // Neither the environment nor the agent was asked to run anything.
     assert_eq!(substitute.opened.load(Ordering::SeqCst), 0);
@@ -3292,7 +3292,7 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
 }
 
 #[tokio::test]
-async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_comes() {
+async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_step() {
     use nessa_session_view::view::ConversationSetupStepKind;
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
@@ -3368,24 +3368,23 @@ async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_com
     .await
     .expect("the send holds the selection lock");
     assert!(!steps.running(&id));
-    // A follower arrives now and waits behind the send; the first step
-    // lets it read while the machine is still being made.
-    let read = tokio::spawn({
-        let service = harness.service.clone();
-        let id = id.clone();
-        async move {
-            service
-                .read_at(id, caller("read"), super::ReadOpening::LiveOnly)
-                .await
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let mut changes = harness.service.live_changes(&id);
+    let read = || {
+        let read =
+            harness
+                .service
+                .read_at(id.clone(), caller("read"), super::ReadOpening::LiveOnly);
+        tokio::time::timeout(Duration::from_secs(5), read)
+    };
+    let (view, _) = read().await.expect("not held by the send").unwrap();
+    assert!(view.setup.is_empty());
+    changes.borrow_and_update();
     ahead.add_permits(1);
-    let (view, _) = tokio::time::timeout(Duration::from_secs(5), read)
+    tokio::time::timeout(Duration::from_secs(5), changes.changed())
         .await
-        .expect("the follower reads once the first step is said")
-        .unwrap()
+        .expect("the first step wakes the follower")
         .unwrap();
+    let (view, _) = read().await.expect("not held by the opening").unwrap();
     assert_eq!(view.setup.len(), 1);
     assert_eq!(
         view.setup[0].steps[0].step,

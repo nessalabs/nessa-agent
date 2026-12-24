@@ -116,7 +116,7 @@ stateDiagram-v2
 ## The open setup
 
 The gateway on the admin's computer holds at most one flow at a time, and the
-window drives it through `cloud.aws.*`. That holder is its own small machine
+window drives it through `awsSetup.*`. That holder is its own small machine
 (`crates/nessa-aws-setup/src/domain/desk.rs`), outside the model above:
 
 | Event | What happens |

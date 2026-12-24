@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react"
-import type { InstalledApp } from "@nessa/client/internal"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -106,8 +106,8 @@ function useAppsReading(): Reading<InstalledAppFacts> {
     return {
       kind: "read",
       items: listing.apps.map((app) => ({
-        appId: app.appId,
-        name: appName(app.appId),
+        appId: app.pluginId,
+        name: appName(app.pluginId),
         version: app.packageVersion,
         digest: app.digest,
         ...(app.source === undefined ? {} : { source: app.source }),
@@ -254,7 +254,7 @@ export function PluginsTab() {
         app={
           installed.kind === "ready"
             ? installed.apps.find(
-                ({ appId }) =>
+                ({ pluginId: appId }) =>
                   shown.settledBy?.kind === "app" && shown.settledBy.appId === appId,
               )
             : undefined
@@ -480,7 +480,7 @@ function PluginPage({
   openTab,
 }: {
   card: PluginCard
-  app: InstalledApp | undefined
+  app: InstalledPlugin | undefined
   changes: AppChangesHeld
   said: ChangeShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
@@ -592,8 +592,8 @@ function PluginPage({
   )
 }
 
-function AppInNessa({ app, name }: { app: InstalledApp; name: string }) {
-  const { appId, digest } = app
+function AppInNessa({ app, name }: { app: InstalledPlugin; name: string }) {
+  const { pluginId: appId, digest } = app
   return (
     <>
       <section className="settings-plugin-parts" data-plugin-commands="">

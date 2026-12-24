@@ -313,12 +313,12 @@ async fn refused_by_the_gate(code: &'static str) {
 
 #[tokio::test]
 async fn spec_gwcall_003_session_ended() {
-    refused_by_the_gate("unauthorized").await;
+    refused_by_the_gate("not_signed_in").await;
 }
 
 #[tokio::test]
 async fn spec_gwcall_003_denied() {
-    refused_by_the_gate("forbidden").await;
+    refused_by_the_gate("not_allowed").await;
 }
 
 #[tokio::test]

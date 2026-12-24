@@ -132,10 +132,10 @@ async fn warm_grant_fixture(revoke: bool) {
         let mut grants = accept();
         let cold_pages = AtomicUsize::new(0);
         let handle_cold = |socket: &mut PeerSocket, read: &RequestFrame| {
-            if revoke && read.params["conversationId"] == NEXT {
+            if revoke && read.params["sessionId"] == NEXT {
                 assert_eq!(
                     read.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
                 send_head(
                     socket,
@@ -145,12 +145,12 @@ async fn warm_grant_fixture(revoke: bool) {
                 );
                 return;
             }
-            assert_eq!(read.params["conversationId"], cold.stream().as_str());
+            assert_eq!(read.params["sessionId"], cold.stream().as_str());
             match read.method.as_str() {
-                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD => {
+                nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD => {
                     send_head(socket, read, &cold, history.len() as u64);
                 }
-                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
+                nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS => {
                     let page = cold_pages.fetch_add(1, Ordering::SeqCst);
                     assert_eq!(read.params["request"]["after"], page.to_string());
                     if page == 0 {
@@ -203,11 +203,11 @@ async fn warm_grant_fixture(revoke: bool) {
         thread::scope(|workers| {
             workers.spawn(move || {
                 let mut chat = accept();
-                let opened = admit(&mut chat, "1");
-                assert_eq!(opened.params["conversationId"], HOT);
-                send_view_of(&mut chat, "1", HOT, "1", "initial");
+                let opened = admit(&mut chat);
+                assert_eq!(opened.params["sessionId"], HOT);
+                tell(&mut chat, HOT, "1", "initial");
                 wait_for_ready_view.recv_timeout(TEST_IO_BUDGET).unwrap();
-                send_view_of(&mut chat, "1", HOT, "2", "ready");
+                tell(&mut chat, HOT, "2", "ready");
                 view_queued.send(()).unwrap();
                 while chat.read_text().is_some() {}
             });
@@ -218,10 +218,10 @@ async fn warm_grant_fixture(revoke: bool) {
             let mut dispatched_hot = false;
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
-                if read.params["conversationId"] == HOT {
+                if read.params["sessionId"] == HOT {
                     assert_eq!(
                         read.method,
-                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                     );
                     hot_heads += 1;
                     send_head(&mut grants, &read, &hot, 0);
@@ -367,12 +367,12 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
                 thread::scope(|view_workers| {
                     for (index, conversation) in views.iter().enumerate() {
                         let mut chat = accept();
-                        let admitted = admit(&mut chat, "1");
-                        assert_eq!(admitted.params["conversationId"], *conversation);
+                        let admitted = admit(&mut chat);
+                        assert_eq!(admitted.params["sessionId"], *conversation);
                         if index + 1 == views.len() {
                             opened.send(()).unwrap();
                         }
-                        send_view_of(&mut chat, "1", conversation, "1", "held");
+                        tell(&mut chat, conversation, "1", "held");
                         let closed = closed.clone();
                         view_workers.spawn(move || {
                             assert!(chat.client_shut(), "the reader releases its Product socket");
@@ -383,9 +383,9 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
                     let read = request(&mut copy);
                     assert_eq!(
                         read.method,
-                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                     );
-                    assert_eq!(read.params["conversationId"], cold);
+                    assert_eq!(read.params["sessionId"], cold);
                     closed_view
                         .recv_timeout(Duration::from_secs(3))
                         .expect("one occupied view slot is returned during history copy");
@@ -402,9 +402,9 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
                 let read = RequestFrame::decode(&text).unwrap();
                 assert_eq!(
                     read.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
-                let conversation = read.params["conversationId"].as_str().unwrap();
+                let conversation = read.params["sessionId"].as_str().unwrap();
                 assert!(views.iter().any(|id| id == conversation));
                 send_head(&mut grants, &read, &source(conversation), 0);
                 if !added && ready.try_recv().is_ok() {
@@ -458,17 +458,17 @@ fn first_copy(revoked: bool) {
             frame(&mut grants, 1, &[(HOT, false), (NEXT, false)]);
             workers.spawn(|| {
                 let mut chat = accept_product(&listener, &gateway);
-                assert_eq!(admit(&mut chat, "1").params["conversationId"], kept);
-                send_view_of(&mut chat, "1", kept, "1", "initial");
+                assert_eq!(admit(&mut chat).params["sessionId"], kept);
+                tell(&mut chat, kept, "1", "initial");
                 while chat.read_text().is_some() {}
             });
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
                 assert_eq!(
                     read.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
-                let asked = read.params["conversationId"].as_str().unwrap();
+                let asked = read.params["sessionId"].as_str().unwrap();
                 if asked == kept {
                     if revoked {
                         frame(&mut grants, 2, &[(NEXT, true)]);
@@ -548,17 +548,17 @@ fn spec_follow_029_a_grant_that_keeps_changing_does_not_hold_up_the_first_copy()
             thread::scope(|workers| {
                 workers.spawn(|| {
                     let mut chat = accept_product(&listener, &gateway);
-                    let opened = admit(&mut chat, "1").params["conversationId"].clone();
-                    send_view_of(&mut chat, "1", opened.as_str().unwrap(), "1", "initial");
+                    let opened = admit(&mut chat).params["sessionId"].clone();
+                    tell(&mut chat, opened.as_str().unwrap(), "1", "initial");
                     while chat.read_text().is_some() {}
                 });
                 while let Some(text) = grants.read_text() {
                     let read = RequestFrame::decode(&text).unwrap();
                     assert_eq!(
                         read.method,
-                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                     );
-                    let asked = read.params["conversationId"].as_str().unwrap();
+                    let asked = read.params["sessionId"].as_str().unwrap();
                     if asked == NEXT {
                         told += 1;
                         let (place, revision) = (format!("grant-log:{told}"), told.to_string());

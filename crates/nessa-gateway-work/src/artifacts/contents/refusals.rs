@@ -1,15 +1,16 @@
 use nessa_contract_work::methods::{
-    ArtifactCommentError, ArtifactCommentsError, ArtifactGetError, ArtifactRepliesError,
-    ArtifactReplyError, ArtifactResolveError, ArtifactReviseError, ArtifactVersionsError,
+    ArtifactsAddCommentError, ArtifactsAddReplyError, ArtifactsAddVersionError, ArtifactsGetError,
+    ArtifactsListCommentsError, ArtifactsListRepliesError, ArtifactsListVersionsError,
+    ArtifactsResolveCommentError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::super::malformed;
 use super::{Closed, ContentRule, Failed};
 
 pub(super) trait Told: Sized {
-    fn rule(rule: ContentRule) -> Option<Self>;
+    fn rule(rule: ContentRule) -> Option<Reason<Self>>;
 
     fn closed(closed: Closed) -> Refused<Self> {
         match closed {
@@ -41,7 +42,7 @@ fn refused<E: Told>(rule: ContentRule) -> Refused<E> {
         ContentRule::NoneKept => Refused::Shared(SharedRefusal::NotSupported),
         rule => E::rule(rule).map_or(
             Refused::Shared(SharedRefusal::Unavailable),
-            Refused::Because,
+            Refused::nothing_done,
         ),
     }
 }
@@ -49,11 +50,11 @@ fn refused<E: Told>(rule: ContentRule) -> Refused<E> {
 macro_rules! told {
     ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl Told for $error {
-            fn rule(rule: ContentRule) -> Option<Self> {
+            fn rule(rule: ContentRule) -> Option<Reason<Self>> {
                 match rule {
-                    ContentRule::ArtifactNotFound => Some(Self::ArtifactNotFound),
-                    ContentRule::ChatNotFound => Some(Self::ConversationNotFound),
-                    $(ContentRule::$rule => Some(Self::$code),)*
+                    ContentRule::ArtifactNotFound => Some(reason!(Self, ArtifactNotFound)),
+                    ContentRule::ChatNotFound => Some(reason!(Self, SessionNotFound)),
+                    $(ContentRule::$rule => Some(reason!(Self, $code)),)*
                     $(ContentRule::$never |)* ContentRule::Malformed | ContentRule::NoneKept => None,
                 }
             }
@@ -62,61 +63,61 @@ macro_rules! told {
 }
 
 told! {
-    ArtifactGetError {
+    ArtifactsGetError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactVersionsError {
+    ArtifactsListVersionsError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactCommentsError {
+    ArtifactsListCommentsError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactRepliesError {
+    ArtifactsListRepliesError {
         CommentGone => CommentTargetGone,
     } never {
         OthersChat Full TooOften RequestReused Stale ReplaceRequired
         NotADocument VersionCap UploadNotHeld
     }
-    ArtifactCommentError {
+    ArtifactsAddCommentError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         Full => Quota,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactReplyError {
+    ArtifactsAddReplyError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         Full => Quota,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactResolveError {
+    ArtifactsResolveCommentError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Full Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactReviseError {
+    ArtifactsAddVersionError {
         OthersChat => CapabilitiesRefused,
         Full => Quota,
-        RequestReused => IdempotencyConflict,
-        Stale => StaleVersion,
+        RequestReused => RequestReused,
+        Stale => RevisionMoved,
         ReplaceRequired => ReplaceRequired,
         NotADocument => NotADocument,
-        VersionCap => VersionCap,
+        VersionCap => VersionLimitReached,
         UploadNotHeld => AttachmentNotFound,
     } never {
         CommentGone TooOften

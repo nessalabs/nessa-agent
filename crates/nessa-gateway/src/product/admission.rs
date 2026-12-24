@@ -60,8 +60,6 @@ impl Admission {
         }
     }
 
-    /// Ordinary requests' pool: subscriptions and the browser session's HTTP
-    /// routes take it themselves.
     pub fn requests(&self) -> &Arc<Semaphore> {
         self.0.requests()
     }
@@ -104,11 +102,6 @@ pub struct LaneFull {
     pub limit_id: &'static str,
 }
 
-/// A frame that was read, with the manifest method it names.
-///
-/// A frame naming no manifest method is still a request: it waits in the
-/// `requests` lane, as any unknown method always has, and authorization
-/// refuses it `unknown_method`.
 pub struct Request {
     frame: RequestFrame,
     method: Option<ProductMethod>,

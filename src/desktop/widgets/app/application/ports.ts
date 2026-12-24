@@ -60,7 +60,7 @@ export interface AppAddress {
   readonly sessionId: string
   readonly server: string
   readonly app: {
-    readonly executionId: string
+    readonly turnId: string
     readonly toolId: string
     /** One per mount of the app (#349's view); minted by the bridge. */
     readonly instanceId: string

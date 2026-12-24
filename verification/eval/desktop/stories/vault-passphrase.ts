@@ -32,23 +32,23 @@ export default story(
       now,
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "vault.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "vault.getStatus",
       ],
       beforeGoto: async (page) => {
         await page.exposeFunction("__NESSA_VAULT_COMMAND", (request: VaultRequest) => {
@@ -75,11 +75,11 @@ export default story(
             changeCount += 1
             return { ok: true, status: { state: "locked" } }
           }
-          return { ok: false, code: "vault_unavailable" }
+          return { ok: false, code: "unavailable" }
         })
       },
       handle: (method) => {
-        if (method === "vault.status") {
+        if (method === "vault.getStatus") {
           return { ok: true, payload: vaultStatus(vaultState) }
         }
         return undefined

@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    IssueChildren, IssueChildrenError, IssueReadGithub, IssueReadGithubError, IssueReadText,
-    IssueReadTextError,
+    IssuesGetGithub, IssuesGetGithubError, IssuesGetText, IssuesGetTextError, IssuesListChildren,
+    IssuesListChildrenError,
 };
 use nessa_contract_work::shapes::{
-    IssueChildrenCursor, IssueChildrenParams, IssueChildrenResult, IssueErrorCode,
-    IssueGithubRefresh, IssueReadGithubParams, IssueReadGithubResult, IssueReadTextParams,
-    IssueReadTextResult,
+    IssueChildrenCursor, IssueErrorCode, IssueGithubRefresh, IssuesGetGithubParams,
+    IssuesGetGithubResult, IssuesGetTextParams, IssuesGetTextResult, IssuesListChildrenParams,
+    IssuesListChildrenResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{GithubReader, IssueRef, Refresh, TextField};
@@ -29,12 +29,12 @@ fn text_field(value: &str) -> Result<TextField, Malformed> {
 }
 
 #[async_trait]
-impl Handle<IssueReadText> for IssuesArea {
+impl Handle<IssuesGetText> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueReadTextParams,
-    ) -> Result<IssueReadTextResult, Refused<IssueReadTextError>> {
+        params: IssuesGetTextParams,
+    ) -> Result<IssuesGetTextResult, Refused<IssuesGetTextError>> {
         let entry = params
             .entry_id
             .as_deref()
@@ -48,9 +48,9 @@ impl Handle<IssueReadText> for IssuesArea {
             .transpose()
             .map_err(malformed)?;
         let (opened, _held) = self
-            .open(IssueReadText::NAME, caller, params.owner.as_ref())
+            .open(IssuesGetText::NAME, caller, params.owner.as_ref())
             .await?;
-        let issue = opened.issue(&params.issue).await?;
+        let issue = opened.issue(&params.issue_id).await?;
         let text = opened
             .issues
             .read_text(
@@ -61,7 +61,7 @@ impl Handle<IssueReadText> for IssuesArea {
             )
             .await
             .map_err(unread)?;
-        Ok(IssueReadTextResult {
+        Ok(IssuesGetTextResult {
             bytes: bytes(&text),
             text,
         })
@@ -69,20 +69,20 @@ impl Handle<IssueReadText> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueChildren> for IssuesArea {
+impl Handle<IssuesListChildren> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueChildrenParams,
-    ) -> Result<IssueChildrenResult, Refused<IssueChildrenError>> {
+        params: IssuesListChildrenParams,
+    ) -> Result<IssuesListChildrenResult, Refused<IssuesListChildrenError>> {
         let above = params
-            .cursor
+            .after
             .map_or(Ok(0), |cursor| u32::try_from(cursor.number))
             .map_err(|_| malformed(Malformed))?;
         let (opened, _held) = self
-            .open(IssueChildren::NAME, caller, params.owner.as_ref())
+            .open(IssuesListChildren::NAME, caller, params.owner.as_ref())
             .await?;
-        let parent = opened.issue(&params.issue).await?;
+        let parent = opened.issue(&params.parent_issue_id).await?;
         opened.project(&parent.project).await.map_err(refused)?;
         let page = opened
             .issues
@@ -91,16 +91,16 @@ impl Handle<IssueChildren> for IssuesArea {
             .map_err(unread)?
             .ok_or_else(|| refused(IssueErrorCode::IssueNotFound))?;
         let cards: Vec<_> = page.issues.iter().map(wire_card).collect();
-        let mut answer = IssueChildrenResult {
-            issues: Vec::new(),
+        let mut answer = IssuesListChildrenResult {
+            items: Vec::new(),
             complete: page.complete,
-            cursor: None,
+            next: None,
         };
         let kept = fit(&answer, &cards, |card| Some(card));
         answer.complete = page.complete && kept == cards.len();
-        answer.issues = cards.into_iter().take(kept).collect();
-        let last = answer.issues.last().map(|card| card.number);
-        answer.cursor = last
+        answer.items = cards.into_iter().take(kept).collect();
+        let last = answer.items.last().map(|card| card.number);
+        answer.next = last
             .filter(|_| !answer.complete)
             .map(|number| IssueChildrenCursor { number });
         Ok(answer)
@@ -108,16 +108,16 @@ impl Handle<IssueChildren> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueReadGithub> for IssuesArea {
+impl Handle<IssuesGetGithub> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueReadGithubParams,
-    ) -> Result<IssueReadGithubResult, Refused<IssueReadGithubError>> {
+        params: IssuesGetGithubParams,
+    ) -> Result<IssuesGetGithubResult, Refused<IssuesGetGithubError>> {
         let (opened, _held) = self
-            .open(IssueReadGithub::NAME, caller, params.owner.as_ref())
+            .open(IssuesGetGithub::NAME, caller, params.owner.as_ref())
             .await?;
-        let issue = opened.issue(&params.issue).await?;
+        let issue = opened.issue(&params.issue_id).await?;
         let holds_sign_in = opened.door.may_use_github(caller).await;
         let refresh = match params.refresh {
             IssueGithubRefresh::Cached => Refresh::Cached,

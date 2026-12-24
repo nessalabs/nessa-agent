@@ -143,7 +143,9 @@ export function createSshHosts(ports: SshHostsPorts): SshHosts {
     registered = read.map(({ gatewayId }) => gatewayId)
     const kept = handed.filter((host) =>
       read.some(
-        (each) => each.gatewayId === host.gatewayId && each.id === host.registrationId,
+        (each) =>
+          each.gatewayId === host.gatewayId &&
+          each.remoteGatewayId === host.registrationId,
       ),
     )
     if (kept.length !== handed.length) hand(kept)
@@ -162,9 +164,9 @@ export function createSshHosts(ports: SshHostsPorts): SshHosts {
         .map(async (each): Promise<SshGatewayInput> => ({
           gatewayId: each.gatewayId,
           alias: each.sshAlias,
-          registrationId: each.id,
+          registrationId: each.remoteGatewayId,
           url: `ws://127.0.0.1:${bound.get(each.gatewayId)}`,
-          credential: await ports.credential(each.id),
+          credential: await ports.credential(each.remoteGatewayId),
         })),
     )
     if (disposed) return

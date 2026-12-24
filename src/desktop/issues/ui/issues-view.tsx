@@ -632,7 +632,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
       onClose()
     } catch (error) {
       setProblem(
-        issueRefusal(error) === "issue_thread_not_started"
+        issueRefusal(error) === "session_not_started"
           ? "Its agent could not start, so it was not opened."
           : "It was not opened. Nothing was sent again.",
       )

@@ -8,195 +8,195 @@ use serde_json::{json, Value};
 use crate::shapes;
 
 pub mod names {
-    pub const CREDENTIAL_ISSUE: &str = "credential.issue";
-    pub const CREDENTIAL_ISSUE_WINDOW: &str = "credential.issueWindow";
-    pub const CREDENTIAL_LIST: &str = "credential.list";
-    pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
-    pub const GROUP_LIST: &str = "group.list";
-    pub const GROUP_MEMBERS: &str = "group.members";
-    pub const GROUP_CREATE: &str = "group.create";
-    pub const PERSON_RENAME: &str = "person.rename";
-    pub const PERSON_MEMBERSHIP: &str = "person.membership";
-    pub const PERSON_INVITE: &str = "person.invite";
-    pub const PERSON_INVITES: &str = "person.invites";
-    pub const PERSON_WITHDRAW_INVITE: &str = "person.withdrawInvite";
-    pub const PERSON_REMOVE: &str = "person.remove";
-    pub const PERSON_RESTORE: &str = "person.restore";
-    pub const PERSON_SET_ROLE: &str = "person.setRole";
-    pub const GROUP_RENAME: &str = "group.rename";
-    pub const GROUP_MOVE: &str = "group.move";
-    pub const GROUP_DELETE: &str = "group.delete";
-    pub const GROUP_ADD_MEMBER: &str = "group.addMember";
-    pub const GROUP_REMOVE_MEMBER: &str = "group.removeMember";
-    pub const BROWSER_LOGIN_CODE: &str = "browser.loginCode";
+    pub const CREDENTIALS_ISSUE: &str = "credentials.issue";
+    pub const CREDENTIALS_ISSUE_FOR_WINDOW: &str = "credentials.issueForWindow";
+    pub const CREDENTIALS_LIST: &str = "credentials.list";
+    pub const CREDENTIALS_REVOKE: &str = "credentials.revoke";
+    pub const GROUPS_LIST: &str = "groups.list";
+    pub const GROUPS_LIST_MEMBERS: &str = "groups.listMembers";
+    pub const GROUPS_CREATE: &str = "groups.create";
+    pub const PEOPLE_RENAME: &str = "people.rename";
+    pub const ORGANIZATION_GET_MEMBERSHIP_SOURCE: &str = "organization.getMembershipSource";
+    pub const INVITES_CREATE: &str = "invites.create";
+    pub const INVITES_LIST: &str = "invites.list";
+    pub const INVITES_REVOKE: &str = "invites.revoke";
+    pub const PEOPLE_REMOVE: &str = "people.remove";
+    pub const PEOPLE_RESTORE: &str = "people.restore";
+    pub const PEOPLE_SET_ROLE: &str = "people.setRole";
+    pub const GROUPS_RENAME: &str = "groups.rename";
+    pub const GROUPS_MOVE: &str = "groups.move";
+    pub const GROUPS_DELETE: &str = "groups.delete";
+    pub const GROUPS_ADD_MEMBER: &str = "groups.addMember";
+    pub const GROUPS_REMOVE_MEMBER: &str = "groups.removeMember";
+    pub const CREDENTIALS_CREATE_LOGIN_CODE: &str = "credentials.createLoginCode";
     pub const GRANTS_FOLLOW: &str = "grants.follow";
-    pub const CONVERSATION_SHARE: &str = "conversation.share";
-    pub const CONVERSATION_UNSHARE: &str = "conversation.unshare";
-    pub const CONVERSATION_SHARES: &str = "conversation.shares";
-    pub const DIRECTORY_SHARE: &str = "directory.share";
-    pub const DIRECTORY_REVOKE: &str = "directory.revoke";
-    pub const DIRECTORY_GRANTS: &str = "directory.grants";
-    pub const OWNER_TRANSFER: &str = "owner.transfer";
-    pub const OWNER_CHOICES: &str = "owner.choices";
-    pub const OWNER_PEOPLE: &str = "owner.people";
-    pub const SHARE_GRANT: &str = "share.grant";
-    pub const SHARE_REVOKE: &str = "share.revoke";
-    pub const SHARE_LIST: &str = "share.list";
-    pub const SHARE_RECEIVED: &str = "share.received";
-    pub const SHARE_CHATS: &str = "share.chats";
-    pub const SHARE_CANDIDATES: &str = "share.candidates";
-    pub const ORG_KEYS: &str = "org.keys";
-    pub const ORG_ATTEST_GATEWAY: &str = "org.attestGateway";
-    pub const ORG_ATTEST_SESSION: &str = "org.attestSession";
-    pub const SHARE_OFFER: &str = "share.offer";
-    pub const SHARE_OFFER_REVOKE: &str = "share.offerRevoke";
-    pub const SHARE_OFFERS: &str = "share.offers";
-    pub const ORG_LINK: &str = "org.link";
-    pub const ORG_GATEWAY_PROOF: &str = "org.gatewayProof";
-    pub const ORG_UNLINK: &str = "org.unlink";
-    pub const ENTERPRISE_STATUS: &str = "enterprise.status";
+    pub const GRANTS_SET: &str = "grants.set";
+    pub const GRANTS_REVOKE: &str = "grants.revoke";
+    pub const GRANTS_LIST: &str = "grants.list";
+    pub const FOLDER_GRANTS_SET: &str = "folderGrants.set";
+    pub const FOLDER_GRANTS_REVOKE: &str = "folderGrants.revoke";
+    pub const FOLDER_GRANTS_LIST: &str = "folderGrants.list";
+    pub const OWNERS_SET: &str = "owners.set";
+    pub const OWNERS_LIST: &str = "owners.list";
+    pub const OWNERS_LIST_PEOPLE: &str = "owners.listPeople";
+    pub const SHARES_SET: &str = "shares.set";
+    pub const SHARES_REVOKE: &str = "shares.revoke";
+    pub const SHARES_LIST: &str = "shares.list";
+    pub const SHARES_LIST_RECEIVED: &str = "shares.listReceived";
+    pub const SHARES_LIST_SESSIONS: &str = "shares.listSessions";
+    pub const SHARES_GET_CANDIDATES: &str = "shares.getCandidates";
+    pub const ORGANIZATION_LIST_KEYS: &str = "organization.listKeys";
+    pub const ORGANIZATION_ATTEST_GATEWAY: &str = "organization.attestGateway";
+    pub const ORGANIZATION_ATTEST_GUEST: &str = "organization.attestGuest";
+    pub const SHARE_OFFERS_CREATE: &str = "shareOffers.create";
+    pub const SHARE_OFFERS_REVOKE: &str = "shareOffers.revoke";
+    pub const SHARE_OFFERS_LIST: &str = "shareOffers.list";
+    pub const ORGANIZATION_LINK: &str = "organization.link";
+    pub const ORGANIZATION_PROVE_GATEWAY: &str = "organization.proveGateway";
+    pub const ORGANIZATION_UNLINK: &str = "organization.unlink";
+    pub const ENTERPRISE_GET: &str = "enterprise.get";
     pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
-    pub const ENTERPRISE_INSPECT_INVITE: &str = "enterprise.inspectInvite";
+    pub const ENTERPRISE_GET_INVITE: &str = "enterprise.getInvite";
     pub const ENTERPRISE_JOIN: &str = "enterprise.join";
-    pub const ENTERPRISE_REPIN: &str = "enterprise.repin";
-    pub const ENTERPRISE_INVITES: &str = "enterprise.invites";
-    pub const ENTERPRISE_PREPARE_ADMIN: &str = "enterprise.prepareAdmin";
-    pub const ENTERPRISE_INVITE: &str = "enterprise.invite";
-    pub const ENTERPRISE_WITHDRAW_INVITE: &str = "enterprise.withdrawInvite";
-    pub const ENTERPRISE_REMOVE_ORG: &str = "enterprise.removeOrg";
+    pub const ENTERPRISE_RENEW_LINK: &str = "enterprise.renewLink";
+    pub const ENTERPRISE_LIST_INVITES: &str = "enterprise.listInvites";
+    pub const ENTERPRISE_PREPARE_CHANGE: &str = "enterprise.prepareChange";
+    pub const ENTERPRISE_CREATE_INVITE: &str = "enterprise.createInvite";
+    pub const ENTERPRISE_REVOKE_INVITE: &str = "enterprise.revokeInvite";
+    pub const ENTERPRISE_REMOVE_ORGANIZATION: &str = "enterprise.removeOrganization";
     pub const ENTERPRISE_SET_POLICY: &str = "enterprise.setPolicy";
     pub const ENTERPRISE_SET_IDENTITY: &str = "enterprise.setIdentity";
-    pub const ENTERPRISE_ADMINS_SET: &str = "enterprise.admins.set";
-    pub const ENTERPRISE_PERSON_RENAME: &str = "enterprise.person.rename";
-    pub const ENTERPRISE_PERSON_SUSPEND: &str = "enterprise.person.suspend";
-    pub const ENTERPRISE_PERSON_REMOVE: &str = "enterprise.person.remove";
-    pub const ENTERPRISE_PERSON_RESTORE: &str = "enterprise.person.restore";
-    pub const ENTERPRISE_PEOPLE: &str = "enterprise.people";
-    pub const ORG_POLICY_GET: &str = "org.policy.get";
-    pub const ORG_POLICY_SET: &str = "org.policy.set";
-    pub const DIRECTORY_SEARCH: &str = "directory.search";
-    pub const DIRECTORY_TEAMS: &str = "directory.teams";
-    pub const ORG_LINK_STATUS: &str = "org.linkStatus";
-    pub const GUEST_REFRESH: &str = "guest.refresh";
-    pub const GUEST_KEY: &str = "guest.key";
-    pub const GUEST_DIAL: &str = "guest.dial";
-    pub const GUEST_HANG_UP: &str = "guest.hangUp";
-    pub const VISITOR_STATEMENT: &str = "visitor.statement";
-    pub const PROFILE_LIST: &str = "profile.list";
-    pub const PROFILE_SAVE: &str = "profile.save";
-    pub const PROFILE_REMOVE: &str = "profile.remove";
-    pub const PROFILE_ATTACH_CONNECTOR: &str = "profile.attachConnector";
-    pub const PROFILE_DETACH_CONNECTOR: &str = "profile.detachConnector";
-    pub const CONNECTOR_LIST: &str = "connector.list";
-    pub const CONNECTOR_CREATE: &str = "connector.create";
-    pub const CONNECTOR_REMOVE: &str = "connector.remove";
-    pub const CONNECTOR_AUTHORIZE: &str = "connector.authorize";
-    pub const CONNECTOR_REVOKE: &str = "connector.revoke";
-    pub const GITHUB_APP_READ: &str = "githubApp.read";
+    pub const ENTERPRISE_SET_ADMINS: &str = "enterprise.setAdmins";
+    pub const ENTERPRISE_RENAME_PERSON: &str = "enterprise.renamePerson";
+    pub const ENTERPRISE_SUSPEND_PERSON: &str = "enterprise.suspendPerson";
+    pub const ENTERPRISE_REMOVE_PERSON: &str = "enterprise.removePerson";
+    pub const ENTERPRISE_RESTORE_PERSON: &str = "enterprise.restorePerson";
+    pub const ENTERPRISE_LIST_PEOPLE: &str = "enterprise.listPeople";
+    pub const ORGANIZATION_GET_POLICY: &str = "organization.getPolicy";
+    pub const ORGANIZATION_SET_POLICY: &str = "organization.setPolicy";
+    pub const ENTERPRISE_SEARCH_PEOPLE: &str = "enterprise.searchPeople";
+    pub const ENTERPRISE_LIST_TEAMS: &str = "enterprise.listTeams";
+    pub const ORGANIZATION_GET_LINK: &str = "organization.getLink";
+    pub const GUESTS_REFRESH: &str = "guests.refresh";
+    pub const GUESTS_GET_KEY: &str = "guests.getKey";
+    pub const GUESTS_DIAL: &str = "guests.dial";
+    pub const GUESTS_HANG_UP: &str = "guests.hangUp";
+    pub const VISITORS_ATTEST: &str = "visitors.attest";
+    pub const AGENT_PROFILES_LIST: &str = "agentProfiles.list";
+    pub const AGENT_PROFILES_SAVE: &str = "agentProfiles.save";
+    pub const AGENT_PROFILES_DELETE: &str = "agentProfiles.delete";
+    pub const AGENT_PROFILES_ADD_CONNECTOR: &str = "agentProfiles.addConnector";
+    pub const AGENT_PROFILES_REMOVE_CONNECTOR: &str = "agentProfiles.removeConnector";
+    pub const CONNECTORS_LIST: &str = "connectors.list";
+    pub const CONNECTORS_CREATE: &str = "connectors.create";
+    pub const CONNECTORS_DELETE: &str = "connectors.delete";
+    pub const CONNECTORS_AUTHORIZE: &str = "connectors.authorize";
+    pub const CONNECTORS_REVOKE: &str = "connectors.revoke";
+    pub const GITHUB_APP_GET: &str = "githubApp.get";
     pub const GITHUB_APP_REGISTER: &str = "githubApp.register";
     pub const ALL: &[&str] = &[
-        CREDENTIAL_ISSUE,
-        CREDENTIAL_ISSUE_WINDOW,
-        CREDENTIAL_LIST,
-        CREDENTIAL_REVOKE,
-        GROUP_LIST,
-        GROUP_MEMBERS,
-        GROUP_CREATE,
-        PERSON_RENAME,
-        PERSON_MEMBERSHIP,
-        PERSON_INVITE,
-        PERSON_INVITES,
-        PERSON_WITHDRAW_INVITE,
-        PERSON_REMOVE,
-        PERSON_RESTORE,
-        PERSON_SET_ROLE,
-        GROUP_RENAME,
-        GROUP_MOVE,
-        GROUP_DELETE,
-        GROUP_ADD_MEMBER,
-        GROUP_REMOVE_MEMBER,
-        BROWSER_LOGIN_CODE,
+        CREDENTIALS_ISSUE,
+        CREDENTIALS_ISSUE_FOR_WINDOW,
+        CREDENTIALS_LIST,
+        CREDENTIALS_REVOKE,
+        GROUPS_LIST,
+        GROUPS_LIST_MEMBERS,
+        GROUPS_CREATE,
+        PEOPLE_RENAME,
+        ORGANIZATION_GET_MEMBERSHIP_SOURCE,
+        INVITES_CREATE,
+        INVITES_LIST,
+        INVITES_REVOKE,
+        PEOPLE_REMOVE,
+        PEOPLE_RESTORE,
+        PEOPLE_SET_ROLE,
+        GROUPS_RENAME,
+        GROUPS_MOVE,
+        GROUPS_DELETE,
+        GROUPS_ADD_MEMBER,
+        GROUPS_REMOVE_MEMBER,
+        CREDENTIALS_CREATE_LOGIN_CODE,
         GRANTS_FOLLOW,
-        CONVERSATION_SHARE,
-        CONVERSATION_UNSHARE,
-        CONVERSATION_SHARES,
-        DIRECTORY_SHARE,
-        DIRECTORY_REVOKE,
-        DIRECTORY_GRANTS,
-        OWNER_TRANSFER,
-        OWNER_CHOICES,
-        OWNER_PEOPLE,
-        SHARE_GRANT,
-        SHARE_REVOKE,
-        SHARE_LIST,
-        SHARE_RECEIVED,
-        SHARE_CHATS,
-        SHARE_CANDIDATES,
-        ORG_KEYS,
-        ORG_ATTEST_GATEWAY,
-        ORG_ATTEST_SESSION,
-        SHARE_OFFER,
-        SHARE_OFFER_REVOKE,
-        SHARE_OFFERS,
-        ORG_LINK,
-        ORG_GATEWAY_PROOF,
-        ORG_UNLINK,
-        ENTERPRISE_STATUS,
+        GRANTS_SET,
+        GRANTS_REVOKE,
+        GRANTS_LIST,
+        FOLDER_GRANTS_SET,
+        FOLDER_GRANTS_REVOKE,
+        FOLDER_GRANTS_LIST,
+        OWNERS_SET,
+        OWNERS_LIST,
+        OWNERS_LIST_PEOPLE,
+        SHARES_SET,
+        SHARES_REVOKE,
+        SHARES_LIST,
+        SHARES_LIST_RECEIVED,
+        SHARES_LIST_SESSIONS,
+        SHARES_GET_CANDIDATES,
+        ORGANIZATION_LIST_KEYS,
+        ORGANIZATION_ATTEST_GATEWAY,
+        ORGANIZATION_ATTEST_GUEST,
+        SHARE_OFFERS_CREATE,
+        SHARE_OFFERS_REVOKE,
+        SHARE_OFFERS_LIST,
+        ORGANIZATION_LINK,
+        ORGANIZATION_PROVE_GATEWAY,
+        ORGANIZATION_UNLINK,
+        ENTERPRISE_GET,
         ENTERPRISE_LEAVE,
-        ENTERPRISE_INSPECT_INVITE,
+        ENTERPRISE_GET_INVITE,
         ENTERPRISE_JOIN,
-        ENTERPRISE_REPIN,
-        ENTERPRISE_INVITES,
-        ENTERPRISE_PREPARE_ADMIN,
-        ENTERPRISE_INVITE,
-        ENTERPRISE_WITHDRAW_INVITE,
-        ENTERPRISE_REMOVE_ORG,
+        ENTERPRISE_RENEW_LINK,
+        ENTERPRISE_LIST_INVITES,
+        ENTERPRISE_PREPARE_CHANGE,
+        ENTERPRISE_CREATE_INVITE,
+        ENTERPRISE_REVOKE_INVITE,
+        ENTERPRISE_REMOVE_ORGANIZATION,
         ENTERPRISE_SET_POLICY,
         ENTERPRISE_SET_IDENTITY,
-        ENTERPRISE_ADMINS_SET,
-        ENTERPRISE_PERSON_RENAME,
-        ENTERPRISE_PERSON_SUSPEND,
-        ENTERPRISE_PERSON_REMOVE,
-        ENTERPRISE_PERSON_RESTORE,
-        ENTERPRISE_PEOPLE,
-        ORG_POLICY_GET,
-        ORG_POLICY_SET,
-        DIRECTORY_SEARCH,
-        DIRECTORY_TEAMS,
-        ORG_LINK_STATUS,
-        GUEST_REFRESH,
-        GUEST_KEY,
-        GUEST_DIAL,
-        GUEST_HANG_UP,
-        VISITOR_STATEMENT,
-        PROFILE_LIST,
-        PROFILE_SAVE,
-        PROFILE_REMOVE,
-        PROFILE_ATTACH_CONNECTOR,
-        PROFILE_DETACH_CONNECTOR,
-        CONNECTOR_LIST,
-        CONNECTOR_CREATE,
-        CONNECTOR_REMOVE,
-        CONNECTOR_AUTHORIZE,
-        CONNECTOR_REVOKE,
-        GITHUB_APP_READ,
+        ENTERPRISE_SET_ADMINS,
+        ENTERPRISE_RENAME_PERSON,
+        ENTERPRISE_SUSPEND_PERSON,
+        ENTERPRISE_REMOVE_PERSON,
+        ENTERPRISE_RESTORE_PERSON,
+        ENTERPRISE_LIST_PEOPLE,
+        ORGANIZATION_GET_POLICY,
+        ORGANIZATION_SET_POLICY,
+        ENTERPRISE_SEARCH_PEOPLE,
+        ENTERPRISE_LIST_TEAMS,
+        ORGANIZATION_GET_LINK,
+        GUESTS_REFRESH,
+        GUESTS_GET_KEY,
+        GUESTS_DIAL,
+        GUESTS_HANG_UP,
+        VISITORS_ATTEST,
+        AGENT_PROFILES_LIST,
+        AGENT_PROFILES_SAVE,
+        AGENT_PROFILES_DELETE,
+        AGENT_PROFILES_ADD_CONNECTOR,
+        AGENT_PROFILES_REMOVE_CONNECTOR,
+        CONNECTORS_LIST,
+        CONNECTORS_CREATE,
+        CONNECTORS_DELETE,
+        CONNECTORS_AUTHORIZE,
+        CONNECTORS_REVOKE,
+        GITHUB_APP_GET,
         GITHUB_APP_REGISTER,
     ];
 }
 #[derive(Serialize)]
 #[serde(untagged)]
-pub enum CredentialIssueAnswer {
+pub enum CredentialsIssueAnswer {
     IssuedCredentialResult(shapes::IssuedCredentialResult),
-    ExistingCredentialResult(shapes::ExistingCredentialResult),
+    CredentialsIssueResult(shapes::CredentialsIssueResult),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CredentialIssueError {
+pub enum CredentialsIssueError {
     CredentialCapacity,
     CredentialConflict,
     CredentialStoreUnavailable,
     DisplayNameRequired,
 }
-impl ErrorCode for CredentialIssueError {
+impl ErrorCode for CredentialsIssueError {
     fn code(&self) -> &'static str {
         match *self {
             Self::CredentialCapacity => "credential_capacity",
@@ -208,13 +208,13 @@ impl ErrorCode for CredentialIssueError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CredentialIssueWindowError {
+pub enum CredentialsIssueForWindowError {
     CredentialCapacity,
     CredentialConflict,
     CredentialNotFound,
     CredentialStoreUnavailable,
 }
-impl ErrorCode for CredentialIssueWindowError {
+impl ErrorCode for CredentialsIssueForWindowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::CredentialCapacity => "credential_capacity",
@@ -226,10 +226,10 @@ impl ErrorCode for CredentialIssueWindowError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CredentialListError {
+pub enum CredentialsListError {
     CredentialStoreUnavailable,
 }
-impl ErrorCode for CredentialListError {
+impl ErrorCode for CredentialsListError {
     fn code(&self) -> &'static str {
         match *self {
             Self::CredentialStoreUnavailable => "credential_store_unavailable",
@@ -238,14 +238,14 @@ impl ErrorCode for CredentialListError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CredentialRevokeError {
+pub enum CredentialsRevokeError {
     AuditUnavailable,
     CredentialCapacity,
     CredentialConflict,
     CredentialNotFound,
     CredentialStoreUnavailable,
 }
-impl ErrorCode for CredentialRevokeError {
+impl ErrorCode for CredentialsRevokeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
@@ -258,87 +258,75 @@ impl ErrorCode for CredentialRevokeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupListError {
-    GroupStoreUnavailable,
-}
-impl ErrorCode for GroupListError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::GroupStoreUnavailable => "group_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupMembersError {
-    GroupNotFound,
-    GroupStoreUnavailable,
-}
-impl ErrorCode for GroupMembersError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::GroupNotFound => "group_not_found",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupCreateError {
-    GroupParentNotFound,
-    GroupTooDeep,
-    GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
-}
-impl ErrorCode for GroupCreateError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::GroupParentNotFound => "group_parent_not_found",
-            Self::GroupTooDeep => "group_too_deep",
-            Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonRenameError {
-    PersonNotFound,
-    PersonCapacity,
-    PersonStoreUnavailable,
-}
-impl ErrorCode for PersonRenameError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::PersonNotFound => "person_not_found",
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonMembershipError {}
-impl ErrorCode for PersonMembershipError {
+pub enum GroupsListError {}
+impl ErrorCode for GroupsListError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonInviteError {
-    PersonCapacity,
-    PersonStoreUnavailable,
+pub enum GroupsListMembersError {
+    GroupNotFound,
+}
+impl ErrorCode for GroupsListMembersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupsCreateError {
+    GroupParentNotFound,
+    GroupTooDeep,
+    GroupMemberNotFound,
+    GroupLimitReached,
+}
+impl ErrorCode for GroupsCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupLimitReached => "group_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeopleRenameError {
+    PersonNotFound,
+    PersonLimitReached,
+}
+impl ErrorCode for PeopleRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonLimitReached => "person_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrganizationGetMembershipSourceError {}
+impl ErrorCode for OrganizationGetMembershipSourceError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvitesCreateError {
+    PersonLimitReached,
     MembershipManagedByProvider,
     PersonStandingConflict,
 }
-impl ErrorCode for PersonInviteError {
+impl ErrorCode for InvitesCreateError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::PersonStandingConflict => "person_standing_conflict",
         }
@@ -346,32 +334,28 @@ impl ErrorCode for PersonInviteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonInvitesError {
-    PersonStoreUnavailable,
+pub enum InvitesListError {
     MembershipManagedByProvider,
 }
-impl ErrorCode for PersonInvitesError {
+impl ErrorCode for InvitesListError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::PersonStoreUnavailable => "person_store_unavailable",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonWithdrawInviteError {
-    PersonCapacity,
-    PersonStoreUnavailable,
+pub enum InvitesRevokeError {
+    PersonLimitReached,
     MembershipManagedByProvider,
     InviteNotFound,
     PersonStandingConflict,
 }
-impl ErrorCode for PersonWithdrawInviteError {
+impl ErrorCode for InvitesRevokeError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::InviteNotFound => "invite_not_found",
             Self::PersonStandingConflict => "person_standing_conflict",
@@ -380,20 +364,18 @@ impl ErrorCode for PersonWithdrawInviteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonRemoveError {
+pub enum PeopleRemoveError {
     PersonNotFound,
-    PersonCapacity,
-    PersonStoreUnavailable,
+    PersonLimitReached,
     MembershipManagedByProvider,
     PersonStandingConflict,
     PersonLastAdmin,
 }
-impl ErrorCode for PersonRemoveError {
+impl ErrorCode for PeopleRemoveError {
     fn code(&self) -> &'static str {
         match *self {
             Self::PersonNotFound => "person_not_found",
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::PersonStandingConflict => "person_standing_conflict",
             Self::PersonLastAdmin => "person_last_admin",
@@ -402,19 +384,17 @@ impl ErrorCode for PersonRemoveError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonRestoreError {
+pub enum PeopleRestoreError {
     PersonNotFound,
-    PersonCapacity,
-    PersonStoreUnavailable,
+    PersonLimitReached,
     MembershipManagedByProvider,
     PersonStandingConflict,
 }
-impl ErrorCode for PersonRestoreError {
+impl ErrorCode for PeopleRestoreError {
     fn code(&self) -> &'static str {
         match *self {
             Self::PersonNotFound => "person_not_found",
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::PersonStandingConflict => "person_standing_conflict",
         }
@@ -422,20 +402,18 @@ impl ErrorCode for PersonRestoreError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonSetRoleError {
+pub enum PeopleSetRoleError {
     PersonNotFound,
-    PersonCapacity,
-    PersonStoreUnavailable,
+    PersonLimitReached,
     MembershipManagedByProvider,
     PersonStandingConflict,
     PersonLastAdmin,
 }
-impl ErrorCode for PersonSetRoleError {
+impl ErrorCode for PeopleSetRoleError {
     fn code(&self) -> &'static str {
         match *self {
             Self::PersonNotFound => "person_not_found",
-            Self::PersonCapacity => "person_capacity",
-            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::PersonLimitReached => "person_limit_reached",
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::PersonStandingConflict => "person_standing_conflict",
             Self::PersonLastAdmin => "person_last_admin",
@@ -444,35 +422,32 @@ impl ErrorCode for PersonSetRoleError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupRenameError {
+pub enum GroupsRenameError {
     GroupNotFound,
     GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
+    GroupLimitReached,
 }
-impl ErrorCode for GroupRenameError {
+impl ErrorCode for GroupsRenameError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GroupNotFound => "group_not_found",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupMoveError {
+pub enum GroupsMoveError {
     GroupNotFound,
     GroupParentNotFound,
     GroupRootFixed,
     GroupCycle,
     GroupTooDeep,
     GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
+    GroupLimitReached,
 }
-impl ErrorCode for GroupMoveError {
+impl ErrorCode for GroupsMoveError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GroupNotFound => "group_not_found",
@@ -481,24 +456,22 @@ impl ErrorCode for GroupMoveError {
             Self::GroupCycle => "group_cycle",
             Self::GroupTooDeep => "group_too_deep",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupDeleteError {
+pub enum GroupsDeleteError {
     GroupNotFound,
     GroupRootFixed,
     GroupHasChildren,
     GroupOwnsResources,
     GroupHasShares,
     GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
+    GroupLimitReached,
 }
-impl ErrorCode for GroupDeleteError {
+impl ErrorCode for GroupsDeleteError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GroupNotFound => "group_not_found",
@@ -507,61 +480,56 @@ impl ErrorCode for GroupDeleteError {
             Self::GroupOwnsResources => "group_owns_resources",
             Self::GroupHasShares => "group_has_shares",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupAddMemberError {
+pub enum GroupsAddMemberError {
     GroupNotFound,
     GroupRootFixed,
-    GroupAlreadyMember,
+    GroupMemberExists,
     GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
+    GroupLimitReached,
 }
-impl ErrorCode for GroupAddMemberError {
+impl ErrorCode for GroupsAddMemberError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GroupNotFound => "group_not_found",
             Self::GroupRootFixed => "group_root_fixed",
-            Self::GroupAlreadyMember => "group_already_member",
+            Self::GroupMemberExists => "group_member_exists",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupRemoveMemberError {
+pub enum GroupsRemoveMemberError {
     GroupNotFound,
     GroupRootFixed,
     GroupNotMember,
     GroupMemberNotFound,
-    GroupCapacity,
-    GroupStoreUnavailable,
+    GroupLimitReached,
 }
-impl ErrorCode for GroupRemoveMemberError {
+impl ErrorCode for GroupsRemoveMemberError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GroupNotFound => "group_not_found",
             Self::GroupRootFixed => "group_root_fixed",
             Self::GroupNotMember => "group_not_member",
             Self::GroupMemberNotFound => "group_member_not_found",
-            Self::GroupCapacity => "group_capacity",
-            Self::GroupStoreUnavailable => "group_store_unavailable",
+            Self::GroupLimitReached => "group_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BrowserLoginCodeError {
+pub enum CredentialsCreateLoginCodeError {
     BrowserLoginCodesFull,
 }
-impl ErrorCode for BrowserLoginCodeError {
+impl ErrorCode for CredentialsCreateLoginCodeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::BrowserLoginCodesFull => "browser_login_codes_full",
@@ -582,25 +550,19 @@ impl ErrorCode for GrantsFollowError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ConversationShareError {
-    CapabilitiesRefused(shapes::ConversationCapabilitiesRefusedDetails),
-    ConversationDeleted,
-    ConversationNotFound,
-    ConversationStorageUnavailable,
-    ConversationsNotConfigured,
-    ShareGrantChanged,
-    ShareTargetNotPaired,
+pub enum GrantsSetError {
+    CapabilitiesRefused(shapes::SessionCapabilitiesRefusedDetails),
+    SessionDeleted,
+    SessionNotFound,
+    DeviceNotPaired,
 }
-impl ErrorCode for ConversationShareError {
+impl ErrorCode for GrantsSetError {
     fn code(&self) -> &'static str {
         match self {
             Self::CapabilitiesRefused(_) => "capabilities_refused",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::ShareGrantChanged => "share_grant_changed",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionNotFound => "session_not_found",
+            Self::DeviceNotPaired => "device_not_paired",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -612,121 +574,90 @@ impl ErrorCode for ConversationShareError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConversationUnshareError {
-    ConversationDeleted,
-    ConversationNotFound,
-    ConversationStorageUnavailable,
-    ConversationsNotConfigured,
-    ShareGrantChanged,
+pub enum GrantsRevokeError {
+    SessionDeleted,
+    SessionNotFound,
 }
-impl ErrorCode for ConversationUnshareError {
+impl ErrorCode for GrantsRevokeError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::ShareGrantChanged => "share_grant_changed",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConversationSharesError {
-    ConversationDeleted,
-    ConversationNotFound,
-    ConversationStorageUnavailable,
-    ConversationsNotConfigured,
+pub enum GrantsListError {
+    SessionDeleted,
+    SessionNotFound,
 }
-impl ErrorCode for ConversationSharesError {
+impl ErrorCode for GrantsListError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DirectoryShareError {
-    DirectoryUnavailable,
-    NotAFile,
-    NotFound,
-    RequestConflict,
-    ShareTargetNotPaired,
-    Unsupported,
+pub enum FolderGrantsSetError {
+    NotAFolder,
+    PathNotFound,
+    DeviceNotPaired,
+    FolderNotSupported,
 }
-impl ErrorCode for DirectoryShareError {
+impl ErrorCode for FolderGrantsSetError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::DirectoryUnavailable => "directory_unavailable",
-            Self::NotAFile => "not_a_file",
-            Self::NotFound => "not_found",
-            Self::RequestConflict => "request_conflict",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
-            Self::Unsupported => "unsupported",
+            Self::NotAFolder => "not_a_folder",
+            Self::PathNotFound => "path_not_found",
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::FolderNotSupported => "folder_not_supported",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DirectoryRevokeError {
-    DirectoryUnavailable,
-    RequestConflict,
-    ShareTargetNotPaired,
+pub enum FolderGrantsRevokeError {
+    DeviceNotPaired,
 }
-impl ErrorCode for DirectoryRevokeError {
+impl ErrorCode for FolderGrantsRevokeError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::DirectoryUnavailable => "directory_unavailable",
-            Self::RequestConflict => "request_conflict",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::DeviceNotPaired => "device_not_paired",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DirectoryGrantsError {
-    DirectoryUnavailable,
-}
-impl ErrorCode for DirectoryGrantsError {
+pub enum FolderGrantsListError {}
+impl ErrorCode for FolderGrantsListError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::DirectoryUnavailable => "directory_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerTransferError {
-    ChannelHoldsIssues,
-    ChannelRequestConflict,
-    ChannelStorageUnavailable,
-    ConversationsNotConfigured,
+pub enum OwnersSetError {
+    ProjectHoldsIssues,
     OwnerRequired,
     ProfileNotUsable,
 }
-impl ErrorCode for OwnerTransferError {
+impl ErrorCode for OwnersSetError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ChannelHoldsIssues => "channel_holds_issues",
-            Self::ChannelRequestConflict => "channel_request_conflict",
-            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ProjectHoldsIssues => "project_holds_issues",
             Self::OwnerRequired => "owner_required",
             Self::ProfileNotUsable => "profile_not_usable",
         }
     }
 }
-impl ReadBack for OwnerTransferError {
+impl ReadBack for OwnersSetError {
     fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
         match code {
-            "channel_holds_issues" => Some(Self::ChannelHoldsIssues),
-            "channel_request_conflict" => Some(Self::ChannelRequestConflict),
-            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
-            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "project_holds_issues" => Some(Self::ProjectHoldsIssues),
             "owner_required" => Some(Self::OwnerRequired),
             "profile_not_usable" => Some(Self::ProfileNotUsable),
             _ => None,
@@ -735,208 +666,184 @@ impl ReadBack for OwnerTransferError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerChoicesError {}
-impl ErrorCode for OwnerChoicesError {
+pub enum OwnersListError {}
+impl ErrorCode for OwnersListError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerPeopleError {}
-impl ErrorCode for OwnerPeopleError {
-    fn code(&self) -> &'static str {
-        match *self {}
+impl ReadBack for OwnersListError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareGrantError {
+pub enum OwnersListPeopleError {}
+impl ErrorCode for OwnersListPeopleError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+impl ReadBack for OwnersListPeopleError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharesSetError {
     ShareNotFound,
     ShareSubjectNotFound,
-    ShareChanged,
-    ShareCapacity,
-    ShareStoreUnavailable,
+    ShareLimitReached,
 }
-impl ErrorCode for ShareGrantError {
+impl ErrorCode for SharesSetError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ShareNotFound => "share_not_found",
             Self::ShareSubjectNotFound => "share_subject_not_found",
-            Self::ShareChanged => "share_changed",
-            Self::ShareCapacity => "share_capacity",
-            Self::ShareStoreUnavailable => "share_store_unavailable",
+            Self::ShareLimitReached => "share_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareRevokeError {
+pub enum SharesRevokeError {
     ShareNotFound,
-    ShareChanged,
-    ShareStoreUnavailable,
 }
-impl ErrorCode for ShareRevokeError {
+impl ErrorCode for SharesRevokeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ShareNotFound => "share_not_found",
-            Self::ShareChanged => "share_changed",
-            Self::ShareStoreUnavailable => "share_store_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareListError {
+pub enum SharesListError {
     ShareNotFound,
-    ShareStoreUnavailable,
 }
-impl ErrorCode for ShareListError {
+impl ErrorCode for SharesListError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ShareNotFound => "share_not_found",
-            Self::ShareStoreUnavailable => "share_store_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareReceivedError {
-    ShareStoreUnavailable,
-}
-impl ErrorCode for ShareReceivedError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::ShareStoreUnavailable => "share_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareChatsError {
-    ShareStoreUnavailable,
-}
-impl ErrorCode for ShareChatsError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::ShareStoreUnavailable => "share_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareCandidatesError {
-    ShareStoreUnavailable,
-}
-impl ErrorCode for ShareCandidatesError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::ShareStoreUnavailable => "share_store_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgKeysError {}
-impl ErrorCode for OrgKeysError {
+pub enum SharesListReceivedError {}
+impl ErrorCode for SharesListReceivedError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgAttestGatewayError {
+pub enum SharesListSessionsError {}
+impl ErrorCode for SharesListSessionsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharesGetCandidatesError {}
+impl ErrorCode for SharesGetCandidatesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrganizationListKeysError {}
+impl ErrorCode for OrganizationListKeysError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrganizationAttestGatewayError {
     GatewayProofInvalid,
     NotAMember,
-    OfferCapacity,
-    OrgUnavailable,
+    OfferLimitReached,
 }
-impl ErrorCode for OrgAttestGatewayError {
+impl ErrorCode for OrganizationAttestGatewayError {
     fn code(&self) -> &'static str {
         match *self {
             Self::GatewayProofInvalid => "gateway_proof_invalid",
             Self::NotAMember => "not_a_member",
-            Self::OfferCapacity => "offer_capacity",
-            Self::OrgUnavailable => "org_unavailable",
+            Self::OfferLimitReached => "offer_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgAttestSessionError {
+pub enum OrganizationAttestGuestError {
     NoOffer,
     NotAMember,
-    OfferCapacity,
-    OrgUnavailable,
+    OfferLimitReached,
 }
-impl ErrorCode for OrgAttestSessionError {
+impl ErrorCode for OrganizationAttestGuestError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NoOffer => "no_offer",
             Self::NotAMember => "not_a_member",
-            Self::OfferCapacity => "offer_capacity",
-            Self::OrgUnavailable => "org_unavailable",
+            Self::OfferLimitReached => "offer_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareOfferError {
+pub enum ShareOffersCreateError {
     NotAMember,
     NotRegistered,
-    OfferCapacity,
-    OrgUnavailable,
+    OfferLimitReached,
     SubjectNotFound,
 }
-impl ErrorCode for ShareOfferError {
+impl ErrorCode for ShareOffersCreateError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NotAMember => "not_a_member",
             Self::NotRegistered => "not_registered",
-            Self::OfferCapacity => "offer_capacity",
-            Self::OrgUnavailable => "org_unavailable",
+            Self::OfferLimitReached => "offer_limit_reached",
             Self::SubjectNotFound => "subject_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareOfferRevokeError {
+pub enum ShareOffersRevokeError {
     NotAMember,
-    OfferCapacity,
+    OfferLimitReached,
     OfferNotFound,
-    OrgUnavailable,
 }
-impl ErrorCode for ShareOfferRevokeError {
+impl ErrorCode for ShareOffersRevokeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NotAMember => "not_a_member",
-            Self::OfferCapacity => "offer_capacity",
+            Self::OfferLimitReached => "offer_limit_reached",
             Self::OfferNotFound => "offer_not_found",
-            Self::OrgUnavailable => "org_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareOffersError {
+pub enum ShareOffersListError {
     NotAMember,
-    OrgUnavailable,
 }
-impl ErrorCode for ShareOffersError {
+impl ErrorCode for ShareOffersListError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NotAMember => "not_a_member",
-            Self::OrgUnavailable => "org_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgLinkError {
-    OrgLinkChanged,
-    OrgLinkUnavailable,
-    OrgMismatch,
+pub enum OrganizationLinkError {
+    OrganizationMismatch,
     PersonMismatch,
     StatementBadSignature,
     StatementExpired,
@@ -950,12 +857,10 @@ pub enum OrgLinkError {
     StatementUnknownSigner,
     StatementWrongKind,
 }
-impl ErrorCode for OrgLinkError {
+impl ErrorCode for OrganizationLinkError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::OrgLinkChanged => "org_link_changed",
-            Self::OrgLinkUnavailable => "org_link_unavailable",
-            Self::OrgMismatch => "org_mismatch",
+            Self::OrganizationMismatch => "organization_mismatch",
             Self::PersonMismatch => "person_mismatch",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementExpired => "statement_expired",
@@ -973,51 +878,37 @@ impl ErrorCode for OrgLinkError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgGatewayProofError {
-    OrgLinkUnavailable,
-    OrgMismatch,
+pub enum OrganizationProveGatewayError {
+    OrganizationMismatch,
     PersonMismatch,
 }
-impl ErrorCode for OrgGatewayProofError {
+impl ErrorCode for OrganizationProveGatewayError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::OrgLinkUnavailable => "org_link_unavailable",
-            Self::OrgMismatch => "org_mismatch",
+            Self::OrganizationMismatch => "organization_mismatch",
             Self::PersonMismatch => "person_mismatch",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgUnlinkError {
-    OrgLinkUnavailable,
-}
-impl ErrorCode for OrgUnlinkError {
+pub enum OrganizationUnlinkError {}
+impl ErrorCode for OrganizationUnlinkError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::OrgLinkUnavailable => "org_link_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterpriseStatusError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
-}
-impl ErrorCode for EnterpriseStatusError {
+pub enum EnterpriseGetError {}
+impl ErrorCode for EnterpriseGetError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnterpriseLeaveError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
     EnterpriseOfOne,
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterprisePublicationTooLarge,
@@ -1025,8 +916,6 @@ pub enum EnterpriseLeaveError {
 impl ErrorCode for EnterpriseLeaveError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseOfOne => "enterprise_of_one",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterprisePublicationTooLarge => "enterprise_publication_too_large",
@@ -1041,16 +930,12 @@ impl ErrorCode for EnterpriseLeaveError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterpriseInspectInviteError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseGetInviteError {
     InviteTokenInvalid,
 }
-impl ErrorCode for EnterpriseInspectInviteError {
+impl ErrorCode for EnterpriseGetInviteError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::InviteTokenInvalid => "invite_token_invalid",
         }
     }
@@ -1058,16 +943,12 @@ impl ErrorCode for EnterpriseInspectInviteError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnterpriseJoinError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
     InviteTokenInvalid,
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
 }
 impl ErrorCode for EnterpriseJoinError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::InviteTokenInvalid => "invite_token_invalid",
             Self::EnterpriseRefused(_) => "enterprise_refused",
         }
@@ -1081,61 +962,41 @@ impl ErrorCode for EnterpriseJoinError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterpriseRepinError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRenewLinkError {
     InviteTokenInvalid,
 }
-impl ErrorCode for EnterpriseRepinError {
+impl ErrorCode for EnterpriseRenewLinkError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::InviteTokenInvalid => "invite_token_invalid",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterpriseInvitesError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
-}
-impl ErrorCode for EnterpriseInvitesError {
+pub enum EnterpriseListInvitesError {}
+impl ErrorCode for EnterpriseListInvitesError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnterprisePrepareAdminError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
-}
-impl ErrorCode for EnterprisePrepareAdminError {
+pub enum EnterprisePrepareChangeError {}
+impl ErrorCode for EnterprisePrepareChangeError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterpriseInviteError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseCreateInviteError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterpriseInviteError {
+impl ErrorCode for EnterpriseCreateInviteError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1149,17 +1010,13 @@ impl ErrorCode for EnterpriseInviteError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterpriseWithdrawInviteError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRevokeInviteError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterpriseWithdrawInviteError {
+impl ErrorCode for EnterpriseRevokeInviteError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1173,17 +1030,13 @@ impl ErrorCode for EnterpriseWithdrawInviteError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterpriseRemoveOrgError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRemoveOrganizationError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterpriseRemoveOrgError {
+impl ErrorCode for EnterpriseRemoveOrganizationError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1198,16 +1051,12 @@ impl ErrorCode for EnterpriseRemoveOrgError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnterpriseSetPolicyError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
 impl ErrorCode for EnterpriseSetPolicyError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1222,16 +1071,12 @@ impl ErrorCode for EnterpriseSetPolicyError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnterpriseSetIdentityError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
 impl ErrorCode for EnterpriseSetIdentityError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1245,17 +1090,13 @@ impl ErrorCode for EnterpriseSetIdentityError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterpriseAdminsSetError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseSetAdminsError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterpriseAdminsSetError {
+impl ErrorCode for EnterpriseSetAdminsError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1269,17 +1110,13 @@ impl ErrorCode for EnterpriseAdminsSetError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterprisePersonRenameError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRenamePersonError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterprisePersonRenameError {
+impl ErrorCode for EnterpriseRenamePersonError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1293,17 +1130,13 @@ impl ErrorCode for EnterprisePersonRenameError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterprisePersonSuspendError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseSuspendPersonError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterprisePersonSuspendError {
+impl ErrorCode for EnterpriseSuspendPersonError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1317,17 +1150,13 @@ impl ErrorCode for EnterprisePersonSuspendError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterprisePersonRemoveError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRemovePersonError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterprisePersonRemoveError {
+impl ErrorCode for EnterpriseRemovePersonError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1341,17 +1170,13 @@ impl ErrorCode for EnterprisePersonRemoveError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterprisePersonRestoreError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseRestorePersonError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
     EnterpriseSignInRequired,
 }
-impl ErrorCode for EnterprisePersonRestoreError {
+impl ErrorCode for EnterpriseRestorePersonError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
             Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
         }
@@ -1365,102 +1190,79 @@ impl ErrorCode for EnterprisePersonRestoreError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnterprisePeopleError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseListPeopleError {
     EnterpriseRefused(shapes::EnterpriseRefusedDetails),
 }
-impl ErrorCode for EnterprisePeopleError {
+impl ErrorCode for EnterpriseListPeopleError {
     fn code(&self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseRefused(_) => "enterprise_refused",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
             Self::EnterpriseRefused(details) => Some(json!(details)),
-            _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgPolicyGetError {
-    OrgPolicyUnavailable,
+pub enum OrganizationGetPolicyError {}
+impl ErrorCode for OrganizationGetPolicyError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
 }
-impl ErrorCode for OrgPolicyGetError {
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrganizationSetPolicyError {
+    OrganizationPolicyLimitReached,
+}
+impl ErrorCode for OrganizationSetPolicyError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::OrgPolicyUnavailable => "org_policy_unavailable",
+            Self::OrganizationPolicyLimitReached => "organization_policy_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgPolicySetError {
-    OrgPolicyUnavailable,
-    OrgPolicyCapacity,
-}
-impl ErrorCode for OrgPolicySetError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::OrgPolicyUnavailable => "org_policy_unavailable",
-            Self::OrgPolicyCapacity => "org_policy_capacity",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DirectorySearchError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseSearchPeopleError {
     DirectoryViewTooOld,
-    DirectoryCursorStale,
+    PageExpired,
 }
-impl ErrorCode for DirectorySearchError {
+impl ErrorCode for EnterpriseSearchPeopleError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::DirectoryViewTooOld => "directory_view_too_old",
-            Self::DirectoryCursorStale => "directory_cursor_stale",
+            Self::PageExpired => "page_expired",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DirectoryTeamsError {
-    EnterpriseNotConfigured,
-    EnterpriseUnavailable,
+pub enum EnterpriseListTeamsError {
     DirectoryViewTooOld,
 }
-impl ErrorCode for DirectoryTeamsError {
+impl ErrorCode for EnterpriseListTeamsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::DirectoryViewTooOld => "directory_view_too_old",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgLinkStatusError {
-    OrgLinkUnavailable,
-}
-impl ErrorCode for OrgLinkStatusError {
+pub enum OrganizationGetLinkError {}
+impl ErrorCode for OrganizationGetLinkError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::OrgLinkUnavailable => "org_link_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuestRefreshError {
-    GuestSessionEnded,
+pub enum GuestsRefreshError {
+    GuestEnded,
     NotAGuest,
     StatementBadSignature,
     StatementExpired,
@@ -1474,10 +1276,10 @@ pub enum GuestRefreshError {
     StatementUnknownSigner,
     StatementWrongKind,
 }
-impl ErrorCode for GuestRefreshError {
+impl ErrorCode for GuestsRefreshError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GuestSessionEnded => "guest_session_ended",
+            Self::GuestEnded => "guest_ended",
             Self::NotAGuest => "not_a_guest",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementExpired => "statement_expired",
@@ -1495,24 +1297,21 @@ impl ErrorCode for GuestRefreshError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuestKeyError {
-    GuestUnavailable,
-    OrgNotLinked,
+pub enum GuestsGetKeyError {
+    OrganizationNotLinked,
 }
-impl ErrorCode for GuestKeyError {
+impl ErrorCode for GuestsGetKeyError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GuestUnavailable => "guest_unavailable",
-            Self::OrgNotLinked => "org_not_linked",
+            Self::OrganizationNotLinked => "organization_not_linked",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuestDialError {
-    GuestCapacity,
-    GuestUnavailable,
-    OrgNotLinked,
+pub enum GuestsDialError {
+    GuestLimitReached,
+    OrganizationNotLinked,
     StatementBadSignature,
     StatementExpired,
     StatementMalformed,
@@ -1524,12 +1323,11 @@ pub enum GuestDialError {
     StatementUnknownSigner,
     StatementWrongKind,
 }
-impl ErrorCode for GuestDialError {
+impl ErrorCode for GuestsDialError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GuestCapacity => "guest_capacity",
-            Self::GuestUnavailable => "guest_unavailable",
-            Self::OrgNotLinked => "org_not_linked",
+            Self::GuestLimitReached => "guest_limit_reached",
+            Self::OrganizationNotLinked => "organization_not_linked",
             Self::StatementBadSignature => "statement_bad_signature",
             Self::StatementExpired => "statement_expired",
             Self::StatementMalformed => "statement_malformed",
@@ -1545,33 +1343,31 @@ impl ErrorCode for GuestDialError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuestHangUpError {
-    GuestUnavailable,
-    OrgNotLinked,
+pub enum GuestsHangUpError {
+    OrganizationNotLinked,
 }
-impl ErrorCode for GuestHangUpError {
+impl ErrorCode for GuestsHangUpError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GuestUnavailable => "guest_unavailable",
-            Self::OrgNotLinked => "org_not_linked",
+            Self::OrganizationNotLinked => "organization_not_linked",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VisitorStatementError {
+pub enum VisitorsAttestError {
     NotActiveMember,
-    NotPersonSession,
+    NotAPerson,
     SharingInOff,
     TargetHasNoOrigin,
     TargetNotJoined,
     ViewTooOld,
 }
-impl ErrorCode for VisitorStatementError {
+impl ErrorCode for VisitorsAttestError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NotActiveMember => "not_active_member",
-            Self::NotPersonSession => "not_person_session",
+            Self::NotAPerson => "not_a_person",
             Self::SharingInOff => "sharing_in_off",
             Self::TargetHasNoOrigin => "target_has_no_origin",
             Self::TargetNotJoined => "target_not_joined",
@@ -1581,130 +1377,102 @@ impl ErrorCode for VisitorStatementError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileListError {
-    ProfileStoreUnavailable,
-}
-impl ErrorCode for ProfileListError {
+pub enum AgentProfilesListError {}
+impl ErrorCode for AgentProfilesListError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileSaveError {
+pub enum AgentProfilesSaveError {
     ProfileNotFound,
     ProfileOwnerNotFound,
     ProfileAgentUnsupported,
     ProfileModelUnknown,
-    ProfileCapacity,
-    ProfileStoreUnavailable,
-    ProfileForbidden,
+    ProfileLimitReached,
 }
-impl ErrorCode for ProfileSaveError {
+impl ErrorCode for AgentProfilesSaveError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ProfileNotFound => "profile_not_found",
             Self::ProfileOwnerNotFound => "profile_owner_not_found",
             Self::ProfileAgentUnsupported => "profile_agent_unsupported",
             Self::ProfileModelUnknown => "profile_model_unknown",
-            Self::ProfileCapacity => "profile_capacity",
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-            Self::ProfileForbidden => "profile_forbidden",
+            Self::ProfileLimitReached => "profile_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileRemoveError {
+pub enum AgentProfilesDeleteError {
     ProfileNotFound,
     ProfileInUse,
-    ProfileStoreUnavailable,
-    ProfileForbidden,
 }
-impl ErrorCode for ProfileRemoveError {
+impl ErrorCode for AgentProfilesDeleteError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ProfileNotFound => "profile_not_found",
             Self::ProfileInUse => "profile_in_use",
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-            Self::ProfileForbidden => "profile_forbidden",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileAttachConnectorError {
+pub enum AgentProfilesAddConnectorError {
     ProfileNotFound,
     ConnectorNotFound,
     ConnectorNotAttachable,
-    ProfileCapacity,
-    ProfileStoreUnavailable,
-    ProfileForbidden,
+    ProfileLimitReached,
 }
-impl ErrorCode for ProfileAttachConnectorError {
+impl ErrorCode for AgentProfilesAddConnectorError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ProfileNotFound => "profile_not_found",
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorNotAttachable => "connector_not_attachable",
-            Self::ProfileCapacity => "profile_capacity",
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-            Self::ProfileForbidden => "profile_forbidden",
+            Self::ProfileLimitReached => "profile_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileDetachConnectorError {
+pub enum AgentProfilesRemoveConnectorError {
     ProfileNotFound,
-    ProfileStoreUnavailable,
-    ProfileForbidden,
 }
-impl ErrorCode for ProfileDetachConnectorError {
+impl ErrorCode for AgentProfilesRemoveConnectorError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ProfileNotFound => "profile_not_found",
-            Self::ProfileStoreUnavailable => "profile_store_unavailable",
-            Self::ProfileForbidden => "profile_forbidden",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectorListError {
-    ConnectorStoreUnavailable,
-}
-impl ErrorCode for ConnectorListError {
+pub enum ConnectorsListError {}
+impl ErrorCode for ConnectorsListError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectorCreateError {
+pub enum ConnectorsCreateError {
     ConnectorNotFound,
     ConnectorOwnerNotFound,
     ConnectorUrlInvalid,
-    ConnectorCapacity,
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
+    ConnectorLimitReached,
     GithubAppNotRegistered,
     GithubAppUnavailable,
     GithubInstallationUnknown,
 }
-impl ErrorCode for ConnectorCreateError {
+impl ErrorCode for ConnectorsCreateError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorOwnerNotFound => "connector_owner_not_found",
             Self::ConnectorUrlInvalid => "connector_url_invalid",
-            Self::ConnectorCapacity => "connector_capacity",
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
+            Self::ConnectorLimitReached => "connector_limit_reached",
             Self::GithubAppNotRegistered => "github_app_not_registered",
             Self::GithubAppUnavailable => "github_app_unavailable",
             Self::GithubInstallationUnknown => "github_installation_unknown",
@@ -1713,72 +1481,56 @@ impl ErrorCode for ConnectorCreateError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectorRemoveError {
+pub enum ConnectorsDeleteError {
     ConnectorNotFound,
     ConnectorInUse,
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
 }
-impl ErrorCode for ConnectorRemoveError {
+impl ErrorCode for ConnectorsDeleteError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorInUse => "connector_in_use",
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectorAuthorizeError {
+pub enum ConnectorsAuthorizeError {
     ConnectorNotFound,
     ConnectorRegistrationUnsupported,
     ConnectorDiscoveryFailed,
-    ConnectorCapacity,
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
+    ConnectorLimitReached,
 }
-impl ErrorCode for ConnectorAuthorizeError {
+impl ErrorCode for ConnectorsAuthorizeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ConnectorNotFound => "connector_not_found",
             Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
             Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
-            Self::ConnectorCapacity => "connector_capacity",
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
+            Self::ConnectorLimitReached => "connector_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectorRevokeError {
+pub enum ConnectorsRevokeError {
     ConnectorNotFound,
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
 }
-impl ErrorCode for ConnectorRevokeError {
+impl ErrorCode for ConnectorsRevokeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ConnectorNotFound => "connector_not_found",
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubAppReadError {
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
+pub enum GithubAppGetError {
     GithubAppUnavailable,
 }
-impl ErrorCode for GithubAppReadError {
+impl ErrorCode for GithubAppGetError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
             Self::GithubAppUnavailable => "github_app_unavailable",
         }
     }
@@ -1786,249 +1538,245 @@ impl ErrorCode for GithubAppReadError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubAppRegisterError {
-    ConnectorStoreUnavailable,
-    ConnectorForbidden,
     GithubAppUnavailable,
 }
 impl ErrorCode for GithubAppRegisterError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::ConnectorForbidden => "connector_forbidden",
             Self::GithubAppUnavailable => "github_app_unavailable",
         }
     }
 }
-pub struct CredentialIssue;
-impl Method for CredentialIssue {
-    const NAME: &'static str = names::CREDENTIAL_ISSUE;
+pub struct CredentialsIssue;
+impl Method for CredentialsIssue {
+    const NAME: &'static str = names::CREDENTIALS_ISSUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::CredentialIssueParams;
-    type Answer = CredentialIssueAnswer;
-    type Error = CredentialIssueError;
+    type Params = shapes::CredentialsIssueParams;
+    type Answer = CredentialsIssueAnswer;
+    type Error = CredentialsIssueError;
 }
-pub struct CredentialIssueWindow;
-impl Method for CredentialIssueWindow {
-    const NAME: &'static str = names::CREDENTIAL_ISSUE_WINDOW;
+pub struct CredentialsIssueForWindow;
+impl Method for CredentialsIssueForWindow {
+    const NAME: &'static str = names::CREDENTIALS_ISSUE_FOR_WINDOW;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::CredentialIssueWindowParams;
+    type Params = shapes::CredentialsIssueForWindowParams;
     type Answer = shapes::IssuedCredentialResult;
-    type Error = CredentialIssueWindowError;
+    type Error = CredentialsIssueForWindowError;
 }
-pub struct CredentialList;
-impl Method for CredentialList {
-    const NAME: &'static str = names::CREDENTIAL_LIST;
+pub struct CredentialsList;
+impl Method for CredentialsList {
+    const NAME: &'static str = names::CREDENTIALS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::CredentialListParams;
-    type Answer = shapes::CredentialListResult;
-    type Error = CredentialListError;
+    type Params = shapes::CredentialsListParams;
+    type Answer = shapes::CredentialsListResult;
+    type Error = CredentialsListError;
 }
-pub struct CredentialRevoke;
-impl Method for CredentialRevoke {
-    const NAME: &'static str = names::CREDENTIAL_REVOKE;
+pub struct CredentialsRevoke;
+impl Method for CredentialsRevoke {
+    const NAME: &'static str = names::CREDENTIALS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::CredentialRevokeParams;
-    type Answer = shapes::CredentialRevokeResult;
-    type Error = CredentialRevokeError;
+    type Params = shapes::CredentialsRevokeParams;
+    type Answer = shapes::CredentialsRevokeResult;
+    type Error = CredentialsRevokeError;
 }
-pub struct GroupList;
-impl Method for GroupList {
-    const NAME: &'static str = names::GROUP_LIST;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
-    type Answer = shapes::GroupListResult;
-    type Error = GroupListError;
-}
-pub struct GroupMembers;
-impl Method for GroupMembers {
-    const NAME: &'static str = names::GROUP_MEMBERS;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GroupMembersParams;
-    type Answer = shapes::GroupMembersResult;
-    type Error = GroupMembersError;
-}
-pub struct GroupCreate;
-impl Method for GroupCreate {
-    const NAME: &'static str = names::GROUP_CREATE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GroupCreateParams;
-    type Answer = shapes::GroupChangeResult;
-    type Error = GroupCreateError;
-}
-pub struct PersonRename;
-impl Method for PersonRename {
-    const NAME: &'static str = names::PERSON_RENAME;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonRenameParams;
-    type Answer = shapes::PersonRenameResult;
-    type Error = PersonRenameError;
-}
-pub struct PersonMembership;
-impl Method for PersonMembership {
-    const NAME: &'static str = names::PERSON_MEMBERSHIP;
+pub struct GroupsList;
+impl Method for GroupsList {
+    const NAME: &'static str = names::GROUPS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::PersonMembershipResult;
-    type Error = PersonMembershipError;
+    type Answer = shapes::GroupsListResult;
+    type Error = GroupsListError;
 }
-pub struct PersonInvite;
-impl Method for PersonInvite {
-    const NAME: &'static str = names::PERSON_INVITE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonInviteParams;
-    type Answer = shapes::PersonInviteResult;
-    type Error = PersonInviteError;
-}
-pub struct PersonInvites;
-impl Method for PersonInvites {
-    const NAME: &'static str = names::PERSON_INVITES;
+pub struct GroupsListMembers;
+impl Method for GroupsListMembers {
+    const NAME: &'static str = names::GROUPS_LIST_MEMBERS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonInvitesParams;
-    type Answer = shapes::PersonInvitesResult;
-    type Error = PersonInvitesError;
+    type Params = shapes::GroupsListMembersParams;
+    type Answer = shapes::GroupsListMembersResult;
+    type Error = GroupsListMembersError;
 }
-pub struct PersonWithdrawInvite;
-impl Method for PersonWithdrawInvite {
-    const NAME: &'static str = names::PERSON_WITHDRAW_INVITE;
+pub struct GroupsCreate;
+impl Method for GroupsCreate {
+    const NAME: &'static str = names::GROUPS_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonWithdrawInviteParams;
-    type Answer = shapes::PersonChangeResult;
-    type Error = PersonWithdrawInviteError;
-}
-pub struct PersonRemove;
-impl Method for PersonRemove {
-    const NAME: &'static str = names::PERSON_REMOVE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonRemoveParams;
-    type Answer = shapes::PersonChangeResult;
-    type Error = PersonRemoveError;
-}
-pub struct PersonRestore;
-impl Method for PersonRestore {
-    const NAME: &'static str = names::PERSON_RESTORE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonRestoreParams;
-    type Answer = shapes::PersonChangeResult;
-    type Error = PersonRestoreError;
-}
-pub struct PersonSetRole;
-impl Method for PersonSetRole {
-    const NAME: &'static str = names::PERSON_SET_ROLE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PersonSetRoleParams;
-    type Answer = shapes::PersonChangeResult;
-    type Error = PersonSetRoleError;
-}
-pub struct GroupRename;
-impl Method for GroupRename {
-    const NAME: &'static str = names::GROUP_RENAME;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GroupRenameParams;
+    type Params = shapes::GroupsCreateParams;
     type Answer = shapes::GroupChangeResult;
-    type Error = GroupRenameError;
+    type Error = GroupsCreateError;
 }
-pub struct GroupMove;
-impl Method for GroupMove {
-    const NAME: &'static str = names::GROUP_MOVE;
+pub struct PeopleRename;
+impl Method for PeopleRename {
+    const NAME: &'static str = names::PEOPLE_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GroupMoveParams;
-    type Answer = shapes::GroupChangeResult;
-    type Error = GroupMoveError;
+    type Params = shapes::PeopleRenameParams;
+    type Answer = shapes::PeopleRenameResult;
+    type Error = PeopleRenameError;
 }
-pub struct GroupDelete;
-impl Method for GroupDelete {
-    const NAME: &'static str = names::GROUP_DELETE;
+pub struct OrganizationGetMembershipSource;
+impl Method for OrganizationGetMembershipSource {
+    const NAME: &'static str = names::ORGANIZATION_GET_MEMBERSHIP_SOURCE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::OrganizationGetMembershipSourceResult;
+    type Error = OrganizationGetMembershipSourceError;
+}
+pub struct InvitesCreate;
+impl Method for InvitesCreate {
+    const NAME: &'static str = names::INVITES_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GroupDeleteParams;
-    type Answer = shapes::GroupChangeResult;
-    type Error = GroupDeleteError;
+    type Params = shapes::InvitesCreateParams;
+    type Answer = shapes::InvitesCreateResult;
+    type Error = InvitesCreateError;
 }
-pub struct GroupAddMember;
-impl Method for GroupAddMember {
-    const NAME: &'static str = names::GROUP_ADD_MEMBER;
+pub struct InvitesList;
+impl Method for InvitesList {
+    const NAME: &'static str = names::INVITES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::InvitesListParams;
+    type Answer = shapes::InvitesListResult;
+    type Error = InvitesListError;
+}
+pub struct InvitesRevoke;
+impl Method for InvitesRevoke {
+    const NAME: &'static str = names::INVITES_REVOKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::InvitesRevokeParams;
+    type Answer = shapes::PersonChangeResult;
+    type Error = InvitesRevokeError;
+}
+pub struct PeopleRemove;
+impl Method for PeopleRemove {
+    const NAME: &'static str = names::PEOPLE_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PeopleRemoveParams;
+    type Answer = shapes::PersonChangeResult;
+    type Error = PeopleRemoveError;
+}
+pub struct PeopleRestore;
+impl Method for PeopleRestore {
+    const NAME: &'static str = names::PEOPLE_RESTORE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PeopleRestoreParams;
+    type Answer = shapes::PersonChangeResult;
+    type Error = PeopleRestoreError;
+}
+pub struct PeopleSetRole;
+impl Method for PeopleSetRole {
+    const NAME: &'static str = names::PEOPLE_SET_ROLE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PeopleSetRoleParams;
+    type Answer = shapes::PersonChangeResult;
+    type Error = PeopleSetRoleError;
+}
+pub struct GroupsRename;
+impl Method for GroupsRename {
+    const NAME: &'static str = names::GROUPS_RENAME;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GroupsRenameParams;
+    type Answer = shapes::GroupChangeResult;
+    type Error = GroupsRenameError;
+}
+pub struct GroupsMove;
+impl Method for GroupsMove {
+    const NAME: &'static str = names::GROUPS_MOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GroupsMoveParams;
+    type Answer = shapes::GroupChangeResult;
+    type Error = GroupsMoveError;
+}
+pub struct GroupsDelete;
+impl Method for GroupsDelete {
+    const NAME: &'static str = names::GROUPS_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GroupsDeleteParams;
+    type Answer = shapes::GroupChangeResult;
+    type Error = GroupsDeleteError;
+}
+pub struct GroupsAddMember;
+impl Method for GroupsAddMember {
+    const NAME: &'static str = names::GROUPS_ADD_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
-    type Error = GroupAddMemberError;
+    type Error = GroupsAddMemberError;
 }
-pub struct GroupRemoveMember;
-impl Method for GroupRemoveMember {
-    const NAME: &'static str = names::GROUP_REMOVE_MEMBER;
+pub struct GroupsRemoveMember;
+impl Method for GroupsRemoveMember {
+    const NAME: &'static str = names::GROUPS_REMOVE_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
-    type Error = GroupRemoveMemberError;
+    type Error = GroupsRemoveMemberError;
 }
-pub struct BrowserLoginCode;
-impl Method for BrowserLoginCode {
-    const NAME: &'static str = names::BROWSER_LOGIN_CODE;
+pub struct CredentialsCreateLoginCode;
+impl Method for CredentialsCreateLoginCode {
+    const NAME: &'static str = names::CREDENTIALS_CREATE_LOGIN_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::BrowserLoginCodeResult;
-    type Error = BrowserLoginCodeError;
+    type Answer = shapes::CredentialsCreateLoginCodeResult;
+    type Error = CredentialsCreateLoginCodeError;
 }
 pub struct GrantsFollow;
 impl Method for GrantsFollow {
@@ -2041,280 +1789,280 @@ impl Method for GrantsFollow {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = GrantsFollowError;
 }
-pub struct ConversationShare;
-impl Method for ConversationShare {
-    const NAME: &'static str = names::CONVERSATION_SHARE;
+pub struct GrantsSet;
+impl Method for GrantsSet {
+    const NAME: &'static str = names::GRANTS_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationShareParams;
-    type Answer = shapes::ConversationShareResult;
-    type Error = ConversationShareError;
+    type Params = shapes::GrantsSetParams;
+    type Answer = shapes::GrantsSetResult;
+    type Error = GrantsSetError;
 }
-pub struct ConversationUnshare;
-impl Method for ConversationUnshare {
-    const NAME: &'static str = names::CONVERSATION_UNSHARE;
+pub struct GrantsRevoke;
+impl Method for GrantsRevoke {
+    const NAME: &'static str = names::GRANTS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationUnshareParams;
-    type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = ConversationUnshareError;
+    type Params = shapes::GrantsRevokeParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = GrantsRevokeError;
 }
-pub struct ConversationShares;
-impl Method for ConversationShares {
-    const NAME: &'static str = names::CONVERSATION_SHARES;
+pub struct GrantsList;
+impl Method for GrantsList {
+    const NAME: &'static str = names::GRANTS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationSharesParams;
-    type Answer = shapes::ConversationSharesResult;
-    type Error = ConversationSharesError;
+    type Params = shapes::GrantsListParams;
+    type Answer = shapes::GrantsListResult;
+    type Error = GrantsListError;
 }
-pub struct DirectoryShare;
-impl Method for DirectoryShare {
-    const NAME: &'static str = names::DIRECTORY_SHARE;
+pub struct FolderGrantsSet;
+impl Method for FolderGrantsSet {
+    const NAME: &'static str = names::FOLDER_GRANTS_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::DirectoryShareParams;
-    type Answer = shapes::DirectoryShareResult;
-    type Error = DirectoryShareError;
+    type Params = shapes::FolderGrantsSetParams;
+    type Answer = shapes::FolderGrantsSetResult;
+    type Error = FolderGrantsSetError;
 }
-pub struct DirectoryRevoke;
-impl Method for DirectoryRevoke {
-    const NAME: &'static str = names::DIRECTORY_REVOKE;
+pub struct FolderGrantsRevoke;
+impl Method for FolderGrantsRevoke {
+    const NAME: &'static str = names::FOLDER_GRANTS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::DirectoryRevokeParams;
-    type Answer = shapes::DirectoryRevokeResult;
-    type Error = DirectoryRevokeError;
+    type Params = shapes::FolderGrantsRevokeParams;
+    type Answer = shapes::FolderGrantsRevokeResult;
+    type Error = FolderGrantsRevokeError;
 }
-pub struct DirectoryGrants;
-impl Method for DirectoryGrants {
-    const NAME: &'static str = names::DIRECTORY_GRANTS;
+pub struct FolderGrantsList;
+impl Method for FolderGrantsList {
+    const NAME: &'static str = names::FOLDER_GRANTS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::DirectoryGrantsParams;
-    type Answer = shapes::DirectoryGrantsResult;
-    type Error = DirectoryGrantsError;
+    type Params = shapes::FolderGrantsListParams;
+    type Answer = shapes::FolderGrantsListResult;
+    type Error = FolderGrantsListError;
 }
-pub struct OwnerTransfer;
-impl Method for OwnerTransfer {
-    const NAME: &'static str = names::OWNER_TRANSFER;
+pub struct OwnersSet;
+impl Method for OwnersSet {
+    const NAME: &'static str = names::OWNERS_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OwnerTransferParams;
-    type Answer = shapes::OwnerTransferResult;
-    type Error = OwnerTransferError;
+    type Params = shapes::OwnersSetParams;
+    type Answer = shapes::OwnersSetResult;
+    type Error = OwnersSetError;
 }
-pub struct OwnerChoices;
-impl Method for OwnerChoices {
-    const NAME: &'static str = names::OWNER_CHOICES;
+pub struct OwnersList;
+impl Method for OwnersList {
+    const NAME: &'static str = names::OWNERS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::OwnerChoicesResult;
-    type Error = OwnerChoicesError;
+    type Answer = shapes::OwnersListResult;
+    type Error = OwnersListError;
 }
-pub struct OwnerPeople;
-impl Method for OwnerPeople {
-    const NAME: &'static str = names::OWNER_PEOPLE;
+pub struct OwnersListPeople;
+impl Method for OwnersListPeople {
+    const NAME: &'static str = names::OWNERS_LIST_PEOPLE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OwnerPeopleParams;
-    type Answer = shapes::OwnerPeopleResult;
-    type Error = OwnerPeopleError;
+    type Params = shapes::OwnersListPeopleParams;
+    type Answer = shapes::OwnersListPeopleResult;
+    type Error = OwnersListPeopleError;
 }
-pub struct ShareGrant;
-impl Method for ShareGrant {
-    const NAME: &'static str = names::SHARE_GRANT;
+pub struct SharesSet;
+impl Method for SharesSet {
+    const NAME: &'static str = names::SHARES_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareGrantParams;
+    type Params = shapes::SharesSetParams;
     type Answer = shapes::ShareChangeResult;
-    type Error = ShareGrantError;
+    type Error = SharesSetError;
 }
-pub struct ShareRevoke;
-impl Method for ShareRevoke {
-    const NAME: &'static str = names::SHARE_REVOKE;
+pub struct SharesRevoke;
+impl Method for SharesRevoke {
+    const NAME: &'static str = names::SHARES_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareRevokeParams;
+    type Params = shapes::SharesRevokeParams;
     type Answer = shapes::ShareChangeResult;
-    type Error = ShareRevokeError;
+    type Error = SharesRevokeError;
 }
-pub struct ShareList;
-impl Method for ShareList {
-    const NAME: &'static str = names::SHARE_LIST;
+pub struct SharesList;
+impl Method for SharesList {
+    const NAME: &'static str = names::SHARES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareListParams;
-    type Answer = shapes::ShareListResult;
-    type Error = ShareListError;
+    type Params = shapes::SharesListParams;
+    type Answer = shapes::SharesListResult;
+    type Error = SharesListError;
 }
-pub struct ShareReceived;
-impl Method for ShareReceived {
-    const NAME: &'static str = names::SHARE_RECEIVED;
+pub struct SharesListReceived;
+impl Method for SharesListReceived {
+    const NAME: &'static str = names::SHARES_LIST_RECEIVED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareReceivedParams;
-    type Answer = shapes::ShareReceivedResult;
-    type Error = ShareReceivedError;
+    type Params = shapes::SharesListReceivedParams;
+    type Answer = shapes::SharesListReceivedResult;
+    type Error = SharesListReceivedError;
 }
-pub struct ShareChats;
-impl Method for ShareChats {
-    const NAME: &'static str = names::SHARE_CHATS;
+pub struct SharesListSessions;
+impl Method for SharesListSessions {
+    const NAME: &'static str = names::SHARES_LIST_SESSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareChatsParams;
-    type Answer = shapes::ShareChatsResult;
-    type Error = ShareChatsError;
+    type Params = shapes::SharesListSessionsParams;
+    type Answer = shapes::SharesListSessionsResult;
+    type Error = SharesListSessionsError;
 }
-pub struct ShareCandidates;
-impl Method for ShareCandidates {
-    const NAME: &'static str = names::SHARE_CANDIDATES;
+pub struct SharesGetCandidates;
+impl Method for SharesGetCandidates {
+    const NAME: &'static str = names::SHARES_GET_CANDIDATES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareCandidatesParams;
-    type Answer = shapes::ShareCandidatesResult;
-    type Error = ShareCandidatesError;
+    type Params = shapes::SharesGetCandidatesParams;
+    type Answer = shapes::SharesGetCandidatesResult;
+    type Error = SharesGetCandidatesError;
 }
-pub struct OrgKeys;
-impl Method for OrgKeys {
-    const NAME: &'static str = names::ORG_KEYS;
+pub struct OrganizationListKeys;
+impl Method for OrganizationListKeys {
+    const NAME: &'static str = names::ORGANIZATION_LIST_KEYS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::OrgKeysResult;
-    type Error = OrgKeysError;
+    type Answer = shapes::OrganizationListKeysResult;
+    type Error = OrganizationListKeysError;
 }
-pub struct OrgAttestGateway;
-impl Method for OrgAttestGateway {
-    const NAME: &'static str = names::ORG_ATTEST_GATEWAY;
+pub struct OrganizationAttestGateway;
+impl Method for OrganizationAttestGateway {
+    const NAME: &'static str = names::ORGANIZATION_ATTEST_GATEWAY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OrgAttestGatewayParams;
-    type Answer = shapes::OrgStatementResult;
-    type Error = OrgAttestGatewayError;
+    type Params = shapes::OrganizationAttestGatewayParams;
+    type Answer = shapes::OrganizationStatementResult;
+    type Error = OrganizationAttestGatewayError;
 }
-pub struct OrgAttestSession;
-impl Method for OrgAttestSession {
-    const NAME: &'static str = names::ORG_ATTEST_SESSION;
+pub struct OrganizationAttestGuest;
+impl Method for OrganizationAttestGuest {
+    const NAME: &'static str = names::ORGANIZATION_ATTEST_GUEST;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OrgAttestSessionParams;
-    type Answer = shapes::OrgStatementResult;
-    type Error = OrgAttestSessionError;
+    type Params = shapes::OrganizationAttestGuestParams;
+    type Answer = shapes::OrganizationStatementResult;
+    type Error = OrganizationAttestGuestError;
 }
-pub struct ShareOffer;
-impl Method for ShareOffer {
-    const NAME: &'static str = names::SHARE_OFFER;
+pub struct ShareOffersCreate;
+impl Method for ShareOffersCreate {
+    const NAME: &'static str = names::SHARE_OFFERS_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareOfferParams;
-    type Answer = shapes::ShareOfferResult;
-    type Error = ShareOfferError;
+    type Params = shapes::ShareOffersCreateParams;
+    type Answer = shapes::ShareOffersCreateResult;
+    type Error = ShareOffersCreateError;
 }
-pub struct ShareOfferRevoke;
-impl Method for ShareOfferRevoke {
-    const NAME: &'static str = names::SHARE_OFFER_REVOKE;
+pub struct ShareOffersRevoke;
+impl Method for ShareOffersRevoke {
+    const NAME: &'static str = names::SHARE_OFFERS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareOfferRevokeParams;
+    type Params = shapes::ShareOffersRevokeParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = ShareOfferRevokeError;
+    type Error = ShareOffersRevokeError;
 }
-pub struct ShareOffers;
-impl Method for ShareOffers {
-    const NAME: &'static str = names::SHARE_OFFERS;
+pub struct ShareOffersList;
+impl Method for ShareOffersList {
+    const NAME: &'static str = names::SHARE_OFFERS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ShareOffersParams;
-    type Answer = shapes::ShareOffersResult;
-    type Error = ShareOffersError;
+    type Params = shapes::ShareOffersListParams;
+    type Answer = shapes::ShareOffersListResult;
+    type Error = ShareOffersListError;
 }
-pub struct OrgLink;
-impl Method for OrgLink {
-    const NAME: &'static str = names::ORG_LINK;
+pub struct OrganizationLink;
+impl Method for OrganizationLink {
+    const NAME: &'static str = names::ORGANIZATION_LINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OrgLinkParams;
-    type Answer = shapes::OrgLinkStatusResult;
-    type Error = OrgLinkError;
+    type Params = shapes::OrganizationLinkParams;
+    type Answer = shapes::OrganizationLinkStatusResult;
+    type Error = OrganizationLinkError;
 }
-pub struct OrgGatewayProof;
-impl Method for OrgGatewayProof {
-    const NAME: &'static str = names::ORG_GATEWAY_PROOF;
+pub struct OrganizationProveGateway;
+impl Method for OrganizationProveGateway {
+    const NAME: &'static str = names::ORGANIZATION_PROVE_GATEWAY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OrgGatewayProofParams;
-    type Answer = shapes::OrgGatewayProofResult;
-    type Error = OrgGatewayProofError;
+    type Params = shapes::OrganizationProveGatewayParams;
+    type Answer = shapes::OrganizationProveGatewayResult;
+    type Error = OrganizationProveGatewayError;
 }
-pub struct OrgUnlink;
-impl Method for OrgUnlink {
-    const NAME: &'static str = names::ORG_UNLINK;
+pub struct OrganizationUnlink;
+impl Method for OrganizationUnlink {
+    const NAME: &'static str = names::ORGANIZATION_UNLINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::OrgUnlinkResult;
-    type Error = OrgUnlinkError;
+    type Answer = shapes::OrganizationUnlinkResult;
+    type Error = OrganizationUnlinkError;
 }
-pub struct EnterpriseStatus;
-impl Method for EnterpriseStatus {
-    const NAME: &'static str = names::ENTERPRISE_STATUS;
+pub struct EnterpriseGet;
+impl Method for EnterpriseGet {
+    const NAME: &'static str = names::ENTERPRISE_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::EnterpriseStatusResult;
-    type Error = EnterpriseStatusError;
+    type Answer = shapes::EnterpriseGetResult;
+    type Error = EnterpriseGetError;
 }
 pub struct EnterpriseLeave;
 impl Method for EnterpriseLeave {
@@ -2327,16 +2075,16 @@ impl Method for EnterpriseLeave {
     type Answer = shapes::EnterpriseLeaveResult;
     type Error = EnterpriseLeaveError;
 }
-pub struct EnterpriseInspectInvite;
-impl Method for EnterpriseInspectInvite {
-    const NAME: &'static str = names::ENTERPRISE_INSPECT_INVITE;
+pub struct EnterpriseGetInvite;
+impl Method for EnterpriseGetInvite {
+    const NAME: &'static str = names::ENTERPRISE_GET_INVITE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterpriseTokenParams;
-    type Answer = shapes::EnterpriseInspectInviteResult;
-    type Error = EnterpriseInspectInviteError;
+    type Answer = shapes::EnterpriseGetInviteResult;
+    type Error = EnterpriseGetInviteError;
 }
 pub struct EnterpriseJoin;
 impl Method for EnterpriseJoin {
@@ -2349,71 +2097,71 @@ impl Method for EnterpriseJoin {
     type Answer = shapes::EnterpriseJoinResult;
     type Error = EnterpriseJoinError;
 }
-pub struct EnterpriseRepin;
-impl Method for EnterpriseRepin {
-    const NAME: &'static str = names::ENTERPRISE_REPIN;
+pub struct EnterpriseRenewLink;
+impl Method for EnterpriseRenewLink {
+    const NAME: &'static str = names::ENTERPRISE_RENEW_LINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterpriseRepinError;
+    type Error = EnterpriseRenewLinkError;
 }
-pub struct EnterpriseInvites;
-impl Method for EnterpriseInvites {
-    const NAME: &'static str = names::ENTERPRISE_INVITES;
+pub struct EnterpriseListInvites;
+impl Method for EnterpriseListInvites {
+    const NAME: &'static str = names::ENTERPRISE_LIST_INVITES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::EnterpriseInvitesResult;
-    type Error = EnterpriseInvitesError;
+    type Answer = shapes::EnterpriseListInvitesResult;
+    type Error = EnterpriseListInvitesError;
 }
-pub struct EnterprisePrepareAdmin;
-impl Method for EnterprisePrepareAdmin {
-    const NAME: &'static str = names::ENTERPRISE_PREPARE_ADMIN;
+pub struct EnterprisePrepareChange;
+impl Method for EnterprisePrepareChange {
+    const NAME: &'static str = names::ENTERPRISE_PREPARE_CHANGE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterprisePrepareAdminParams;
-    type Answer = shapes::EnterprisePrepareAdminResult;
-    type Error = EnterprisePrepareAdminError;
+    type Params = shapes::EnterprisePrepareChangeParams;
+    type Answer = shapes::EnterprisePrepareChangeResult;
+    type Error = EnterprisePrepareChangeError;
 }
-pub struct EnterpriseInvite;
-impl Method for EnterpriseInvite {
-    const NAME: &'static str = names::ENTERPRISE_INVITE;
+pub struct EnterpriseCreateInvite;
+impl Method for EnterpriseCreateInvite {
+    const NAME: &'static str = names::ENTERPRISE_CREATE_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterpriseInviteParams;
-    type Answer = shapes::EnterpriseInviteResult;
-    type Error = EnterpriseInviteError;
+    type Params = shapes::EnterpriseCreateInviteParams;
+    type Answer = shapes::EnterpriseCreateInviteResult;
+    type Error = EnterpriseCreateInviteError;
 }
-pub struct EnterpriseWithdrawInvite;
-impl Method for EnterpriseWithdrawInvite {
-    const NAME: &'static str = names::ENTERPRISE_WITHDRAW_INVITE;
+pub struct EnterpriseRevokeInvite;
+impl Method for EnterpriseRevokeInvite {
+    const NAME: &'static str = names::ENTERPRISE_REVOKE_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterpriseWithdrawInviteParams;
+    type Params = shapes::EnterpriseRevokeInviteParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterpriseWithdrawInviteError;
+    type Error = EnterpriseRevokeInviteError;
 }
-pub struct EnterpriseRemoveOrg;
-impl Method for EnterpriseRemoveOrg {
-    const NAME: &'static str = names::ENTERPRISE_REMOVE_ORG;
+pub struct EnterpriseRemoveOrganization;
+impl Method for EnterpriseRemoveOrganization {
+    const NAME: &'static str = names::ENTERPRISE_REMOVE_ORGANIZATION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterpriseRemoveOrgParams;
+    type Params = shapes::EnterpriseRemoveOrganizationParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterpriseRemoveOrgError;
+    type Error = EnterpriseRemoveOrganizationError;
 }
 pub struct EnterpriseSetPolicy;
 impl Method for EnterpriseSetPolicy {
@@ -2437,302 +2185,302 @@ impl Method for EnterpriseSetIdentity {
     type Answer = shapes::EnterpriseRevisionResult;
     type Error = EnterpriseSetIdentityError;
 }
-pub struct EnterpriseAdminsSet;
-impl Method for EnterpriseAdminsSet {
-    const NAME: &'static str = names::ENTERPRISE_ADMINS_SET;
+pub struct EnterpriseSetAdmins;
+impl Method for EnterpriseSetAdmins {
+    const NAME: &'static str = names::ENTERPRISE_SET_ADMINS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterpriseAdminsSetParams;
+    type Params = shapes::EnterpriseSetAdminsParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterpriseAdminsSetError;
+    type Error = EnterpriseSetAdminsError;
 }
-pub struct EnterprisePersonRename;
-impl Method for EnterprisePersonRename {
-    const NAME: &'static str = names::ENTERPRISE_PERSON_RENAME;
+pub struct EnterpriseRenamePerson;
+impl Method for EnterpriseRenamePerson {
+    const NAME: &'static str = names::ENTERPRISE_RENAME_PERSON;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterprisePersonRenameParams;
+    type Params = shapes::EnterpriseRenamePersonParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterprisePersonRenameError;
+    type Error = EnterpriseRenamePersonError;
 }
-pub struct EnterprisePersonSuspend;
-impl Method for EnterprisePersonSuspend {
-    const NAME: &'static str = names::ENTERPRISE_PERSON_SUSPEND;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterprisePersonStandingParams;
-    type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterprisePersonSuspendError;
-}
-pub struct EnterprisePersonRemove;
-impl Method for EnterprisePersonRemove {
-    const NAME: &'static str = names::ENTERPRISE_PERSON_REMOVE;
+pub struct EnterpriseSuspendPerson;
+impl Method for EnterpriseSuspendPerson {
+    const NAME: &'static str = names::ENTERPRISE_SUSPEND_PERSON;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterprisePersonStandingParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterprisePersonRemoveError;
+    type Error = EnterpriseSuspendPersonError;
 }
-pub struct EnterprisePersonRestore;
-impl Method for EnterprisePersonRestore {
-    const NAME: &'static str = names::ENTERPRISE_PERSON_RESTORE;
+pub struct EnterpriseRemovePerson;
+impl Method for EnterpriseRemovePerson {
+    const NAME: &'static str = names::ENTERPRISE_REMOVE_PERSON;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterprisePersonStandingParams;
     type Answer = shapes::EnterpriseRevisionResult;
-    type Error = EnterprisePersonRestoreError;
+    type Error = EnterpriseRemovePersonError;
 }
-pub struct EnterprisePeople;
-impl Method for EnterprisePeople {
-    const NAME: &'static str = names::ENTERPRISE_PEOPLE;
+pub struct EnterpriseRestorePerson;
+impl Method for EnterpriseRestorePerson {
+    const NAME: &'static str = names::ENTERPRISE_RESTORE_PERSON;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::EnterprisePersonStandingParams;
+    type Answer = shapes::EnterpriseRevisionResult;
+    type Error = EnterpriseRestorePersonError;
+}
+pub struct EnterpriseListPeople;
+impl Method for EnterpriseListPeople {
+    const NAME: &'static str = names::ENTERPRISE_LIST_PEOPLE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::EnterprisePeopleParams;
-    type Answer = shapes::EnterprisePeopleResult;
-    type Error = EnterprisePeopleError;
+    type Params = shapes::EnterpriseListPeopleParams;
+    type Answer = shapes::EnterpriseListPeopleResult;
+    type Error = EnterpriseListPeopleError;
 }
-pub struct OrgPolicyGet;
-impl Method for OrgPolicyGet {
-    const NAME: &'static str = names::ORG_POLICY_GET;
+pub struct OrganizationGetPolicy;
+impl Method for OrganizationGetPolicy {
+    const NAME: &'static str = names::ORGANIZATION_GET_POLICY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::OrgPolicyGetResult;
-    type Error = OrgPolicyGetError;
+    type Answer = shapes::OrganizationGetPolicyResult;
+    type Error = OrganizationGetPolicyError;
 }
-pub struct OrgPolicySet;
-impl Method for OrgPolicySet {
-    const NAME: &'static str = names::ORG_POLICY_SET;
+pub struct OrganizationSetPolicy;
+impl Method for OrganizationSetPolicy {
+    const NAME: &'static str = names::ORGANIZATION_SET_POLICY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::OrgPolicySetParams;
-    type Answer = shapes::OrgPolicySetResult;
-    type Error = OrgPolicySetError;
+    type Params = shapes::OrganizationSetPolicyParams;
+    type Answer = shapes::OrganizationSetPolicyResult;
+    type Error = OrganizationSetPolicyError;
 }
-pub struct DirectorySearch;
-impl Method for DirectorySearch {
-    const NAME: &'static str = names::DIRECTORY_SEARCH;
+pub struct EnterpriseSearchPeople;
+impl Method for EnterpriseSearchPeople {
+    const NAME: &'static str = names::ENTERPRISE_SEARCH_PEOPLE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::DirectorySearchParams;
-    type Answer = shapes::DirectorySearchResult;
-    type Error = DirectorySearchError;
+    type Params = shapes::EnterpriseSearchPeopleParams;
+    type Answer = shapes::EnterpriseSearchPeopleResult;
+    type Error = EnterpriseSearchPeopleError;
 }
-pub struct DirectoryTeams;
-impl Method for DirectoryTeams {
-    const NAME: &'static str = names::DIRECTORY_TEAMS;
+pub struct EnterpriseListTeams;
+impl Method for EnterpriseListTeams {
+    const NAME: &'static str = names::ENTERPRISE_LIST_TEAMS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::DirectoryTeamsParams;
-    type Answer = shapes::DirectoryTeamsResult;
-    type Error = DirectoryTeamsError;
+    type Params = shapes::EnterpriseListTeamsParams;
+    type Answer = shapes::EnterpriseListTeamsResult;
+    type Error = EnterpriseListTeamsError;
 }
-pub struct OrgLinkStatus;
-impl Method for OrgLinkStatus {
-    const NAME: &'static str = names::ORG_LINK_STATUS;
+pub struct OrganizationGetLink;
+impl Method for OrganizationGetLink {
+    const NAME: &'static str = names::ORGANIZATION_GET_LINK;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::OrgLinkStatusResult;
-    type Error = OrgLinkStatusError;
+    type Answer = shapes::OrganizationLinkStatusResult;
+    type Error = OrganizationGetLinkError;
 }
-pub struct GuestRefresh;
-impl Method for GuestRefresh {
-    const NAME: &'static str = names::GUEST_REFRESH;
+pub struct GuestsRefresh;
+impl Method for GuestsRefresh {
+    const NAME: &'static str = names::GUESTS_REFRESH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GuestRefreshParams;
-    type Answer = shapes::GuestRefreshResult;
-    type Error = GuestRefreshError;
+    type Params = shapes::GuestsRefreshParams;
+    type Answer = shapes::GuestsRefreshResult;
+    type Error = GuestsRefreshError;
 }
-pub struct GuestKey;
-impl Method for GuestKey {
-    const NAME: &'static str = names::GUEST_KEY;
+pub struct GuestsGetKey;
+impl Method for GuestsGetKey {
+    const NAME: &'static str = names::GUESTS_GET_KEY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::GuestKeyResult;
-    type Error = GuestKeyError;
+    type Answer = shapes::GuestsGetKeyResult;
+    type Error = GuestsGetKeyError;
 }
-pub struct GuestDial;
-impl Method for GuestDial {
-    const NAME: &'static str = names::GUEST_DIAL;
+pub struct GuestsDial;
+impl Method for GuestsDial {
+    const NAME: &'static str = names::GUESTS_DIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GuestDialParams;
-    type Answer = shapes::GuestDialResult;
-    type Error = GuestDialError;
+    type Params = shapes::GuestsDialParams;
+    type Answer = shapes::GuestsDialResult;
+    type Error = GuestsDialError;
 }
-pub struct GuestHangUp;
-impl Method for GuestHangUp {
-    const NAME: &'static str = names::GUEST_HANG_UP;
+pub struct GuestsHangUp;
+impl Method for GuestsHangUp {
+    const NAME: &'static str = names::GUESTS_HANG_UP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GuestHangUpParams;
+    type Params = shapes::GuestsHangUpParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = GuestHangUpError;
+    type Error = GuestsHangUpError;
 }
-pub struct VisitorStatement;
-impl Method for VisitorStatement {
-    const NAME: &'static str = names::VISITOR_STATEMENT;
+pub struct VisitorsAttest;
+impl Method for VisitorsAttest {
+    const NAME: &'static str = names::VISITORS_ATTEST;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.visit");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::VisitorStatementParams;
-    type Answer = shapes::VisitorStatementResult;
-    type Error = VisitorStatementError;
+    type Params = shapes::VisitorsAttestParams;
+    type Answer = shapes::VisitorsAttestResult;
+    type Error = VisitorsAttestError;
 }
-pub struct ProfileList;
-impl Method for ProfileList {
-    const NAME: &'static str = names::PROFILE_LIST;
+pub struct AgentProfilesList;
+impl Method for AgentProfilesList {
+    const NAME: &'static str = names::AGENT_PROFILES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ProfileListParams;
-    type Answer = shapes::ProfileListResult;
-    type Error = ProfileListError;
+    type Params = shapes::AgentProfilesListParams;
+    type Answer = shapes::AgentProfilesListResult;
+    type Error = AgentProfilesListError;
 }
-pub struct ProfileSave;
-impl Method for ProfileSave {
-    const NAME: &'static str = names::PROFILE_SAVE;
+pub struct AgentProfilesSave;
+impl Method for AgentProfilesSave {
+    const NAME: &'static str = names::AGENT_PROFILES_SAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ProfileSaveParams;
+    type Params = shapes::AgentProfilesSaveParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = ProfileSaveError;
+    type Error = AgentProfilesSaveError;
 }
-pub struct ProfileRemove;
-impl Method for ProfileRemove {
-    const NAME: &'static str = names::PROFILE_REMOVE;
+pub struct AgentProfilesDelete;
+impl Method for AgentProfilesDelete {
+    const NAME: &'static str = names::AGENT_PROFILES_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ProfileRemoveParams;
+    type Params = shapes::AgentProfilesDeleteParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = ProfileRemoveError;
+    type Error = AgentProfilesDeleteError;
 }
-pub struct ProfileAttachConnector;
-impl Method for ProfileAttachConnector {
-    const NAME: &'static str = names::PROFILE_ATTACH_CONNECTOR;
+pub struct AgentProfilesAddConnector;
+impl Method for AgentProfilesAddConnector {
+    const NAME: &'static str = names::AGENT_PROFILES_ADD_CONNECTOR;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileConnectorParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = ProfileAttachConnectorError;
+    type Error = AgentProfilesAddConnectorError;
 }
-pub struct ProfileDetachConnector;
-impl Method for ProfileDetachConnector {
-    const NAME: &'static str = names::PROFILE_DETACH_CONNECTOR;
+pub struct AgentProfilesRemoveConnector;
+impl Method for AgentProfilesRemoveConnector {
+    const NAME: &'static str = names::AGENT_PROFILES_REMOVE_CONNECTOR;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileConnectorParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = ProfileDetachConnectorError;
+    type Error = AgentProfilesRemoveConnectorError;
 }
-pub struct ConnectorList;
-impl Method for ConnectorList {
-    const NAME: &'static str = names::CONNECTOR_LIST;
+pub struct ConnectorsList;
+impl Method for ConnectorsList {
+    const NAME: &'static str = names::CONNECTORS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConnectorListParams;
-    type Answer = shapes::ConnectorListResult;
-    type Error = ConnectorListError;
+    type Params = shapes::ConnectorsListParams;
+    type Answer = shapes::ConnectorsListResult;
+    type Error = ConnectorsListError;
 }
-pub struct ConnectorCreate;
-impl Method for ConnectorCreate {
-    const NAME: &'static str = names::CONNECTOR_CREATE;
+pub struct ConnectorsCreate;
+impl Method for ConnectorsCreate {
+    const NAME: &'static str = names::CONNECTORS_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
-    type Params = shapes::ConnectorCreateParams;
+    type Params = shapes::ConnectorsCreateParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = ConnectorCreateError;
+    type Error = ConnectorsCreateError;
 }
-pub struct ConnectorRemove;
-impl Method for ConnectorRemove {
-    const NAME: &'static str = names::CONNECTOR_REMOVE;
+pub struct ConnectorsDelete;
+impl Method for ConnectorsDelete {
+    const NAME: &'static str = names::CONNECTORS_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::ConnectorRefParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = ConnectorRemoveError;
+    type Error = ConnectorsDeleteError;
 }
-pub struct ConnectorAuthorize;
-impl Method for ConnectorAuthorize {
-    const NAME: &'static str = names::CONNECTOR_AUTHORIZE;
+pub struct ConnectorsAuthorize;
+impl Method for ConnectorsAuthorize {
+    const NAME: &'static str = names::CONNECTORS_AUTHORIZE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::ConnectorRefParams;
-    type Answer = shapes::ConnectorAuthorizeResult;
-    type Error = ConnectorAuthorizeError;
+    type Answer = shapes::ConnectorsAuthorizeResult;
+    type Error = ConnectorsAuthorizeError;
 }
-pub struct ConnectorRevoke;
-impl Method for ConnectorRevoke {
-    const NAME: &'static str = names::CONNECTOR_REVOKE;
+pub struct ConnectorsRevoke;
+impl Method for ConnectorsRevoke {
+    const NAME: &'static str = names::CONNECTORS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::ConnectorRefParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = ConnectorRevokeError;
+    type Error = ConnectorsRevokeError;
 }
-pub struct GithubAppRead;
-impl Method for GithubAppRead {
-    const NAME: &'static str = names::GITHUB_APP_READ;
+pub struct GithubAppGet;
+impl Method for GithubAppGet {
+    const NAME: &'static str = names::GITHUB_APP_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GithubAppReadParams;
-    type Answer = shapes::GithubAppReadResult;
-    type Error = GithubAppReadError;
+    type Params = shapes::GithubAppGetParams;
+    type Answer = shapes::GithubAppGetResult;
+    type Error = GithubAppGetError;
 }
 pub struct GithubAppRegister;
 impl Method for GithubAppRegister {

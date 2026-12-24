@@ -1,35 +1,35 @@
 import type {
-  ConversationListFollowed,
-  ConversationLive,
-  ConversationRow,
-  ConversationsLive,
-  ConversationsShared,
-  ConversationSummary,
+  SessionsListFollowed,
+  SessionLive,
+  SessionRow,
+  SessionsLive,
+  SessionsShared,
+  SessionSummary,
 } from "../generated/product.js"
 
 export interface HeldConversationList {
   take(step: {
     readonly start: boolean
-    readonly changes: readonly ConversationListFollowed[]
+    readonly changes: readonly SessionsListFollowed[]
   }): void
-  rows(): readonly ConversationSummary[]
+  rows(): readonly SessionSummary[]
 }
 
 export function heldConversationList(): HeldConversationList {
-  const own = new Map<string, ConversationRow>()
-  const liveParts = held<ConversationsLive>()
-  const sharedParts = held<ConversationsShared>()
-  let live = new Map<string, ConversationLive>()
-  let shared = new Map<string, ConversationSummary>()
+  const own = new Map<string, SessionRow>()
+  const liveParts = held<SessionsLive>()
+  const sharedParts = held<SessionsShared>()
+  let live = new Map<string, SessionLive>()
+  let shared = new Map<string, SessionSummary>()
 
-  const takeLive = (part: ConversationsLive) => {
+  const takeLive = (part: SessionsLive) => {
     const parts = liveParts.take(part)
-    if (parts) live = byId(parts.flatMap(({ conversations }) => conversations))
+    if (parts) live = byId(parts.flatMap(({ sessions: conversations }) => conversations))
   }
-  const takeShared = (part: ConversationsShared) => {
+  const takeShared = (part: SessionsShared) => {
     const parts = sharedParts.take(part)
     if (!parts) return
-    const told = byId(parts.flatMap(({ conversations }) => conversations))
+    const told = byId(parts.flatMap(({ sessions: conversations }) => conversations))
     const complete = parts.every((one) => one.complete)
     shared = complete ? told : new Map([...shared, ...told])
   }
@@ -41,22 +41,22 @@ export function heldConversationList(): HeldConversationList {
         sharedParts.drop()
       }
       for (const change of changes) {
-        for (const row of change.rows ?? []) own.set(row.conversationId, row)
+        for (const row of change.rows ?? []) own.set(row.sessionId, row)
         if (change.removed !== undefined) own.delete(change.removed)
         if (change.live) takeLive(change.live)
         if (change.shared) takeShared(change.shared)
       }
     },
     rows() {
-      const rows: ConversationSummary[] = [...own.values()].map((row) => ({
+      const rows: SessionSummary[] = [...own.values()].map((row) => ({
         ...row,
-        ...(live.get(row.conversationId) ?? { running: false }),
+        ...(live.get(row.sessionId) ?? { running: false }),
       }))
-      for (const row of shared.values()) if (!own.has(row.conversationId)) rows.push(row)
+      for (const row of shared.values()) if (!own.has(row.sessionId)) rows.push(row)
       return rows.sort(
         (left, right) =>
           right.updatedAtMs - left.updatedAtMs ||
-          (left.conversationId < right.conversationId ? -1 : 1),
+          (left.sessionId < right.sessionId ? -1 : 1),
       )
     },
   }
@@ -79,5 +79,5 @@ function held<Part extends { readonly part: number; readonly of: number }>() {
   }
 }
 
-const byId = <T extends { readonly conversationId: string }>(all: readonly T[]) =>
-  new Map(all.map((one) => [one.conversationId, one]))
+const byId = <T extends { readonly sessionId: string }>(all: readonly T[]) =>
+  new Map(all.map((one) => [one.sessionId, one]))

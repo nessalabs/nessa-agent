@@ -115,8 +115,8 @@ export default story(
       assert.equal(await learnedFrom(askId), 0, "an answer taken back teaches nothing")
 
       const seen = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       await claude.queueTurn({
@@ -203,7 +203,7 @@ export default story(
         "answer, take back, answer again teaches the helper exactly once",
       )
       assert.equal(await learnedFrom(second.askId), 1)
-      const answers = (await client.sessions.get({ conversationId })).messages
+      const answers = (await client.sessions.get({ sessionId: conversationId })).messages
         .map((each) => each.userText)
         .filter((text) => text.includes("Ship "))
       assert.deepEqual(

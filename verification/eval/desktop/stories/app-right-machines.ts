@@ -52,26 +52,26 @@ export default story(
       await openVault(owner)
       const cloud = "lambda" as const
       await owner.machines.connectComputeAccount({ cloud, key: KEY })
-      const { app: none } = await installedApp(world, owner, "none", ["chats.change"])
+      const { app: none } = await installedApp(world, owner, "none", ["sessions.change"])
       const { app: reader } = await installedApp(world, owner, "reader", [
         "compute.read.everywhere",
       ])
       const { app: renter, principal } = await installedApp(world, owner, "renter", [
-        "chats.change",
+        "sessions.change",
         "compute.change.everywhere",
       ])
       try {
-        assert.equal(await refusal(none.machines.listComputePrices()), "forbidden")
+        assert.equal(await refusal(none.machines.listComputePrices()), "not_allowed")
         const read = await reader.machines.listComputePrices()
         assert.equal(read.checkedOn, LIST.checkedOn, "the list is read, not built in")
-        assert.equal(read.prices[0]?.microsPerHour, 1_290_000)
+        assert.equal(read.items[0]?.microsPerHour, 1_290_000)
         const ask = { cloud, group: "far", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
-        assert.equal(await refusal(reader.machines.startComputeGroup(ask)), "forbidden")
+        assert.equal(await refusal(reader.machines.startComputeGroup(ask)), "not_allowed")
         for (const closed of [
           renter.machines.connectComputeAccount({ cloud, key: KEY }),
           renter.machines.disconnectComputeAccount({ cloud }),
         ])
-          assert.equal(await refusal(closed), "forbidden")
+          assert.equal(await refusal(closed), "not_allowed")
 
         await waitFor(
           () => lambda.running(),
@@ -83,14 +83,14 @@ export default story(
         assert.equal(lambda.running(), 1)
 
         const asked = async (app: typeof renter, appId: string) => {
-          const project = (await owner.plugins.list()).apps.find(
-            (each) => each.appId === appId,
+          const project = (await owner.plugins.list()).items.find(
+            (each) => each.pluginId === appId,
           )?.setup?.projectId
           assert.ok(project, `${appId} has its own project`)
           const conversationId = randomUUID()
           await app.sessions.create({
-            conversationId,
-            channelId: project,
+            sessionId: conversationId,
+            projectId: project,
             agent: AGENT,
             approvalMode: "auto",
           })
@@ -112,7 +112,7 @@ export default story(
           })
           await sendText(app, conversationId, "Look at the machine.")
           const view = await waitFor(
-            () => app.sessions.get({ conversationId }),
+            () => app.sessions.get({ sessionId: conversationId }),
             ({ messages }) => messages.some((each) => each.status === "completed"),
             abort,
             "the agent to look at the machine",

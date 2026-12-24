@@ -81,23 +81,23 @@ export default story(
       "owner-a.txt attachment tile to appear in chat A draft",
     )
 
-    const beforeView = await client.sessions.get({ conversationId: chatA })
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatA })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["Received owner-a.txt cleanly."] }, { do: "end" }],
     })
     await page.getByRole("textbox", { name: "Message" }).first().fill("send owner A file")
     await page.getByRole("button", { name: "Send", exact: true }).first().click()
     const afterView = await waitFor(
-      () => client.sessions.get({ conversationId: chatA }),
+      () => client.sessions.get({ sessionId: chatA }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "chat A attachment turn to complete",
     )
-    const sentA = afterView.messages.find((message) => !seen.has(message.executionId))
+    const sentA = afterView.messages.find((message) => !seen.has(message.turnId))
     assert.ok(sentA, "chat A sent message recorded")
     assert.ok(
       (sentA.uploads ?? []).some((each) => each.name === "owner-a.txt") ||

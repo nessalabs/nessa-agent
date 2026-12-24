@@ -627,13 +627,7 @@ impl ConversationAgents {
 /// Whether a read opens a conversation that has no agent live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOpening {
-    /// Open it, as `conversation.read` does: the view then says what the
-    /// agent can do.
     Open,
-    /// Read only what is live: a conversation nothing has open is folded
-    /// from its committed records, read-only, its lifecycle `absent`. A view
-    /// subscription reads this way, so following a conversation never
-    /// starts its agent again after a close or a stop (row S26).
     LiveOnly,
 }
 /// Why a command did not get going: the gateway retiring, which refuses
@@ -1182,8 +1176,6 @@ struct Inner {
     retired: watch::Sender<bool>,
     /// Where a view finds the UI an MCP call's tool declared.
     tool_uis: Arc<dyn McpToolUis>,
-    /// Wakes view subscriptions when a live fact of a view changes; committed
-    /// records wake them through the SDK's own watch.
     live_changes: Arc<LiveChanges>,
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
@@ -1641,9 +1633,6 @@ impl ConversationService {
             clock,
             access_policy,
         } = dependencies;
-        // The input bound is never larger than what the protocol carries of
-        // a message, the person's or an app's (`MAX_MCP_MESSAGE_BYTES`, held
-        // equal to `conversation.send`'s by the generator).
         if workspace.as_ref().is_some_and(|value| value.len() > 4096)
             || limits.max_conversations == 0
             || limits.max_input_bytes == 0

@@ -46,7 +46,9 @@ async function answerCard(
   abort: AbortSignal,
 ): Promise<string> {
   const review = await waitFor(
-    async () => (await client.sessions.get({ conversationId })).permissions?.[0]?.review,
+    async () =>
+      (await client.sessions.get({ sessionId: conversationId })).permissions?.[0]
+        ?.reviewId,
     (found) => found !== undefined,
     abort,
     "the read's review card to open",
@@ -60,8 +62,8 @@ async function answerCard(
     .click({ timeout: STEP_MS })
   await waitFor(
     async () =>
-      (await client.sessions.get({ conversationId })).permissions?.some(
-        (each) => each.review === review,
+      (await client.sessions.get({ sessionId: conversationId })).permissions?.some(
+        (each) => each.reviewId === review,
       ) ?? false,
     (open) => !open,
     abort,

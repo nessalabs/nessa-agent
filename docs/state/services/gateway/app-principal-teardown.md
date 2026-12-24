@@ -96,7 +96,7 @@ its way finishes landing first and settles on the stopped agent, and what
 was queued goes with it.
 
 If a stop or delete fails partway, the owner's request is answered
-`app_conversations_unavailable` and nothing is recorded yet. An uninstall
+`unavailable` and nothing is recorded yet. An uninstall
 leaves the app installed, and the fence stays up. A retry asks again: a stop
 finds only what is still at work, a delete finds only what is still kept.
 Nothing remembers what an earlier attempt did, so nothing can be counted

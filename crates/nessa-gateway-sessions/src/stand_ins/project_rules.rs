@@ -9,7 +9,7 @@ use nessa_conversation::application::{
 use nessa_conversation_core::project_rules::{
     next_rule_transition, RuleMutationKind, RuleState, RuleTransition, RuleWriteError,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 
 use super::decision_book::BookFault;
@@ -32,7 +32,7 @@ struct Kept {
 pub struct KeptProjectRules(Mutex<Kept>);
 
 const LOST: Failed = Failed {
-    code: Code::TemporarilyUnavailable,
+    code: Code::Busy,
     applied: Applied::Unknown,
 };
 
@@ -62,7 +62,7 @@ fn next(
             RuleWriteError::NotFound => Code::RuleNotFound,
             RuleWriteError::RevisionOverflow => Code::RuleLimitReached,
             RuleWriteError::StaleRevision { .. } | RuleWriteError::AlreadyTerminal => {
-                Code::RuleStale
+                Code::RevisionMoved
             }
         })
     })
@@ -151,7 +151,7 @@ impl Kept {
                     .base_rev
                     .is_some_and(|base| base != proposal.base_rev);
                 if change.op == RuleChangeOp::Confirm && moved {
-                    return Err(refused(Code::RuleStale));
+                    return Err(refused(Code::RevisionMoved));
                 }
                 if change.op == RuleChangeOp::Confirm {
                     let change = RuleChangeRequest {
@@ -194,7 +194,7 @@ impl Kept {
         if kept.state == RuleState::Confirmed && kept.rev == base {
             Ok(())
         } else {
-            Err(refused(Code::RuleStale))
+            Err(refused(Code::RevisionMoved))
         }
     }
 
@@ -313,10 +313,10 @@ impl RulesOfProjects for KeptProjectRules {
     ) -> Result<ProjectRulesRead, Failed> {
         let mut kept = self.kept();
         if kept.fault.take().is_some() {
-            return Err(refused(Code::TemporarilyUnavailable));
+            return Err(refused(Code::Busy));
         }
         if asked.project != "default" {
-            return Err(refused(Code::ChannelNotFound));
+            return Err(refused(Code::ProjectNotFound));
         }
         let mine = person(&by);
         let wanted = |id: Option<&String>| asked.rule.is_none() || asked.rule.as_ref() == id;
@@ -365,7 +365,7 @@ impl RulesOfProjects for KeptProjectRules {
             return Err(LOST);
         }
         if change.project_id != "default" {
-            return Err(refused(Code::ChannelNotFound));
+            return Err(refused(Code::ProjectNotFound));
         }
         let changed = kept.write(&by, change)?;
         kept.changed_by.push(by);

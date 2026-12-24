@@ -10,14 +10,14 @@ use super::{
 use crate::domain::{
     AudienceId, CredentialId, Initiator, IssuanceCause, OrganizationId, PrincipalId,
 };
-use nessa_types::{app_identity::ExtensionAppId, app_rights::AppRight};
+use nessa_types::{app_identity::ExtensionAppId, app_rights::PluginRight};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AppRights(BTreeSet<AppRight>);
+pub struct AppRights(BTreeSet<PluginRight>);
 
 impl AppRights {
-    pub fn new(first: AppRight, others: &[AppRight]) -> Self {
+    pub fn new(first: PluginRight, others: &[PluginRight]) -> Self {
         Self(
             std::iter::once(first)
                 .chain(others.iter().copied())
@@ -29,12 +29,12 @@ impl AppRights {
         Self(
             names
                 .iter()
-                .filter_map(|name| AppRight::named(name))
+                .filter_map(|name| PluginRight::named(name))
                 .collect(),
         )
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = AppRight> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = PluginRight> + '_ {
         self.0.iter().copied()
     }
 }
@@ -221,7 +221,7 @@ mod tests {
         };
         let approval = ApprovedAppIssue {
             app: ExtensionAppId::new(app).unwrap(),
-            rights: AppRights::new(AppRight::ChatsRead, &[AppRight::ChatsChange]),
+            rights: AppRights::new(PluginRight::SessionsRead, &[PluginRight::SessionsChange]),
             organization,
             audience,
             subject,
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn current_app_session_refuses_each_change_to_the_admitted_binding() {
-        let snapshot = |receipt: &str, app: &str, operation: AppRight, revision| {
+        let snapshot = |receipt: &str, app: &str, operation: PluginRight, revision| {
             let (mut access, mut approval) = fixture("fixture", Some(receipt), app);
             access.revision = revision;
             approval.rights = AppRights::new(operation, &[]);
@@ -300,7 +300,7 @@ mod tests {
             let binding = AppCredentialBinding::lookup(&access, Some(&approval)).unwrap();
             AppCredentialSnapshot { access, binding }
         };
-        let initial = snapshot("approval", "notebook", AppRight::ChatsRead, 2);
+        let initial = snapshot("approval", "notebook", PluginRight::SessionsRead, 2);
         let original = Snapshots {
             entry: &initial,
             current: &initial,
@@ -330,20 +330,20 @@ mod tests {
                 .execute(&session),
             )
         };
-        let unchanged = snapshot("approval", "notebook", AppRight::ChatsRead, 3);
+        let unchanged = snapshot("approval", "notebook", PluginRight::SessionsRead, 3);
         assert_eq!(reread(&unchanged), Ok(initial.binding.clone()));
         for (field, fresh) in [
             (
                 "origin",
-                snapshot("other-approval", "notebook", AppRight::ChatsRead, 3),
+                snapshot("other-approval", "notebook", PluginRight::SessionsRead, 3),
             ),
             (
                 "namespace",
-                snapshot("approval", "calendar", AppRight::ChatsRead, 3),
+                snapshot("approval", "calendar", PluginRight::SessionsRead, 3),
             ),
             (
                 "rights",
-                snapshot("approval", "notebook", AppRight::ChatsChange, 3),
+                snapshot("approval", "notebook", PluginRight::SessionsChange, 3),
             ),
         ] {
             assert_eq!(
@@ -352,7 +352,7 @@ mod tests {
                 "{field}"
             );
         }
-        let stale = snapshot("approval", "calendar", AppRight::ChatsRead, 1);
+        let stale = snapshot("approval", "calendar", PluginRight::SessionsRead, 1);
         assert_eq!(reread(&stale), Err(AccessError::StaleRevision));
     }
 
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(binding.app().as_str(), "notebook");
         assert_eq!(
             binding.rights().iter().collect::<Vec<_>>(),
-            [AppRight::ChatsRead, AppRight::ChatsChange]
+            [PluginRight::SessionsRead, PluginRight::SessionsChange]
         );
     }
 

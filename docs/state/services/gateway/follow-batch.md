@@ -8,8 +8,8 @@ summary: The gateway watches before it reads, clears a notice before the read it
   is for, and asks who may read before and after.
 sources:
   - design/features/gateway/following.md
-  - crates/nessa-gateway/src/product/subscription/target.rs
-  - crates/nessa-gateway/src/product/subscription/events.rs
+  - crates/nessa-gateway/src/product/following/view.rs
+  - crates/nessa-gateway/src/product/following/events.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowBatch.tla

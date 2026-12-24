@@ -9,7 +9,7 @@ export default story(
   {
     rule: "ARTIFACT-002",
     scenario: "retry-makes-one-version",
-    needs: ["world.local", "agent.mock", "artifact.versions"],
+    needs: ["world.local", "agent.mock", "artifacts.listVersions"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -45,7 +45,7 @@ export default story(
     )
     assert.deepEqual(again, first, "a retry is answered with the first answer")
     const { versions } = await everyVersion(owner, {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.deepEqual(

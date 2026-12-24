@@ -41,13 +41,12 @@ const signInFailures: Record<NessaCloudSignInCause, string> = {
 const refusals: Record<NessaCloudErrorCode, string> = {
   [NessaCloudErrorCode.VaultLocked]:
     "Unlock Nessa to change your Nessa Cloud connection.",
-  [NessaCloudErrorCode.NessaCloudNotConfigured]:
-    "Nessa Cloud is not configured on this gateway.",
-  [NessaCloudErrorCode.NessaCloudStorageUnavailable]:
+  [NessaCloudErrorCode.CloudNotSetUp]: "Nessa Cloud is not configured on this gateway.",
+  [NessaCloudErrorCode.Unavailable]:
     "Nessa could not reach your encrypted vault. Try again.",
-  [NessaCloudErrorCode.NessaCloudAuditUnavailable]:
+  [NessaCloudErrorCode.AuditUnavailable]:
     "Nessa could not record this account change. Try again.",
-  [NessaCloudErrorCode.NessaCloudCallbackUnavailable]:
+  [NessaCloudErrorCode.CloudSignInUnavailable]:
     "Nessa could not open a local sign-in callback on this Mac.",
 }
 

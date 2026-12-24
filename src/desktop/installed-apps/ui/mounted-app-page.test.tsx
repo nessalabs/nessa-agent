@@ -29,7 +29,7 @@ import type { AppSessions } from "../adapters/app-sessions"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
-import type { InstalledApp } from "@nessa/client/internal"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { wholeAppView } from "../model/app-views"
 
 const hostMocks = vi.hoisted(() => ({
@@ -113,7 +113,7 @@ async function buildStaticPackage(
       })),
     },
     review: {
-      appId,
+      pluginId: appId,
       packageVersion: "1.0.0",
       entrypoint,
       assetCount: manifestAssets.length,
@@ -345,7 +345,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
 
   type Listing =
     | { readonly kind: "reading" }
-    | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
+    | { readonly kind: "ready"; readonly apps: readonly InstalledPlugin[] }
 
   type Shown = Partial<Parameters<typeof MountedAppPage>[0]>
 
@@ -435,12 +435,12 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
       if (answers.length === 0) throw new Error("the page is not listening yet")
     })
-    const ask = async (id: number, asked: { conversationId: string; opens?: string }) => {
+    const ask = async (id: number, asked: { sessionId: string; opens?: string }) => {
       await say({
         jsonrpc: "2.0",
         id,
         method: pageOpen,
-        params: { kind: "chat", ...asked },
+        params: { kind: "session", ...asked },
       })
       return vi.waitFor(() => {
         const answer = answers.find((each) => (each as { id?: unknown }).id === id)
@@ -461,13 +461,13 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "open-notes",
+          pluginId: "open-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views: [wholeAppView],
           commands: [],
           mountedSidebar: true,
-          setup: { projectId: own } as InstalledApp["setup"],
+          setup: { projectId: own } as InstalledPlugin["setup"],
         },
       ],
     })
@@ -477,22 +477,22 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await mountPage("open-notes", gateway, listing(projectId))
     admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
     const page = await openedFrame()
-    expect(await page.ask(1, { conversationId: "b" })).toMatchObject({
+    expect(await page.ask(1, { sessionId: "b" })).toMatchObject({
       id: 1,
       error: { message: "not_focused" },
     })
     page.frame.focus()
-    expect(await page.ask(2, { conversationId: "b" })).toMatchObject({
+    expect(await page.ask(2, { sessionId: "b" })).toMatchObject({
       id: 2,
       error: { message: "not_found" },
     })
-    expect(admitted).toHaveBeenCalledWith("open-notes", "reference.open", {
-      kind: "chat",
-      conversationId: "b",
+    expect(admitted).toHaveBeenCalledWith("open-notes", "window.show", {
+      kind: "session",
+      sessionId: "b",
     })
     expect(shown()).toBe(before)
     expect(left).not.toHaveBeenCalled()
-    expect(await page.ask(3, { conversationId: "b" })).toEqual({
+    expect(await page.ask(3, { sessionId: "b" })).toEqual({
       jsonrpc: "2.0",
       id: 3,
       result: {},
@@ -508,7 +508,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await renderPage("open-notes", gateway, listing(projectId), { place: "pane" })
     const pane = await openedFrame()
     pane.frame.focus()
-    expect(await pane.ask(4, { conversationId: other })).toEqual({
+    expect(await pane.ask(4, { sessionId: other })).toEqual({
       jsonrpc: "2.0",
       id: 4,
       result: {},
@@ -531,7 +531,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "aside-notes",
+          pluginId: "aside-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views: [wholeAppView],
@@ -551,11 +551,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     const pick = () => {
       commands.pick(page, {
         id: "start",
-        reference: { kind: "chat", conversationId: first },
+        reference: { kind: "session", sessionId: first },
       })
       commands.take(page)
     }
-    const here = { conversationId: second, opens: "here" }
+    const here = { sessionId: second, opens: "here" }
     const notFocused = { error: { message: "not_focused" } }
     expect(await ask(1, here)).toMatchObject(notFocused)
     pick()
@@ -571,9 +571,9 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       error: { message: "invalid_request" },
     })
     expect(await ask(4, here)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
-    expect(admitted).toHaveBeenLastCalledWith("aside-notes", "reference.open", {
-      kind: "chat",
-      conversationId: second,
+    expect(admitted).toHaveBeenLastCalledWith("aside-notes", "window.show", {
+      kind: "session",
+      sessionId: second,
     })
     expect(items()).toEqual([`s:${first}`, `s:${second}`])
     expect(store.getState().workspace.panes?.focused).toBe(pagePane.key)
@@ -593,7 +593,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "update-notes",
+          pluginId: "update-notes",
           packageVersion: "1.0.0",
           digest,
           views: [wholeAppView],
@@ -633,11 +633,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
   it("[APPPANE-004|unit|app-gone-in-pane] says in the pane that the app or its page is gone", async () => {
     const pkg = await buildStaticPackage("pane-notes", { "index.html": "<h1>notes</h1>" })
     const gateway = { read: vi.fn().mockResolvedValue(pkg) }
-    const listed = (views: InstalledApp["views"]): Listing => ({
+    const listed = (views: InstalledPlugin["views"]): Listing => ({
       kind: "ready",
       apps: [
         {
-          appId: "pane-notes",
+          pluginId: "pane-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views,
@@ -685,11 +685,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
     const dynamicPkg: CheckedAppPackage = {
       ...basePkg,
-      review: { ...basePkg.review, requestedCapabilities: ["chats.read"] },
+      review: { ...basePkg.review, requestedCapabilities: ["sessions.read"] },
     }
     const issueCredential = vi.fn().mockResolvedValue({
       credential: "cred-secret",
-      expiresAt: "2027-01-01T00:00:00Z",
+      expiresAtSeconds: 1_798_761_600,
     })
     const container = await mountPage(
       "dynamic-app",
@@ -698,7 +698,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         kind: "ready",
         apps: [
           {
-            appId: "dynamic-app",
+            pluginId: "dynamic-app",
             packageVersion: "1.0.0",
             digest: "0".repeat(64),
             views: [wholeAppView],
@@ -734,7 +734,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     expect(hostMocks.handInstalledAppCredential).toHaveBeenCalledWith(
       "dynamic-app",
       "cred-secret",
-      "2027-01-01T00:00:00Z",
+      1_798_761_600,
     )
     expect(hostMocks.openInstalledApp).toHaveBeenCalledWith(
       "dynamic-app",
@@ -743,13 +743,13 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
   })
 
-  it("distinguishes app_not_installed from transient unavailable errors", async () => {
+  it("distinguishes plugin_not_installed from transient unavailable errors", async () => {
     const first = await mountPage(
       "gone-app",
       {
         read: vi
           .fn()
-          .mockRejectedValue(new NessaRpcError("app_not_installed", "missing")),
+          .mockRejectedValue(new NessaRpcError("plugin_not_installed", "missing")),
       },
       { kind: "reading" },
     )

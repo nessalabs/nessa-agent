@@ -3,9 +3,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::stream::{self, StreamExt};
-use nessa_contract_work::methods::GithubFeedError;
+use nessa_contract_work::methods::GithubGetFeedError;
 use nessa_contract_work::shapes::{
-    GithubFeedIssue, GithubFeedParams, GithubFeedPull, GithubFeedResult,
+    GithubFeedIssue, GithubFeedPull, GithubGetFeedParams, GithubGetFeedResult,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::domain::{
@@ -30,18 +30,18 @@ const MAX_FEED_ITEMS: usize = 300;
 
 pub(super) async fn feed(
     connections: &Arc<GithubConnections>,
-    params: GithubFeedParams,
+    params: GithubGetFeedParams,
     fetched_at_ms: u64,
-) -> Result<GithubFeedResult, Refused<GithubFeedError>> {
+) -> Result<GithubGetFeedResult, Refused<GithubGetFeedError>> {
     let viewer_login = match connections.status() {
         GithubStatus::Connected { account, .. } => non_empty(&account.login, "unknown", 256),
         status => {
             tracing::warn!(
                 connected = false,
                 connecting = matches!(status, GithubStatus::Connecting { .. }),
-                "github.feed refused: github not connected"
+                "github.getFeed refused: github not connected"
             );
-            return Err(Refused::Because(GithubFeedError::GithubNotConnected));
+            return Err(Refused::Because(GithubGetFeedError::GithubNotConnected));
         }
     };
 
@@ -97,7 +97,7 @@ pub(super) async fn feed(
                 }
             }
             Err(error) => {
-                tracing::warn!(repo = %full_name, ?error, "github.feed issues read failed");
+                tracing::warn!(repo = %full_name, ?error, "github.getFeed issues read failed");
                 if is_auth_error(&error) {
                     any_auth_error = true;
                 }
@@ -114,7 +114,7 @@ pub(super) async fn feed(
                 }
             }
             Err(error) => {
-                tracing::warn!(repo = %full_name, ?error, "github.feed pulls read failed");
+                tracing::warn!(repo = %full_name, ?error, "github.getFeed pulls read failed");
                 if is_auth_error(&error) {
                     any_auth_error = true;
                 }
@@ -125,9 +125,9 @@ pub(super) async fn feed(
 
     if !any_repo_succeeded {
         let code = if any_auth_error {
-            GithubFeedError::GithubNotConnected
+            GithubGetFeedError::GithubNotConnected
         } else {
-            GithubFeedError::GithubUnreachable
+            GithubGetFeedError::GithubUnreachable
         };
         return Err(Refused::Because(code));
     }
@@ -215,7 +215,7 @@ pub(super) async fn feed(
                 .as_ref()
                 .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
         {
-            return Err(Refused::Because(GithubFeedError::GithubNotConnected));
+            return Err(Refused::Because(GithubGetFeedError::GithubNotConnected));
         }
         let pull = &mut pulls[idx].0;
         if let Ok(detail) = detail_res {
@@ -272,9 +272,9 @@ pub(super) async fn feed(
         repos = repo_names.len(),
         issues = issues.len(),
         pulls = pull_requests.len(),
-        "github.feed served"
+        "github.getFeed served"
     );
-    Ok(within_room(GithubFeedResult {
+    Ok(within_room(GithubGetFeedResult {
         viewer_login,
         repositories: repo_names,
         issues,
@@ -287,7 +287,7 @@ pub(super) async fn feed(
 async fn resolve_repositories(
     connections: &Arc<GithubConnections>,
     requested: Option<Vec<String>>,
-) -> Result<(Vec<(String, GithubRepository)>, bool), Refused<GithubFeedError>> {
+) -> Result<(Vec<(String, GithubRepository)>, bool), Refused<GithubGetFeedError>> {
     if let Some(list) = requested {
         if !list.is_empty() {
             let truncated = list.len() > MAX_REPOSITORIES;
@@ -305,20 +305,20 @@ async fn resolve_repositories(
     }
     let failed = |error: GithubReadError| {
         Refused::Because(if is_auth_error(&error) {
-            GithubFeedError::GithubNotConnected
+            GithubGetFeedError::GithubNotConnected
         } else {
-            GithubFeedError::GithubUnreachable
+            GithubGetFeedError::GithubUnreachable
         })
     };
     let installations = connections
         .read_user(GithubUserRead::Installations)
         .await
         .map_err(|error| {
-            tracing::warn!(?error, "github.feed installations read failed");
+            tracing::warn!(?error, "github.getFeed installations read failed");
             failed(error)
         })?;
     let Some(listed) = installations["installations"].as_array() else {
-        return Err(Refused::Because(GithubFeedError::GithubUnreachable));
+        return Err(Refused::Because(GithubGetFeedError::GithubUnreachable));
     };
     let installation_ids: Vec<u64> = listed
         .iter()
@@ -355,7 +355,10 @@ async fn resolve_repositories(
                 value
             }
             Err(error) => {
-                tracing::warn!(?error, "github.feed installation repositories read failed");
+                tracing::warn!(
+                    ?error,
+                    "github.getFeed installation repositories read failed"
+                );
                 truncated = true;
                 if first_inst_error.is_none()
                     || (is_auth_error(&error)
@@ -417,7 +420,7 @@ async fn resolve_repositories(
     Ok((resolved, truncated))
 }
 
-fn within_room(mut answer: GithubFeedResult) -> GithubFeedResult {
+fn within_room(mut answer: GithubGetFeedResult) -> GithubGetFeedResult {
     let limit = LISTED_ROOM_BYTES;
     let issues = std::mem::take(&mut answer.issues);
     let pulls = std::mem::take(&mut answer.pull_requests);

@@ -16,7 +16,7 @@ const card = (number: number, status: IssueStatusId, more: Partial<Card> = {}): 
   number,
   title: `Issue ${number}`,
   labels: [],
-  updatedAt: number,
+  updatedAtMs: number,
   status,
   ...more,
 })
@@ -53,7 +53,7 @@ describe("the issue list", () => {
 
   it("shows only the tab's statuses, the newest change first", () => {
     const listed = rows(
-      [card(1, "backlog"), card(2, "todo"), card(3, "todo", { updatedAt: 99 })],
+      [card(1, "backlog"), card(2, "todo"), card(3, "todo", { updatedAtMs: 99 })],
       "active",
     )
     expect(listOrder(listed)).toEqual(["iss_3", "iss_2"])

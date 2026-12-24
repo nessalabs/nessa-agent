@@ -28,17 +28,17 @@ export default story(
 
       const admin = await people.owner.client()
       const listed = await admin.organization.listGroups()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
       const group = await admin.organization.createGroup({
-        revision: listed.revision,
-        parentId: root.id,
+        ifRevision: listed.revision,
+        parentId: root.groupId,
         name: `cr-${seed}`,
       })
 
       const revision = async () => (await admin.organization.listConnectors()).revision
       const created = await admin.organization.createConnector({
-        revision: await revision(),
+        ifRevision: await revision(),
         ownerId: group.groupId,
         kind: "remote_mcp",
         name: `cr-${seed}`,
@@ -47,7 +47,7 @@ export default story(
       const connectorId = created.connectorId
 
       const status = async () => {
-        const { connectors } = await admin.organization.listConnectors({
+        const { items: connectors } = await admin.organization.listConnectors({
           ownerId: group.groupId,
         })
         const found = connectors.find((each) => each.connectorId === connectorId)
@@ -56,7 +56,7 @@ export default story(
 
       const openAttempt = async (account: string, browser: FormBrowser) => {
         const authorized = await admin.organization.authorizeConnector({
-          revision: await revision(),
+          ifRevision: await revision(),
           connectorId,
         })
         assert.equal(authorized.status, "pending_consent")
@@ -147,7 +147,7 @@ export default story(
         const context = await browser.newContext({ ignoreHTTPSErrors: true })
         try {
           const authorized = await admin.organization.authorizeConnector({
-            revision: await revision(),
+            ifRevision: await revision(),
             connectorId,
           })
           assert.equal(authorized.status, "pending_consent")
@@ -181,7 +181,7 @@ export default story(
       assert.ok(provider.codes().length > 0, "provider saw code exchange")
 
       const revoked = await admin.organization.revokeConnector({
-        revision: await revision(),
+        ifRevision: await revision(),
         connectorId,
       })
       assert.equal(revoked.applied, true)
@@ -197,12 +197,12 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.organization.authorizeConnector({
-            revision: (await revision()) + 1,
+            ifRevision: (await revision()) + 1,
             connectorId,
           }),
         ),
-        "revision_conflict",
-        "authorize at a stale revision is refused revision_conflict",
+        "revision_moved",
+        "authorize at a stale revision is refused revision_moved",
       )
     } finally {
       await provider.close()

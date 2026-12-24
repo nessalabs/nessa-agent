@@ -21,7 +21,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
@@ -237,7 +237,7 @@ impl ConversationService {
         };
         match self.has_submission(id, &execution).await {
             Ok(kept) => kept,
-            Err(error) => error_code(&error) != ConversationErrorCode::ConversationStateUnreadable,
+            Err(error) => error_code(&error) != SessionErrorCode::SessionUnreadable,
         }
     }
 
@@ -1224,7 +1224,7 @@ pub(in crate::application::service) fn stop_binding(
     let canonical = serde_json::to_vec(&(id.to_string(), execution_id))
         .map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();
-    digest.update(b"nessa.conversation.stop\0");
+    digest.update(b"nessa.turns.stop\0");
     digest.update(canonical);
     MutationBinding::new(
         caller.actor()?,

@@ -68,7 +68,7 @@ function People({
   )
   const listed = list.kind === "read" ? list.value : undefined
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
-  const rootId = tree?.root.id
+  const rootId = tree?.root.groupId
   const [people] = useTeamRead(
     useCallback(
       () => (rootId ? gateway.people(rootId) : Promise.resolve([])),

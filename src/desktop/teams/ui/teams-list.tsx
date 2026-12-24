@@ -71,11 +71,11 @@ export function TeamsList({
         {searching ? (
           found.length > 0 ? (
             found.map(({ team, above }) => (
-              <div key={team.id} className="teams-row" role="listitem">
+              <div key={team.groupId} className="teams-row" role="listitem">
                 <button
                   type="button"
                   className="teams-row-main"
-                  onClick={() => onOpen(team.id)}
+                  onClick={() => onOpen(team.groupId)}
                 >
                   <TeamMark name={team.name} />
                   <span className="teams-row-text">
@@ -84,7 +84,7 @@ export function TeamsList({
                       <span className="teams-row-detail">{above.join(" › ")}</span>
                     ) : null}
                   </span>
-                  {side(team.id, team.memberCount)}
+                  {side(team.groupId, team.memberCount)}
                 </button>
               </div>
             ))
@@ -94,7 +94,7 @@ export function TeamsList({
         ) : (
           rows.map((row) => (
             <div
-              key={row.team.id}
+              key={row.team.groupId}
               className="teams-row"
               role="listitem"
               aria-level={row.depth + 1}
@@ -109,7 +109,7 @@ export function TeamsList({
                   data-open={row.open || undefined}
                   aria-expanded={row.open}
                   aria-label={`Teams inside ${row.team.name}`}
-                  onClick={() => toggle(row.team.id)}
+                  onClick={() => toggle(row.team.groupId)}
                 >
                   <DesktopIcon name="chevronRight" />
                 </button>
@@ -119,13 +119,13 @@ export function TeamsList({
               <button
                 type="button"
                 className="teams-row-main"
-                onClick={() => onOpen(row.team.id)}
+                onClick={() => onOpen(row.team.groupId)}
               >
                 <TeamMark name={row.team.name} />
                 <span className="teams-row-text">
                   <span className="teams-row-name">{row.team.name}</span>
                 </span>
-                {side(row.team.id, row.team.memberCount, row.open ? 0 : row.inside)}
+                {side(row.team.groupId, row.team.memberCount, row.open ? 0 : row.inside)}
               </button>
             </div>
           ))

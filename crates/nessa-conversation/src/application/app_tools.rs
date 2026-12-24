@@ -1,5 +1,5 @@
 use nessa_auth::domain::PrincipalId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 use super::ConversationFuture;
 
@@ -22,5 +22,5 @@ pub(crate) fn is_app_tool(tool: &str) -> bool {
 }
 
 pub trait AppHoldings: Send + Sync {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>>;
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>>;
 }

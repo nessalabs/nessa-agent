@@ -45,7 +45,7 @@ describe("a project's source, as its follow tells it", () => {
     const told = (boardRevision: number) =>
       sourceSeen({
         source: { kind: "provider" },
-        sync: { state: "idle", sourceVersion: 3 },
+        sync: { state: "idle", sourceRevision: 3 },
         boardRevision,
       })
     const held = sourceArrived(on(1), { feed: 1, seen: told(1) })

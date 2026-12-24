@@ -9,7 +9,7 @@ export default story(
   {
     rule: "ARTIFACT-004",
     scenario: "replacement-needs-replace",
-    needs: ["world.local", "agent.mock", "artifact.versions"],
+    needs: ["world.local", "agent.mock", "artifacts.listVersions"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

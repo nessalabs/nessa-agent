@@ -230,7 +230,7 @@ describe("a document that may not be kept", () => {
     await ana.kill()
     room.desks = []
     const again = await openAway(room, computer)
-    room.next("join", "refuse", "temporarily_unavailable")
+    room.next("join", "refuse", "busy")
     await again.wire.become("connected")
     expect(await copiesOf(computer)).toHaveLength(1)
   })

@@ -22,12 +22,12 @@ export default story(
     const { groupId } = await teamWith(owner, people.ada.membershipId)
     const team = { kind: "group" as const, id: groupId }
     const own = (await everyProject(ada)).channels.find(
-      (channel) => channel.channelId === "default",
+      (channel) => channel.projectId === "default",
     )
-    const coordinator = own?.coordinatorConversationId
+    const coordinator = own?.coordinatorSessionId
     assert.ok(coordinator, "ada's Conversations channel names a coordinator")
     await newChat(ada, {
-      conversationId: coordinator,
+      sessionId: coordinator,
       agent: agents.codex.kind,
     })
     const loose = await newChat(ada, { agent: agents.codex.kind })
@@ -36,12 +36,15 @@ export default story(
       to: typeof team | { kind: "person"; id: string },
       tag: string,
     ) =>
-      ada.organization.setOwner({ conversationId, to }, { requestId: `${tag}-${seed}` })
+      ada.organization.setOwner(
+        { sessionId: conversationId, to },
+        { requestId: `${tag}-${seed}` },
+      )
     assert.equal(
       await refused(move(coordinator, team, "coordinator"), channelRefusal),
       "invalid_request",
     )
-    const given = await move(loose.conversationId, team, "loose")
+    const given = await move(loose.sessionId, team, "loose")
     assert.deepEqual(
       given.to,
       team,
@@ -50,25 +53,21 @@ export default story(
     assert.equal(
       await refused(
         owner.organization.deleteGroup({
-          revision: (await owner.organization.listGroups()).revision,
+          ifRevision: (await owner.organization.listGroups()).revision,
           groupId,
         }),
         groupRefusal,
       ),
       "group_owns_resources",
     )
-    await move(
-      loose.conversationId,
-      { kind: "person", id: people.ada.principalId },
-      "back",
-    )
+    await move(loose.sessionId, { kind: "person", id: people.ada.principalId }, "back")
     await owner.organization.deleteGroup({
-      revision: (await owner.organization.listGroups()).revision,
+      ifRevision: (await owner.organization.listGroups()).revision,
       groupId,
     })
     assert.ok(
-      !(await owner.organization.listGroups()).groups.some(
-        (group) => group.id === groupId,
+      !(await owner.organization.listGroups()).items.some(
+        (group) => group.groupId === groupId,
       ),
       "with the ordinary conversation back, the team owns nothing: the coordinator never moved",
     )

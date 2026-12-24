@@ -99,7 +99,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
     let (address, serving) = serve(state).await;
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &credential);
-        let first = client.ok("phone.endpoint", json!({}));
+        let first = client.ok("phones.getEndpoint", json!({}));
         assert_eq!(first["nativeEndpoint"], expected.0.to_string());
         assert_eq!(first["gatewayKey"], json!(expected.1.to_vec()));
         assert_eq!(
@@ -111,13 +111,16 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         );
         let discovery = serde_json::from_value(first.clone()).unwrap();
         assert!(nessa_product_codecs::owner_phone::context(discovery).is_ok());
-        assert_eq!(client.ok("phone.endpoint", json!({})), first);
+        assert_eq!(client.ok("phones.getEndpoint", json!({})), first);
         for params in [
             json!([]),
             json!(""),
             json!({"nativeEndpoint": "127.0.0.1:1"}),
         ] {
-            assert_eq!(client.refused("phone.endpoint", params), "invalid_request");
+            assert_eq!(
+                client.refused("phones.getEndpoint", params),
+                "invalid_request"
+            );
         }
     });
     assert_eq!(
@@ -171,8 +174,8 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     let (address, serving) = serve(linked(product(registry.clone()))).await;
     tokio::task::block_in_place(|| {
         assert_eq!(
-            ProductClient::connect(address, &credential).refused("phone.endpoint", json!({})),
-            "pairing_not_configured"
+            ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
+            "not_supported"
         );
     });
     serving.abort();
@@ -202,8 +205,8 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     let (address, serving) = serve(state).await;
     tokio::task::block_in_place(|| {
         assert_eq!(
-            ProductClient::connect(address, &credential).refused("phone.endpoint", json!({})),
-            "pairing_unavailable"
+            ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
+            "unavailable"
         );
     });
     assert!(commands.native_endpoint().is_none());
@@ -249,7 +252,8 @@ async fn endpoint_publishes_the_configured_address_for_a_wildcard_bind() {
     assert!(!expected.0.ip().is_loopback());
     let (address, serving) = serve(state).await;
     tokio::task::block_in_place(|| {
-        let found = ProductClient::connect(address, &credential).ok("phone.endpoint", json!({}));
+        let found =
+            ProductClient::connect(address, &credential).ok("phones.getEndpoint", json!({}));
         assert_eq!(found["nativeEndpoint"], expected.0.to_string());
         assert_eq!(found["gatewayKey"], json!(expected.1.to_vec()));
     });
@@ -277,8 +281,8 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
     let (address, serving) = serve(state).await;
     tokio::task::block_in_place(|| {
         assert_eq!(
-            ProductClient::connect(address, &credential).refused("phone.endpoint", json!({})),
-            "forbidden"
+            ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
+            "not_allowed"
         );
     });
     assert_eq!(registry.pending_pairings().unwrap(), before);

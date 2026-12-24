@@ -23,6 +23,7 @@ import {
   fakeSource,
   flushAnimationFrames,
   settle,
+  summary,
   testStore,
   type AnimationFrames,
 } from "../../testing"
@@ -143,7 +144,29 @@ it("[DOCAWAY-001|test|opened-while-away] offers no chat beside a document whose 
   expect(view()).not.toBeNull()
   expect(sideChat()).toBeNull()
   expect(view()?.querySelector("[data-side-chat]")).toBeNull()
-  expect(store.getState().workspace.chatDetails.view?.sideChat).toBe(false)
+})
+
+it("shows an artifact without a chat beside it until its chat reaches the window", async () => {
+  const { store, fake } = await render()
+  await act(
+    async () =>
+      void store.dispatch(
+        openView({ kind: "artifact", sessionId: "late", artifactId: "a1" }),
+      ),
+  )
+  await settle()
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(view()?.getAttribute("data-side-chat")).toBeNull()
+  expect(sideField()).toBeNull()
+  await act(
+    async () =>
+      void fake.emit({ kind: "session", session: summary("late", "desktop", 500) }),
+  )
+  await settle()
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(sideField()).not.toBeNull()
 })
 
 it("closes the card when a view opens, and pauses the window's keys until it closes", async () => {

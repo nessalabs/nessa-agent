@@ -27,14 +27,14 @@ use nessa_client_core::{
     },
     retained::{
         dial_pinned, ArtifactFault, ArtifactFaultKind, ArtifactFetch, ArtifactFiles,
-        ArtifactFreshness, ArtifactRequest, CataloguePresence, DiskArtifactFiles, FeedEvent, Pause,
+        ArtifactFreshness, ArtifactRequest, CataloguePresence, DiskArtifactFiles, Pause,
         PhoneFence, PhoneLease, PhoneStamp, ReadFailure, ReadReport, ReadStop, RetainedCache,
         RetainedCataloguePage, RetainedDeviceReader, RetainedEnrollmentClient,
         RetainedEnrollmentStatus, RetainedOwnerStatus, RetainedPurge, RetainedTranscript,
         ThreadPause, HANDSHAKE,
     },
 };
-use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_product_values::shapes::SessionViewCursor;
 use nessa_protocol::{
     clock::Clock,
     nessa_cloud::fingerprint::short_fingerprint_of,
@@ -116,7 +116,7 @@ pub trait EnrollmentConnector: Send + Sync {
         relay: Option<(&RelayAddress, &[u8; 44])>,
     ) -> Result<TcpStream, NativeClientError>;
 }
-/// Dials the gateway directly, or through the relay its `server.reach`
+/// Dials the gateway directly, or through the relay its `gateway.getReach`
 /// named when the session pins the gateway; never through its web tunnel:
 /// the gateway answers only a product or environment opening there. A relay
 /// that says the gateway is offline makes the dial `Away`.
@@ -334,23 +334,42 @@ impl SessionRefresh {
         self.recheck.as_ref()
     }
 }
+/// How far a followed view goes in the chat's saved history.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ViewPlace {
+    /// Which history the position counts in.
+    pub incarnation: String,
+    /// The last saved position the view holds, as a decimal number.
+    pub position: String,
+}
+impl From<SessionViewCursor> for ViewPlace {
+    fn from(cursor: SessionViewCursor) -> Self {
+        Self {
+            incarnation: cursor.incarnation,
+            position: cursor.position,
+        }
+    }
+}
+impl From<ViewPlace> for SessionViewCursor {
+    fn from(place: ViewPlace) -> Self {
+        Self {
+            incarnation: place.incarnation,
+            position: place.position,
+        }
+    }
+}
 
-/// The first live view from `conversation.subscribe`. It does not advance a
-/// physical checkpoint; [`SessionRefresh`] still does that.
+/// The live view one follow ended with. It does not advance a physical
+/// checkpoint; [`SessionRefresh`] still does that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FollowedConversation {
-    incarnation: String,
-    position: String,
+    place: ViewPlace,
     view_json: String,
 }
 impl FollowedConversation {
-    /// Cursor incarnation the gateway stamped on this view.
-    pub fn incarnation(&self) -> &str {
-        &self.incarnation
-    }
-    /// Cursor position the gateway stamped on this view.
-    pub fn position(&self) -> &str {
-        &self.position
+    /// How far the view goes. Give it as `shown` when following again.
+    pub fn place(&self) -> &ViewPlace {
+        &self.place
     }
     /// The product view JSON. The caller replaces what it shows with this.
     pub fn view_json(&self) -> &str {
@@ -392,7 +411,7 @@ impl SessionArtifact {
 }
 
 /// One admitted live read. Status and binding selection match a refresh. The
-/// product call is `conversation.subscribe`, and only an authority refusal
+/// product call is `sessions.followView`, and only an authority refusal
 /// asks status again.
 #[derive(Debug)]
 pub struct SessionFollow {
@@ -410,7 +429,7 @@ impl SessionFollow {
     pub fn selection_failure(&self) -> Option<NativeClientError> {
         self.selection_failure
     }
-    /// The first view, absent when initial status or binding selected no reader.
+    /// The followed view, absent when initial status or binding selected no reader.
     pub fn followed(&self) -> Option<&Result<FollowedConversation, ReadFailure>> {
         self.followed.as_ref()
     }
@@ -475,7 +494,7 @@ struct Gate {
 }
 struct ProductDependencies {
     connector: Arc<dyn ProductConnector>,
-    /// The relay `server.reach` last named; `None` until the host remembers
+    /// The relay `gateway.getReach` last named; `None` until the host remembers
     /// one with [`NativeSession::remember_relay`], so no relay is dialed.
     relay: Arc<Mutex<Option<nessa_protocol::relay::RelayAddress>>>,
     wake: Arc<dyn ProductWake>,
@@ -817,12 +836,12 @@ impl Driver {
         });
         outcome
     }
-    /// Live read of one conversation through `conversation.subscribe`. The
+    /// Live read of one conversation through `sessions.followView`. The
     /// checkpoint pull stays on [`Self::refresh`].
     fn follow(
         &mut self,
         conversation: &ConversationId,
-        after: Option<ConversationViewCursor>,
+        shown: Option<ViewPlace>,
         stop: &Arc<ReadStop>,
     ) -> SessionFollow {
         let initial = self.status();
@@ -859,12 +878,12 @@ impl Driver {
                 return outcome;
             }
         };
-        let (followed, authority) = match cache.subscribe(
+        let (followed, authority) = match cache.follow(
             selected
                 .reader
                 .access_with_relay(selected.address, relay.as_ref(), "nessa-ios"),
             conversation,
-            after,
+            shown.map(Into::into),
             stop,
             Duration::from_secs(5),
         ) {
@@ -902,52 +921,33 @@ fn artifact_authority_refused(outcome: Result<ArtifactFreshness, ArtifactFault>)
     )
 }
 
-/// Views the server still marks `stale` are one replay, sent immediately.
-/// Keep the newest and stop when one is settled, the cursor stops advancing,
-/// or the feed ends. The loop also stops after 32 views. That view may still
-/// be stale: its cursor is where the next follow resumes, and `transcriptState`
-/// in the view JSON says whether it had settled. A view already applied wins
-/// over a later failure so the caller can resume from its cursor. An authority
-/// refusal that ends the feed, including `conversation.unsubscribe`, still asks
-/// status again when that view is kept.
+/// The gateway sends unfinished views while it reads the history, each at once
+/// after the one before. The newest is kept, and the loop stops at the first
+/// whole one, when the feed ends, or after 32 views. A view already received
+/// wins over a later failure. An authority refusal that ends the feed,
+/// including `follows.stop`, still asks status again when that view is kept.
 fn take_settled(
     feed: &mut nessa_client_core::retained::ConversationFeed,
 ) -> (Result<FollowedConversation, ReadFailure>, bool) {
     let mut latest = None;
-    let mut previous = None;
     for _ in 0..32 {
-        let event = match feed.next_event() {
-            Ok(event) => event,
+        let told = match feed.next_view() {
+            Ok(told) => told,
             Err(error) => {
                 let authority = error.asks_status() || close_asks_status(feed);
                 return settled_or_error(latest, error.failure(), authority);
             }
         };
-        if let Some(error) = event.terminal_failure() {
-            let authority = error.asks_status() || close_asks_status(feed);
-            return settled_or_error(latest, error.failure(), authority);
-        }
-        let FeedEvent::View { cursor, view } = event else {
-            continue;
+        let Ok(view_json) = serde_json::to_string(&told.view) else {
+            return settled_or_error(latest, ReadFailure::Protocol, close_asks_status(feed));
         };
-        let stale = view.transcript_state == "stale";
-        let position = cursor.position.clone();
-        let stalled = previous.as_ref() == Some(&position);
-        let followed = serde_json::to_string(&view).map(|view_json| FollowedConversation {
-            incarnation: cursor.incarnation,
-            position: cursor.position,
+        latest = Some(FollowedConversation {
+            place: told.cursor.into(),
             view_json,
         });
-        match followed {
-            Ok(view) => latest = Some(view),
-            Err(_) => {
-                return settled_or_error(latest, ReadFailure::Protocol, close_asks_status(feed));
-            }
-        }
-        if !stale || stalled {
+        if !told.more {
             break;
         }
-        previous = Some(position);
     }
     settled_or_error(latest, ReadFailure::Protocol, close_asks_status(feed))
 }
@@ -1016,7 +1016,7 @@ impl NativeSession {
     /// Composition entry: open an existing private directory beneath a trusted
     /// root. Cache creation is lazy; no socket or pairing is performed here.
     /// `tunnel` is the gateway's web tunnel as it last named it
-    /// (`server.reach`): a product dial falls back on it when the direct one
+    /// (`gateway.getReach`): a product dial falls back on it when the direct one
     /// does not connect. `address` is the gateway's local address, absent
     /// for a gateway known only by its relay. Status and retained reads go
     /// through the remembered relay when there is no direct route; owner
@@ -1031,7 +1031,7 @@ impl NativeSession {
         Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
     }
 
-    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// Remember the relay the paired gateway's `gateway.getReach` last named, or
     /// forget it with `None` because the answer named none. Product dials,
     /// retained reads, live follows and artifact fetches fall back on it when
     /// the direct dial does not connect. A session opens with none, so it
@@ -1358,21 +1358,21 @@ impl NativeSession {
         }
         Ok(operation.driver().refresh(&stop))
     }
-    /// One admitted live read of `conversation` through `conversation.subscribe`.
-    /// `after` is the last cursor this caller applied. Views the gateway still
-    /// marks stale are read until one is settled or the cursor stops advancing,
-    /// then the subscription is closed. A physical checkpoint is not advanced.
+    /// One admitted live read of `conversation` through `sessions.followView`.
+    /// `shown` is the place of the whole view the caller already shows, so
+    /// neither an unfinished one nor one behind it is returned. Views are read until one is whole, then
+    /// the follow is stopped. A physical checkpoint is not advanced.
     pub fn follow(
         &self,
         conversation: &ConversationId,
-        after: Option<ConversationViewCursor>,
+        shown: Option<ViewPlace>,
         stop: Arc<ReadStop>,
     ) -> Result<SessionFollow, SessionFailure> {
         let mut operation = self.enter(Some(stop.clone()))?;
         if stop.is_stopped() {
             return Err(SessionFailure::Stopped);
         }
-        Ok(operation.driver().follow(conversation, after, &stop))
+        Ok(operation.driver().follow(conversation, shown, &stop))
     }
     /// Install the original protected product child before its worker can dial.
     /// The saved issued key/pin/credential supply proof; actual gateway Ready
@@ -1609,8 +1609,8 @@ impl NativeSession {
     /// A stop the fetch itself observed does not ask. A dial or handshake
     /// that fails as `Away`, `Unreachable`, `Protocol`, or any other read
     /// failure keeps that failure beside the initial status and does not ask
-    /// again. A range that answers `conversation_deleted`,
-    /// `conversation_not_found`, `attachment_not_found`, or
+    /// again. A range that answers `session_deleted`,
+    /// `session_not_found`, `attachment_not_found`, or
     /// `attachment_unavailable` keeps that code and does not ask pinned
     /// status. A stop during the product handshake is
     /// [`SessionFailure::Stopped`], as a stop before the fetch starts is.

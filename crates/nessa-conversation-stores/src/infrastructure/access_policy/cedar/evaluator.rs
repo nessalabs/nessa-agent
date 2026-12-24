@@ -20,7 +20,7 @@ use nessa_auth::application::{
 use nessa_auth::domain::{
     org_statement::is_org_qualified, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
 };
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
@@ -1037,7 +1037,7 @@ fn context(
         pairs.push((
             "appNeedsOneOf".to_owned(),
             RestrictedExpression::new_set(
-                AppRight::ALL
+                PluginRight::ALL
                     .into_iter()
                     .filter(|right| right.includes(needed))
                     .map(|right| string(right.as_str())),

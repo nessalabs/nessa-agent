@@ -61,7 +61,7 @@ it("keeps a sent image's preview for its turn, and releases it with the conversa
     stageAttachment({
       id: "c0",
       placementId: "a1",
-      file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+      file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
       bytes: dependencies.attachments.bytes(image!)!,
     }),
   )
@@ -111,7 +111,7 @@ it("does not let sent messages use up what attaching needs", async () => {
       stageAttachment({
         id: "c0",
         placementId: `a${message + 1}`,
-        file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+        file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
         bytes: new Blob(["png"]),
       }),
     )
@@ -166,7 +166,7 @@ it("AL7/AL9: shared resources stay budgeted until the last needed placement is g
     stageAttachment({
       id: "c0",
       placementId: "a1",
-      file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+      file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
       bytes: dependencies.attachments.bytes(resource!)!,
     }),
   )
@@ -198,7 +198,7 @@ it("AL17/AL19/AL20: fabricated size-one metadata cannot hide 128MiB native origi
           id,
           {
             digest: `sha256:${"ef".repeat(32)}`,
-            mimeType: "image/png",
+            mediaType: "image/png",
             size: 1,
           },
           new Blob(["x"], { type: "image/png" }),
@@ -243,7 +243,7 @@ it("AL17/AL19/AL20: fabricated size-one metadata cannot hide 128MiB native origi
         placementId: placed.placementId,
         file: {
           digest: `sha256:${"ab".repeat(32)}`,
-          mimeType: resource.mimeType,
+          mediaType: resource.mimeType,
           size: resource.size,
         },
         bytes: dependencies.attachments.bytes(resource)!,
@@ -301,7 +301,7 @@ it("AL19/AL21: resource references survive refused recovery and Redux still reje
       placementId: "a1",
       file: {
         digest: `sha256:${"ab".repeat(32)}`,
-        mimeType: resource!.mimeType,
+        mediaType: resource!.mimeType,
         size: resource!.size,
       },
       bytes: dependencies.attachments.bytes(resource!)!,

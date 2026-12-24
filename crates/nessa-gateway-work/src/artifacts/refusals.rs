@@ -1,9 +1,9 @@
 use nessa_contract_work::methods::{
-    ArtifactChatsError, ArtifactCreateError, ArtifactDeleteError, ArtifactLibraryError,
-    ArtifactLinkError, ArtifactMoveError, ArtifactOpenedError, ArtifactRenameError,
-    ArtifactUnlinkError,
+    ArtifactsCreateBlankError, ArtifactsDeleteError, ArtifactsLinkSessionError, ArtifactsListError,
+    ArtifactsListSessionsError, ArtifactsMarkOpenedError, ArtifactsMoveError, ArtifactsRenameError,
+    ArtifactsUnlinkSessionError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::{malformed, ArtifactRule, Failed};
@@ -13,7 +13,7 @@ pub(super) trait Lost: Sized {
 
     fn changed() -> Refused<Self>;
 
-    fn rule(rule: ArtifactRule) -> Option<Self>;
+    fn rule(rule: ArtifactRule) -> Option<Reason<Self>>;
 }
 
 pub(super) fn unread<E: Lost>(why: Failed) -> Refused<E> {
@@ -34,15 +34,15 @@ fn refused<E: Lost>(rule: ArtifactRule) -> Refused<E> {
     match rule {
         ArtifactRule::Malformed => malformed(),
         ArtifactRule::NoneKept => Refused::Shared(SharedRefusal::NotSupported),
-        rule => E::rule(rule).map_or_else(E::read, Refused::Because),
+        rule => E::rule(rule).map_or_else(E::read, Refused::nothing_done),
     }
 }
 
 macro_rules! rules {
     ($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* }) => {
-        fn rule(rule: ArtifactRule) -> Option<Self> {
+        fn rule(rule: ArtifactRule) -> Option<Reason<Self>> {
             match rule {
-                $(ArtifactRule::$rule => Some($error::$code),)*
+                $(ArtifactRule::$rule => Some(reason!($error, $code)),)*
                 $(ArtifactRule::$never)|* | ArtifactRule::NoneKept => None,
             }
         }
@@ -53,11 +53,11 @@ macro_rules! kept_by_the_library {
     ($($error:ident { $($rules:tt)* } never { $($never:ident)* })*) => {$(
         impl Lost for $error {
             fn read() -> Refused<Self> {
-                Refused::Because(Self::LibraryStorageUnavailable)
+                Refused::Shared(SharedRefusal::Unavailable)
             }
 
             fn changed() -> Refused<Self> {
-                Refused::Unknown(Self::LibraryStorageUnavailable)
+                Refused::UnknownShared(SharedRefusal::Unavailable)
             }
 
             rules! { $error { $($rules)* } never { $($never)* } }
@@ -82,14 +82,14 @@ macro_rules! kept_with_chats {
 }
 
 kept_with_chats! {
-    ArtifactLibraryError {
+    ArtifactsListError {
     } never {
         ArtifactNotFound ChatNotFound FolderNotFound ProjectNotFound NameMoved
         OtherOwner KindChanged StorageFull LinksFull RequestReused Malformed
     }
-    ArtifactOpenedError {
+    ArtifactsMarkOpenedError {
         ArtifactNotFound => ArtifactNotFound,
-        ChatNotFound => ConversationNotFound,
+        ChatNotFound => SessionNotFound,
     } never {
         FolderNotFound ProjectNotFound NameMoved OtherOwner KindChanged StorageFull LinksFull
         RequestReused Malformed
@@ -97,55 +97,55 @@ kept_with_chats! {
 }
 
 kept_by_the_library! {
-    ArtifactChatsError {
+    ArtifactsListSessionsError {
         ArtifactNotFound => ArtifactNotFound,
     } never {
         ChatNotFound FolderNotFound ProjectNotFound NameMoved OtherOwner KindChanged
         StorageFull LinksFull RequestReused Malformed
     }
-    ArtifactCreateError {
+    ArtifactsCreateBlankError {
         ArtifactNotFound => ArtifactNotFound,
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         OtherOwner => DifferentOwner,
         StorageFull => ArtifactStorageFull,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { ChatNotFound NameMoved KindChanged LinksFull Malformed }
-    ArtifactRenameError {
+    ArtifactsRenameError {
         ArtifactNotFound => ArtifactNotFound,
-        NameMoved => StaleChange,
+        NameMoved => RevisionMoved,
         KindChanged => TypeChanged,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never {
         ChatNotFound FolderNotFound ProjectNotFound OtherOwner StorageFull LinksFull
         Malformed
     }
-    ArtifactMoveError {
+    ArtifactsMoveError {
         ArtifactNotFound => ArtifactNotFound,
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         OtherOwner => DifferentOwner,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { ChatNotFound NameMoved KindChanged StorageFull LinksFull Malformed }
-    ArtifactDeleteError {
+    ArtifactsDeleteError {
         ArtifactNotFound => ArtifactNotFound,
         ChatNotFound => ArtifactNotFound,
     } never {
         FolderNotFound ProjectNotFound NameMoved OtherOwner KindChanged
         StorageFull LinksFull RequestReused Malformed
     }
-    ArtifactLinkError {
+    ArtifactsLinkSessionError {
         ArtifactNotFound => ArtifactNotFound,
-        ChatNotFound => ConversationNotFound,
-        LinksFull => LinksFull,
-        RequestReused => RequestConflict,
+        ChatNotFound => SessionNotFound,
+        LinksFull => LinkLimitReached,
+        RequestReused => RequestReused,
     } never {
         FolderNotFound ProjectNotFound NameMoved OtherOwner KindChanged StorageFull Malformed
     }
-    ArtifactUnlinkError {
+    ArtifactsUnlinkSessionError {
         ArtifactNotFound => ArtifactNotFound,
-        ChatNotFound => ConversationNotFound,
-        RequestReused => RequestConflict,
+        ChatNotFound => SessionNotFound,
+        RequestReused => RequestReused,
     } never {
         FolderNotFound ProjectNotFound NameMoved OtherOwner KindChanged StorageFull LinksFull
         Malformed

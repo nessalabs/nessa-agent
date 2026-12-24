@@ -61,7 +61,7 @@ describe("a document over the gateway", () => {
   })
 
   it.each([
-    [DocErrorCode.TooLarge, "too_large"],
+    [DocErrorCode.DocTooLarge, "too_large"],
     [DocErrorCode.InvalidChange, "rejected"],
   ])("[DOCWIRE-003|test|refused-for-good] starts over after %s", async (code, reason) => {
     const docs = room(1)
@@ -79,7 +79,7 @@ describe("a document over the gateway", () => {
   it.each([
     [DocErrorCode.ArtifactNotFound, "ended no_access"],
     [DocErrorCode.NotADocument, "ended failed"],
-    [DocErrorCode.NotAvailableYet, "ended failed"],
+    [DocErrorCode.NotSupported, "ended failed"],
   ])("[DOCWIRE-005|test|no-such-document] ends on %s", async (code, said) => {
     const docs = room(1)
     docs.gone = code
@@ -96,7 +96,7 @@ describe("a document over the gateway", () => {
     const { join } = client
     let full = true
     client.join = (...asked) =>
-      full ? Promise.reject(refused(DocErrorCode.LiveFull)) : join(...asked)
+      full ? Promise.reject(refused(DocErrorCode.LiveLimitReached)) : join(...asked)
     const ana = await openWindow(docs, "Ana", time, client)
     for (let second = 0; second < 9; second += 1) await time.pass(1_000)
     expect(ana.notLive()).toBe(0)
@@ -146,7 +146,7 @@ describe("a document over the gateway", () => {
     const docs = room(1)
     const time = clock()
     const client = docs.client("Ana")
-    client.join = () => Promise.reject(refused(DocErrorCode.LiveFull))
+    client.join = () => Promise.reject(refused(DocErrorCode.LiveLimitReached))
     const notLive = vi.fn()
     const session = gatewayDocSession({
       place: { scope: "gateway", stream: "trip" },
@@ -340,7 +340,7 @@ describe("a document over the gateway", () => {
     const docs = room(1)
     const ana = await openWindow(docs, "Ana")
     ana.failing.add("notSaved")
-    docs.next("change", "refuse", DocErrorCode.TooLarge)
+    docs.next("change", "refuse", DocErrorCode.DocTooLarge)
     await ana.type(2)
     await ana.type(3)
     expect(error).toHaveBeenCalledTimes(1)

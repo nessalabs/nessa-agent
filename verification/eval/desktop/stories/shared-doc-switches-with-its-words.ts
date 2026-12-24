@@ -63,13 +63,13 @@ export default story(
         )
       const first = cloud.roomOf(pageId)
       const shared = await owner.cloud.setPageLive(
-        { pageId, expectedLiveChange: page.live.change, together: true },
+        { pageId, ifLiveRevision: page.live.revision, together: true },
         { requestId: "together" },
       )
       await wordsArrive(first)
 
       const hidden = await owner.cloud.setPageAccess(
-        { pageId, expectedChange: shared.page.summary.change, access: "private" },
+        { pageId, ifRevision: shared.page.summary.revision, access: "private" },
         { requestId: "hide" },
       )
       const second = cloud.roomOf(pageId)
@@ -82,7 +82,7 @@ export default story(
       await owner.cloud.setPageAccess(
         {
           pageId,
-          expectedChange: hidden.page.summary.change,
+          ifRevision: hidden.page.summary.revision,
           access: "public",
           name: "plan",
         },

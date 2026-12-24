@@ -1,7 +1,7 @@
-import { channelRules, type Channel, type ReplyStyles } from "../../generated/product.js"
+import { channelRules, type Project, type ReplyStyles } from "../../generated/product.js"
 import { canonicalBase64 } from "../passive-read-validate.js"
 
-export function channel({ place }: Channel): void {
+export function channel({ place }: Project): void {
   const { twins, homeBox } = place
   if (
     twins.some((twin, index) => index > 0 && (twins[index - 1]?.box ?? "") >= twin.box) ||
@@ -11,15 +11,15 @@ export function channel({ place }: Channel): void {
 }
 
 export function channelPage(
-  page: { channels: Channel[]; complete: boolean; cursor?: string },
+  page: { items: Project[]; complete: boolean; next?: string },
   after: string | undefined,
 ): void {
   if (
-    page.complete === (page.cursor !== undefined) ||
-    (page.cursor !== undefined && page.cursor === after)
+    page.complete === (page.next !== undefined) ||
+    (page.next !== undefined && page.next === after)
   )
     throw new Error("Invalid channel list response")
-  page.channels.forEach(channel)
+  page.items.forEach(channel)
 }
 
 export function folderPiece({ data }: { data: string }): void {
@@ -33,14 +33,14 @@ export function folderPiece({ data }: { data: string }): void {
 export function replyStyles(answer: ReplyStyles): void {
   const choices = [
     answer.nessa.coordinator,
-    answer.nessa.thread,
-    answer.channel?.coordinator,
-    answer.channel?.thread,
+    answer.nessa.session,
+    answer.project?.coordinator,
+    answer.project?.session,
     answer.effective.coordinator,
-    answer.effective.thread,
+    answer.effective.session,
   ]
   if (
-    (answer.channelId === undefined) !== (answer.channel === undefined) ||
+    (answer.projectId === undefined) !== (answer.project === undefined) ||
     choices.some(
       (choice) =>
         choice !== undefined &&

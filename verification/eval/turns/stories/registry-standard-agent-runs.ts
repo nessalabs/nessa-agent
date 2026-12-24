@@ -36,7 +36,7 @@ export default story(
 
     const offered = await waitFor(
       async () =>
-        (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA),
+        (await client.agents.listDetails()).items.find((agent) => agent.name === QUOKKA),
       (agent) => agent !== undefined,
       abort,
       "the catalog's quokka to be described",
@@ -51,7 +51,7 @@ export default story(
     const launchDigest = offered?.launch?.launchDigest ?? ""
     assert.equal(offered?.enabled, false, "a catalog agent nobody enabled is not enabled")
     assert.ok(
-      (await client.agents.list()).agents.every((agent) => agent.agent !== QUOKKA),
+      (await client.agents.list()).items.every((agent) => agent.agent !== QUOKKA),
       "a catalog agent nobody enabled is listed for chats",
     )
     await assert.rejects(
@@ -61,19 +61,19 @@ export default story(
 
     await assert.rejects(
       client.agents.setEnabled(
-        { agent: QUOKKA, enabled: true, launchDigest: "0".repeat(64) },
+        { agent: QUOKKA, enabled: true, ifLaunchDigest: "0".repeat(64) },
         { requestId: "enable-unseen" },
       ),
       coded("launch_changed"),
       "an enable for a launch the catalog does not list",
     )
     const enabled = await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest },
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: launchDigest },
       { requestId: "enable-quokka" },
     )
     assert.equal(enabled.enabled, true)
     const again = await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest },
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: launchDigest },
       { requestId: "enable-quokka" },
     )
     assert.equal(again.enabled, true, "a retry is answered as the first attempt was")
@@ -96,7 +96,7 @@ export default story(
     )
     await assert.rejects(
       client.agents.setEnabled(
-        { agent: "codex", enabled: true, launchDigest },
+        { agent: "codex", enabled: true, ifLaunchDigest: launchDigest },
         { requestId: "enable-codex" },
       ),
       coded("not_a_catalog_agent"),
@@ -105,7 +105,7 @@ export default story(
 
     const listed = await waitFor(
       async () =>
-        (await client.agents.list()).agents.find((agent) => agent.agent === QUOKKA),
+        (await client.agents.list()).items.find((agent) => agent.agent === QUOKKA),
       (agent) => agent !== undefined,
       abort,
       "the enabled quokka to be listed for chats",
@@ -116,7 +116,7 @@ export default story(
       ["ask"],
       "a catalog agent asks before every tool",
     )
-    const described = (await client.agents.listDetails()).agents.find(
+    const described = (await client.agents.listDetails()).items.find(
       (agent) => agent.name === QUOKKA,
     )
     assert.equal(described?.enabled, true)

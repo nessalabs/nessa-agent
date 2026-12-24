@@ -150,7 +150,7 @@ StageReserve(p) ==
 \* activate: proceeds only when its version is the one reserved in pending,
 \* staged, and the link and the live data are at the committed current
 \* (else repair first: a copy over a half-rolled-back store would lose it).
-\* Then server.drain closes the gateway only when nothing runs (else busy,
+\* Then gateway.drain closes the gateway only when nothing runs (else busy,
 \* nothing changed).
 ActCheck(p) ==
   /\ pc[p] = "act.check"

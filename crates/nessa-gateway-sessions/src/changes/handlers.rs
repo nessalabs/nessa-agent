@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use nessa_changes::application::{FileRequest, FileSide};
 use nessa_contract_sessions::methods::{
-    ChangesFile, ChangesGuideRead, ChangesGuideSet, ChangesRead,
+    ChangesGetGuide, ChangesList, ChangesReadFile, ChangesSetGuide,
 };
 use nessa_contract_sessions::shapes::ChangesErrorDetails;
 use nessa_contract_sessions::shapes::{
-    ChangeGuide, ChangesErrorCode, ChangesFileParams, ChangesGuideReadParams,
-    ChangesGuideReadResult, ChangesGuideSetParams, ChangesGuideSetResult, ChangesReadParams,
+    ChangeGuide, ChangesErrorCode, ChangesGetGuideParams, ChangesGetGuideResult, ChangesListParams,
+    ChangesReadFileParams, ChangesSetGuideParams, ChangesSetGuideResult,
 };
 use nessa_conversation::application::{ChangesFailure, ConversationChanges};
 use nessa_conversation::changes_wire;
@@ -36,7 +36,7 @@ fn refused<E: ReadBack>(refused: ChangesRefused) -> Refused<E> {
     };
     let (code, details) = match &refused.why {
         ChangesFailure::Unavailable => return unavailable(),
-        ChangesFailure::NotFound => (ChangesErrorCode::ConversationNotFound, None),
+        ChangesFailure::NotFound => (ChangesErrorCode::SessionNotFound, None),
         ChangesFailure::Changes(error) => {
             let Some(code) = changes_wire::error_code(error) else {
                 return unavailable();
@@ -51,9 +51,9 @@ fn refused<E: ReadBack>(refused: ChangesRefused) -> Refused<E> {
 }
 
 #[async_trait]
-impl Handle<ChangesRead> for ChangesArea {
-    async fn handle(&self, caller: &Caller, params: ChangesReadParams) -> Answer<ChangesRead> {
-        let chat = chat(&params.conversation_id)?;
+impl Handle<ChangesList> for ChangesArea {
+    async fn handle(&self, caller: &Caller, params: ChangesListParams) -> Answer<ChangesList> {
+        let chat = chat(&params.session_id)?;
         let (version, offset) = match &params.page {
             Some(page) => (Some(page.version.as_str()), page.offset),
             None => (None, 0),
@@ -69,9 +69,13 @@ impl Handle<ChangesRead> for ChangesArea {
 }
 
 #[async_trait]
-impl Handle<ChangesFile> for ChangesArea {
-    async fn handle(&self, caller: &Caller, params: ChangesFileParams) -> Answer<ChangesFile> {
-        let chat = chat(&params.conversation_id)?;
+impl Handle<ChangesReadFile> for ChangesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ChangesReadFileParams,
+    ) -> Answer<ChangesReadFile> {
+        let chat = chat(&params.session_id)?;
         let side = match params.side.as_str() {
             "old" => FileSide::Old,
             "new" => FileSide::New,
@@ -92,15 +96,15 @@ impl Handle<ChangesFile> for ChangesArea {
 }
 
 #[async_trait]
-impl Handle<ChangesGuideRead> for ChangesArea {
+impl Handle<ChangesGetGuide> for ChangesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChangesGuideReadParams,
-    ) -> Answer<ChangesGuideRead> {
-        let chat = chat(&params.conversation_id)?;
+        params: ChangesGetGuideParams,
+    ) -> Answer<ChangesGetGuide> {
+        let chat = chat(&params.session_id)?;
         let kept = self.changes.guide(&this_request(caller), &chat).await;
-        let mut answer = ChangesGuideReadResult {
+        let mut answer = ChangesGetGuideResult {
             root: None,
             guide: None,
             version: None,
@@ -118,18 +122,20 @@ impl Handle<ChangesGuideRead> for ChangesArea {
 }
 
 #[async_trait]
-impl Handle<ChangesGuideSet> for ChangesArea {
+impl Handle<ChangesSetGuide> for ChangesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChangesGuideSetParams,
-    ) -> Answer<ChangesGuideSet> {
-        let chat = chat(&params.conversation_id)?;
+        params: ChangesSetGuideParams,
+    ) -> Answer<ChangesSetGuide> {
+        let chat = chat(&params.session_id)?;
         let guide = serde_json::to_value(&params.guide).map_err(|_| invalid())?;
         let by = this_request(caller);
-        let set = self.changes.set_guide(&by, &chat, &params.version, guide);
+        let set = self
+            .changes
+            .set_guide(&by, &chat, &params.if_version, guide);
         let (root, version) = set.await.map_err(refused)?;
-        Ok(ChangesGuideSetResult {
+        Ok(ChangesSetGuideResult {
             root: root.to_string_lossy().into_owned(),
             version: version.to_string(),
         })

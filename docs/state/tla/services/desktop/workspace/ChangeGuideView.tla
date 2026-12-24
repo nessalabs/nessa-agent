@@ -1,9 +1,9 @@
 ---- MODULE ChangeGuideView ----
 \* The guide in the desktop's changes store. Guides are kept by repository
 \* root. The store starts with no listing; the listing shown is whatever the
-\* latest applied changes.read said (ChangeVersions.tla owns which answer
+\* latest applied changes.list said (ChangeVersions.tla owns which answer
 \* that is), and the conversation's folder can move to another repository
-\* once. changes.read and changes.guide.read are issued together, both
+\* once. changes.list and changes.getGuide are issued together, both
 \* answer with the root they read, and their answers travel in any order.
 EXTENDS Naturals
 
@@ -53,7 +53,7 @@ WriteGuide ==
   /\ gstore' = [gstore EXCEPT ![root] = disk[root]]
   /\ UNCHANGED <<disk, edits, root, shown, gissued, gAns, kept, guide, latest, before>>
 
-\* changes.guide.read, with the next sequence number; the gateway answers
+\* changes.getGuide, with the next sequence number; the gateway answers
 \* for the repository the folder is in now.
 ReadGuide ==
   /\ gissued < MaxReads /\ gissued' = gissued + 1

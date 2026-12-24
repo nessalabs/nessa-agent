@@ -186,7 +186,7 @@ impl Followed for LogSource {
             })
             .collect();
         let then = if last < shelf.changes.len() {
-            Then::ReadOn(place(last))
+            Then::ReadOn(Some(place(last)))
         } else {
             let running = shelf
                 .running

@@ -27,7 +27,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const listed = await client.agents.list()
-    const opencode = listed.agents.find((agent) => agent.agent === "opencode")
+    const opencode = listed.items.find((agent) => agent.agent === "opencode")
     assert.ok(opencode, "OpenCode is configured beside Claude")
     assert.ok(
       opencode.models.every((model) => !model.imageInput),
@@ -36,9 +36,9 @@ export default story(
     const begin = (conversationId: string, bytes = TINY_PNG) =>
       client.sessions.beginAttachmentUpload(
         {
-          conversationId,
+          sessionId: conversationId,
           digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
-          mimeType: "image/png",
+          mediaType: "image/png",
           size: bytes.length,
         },
         { requestId: `eval-per-model-${world.id}-${conversationId}` },
@@ -49,7 +49,7 @@ export default story(
       ["codex", "gpt-6-astra"],
     ] as const) {
       assert.equal(
-        listed.agents
+        listed.items
           .find((a) => a.agent === agent)
           ?.models.find((m) => m.modelId === model)?.imageInput,
         true,
@@ -61,32 +61,32 @@ export default story(
         approvalMode: "ask",
       })
       assert.equal(
-        (await client.sessions.get({ conversationId: chat.conversationId })).capabilities
+        (await client.sessions.get({ sessionId: chat.sessionId })).capabilities
           .imageInput,
         true,
       )
       const original = agent === "codex" ? PNG_4096_BY_64 : TINY_PNG
-      const beginning = await begin(chat.conversationId, original)
+      const beginning = await begin(chat.sessionId, original)
       assert.equal(beginning.state, "upload_required")
       assert.ok(beginning.ticket)
       const uploaded = await client.files.upload({
         ticket: beginning.ticket,
-        mimeType: "image/png",
+        mediaType: "image/png",
         bytes: new Blob([original], { type: "image/png" }),
       })
-      assert.equal(uploaded.mimeType, "image/png", model)
+      assert.equal(uploaded.mediaType, "image/png", model)
       await world.agent(agent).queueTurn({
         steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
       })
       const prompt = "look at this"
-      await sendText(client, chat.conversationId, prompt, {
+      await sendText(client, chat.sessionId, prompt, {
         attachments: [
-          { digest: uploaded.digest, mimeType: "image/png", size: uploaded.size },
+          { digest: uploaded.digest, mediaType: "image/png", size: uploaded.size },
         ],
       })
       const { turn } = await waitForTurn(
         client,
-        chat.conversationId,
+        chat.sessionId,
         new Set(),
         prompt,
         abort,
@@ -96,7 +96,7 @@ export default story(
       assert.ok(replyText(turn).includes(`image/png ${uploaded.size} bytes`))
       if (agent === "codex") {
         const image = await client.sessions.readAttachment({
-          conversationId: chat.conversationId,
+          sessionId: chat.sessionId,
           attachmentId: uploaded.digest,
         })
         const png = Buffer.from(image.data, "base64")
@@ -111,11 +111,11 @@ export default story(
       approvalMode: "ask",
     })
     assert.equal(
-      (await client.sessions.get({ conversationId: imageless.conversationId }))
-        .capabilities.imageInput,
+      (await client.sessions.get({ sessionId: imageless.sessionId })).capabilities
+        .imageInput,
       false,
     )
-    await assert.rejects(begin(imageless.conversationId), {
+    await assert.rejects(begin(imageless.sessionId), {
       name: "Refusal",
       code: "image_input_unsupported",
     })

@@ -50,7 +50,7 @@ one owner.
 
 ## Who may read
 
-`issue.readGithub` is a person's method. The person must be allowed the
+`issues.getGithub` is a person's method. The person must be allowed the
 issue's project, and Cedar's `readGithub` must permit them: the principal
 is in the issue's owner (`principal in resource.owner`, in the same
 organization) and holds the gateway's GitHub sign-in. The issue's owner is a
@@ -99,7 +99,7 @@ stateDiagram-v2
   fresh. `now` reads again unless the held read is under 10 seconds old.
 - **The rate limit holds reads back.** After GitHub answers with its rate
   limit, nothing reads GitHub for a minute. An ask then gets the held read
-  marked not fresh with `retryAt`, or `issue_source_rate_limited` when
+  marked not fresh with `retryAtMs`, or `issue_source_rate_limited` when
   nothing is held.
 - **A read belongs to its generation.** The sign-in generation is taken
   when a fetch starts. Every sign-in gets a new one, even the same account
@@ -136,7 +136,7 @@ sequenceDiagram
     participant G as Gateway
     participant L as LinkedWork
     participant H as GitHub
-    W->>G: issue.readGithub(issue, cached)
+    W->>G: issues.getGithub(issue, cached)
     G->>G: project allowed, Cedar readGithub
     G->>L: read(owner, issue, links, cached)
     alt held read is fresh
@@ -152,7 +152,7 @@ sequenceDiagram
         G-)W: the issue with a new mark, on each follow
         L-->>G: new read
     end
-    G-->>W: read, readAt, fresh
+    G-->>W: read, readAtMs, fresh
 ```
 
 ## Model coverage

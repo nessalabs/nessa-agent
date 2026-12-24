@@ -21,11 +21,11 @@ export function appGateway(
   const plugins = () => connected().then((calls) => calls.plugins)
   return {
     callMcpAppTool: (params, options) =>
-      whileReviewed(params.conversationId, async () =>
+      whileReviewed(params.sessionId, async () =>
         (await plugins()).callMcpAppTool(params, options),
       ),
     sendMcpAppMessage: (params, options) =>
-      whileReviewed(params.conversationId, async () =>
+      whileReviewed(params.sessionId, async () =>
         (await plugins()).sendMcpAppMessage(params, options),
       ),
     getMcpAppResource: async (params, options) =>

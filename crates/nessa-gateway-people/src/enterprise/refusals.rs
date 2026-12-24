@@ -1,21 +1,14 @@
 use nessa_contract_people::methods::{
-    DirectorySearchError, DirectoryTeamsError, EnterpriseAdminsSetError,
-    EnterpriseInspectInviteError, EnterpriseInviteError, EnterpriseInvitesError,
-    EnterpriseJoinError, EnterpriseLeaveError, EnterprisePeopleError, EnterprisePersonRemoveError,
-    EnterprisePersonRenameError, EnterprisePersonRestoreError, EnterprisePersonSuspendError,
-    EnterprisePrepareAdminError, EnterpriseRemoveOrgError, EnterpriseRepinError,
-    EnterpriseSetIdentityError, EnterpriseSetPolicyError, EnterpriseStatusError,
-    EnterpriseWithdrawInviteError,
+    EnterpriseCreateInviteError, EnterpriseJoinError, EnterpriseLeaveError,
+    EnterpriseListPeopleError, EnterpriseRemoveOrganizationError, EnterpriseRemovePersonError,
+    EnterpriseRenamePersonError, EnterpriseRestorePersonError, EnterpriseRevokeInviteError,
+    EnterpriseSetAdminsError, EnterpriseSetIdentityError, EnterpriseSetPolicyError,
+    EnterpriseSuspendPersonError,
 };
 use nessa_contract_people::shapes::EnterpriseRefusedDetails;
 use nessa_enterprise::domain::Refusal;
 
-pub(super) trait OfEnterprise: Sized {
-    const NOT_CONFIGURED: Self;
-    const UNAVAILABLE: Self;
-}
-
-pub(super) trait RefusedByEnterprise: OfEnterprise {
+pub(super) trait RefusedByEnterprise: Sized {
     fn because(refusal: Refusal) -> Self;
 }
 
@@ -23,18 +16,8 @@ pub(super) trait OfAdmin: RefusedByEnterprise {
     const SIGN_IN_REQUIRED: Self;
 }
 
-macro_rules! of_enterprise {
-    ($($error:ident)*) => {$(
-        impl OfEnterprise for $error {
-            const NOT_CONFIGURED: Self = Self::EnterpriseNotConfigured;
-            const UNAVAILABLE: Self = Self::EnterpriseUnavailable;
-        }
-    )*};
-}
-
 macro_rules! refused_by_enterprise {
     ($($error:ident)*) => {
-        of_enterprise! { $($error)* }
         $(impl RefusedByEnterprise for $error {
             fn because(refusal: Refusal) -> Self {
                 Self::EnterpriseRefused(EnterpriseRefusedDetails {
@@ -54,31 +37,21 @@ macro_rules! of_admin {
     };
 }
 
-of_enterprise! {
-    EnterpriseStatusError
-    EnterpriseInspectInviteError
-    EnterpriseRepinError
-    EnterpriseInvitesError
-    EnterprisePrepareAdminError
-    DirectorySearchError
-    DirectoryTeamsError
-}
-
 refused_by_enterprise! {
     EnterpriseLeaveError
     EnterpriseJoinError
-    EnterprisePeopleError
+    EnterpriseListPeopleError
 }
 
 of_admin! {
-    EnterpriseInviteError
-    EnterpriseWithdrawInviteError
-    EnterpriseRemoveOrgError
+    EnterpriseCreateInviteError
+    EnterpriseRevokeInviteError
+    EnterpriseRemoveOrganizationError
     EnterpriseSetPolicyError
     EnterpriseSetIdentityError
-    EnterpriseAdminsSetError
-    EnterprisePersonRenameError
-    EnterprisePersonSuspendError
-    EnterprisePersonRemoveError
-    EnterprisePersonRestoreError
+    EnterpriseSetAdminsError
+    EnterpriseRenamePersonError
+    EnterpriseSuspendPersonError
+    EnterpriseRemovePersonError
+    EnterpriseRestorePersonError
 }

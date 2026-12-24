@@ -20,16 +20,16 @@ export default story(
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
-      const leadId = created.lead?.threadId
+      const leadId = created.lead?.sessionId
       assert.ok(leadId, "created issue has no lead thread")
       await waitForBrief(client, leadId, created, abort)
 
-      await client.sessions.delete({ conversationId: leadId })
+      await client.sessions.delete({ sessionId: leadId })
       const freedComment = "Comment after the lead was deleted."
-      await client.issues.addComment({ issue: created.issueId, body: freedComment })
+      await client.issues.addComment({ issueId: created.issueId, body: freedComment })
 
       const read = await waitFor(
-        () => client.issues.get({ issue: created.issueId }),
+        () => client.issues.get({ issueId: created.issueId }),
         (current) => current.issue.lead === undefined && current.issue.status === "todo",
         abort,
         "deleted lead to free the issue",

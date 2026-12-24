@@ -14,16 +14,16 @@ fn admits(method: &str, guest_method: bool, active: bool) -> bool {
 
 #[test]
 fn a_current_guest_calls_only_methods_marked_for_guests() {
-    assert!(admits("conversation.read", true, true));
-    assert!(admits("issue.comment", true, true));
-    assert!(!admits("conversation.create", false, true));
-    assert!(!admits("share.grant", false, true));
+    assert!(admits("sessions.get", true, true));
+    assert!(admits("issues.addComment", true, true));
+    assert!(!admits("sessions.create", false, true));
+    assert!(!admits("shares.set", false, true));
 }
 
 #[test]
 fn an_ended_guest_calls_nothing() {
-    assert!(!admits("conversation.read", true, false));
-    assert!(!admits("guest.refresh", true, false));
+    assert!(!admits("sessions.get", true, false));
+    assert!(!admits("guests.refresh", true, false));
 }
 
 fn table() -> Vec<nessa_policy_table::Row<(&'static str, bool, bool)>> {
@@ -31,27 +31,27 @@ fn table() -> Vec<nessa_policy_table::Row<(&'static str, bool, bool)>> {
     vec![
         Row::new(
             "live-guest-calls-guest-method",
-            ("conversation.read", true, true),
+            ("sessions.get", true, true),
             Decision::Allow,
         ),
         Row::new(
             "live-guest-calls-guest-method",
-            ("issue.comment", true, true),
+            ("issues.addComment", true, true),
             Decision::Allow,
         ),
         Row::new(
             "non-guest-method-refused",
-            ("share.grant", false, true),
+            ("shares.set", false, true),
             Decision::Deny,
         ),
         Row::new(
             "ended-guest-calls-nothing",
-            ("conversation.read", true, false),
+            ("sessions.get", true, false),
             Decision::Deny,
         ),
         Row::new(
             "ended-guest-calls-nothing",
-            ("share.grant", false, false),
+            ("shares.set", false, false),
             Decision::Deny,
         ),
     ]

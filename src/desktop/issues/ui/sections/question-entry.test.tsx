@@ -59,12 +59,12 @@ const ask = (askId: string, extra: Partial<OwnerAsk> = {}): OwnerAsk => ({
 const entry = (askId: string): IssueEntry =>
   ({
     entryId: `ent_${"0".repeat(32)}`,
-    at: 500,
-    author: { kind: "thread", id: "a" },
+    atMs: 500,
+    author: { kind: "session", id: "a" },
     kind: "comment",
     body: "A question.",
     intent: "question",
-    decision: { threadId: "a", decisionId: askId },
+    decision: { sessionId: "a", decisionId: askId },
   }) as IssueEntry
 
 function OwnWords() {
@@ -116,7 +116,7 @@ async function render({
             askedAtMs: 1,
             outcome: {
               state: "decided",
-              settledBy: "chat" as const,
+              settledBy: "session" as const,
               atMs: 2,
               text: sent.text,
             },
@@ -142,7 +142,7 @@ async function render({
                     project="project"
                     issueId="iss"
                     entry={entry(shown)}
-                    decision={{ threadId: "a", decisionId: shown }}
+                    decision={{ sessionId: "a", decisionId: shown }}
                     onOpenThread={() => {}}
                   />
                 </article>
@@ -236,7 +236,7 @@ it("shows what the chat's record says once the question is no longer asked", asy
         askedAtMs: 0,
         outcome: {
           state: "decided",
-          settledBy: "chat" as const,
+          settledBy: "session" as const,
           text: "Yes one",
           choice: 0,
           atMs: 60_000,

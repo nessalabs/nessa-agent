@@ -4,11 +4,12 @@ mod service;
 mod stored;
 mod wire;
 
+use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    McpServersAuthorize, McpServersInspect, McpServersList, McpServersRemove, McpServersRevoke,
+    McpServersAuthorize, McpServersCheck, McpServersDelete, McpServersList, McpServersRevoke,
     McpServersSave,
 };
 use nessa_conversation::mcp_servers::application::{
@@ -59,14 +60,16 @@ impl McpServersArea {
         Routes::new()
             .on::<McpServersList, _>(&area)
             .on::<McpServersSave, _>(&area)
-            .on::<McpServersRemove, _>(&area)
-            .on::<McpServersInspect, _>(&area)
+            .on::<McpServersDelete, _>(&area)
+            .on::<McpServersCheck, _>(&area)
             .on::<McpServersAuthorize, _>(&area)
             .on::<McpServersRevoke, _>(&area)
     }
 
-    fn servers<E>(&self, none: E) -> Result<&dyn StoredServers, Refused<E>> {
-        self.servers.as_deref().ok_or(Refused::Because(none))
+    fn servers<E>(&self) -> Result<&dyn StoredServers, Refused<E>> {
+        self.servers
+            .as_deref()
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 }
 

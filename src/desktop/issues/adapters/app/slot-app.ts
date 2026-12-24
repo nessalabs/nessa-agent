@@ -59,7 +59,7 @@ function answerOf(error: unknown): ServerAnswer {
       }
     case "issue_not_found":
       return { kind: "refused", reason: "The issue is gone." }
-    case "issue_not_permitted":
+    case "not_allowed":
       return { kind: "refused", reason: "You may not do that on this issue." }
     case "invalid_request":
       return { kind: "refused", reason: "Only a comment or a reaction on this issue." }

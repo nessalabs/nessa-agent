@@ -30,7 +30,7 @@ const noOtherBoxes = {
   tryAgain: async (): Promise<never> => {
     throw new Error("nobody asked for a box again")
   },
-  list: async () => ({ boxes: [], otherMachines: [], unread: [] }),
+  list: async () => ({ items: [], otherMachines: [], unread: [] }),
   takeOffTheList: async () => {},
 }
 
@@ -81,8 +81,8 @@ function fakeRemoteClient(gatewayId: string): {
     close: closed,
 
     window: {
-      openPreview: async (target: { conversationId: string; port: number }) => ({
-        ticket: `preview:${target.conversationId}:${target.port}`,
+      openPreview: async (target: { sessionId: string; port: number }) => ({
+        ticket: `preview:${target.sessionId}:${target.port}`,
       }),
     },
   } as unknown as RemoteClient
@@ -154,7 +154,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     const credentialStore = inMemoryGatewayCredentialStore()
     const connectRemote: RemoteClientConnector = vi.fn(async ({ url }) => {
       if (url.includes("revoked")) {
-        throw new NessaRpcError("unauthorized", "token revoked")
+        throw new NessaRpcError("not_signed_in", "token revoked")
       }
       if (url.includes("local-spoof")) {
         return fakeRemoteClient(LOCAL_GATEWAY_ID).client
@@ -653,7 +653,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     it("says why a box stays awake, and never a call's own name", async () => {
       const { registry, cloudBoxes, row } = movingBox()
       await registry.ensureCloudBox!("boat")
-      cloudBoxes.sleep.mockRejectedValueOnce(refusing("cloud_box_active_work"))
+      cloudBoxes.sleep.mockRejectedValueOnce(refusing("box_active_work"))
       const saidOnRow = { name: "GatewayRegistryError", reason: "said-on-row" }
       await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
       expect(row()?.detail).toMatch(/^Still at work/)
@@ -661,7 +661,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
       expect(row()?.detail).toMatch(/^Your saved sign-ins are locked/)
       cloudBoxes.sleep.mockRejectedValueOnce(
-        new CallFailed("cloud.boxes.sleep", "timed_out", "unknown"),
+        new CallFailed("boxes.sleep", "timed_out", "unknown"),
       )
       await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
       expect(row()?.detail).toBe("Could not sleep")
@@ -1054,7 +1054,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     const cloudBoxes = {
       ...noOtherBoxes,
       ensure: vi.fn(async () => {
-        throw refusing("cloud_box_admission_refused")
+        throw refusing("box_admission_refused")
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
       // Still being made: a failure asks again later and changes nothing here.
@@ -1075,7 +1075,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     })
 
     await expect(registry.ensureCloudBox!("agent37")).rejects.toMatchObject({
-      refusal: "cloud_box_admission_refused",
+      refusal: "box_admission_refused",
     })
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
@@ -1093,7 +1093,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       ensure: vi.fn(async () => {
         createCount += 1
         if (createCount === 1) {
-          throw refusing("cloud_box_still_being_set_up")
+          throw refusing("box_still_being_set_up")
         }
         return {
           boxId: "44444444-3333-4444-5555-666666666666",

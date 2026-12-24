@@ -38,7 +38,7 @@ export default story(
         role: "member",
         state: "active",
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         {
           action: "sessions.history",
@@ -52,7 +52,7 @@ export default story(
     const listedBefore = await everyCredential(client)
     assert.ok(
       listedBefore.credentials.some((cred) => cred.id === issued.credential.id),
-      "issued credential must appear in credential.list",
+      "issued credential must appear in credentials.list",
     )
 
     assert.ok(
@@ -76,7 +76,7 @@ export default story(
       (cred) => cred.id === issued.credential.id,
     )
     assert.ok(
-      revoked === undefined || revoked.revokedAt !== null,
+      revoked === undefined || revoked.revokedAtSeconds !== null,
       "revoked credential must be absent or marked revoked",
     )
 
@@ -106,7 +106,7 @@ export default story(
       (cred) => cred.id === issued.credential.id,
     )
     assert.ok(
-      stillRevoked === undefined || stillRevoked.revokedAt !== null,
+      stillRevoked === undefined || stillRevoked.revokedAtSeconds !== null,
       "revoked credential state must persist across gateway restart",
     )
   },

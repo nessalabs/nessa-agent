@@ -53,9 +53,9 @@ pub(super) fn credential_metadata(metadata: CredentialMetadataDto) -> ProductCre
         principal_id: metadata.principal_id,
         organization_id: metadata.organization_id,
         audience_id: metadata.audience_id,
-        issued_at: metadata.issued_at,
-        expires_at: metadata.expires_at,
-        revoked_at: metadata.revoked_at,
+        issued_at_seconds: metadata.issued_at,
+        expires_at_seconds: metadata.expires_at,
+        revoked_at_seconds: metadata.revoked_at,
         grants: metadata
             .grants
             .into_iter()

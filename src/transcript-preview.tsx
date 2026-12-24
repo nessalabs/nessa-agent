@@ -19,7 +19,7 @@ type Conversation = React.ComponentProps<typeof Transcript>["conversation"]
 
 const tools = [
   {
-    executionId: "run",
+    turnId: "run",
     toolId: "one",
     title: "Read",
     kind: "read",
@@ -28,7 +28,7 @@ const tools = [
     details: "export function App() { …",
   },
   {
-    executionId: "run",
+    turnId: "run",
     toolId: "two",
     title: "Search",
     kind: "search",
@@ -37,7 +37,7 @@ const tools = [
     details: "No matches",
   },
   {
-    executionId: "run",
+    turnId: "run",
     toolId: "three",
     title: "Search",
     kind: "search",
@@ -46,7 +46,7 @@ const tools = [
     details: "2 matches",
   },
   {
-    executionId: "run",
+    turnId: "run",
     toolId: "four",
     title: "Edit",
     kind: "edit",
@@ -55,7 +55,7 @@ const tools = [
     details: "1 change applied",
   },
   {
-    executionId: "run",
+    turnId: "run",
     toolId: "five",
     title: "Shell",
     kind: "execute",
@@ -107,14 +107,14 @@ function chat(
       {
         id: `${id}:user`,
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: [{ type: "text", text: "Why does the tab label clip at panel width?" }],
       },
       {
         id: `${id}:agent`,
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         ...agent,
         parts: agent.parts.map((part) => ({ ...part, noticeId: "" })),
       },

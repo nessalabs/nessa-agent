@@ -6,7 +6,7 @@ use crate::{
 use nessa_client_core::product::{
     ProductCompletion, ProductEventBatch, ProductFailure, ProductSettlement, ProductTicket,
 };
-use nessa_product_values::shapes::{ProductSessionReady, SessionCloseReason};
+use nessa_product_values::shapes::{ConnectionCloseReason, ConnectionReady};
 use nessa_protocol::{pairing::MAX_PROTECTED_RESPONSE_BYTES, product_contract::ConnectionOutcome};
 use std::{
     error::Error,
@@ -68,23 +68,23 @@ impl From<ConnectionOutcome> for NativeConnectionOutcome {
         }
     }
 }
-impl From<SessionCloseReason> for NativeProductCloseReason {
-    fn from(value: SessionCloseReason) -> Self {
+impl From<ConnectionCloseReason> for NativeProductCloseReason {
+    fn from(value: ConnectionCloseReason) -> Self {
         match value {
-            SessionCloseReason::AuthenticationFailed => Self::AuthenticationFailed,
-            SessionCloseReason::CredentialRevoked => Self::CredentialRevoked,
-            SessionCloseReason::CredentialExpired => Self::CredentialExpired,
-            SessionCloseReason::AuthorizationLost => Self::AuthorizationLost,
-            SessionCloseReason::ProtocolIncompatible => Self::ProtocolIncompatible,
-            SessionCloseReason::HandshakeTimeout => Self::HandshakeTimeout,
-            SessionCloseReason::TemporaryUnavailable => Self::TemporaryUnavailable,
-            SessionCloseReason::GatewayRestarting => Self::GatewayRestarting,
-            SessionCloseReason::GatewayOverloaded => Self::GatewayOverloaded,
-            SessionCloseReason::ServerShutdown => Self::ServerShutdown,
-            SessionCloseReason::TransportInterrupted => Self::TransportInterrupted,
-            SessionCloseReason::GuestAway => Self::GuestAway,
-            SessionCloseReason::GuestRetry => Self::GuestRetry,
-            SessionCloseReason::GuestEnded => Self::GuestEnded,
+            ConnectionCloseReason::AuthenticationFailed => Self::AuthenticationFailed,
+            ConnectionCloseReason::CredentialRevoked => Self::CredentialRevoked,
+            ConnectionCloseReason::CredentialExpired => Self::CredentialExpired,
+            ConnectionCloseReason::AuthorizationLost => Self::AuthorizationLost,
+            ConnectionCloseReason::ProtocolIncompatible => Self::ProtocolIncompatible,
+            ConnectionCloseReason::HandshakeTimeout => Self::HandshakeTimeout,
+            ConnectionCloseReason::TemporaryUnavailable => Self::TemporaryUnavailable,
+            ConnectionCloseReason::GatewayRestarting => Self::GatewayRestarting,
+            ConnectionCloseReason::GatewayOverloaded => Self::GatewayOverloaded,
+            ConnectionCloseReason::ServerShutdown => Self::ServerShutdown,
+            ConnectionCloseReason::TransportInterrupted => Self::TransportInterrupted,
+            ConnectionCloseReason::GuestAway => Self::GuestAway,
+            ConnectionCloseReason::GuestRetry => Self::GuestRetry,
+            ConnectionCloseReason::GuestEnded => Self::GuestEnded,
         }
     }
 }
@@ -199,7 +199,7 @@ fn json<T: serde::Serialize>(value: &T) -> Result<String, NativeProductCallError
 /// Actual immutable gateway Ready; its retained facts do not reopen admission.
 #[derive(uniffi::Object)]
 pub struct NativeProductReady {
-    value: Arc<ProductSessionReady>,
+    value: Arc<ConnectionReady>,
 }
 #[uniffi::export]
 impl NativeProductReady {

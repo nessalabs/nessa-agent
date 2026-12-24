@@ -1,6 +1,5 @@
 // Real product sockets connect a gateway process to separately owned receiver
 // processes. Receivers receive only port, credential, and their cache path.
-use crate::conversation::domain::Creation;
 use super::*;
 use crate::catalogue_receiver_store::SqliteReceiver;
 use crate::conversation::application::{
@@ -8,27 +7,34 @@ use crate::conversation::application::{
     ConversationDependencies, ConversationFuture, ConversationLimits, ConversationRepository,
     ConversationService, ConversationSummaries, ReceiverAuthority, ReceiverBinding,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion};
-use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaCatalogueReadSource};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use conversation_support::{
     AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
 };
-use nessa_local_database::rusqlite::Connection;
-use nessa_types::agents::AgentId;
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
-use nessa_session_view::read_scope::ReadRefusal;
-use nessa_product_codecs::catalogue_read;
-use nessa_contract_sessions::shapes::{CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult, ConversationCatalogueResolveResult};
-use nessa_protocol::product::passive_read;
-use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-use nessa_agent_ports::agent_execution::providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_agent_ports::agent_execution::providers::{
+    ExecutionReport, ProviderExecutionReply, ProviderSessionState,
+};
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_contract_sessions::shapes::{
+    CatalogueDescriptor, SessionsGetCatalogEntryResult, SessionsGetCatalogHeadResult,
+    SessionsListCatalogResult,
+};
+use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaCatalogueReadSource};
+use nessa_local_database::rusqlite::Connection;
+use nessa_product_codecs::catalogue_read;
+use nessa_protocol::product::passive_read;
 use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+};
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::catalogue::{
     apply_next_page, begin_or_resume, validate_catalogue_pass, validate_manifest_request,
     validate_resolved, CatalogueError, CataloguePass, CatalogueSource, CatalogueSourceError,
@@ -37,6 +43,7 @@ use nessa_sync::replication::catalogue::{
 };
 use nessa_sync::replication::domain::{Id, Scope};
 use nessa_sync::replication::infrastructure::MemoryAuthorizer;
+use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -69,8 +76,20 @@ fn organization() -> OrganizationId {
     OrganizationId::new("organization").unwrap()
 }
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
-    Conversation::new(id, Creation::new(nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()), PrincipalId::new(owner).unwrap(), "fixture".into(), "seed".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask)
+    Conversation::new(
+        id,
+        Creation::new(
+            nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()),
+            PrincipalId::new(owner).unwrap(),
+            "fixture".into(),
+            "seed".into(),
+            1,
+        )
+        .unwrap(),
+        AgentId::CLAUDE,
+        ConversationModelId::new("test").unwrap(),
+        ConversationApprovalMode::Ask,
+    )
 }
 
 struct Owners {
@@ -240,8 +259,7 @@ impl ConversationCatalogue for CountingCatalogue {
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<CatalogueValue>> {
         self.counts.resolve.fetch_add(1, Ordering::SeqCst);
-        self.store
-            .resolve(owner, reader, incarnation, id)
+        self.store.resolve(owner, reader, incarnation, id)
     }
 }
 
@@ -277,7 +295,12 @@ async fn gateway_child() {
                 .await;
                 if index % 10 == 0 {
                     store
-                        .record(&id, ConversationSummary::new(None, None, 1, true).unwrap(), "default", None)
+                        .record(
+                            &id,
+                            ConversationSummary::new(None, None, 1, true).unwrap(),
+                            "default",
+                            None,
+                        )
                         .await
                         .unwrap();
                 }
@@ -300,7 +323,7 @@ async fn gateway_child() {
     *provider.execution_gate.lock().unwrap() = Some(execution_gate);
     let service = ConversationService::new(
         ConversationDependencies {
- input_files: None,
+            input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: conversation_support::only(Arc::new(Provider::new(provider.clone()))),
             storage: Arc::new(InMemoryStorage::new()),
@@ -323,12 +346,8 @@ async fn gateway_child() {
         None,
     )
     .unwrap();
-    // conversation.send on this socket admits through the shared command
-    // store. The gateway root outlives the child, so the receipt database
-    // stays beside the seeded metadata.
     let commands = Arc::new(
-        nessa_session_store::RecordStorage::new(root.join("records"))
-            .expect("command store"),
+        nessa_session_store::RecordStorage::new(root.join("records")).expect("command store"),
     );
     service.bind_commands(commands);
     let (mut state, _) = fixture(MembershipRole::Member);
@@ -422,7 +441,9 @@ async fn gateway_child() {
                                 None,
                                 2,
                             ),
-                        "default", None)
+                            "default",
+                            None,
+                        )
                         .await
                         .unwrap();
                     json!({"tick":tick})
@@ -539,10 +560,10 @@ impl ProductSource {
     /// A socket signed in as `credential`.
     fn authenticate(port: u16, credential: &str) -> WebSocket<MaybeTlsStream<TcpStream>> {
         let (mut socket, _) =
-            tungstenite::connect(format!("ws://127.0.0.1:{port}/session")).unwrap();
+            tungstenite::connect(format!("ws://127.0.0.1:{port}/connection")).unwrap();
         let challenge: Value =
             serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
-        socket.send(Message::Text(json!({"type":"req","id":"auth","method":"session.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":credential,"client":{"id":"catalogue-receiver"},"surface":{"kind":"cli","instance":"catalogue-receiver"}}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"req","id":"auth","method":"connection.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":credential,"client":{"id":"catalogue-receiver"},"surface":{"kind":"cli","instance":"catalogue-receiver"}}}).to_string().into())).unwrap();
         let ready: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
         assert_eq!(ready["ok"], true, "{ready}");
         socket
@@ -596,11 +617,11 @@ impl ProductSource {
             events,
         );
         let reply = source.call(
-            "conversation.catalogueHead",
+            "sessions.getCatalogHead",
             json!({"receiverId":format!("{owner}-receiver"),"accessEpoch":epoch}),
         );
         assert_eq!(reply["ok"], true, "{reply}");
-        let head: ConversationCatalogueHeadResult =
+        let head: SessionsGetCatalogHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         source.scope = passive_read::decode_scope(&head.scope).unwrap();
         assert_eq!(
@@ -659,11 +680,11 @@ impl ProductSource {
         max: usize,
     ) -> Result<ResolvedEntry, CatalogueSourceError> {
         validate_catalogue_pass(pass).map_err(|_| CatalogueSourceError::InvalidRequest)?;
-        let reply=self.call("conversation.catalogueResolve",json!({"pass":catalogue_read::wire_pass(pass),"descriptor":catalogue_read::wire_descriptor(descriptor),"maxPayloadBytes":max,"accessEpoch":self.access_epoch}));
+        let reply=self.call("sessions.getCatalogEntry",json!({"pass":catalogue_read::wire_pass(pass),"descriptor":catalogue_read::wire_descriptor(descriptor),"maxPayloadBytes":max,"accessEpoch":self.access_epoch}));
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let response: ConversationCatalogueResolveResult =
+        let response: SessionsGetCatalogEntryResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         // The core return type omits wire-only echoes. This adapter owns their
         // correlation before discarding them; core validate_resolved owns values.
@@ -685,13 +706,13 @@ impl ProductSource {
 impl CatalogueSource for ProductSource {
     fn head(&mut self, scope: &Scope) -> Result<u64, CatalogueSourceError> {
         let reply = self.call(
-            "conversation.catalogueHead",
+            "sessions.getCatalogHead",
             json!({"receiverId":scope.receiver().as_str(),"accessEpoch":self.access_epoch}),
         );
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let result: ConversationCatalogueHeadResult =
+        let result: SessionsGetCatalogHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         assert_eq!(passive_read::decode_scope(&result.scope).unwrap(), *scope);
         Ok(passive_read::decimal_u64(&result.head).unwrap())
@@ -702,16 +723,16 @@ impl CatalogueSource for ProductSource {
     ) -> Result<ManifestPage, CatalogueSourceError> {
         validate_manifest_request(request, MAX_CATALOGUE_ENTRIES)
             .map_err(|_| CatalogueSourceError::InvalidRequest)?;
-        let reply=self.call("conversation.catalogueManifest",json!({"request":{"pass":catalogue_read::wire_pass(&request.pass),"maxEntries":request.max_entries},"accessEpoch":self.access_epoch}));
+        let reply=self.call("sessions.listCatalog",json!({"request":{"pass":catalogue_read::wire_pass(&request.pass),"maxEntries":request.max_entries},"accessEpoch":self.access_epoch}));
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let result: ConversationCatalogueManifestResult =
+        let result: SessionsListCatalogResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         let mut page = ManifestPage {
             request: catalogue_read::decode_manifest(&result.request).unwrap(),
             entries: result
-                .entries
+                .items
                 .iter()
                 .map(|entry| catalogue_read::decode_descriptor(entry).unwrap())
                 .collect(),
@@ -820,7 +841,7 @@ fn receiver_child() {
     if mode == "lost" {
         // Send the real request, wait through the gateway's source completion,
         // then drop the socket without reading or decoding its response.
-        source.socket.send(Message::Text(json!({"type":"req","id":"lost","method":"conversation.catalogueManifest","params":{"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":37},"accessEpoch":epoch}}).to_string().into())).unwrap();
+        source.socket.send(Message::Text(json!({"type":"req","id":"lost","method":"sessions.listCatalog","params":{"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":37},"accessEpoch":epoch}}).to_string().into())).unwrap();
         source.event("wait-page", None);
         return;
     }
@@ -1092,7 +1113,7 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
         ("alice-receiver", "6", "stale_epoch"),
     ] {
         let reply = source.call(
-            "conversation.catalogueHead",
+            "sessions.getCatalogHead",
             json!({"receiverId":receiver,"accessEpoch":epoch}),
         );
         assert_eq!(reply["error"]["code"], code, "{reply}");
@@ -1102,7 +1123,7 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
         let mut wire = serde_json::to_value(catalogue_read::wire_pass(&pass)).unwrap();
         wire["scope"][field] = json!("foreign");
         let reply = source.call(
-            "conversation.catalogueManifest",
+            "sessions.listCatalog",
             json!({"request":{"pass":wire,"maxEntries":37},"accessEpoch":"7"}),
         );
         assert_eq!(
@@ -1140,11 +1161,11 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
         invalid[field] = value;
         for (method, params) in [
             (
-                "conversation.catalogueManifest",
+                "sessions.listCatalog",
                 json!({"request":{"pass":invalid,"maxEntries":37},"accessEpoch":"7"}),
             ),
             (
-                "conversation.catalogueResolve",
+                "sessions.getCatalogEntry",
                 json!({"pass":invalid,"descriptor":catalogue_read::wire_descriptor(&descriptor),"maxPayloadBytes":1,"accessEpoch":"7"}),
             ),
         ] {
@@ -1154,15 +1175,15 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
         }
     }
     for count in [0, MAX_CATALOGUE_ENTRIES + 1] {
-        let reply = source.call("conversation.catalogueManifest", json!({"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":count},"accessEpoch":"7"}));
+        let reply = source.call("sessions.listCatalog", json!({"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":count},"accessEpoch":"7"}));
         assert_eq!(reply["error"]["code"], "invalid_request", "{reply}");
     }
     gateway.command(json!({"action":"deny","owner":"alice"}));
     let reply = source.call(
-        "conversation.catalogueHead",
+        "sessions.getCatalogHead",
         json!({"receiverId":"alice-receiver","accessEpoch":"7"}),
     );
-    assert_eq!(reply["error"]["code"], "forbidden");
+    assert_eq!(reply["error"]["code"], "not_allowed");
     gateway.command(json!({"action":"allow","owner":"alice"}));
     assert_eq!(
         gateway.command(json!({"action":"stats"})),
@@ -1176,13 +1197,13 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
         })
         .unwrap();
     let descriptor = page.entries.first().unwrap();
-    let reply=source.call("conversation.catalogueResolve",json!({"pass":catalogue_read::wire_pass(&pass),"descriptor":catalogue_read::wire_descriptor(descriptor),"maxPayloadBytes":1,"accessEpoch":"7"}));
+    let reply=source.call("sessions.getCatalogEntry",json!({"pass":catalogue_read::wire_pass(&pass),"descriptor":catalogue_read::wire_descriptor(descriptor),"maxPayloadBytes":1,"accessEpoch":"7"}));
     assert_eq!(reply["error"]["code"], "oversized_entry");
     assert!(reply["payload"].is_null());
     let mut old = serde_json::to_value(catalogue_read::wire_pass(&pass)).unwrap();
     old["scope"]["incarnation"] = json!("old");
     let reply = source.call(
-        "conversation.catalogueManifest",
+        "sessions.listCatalog",
         json!({"request":{"pass":old,"maxEntries":37},"accessEpoch":"7"}),
     );
     assert_eq!(reply["error"]["code"], "identity_changed");
@@ -1199,7 +1220,7 @@ fn product_admission_refusals_touch_no_catalogue_and_source_refusals_are_typed()
     );
     gateway.command(json!({"action":"corrupt","owner":"alice"}));
     let reply = source.call(
-        "conversation.catalogueManifest",
+        "sessions.listCatalog",
         json!({"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":37},"accessEpoch":"7"}),
     );
     assert_eq!(reply["error"]["code"], "source_unavailable");
@@ -1225,7 +1246,7 @@ fn socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_cal
     // a conversation (issue 707, row J12).
     let mut owner =
         ProductSource::connect_owner(gateway.port, "alice", directory.path().join("unused-owner"));
-    let reply=owner.call("conversation.send",json!({"conversationId":cid("alice",1).to_string(),"requestId":Uuid::new_v4().to_string(),"executionId":Uuid::new_v4().to_string(),"text":"held provider work","attachments":[],"files":[]}));
+    let reply=owner.call("sessions.send",json!({"sessionId":cid("alice",1).to_string(),"requestId":Uuid::new_v4().to_string(),"turnId":Uuid::new_v4().to_string(),"text":"held provider work","attachments":[],"files":[]}));
     assert_eq!(reply["ok"], true, "{reply}");
     gateway.command(json!({"action":"wait-execution"}));
     let before = gateway.command(json!({"action":"stats"}));
@@ -1236,7 +1257,7 @@ fn socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_cal
     );
     gateway.command(json!({"action":"block"}));
     for (index, client) in clients.iter_mut().take(4).enumerate() {
-        client.socket.send(Message::Text(json!({"type":"req","id":format!("held-{index}"),"method":"conversation.catalogueHead","params":{"receiverId":"alice-receiver","accessEpoch":"7"}}).to_string().into())).unwrap();
+        client.socket.send(Message::Text(json!({"type":"req","id":format!("held-{index}"),"method":"sessions.getCatalogHead","params":{"receiverId":"alice-receiver","accessEpoch":"7"}}).to_string().into())).unwrap();
     }
     let expected = before["head"].as_u64().unwrap() + 4;
     let mut full = false;
@@ -1259,17 +1280,14 @@ fn socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_cal
         "caller loss retains physical worker capacity"
     );
     let refusal = clients[3].call(
-        "conversation.catalogueHead",
+        "sessions.getCatalogHead",
         json!({"receiverId":"alice-receiver","accessEpoch":"7"}),
     );
-    assert_eq!(
-        refusal["error"]["code"], "temporarily_unavailable",
-        "{refusal}"
-    );
+    assert_eq!(refusal["error"]["code"], "busy", "{refusal}");
     let started = Instant::now();
     let stopped = owner.call(
-        "conversation.close",
-        json!({"conversationId":cid("alice",1).to_string(),"requestId":Uuid::new_v4().to_string()}),
+        "sessions.close",
+        json!({"sessionId":cid("alice",1).to_string(),"requestId":Uuid::new_v4().to_string()}),
     );
     let elapsed = started.elapsed();
     assert_eq!(stopped["ok"], true, "{stopped}");
@@ -1300,7 +1318,7 @@ fn socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_cal
         "completed and disconnected source workers released all capacity"
     );
     eprintln!(
-        "real /session close control elapsed_ms={} under four blocked catalogue workers",
+        "real /connection close control elapsed_ms={} under four blocked catalogue workers",
         elapsed.as_millis()
     );
 }

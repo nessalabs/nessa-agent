@@ -11,8 +11,8 @@ const resolved: SignInCommand = {
 const claudeAccount = "acct_aaaaaaaaaa"
 
 function accounts(kind: "default" | "folder", answer: () => SignInCommand) {
-  const account = (agent: string, of: "default" | "folder", id: string) => ({
-    id,
+  const account = (agent: string, of: "default" | "folder", accountId: string) => ({
+    accountId,
     agent,
     label: "Default",
     kind: of,
@@ -23,17 +23,17 @@ function accounts(kind: "default" | "folder", answer: () => SignInCommand) {
     revision: 1,
   })
   const { calls, asked } = answeringClient({
-    "agentAccount.list": () => ({
-      accounts: [
+    "agentAccounts.list": () => ({
+      items: [
         account("claude", kind, claudeAccount),
         account("codex", "default", "acct_bbbbbbbbbb"),
       ],
     }),
-    "agentAccount.signInCommand": answer,
+    "agentAccounts.getSignInCommand": answer,
   })
   const commands = () =>
     asked
-      .filter(({ method }) => method === "agentAccount.signInCommand")
+      .filter(({ method }) => method === "agentAccounts.getSignInCommand")
       .map(({ params }) => params)
   return { calls, commands }
 }
@@ -57,7 +57,7 @@ describe("HOSTRT-010 terminal sign-in through the gateway", () => {
     const signIn = gatewaySignIn(() => calls, opened)
     expect(await signIn.available("claude")).toBe(true)
     await signIn.signIn("claude")
-    const asked = { agent: "claude", id: claudeAccount }
+    const asked = { agent: "claude", accountId: claudeAccount }
     expect(commands()).toEqual([asked, asked])
     expect(opened.opened).toEqual([["claude", resolved]])
   })

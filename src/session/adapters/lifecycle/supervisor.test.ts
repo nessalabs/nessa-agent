@@ -207,7 +207,7 @@ it("says why the opening check failed for good, not which call failed", async ()
   const invalid = new NessaConnectionClosedError(4005, "")
   const close = vi.fn()
   const getGatewayHealth = () =>
-    Promise.reject(new CallFailed("server.health", "lost", "no", { cause: invalid }))
+    Promise.reject(new CallFailed("gateway.getHealth", "lost", "no", { cause: invalid }))
   const connect = vi.fn(async () => ({
     connection: { getGatewayHealth },
     close,

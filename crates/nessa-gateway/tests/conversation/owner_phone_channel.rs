@@ -178,17 +178,17 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         &state,
         &phone.session,
         "in-auto",
-        "conversation.create",
+        "sessions.create",
         json!({
-            "conversationId": "00000000-0000-4000-8000-0000000000c1",
+            "sessionId": "00000000-0000-4000-8000-0000000000c1",
             "requestId": "in-auto",
-            "channelId": auto.id().as_str(),
+            "projectId": auto.id().as_str(),
         }),
     )
     .await;
     assert_eq!(
         refused.error.map(|error| error.code).as_deref(),
-        Some("forbidden")
+        Some("not_allowed")
     );
     // Naming Ask itself, or a channel that starts in Ask, is admitted. This
     // fixture's agents are fixed, so none can be built in a channel's folder
@@ -196,20 +196,20 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     for (id, params) in [
         (
             "00000000-0000-4000-8000-0000000000c2",
-            json!({"channelId": auto.id().as_str(), "approvalMode": "ask"}),
+            json!({"projectId": auto.id().as_str(), "approvalMode": "ask"}),
         ),
         (
             "00000000-0000-4000-8000-0000000000c3",
-            json!({"channelId": ask.id().as_str()}),
+            json!({"projectId": ask.id().as_str()}),
         ),
     ] {
         let mut params = params;
-        params["conversationId"] = json!(id);
+        params["sessionId"] = json!(id);
         params["requestId"] = json!(id);
-        let admitted = call(&state, &phone.session, id, "conversation.create", params).await;
+        let admitted = call(&state, &phone.session, id, "sessions.create", params).await;
         assert_ne!(
             admitted.error.map(|error| error.code).as_deref(),
-            Some("forbidden"),
+            Some("not_allowed"),
             "{id}"
         );
     }

@@ -28,7 +28,7 @@ export default story(
     const client = await people.owner.app()
     const agent = world.agent("codex")
     const conversationId = randomUUID()
-    await newChat(client, { conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
 
     for (let turn = 1; turn <= INITIAL_TURNS; turn += 1) {
       await agent.queueTurn({
@@ -45,7 +45,7 @@ export default story(
       await sendText(client, conversationId, `History prompt ${turn}`)
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           return (
             view.messages.length >= turn && view.messages.at(-1)?.status === "completed"
           )

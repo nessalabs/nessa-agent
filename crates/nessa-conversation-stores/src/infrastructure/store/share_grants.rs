@@ -1119,13 +1119,6 @@ impl LocalConversationStore {
                 let id = change.conversation_id.to_string();
                 let conversation = read(&transaction, &change.conversation_id)?
                     .ok_or(ConversationError::NotFound)?;
-                // Asked inside the transaction that writes the grant, so a delete
-                // cannot land between the question and the write (row G8). A
-                // grant acts on the conversation: the policy wants it the
-                // initiator's and not deleted. The party it grants to was
-                // admitted before this transaction, by the caller. A revoke is
-                // `conversation.unshare`, which a deleted conversation's owner
-                // may still do.
                 let (organization, principal) = (
                     &change.initiator.organization_id,
                     &change.initiator.principal_id,
@@ -1697,7 +1690,7 @@ mod grant_use_audit {
         GrantUse {
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000891").unwrap(),
             action: "conversation.comment",
-            command: "conversation.message".into(),
+            command: "sessions.addNote".into(),
             principal_id: PrincipalId::new("gateway:peer").unwrap(),
             receiver_id: "receiver".into(),
             policy_revision: revision,
@@ -1725,7 +1718,7 @@ mod grant_use_audit {
         assert_eq!(stored["grant"]["policyRevision"], 3);
         assert!(stored["grant"]["personId"].is_null());
         assert_eq!(stored["requestId"], "note-1");
-        assert_eq!(stored["target"]["command"], "conversation.message");
+        assert_eq!(stored["target"]["command"], "sessions.addNote");
     }
 
     #[test]
@@ -1736,7 +1729,7 @@ mod grant_use_audit {
         other_receiver.receiver_id = "other-receiver".into();
         other_receiver.principal_id = PrincipalId::new("gateway:other").unwrap();
         let mut other_command = admitted(None, 3);
-        other_command.command = "conversation.steer".into();
+        other_command.command = "sessions.steer".into();
         other_command.action = "conversation.drive";
         commit_grant_use(&directory, &admitted(None, 3)).unwrap();
         commit_grant_use(&directory, &other_receiver).unwrap();

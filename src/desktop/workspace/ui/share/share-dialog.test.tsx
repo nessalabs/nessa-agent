@@ -114,7 +114,7 @@ const within = (scope: HTMLElement, selector: string) => {
   return found
 }
 const wireCodes =
-  /share_target_not_paired|share_grant_changed|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
+  /device_not_paired|revision_moved|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
 /** The source's calls, by method, a read being its grants and its choices. */
 const methods = (sharing: ReturnType<typeof inMemorySharing>) =>
   sharing.calls.map((call) => call.method)

@@ -20,16 +20,16 @@ export default story(
       "Initial plan",
       abort,
     )
-    const { conversationId: parent } = await forkChat(client, root)
-    const { conversationId: child } = await forkChat(client, parent)
-    const identity = await client.sessions.getIdentity({ conversationId: child })
-    assert.equal(identity.rootConversationId, root)
-    assert.equal(identity.parentConversationId, parent)
+    const { sessionId: parent } = await forkChat(client, root)
+    const { sessionId: child } = await forkChat(client, parent)
+    const identity = await client.sessions.getIdentity({ sessionId: child })
+    assert.equal(identity.rootSessionId, root)
+    assert.equal(identity.parentSessionId, parent)
     assert.equal(identity.delegatedBy, undefined)
-    const page = await client.sessions.getTranscript({ conversationId: child })
-    assert.equal(page.rootConversationId, root)
-    assert.equal(page.parentConversationId, parent)
-    assert.equal(page.turns[0].said, "Initial plan")
+    const page = await client.sessions.getTranscript({ sessionId: child })
+    assert.equal(page.rootSessionId, root)
+    assert.equal(page.parentSessionId, parent)
+    assert.equal(page.items[0].said, "Initial plan")
     const prompt = "What was the original plan?"
     await agent.queueTurn({
       steps: [
@@ -51,7 +51,7 @@ export default story(
         },
         {
           do: "text",
-          chunks: ["${identity.conversationId} found ", "${hits.turns.0.said}"],
+          chunks: ["${identity.sessionId} found ", "${hits.items.0.said}"],
         },
         { do: "end" },
       ],
@@ -67,19 +67,19 @@ export default story(
     )
     assert.equal(replyText(turn), `${child} found Initial plan`)
     const tools = await client.sessions.searchTranscript({
-      conversationId: child,
+      sessionId: child,
       query: "look up previous turns",
     })
     assert.ok(
-      tools.turns[0].tools?.some((tool) => tool.title === "Look up previous turns"),
+      tools.items[0].tools?.some((tool) => tool.title === "Look up previous turns"),
     )
     assert.deepEqual(
       (
         await client.sessions.searchTranscript({
-          conversationId: root,
+          sessionId: root,
           query: prompt,
         })
-      ).turns,
+      ).items,
       [],
     )
   },

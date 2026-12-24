@@ -5,7 +5,6 @@ use crate::application::{ListedConversation, Reader};
 use crate::domain::{ChannelId, ConversationRefusal};
 use nessa_session_view::view::ConversationListEntry;
 
-/// The most chats one `share.chats` answer lists.
 pub const MAX_SHARED_CHATS: usize = 200;
 
 /// The chats of one project a caller may read, newest first, and whether
@@ -17,15 +16,6 @@ pub struct SharedChats {
 }
 
 impl ConversationService {
-    /// The unarchived chats in `channel` that `caller` may read now, each
-    /// decided by the same `conversation.read` question every read asks, so
-    /// a share on the project or on the chat admits it and nothing else
-    /// does. A project that is not there, or that reaches the caller no
-    /// chat, answers no rows.
-    ///
-    /// # Errors
-    /// `Metadata` when the policy could not decide, and the storage errors
-    /// of the reads.
     pub async fn shared_chats(
         &self,
         caller: &ConversationCaller,

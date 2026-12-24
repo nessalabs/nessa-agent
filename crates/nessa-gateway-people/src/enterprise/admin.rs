@@ -1,19 +1,19 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_contract_people::methods::{
-    EnterpriseAdminsSet, EnterpriseAdminsSetError, EnterpriseInvite, EnterpriseInviteError,
-    EnterprisePersonRemove, EnterprisePersonRemoveError, EnterprisePersonRename,
-    EnterprisePersonRenameError, EnterprisePersonRestore, EnterprisePersonRestoreError,
-    EnterprisePersonSuspend, EnterprisePersonSuspendError, EnterpriseRemoveOrg,
-    EnterpriseRemoveOrgError, EnterpriseSetIdentity, EnterpriseSetIdentityError,
-    EnterpriseSetPolicy, EnterpriseSetPolicyError, EnterpriseWithdrawInvite,
-    EnterpriseWithdrawInviteError,
+    EnterpriseCreateInvite, EnterpriseCreateInviteError, EnterpriseRemoveOrganization,
+    EnterpriseRemoveOrganizationError, EnterpriseRemovePerson, EnterpriseRemovePersonError,
+    EnterpriseRenamePerson, EnterpriseRenamePersonError, EnterpriseRestorePerson,
+    EnterpriseRestorePersonError, EnterpriseRevokeInvite, EnterpriseRevokeInviteError,
+    EnterpriseSetAdmins, EnterpriseSetAdminsError, EnterpriseSetIdentity,
+    EnterpriseSetIdentityError, EnterpriseSetPolicy, EnterpriseSetPolicyError,
+    EnterpriseSuspendPerson, EnterpriseSuspendPersonError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseAdminsSetParams, EnterpriseInviteParams, EnterpriseInviteResult,
-    EnterprisePersonRenameParams, EnterprisePersonStandingParams, EnterpriseRemoveOrgParams,
-    EnterpriseRevisionResult, EnterpriseSetIdentityParams, EnterpriseSetPolicyParams,
-    EnterpriseWithdrawInviteParams,
+    EnterpriseCreateInviteParams, EnterpriseCreateInviteResult, EnterprisePersonStandingParams,
+    EnterpriseRemoveOrganizationParams, EnterpriseRenamePersonParams, EnterpriseRevisionResult,
+    EnterpriseRevokeInviteParams, EnterpriseSetAdminsParams, EnterpriseSetIdentityParams,
+    EnterpriseSetPolicyParams,
 };
 use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
 use nessa_enterprise::domain::{InviteRef, Milliseconds, OrgName, PersonId, Refusal, Revision};
@@ -46,10 +46,16 @@ impl EnterpriseArea {
             AdminRelayAnswer::SessionInvalid => Err(Refused::Because(E::SIGN_IN_REQUIRED)),
             AdminRelayAnswer::Conflict => {
                 let now = linked.moved_from(expected).await;
-                let revision = now.ok_or(Refused::Because(E::UNAVAILABLE))?.get();
-                Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
+                let revision = now
+                    .ok_or(Refused::Shared(SharedRefusal::Unavailable))?
+                    .get();
+                Err(Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                }))
             }
-            AdminRelayAnswer::Unavailable => Err(Refused::Unknown(E::UNAVAILABLE)),
+            AdminRelayAnswer::Unavailable => {
+                Err(Refused::UnknownShared(SharedRefusal::Unavailable))
+            }
             done @ (AdminRelayAnswer::Committed(_) | AdminRelayAnswer::Invited { .. }) => Ok(done),
         }
     }
@@ -63,7 +69,7 @@ impl EnterpriseArea {
             AdminRelayAnswer::Committed(revision) => Ok(EnterpriseRevisionResult {
                 revision: revision.get(),
             }),
-            _ => Err(Refused::Unknown(E::UNAVAILABLE)),
+            _ => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -83,16 +89,16 @@ async fn who_asks<'a, E: OfAdmin>(
 }
 
 #[async_trait]
-impl Handle<EnterpriseInvite> for EnterpriseArea {
+impl Handle<EnterpriseCreateInvite> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterpriseInviteParams,
-    ) -> Result<EnterpriseInviteResult, Refused<EnterpriseInviteError>> {
+        params: EnterpriseCreateInviteParams,
+    ) -> Result<EnterpriseCreateInviteResult, Refused<EnterpriseCreateInviteError>> {
         let name = OrgName::new(params.organization_name).ok();
         let until = Milliseconds::new(params.expires_at_ms).ok();
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: name
                 .zip(until)
@@ -101,7 +107,7 @@ impl Handle<EnterpriseInvite> for EnterpriseArea {
                     expires_at_ms,
                 }),
         };
-        let lost = Refused::Unknown(EnterpriseInviteError::EnterpriseUnavailable);
+        let lost = Refused::UnknownShared(SharedRefusal::Unavailable);
         let AdminRelayAnswer::Invited {
             revision,
             invite,
@@ -110,7 +116,7 @@ impl Handle<EnterpriseInvite> for EnterpriseArea {
         else {
             return Err(lost);
         };
-        Ok(EnterpriseInviteResult {
+        Ok(EnterpriseCreateInviteResult {
             revision: revision.get(),
             invite: invite.as_str().to_owned(),
             fingerprint: token.fingerprint().as_str().to_owned(),
@@ -121,15 +127,15 @@ impl Handle<EnterpriseInvite> for EnterpriseArea {
 }
 
 #[async_trait]
-impl Handle<EnterpriseWithdrawInvite> for EnterpriseArea {
+impl Handle<EnterpriseRevokeInvite> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterpriseWithdrawInviteParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseWithdrawInviteError>> {
+        params: EnterpriseRevokeInviteParams,
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRevokeInviteError>> {
         let invite = InviteRef::parse(&params.invite).ok();
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: invite.map(|invite| AdminChange::WithdrawInvite { invite }),
         };
@@ -138,15 +144,15 @@ impl Handle<EnterpriseWithdrawInvite> for EnterpriseArea {
 }
 
 #[async_trait]
-impl Handle<EnterpriseRemoveOrg> for EnterpriseArea {
+impl Handle<EnterpriseRemoveOrganization> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterpriseRemoveOrgParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRemoveOrgError>> {
+        params: EnterpriseRemoveOrganizationParams,
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRemoveOrganizationError>> {
         let organization = OrganizationId::new(params.organization).ok();
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: organization.map(|organization| AdminChange::RemoveOrg { organization }),
         };
@@ -163,7 +169,7 @@ impl Handle<EnterpriseSetPolicy> for EnterpriseArea {
     ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseSetPolicyError>> {
         let policy = policy(&params.policy);
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: Some(AdminChange::SetPolicy { policy }),
         };
@@ -180,7 +186,7 @@ impl Handle<EnterpriseSetIdentity> for EnterpriseArea {
     ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseSetIdentityError>> {
         let identity = identity_source(params.identity);
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: identity.map(|identity| AdminChange::SetIdentity { identity }),
         };
@@ -189,15 +195,15 @@ impl Handle<EnterpriseSetIdentity> for EnterpriseArea {
 }
 
 #[async_trait]
-impl Handle<EnterpriseAdminsSet> for EnterpriseArea {
+impl Handle<EnterpriseSetAdmins> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterpriseAdminsSetParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseAdminsSetError>> {
+        params: EnterpriseSetAdminsParams,
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseSetAdminsError>> {
         let admins = admin_set(params.admins);
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: admins.map(|admins| AdminChange::SetAdmins { admins }),
         };
@@ -206,16 +212,16 @@ impl Handle<EnterpriseAdminsSet> for EnterpriseArea {
 }
 
 #[async_trait]
-impl Handle<EnterprisePersonRename> for EnterpriseArea {
+impl Handle<EnterpriseRenamePerson> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterprisePersonRenameParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterprisePersonRenameError>> {
+        params: EnterpriseRenamePersonParams,
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRenamePersonError>> {
         let person = PersonId::new(params.person).ok();
         let name = PersonName::new(params.display_name).ok();
         let asked = Asked {
-            expected_revision: params.expected_revision,
+            expected_revision: params.if_revision,
             id_token: params.id_token,
             change: person
                 .zip(name)
@@ -230,43 +236,43 @@ impl Handle<EnterprisePersonRename> for EnterpriseArea {
 
 fn standing(params: EnterprisePersonStandingParams, change: fn(PersonId) -> AdminChange) -> Asked {
     Asked {
-        expected_revision: params.expected_revision,
+        expected_revision: params.if_revision,
         id_token: params.id_token,
         change: PersonId::new(params.person).ok().map(change),
     }
 }
 
 #[async_trait]
-impl Handle<EnterprisePersonSuspend> for EnterpriseArea {
+impl Handle<EnterpriseSuspendPerson> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: EnterprisePersonStandingParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterprisePersonSuspendError>> {
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseSuspendPersonError>> {
         let asked = standing(params, |person| AdminChange::Suspend { person });
         self.change(caller, asked).await
     }
 }
 
 #[async_trait]
-impl Handle<EnterprisePersonRemove> for EnterpriseArea {
+impl Handle<EnterpriseRemovePerson> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: EnterprisePersonStandingParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterprisePersonRemoveError>> {
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRemovePersonError>> {
         let asked = standing(params, |person| AdminChange::Remove { person });
         self.change(caller, asked).await
     }
 }
 
 #[async_trait]
-impl Handle<EnterprisePersonRestore> for EnterpriseArea {
+impl Handle<EnterpriseRestorePerson> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: EnterprisePersonStandingParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterprisePersonRestoreError>> {
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRestorePersonError>> {
         let asked = standing(params, |person| AdminChange::Restore { person });
         self.change(caller, asked).await
     }

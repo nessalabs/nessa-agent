@@ -49,7 +49,7 @@ Sources:
 
 ## Requirements
 
-- **PLUGCMD-001**: A manifest's `commands` names one to eight. Each has an `id` and a `title` under the limits a view's have ([APPPANE-001](app-panes.md)), the id unique among the app's commands; `on`, the kinds of reference it is for, each once and at least one, where `chat` is the only kind; and `view`, one of the app's own that a pane can show. Anything else is refused as an invalid manifest before anything is recorded, and so are commands on an app that runs a program, which has no views. The gateway names the commands in the installed list, where an app whose setup has not finished has none yet.
+- **PLUGCMD-001**: A manifest's `commands` names one to eight. Each has an `id` and a `title` under the limits a view's have ([APPPANE-001](app-panes.md)), the id unique among the app's commands; `on`, the kinds of reference it is for, each once and at least one, where `session` is the only kind; and `view`, one of the app's own that a pane can show. Anything else is refused as an invalid manifest before anything is recorded, and so are commands on an app that runs a program, which has no views. The gateway names the commands in the installed list, where an app whose setup has not finished has none yet.
   Required scenarios: commands-named, commands-refused, commands-listed
 - **PLUGCMD-002**: Every menu of a chat (its row's in each list, its tab's and its pane's) ends with the commands installed plugins have for a chat, under each plugin's name, in the order the manifest names them. A chat that has not started, or is on another gateway, has none. A removed plugin's commands go with it.
   Required scenarios: menu-lists-commands, nessas-own-items-come-first, no-commands-before-the-chat-starts, other-gateways-chat-has-none

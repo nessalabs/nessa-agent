@@ -13,7 +13,7 @@ describe("nativeHooksGateway", () => {
         gatewayEpoch: "0123456789abcdef0123456789abcdef",
         launchSources: [],
         runtimes: [],
-        agents: [
+        items: [
           {
             agent: "opencode",
             defaultModel: "m",

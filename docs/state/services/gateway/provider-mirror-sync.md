@@ -141,7 +141,7 @@ the final commit, and the store tests check the early puts
   copy of `protocol/providers/mcp/v1.json`; a result the schema refuses, a
   frame over 1 MiB or a `native` over 64 KiB closes the session. A sync reads
   at most 20 pages per scope and asks admission before each commit; the next
-  `issue.sync` goes on from the saved cursor. Each sync's counts (opened,
+  `issues.syncSource` goes on from the saved cursor. Each sync's counts (opened,
   followed, withdrawn, skipped, pages, rescans, expired cursors, stopped
   scopes) go to the probe's audit record.
 - The issue backup copies the whole issue database, so links, `native` and
@@ -186,7 +186,7 @@ configured with (as a sync does), then serves the saved mirrors. A scope that
 answers `revoked`, to a list or to a sync, is fenced: every mirror in it is
 withdrawn in one commit (keeping its issue id), its cursor and scan rows are
 dropped, and what is in flight for it is dropped by epoch. The list serves
-nothing and the source records `unauthorized`. Once access returns the scope
+nothing and the source records `not_signed_in`. Once access returns the scope
 is scanned in full and its items are shared again under the same ids.
 Withdrawal of a single item arrives as its removal or local-only put on the
 next page.
@@ -194,7 +194,7 @@ next page.
 Opening one mirror's discussion makes the same scope check, then reads that
 mirror's saved handle and version live (`provider_read`, then a final
 `provider_visible`) and serves its body and comments on that card. Revoked,
-gone or local-only answers `forbidden`; anything else that fails answers
+gone or local-only answers `not_allowed`; anything else that fails answers
 unavailable. Comments are never saved.
 
 Mirrors are ordinary issues, so the provider's content must not outlive its
@@ -204,7 +204,7 @@ shared fields in the issue row (title, description, labels) with a fixed
 only Nessa's own work on the issue (threads, decisions, comments) stays.
 
 Every list and sync saves its outcome on the source (`complete`, `paging`,
-`unauthorized` or `unreachable`) under the source-version fence, so
+`not_signed_in` or `unreachable`) under the source-version fence, so
 `issue.source.read` reports how the last sync ended.
 
 ## Model coverage

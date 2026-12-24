@@ -18,13 +18,15 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await newChat(owner, {
+    const { sessionId: conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
     await sendText(owner, conversationId, "Ship on Friday")
     const sums = async () => {
-      const { messages, pending } = await owner.sessions.get({ conversationId })
+      const { messages, pending } = await owner.sessions.get({
+        sessionId: conversationId,
+      })
       return [
         ...messages.map((message) => message.userText),
         ...pending.map((message) => message.text),
@@ -51,7 +53,7 @@ export default story(
         .locator(`[data-plugin="app:${WEEK_HELPER}"] [data-slot="plugin-tile"]`)
         .click()
       const row = page.locator(
-        '[data-tone="critical"] [data-app-permission="chats.change.everywhere"]',
+        '[data-tone="critical"] [data-app-permission="sessions.change.everywhere"]',
       )
       const control = row.getByRole("switch", { name: "Use all your chats" })
       await control.waitFor()
@@ -69,8 +71,8 @@ export default story(
         `the switch to show the gateway's answer, ${!from}`,
       )
       assert.deepEqual(
-        (await owner.plugins.getPermissions({ appId: WEEK_HELPER })).turnedOff,
-        from ? ["chats.change.everywhere"] : [],
+        (await owner.plugins.getPermissions({ pluginId: WEEK_HELPER })).turnedOff,
+        from ? ["sessions.change.everywhere"] : [],
       )
       await closeSettings(page, abort)
     }

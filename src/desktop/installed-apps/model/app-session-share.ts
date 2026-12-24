@@ -28,7 +28,7 @@ export type ShareEffect =
 export const unsharedSession: ShareState = { phase: "none", epoch: 0, holders: [] }
 
 export function issueEnds(code: string | undefined): boolean {
-  return code === "app_not_installed"
+  return code === "plugin_not_installed"
 }
 
 function tellAll(holders: readonly string[], news: ShareNews): ShareEffect[] {

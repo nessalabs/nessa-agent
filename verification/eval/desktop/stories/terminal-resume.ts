@@ -85,31 +85,31 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "terminal.resumeSettings",
-        "terminal.setResumeSettings",
-        "terminal.forgetSaved",
-        "agents.describe",
+        "terminals.list",
+        "terminals.getResumeSettings",
+        "terminals.setResumeSettings",
+        "terminals.deleteSaved",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       handle: (method, params) => {
-        if (method === "terminal.resumeSettings") {
+        if (method === "terminals.getResumeSettings") {
           return { ok: true, payload: resumePayload() }
         }
-        if (method === "terminal.setResumeSettings") {
+        if (method === "terminals.setResumeSettings") {
           state.enabled = Boolean(params.enabled)
           if (Array.isArray(params.rules)) {
             state.rules = params.rules as ResumeRule[]
@@ -119,7 +119,7 @@ export default story(
           }
           return { ok: true, payload: resumePayload() }
         }
-        if (method === "terminal.forgetSaved") {
+        if (method === "terminals.deleteSaved") {
           const id = String(params.terminalId ?? "")
           state.saved = state.saved.filter((entry) => entry.terminalId !== id)
           return { ok: true, payload: resumePayload() }

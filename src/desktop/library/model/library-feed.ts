@@ -205,7 +205,7 @@ function lastHeard(
   gatewayId: string,
   refusal: LibraryRefusal,
 ): readonly LibraryRow[] {
-  if (state.held === null || refusal === "forbidden" || refusal === "stale-cursor")
+  if (state.held === null || refusal === "not_allowed" || refusal === "stale-cursor")
     return []
   return unseen(
     state,

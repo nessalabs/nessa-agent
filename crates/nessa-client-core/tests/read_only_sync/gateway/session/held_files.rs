@@ -1,13 +1,10 @@
-//! `artifact.read` against a real native peer: the request names the file as
-//! the view does, a busy answer keeps the connection for the same range,
-//! refusals stay typed, and only canonical base64 is decoded.
 use super::super::super::held_files::decode;
 use super::*;
 use crate::read_only_sync::application::held_file::{HeldFileSource, RangeAnswer};
 use crate::read_only_sync::application::HeldFileRefusal;
 use crate::read_only_sync::domain::{HeldFile, HELD_FILE_RANGE_BYTES, MAX_HELD_FILE_BYTES};
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -31,7 +28,7 @@ fn refuse(socket: &mut PeerSocket, code: &str) {
     let read = request(socket);
     assert_eq!(
         read.method,
-        nessa_contract_work::methods::names::ARTIFACT_READ
+        nessa_contract_work::methods::names::ARTIFACTS_READ
     );
     send(
         socket,
@@ -48,7 +45,7 @@ fn ranges_and_sizes_are_the_schema_bounds() {
         "/../../protocol/product/v1.json"
     );
     let schema: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let params = &schema["$defs"]["ArtifactReadParams"]["properties"];
+    let params = &schema["$defs"]["ArtifactsReadParams"]["properties"];
     assert_eq!(params["maxBytes"]["maximum"], json!(HELD_FILE_RANGE_BYTES));
     assert_eq!(params["size"]["minimum"], json!(1));
     assert_eq!(params["size"]["maximum"], json!(MAX_HELD_FILE_BYTES));
@@ -60,14 +57,14 @@ fn a_range_names_the_file_as_the_view_does_and_its_answer_is_decoded() {
         let read = request(socket);
         assert_eq!(
             read.method,
-            nessa_contract_work::methods::names::ARTIFACT_READ
+            nessa_contract_work::methods::names::ARTIFACTS_READ
         );
         assert_eq!(
             read.params,
             json!({
-                "conversationId": CONVERSATION,
+                "sessionId": CONVERSATION,
                 "digest": format!("sha256:{}", "ab".repeat(32)),
-                "mimeType": "image/png",
+                "mediaType": "image/png",
                 "size": 40_000,
                 "offset": HELD_FILE_RANGE_BYTES,
                 "maxBytes": HELD_FILE_RANGE_BYTES,
@@ -97,10 +94,7 @@ fn a_range_names_the_file_as_the_view_does_and_its_answer_is_decoded() {
 #[test]
 fn a_busy_range_keeps_the_connection_for_the_same_range_again() {
     let (endpoint, peer) = peer(|socket| {
-        refuse(
-            socket,
-            ConversationErrorCode::TemporarilyUnavailable.as_str(),
-        );
+        refuse(socket, SessionErrorCode::Busy.as_str());
         answer(socket, json!({"offset": 0, "data": "AA=="}));
     });
     let mut connection = GatewayConnection::new(connect(&endpoint));
@@ -108,7 +102,7 @@ fn a_busy_range_keeps_the_connection_for_the_same_range_again() {
     assert_eq!(
         connection.read(&file(), range),
         Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable
+            SessionErrorCode::Busy
         )))
     );
     assert_eq!(
@@ -126,28 +120,27 @@ fn a_busy_range_keeps_the_connection_for_the_same_range_again() {
 fn refusals_are_typed_and_end_the_connection() {
     for (code, expected) in [
         (
-            ConversationErrorCode::AttachmentNotFound.as_str(),
+            SessionErrorCode::AttachmentNotFound.as_str(),
             GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             )),
         ),
         (
-            ConversationErrorCode::ConversationDeleted.as_str(),
+            SessionErrorCode::SessionDeleted.as_str(),
             GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::ConversationDeleted,
+                SessionErrorCode::SessionDeleted,
             )),
         ),
         (
-            "forbidden",
+            "not_allowed",
             GatewayError::HeldFile(HeldFileRefusal::Forbidden),
         ),
         (
-            "unauthorized",
+            "not_signed_in",
             GatewayError::HeldFile(HeldFileRefusal::Unauthorized),
         ),
-        // An older gateway without `artifact.read`: its own case.
         (
-            ConversationErrorCode::UnknownMethod.as_str(),
+            SessionErrorCode::NotSupported.as_str(),
             GatewayError::HeldFile(HeldFileRefusal::UnknownMethod),
         ),
         // A code this client was not taught is not passed on as if known.

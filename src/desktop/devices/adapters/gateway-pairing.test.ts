@@ -52,7 +52,7 @@ it("pins the current endpoint, isolates owner authentication, and disables recov
   const scope = await f.gateway.open("owner-secret", new AbortController().signal)
   const options = f.connect.mock.calls[0]![0]
   expect(options).toMatchObject({
-    url: "ws://127.0.0.1:7421/session",
+    url: "ws://127.0.0.1:7421/connection",
     auth: { credential: "owner-secret" },
     config: { retry: { maxAttempts: 1 }, reconnect: { enabled: false } },
   })
@@ -224,8 +224,8 @@ it("retires an owned result when abort lands between promise resolution and the 
 it("ends what was asked with the scope, so nothing is asked again after the page is left", async () => {
   const f = fixture()
   const lost = answeringClient({
-    "pairing.cancel": () => new Promise(() => {}),
-    "pairing.status": () => new Promise(() => {}),
+    "pairings.cancel": () => new Promise(() => {}),
+    "pairings.get": () => new Promise(() => {}),
   })
   f.connected.mockResolvedValue({ ...lost.calls } as never)
   const abort = new AbortController()
@@ -237,8 +237,8 @@ it("ends what was asked with the scope, so nothing is asked again after the page
   await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" })
   await expect(read).rejects.toMatchObject({ reason: "cancelled" })
   expect(lost.asked).toEqual([
-    { method: "pairing.cancel", params: { invitationId: id } },
-    { method: "pairing.status", params: { invitationId: id } },
+    { method: "pairings.cancel", params: { invitationId: id } },
+    { method: "pairings.get", params: { invitationId: id } },
   ])
 })
 

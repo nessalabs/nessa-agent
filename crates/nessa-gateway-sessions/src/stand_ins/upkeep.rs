@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::ConversationCaller;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 
@@ -54,11 +54,11 @@ pub struct KeptUpkeep {
 }
 
 const LOST: Failed = Failed {
-    code: ConversationErrorCode::ConversationStorageUnavailable,
+    code: SessionErrorCode::Unavailable,
     applied: Applied::Unknown,
 };
 
-fn nothing(code: ConversationErrorCode) -> Failed {
+fn nothing(code: SessionErrorCode) -> Failed {
     Failed {
         code,
         applied: Applied::No,
@@ -80,7 +80,7 @@ fn known(caller: &ConversationCaller) -> Result<(), Failed> {
     caller
         .actor()
         .map(|_| ())
-        .map_err(|_| nothing(ConversationErrorCode::InvalidRequest))
+        .map_err(|_| nothing(SessionErrorCode::InvalidRequest))
 }
 
 impl KeptUpkeep {
@@ -115,7 +115,7 @@ impl KeptUpkeep {
         let chat = chats
             .get_mut(&opened.chat)
             .filter(|chat| chat.belongs_to(&opened.acting))
-            .ok_or(nothing(ConversationErrorCode::ConversationNotFound))?;
+            .ok_or(nothing(SessionErrorCode::SessionNotFound))?;
         let changed = change(chat)?;
         if fault == Some(Fault::LosesTheAnswer) {
             return Err(LOST);
@@ -130,7 +130,7 @@ impl KeptUpkeep {
     ) -> Result<bool, Failed> {
         self.change(opened, |chat| {
             if chat.deleted.is_some() {
-                return Err(nothing(ConversationErrorCode::ConversationDeleted));
+                return Err(nothing(SessionErrorCode::SessionDeleted));
             }
             Ok(chat.said && change(chat))
         })
@@ -159,7 +159,7 @@ impl ChatUpkeep for KeptUpkeep {
             }
             Some((by, _)) if !same_request(by, &opened.acting) => Ok(false),
             Some((_, chose)) if *chose != artifacts => {
-                Err(nothing(ConversationErrorCode::IdempotencyConflict))
+                Err(nothing(SessionErrorCode::RequestReused))
             }
             Some(_) => Ok(true),
         })

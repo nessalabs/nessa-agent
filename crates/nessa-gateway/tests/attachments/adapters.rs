@@ -143,8 +143,6 @@ async fn ownership_is_the_conversation_contexts_own_rule_read_without_opening_an
     }
 }
 
-/// Uploading acts on the conversation and reading a held file back is
-/// `artifact.read`; the policy answers both alike today.
 async fn ownership_by_its_access_policy(action: AccessAction) {
     let repository = Arc::new(MemoryRepository::default());
     repository

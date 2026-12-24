@@ -34,7 +34,7 @@ export default story(
         role: "member" as const,
         state: "active" as const,
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         { action: "sessions.history", resource: { organizationId, id: gatewayId } },
       ],
@@ -54,14 +54,14 @@ export default story(
     )
     assert.equal(again.credential.id, credentialId)
 
-    await newChat(client, { conversationId: chatId, agent: "codex" })
+    await newChat(client, { sessionId: chatId, agent: "codex" })
     await agents.codex.queueTurn({
       steps: [{ do: "text", chunks: ["webhook setup reply"] }, { do: "end" }],
     })
     await sendText(client, chatId, "webhook setup turn")
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ sessionId: chatId })
         return view.messages.some(
           (msg) => msg.userText === "webhook setup turn" && msg.status === "completed",
         )
@@ -74,16 +74,16 @@ export default story(
     await assert.rejects(
       () =>
         client.sharing.setGrant({
-          conversationId: chatId,
+          sessionId: chatId,
           credentialId,
           capabilities: ["read"],
         }),
-      refusedWith("share_target_not_paired"),
+      refusedWith("device_not_paired"),
       "a credential with no webhook receiver is not a share target",
     )
     await assert.rejects(
-      () => client.sessions.getWebhookCursor({ conversationId: chatId, credentialId }),
-      refusedWith("conversations_not_configured"),
+      () => client.sessions.getWebhookCursor({ sessionId: chatId, credentialId }),
+      refusedWith("not_supported"),
       "a gateway with no webhook receiver refuses webhookCursor",
     )
   },

@@ -44,7 +44,8 @@ export default story(
       "Settings draws no app it installs",
     )
     assert.equal(
-      (await openedPackage(owner, owner.plugins.getPackage({ appId }))).review.digest,
+      (await openedPackage(owner, owner.plugins.getPackage({ pluginId: appId }))).review
+        .digest,
       digest,
     )
     for (const phase of ["requested", "installed"])

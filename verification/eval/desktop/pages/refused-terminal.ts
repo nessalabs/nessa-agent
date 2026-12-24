@@ -8,21 +8,23 @@ import {
 export const TOAST = "[data-toasts] [data-toast]"
 
 const METHODS = [
-  "server.health",
-  "auth.session",
-  "workspace.publish",
-  "conversation.subscribeList",
-  "conversation.unsubscribe",
-  "channel.list",
+  "gateway.getHealth",
+  "connection.get",
+  "window.publish",
+  "sessions.followList",
+  "sessions.followView",
+  "agents.follow",
+  "follows.stop",
+  "projects.list",
   "mcpServers.list",
-  "agents.describe",
+  "agents.listDetails",
   "agents.list",
-  "voice.status",
-  "share.received",
-  "share.candidates",
-  "org.linkStatus",
-  "budget.list",
-  "credential.list",
+  "voice.getStatus",
+  "shares.listReceived",
+  "shares.getCandidates",
+  "organization.getLink",
+  "budgets.list",
+  "credentials.list",
 ]
 
 export async function openWindowOnRefusedTerminals(

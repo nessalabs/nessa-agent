@@ -152,7 +152,7 @@ async fn isolated_tls_recipient_verifies_exact_signed_bytes() {
     assert!(headers.contains("content-type: application/json\r\n"));
     assert!(headers.contains("nessa-webhook-timestamp: 0\r\n"));
     assert!(headers.contains("nessa-webhook-id: 00000000-0000-0000-0000-000000000001\r\n"));
-    assert!(headers.contains("nessa-webhook-signature: v1=3ba781a84e593504463f3df9cba8d39cb6993768321265a4048b710e60b5ff04\r\n"));
+    assert!(headers.contains("nessa-webhook-signature: v1=a72c3186ae369222caf0a3e2b13be5acea8a96b9dba238b7ff72eaad4786c2f7\r\n"));
     assert_eq!(&request[split + 4..], message.body());
     recipient.finish();
 }

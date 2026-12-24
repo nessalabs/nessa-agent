@@ -63,7 +63,7 @@ it("accepts the actual manifest ready inventory and refuses one beyond its publi
     membershipId: "member",
     credentialId: "credential",
     audienceId: "gateway",
-    expiresAt: null,
+    expiresAtSeconds: null,
     grants: [],
     complete: true,
     methods: [...productReadyMethods],

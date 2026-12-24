@@ -26,11 +26,11 @@ it("accepts only a sealed success, without reopening or resolving protected use"
   expect(backend.changePassphrase).toHaveBeenCalledTimes(1)
 })
 it.each([
-  "vault_change_unchanged",
-  "vault_change_unchanged_audit_unavailable",
-  "vault_change_not_confirmed",
-  "vault_change_not_confirmed_audit_unavailable",
-  "vault_changed_audit_unavailable",
+  "vault_unchanged",
+  "vault_unchanged_unrecorded",
+  "vault_change_unconfirmed",
+  "vault_change_unconfirmed_unrecorded",
+  "vault_changed_unrecorded",
 ] as const)("retains %s and refuses automatic resubmission", async (code) => {
   const backend = source()
   vi.mocked(backend.changePassphrase).mockRejectedValue(new VaultRefusal(code))
@@ -59,7 +59,7 @@ it("keeps a policy refusal before admission retryable and never stores input", a
   await controller.submit("different synthetic replacement phrase")
   expect(controller.snapshot()).toEqual({ kind: "finished" })
 })
-it.each([new Error("lost response"), new VaultRefusal("vault_change_not_confirmed")])(
+it.each([new Error("lost response"), new VaultRefusal("vault_change_unconfirmed")])(
   "treats unknown delivery as recovery instead of unchanged",
   async (error) => {
     const backend = source()
@@ -69,7 +69,7 @@ it.each([new Error("lost response"), new VaultRefusal("vault_change_not_confirme
     await controller.submit("synthetic replacement phrase")
     expect(controller.snapshot()).toEqual({
       kind: "finished",
-      failure: "vault_change_not_confirmed",
+      failure: "vault_change_unconfirmed",
     })
   },
 )

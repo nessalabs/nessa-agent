@@ -1,12 +1,12 @@
-import type { ConversationTool } from "@nessa/client/internal"
+import type { SessionTool } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { createWidgetRegistry, gatewayApps, type WidgetPlugin } from "../../../widgets"
 import { gatewayToolWidget } from "./tool-widget"
 
 const conversation = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 
-const tool: ConversationTool = {
-  executionId: "run",
+const tool: SessionTool = {
+  turnId: "run",
   toolId: "call-1",
   title: "mcp.mcptest.show_chart",
   kind: "execute",
@@ -64,7 +64,7 @@ describe("a gateway tool call as a widget part", () => {
         hostInfo: { name: "Nessa", version: "test" },
         page: () => ({ styles: {}, timeZone: "UTC", platform: "web" }),
       },
-    }).observe({ conversationId: conversation, tools: [shown] })
+    }).observe({ sessionId: conversation, tools: [shown] })
     const part = gatewayToolWidget(conversation, shown)
     const plugin = part ? registry.plugin(part.widget.plugin) : undefined
     expect(plugin?.kind).toBe("app")

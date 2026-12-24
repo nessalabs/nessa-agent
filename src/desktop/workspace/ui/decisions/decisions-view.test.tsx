@@ -131,7 +131,7 @@ async function open(
               }
             : {
                 state: "decided" as const,
-                settledBy: "chat" as const,
+                settledBy: "session" as const,
                 atMs: 2,
                 text: sent.text.trim().slice(0, 1024),
               },
@@ -327,7 +327,7 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
           askedAtMs: 2,
           outcome: {
             state: "decided",
-            settledBy: "chat" as const,
+            settledBy: "session" as const,
             atMs: 3,
             text: "No one",
           },
@@ -343,7 +343,9 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
                     ? {
                         state: "decided" as const,
                         settledBy:
-                          state === "auto" ? ("auto_pick" as const) : ("chat" as const),
+                          state === "auto"
+                            ? ("auto_pick" as const)
+                            : ("session" as const),
                         atMs: 2,
                         text: state === "auto" ? "No one" : "Yes one",
                       }
@@ -605,7 +607,7 @@ function manualDecision() {
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
-                settledBy: "chat" as const,
+                settledBy: "session" as const,
                 atMs: 2,
                 text: "No one",
               },
@@ -755,7 +757,8 @@ it.each([
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
-                settledBy: path === "auto" ? ("auto_pick" as const) : ("chat" as const),
+                settledBy:
+                  path === "auto" ? ("auto_pick" as const) : ("session" as const),
                 atMs: 2,
                 text: path === "different words" ? "Yes one" : "No one",
               },

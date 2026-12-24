@@ -503,7 +503,7 @@ async fn signed_http_event_runs_deterministically_and_replays_after_reopen() {
     let server = fixture.server().await;
     let (status, receipt) = server.event("delivery-1").await;
     assert_eq!(status, 202, "{receipt}");
-    let execution = receipt["executionId"].as_str().unwrap();
+    let execution = receipt["turnId"].as_str().unwrap();
     fixture.completed(execution).await;
     assert_eq!(server.event("delivery-1").await, (202, receipt.clone()));
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
@@ -534,7 +534,7 @@ async fn concurrent_duplicates_share_a_turn_and_changed_payload_conflicts() {
             continue;
         }
         assert_eq!(status, 202, "{receipt}");
-        let current = receipt["executionId"].as_str().unwrap().to_owned();
+        let current = receipt["turnId"].as_str().unwrap().to_owned();
         if let Some(prior) = &execution {
             assert_eq!(prior, &current);
         }
@@ -542,7 +542,7 @@ async fn concurrent_duplicates_share_a_turn_and_changed_payload_conflicts() {
     }
     let (status, replay) = server.event("same").await;
     assert_eq!(status, 202, "{replay}");
-    assert_eq!(replay["executionId"].as_str(), execution.as_deref());
+    assert_eq!(replay["turnId"].as_str(), execution.as_deref());
     fixture.completed(execution.as_ref().unwrap()).await;
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
     assert_eq!(
@@ -553,9 +553,7 @@ async fn concurrent_duplicates_share_a_turn_and_changed_payload_conflicts() {
         409
     );
     let (_, other) = server.event("distinct").await;
-    fixture
-        .completed(other["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(other["turnId"].as_str().unwrap()).await;
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 2);
     drop(server);
     fixture.shutdown().await;
@@ -666,9 +664,7 @@ async fn current_authority_denies_replay_revocation_expiry_and_unavailability() 
     let fixture = Fixture::new(root.path(), id()).await;
     let server = fixture.server().await;
     let (_, receipt) = server.event("first").await;
-    fixture
-        .completed(receipt["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(receipt["turnId"].as_str().unwrap()).await;
     fixture.authority.unavailable.store(true, Ordering::SeqCst);
     assert_eq!(server.event("first").await.0, 503);
     fixture.authority.unavailable.store(false, Ordering::SeqCst);
@@ -718,9 +714,7 @@ async fn failed_storage_can_recover_with_same_delivery_without_fake_acceptance()
     fixture.commands.fail.store(false, Ordering::SeqCst);
     let (status, receipt) = server.event("recover").await;
     assert_eq!(status, 202, "{receipt}");
-    fixture
-        .completed(receipt["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(receipt["turnId"].as_str().unwrap()).await;
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
     drop(server);
     fixture.shutdown().await;
@@ -784,7 +778,7 @@ async fn execution_failure_is_separate_from_dispatch_and_an_explicit_new_event_c
     assert_eq!(status, 202, "{receipt}");
     fixture
         .terminal(
-            receipt["executionId"].as_str().unwrap(),
+            receipt["turnId"].as_str().unwrap(),
             nessa_session_view::view::ConversationMessageStatus::Failed,
         )
         .await;
@@ -792,9 +786,7 @@ async fn execution_failure_is_separate_from_dispatch_and_an_explicit_new_event_c
     assert!(fixture.provider.executions.lock().unwrap().is_empty());
     let (status, receipt) = server.event("explicit-retry").await;
     assert_eq!(status, 202, "{receipt}");
-    fixture
-        .completed(receipt["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(receipt["turnId"].as_str().unwrap()).await;
     let message = fixture.provider.messages.lock().unwrap()[0]
         .text_str()
         .to_owned();
@@ -864,7 +856,7 @@ async fn queued_event_can_be_stopped_with_existing_exact_turn_command_and_replay
             fixture.records.clone(),
             fixture.target.clone(),
             caller("cancel-queued-event"),
-            second["executionId"].as_str().unwrap().into(),
+            second["turnId"].as_str().unwrap().into(),
         )
         .await
         .unwrap();
@@ -874,12 +866,10 @@ async fn queued_event_can_be_stopped_with_existing_exact_turn_command_and_replay
     );
     assert_eq!(server.event("queued").await, (202, second.clone()));
     release.send(()).unwrap();
-    fixture
-        .completed(first["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(first["turnId"].as_str().unwrap()).await;
     fixture
         .terminal(
-            second["executionId"].as_str().unwrap(),
+            second["turnId"].as_str().unwrap(),
             nessa_session_view::view::ConversationMessageStatus::Cancelled,
         )
         .await;
@@ -1076,7 +1066,7 @@ async fn cancelled_http_response_keeps_successful_admission_durable_and_replayab
         .await
         .unwrap();
     let receipt: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(receipt["executionId"].as_str(), Some(execution.as_str()));
+    assert_eq!(receipt["turnId"].as_str(), Some(execution.as_str()));
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
     fixture.shutdown().await;
 }
@@ -1139,9 +1129,7 @@ async fn admission_task_failure_is_visible_and_recovers_its_slot() {
     fixture.authority.panic_read.store(false, Ordering::SeqCst);
     let (status, receipt) = server.event("task-panic").await;
     assert_eq!(status, 202);
-    fixture
-        .completed(receipt["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(receipt["turnId"].as_str().unwrap()).await;
     drop(server);
     fixture.shutdown().await;
 }
@@ -1172,9 +1160,7 @@ async fn fixture_creates_private_storage_without_repairing_its_temp_container() 
     let server = fixture.server().await;
     let (status, receipt) = server.event("private-storage").await;
     assert_eq!(status, 202);
-    fixture
-        .completed(receipt["executionId"].as_str().unwrap())
-        .await;
+    fixture.completed(receipt["turnId"].as_str().unwrap()).await;
     drop(server);
     fixture.shutdown().await;
 }

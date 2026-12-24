@@ -1,35 +1,33 @@
 use nessa_contract_work::methods::{
-    AppsApproveVersionError, AppsBlockSourceError, AppsCatalogueError, AppsCatalogueReadError,
-    AppsInstallError, AppsInstalledError, AppsIssueCredentialError, AppsPermissionsError,
-    AppsReadError, AppsReviewError, AppsRevokeCredentialsError, AppsSetMountedError,
-    AppsSetPermissionError, AppsStarterError, AppsStopError, AppsTransferBeginError,
-    AppsTransferReadError, AppsTransferWriteError, AppsUninstallError, AppsUpdateError,
+    PluginsBeginTransferError, PluginsCreateStarterError, PluginsGetCatalogPackageError,
+    PluginsGetPackageError, PluginsGetPermissionsError, PluginsInstallError,
+    PluginsIssueCredentialError, PluginsListCatalogError, PluginsListError,
+    PluginsReadTransferError, PluginsReviewError, PluginsRevokeCredentialsError,
+    PluginsSetPermissionError, PluginsSetPinnedError, PluginsSetSourceBlockedError,
+    PluginsSetVersionApprovedError, PluginsStopSessionsError, PluginsUninstallError,
+    PluginsUpdateError, PluginsWriteTransferError,
 };
-use nessa_gateway_frame::Refused;
-use nessa_installed_apps::application::{reason, AppsError};
+use nessa_gateway_frame::{reason, Reason, Refused};
+use nessa_installed_apps::application::{reason as why, AppsError};
 use nessa_installed_apps::transfer::TransferError;
 use nessa_product_values::ErrorCode;
 
 use super::malformed;
 
-pub(super) trait Told: ErrorCode + Sized {
-    const NOT_CONFIGURED: Self;
+pub(super) trait FromApps: ErrorCode + Sized {
+    const UNAVAILABLE: Reason<Self>;
+
+    fn told(error: AppsError) -> Option<Reason<Self>>;
 }
 
-pub(super) trait FromApps: Told {
-    const UNAVAILABLE: Self;
-
-    fn told(error: AppsError) -> Option<Self>;
+pub(super) trait FromTransfer: ErrorCode + Sized {
+    fn told(error: TransferError) -> Option<Reason<Self>>;
 }
 
-pub(super) trait FromTransfer: Told {
-    fn told(error: TransferError) -> Option<Self>;
-}
-
-fn said<E: FromApps>(error: AppsError) -> E {
+fn said<E: FromApps>(error: AppsError) -> Reason<E> {
     E::told(error).unwrap_or_else(|| {
         tracing::warn!(
-            reason = reason(error),
+            reason = why(error),
             "an apps method was refused for a reason it does not list"
         );
         E::UNAVAILABLE
@@ -37,11 +35,11 @@ fn said<E: FromApps>(error: AppsError) -> E {
 }
 
 pub(super) fn unread<E: FromApps>(error: AppsError) -> Refused<E> {
-    Refused::Because(said(error))
+    Refused::nothing_done(said(error))
 }
 
 pub(super) fn half_done<E: FromApps>(error: AppsError) -> Refused<E> {
-    Refused::Unknown(said(error))
+    Refused::maybe_done(said(error))
 }
 
 pub(super) fn unchanged<E: FromApps>(error: AppsError) -> Refused<E> {
@@ -67,21 +65,17 @@ pub(super) fn unchanged<E: FromApps>(error: AppsError) -> Refused<E> {
 }
 
 pub(super) fn not_held<E: FromTransfer>(error: TransferError) -> Refused<E> {
-    E::told(error).map_or_else(malformed, Refused::Because)
+    E::told(error).map_or_else(malformed, Refused::nothing_done)
 }
 
 macro_rules! told {
     ($($error:ident or $unavailable:ident { $($why:ident => $code:ident)* })*) => {$(
-        impl Told for $error {
-            const NOT_CONFIGURED: Self = Self::AppsNotConfigured;
-        }
-
         impl FromApps for $error {
-            const UNAVAILABLE: Self = Self::$unavailable;
+            const UNAVAILABLE: Reason<Self> = reason!(Self, $unavailable);
 
-            fn told(error: AppsError) -> Option<Self> {
+            fn told(error: AppsError) -> Option<Reason<Self>> {
                 match error {
-                    $(AppsError::$why => Some(Self::$code),)*
+                    $(AppsError::$why => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -90,136 +84,136 @@ macro_rules! told {
 }
 
 told! {
-    AppsStarterError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsCreateStarterError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        StorageUnavailable => Unavailable
     }
-    AppsReviewError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsReviewError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        StorageUnavailable => Unavailable
     }
-    AppsReadError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsGetPackageError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
     }
-    AppsCatalogueError or AppsStorageUnavailable {
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsListCatalogError or Unavailable {
+        StorageUnavailable => Unavailable
     }
-    AppsCatalogueReadError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsGetCatalogPackageError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
     }
-    AppsInstalledError or AppsStorageUnavailable {
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsListError or Unavailable {
+        StorageUnavailable => Unavailable
     }
-    AppsInstallError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        ReviewStale => AppReviewStale
-        Blocked => AppBlocked
-        AlreadyInstalled => AppAlreadyInstalled
-        LimitReached => AppsLimitReached
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsInstallError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        ReviewStale => PluginReviewStale
+        Blocked => PluginBlocked
+        AlreadyInstalled => PluginExists
+        LimitReached => PluginLimitReached
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsUpdateError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        ReviewStale => AppReviewStale
-        Blocked => AppBlocked
-        LimitReached => AppsLimitReached
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsUpdateError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        ReviewStale => PluginReviewStale
+        Blocked => PluginBlocked
+        LimitReached => PluginLimitReached
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsUninstallError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsUninstallError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsApproveVersionError or AppsStorageUnavailable {
-        PackageInvalid => AppPackageInvalid
-        PackageTooLarge => AppPackageTooLarge
-        ReviewStale => AppReviewStale
-        SourceMissing => AppSourceMissing
-        TeamRulesFull => AppTeamRulesFull
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
+    PluginsSetVersionApprovedError or Unavailable {
+        PackageInvalid => PluginPackageInvalid
+        PackageTooLarge => PluginPackageTooLarge
+        ReviewStale => PluginReviewStale
+        SourceMissing => PluginSourceMissing
+        TeamRulesFull => PluginRuleLimitReached
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
     }
-    AppsBlockSourceError or AppsStorageUnavailable {
-        RequestConflict => AppRequestConflict
-        TeamRulesFull => AppTeamRulesFull
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsSetSourceBlockedError or Unavailable {
+        RequestConflict => RequestReused
+        TeamRulesFull => PluginRuleLimitReached
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsSetMountedError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
+    PluginsSetPinnedError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
     }
-    AppsPermissionsError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
+    PluginsGetPermissionsError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
     }
-    AppsSetPermissionError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        PermissionNotRequested => AppPermissionNotRequested
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsSetPermissionError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        PermissionNotRequested => PluginPermissionNotRequested
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsIssueCredentialError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        Blocked => AppBlocked
-        ReviewStale => AppReviewStale
-        RequestsNothing => AppRequestsNothing
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsIssueCredentialError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        Blocked => PluginBlocked
+        ReviewStale => PluginReviewStale
+        RequestsNothing => PluginRequestsNothing
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsRevokeCredentialsError or AppCredentialsUnavailable {
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialConflict => AppCredentialConflict
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsRevokeCredentialsError or Unavailable {
+        AuditUnavailable => AuditUnavailable
+        CredentialConflict => PluginCredentialConflict
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
-    AppsStopError or AppsStorageUnavailable {
-        NotInstalled => AppNotInstalled
-        StorageUnavailable => AppsStorageUnavailable
-        AuditUnavailable => AppsAuditUnavailable
-        CredentialsUnavailable => AppCredentialsUnavailable
-        ConversationsUnavailable => AppConversationsUnavailable
+    PluginsStopSessionsError or Unavailable {
+        NotInstalled => PluginNotInstalled
+        StorageUnavailable => Unavailable
+        AuditUnavailable => AuditUnavailable
+        CredentialsUnavailable => Unavailable
+        ConversationsUnavailable => Unavailable
     }
 }
 
 macro_rules! held {
     ($($error:ident { $($why:ident => $code:ident)* })*) => {$(
         impl FromTransfer for $error {
-            fn told(error: TransferError) -> Option<Self> {
+            fn told(error: TransferError) -> Option<Reason<Self>> {
                 match error {
-                    $(TransferError::$why => Some(Self::$code),)*
+                    $(TransferError::$why => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -228,47 +222,33 @@ macro_rules! held {
 }
 
 held! {
-    AppsStarterError {
-        NotFound => AppTransferNotFound
-        Capacity => AppTransferCapacity
-        TooLarge => AppPackageTooLarge
+    PluginsCreateStarterError {
+        NotFound => PluginTransferNotFound
+        Capacity => PluginTransferLimitReached
+        TooLarge => PluginPackageTooLarge
     }
-    AppsReadError {
-        NotFound => AppTransferCapacity
-        Capacity => AppTransferCapacity
-        TooLarge => AppPackageTooLarge
+    PluginsGetPackageError {
+        NotFound => PluginTransferLimitReached
+        Capacity => PluginTransferLimitReached
+        TooLarge => PluginPackageTooLarge
     }
-    AppsCatalogueReadError {
-        NotFound => AppTransferCapacity
-        Capacity => AppTransferCapacity
-        TooLarge => AppPackageTooLarge
+    PluginsGetCatalogPackageError {
+        NotFound => PluginTransferLimitReached
+        Capacity => PluginTransferLimitReached
+        TooLarge => PluginPackageTooLarge
     }
-    AppsReviewError { NotFound => AppTransferNotFound }
-    AppsInstallError { NotFound => AppTransferNotFound }
-    AppsUpdateError { NotFound => AppTransferNotFound }
-    AppsApproveVersionError { NotFound => AppTransferNotFound }
-    AppsTransferBeginError {
-        NotFound => AppTransferCapacity
-        Capacity => AppTransferCapacity
-        TooLarge => AppPackageTooLarge
+    PluginsReviewError { NotFound => PluginTransferNotFound }
+    PluginsInstallError { NotFound => PluginTransferNotFound }
+    PluginsUpdateError { NotFound => PluginTransferNotFound }
+    PluginsSetVersionApprovedError { NotFound => PluginTransferNotFound }
+    PluginsBeginTransferError {
+        NotFound => PluginTransferLimitReached
+        Capacity => PluginTransferLimitReached
+        TooLarge => PluginPackageTooLarge
     }
-    AppsTransferWriteError {
-        NotFound => AppTransferNotFound
-        Mismatch => AppTransferMismatch
+    PluginsWriteTransferError {
+        NotFound => PluginTransferNotFound
+        Mismatch => PluginTransferMismatch
     }
-    AppsTransferReadError { NotFound => AppTransferNotFound }
-}
-
-macro_rules! only_transfers {
-    ($($error:ident)*) => {$(
-        impl Told for $error {
-            const NOT_CONFIGURED: Self = Self::AppsNotConfigured;
-        }
-    )*};
-}
-
-only_transfers! {
-    AppsTransferBeginError
-    AppsTransferWriteError
-    AppsTransferReadError
+    PluginsReadTransferError { NotFound => PluginTransferNotFound }
 }

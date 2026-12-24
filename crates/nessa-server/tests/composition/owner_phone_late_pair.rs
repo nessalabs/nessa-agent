@@ -101,13 +101,13 @@ fn observer(
     token: &str,
     params: Value,
 ) -> tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<TcpStream>> {
-    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
     let challenge = response(&mut socket);
-    socket.send(tungstenite::Message::Text(json!({"type":"req","id":"1","method":"session.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"nessa-cli"},"surface":{"kind":"cli","instance":"nessa-cli"}}}).to_string().into())).unwrap();
+    socket.send(tungstenite::Message::Text(json!({"type":"req","id":"1","method":"connection.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"nessa-cli"},"surface":{"kind":"cli","instance":"nessa-cli"}}}).to_string().into())).unwrap();
     assert_eq!(response(&mut socket)["ok"], true);
     socket
         .send(tungstenite::Message::Text(
-            json!({"type":"req","id":"2","method":"phone.authorize","params":params})
+            json!({"type":"req","id":"2","method":"phones.authorize","params":params})
                 .to_string()
                 .into(),
         ))
@@ -233,7 +233,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     clock.0.store(staging.expires_at_ms() + 1, Ordering::SeqCst);
     let terminal = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
-        client.ok("phone.authorize", params.clone())
+        client.ok("phones.authorize", params.clone())
     });
     assert_eq!(terminal["phase"], "terminal");
     assert_eq!(terminal["terminal"]["cause"], "expired");

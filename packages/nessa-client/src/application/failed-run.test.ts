@@ -10,24 +10,24 @@ const refused = (code: string) => new NessaRpcError(code, "raw", undefined, RUN)
 
 it("[DEVRUN-008|test|outages-only] names the run of an outage and of a lost answer, never of a refusal", () => {
   expect(failedRun(new RetryableConnectError("lost", RUN))).toBe(RUN)
-  for (const code of ["internal_error", "nessa_cloud_upstream_unavailable", "timeout"])
+  for (const code of ["internal_error", "cloud_unreachable", "timeout"])
     expect(failedRun(refused(code))).toBe(RUN)
-  for (const code of ["forbidden", "unauthorized", "unknown_method", "vault_locked"])
+  for (const code of ["not_allowed", "not_signed_in", "not_supported", "vault_locked"])
     expect(failedRun(refused(code))).toBeUndefined()
   expect(failedRun(new Error("other"))).toBeUndefined()
 })
 
 it("[DEVRUN-008|test|outages-only] reads the same runs from a grouped call's failure", () => {
   const ended = (code: string) =>
-    new Refusal("nessaCloud.signIn", code, "no", {
+    new Refusal("cloud.signIn", code, "no", {
       message: "raw",
       listed: true,
       runId: RUN,
       cause: refused(code),
     })
   const failed = (reason: "timed_out" | "lost") =>
-    new CallFailed("nessaCloud.signIn", reason, "unknown", { runId: RUN })
-  expect(failedRun(ended("nessa_cloud_audit_unavailable"))).toBe(RUN)
+    new CallFailed("cloud.signIn", reason, "unknown", { runId: RUN })
+  expect(failedRun(ended("audit_unavailable"))).toBe(RUN)
   expect(failedRun(ended("vault_locked"))).toBeUndefined()
   expect(failedRun(failed("timed_out"))).toBe(RUN)
   expect(failedRun(failed("lost"))).toBeUndefined()

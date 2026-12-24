@@ -10,8 +10,8 @@ use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
     shapes::{
-        IssueCard, IssueCounts, IssueFollowParams, IssueFollowed, IssueGithubMark,
-        IssueGithubReads, IssueProjectCount, IssueSourceState,
+        IssueCard, IssueCounts, IssueGithubMark, IssueGithubReads, IssueProjectCount,
+        IssueSourceState, IssuesFollowParams, IssuesFollowed,
     },
 };
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
@@ -64,7 +64,7 @@ struct Reader<'a> {
 }
 
 struct Facts {
-    told: Vec<IssueFollowed>,
+    told: Vec<IssuesFollowed>,
     unread: bool,
 }
 
@@ -85,7 +85,7 @@ impl Board {
             service,
             session,
             &self.owner,
-            nessa_contract_work::methods::names::ISSUE_FOLLOW,
+            nessa_contract_work::methods::names::ISSUES_FOLLOW,
         )
         .map_err(|_| unavailable())?
         .ok_or_else(not_permitted)?;
@@ -113,7 +113,7 @@ impl Issues {
     pub(in crate::product) fn new(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
-        follow: &IssueFollowParams,
+        follow: &IssuesFollowParams,
     ) -> Option<Self> {
         let named = follow
             .owner
@@ -168,7 +168,7 @@ impl Issues {
 #[async_trait]
 impl Followed for Issues {
     type Caller = AuthenticatedSession;
-    type Change = IssueFollowed;
+    type Change = IssuesFollowed;
 
     async fn changed(&mut self) -> Woken {
         let Some(kept) = &mut self.kept else {
@@ -184,7 +184,7 @@ impl Followed for Issues {
         &mut self,
         session: &AuthenticatedSession,
         after: Option<&Place>,
-    ) -> Result<Read<IssueFollowed>, NotRead> {
+    ) -> Result<Read<IssuesFollowed>, NotRead> {
         let never = || NotRead::Refused(SharedRefusal::NotSupported.into());
         let service = &self.kept.as_ref().ok_or_else(never)?.service;
         let _turn = request_turn(&self.board.state).await?;
@@ -224,7 +224,7 @@ impl Followed for Issues {
         let last = changed.last().map_or(seq, |issue| issue.change_seq);
         let changes = reader.shown(&changed, &reach, place).await?;
         let then = if changed.len() == READ_AT_ONCE {
-            Then::ReadOn(place(last))
+            Then::ReadOn(Some(place(last)))
         } else {
             let Facts { told, unread } = reader.facts(&reach).await?;
             Then::Rest {
@@ -279,7 +279,7 @@ impl Reader<'_> {
         changed: &[Issue],
         reach: &Reach,
         place: impl Fn(u64) -> Place,
-    ) -> Result<Vec<Row<IssueFollowed>>, NotRead> {
+    ) -> Result<Vec<Row<IssuesFollowed>>, NotRead> {
         let mut rows = Vec::with_capacity(changed.len());
         for issue in changed {
             let may_read = match reach.allowed.get(&issue.project) {
@@ -307,7 +307,7 @@ impl Reader<'_> {
                 })
                 .collect();
             return Ok(Facts {
-                told: vec![IssueFollowed {
+                told: vec![IssuesFollowed {
                     counts: Some(IssueCounts { projects }),
                     ..nothing()
                 }],
@@ -330,7 +330,7 @@ impl Reader<'_> {
             return Ok(());
         };
         if !self
-            .also_may(nessa_contract_work::methods::names::ISSUE_READ_SOURCE)
+            .also_may(nessa_contract_work::methods::names::ISSUES_GET_SOURCE)
             .await?
         {
             return Ok(());
@@ -338,7 +338,7 @@ impl Reader<'_> {
         let owner = self.board.owner.clone();
         let Ok(view) = sources.view(owner, project.clone()).await else {
             facts.unread = true;
-            facts.told.push(IssueFollowed {
+            facts.told.push(IssuesFollowed {
                 source_unreadable: Some(true),
                 ..nothing()
             });
@@ -346,7 +346,7 @@ impl Reader<'_> {
         };
         let provider = self.provider(project, &view).await;
         facts.unread = provider.is_err();
-        facts.told.push(IssueFollowed {
+        facts.told.push(IssuesFollowed {
             source: Some(IssueSourceState {
                 available_provider: provider.unwrap_or_default(),
                 project_id: project.as_str().to_owned(),
@@ -382,7 +382,7 @@ impl Reader<'_> {
             return Ok(());
         };
         if !self
-            .also_may(nessa_contract_work::methods::names::ISSUE_READ_GITHUB)
+            .also_may(nessa_contract_work::methods::names::ISSUES_GET_GITHUB)
             .await?
         {
             return Ok(());
@@ -395,7 +395,7 @@ impl Reader<'_> {
                 mark,
             })
             .collect();
-        facts.told.push(IssueFollowed {
+        facts.told.push(IssuesFollowed {
             github: Some(IssueGithubReads { reads }),
             ..nothing()
         });
@@ -449,8 +449,8 @@ impl Told {
     }
 }
 
-fn nothing() -> IssueFollowed {
-    IssueFollowed {
+fn nothing() -> IssuesFollowed {
+    IssuesFollowed {
         issue: None,
         source: None,
         source_unreadable: None,
@@ -459,8 +459,8 @@ fn nothing() -> IssueFollowed {
     }
 }
 
-fn card(issue: IssueCard) -> IssueFollowed {
-    IssueFollowed {
+fn card(issue: IssueCard) -> IssuesFollowed {
+    IssuesFollowed {
         issue: Some(issue),
         ..nothing()
     }

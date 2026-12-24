@@ -1,4 +1,4 @@
-import type { ConversationListResult, ConversationView } from "../generated/product.js"
+import type { SessionsListResult, SessionView } from "../generated/product.js"
 import { bounds } from "../generated/product.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import type { ClientGroups } from "./client-groups.js"
@@ -19,16 +19,16 @@ const tools = Object.freeze([
   Object.freeze({
     name: "nessa_conversation_read",
     description:
-      "Read a conversation's bounded current replacement view, including lifecycle, messages, pending input, tools and permission choices. Inspect truncated and transcriptState for incomplete history. This uses conversation.read, which may open or restore provider state. It does not send a message or answer a permission review.",
+      "Read a conversation's bounded current replacement view, including lifecycle, messages, pending input, tools and permission choices. Inspect truncated and transcriptState for incomplete history. This uses sessions.get, which may open or restore provider state. It does not send a message or answer a permission review.",
     inputSchema: Object.freeze({
       type: "object",
       properties: Object.freeze({
-        conversationId: Object.freeze({
+        sessionId: Object.freeze({
           type: "string",
           pattern: conversationIdPattern.source,
         }),
       }),
-      required: Object.freeze(["conversationId"]),
+      required: Object.freeze(["sessionId"]),
       additionalProperties: false,
     }),
   }),
@@ -71,7 +71,7 @@ export type ConversationReadTools = {
   readonly call: (
     name: string,
     args: unknown,
-  ) => Promise<ConversationListResult | ConversationView>
+  ) => Promise<SessionsListResult | SessionView>
 }
 
 /** Accept own data fields only, as a parsed JSON object would supply. */
@@ -110,16 +110,16 @@ export function createConversationReadTools({
           return sessions.list({ archived })
         }
         case "nessa_conversation_read": {
-          const input = argumentsObject(args, ["conversationId"])
-          const conversationId = Object.hasOwn(input, "conversationId")
-            ? input.conversationId
+          const input = argumentsObject(args, ["sessionId"])
+          const conversationId = Object.hasOwn(input, "sessionId")
+            ? input.sessionId
             : undefined
           if (
             typeof conversationId !== "string" ||
             !conversationIdPattern.test(conversationId)
           )
-            throw new TypeError("conversationId must be a canonical UUID")
-          return sessions.get({ conversationId })
+            throw new TypeError("sessionId must be a canonical UUID")
+          return sessions.get({ sessionId: conversationId })
         }
         default:
           throw new TypeError("Unknown conversation read tool")

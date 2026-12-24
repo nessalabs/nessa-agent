@@ -32,7 +32,7 @@ export async function settled(
 ): Promise<string | undefined> {
   const turn = await waitFor(
     async () =>
-      (await client.sessions.get({ conversationId })).messages.find(
+      (await client.sessions.get({ sessionId: conversationId })).messages.find(
         (each) => each.userText === text,
       ),
     (found) => found?.status !== undefined && ENDED.includes(found.status),

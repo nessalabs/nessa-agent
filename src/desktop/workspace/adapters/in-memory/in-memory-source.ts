@@ -475,7 +475,7 @@ export function inMemorySource(
             ? { state: "returned", reason: text, settledBy: "pill", atMs: at }
             : {
                 state: "decided",
-                settledBy: message.expectedAskId === undefined ? "chat" : "pill",
+                settledBy: message.expectedAskId === undefined ? "session" : "pill",
                 text,
                 ...(choice >= 0 ? { choice } : {}),
                 atMs: at,

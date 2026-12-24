@@ -9,7 +9,7 @@ use crate::application::SelectionRecord;
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 mod model_changes;
 pub(super) use model_changes::cause_name;
 mod person_links;
@@ -1390,7 +1390,7 @@ impl ConversationRepository for LocalConversationStore {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         agent_switches::note_failure(self, id, request_id, code)
     }
@@ -1442,7 +1442,7 @@ impl ConversationRepository for LocalConversationStore {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         model_changes::finish(self, id, request_id, state, terminal_failure_code)
     }

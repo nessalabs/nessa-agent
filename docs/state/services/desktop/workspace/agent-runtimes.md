@@ -104,7 +104,7 @@ answer, its status's generation):
   the row stops checking.
 
 A refusal stops checking and shows why, mapped from the generated
-`AgentRuntimeCommandErrorCode` and the gateway's own `forbidden` and
+`AgentRuntimeCommandErrorCode` and the gateway's own `not_allowed` and
 `invalid_request`: Re-check budget spent (with the wait, until it passes), the
 path's reason, a pin whose path is not a full path, a managed gateway, a gateway
 that runs no agents, not an admin, the pin not saved, the gateway busy. Only a

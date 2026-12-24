@@ -14,7 +14,7 @@ mod voice;
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{agent_exit, error_code, refusal_causes, ConversationError};
 use nessa_conversation::refused_command::{applied, ChatCommand};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
 
 pub use answering::ServiceAnswers;
@@ -32,7 +32,7 @@ pub use voice::ServiceDecisions;
 use crate::failed::Failed;
 use crate::refusals::{Beside, NotRun};
 
-pub(crate) fn told(method: &'static str, error: &ConversationError) -> ConversationErrorCode {
+pub(crate) fn told(method: &'static str, error: &ConversationError) -> SessionErrorCode {
     let code = error_code(error);
     tracing::warn!(
         method,
@@ -72,24 +72,22 @@ fn beside(error: &ConversationError) -> Option<Beside> {
 
 fn command(method: &str) -> Option<ChatCommand> {
     Some(match method {
-        names::CONVERSATION_SET_MODEL | names::CONVERSATION_SWITCH_AGENT => {
-            ChatCommand::ChooseAgentOrModel
-        }
-        names::CONVERSATION_RESET_SANDBOX => ChatCommand::ResetSandbox,
-        names::CONVERSATION_CLOSE => ChatCommand::Close,
-        names::CONVERSATION_ANSWER => ChatCommand::Answer,
-        names::CONVERSATION_SEND | names::CONVERSATION_STEER => ChatCommand::Submit,
-        names::CONVERSATION_SET_APPROVAL_MODE
-        | names::CONVERSATION_START_FRESH
-        | names::CONVERSATION_REORDER
-        | names::CONVERSATION_REMOVE
-        | names::CONVERSATION_CANCEL
-        | names::CONVERSATION_ANSWER_QUESTION
-        | names::CONVERSATION_CREATE
-        | names::CONVERSATION_FORK
-        | names::CONVERSATION_SET_PROFILE
-        | names::CONVERSATION_STOP
-        | names::CONVERSATION_MESSAGE => ChatCommand::Other,
+        names::SESSIONS_SET_MODEL | names::SESSIONS_SET_AGENT => ChatCommand::ChooseAgentOrModel,
+        names::SESSIONS_RESET_SANDBOX => ChatCommand::ResetSandbox,
+        names::SESSIONS_CLOSE => ChatCommand::Close,
+        names::REVIEWS_ANSWER => ChatCommand::Answer,
+        names::SESSIONS_SEND | names::SESSIONS_STEER => ChatCommand::Submit,
+        names::SESSIONS_SET_APPROVAL_MODE
+        | names::SESSIONS_START_FRESH
+        | names::SESSIONS_REORDER_TURNS
+        | names::TURNS_REMOVE
+        | names::REVIEWS_CANCEL
+        | names::QUESTIONS_ANSWER
+        | names::SESSIONS_CREATE
+        | names::SESSIONS_FORK
+        | names::SESSIONS_SET_PROFILE
+        | names::TURNS_STOP
+        | names::SESSIONS_ADD_NOTE => ChatCommand::Other,
         _ => return None,
     })
 }
@@ -119,14 +117,14 @@ mod tests {
 
     fn certain(error: fn() -> ConversationError) -> Vec<&'static str> {
         [
-            names::CONVERSATION_SET_MODEL,
-            names::CONVERSATION_SWITCH_AGENT,
-            names::CONVERSATION_SET_APPROVAL_MODE,
-            names::CONVERSATION_START_FRESH,
-            names::CONVERSATION_RESET_SANDBOX,
-            names::CONVERSATION_REORDER,
-            names::CONVERSATION_REMOVE,
-            names::CONVERSATION_CLOSE,
+            names::SESSIONS_SET_MODEL,
+            names::SESSIONS_SET_AGENT,
+            names::SESSIONS_SET_APPROVAL_MODE,
+            names::SESSIONS_START_FRESH,
+            names::SESSIONS_RESET_SANDBOX,
+            names::SESSIONS_REORDER_TURNS,
+            names::TURNS_REMOVE,
+            names::SESSIONS_CLOSE,
         ]
         .into_iter()
         .filter(|method| not_run(method)(error()).applied == Applied::No)
@@ -137,20 +135,17 @@ mod tests {
     fn spec_sessarea_016_each_way_to_run_a_chat_knows_what_it_refused() {
         assert_eq!(
             certain(|| ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::TemporarilyUnavailable,
+                code: SessionErrorCode::Busy,
             }),
-            [
-                names::CONVERSATION_SET_MODEL,
-                names::CONVERSATION_SWITCH_AGENT
-            ]
+            [names::SESSIONS_SET_MODEL, names::SESSIONS_SET_AGENT]
         );
         assert_eq!(
             certain(|| ConversationError::RevisionChanged),
-            [names::CONVERSATION_RESET_SANDBOX]
+            [names::SESSIONS_RESET_SANDBOX]
         );
         let gone = certain(|| ConversationError::Agent(AgentError::AgentUnavailable));
         assert_eq!(gone.len(), 7);
-        assert!(!gone.contains(&names::CONVERSATION_CLOSE));
+        assert!(!gone.contains(&names::SESSIONS_CLOSE));
     }
 
     #[test]
@@ -160,11 +155,10 @@ mod tests {
             (PermissionSelectionState::Consumed, Applied::Unknown),
             (PermissionSelectionState::Unknown, Applied::Unknown),
         ] {
-            let refused =
-                not_run(names::CONVERSATION_ANSWER)(ConversationError::PermissionAnswer {
-                    error: AgentError::StalePermission,
-                    selection,
-                });
+            let refused = not_run(names::REVIEWS_ANSWER)(ConversationError::PermissionAnswer {
+                error: AgentError::StalePermission,
+                selection,
+            });
             assert_eq!(refused.applied, expected);
             assert_eq!(refused.beside, Some(Beside::Permission(selection)));
         }
@@ -173,12 +167,12 @@ mod tests {
     #[test]
     fn spec_sessarea_088_a_turn_refused_after_it_was_kept_is_not_called_untaken() {
         let early = || ConversationError::AskChanged;
-        for method in [names::CONVERSATION_SEND, names::CONVERSATION_STEER] {
+        for method in [names::SESSIONS_SEND, names::SESSIONS_STEER] {
             assert_eq!(not_run(method)(early()).applied, Applied::No);
             let late = ConversationError::AfterItBegan(Box::new(early()));
             assert_eq!(not_run(method)(late).applied, Applied::Unknown);
         }
-        let stop = not_run(names::CONVERSATION_STOP)(early());
+        let stop = not_run(names::TURNS_STOP)(early());
         assert_eq!(stop.applied, Applied::Unknown);
     }
 

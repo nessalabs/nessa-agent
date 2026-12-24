@@ -27,7 +27,7 @@ A control reads the same table. One that arrives with one of these three codes g
 
 1. `REFUSALS` chooses the sentence. `rejectedBeforeDispatch` chooses certainty. The sentence does not decide certainty.
 2. The three access sentences stay distinct. Each names its own timing.
-3. `conversationId`, `requestId`, and `executionId` are the values the caller passed. `retry()` runs that same closure.
+3. `sessionId`, `requestId`, and `turnId` are the values the caller passed. `retry()` runs that same closure.
 4. The wire text is not the sentence. The reproduction's cause message is `"access changed"`; the sentence is the row above.
 5. The desktop reason map stays. `revoked` remains `invalid-request` there. That reason has no panel sentence of its own, so a panel that met this error would show the client sentence. There is one copy of the words.
 

@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client/internal"
+import type { AgentsListDetailsResult, AgentsListResult } from "@nessa/client/internal"
 import described from "../../../protocol/defaults/agents-described.json"
 import listed from "../../../protocol/defaults/agents-listed-fixture.json"
 import { learnAgents } from "../../onboarding/model/onboarding"
@@ -30,19 +30,24 @@ import {
   type WaitingInvite,
 } from "./index"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const groups: GroupView[] = [
-  { id: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },
-  { id: "design", parentId: "org", name: "Design", memberCount: 7 },
-  { id: "product-design", parentId: "design", name: "Product design", memberCount: 4 },
-  { id: "brand", parentId: "design", name: "Brand", memberCount: 3 },
-  { id: "motion", parentId: "brand", name: "Motion", memberCount: 2 },
-  { id: "eng", parentId: "org", name: "Engineering", memberCount: 9 },
-  { id: "platform", parentId: "eng", name: "Platform", memberCount: 4 },
-  { id: "gateway", parentId: "platform", name: "Gateway", memberCount: 2 },
-  { id: "desktop", parentId: "eng", name: "Desktop", memberCount: 3 },
-  { id: "ops", parentId: "org", name: "Operations", memberCount: 2 },
+  { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },
+  { groupId: "design", parentId: "org", name: "Design", memberCount: 7 },
+  {
+    groupId: "product-design",
+    parentId: "design",
+    name: "Product design",
+    memberCount: 4,
+  },
+  { groupId: "brand", parentId: "design", name: "Brand", memberCount: 3 },
+  { groupId: "motion", parentId: "brand", name: "Motion", memberCount: 2 },
+  { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 9 },
+  { groupId: "platform", parentId: "eng", name: "Platform", memberCount: 4 },
+  { groupId: "gateway", parentId: "platform", name: "Gateway", memberCount: 2 },
+  { groupId: "desktop", parentId: "eng", name: "Desktop", memberCount: 3 },
+  { groupId: "ops", parentId: "org", name: "Operations", memberCount: 2 },
 ]
 
 const names = ["Saurav", "Arjun", "Mira", "Lena", "Jonas", "Priya", "Tomás"]

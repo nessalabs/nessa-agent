@@ -11,8 +11,8 @@ test("a folder lookup reaches later grant pages and stops at the final one", asy
       async listFolderGrants(params = {}) {
         calls.push(params)
         return params.after
-          ? { grants: [{ ...grant, receiverId: "b" }] }
-          : { grants: [{ ...grant, receiverId: "a" }], next: "r:a" }
+          ? { items: [{ ...grant, receiverId: "b" }] }
+          : { items: [{ ...grant, receiverId: "a" }], next: "r:a" }
       },
     },
   }
@@ -26,7 +26,7 @@ test("a repeated grant cursor refuses the lookup", async () => {
   const owner: GrantLister = {
     sharing: {
       listFolderGrants: async () => ({
-        grants: [{ ...grant, receiverId: "a" }],
+        items: [{ ...grant, receiverId: "a" }],
         next: "r:a",
       }),
     },

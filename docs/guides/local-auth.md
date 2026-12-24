@@ -33,7 +33,7 @@ when the new one is written, because the server refuses to start on a file that
 still has it. Anything it cannot resolve — most often a clone where
 `(cd crates/nessa-sdk/harnesses/claude-acp && npm ci --omit=dev)` has not been
 run yet — is printed with the command that fixes it, and the gateway still
-starts, answering `conversations_not_configured` for chat. See
+starts, answering `not_supported` for chat. See
 [gateway chat](gateway-chat.md) for the section's fields.
 
 Everything below is the deliberate path, and the only path for a server you
@@ -70,7 +70,7 @@ nessa doctor
 nessa auth token | pbcopy  # macOS: paste into the browser sign-in form
 ```
 
-`auth token` authenticates as a CLI surface over `/session` and requests a new
+`auth token` authenticates as a CLI surface over `/connection` and requests a new
 browser credential from the gateway. It never opens the live registry. Each
 invocation creates a distinct member principal with only `machines.read`, `agents.read` and
 [every permission of a person's own work](#what-a-credential-may-do) on the authenticated gateway and organization. Tokens have no expiry by default, capped by the CLI credential's expiry.
@@ -119,7 +119,7 @@ orphan access to conversations associated with the old identity. It does not
 repair or preserve the old registry. A refusal-audit sink failure is reported
 after the original registry fault and never authorizes startup.
 
-The gateway serves authenticated WebSocket sessions at `/session`. The panel uses
+The gateway serves authenticated WebSocket sessions at `/connection`. The panel uses
 this protocol and automatically loads its own credential through the native host.
 `auth init` assigns it a distinct principal and private file at
 `auth/surfaces/nessa-panel.token`, with all currently implemented permissions:
@@ -282,7 +282,7 @@ commit. Owner recovery uses the registry's explicit `ownerMembershipId`, indepen
 of record order. The current registry contract requires this field; there is no
 legacy fallback or automatic data migration.
 
-Issuance requires at least one supported grant. The method list in `auth.session`
+Issuance requires at least one supported grant. The method list in `connection.get`
 describes registered RPCs; it does not mean the caller may use them. Each protected
 request still checks its exact grants and current membership.
 
@@ -531,7 +531,7 @@ Enter that token once. Do not use the owner token for normal browser sessions.
 
 Browser endpoints require a trusted loopback Origin and a custom request header;
 the session is bound to the exact origin that signed in. No CORS access is enabled.
-Cookie authentication is accepted only on `/browser/session`; native `/session`
+Cookie authentication is accepted only on `/browser/session`; native `/connection`
 continues to require explicit credential evidence. Sign-out closes all sockets
 using that browser session on the next state check, without cancelling agents.
 

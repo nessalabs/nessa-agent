@@ -51,7 +51,7 @@ OAuth login with ACP's `-32000` Authentication required. When the Claude
 Agent SDK marks the assistant message `error: "authentication_failed"`, the
 harness answers `-32603` Internal error with `data.errorKind` set to that value
 and the text "Failed to authenticate: OAuth session expired…". Codex's harness
-(codex-acp 1.12.0) does the same with `data.codexErrorInfo: "unauthorized"`
+(codex-acp 1.12.0) does the same with `data.codexErrorInfo: "not_signed_in"`
 (or an HTTP 401) when Codex was given its credentials. Read as a generic
 provider failure, both were work still owed: the gateway resumed the turn
 three more times and the chat showed four failures and no sign-in card.
@@ -60,7 +60,7 @@ three more times and the chat showed four failures and no sign-in card.
 
 | Fact | Owner | Rule |
 | --- | --- | --- |
-| Whether a frame is a sign-in failure | the ACP adapter, by the profile's error wire (`authentication.rs`) | `-32000` on every profile; Claude's `errorKind` `authentication_failed` or `oauth_org_not_allowed` on the Claude wire; Codex's `unauthorized` or a 401 without `willRetry`, or a typed session failure of category `access` on the prompt result, on the Codex wire. Text is never read. |
+| Whether a frame is a sign-in failure | the ACP adapter, by the profile's error wire (`authentication.rs`) | `-32000` on every profile; Claude's `errorKind` `authentication_failed` or `oauth_org_not_allowed` on the Claude wire; Codex's `not_signed_in` or a 401 without `willRetry`, or a typed session failure of category `access` on the prompt result, on the Codex wire. Text is never read. |
 | Whether the turn is resumed | `AgentError::leaves_work_owed` | a sign-in failure owes nothing and is never resumed |
 | Whether the card shows | the window's recovery check (`offersAuthenticationRecovery`) | the latest input was refused for sign-in and no newer input was sent |
 | What the card says | `SIGN_IN_AGENTS` | one table: the agent's name and its login command |
@@ -84,7 +84,7 @@ stateDiagram-v2
 
 [SignInRecovery.tla](../../tla/services/sdk/SignInRecovery.tla) lets every
 profile wire meet every frame shape: either code, and each structured field
-including Codex's retrying `unauthorized` and the other harness's field. It
+including Codex's retrying `not_signed_in` and the other harness's field. It
 checks that the adapter's class is what the harness meant (`ClassIsTruth`),
 that a sign-in failure is shown once and never resumed (`SignInShownOnce`,
 `SignInIsFinal`), that the card shows only for a sign-in failure and only
@@ -93,7 +93,7 @@ that signing in alone does not retire it (`SignInKeepsCard`).
 
 Negative controls in `scripts/state-docs/probes/sign-in-recovery.mjs` restore
 the old classification (Claude's field ignored), resume a sign-in failure,
-read Codex's retrying `unauthorized` as final, let a profile without a wire
+read Codex's retrying `not_signed_in` as final, let a profile without a wire
 read Claude's field, and let signing in retire the card. Each breaks its rule.
 
 ## Where it is tested

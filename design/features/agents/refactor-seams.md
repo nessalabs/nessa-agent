@@ -11,7 +11,7 @@ added this page.
                  nessa-types::agents (descriptor, AgentId, launch)
                     ▲                ▲                     ▲
                     │                │                     │
-  A wire ── agents.describe    B launch ── BindingRequest ──▶ C binding
+  A wire ── agents.listDetails    B launch ── BindingRequest ──▶ C binding
   (protocol, desktop,          (composition, gateway         (nessa-sdk acp,
    client, scripts)             agents, launch, sandbox)      errors, models)
 ```
@@ -61,7 +61,7 @@ renames or removes an existing field.
 Seam C owns everything behind these three items. Seam B calls only these
 three items. Changing any of their signatures needs the lead.
 
-### 4. Wire: `agents.describe` (seam A defines it in `protocol/product/v1.json`)
+### 4. Wire: `agents.listDetails` (seam A defines it in `protocol/product/v1.json`)
 
 ```json
 { "agents": [ {
@@ -91,7 +91,7 @@ The plan's `schema` commit.
 **Owns:**
 
 - `protocol/**` and the generated `crates/nessa-contract-*/src/**`
-- in `crates/nessa-gateway/src/product/`: the `agents.describe` handler and its manifest entry only
+- in `crates/nessa-gateway/src/product/`: the `agents.listDetails` handler and its manifest entry only
 - `src/desktop/**` and `packages/client/**`
 - `scripts/dev-agent-config.mjs`
 - `verification/desktop/scripts/e2e-agent.mjs`
@@ -99,13 +99,13 @@ The plan's `schema` commit.
 
 **Does:**
 
-- Adds `agents.describe`.
+- Adds `agents.listDetails`.
 - Adds a Rust test that fails when the schema's agent enum, usage-limit
   provider, permission sources, `agent-credentials.json` accounts or
   `mcp-clients.json` keys disagree with the descriptor list.
 - Removes the desktop and client unions, records and name checks named in
   the plan line.
-- Adds a stress step that calls `agents.describe` and checks it against what
+- Adds a stress step that calls `agents.listDetails` and checks it against what
   the app shows.
 
 ### B. Launch

@@ -10,7 +10,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },

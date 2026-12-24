@@ -11,7 +11,7 @@ const programsIn = (folder) =>
 const json = (path) => JSON.parse(read(path))
 
 const flatCalls = {
-  subscribe: ["conversation.subscribeEvents", "conversation.unsubscribe"],
+  follow: ["sessions.followEvents"],
 }
 
 export function policyIn(policies) {
@@ -82,7 +82,7 @@ export function namesInput() {
   const policies = read(`${cedar}/policies.cedar`)
   const product = "crates/nessa-gateway/src/product"
   const byTopic = Object.fromEntries(
-    Object.entries(names.methods).map(([today, row]) => [row.client, today]),
+    Object.entries(names.methods).map(([method, row]) => [row.client, method]),
   )
   return {
     names,

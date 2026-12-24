@@ -49,18 +49,18 @@ export default story(
   async ({ world, people, seed, abort }) => {
     const admin = await people.owner.client()
     const listed = await admin.organization.listGroups()
-    const root = listed.groups.find((group) => group.parentId === null)
+    const root = listed.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     const teamName = `Usage ${seed}`
     const made = await admin.organization.createGroup({
-      revision: listed.revision,
-      parentId: root.id,
+      ifRevision: listed.revision,
+      parentId: root.groupId,
       name: teamName,
     })
     const organization: Scope = { kind: "organization" }
     const team: Scope = { kind: "team", id: made.groupId }
     const limitOf = (scope: Scope, period: string) => async () =>
-      held((await admin.account.listBudgets()).limits, scope, period)
+      held((await admin.account.listBudgets()).items, scope, period)
     const shown = (locator: Locator) =>
       within(locator.textContent({ timeout: LOOK_MS }), null).then((text) =>
         (text ?? "").trim(),
@@ -89,7 +89,7 @@ export default story(
       },
       (matched) => matched,
       AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-      "the usage tab total to match usage.summary",
+      "the usage tab total to match usage.getSummary",
     )
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)

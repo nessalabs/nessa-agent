@@ -197,7 +197,7 @@ fn application_absences_project_as_not_implemented() {
     assert_eq!(value["permissionDeferral"], "unsupported_not_implemented");
     assert_eq!(value["preToolPolicy"], "unsupported_not_implemented");
     assert_eq!(value["policyEndTurn"], "unknown");
-    assert_eq!(value["policyCloseSession"], "unknown");
+    assert_eq!(value["policyCloseAgentSession"], "unknown");
     assert_eq!(value["incomingElicitation"], "unknown");
 }
 
@@ -1128,15 +1128,7 @@ fn a_tool_without_an_mcp_identity_is_written_as_before() {
     keys.sort();
     assert_eq!(
         keys,
-        [
-            "details",
-            "executionId",
-            "input",
-            "kind",
-            "status",
-            "title",
-            "toolId"
-        ]
+        ["details", "input", "kind", "status", "title", "toolId", "turnId",]
     );
 }
 
@@ -3099,7 +3091,7 @@ fn a_repeated_permission_id_is_still_one_review() {
 #[test]
 fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
     use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
-    use nessa_contract_sessions::shapes::{ConversationNoticeKind, ConversationPart as WirePart};
+    use nessa_contract_sessions::shapes::{SessionNoticeKind, SessionPart as WirePart};
     let decline = DeclinedReview::selected(
         ReviewDeclineId::new("7").unwrap(),
         ReviewDecline::new(
@@ -3135,17 +3127,17 @@ fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
     };
     assert_eq!(
         wire(shown_notices[0]).notice_kind,
-        Some(ConversationNoticeKind::Deadline)
+        Some(SessionNoticeKind::Deadline)
     );
     assert_eq!(
         wire(shown_notices[1]).notice_kind,
-        Some(ConversationNoticeKind::Review)
+        Some(SessionNoticeKind::Review)
     );
 }
 
 #[test]
 fn a_notice_kind_survives_the_product_wire() {
-    use nessa_contract_sessions::shapes::{ConversationNoticeKind, ConversationPart as WirePart};
+    use nessa_contract_sessions::shapes::{SessionNoticeKind, SessionPart as WirePart};
     let view = shown(vec![
         event(ExecutionUpdate::Message(MessageChunk::text("hello"))),
         declined(refusal("Bash")),
@@ -3161,11 +3153,11 @@ fn a_notice_kind_survives_the_product_wire() {
     let shown_notices = notices(&view.messages[0]);
     assert_eq!(
         wire(shown_notices[0]).notice_kind,
-        Some(ConversationNoticeKind::Review)
+        Some(SessionNoticeKind::Review)
     );
     assert_eq!(
         wire(shown_notices[1]).notice_kind,
-        Some(ConversationNoticeKind::Hook)
+        Some(SessionNoticeKind::Hook)
     );
 }
 
@@ -3791,13 +3783,13 @@ mod notes {
                 {
                     "messageId": "note-1", "text": "said 1", "acceptedAtMs": 1,
                     "delivery": "next_turn", "deliveryState": "assigned",
-                    "executionId": "execution",
+                    "turnId": "execution",
                     "author": {"kind": "owner", "surface": "phone"},
                 },
                 {
                     "messageId": "note-2", "text": "said 2", "acceptedAtMs": 2,
                     "delivery": "next_turn", "deliveryState": "retired",
-                    "retiredReason": "permission_lost", "afterExecutionId": "execution",
+                    "retiredReason": "permission_lost", "afterTurnId": "execution",
                     "author": {"kind": "grant", "surface": "phone"},
                 },
                 {

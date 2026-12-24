@@ -2,14 +2,14 @@ use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::domain::ConversationId;
 use std::num::NonZeroU64;
 
-/// The most bytes one range asks for: the maximum of `ArtifactReadParams.maxBytes`
+/// The most bytes one range asks for: the maximum of `ArtifactsReadParams.maxBytes`
 /// in the published product schema. Not a generated bound, so it is written
 /// here once; `ranges_and_sizes_are_the_schema_bounds` reads the schema and
 /// fails when the two differ.
 pub(crate) const HELD_FILE_RANGE_BYTES: u64 = 32_768;
 
-/// The largest file `artifact.read` names: the maximum of
-/// `ArtifactReadParams.size` in the published product schema, held to it by
+/// The largest file `artifacts.read` names: the maximum of
+/// `ArtifactsReadParams.size` in the published product schema, held to it by
 /// the same test.
 pub(crate) const MAX_HELD_FILE_BYTES: u64 = 64 * 1024 * 1024;
 

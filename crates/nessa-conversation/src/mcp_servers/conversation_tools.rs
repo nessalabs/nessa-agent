@@ -131,7 +131,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
 ## Explaining a change\n\
-- Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
+- Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing the person your work\n\
@@ -1132,7 +1132,7 @@ fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> 
             on_record(first)
         ),
         FirstUnsent::Gone => format!(
-            "first_message_not_sent: conversation_not_found; threadId {thread} made under \
+            "first_message_not_sent: session_not_found; threadId {thread} made under \
              requestId {request} is gone, and nothing was sent to it"
         ),
         FirstUnsent::Unconfirmed(cause) => format!(
@@ -1201,6 +1201,7 @@ fn access_above_caller() -> String {
 }
 
 fn place_refused(why: &PlaceRefused) -> String {
+    let why = why.0.trim_end_matches('.');
     format!("{PLACE_REFUSED}: {why}; nothing was made")
 }
 
@@ -2560,7 +2561,7 @@ async fn follow(
     // current access; final authorization has a separate bounded attempt.
     match control
         .step_until(
-            service.authorize_events(&target, &caller),
+            service.authorize_read(&target, &caller),
             clock::now() + SUBSCRIPTION_SETUP_TIMEOUT,
         )
         .await
@@ -2603,7 +2604,7 @@ async fn observe(
         Err(ended) => return control.finish(target, ended),
     };
     loop {
-        match control.step(service.authorize_events(target, caller)).await {
+        match control.step(service.authorize_read(target, caller)).await {
             Ok(result) => result.map_err(code)?,
             Err(ended) => return control.finish(target, ended),
         }

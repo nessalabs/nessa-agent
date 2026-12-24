@@ -70,7 +70,7 @@ export async function typePath(page: Page, path: string) {
 
 export async function statusOf(client: PersonClient, agent: string) {
   const answer = await client.agents.listRuntimes()
-  const status = answer.agents.find((each) => each.agent === agent)
+  const status = answer.items.find((each) => each.agent === agent)
   if (!status) throw new Error(`the gateway lists no status for ${agent}`)
   return status
 }

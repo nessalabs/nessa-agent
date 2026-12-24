@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
-import type { ConversationLease } from "../generated/product.js"
+import type { SessionLease } from "../generated/product.js"
 import { conversationLeasePlace, conversationLeaseStatus } from "./conversation-lease.js"
 
 describe("a lease's status in words", () => {
   it("says whether it runs, why it ended, or why it could not start", () => {
     const cases: [
-      Pick<ConversationLease, "state" | "cause" | "refusal" | "environment">,
+      Pick<SessionLease, "state" | "cause" | "refusal" | "environment">,
       string,
     ][] = [
       [{ state: "live" }, "Allowed to run"],

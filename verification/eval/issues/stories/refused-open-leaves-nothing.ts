@@ -24,7 +24,7 @@ export default story(
         await client.issues.create({
           projectId: "default",
           title: "Under a real parent",
-          parent: parent.issueId,
+          parentIssueId: parent.issueId,
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
@@ -43,7 +43,7 @@ export default story(
           .create({
             projectId: "default",
             title,
-            parent: NO_SUCH_PARENT,
+            parentIssueId: NO_SUCH_PARENT,
             startLead: { agent: LEAD_AGENT },
           })
           .then(({ issue }) => issue),

@@ -46,7 +46,7 @@ stateDiagram-v2
     Sending --> Over: an answer, or a refusal
     Sending --> Ready: clock_off for the first time, set the difference
     Sending --> Ready: slow_down, wait as long as it says
-    Sending --> Ready: no answer, or temporarily_unavailable, wait
+    Sending --> Ready: no answer, or busy, wait
     Ready --> Over: the sign-in ended, or no try is left
     Sending --> Over: the sign-in ended, or no try is left
     Over --> [*]
@@ -63,7 +63,7 @@ takes it over.
 | An answer | Yes, it did |
 | A refusal, and every try before it was answered | No |
 | A refusal after a try that got no answer | Unknown. That try can still arrive |
-| No answer, or `temporarily_unavailable`, at the last try | Unknown |
+| No answer, or `busy`, at the last try | Unknown |
 | The sign-in ended while a try was under way or after a lost one | Unknown |
 | Nothing ever left the device | No |
 

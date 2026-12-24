@@ -14,16 +14,16 @@ import {
 } from "../../src/permissions.ts"
 
 const WIRE_CODES = [
-  "share_target_not_paired",
-  "share_grant_changed",
+  "device_not_paired",
+  "revision_moved",
   "this-session",
   "another-session",
   "invalid_request",
-  "conversation_not_found",
+  "session_not_found",
   "drive_policy_unenforceable",
-  "temporarily_unavailable",
-  "forbidden",
-  "unauthorized",
+  "busy",
+  "not_allowed",
+  "not_signed_in",
   "read_only_tools",
   "no_shell",
   "not-paired",
@@ -59,7 +59,7 @@ type ShareGrant = {
   readonly credentialId: string
   readonly capabilities: readonly string[]
   readonly policy?: Record<string, unknown>
-  readonly policyRevision: number
+  readonly revision: number
   readonly grantedAtMs: number
 }
 
@@ -89,7 +89,7 @@ const SESSION_READY = {
   membershipId: "membership",
   credentialId: "owner-credential",
   audienceId: "gateway",
-  expiresAt: 2_000_000_000,
+  expiresAtSeconds: 2_000_000_000,
   grants: [
     ...readPermissions.map(grant),
     ...workPermissions.map(grant),
@@ -97,26 +97,25 @@ const SESSION_READY = {
   ],
   complete: true,
   methods: [
-    "server.health",
-    "channel.list",
-    "apps.installed",
-    "auth.session",
+    "gateway.getHealth",
+    "projects.list",
+    "plugins.list",
+    "connection.get",
     "agents.list",
     "agents.follow",
     "follows.stop",
-    "conversation.followList",
-    "conversation.unsubscribe",
-    "conversation.shares",
-    "conversation.share",
-    "conversation.unshare",
-    "credential.list",
-    "pairing.pending",
-    "pairing.tunnel",
+    "sessions.followList",
+    "grants.list",
+    "grants.set",
+    "grants.revoke",
+    "credentials.list",
+    "pairings.list",
+    "pairings.getTunnel",
   ],
 }
 
 const LISTED = {
-  conversationId: CONVERSATION_ID,
+  sessionId: CONVERSATION_ID,
   title: TITLE,
   preview: "Ready for review",
   createdAtMs: 1_700_000_000_000,
@@ -133,7 +132,7 @@ const agentsList = {
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -166,9 +165,9 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
     principalId: "owner",
     organizationId: "personal",
     audienceId: "gateway",
-    issuedAt,
-    expiresAt: null,
-    revokedAt: null,
+    issuedAtSeconds: issuedAt,
+    expiresAtSeconds: null,
+    revokedAtSeconds: null,
     grants: actions.map(grant),
   }
 }
@@ -183,13 +182,12 @@ const protocol = JSON.parse(
   readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
 ) as {
   readonly $defs: {
-    readonly ConversationSharesParams: {
-      readonly properties: { readonly pageSize: { readonly maximum: number } }
+    readonly GrantsListParams: {
+      readonly properties: { readonly limit: { readonly maximum: number } }
     }
   }
 }
-const SHARE_PAGE_SIZE =
-  protocol.$defs.ConversationSharesParams.properties.pageSize.maximum
+const SHARE_PAGE_SIZE = protocol.$defs.GrantsListParams.properties.limit.maximum
 
 function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
   let revision = 2
@@ -200,7 +198,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         credentialId: "device-phone-0001",
         capabilities: ["read", "comment", "drive"],
         policy: { preset: "read_only_tools" },
-        policyRevision: revision,
+        revision: revision,
         grantedAtMs: 1_700_000_000_000,
       },
     ]),
@@ -214,14 +212,13 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
   function expected(params: Record<string, unknown>) {
     const before = grants.find((each) => each.credentialId === params.credentialId)
     const stale =
-      params.expectedPolicyRevision !== undefined &&
-      (before?.policyRevision ?? 0) !== params.expectedPolicyRevision
+      params.ifRevision !== undefined && (before?.revision ?? 0) !== params.ifRevision
     return { before, stale }
   }
 
   const changed = {
     ok: false,
-    error: { code: "share_grant_changed", message: "changed" },
+    error: { code: "revision_moved", message: "changed" },
   }
 
   function share(params: Record<string, unknown>) {
@@ -239,7 +236,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         payload: {
           requestId: params.requestId,
           applied: false,
-          policyRevision: before.policyRevision,
+          revision: before.revision,
         },
       }
     }
@@ -249,7 +246,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       credentialId: String(params.credentialId),
       capabilities: nextCaps,
       ...(params.policy ? { policy: params.policy as Record<string, unknown> } : {}),
-      policyRevision: revision,
+      revision: revision,
       grantedAtMs: before?.grantedAtMs ?? 1_760_000_000_000,
     }
     grants = before
@@ -257,12 +254,12 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       : [...grants, next]
     return {
       ok: true,
-      payload: { requestId: params.requestId, applied: true, policyRevision: revision },
+      payload: { requestId: params.requestId, applied: true, revision },
     }
   }
 
   function sharesPage(params: Record<string, unknown>) {
-    const pageSize = params.pageSize
+    const pageSize = params.limit
     if (
       typeof pageSize !== "number" ||
       !Number.isInteger(pageSize) ||
@@ -272,7 +269,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       return { ok: false, error: { code: "invalid_request", message: "page" } }
     }
     let start = 0
-    const cursor = params.cursor as
+    const cursor = params.after as
       { readonly grantedAtMs: number; readonly credentialId: string } | undefined
     if (cursor) {
       const at = grants.findIndex(
@@ -291,7 +288,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         items,
         changeRevision: catalogue,
         ...(more && last
-          ? { cursor: { grantedAtMs: last.grantedAtMs, credentialId: last.credentialId } }
+          ? { next: { grantedAtMs: last.grantedAtMs, credentialId: last.credentialId } }
           : {}),
       },
     }
@@ -299,34 +296,32 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
 
   function reply(method: string, params: Record<string, unknown>) {
     switch (method) {
-      case "server.health":
+      case "gateway.getHealth":
         return { ok: true, payload: { ok: true, runtimeStatus: "ready", uptimeMs: 1 } }
-      case "channel.list":
-        return { ok: true, payload: { channels: [], complete: true } }
-      case "apps.installed":
-        return { ok: true, payload: { apps: [] } }
-      case "auth.session":
+      case "projects.list":
+        return { ok: true, payload: { items: [], complete: true } }
+      case "plugins.list":
+        return { ok: true, payload: { items: [] } }
+      case "connection.get":
         return { ok: true, payload: SESSION_READY }
-      case "agents.describe":
+      case "agents.listDetails":
         return { ok: true, payload: agentsDescribed }
-      case "voice.status":
+      case "voice.getStatus":
         return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
       case "agents.list":
         return { ok: true, payload: agentsList }
       case "agents.follow":
       case "follows.stop":
-      case "conversation.followList":
+      case "sessions.followList":
         return { ok: true, payload: {} }
-      case "conversation.unsubscribe":
-        return { ok: true, payload: {} }
-      case "conversation.subscribe":
+      case "sessions.followView":
         return {
           ok: false,
-          error: { code: "temporarily_unavailable", message: "not read" },
+          error: { code: "busy", message: "not read" },
         }
-      case "credential.list":
-        return { ok: true, payload: { credentials: scenario.devices ?? DEVICES } }
-      case "pairing.tunnel":
+      case "credentials.list":
+        return { ok: true, payload: { items: scenario.devices ?? DEVICES } }
+      case "pairings.getTunnel":
         return {
           ok: true,
           payload: {
@@ -337,30 +332,30 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
             status: "off",
           },
         }
-      case "terminal.list":
-        return { ok: true, payload: { terminals: [] } }
-      case "accountKey.status":
+      case "terminals.list":
+        return { ok: true, payload: { items: [] } }
+      case "accountKey.getStatus":
         return {
           ok: false,
           error: {
-            code: "nessa_cloud_not_configured",
-            message: "nessa_cloud_not_configured",
+            code: "cloud_not_set_up",
+            message: "cloud_not_set_up",
           },
         }
-      case "pairing.pending":
+      case "pairings.list":
         return { ok: true, payload: { complete: true, items: [] } }
-      case "conversation.shares": {
+      case "grants.list": {
         if (failingReads) {
           return {
             ok: false,
-            error: { code: "temporarily_unavailable", message: "busy" },
+            error: { code: "busy", message: "busy" },
           }
         }
         const answer = () => sharesPage(params)
         if (!holdingReads) return answer()
         return new Promise((resolve) => held.push(() => resolve(answer())))
       }
-      case "conversation.share": {
+      case "grants.set": {
         sent.push({ method, params })
         if (scenario.refuseShare) {
           return { ok: false, error: { code: scenario.refuseShare, message: "refused" } }
@@ -368,7 +363,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         if (!scenario.holdShare) return share(params)
         return new Promise((resolve) => held.push(() => resolve(share(params))))
       }
-      case "conversation.unshare": {
+      case "grants.revoke": {
         sent.push({ method, params })
         const { before, stale } = expected(params)
         if (stale) return changed
@@ -379,7 +374,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
           payload: { requestId: params.requestId, applied: before !== undefined },
         }
       }
-      case "workspace.publish":
+      case "window.publish":
         return { ok: true, payload: { revision: params.revision, applied: true } }
       default:
         unexpected.push(method)
@@ -396,10 +391,10 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
     socket.send(
       JSON.stringify({
         type: "event",
-        event: "session.challenge",
+        event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.onMessage(async (raw) => {
@@ -416,7 +411,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       if (!frame || typeof frame.id !== "string" || typeof frame.method !== "string") {
         return
       }
-      if (frame.method === "session.authenticate") {
+      if (frame.method === "connection.authenticate") {
         socket.send(
           JSON.stringify(
             frame.params?.nonce === nonce
@@ -425,7 +420,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
                   type: "res",
                   id: frame.id,
                   ok: false,
-                  error: { code: "unauthorized", message: "nonce" },
+                  error: { code: "not_signed_in", message: "nonce" },
                 },
           ),
         )
@@ -452,7 +447,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
           }),
         )
       }
-      if (frame.method === "conversation.followList" && result.ok) {
+      if (frame.method === "sessions.followList" && result.ok) {
         const tell = (event: string, payload: unknown) => {
           seq += 1
           socket.send(
@@ -589,7 +584,10 @@ export default story(
             route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
           await context.route("**/browser/check", ok)
           await context.route("**/browser/login", ok)
-          await context.routeWebSocket(/\/browser\/session/, gate.route)
+          await context.routeWebSocket(
+            /\/(?:browser\/session|connection)(?:\?|$)/,
+            gate.route,
+          )
           const page = await context.newPage()
           const pageErrors: string[] = []
           page.on("pageerror", (error) => pageErrors.push(error.message))
@@ -654,8 +652,8 @@ export default story(
         await settled(page, abort)
         assert.equal(gate.sent.length, 1)
         const share = gate.sent[0]!
-        assert.equal(share.method, "conversation.share")
-        assert.equal(share.params.conversationId, CONVERSATION_ID)
+        assert.equal(share.method, "grants.set")
+        assert.equal(share.params.sessionId, CONVERSATION_ID)
         assert.deepEqual([...(share.params.capabilities as readonly string[])].sort(), [
           "comment",
           "drive",
@@ -663,7 +661,7 @@ export default story(
         ])
         assert.deepEqual(share.params.policy, { preset: "no_shell" })
         assert.equal(typeof share.params.requestId, "string")
-        assert.equal(share.params.expectedPolicyRevision, 0)
+        assert.equal(share.params.ifRevision, 0)
         const row = await page.locator(SEL.shareGrant("device-tablet-0002")).innerText()
         assert.match(row, /Drive · No shell(?!,)/)
       })
@@ -680,7 +678,7 @@ export default story(
         assert.equal(gate.sent.length, 0)
       })
 
-      await runCheck({ refuseShare: "share_target_not_paired" }, async (page, gate) => {
+      await runCheck({ refuseShare: "device_not_paired" }, async (page, gate) => {
         await choose(page, SEL.shareTargets, "0002")
         await page.locator(SEL.shareAction("submit")).click()
         await waitNoticeText(page, (text) => text.length > 0, abort, "refusal notice")
@@ -739,9 +737,9 @@ export default story(
         assert.equal(await page.locator(SEL.shareNotice).innerText(), "No longer shared.")
         assert.equal(gate.sent.length, 1)
         const unshare = gate.sent[0]!
-        assert.equal(unshare.method, "conversation.unshare")
+        assert.equal(unshare.method, "grants.revoke")
         assert.equal(unshare.params.credentialId, "device-phone-0001")
-        assert.equal(unshare.params.expectedPolicyRevision, 2)
+        assert.equal(unshare.params.ifRevision, 2)
       })
 
       await runCheck({}, async (page, gate) => {
@@ -784,8 +782,8 @@ export default story(
         const after = await page.locator(row).innerText()
         assert.ok(after.includes("Read") && !after.includes("Comment"))
         assert.equal(gate.sent.length, 2)
-        assert.equal(gate.sent[0]!.params.expectedPolicyRevision, 2)
-        assert.equal(gate.sent[1]!.params.expectedPolicyRevision, 3)
+        assert.equal(gate.sent[0]!.params.ifRevision, 2)
+        assert.equal(gate.sent[1]!.params.ifRevision, 3)
       })
 
       await runCheck({}, async (page, gate) => {

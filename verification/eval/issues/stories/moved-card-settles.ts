@@ -35,10 +35,10 @@ export default story(
     await page.keyboard.press("Space")
     await settledIn(page, "Moved to the backlog", "backlog")
     const stored = await asApp(people, (client) =>
-      client.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issueId: opened.issueId }),
     )
     assert.equal(stored.issue.status, "backlog")
-    assert.equal(stored.issue.version, opened.version + 1)
+    assert.equal(stored.issue.revision, opened.revision + 1)
     assert.deepEqual(window.errors(), [])
   },
 )

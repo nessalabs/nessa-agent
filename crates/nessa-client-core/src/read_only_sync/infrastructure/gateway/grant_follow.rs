@@ -1,4 +1,4 @@
-use super::session::subscription_refusal;
+use super::session::follow_refusal;
 use crate::read_only_sync::application::GatewayError;
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
 use nessa_contract_people::shapes::GrantFollowed;
@@ -57,7 +57,7 @@ impl GrantFollow {
         let bytes = change.to_string().len();
         let grant: GrantFollowed =
             serde_json::from_value(change).map_err(|_| GatewayError::Protocol)?;
-        let id = grant.conversation_id.clone();
+        let id = grant.session_id.clone();
         let replaced = self.grants.insert(id, (bytes, grant));
         self.bytes = self.bytes + bytes - replaced.map_or(0, |(bytes, _)| bytes);
         if self.bytes > WAITING_GRANT_BYTES {
@@ -85,9 +85,7 @@ impl GrantFollow {
             }));
         }
         self.ended.take().map(|ended| match ended.refusal {
-            Some(refusal) if !ended.again => {
-                GrantDelivery::Refused(subscription_refusal(refusal.code))
-            }
+            Some(refusal) if !ended.again => GrantDelivery::Refused(follow_refusal(refusal.code)),
             _ => GrantDelivery::Again,
         })
     }

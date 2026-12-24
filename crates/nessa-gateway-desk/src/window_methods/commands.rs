@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_contract_desk::shapes::WorkspaceCommand;
+use nessa_contract_desk::shapes::WindowAsk;
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
 use nessa_workspace_windows::WindowCommand;
 use tokio::sync::mpsc;
@@ -16,13 +16,13 @@ pub(super) async fn tell_each(mut commands: mpsc::Receiver<WindowCommand>, tell:
 }
 
 fn event(command: WindowCommand) -> Event {
-    let command = WorkspaceCommand {
+    let command = WindowAsk {
         action: action_to_wire(&command.action),
         window_id: command.window_id,
         command_id: command.id,
     };
     Event {
-        name: nessa_contract_desk::events::WORKSPACE_COMMAND,
+        name: nessa_contract_desk::events::WINDOW_ASKED,
         payload: serde_json::to_value(command).expect("a command is plain JSON"),
     }
 }

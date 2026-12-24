@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client/internal"
+import type { SessionView } from "@nessa/client/internal"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.ts"
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"
@@ -8,7 +8,7 @@ const TERMINAL = new Set(["completed", "failed", "cancelled"])
 const INTO_TURN = "Steer into turn "
 const INTO_IDLE = "Steer while idle "
 
-type Message = ConversationView["messages"][number]
+type Message = SessionView["messages"][number]
 
 function cutOffInsideTurn(message: Message): boolean {
   return (
@@ -35,17 +35,17 @@ function chatsOf(world: object): string[] {
   return ids
 }
 
-function viewsOf(snapshot: RecordSnapshot): readonly ConversationView[] {
-  return (snapshot[CONVERSATION_VIEWS] ?? []).map((row) => row.value as ConversationView)
+function viewsOf(snapshot: RecordSnapshot): readonly SessionView[] {
+  return (snapshot[CONVERSATION_VIEWS] ?? []).map((row) => row.value as SessionView)
 }
 
 function withViews(
   snapshot: RecordSnapshot,
-  mutate: (views: readonly ConversationView[]) => readonly ConversationView[],
+  mutate: (views: readonly SessionView[]) => readonly SessionView[],
 ): RecordSnapshot {
   const next = mutate(viewsOf(snapshot)).map((view) => ({
     record: CONVERSATION_VIEWS,
-    key: [view.conversationId] as const,
+    key: [view.sessionId] as const,
     value: view,
   }))
   return {
@@ -68,10 +68,12 @@ const sendTurn: Action = {
         approvalMode: "ask",
       }).catch(() => null)
       if (!created) return
-      conversationId = created.conversationId
+      conversationId = created.sessionId
       ids.push(conversationId)
     } else {
-      const reachable = await client.sessions.get({ conversationId }).catch(() => null)
+      const reachable = await client.sessions
+        .get({ sessionId: conversationId })
+        .catch(() => null)
       if (!reachable) return
     }
     const token = `chaos-${random.int(1_000_000)}`
@@ -106,7 +108,8 @@ const sendTurn: Action = {
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId }).catch(() => null)) !== null,
+          (await client.sessions.get({ sessionId: conversationId }).catch(() => null)) !==
+          null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying queued chaos turn",
@@ -124,16 +127,20 @@ const steerTurn: Action = {
     const client = await context.people.owner.app()
     const conversationId = random.pick(ids)
     const token = `steer-${random.int(1_000_000)}`
-    const view = await client.sessions.get({ conversationId }).catch(() => null)
+    const view = await client.sessions
+      .get({ sessionId: conversationId })
+      .catch(() => null)
     if (!view) return
     const resuming = view.messages.some(
       (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
     )
     if (resuming) return
-    const running = view.messages.some((message) => message.status === "running")
+    const busy = view.messages.some(
+      (message) => message.status === "running" || message.status === "queued",
+    )
     const prepared = await preparedMessage(
       conversationId,
-      `${running ? INTO_TURN : INTO_IDLE}${token}`,
+      `${busy ? INTO_TURN : INTO_IDLE}${token}`,
       { mode: "steering" },
     )
     await client.chat.send(prepared).catch(() => undefined)
@@ -148,7 +155,9 @@ const stopTurn: Action = {
     const client = await context.people.owner.app()
     const { executionTargets } = await nessaClient()
     const conversationId = random.pick(ids)
-    const view = await client.sessions.get({ conversationId }).catch(() => null)
+    const view = await client.sessions
+      .get({ sessionId: conversationId })
+      .catch(() => null)
     if (!view) return
     const [running] = executionTargets(view)
     if (!running) return
@@ -164,11 +173,13 @@ const answerReview: Action = {
     const client = await context.people.owner.app()
     const { permissionTargets } = await nessaClient()
     for (const conversationId of ids) {
-      const view = await client.sessions.get({ conversationId }).catch(() => null)
+      const view = await client.sessions
+        .get({ sessionId: conversationId })
+        .catch(() => null)
       const entry = view?.permissions[0]
       if (!entry) continue
       const detail = await client.chat
-        .readReview({ conversationId, review: entry.review })
+        .readReview({ sessionId: conversationId, reviewId: entry.reviewId })
         .catch(() => null)
       if (!detail) continue
       const effect = random.next() < 0.7 ? "allow" : "deny"
@@ -176,11 +187,11 @@ const answerReview: Action = {
         detail.options.find((each) => each.effect === effect) ?? detail.options[0]
       if (!option) continue
       const [target] = permissionTargets({
-        conversationId,
+        sessionId: conversationId,
         permissions: [
           {
-            review: entry.review,
-            executionId: detail.executionId,
+            reviewId: entry.reviewId,
+            turnId: detail.turnId,
             permissionId: detail.permissionId,
             options: detail.options,
           },
@@ -204,30 +215,32 @@ async function settleAtRest(context: CheckContext): Promise<void> {
       agent: "codex",
       approvalMode: "ask",
     })
-    ids.push(created.conversationId)
+    ids.push(created.sessionId)
     await context.world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
     })
-    await sendText(client, created.conversationId, "baseline settle prompt")
+    await sendText(client, created.sessionId, "baseline settle prompt")
   }
 
   await waitFor(
     async () => {
       for (const conversationId of ids) {
-        const view = await client.sessions.get({ conversationId }).catch(() => null)
+        const view = await client.sessions
+          .get({ sessionId: conversationId })
+          .catch(() => null)
         if (!view) return false
         for (const entry of view.permissions) {
           const detail = await client.chat
-            .readReview({ conversationId, review: entry.review })
+            .readReview({ sessionId: conversationId, reviewId: entry.reviewId })
             .catch(() => null)
           const option = detail?.options[0]
           if (detail && option) {
             const [target] = permissionTargets({
-              conversationId,
+              sessionId: conversationId,
               permissions: [
                 {
-                  review: entry.review,
-                  executionId: detail.executionId,
+                  reviewId: entry.reviewId,
+                  turnId: detail.turnId,
                   permissionId: detail.permissionId,
                   options: detail.options,
                 },
@@ -272,12 +285,12 @@ const noChatLeftAtWork: Invariant = {
                 ...views[0],
                 permissions: [
                   {
-                    review: "planted-review",
+                    reviewId: "planted-review",
                     origin: "harness",
                     toolName: "planted",
                     title: "Planted",
                     kind: "execute",
-                  } as ConversationView["permissions"][number],
+                  } as SessionView["permissions"][number],
                 ],
               },
               ...views.slice(1),
@@ -289,22 +302,22 @@ const noChatLeftAtWork: Invariant = {
       if (view.permissions.length > 0)
         return {
           holds: false,
-          why: `${view.conversationId} still has ${view.permissions.length} open permission(s)`,
+          why: `${view.sessionId} still has ${view.permissions.length} open permission(s)`,
         }
       if (view.pending.length > 0)
         return {
           holds: false,
-          why: `${view.conversationId} still has ${view.pending.length} pending item(s)`,
+          why: `${view.sessionId} still has ${view.pending.length} pending item(s)`,
         }
       if (view.approvalModeChange !== undefined)
         return {
           holds: false,
-          why: `${view.conversationId} still has an unfinished approvalModeChange`,
+          why: `${view.sessionId} still has an unfinished approvalModeChange`,
         }
       if (view.modelChange !== undefined)
         return {
           holds: false,
-          why: `${view.conversationId} still has an unfinished modelChange`,
+          why: `${view.sessionId} still has an unfinished modelChange`,
         }
     }
     return { holds: true }
@@ -347,14 +360,14 @@ const everyMessageEndedOnce: Invariant = {
         if (!atRest(message))
           return {
             holds: false,
-            why: `${view.conversationId} message ${message.executionId} has non-terminal status ${message.status}`,
+            why: `${view.sessionId} message ${message.turnId} has non-terminal status ${message.status}`,
           }
-        if (seen.has(message.executionId))
+        if (seen.has(message.turnId))
           return {
             holds: false,
-            why: `${view.conversationId} duplicated executionId ${message.executionId}`,
+            why: `${view.sessionId} duplicated turnId ${message.turnId}`,
           }
-        seen.add(message.executionId)
+        seen.add(message.turnId)
       }
     }
     return { holds: true }
@@ -375,7 +388,7 @@ const transcriptCompleteAtRest: Invariant = {
           : [
               {
                 ...views[0],
-                transcriptState: "unavailable" as ConversationView["transcriptState"],
+                transcriptState: "unavailable" as SessionView["transcriptState"],
               },
               ...views.slice(1),
             ],
@@ -386,7 +399,7 @@ const transcriptCompleteAtRest: Invariant = {
       if (view.transcriptState !== "complete")
         return {
           holds: false,
-          why: `${view.conversationId} transcriptState is ${view.transcriptState}`,
+          why: `${view.sessionId} transcriptState is ${view.transcriptState}`,
         }
     }
     return { holds: true }

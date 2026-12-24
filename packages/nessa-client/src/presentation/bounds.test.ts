@@ -14,9 +14,9 @@ const shapes = protocol.$defs as unknown as Record<
 >
 
 it.each([
-  ["DocChangeParams", "data"],
-  ["DocJoinParams", "have"],
-  ["DocPartResult", "data"],
+  ["DocsChangeParams", "data"],
+  ["DocsJoinParams", "have"],
+  ["DocsGetPartResult", "data"],
   ["DocChanged", "data"],
 ])("a document's piece is as large as %s.%s takes", (name, field) => {
   const piece = toBase64(new Uint8Array(docPieceBytes))
@@ -25,7 +25,7 @@ it.each([
 
 it("fills one terminal input with the most it takes", () => {
   const input = toBase64(new Uint8Array(terminalInputLimit))
-  expect(input.length).toBe(shapes.TerminalInputParams.properties.data.maxLength)
+  expect(input.length).toBe(shapes.TerminalsWriteParams.properties.data.maxLength)
 })
 
 it.each([

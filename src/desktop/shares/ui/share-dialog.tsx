@@ -66,11 +66,6 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   ]
 }
 
-/**
- * Whether an offer answers what the person typed: its name or its id, the
- * same rule `share.candidates` searches by, so a match the gateway found is
- * never hidden here.
- */
 function matches(offer: Offer, needle: string): boolean {
   return (
     needle === "" ||

@@ -44,8 +44,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
-- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens.
-  Required scenarios: every-method, nothing-waits-in-a-composed-server
+- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens. `awayKeys.lend` is such a method: only a machine made for a thread sets it up.
+  Required scenarios: every-method, only-a-lent-key-waits-in-a-composed-server
 - **GWCALL-014**: An installed app and a visitor come in the same way as a person, each past its own checks: the app's rights, or the visitor's share. The handler is told which app and for whom, or that a share admitted the call. An app whose access ended or can't be read is disconnected instead of answered, once its call has a place in its lane. An app refused for lack of a right is in the session journal once, with what it asked for.
   Required scenarios: an-app-comes-in-with-its-right, an-app-without-the-right, what-a-handler-refuses-an-app-is-journaled-once, a-blocked-app-ends-before-the-handler, a-handler-that-breaks-leaves-the-app-connected, a-full-lane-refuses-an-app, an-app-whose-access-cannot-be-read, a-visitor-by-the-share
 
@@ -98,7 +98,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The socket still takes the place in the lane for every method, so it also
   refuses when the lane is full. It notes the limit and makes no record of an
   end. That moves when the last method has.
-- `group.*` is the first to move, to `crates/nessa-gateway-people`, and is the
+- `groups.*` is the first to move, to `crates/nessa-gateway-people`, and is the
   example to copy. Until the last area has moved, other methods go to the older
   function in `socket.rs`.
 - Whether something happened reaches the client as `applied` on the refusal
@@ -107,20 +107,20 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 
 ## How to move a method
 
-`group.*` is the example: `crates/nessa-gateway-people/src/groups`, with its
+`groups.*` is the example: `crates/nessa-gateway-people/src/groups`, with its
 tests in `crates/nessa-gateway-people/tests/groups.rs`. Move the methods of one
 file in `crates/nessa-gateway/src/product` at a time.
 
 1. **Check that it can move.** A method in the record-read lane can't move yet.
    Neither can one that acts on its connection: its window, its terminals, its
    open documents, or closing itself (`Places` in `socket.rs`), nor one the
-   socket treats specially around the call, such as `issue.list`. Then look for
+   socket treats specially around the call, such as `issues.list`. Then look for
    other callers of the old function: `app_session.rs` for installed apps and
    `visitor.rs` for visitors. Both take the way in for a method that an area
    answers, so delete their arms with the old function. A handler that treats an
    app apart reads `AdmittedAs::App`: the app, the person it acts for and its own
    project. `AdmittedAs::Visitor` is a visitor nobody's share admitted yet: refuse what
-   the old function refused them, such as `artifact.*` calls that name no chat.
+   the old function refused them, such as `artifacts.*` calls that name no chat.
 2. **Name its errors.** Give the method its own list of errors in the contract,
    so its handler can refuse only with those.
 3. **Name what it needs.** Make one struct in the area's crate that holds the
@@ -166,25 +166,25 @@ no area sets up fails the test that composes a real server.
 - A method of the people area that takes more than 25 seconds is now refused as
   unknown, and one that joins an enterprise or renews its pins after two minutes.
   They used to stay unanswered for as long as they ran.
-- A gateway without groups refuses a group method as `unknown_method` instead of
-  `group_store_unavailable`.
-- A list of groups, people or owners too large to send is refused as `response_too_large`. It used to
+- A gateway without groups refuses a group method as `not_supported` instead of
+  `unavailable`.
+- A list of groups, people or owners too large to send is refused as `too_large`. It used to
   close the connection.
 - Params sent as a list instead of an object are refused. They used to be read by
   position, which the contract never offered.
 - When it isn't known whether a group change was saved, open documents ask again
   who may read them. They used to ask only after a change that was known to be saved.
-- `person.*` and `owner.*`: params that can't be read are refused as
+- `person.*` and `owners.*`: params that can't be read are refused as
   `invalid_request` first, also where the identity provider manages people. A
   gateway without groups or people refuses every method of the people area as
-  `unknown_method`, after the checks of who may ask. When the user pool refuses the second half of a
-  change, the answer is `person_store_unavailable`, and it says that the change may
+  `not_supported`, after the checks of who may ask. When the user pool refuses the second half of a
+  change, the answer is `unavailable`, and it says that the change may
   have happened. It used to be a code that promised nothing had changed.
-- `enterprise.*`, `directory.search`, `directory.teams` and `org.policy.*`: a
-  paired device is refused before its params are read. A `revision_conflict` now
+- `enterprise.*`, `enterprise.searchPeople`, `enterprise.listTeams` and `organization.*`: a
+  paired device is refused before its params are read. A `revision_moved` now
   says the revision there is, after asking the authority for its newest view. If
-  that can't be read, the answer is `enterprise_unavailable`, and a
-  `person.rename` in an enterprise answers `person_store_unavailable`. Params that can't be
+  that can't be read, the answer is `unavailable`, and a
+  `people.rename` in an enterprise answers `unavailable`. Params that can't be
   read are refused before a missing enterprise is. A refused leave says that
   nothing happened, which is said of the leave: that it was asked is recorded. A
   join, a leave or an admin's change whose answer was lost says that it may have
@@ -193,29 +193,29 @@ no area sets up fails the test that composes a real server.
 - `mcpServers.*`: params that can't be read are refused as `invalid_request`, also
   where the gateway manages no servers, and so is a malformed server id before the
   list is read. Signing in and out say why the list couldn't be read, where they said
-  `mcp_servers_not_found`. A list must fit one frame for the longest request id,
+  `mcp_server_not_found`. A list must fit one frame for the longest request id,
   with room for the sign-in of each remote server, so a save near that limit is refused
   sooner. A refused sign-in says that something may have happened, because the last one
   was already given up and the provider may have been asked. A method that may ask the
   provider has 70 seconds, and signing in two minutes.
 - `github.*`: params that can't be read are refused as `invalid_request` first, also
-  while the vault is locked. `github.repositories` refuses as `vault_locked` when the
+  while the vault is locked. `github.listRepositories` refuses as `vault_locked` when the
   vault was locked while it read, as the feed already did. A comment, a reaction or a
   sign-out whose end isn't known says that it may have happened. A method that waits for
   GitHub has two minutes, and one about the sign-in half a minute more, because they wait for each other.
-- `record.*`: a write or a delete refused for its key, its value, a conflict, a full
+- `records.*`: a write or a delete refused for its key, its value, a conflict, a full
   store or an app that is gone says that nothing happened. A person whose params can't
-  be read is refused as `invalid_request` instead of `forbidden`.
-- `artifact.library`, `.opened`, `.chats`, `.create`, `.rename`, `.move`, `.delete`,
+  be read is refused as `invalid_request` instead of `not_allowed`.
+- `artifacts.list`, `.opened`, `.chats`, `.create`, `.rename`, `.move`, `.delete`,
   `.link` and `.unlink`: a gateway without chats, or without a store for artifacts,
-  refuses them as `unknown_method`. A change that was refused says that nothing
+  refuses them as `not_supported`. A change that was refused says that nothing
   happened, and one whose end the store didn't tell says that it may have. Opening in a
-  chat that was deleted says `conversation_not_found`.
-- `artifact.get`, `.versions`, `.comments`, `.replies`, `.comment`, `.reply`, `.resolve`
+  chat that was deleted says `session_not_found`.
+- `artifacts.get`, `.versions`, `.comments`, `.replies`, `.comment`, `.reply`, `.resolve`
   and `.revise`: a gateway without chats, or without a store for artifacts, refuses them
-  as `unknown_method`, and a deleted chat is `conversation_not_found`. What the store
-  can't answer is `temporarily_unavailable`, also when it was an agent that did not start.
-- `issue.readText`, `.children`, `.readGithub`, `.update`, `.setStatus`, `.handOff`,
+  as `not_supported`, and a deleted chat is `session_not_found`. What the store
+  can't answer is `busy`, also when it was an agent that did not start.
+- `issues.getText`, `.children`, `.readGithub`, `.update`, `.setStatus`, `.handOff`,
   `.setHelper`, `.comment` and `.linkExternal`: params that can't be read are refused as
   `invalid_request` before it is asked whose issues they are. A change whose save didn't
   answer says that it may have happened, and so does a hand-off to a new thread when it
@@ -223,90 +223,90 @@ no area sets up fails the test that composes a real server.
   `.readGithub` has two minutes, because it may ask GitHub many times, and a hand-off to a
   new thread as long as starting a chat.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
-  deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
+  deadline, an answer when the handler breaks, and `busy` when the
   gateway is full. A visitor's answer that is too large to send is refused as
-  `response_too_large`. They used to have none of these.
-- `org.keys`, `org.attestGateway`, `org.attestSession` and `share.offer*`: a paired
-  device is refused as `forbidden` instead of `not_a_member`, and when the check
-  can't be read the answer is `temporarily_unavailable` instead of
-  `org_unavailable`. Our window handles both. A gateway that pairs no
-  devices never offered these methods, and now refuses them as `unknown_method`. A
+  `too_large`. They used to have none of these.
+- `organization.listKeys`, `organization.attestGateway`, `organization.attestGuest` and `shareOffers.create*`: a paired
+  device is refused as `not_allowed` instead of `not_a_member`, and when the check
+  can't be read the answer is `busy` instead of
+  `unavailable`. Our window handles both. A gateway that pairs no
+  devices never offered these methods, and now refuses them as `not_supported`. A
   registration, a guest session, an offer or a withdrawal whose save failed says
   that it may have happened. A refused guest session says that nothing happened,
   which is said of the session: that it was asked is recorded.
-- `org.link` and `org.unlink`: when the link couldn't be read or saved, the answer
+- `organization.link` and `organization.unlink`: when the link couldn't be read or saved, the answer
   says that it may have happened, and visits from this gateway look at the link
   again.
-- `guest.key`, `guest.dial` and `guest.hangUp`: a refusal says that nothing happened,
+- `guests.getKey`, `guests.dial` and `guests.hangUp`: a refusal says that nothing happened,
   which is said of the call: visits of a link that is gone still end.
-- `guest.refresh`: when the link can't be read or the change can't be written down, the
-  answer is `temporarily_unavailable` instead of `guest_session_ended`. The held session
+- `guests.refresh`: when the link can't be read or the change can't be written down, the
+  answer is `busy` instead of `guest_ended`. The held session
   is unchanged either way.
-- `owner.transfer`: params that can't be read are refused before a gateway without
+- `owners.set`: params that can't be read are refused before a gateway without
   conversations is. When the move broke off after a part of it was saved, the answer says
-  that it may have happened. Giving work to a group, here or by `channel.create` with a
+  that it may have happened. Giving work to a group, here or by `projects.create` with a
   group as its owner, holds the registry's admission from before the policy reads who is
   in the group until the owner is written.
-- `visitor.statement`: when the registry can't be read, or there is no journal to write in,
-  the answer is `temporarily_unavailable`, and nobody is vouched for.
-- `profile.*`, `connector.*` and `githubApp.*`: params that can't be read are refused before
+- `visitors.attest`: when the registry can't be read, or there is no journal to write in,
+  the answer is `busy`, and nobody is vouched for.
+- `agentProfiles.*`, `connectors.*` and `githubApp.*`: params that can't be read are refused before
   a missing store is. A request id used before with other params is refused as
   `request_reused` instead of `invalid_request`. When the save of a profile, a connector
   or a sign-in got no answer, the refusal says that it may have happened. A GitHub App
   connector whose name or owner is not well formed is refused before GitHub is asked.
-  Any refusal of `connector.authorize` that comes after the service was asked says that it
-  may have happened, because a client may be registered there. `connector.authorize` may
-  take 120 seconds, and `connector.create`, `.remove` and `.revoke` 70, because each can
+  Any refusal of `connectors.authorize` that comes after the service was asked says that it
+  may have happened, because a client may be registered there. `connectors.authorize` may
+  take 120 seconds, and `connectors.create`, `.remove` and `.revoke` 70, because each can
   wait for the service or for GitHub. A gateway that can't hold the sign-in still refuses
   every change as unavailable.
   `connector_busy` and `audit_unavailable` are gone from the connector codes: nothing
   gave them.
-- `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as
+- `organization.unlink`, `organization.getLink` and `guests.getKey` take no params, and now refuse any as
   `invalid_request`.
-- `credential.*` and `browser.loginCode`: params that can't be read are refused as
+- `credentials.*` and `credentials.createLoginCode`: params that can't be read are refused as
   `invalid_request` before a missing store is, and a gateway without a store answers
   `credential_store_unavailable`, also where it used to say `internal_error`. A
   webhook credential that was issued but whose webhook couldn't be set up is
   refused as `credential_store_unavailable`, and the answer says that it may have
-  happened. A refused `credential.revoke` that took back a waiting login code says
+  happened. A refused `credentials.revoke` that took back a waiting login code says
   so too.
-- `share.grant`, `share.revoke`, `share.list`, `share.received`, `share.chats` and
-  `share.candidates`: a paired device that may not ask, and params that can't be read,
+- `shares.set`, `shares.revoke`, `shares.list`, `shares.listReceived`, `shares.listSessions` and
+  `shares.getCandidates`: a paired device that may not ask, and params that can't be read,
   are refused before a gateway without conversations is. When the shares couldn't be
   saved or read back, the answer to a change says that it may have happened. When the
   teams, the linked organization or the caller's sign-in couldn't be read, it says that
   nothing happened. The answer to a change is about the share: another organization is
   told of it afterwards, and told again until it hears.
-- `directory.share` and `directory.revoke`: when the grant couldn't be saved, the
+- `folderGrants.set` and `folderGrants.revoke`: when the grant couldn't be saved, the
   answer says that it may have happened. When the pairing or the folder couldn't be
   read, it says that nothing happened.
-- `conversation.share`, `conversation.unshare` and `conversation.shares`: params of the
+- `grants.set`, `grants.revoke` and `grants.list`: params of the
   wrong shape and an id that is no chat's are refused first, also for a paired device
   and on a gateway without conversations. When the pairing or the webhooks couldn't be
   read, the answer to a change says that nothing happened, and when the grants couldn't
   be read or saved, that it may have happened. A chat that couldn't be read is the
   first on a gateway with webhooks, which reads it before the change begins, and the
-  second on one without. Every store that fails is `conversation_storage_unavailable`.
-- `boat.*`, `agent37.*`, `cloud.read`, `cloud.choose` and `cloud.aws.*`: a change whose
+  second on one without. Every store that fails is `unavailable`.
+- `boat.*`, `agent37.*`, `boxes.getProvider`, `boxes.setProvider` and `awsSetup.*`: a change whose
   save failed, or whose new state couldn't be read back, says that it may have happened. So does
   a key or token that a cloud refused after it had begun to set up the workspace for it,
   choosing Boat when its sign-in has run out, because that sign-in is then forgotten, and
   leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
-  gateway on Windows refuses the first four as `unknown_method`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
-  fails in a way that only making a box can, the answer is `temporarily_unavailable`.
+  gateway on Windows refuses the first four as `not_supported`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
+  fails in a way that only making a box can, the answer is `busy`.
 - `compute.*`: a refusal whose cause is the provider's own words now holds them as
   `reason` in its details. They used to be in the message, which is now only the code.
   Settings reads them there. A size, time or script outside the limits is told by its code alone. Once a provider was
   asked to start, stop or run something, its refusal says that it may have happened, because
   a part of it can have. So does a change that couldn't be recorded, and an account that
   couldn't be saved or forgotten.
-- `agentAccount.*`: a `revision_conflict` now says the revision there is. A change that
+- `agentAccounts.*`: a `revision_moved` now says the revision there is. A change that
   couldn't be saved, or whose key couldn't be kept or put back, says that it may have
-  happened. One that breaks answers `account_store_unavailable`, and one
+  happened. One that breaks answers `unavailable`, and one
   that takes more than 25 seconds is refused as unknown.
 - `agents.*`, the agents' programs: params that can't be read are refused as
   `invalid_request` before a gateway without agents says so. `agents.list` says
-  `temporarily_unavailable` when the list can't be made, where it said that no agents
+  `busy` when the list can't be made, where it said that no agents
   are configured. For the native hooks, the launch source and the restart that applies
   it, a record that couldn't be written is `agent_runtime_audit_failed` instead of
   `audit_unavailable`, a choice that couldn't be stored is
@@ -314,30 +314,30 @@ no area sets up fails the test that composes a real server.
   `request_reused` instead of `invalid_request`. A gateway that can't start itself
   again says `gateway_cannot_restart` instead of `unsupported`. Our windows show the
   same words for these as before.
-- `remote.*`, `cloud.boxes.*`, `pairing.*`, `phone.*`, `peer.*`, `vault.*`, `budget.*`,
-  `modelAccount.*`, `modelUsage.list` and `usage.summary`: params of the wrong shape are
+- `remoteGateways.*`, `boxes.*`, `pairings.*`, `phones.*`, `peerGateways.*`, `vault.*`, `budgets.*`,
+  `modelKeys.*`, `usage.listModelRequests` and `usage.getSummary`: params of the wrong shape are
   refused as `invalid_request` before a missing part or a locked vault is. Each is
   refused as unknown after 25 seconds, or after the longer time its contract gives when it waits for
   another computer, a cloud, a model provider or the cost of a passphrase.
-- `remote.*`: a change whose list couldn't be read or saved says that it may have
-  happened. A gateway that keeps no other gateways refuses all four as `unknown_method`, where
+- `remoteGateways.*`: a change whose list couldn't be read or saved says that it may have
+  happened. A gateway that keeps no other gateways refuses all four as `not_supported`, where
   it said `remote_not_configured`.
-- `cloud.boxes.*`: a gateway without Cloud Boxes, and every gateway on Windows, refuses
-  them as `unknown_method`, which our windows read as a gateway that has no cloud. Once a cloud was asked for something, or the record of
+- `boxes.*`: a gateway without Cloud Boxes, and every gateway on Windows, refuses
+  them as `not_supported`, which our windows read as a gateway that has no cloud. Once a cloud was asked for something, or the record of
   a box couldn't be saved, the refusal says that it may have happened.
-- `pairing.*` and `phone.*`: a change that couldn't be saved or written down says
-  that it may have happened. A list where `phone.authorize` wants an object inside its
-  params is read by position, as in the other methods; what the phone signed is still checked. `phone.endpoint` reads `null` as no params, as
+- `pairings.*` and `phones.*`: a change that couldn't be saved or written down says
+  that it may have happened. A list where `phones.authorize` wants an object inside its
+  params is read by position, as in the other methods; what the phone signed is still checked. `phones.getEndpoint` reads `null` as no params, as
   the other methods do.
-- `peer.*`: a refusal of `peer.enroll` that comes after the other gateway began an
+- `peerGateways.*`: a refusal of `peerGateways.add` that comes after the other gateway began an
   enrolment says that it may have happened, because it used one of the invitation's
   attempts there. A code for another gateway is told before that.
 - `vault.*`: `vault_forbidden` is no longer a code of the wire, because no method gave
   it. Our windows still use the word for a connection that may not manage the vault, which
-  the gateway says as `forbidden`. The account keys that providers borrow are lent when the
+  the gateway says as `not_allowed`. The account keys that providers borrow are lent when the
   vault has opened, before GitHub is restored. A passphrase change that left the old
   passphrase in place says that something may have happened, because it locked the vault.
-- `budget.*` and `modelAccount.*`: a request id used before for another command is
+- `budgets.*` and `modelKeys.*`: a request id used before for another command is
   refused as `request_reused` instead of `invalid_request`. A change that couldn't be
   saved, whose request id couldn't be looked up, or whose key couldn't be kept or put back, says that it may have happened.
 - Everything else answers as before, with the same codes.

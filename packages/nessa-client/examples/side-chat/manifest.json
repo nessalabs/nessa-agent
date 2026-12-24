@@ -4,18 +4,18 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": ["chats.change.everywhere", "workspace.change"],
+  "requestedCapabilities": ["sessions.change.everywhere", "window.change"],
   "views": [
     { "id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside" }
   ],
   "commands": [
-    { "id": "start", "title": "Start side chat", "on": ["chat"], "view": "aside" }
+    { "id": "start", "title": "Start side chat", "on": ["session"], "view": "aside" }
   ],
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 6679,
-      "sha256": "38c5097fcf4e77ae1f7cd9fece491b74b7950bb5f3bfcb2c446c05b66d0c8d94"
+      "sizeBytes": 6628,
+      "sha256": "b690a4ca0374b0fcea335e9422fc4058b67a83e8ca0514f53a46e854bcad431a"
     }
   ]
 }

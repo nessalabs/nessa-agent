@@ -35,7 +35,7 @@ export default story(
       const client = await people.owner.client({ replica: current.slot })
       for (let chat = 0; chat < CHATS; chat += 1) {
         await agents.codex.queueTurn(streamingTurn)
-        const { conversationId } = await newChat(client, { agent: "codex" })
+        const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
         await sendText(client, conversationId, `mid save ${kill}.${chat}`)
         await waitFor(
           () => lastMessage(client, conversationId),
@@ -54,7 +54,7 @@ export default story(
       for (const conversationId of chats)
         await waitFor(
           (): Promise<Read> =>
-            successor.sessions.get({ conversationId }).then(
+            successor.sessions.get({ sessionId: conversationId }).then(
               () => ({ ok: true }),
               (error: unknown) => ({ ok: false, why: String(error) }),
             ),

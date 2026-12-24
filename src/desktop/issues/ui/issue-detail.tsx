@@ -97,7 +97,7 @@ function authorOf(
     }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
-  if (entry.author.kind === "app")
+  if (entry.author.kind === "plugin")
     return {
       name: appActorName(entry.author, nameOf),
       thread: undefined,
@@ -161,7 +161,7 @@ export function IssueDetail({
   }>({ entries: [], more: false, boundary: undefined })
   const [reading, setReading] = useState(false)
   const issues = useIssues()
-  const opened = useAge(card?.createdAt ?? 0)
+  const opened = useAge(card?.createdAtMs ?? 0)
   const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
     return given.own || data !== undefined ? (
@@ -188,7 +188,7 @@ export function IssueDetail({
       ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : card.createdBy.kind === "app"
+        : card.createdBy.kind === "plugin"
           ? appActorName(card.createdBy, nameOf)
           : authorOf(project, { author: card.createdBy } as IssueEntry, threadOf, nameOf)
               .name
@@ -258,7 +258,7 @@ export function IssueDetail({
         clamp={variant === "page"}
       />
       {given.own ? (
-        <ProviderSlotHere project={project} issueId={issueId} version={card.version} />
+        <ProviderSlotHere project={project} issueId={issueId} version={card.revision} />
       ) : null}
       {given.own ? (
         <SubIssues
@@ -414,13 +414,13 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.version, ...to })
+      await gateway.handOff({ issueId: card.issueId, ifRevision: card.revision, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
   }
   const helpers = card.helpers.map((helper) => {
-    const id = qualifyEntityId(gatewayId, helper.threadId)
+    const id = qualifyEntityId(gatewayId, helper.sessionId)
     const helping = threadOf(id)
     return { id, session: helping, state: helperState(helping?.status) }
   })
@@ -779,12 +779,12 @@ function TimelineEntry({
   nameOf: ((personId: string) => string) | undefined
 }) {
   const who = authorOf(project, entry, threadOf, nameOf)
-  const when = useAge(entry.at)
+  const when = useAge(entry.atMs)
   const issues = useIssues()
   const readWhole = async (entryId: string) => {
     const gateway = issues.gateway(project)
     if (!gateway) throw new Error("issues are not connected")
-    return (await gateway.readText({ issue: issueId, entryId, field: "body" })).text
+    return (await gateway.readText({ issueId, entryId, field: "body" })).text
   }
   if (entry.kind === "event" && entry.event) {
     const event = entry.event as {
@@ -966,7 +966,7 @@ function useComment(
     setSending(true)
     setProblem(null)
     try {
-      await gateway.comment({ issue: issueId, body: written.text })
+      await gateway.comment({ issueId: issueId, body: written.text })
       setText((now) => (now === text ? "" : now))
       issues.refresh(project)
     } catch (error) {

@@ -30,10 +30,6 @@ impl GithubComposition {
     }
 }
 
-/// The sign-in kept under `namespace`, or `None` — logged — when the app
-/// override cannot be read or no HTTP client can be built. Without it the
-/// github methods answer `github_not_configured` and agents are given no
-/// GitHub sign-in.
 pub(super) async fn compose(
     namespace: &Path,
     environment: &crate::env::Environment,

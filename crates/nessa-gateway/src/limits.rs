@@ -20,8 +20,8 @@ use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_B
 use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
-    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, RECORD_LANE, RECORD_SLOT,
-    REFUSAL_LANE,
+    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_EVENT_READERS, RECORD_LANE,
+    RECORD_SLOT, REFUSAL_LANE,
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
@@ -44,9 +44,8 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_product_values::limits::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    FOLLOW_WRITE_MS, MAX_CONNECTION_FOLLOWS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use std::collections::BTreeMap;
@@ -234,16 +233,10 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a record response still queued at this deadline is noted and dropped",
         },
         Limit {
-            id: "socket.subscription_delivery_deadline",
+            id: "socket.follow_write_deadline",
             tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.deliveryTimeoutMs",
-            meaning: "a subscription frame the writer has not taken by this ends that subscription as lagging; its end frame unwritten by this closes the socket",
-        },
-        Limit {
-            id: "socket.conversation_subscriptions",
-            tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.conversationTargets",
-            meaning: "a conversation subscription past this on one socket is refused",
+            owner: "protocol/product/v1.json x-followLimits.writeMs",
+            meaning: "a change the writer has not taken by this ends that follow, and the client opens it again; an answer or an ending unwritten by this closes the socket",
         },
         Limit {
             id: "socket.follows",
@@ -258,6 +251,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a socket that asks to follow or stop while this many answers wait to be written is closed",
         },
         Limit {
+            id: "socket.event_readers",
+            tier: "fixed",
+            owner: "MOST_EVENT_READERS in crates/nessa-gateway/src/product/following/events.rs",
+            meaning: "how many follows of a chat's events one socket keeps read up at once; one past this lets its reader go when it rests and reads up again at the next event, and one that finds no room is ended with again",
+        },
+        Limit {
             id: "grant.log_retained",
             tier: "fixed",
             owner: "GRANT_LOG_RETAINED in crates/nessa-conversation/src/application/share_grants.rs",
@@ -266,74 +265,74 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.share_grants",
             tier: "fixed",
-            owner: "MAX_SHARE_GRANTS_PER_CONVERSATION in crates/nessa-conversation/src/application/share_grants.rs, the schema's ConversationSharesResult x-maxGrants",
-            meaning: "the paired parties one conversation is shared with, any role; one more conversation.share is refused invalid_request. conversation.shares returns them a page at a time",
+            owner: "MAX_SHARE_GRANTS_PER_CONVERSATION in crates/nessa-conversation/src/application/share_grants.rs, the schema's GrantsListResult x-maxGrants",
+            meaning: "the paired parties one conversation is shared with, any role; one more grants.set is refused invalid_request. grants.list returns them a page at a time",
         },
         Limit {
             id: "conversation.share_page",
             tier: "fixed",
-            owner: "MAX_SHARE_PAGE in the generated product protocol, the schema's ConversationSharesParams pageSize",
-            meaning: "the grants one conversation.shares answer holds; a pageSize outside 1 through this is refused invalid_request, and a page of this many grants, each at its largest policy, fits one frame",
+            owner: "MAX_SHARE_PAGE in the generated product protocol, the schema's GrantsListParams limit",
+            meaning: "the grants one grants.list answer holds; a limit outside 1 through this is refused invalid_request, and a page of this many grants, each at its largest policy, fits one frame",
         },
         Limit {
             id: "artifact.library_page",
             tier: "fixed",
-            owner: "MAX_LIBRARY_PAGE and DEFAULT_LIBRARY_PAGE in the generated product protocol, the schema's ArtifactLibraryParams limit",
-            meaning: "the rows one artifact.library page holds; a limit outside 1 through this is refused invalid_request, and an absent limit asks for the default",
+            owner: "MAX_LIBRARY_PAGE and DEFAULT_LIBRARY_PAGE in the generated product protocol, the schema's ArtifactsListParams limit",
+            meaning: "the rows one artifacts.list page holds; a limit outside 1 through this is refused invalid_request, and an absent limit asks for the default",
         },
         Limit {
             id: "artifact.library_page_bytes",
             tier: "fixed",
-            owner: "LIBRARY_PAGE_BYTES in the generated product protocol, the schema's ArtifactLibraryResult x-pageBytes",
-            meaning: "what one artifact.library page's rows may weigh; the page stops before its rows pass it and names the last row kept as next",
+            owner: "LIBRARY_PAGE_BYTES in the generated product protocol, the schema's ArtifactsListResult x-pageBytes",
+            meaning: "what one artifacts.list page's rows may weigh; the page stops before its rows pass it and names the last row kept as next",
         },
         Limit {
             id: "artifact.library_query",
             tier: "fixed",
-            owner: "MAX_LIBRARY_QUERY_CHARS in the generated product protocol, the schema's ArtifactLibraryParams query",
-            meaning: "the characters of an artifact.library name query; a longer one is refused invalid_request",
+            owner: "MAX_LIBRARY_QUERY_CHARS in the generated product protocol, the schema's ArtifactsListParams query",
+            meaning: "the characters of an artifacts.list name query; a longer one is refused invalid_request",
         },
         Limit {
             id: "artifact.library_apps",
             tier: "fixed",
             owner: "LIBRARY_APPS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
-            meaning: "the apps a first artifact.library page names as having saved an artifact; past it the page names no apps",
+            meaning: "the apps a first artifacts.list page names as having saved an artifact; past it the page names no apps",
         },
         Limit {
             id: "artifact.library_scan",
             tier: "fixed",
             owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
-            meaning: "the artifacts one artifact.library page reads; a page that reaches it may be short or empty with next set",
+            meaning: "the artifacts one artifacts.list page reads; a page that reaches it may be short or empty with next set",
         },
         Limit {
             id: "artifact.library_facets",
             tier: "fixed",
             owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
-            meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifact.library page reads and admits to name kinds and apps; past it the page names neither",
+            meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifacts.list page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_chats",
             tier: "fixed",
             owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
-            meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifact.library page admits to name kinds and apps; past it the page names neither",
+            meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifacts.list page admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
             owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
-            meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
+            meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifacts.list page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
         },
         Limit {
             id: "artifact.opened_mark_forward",
             tier: "fixed",
             owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs",
-            meaning: "how far forward, in milliseconds, artifact.opened must move a person's opened mark before it is written again; a sooner open, or a gateway clock behind the mark, writes nothing",
+            meaning: "how far forward, in milliseconds, artifacts.markOpened must move a person's opened mark before it is written again; a sooner open, or a gateway clock behind the mark, writes nothing",
         },
         Limit {
             id: "conversation.drive_grants",
             tier: "fixed",
             owner: "MAX_DRIVE_GRANTS_PER_CONVERSATION in crates/nessa-conversation/src/application/share_grants.rs",
-            meaning: "the drive grants one conversation holds; one more conversation.share naming drive is refused invalid_request",
+            meaning: "the drive grants one conversation holds; one more grants.set naming drive is refused invalid_request",
         },
         Limit {
             id: "conversation.drive_policies",
@@ -345,19 +344,19 @@ fn catalogue() -> &'static [Limit] {
             id: "conversation.notes",
             tier: "fixed",
             owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
-            meaning: "the notes one conversation keeps, every author's together; one more conversation.message is refused message_quota_exceeded and nothing is saved",
+            meaning: "the notes one conversation keeps, every author's together; one more sessions.addNote is refused note_limit_reached and nothing is saved",
         },
         Limit {
             id: "conversation.note_rate",
             tier: "fixed",
             owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
-            meaning: "the notes one author, a principal under one authority, leaves in one conversation in any 60 seconds on the gateway's wall clock; one more is refused message_quota_exceeded, and a clock set back makes no room",
+            meaning: "the notes one author, a principal under one authority, leaves in one conversation in any 60 seconds on the gateway's wall clock; one more is refused note_limit_reached, and a clock set back makes no room",
         },
         Limit {
             id: "conversation.pending_notes",
             tier: "fixed",
             owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
-            meaning: "the next_turn notes one conversation keeps waiting for a turn, not counting one past its lifetime; one more next_turn note is refused message_quota_exceeded and nothing is saved",
+            meaning: "the next_turn notes one conversation keeps waiting for a turn, not counting one past its lifetime; one more next_turn note is refused note_limit_reached and nothing is saved",
         },
         Limit {
             id: "conversation.note_lifetime",
@@ -374,20 +373,20 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.note_bytes",
             tier: "fixed",
-            owner: "NoteText::MAX_BYTES in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
+            owner: "NoteText::MAX_BYTES in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs, the schema's SessionsAddNoteParams",
             meaning: "the longest note's text, in UTF-8 bytes; a longer or all-blank one is refused invalid_request",
         },
         Limit {
             id: "conversation.tool_policy_rules",
             tier: "fixed",
-            owner: "ToolRules::MAX_RULES in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's ConversationToolPolicy",
-            meaning: "the patterns each of a drive grant's allow and deny lists holds; a conversation.share with more in either is refused invalid_request",
+            owner: "ToolRules::MAX_RULES in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's SessionToolPolicy",
+            meaning: "the patterns each of a drive grant's allow and deny lists holds; a grants.set with more in either is refused invalid_request",
         },
         Limit {
             id: "conversation.tool_policy_rule_bytes",
             tier: "fixed",
-            owner: "ToolRules::MAX_RULE_BYTES in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's ConversationToolPolicy",
-            meaning: "the longest tool policy pattern, in UTF-8 bytes; a conversation.share with a longer one is refused invalid_request",
+            owner: "ToolRules::MAX_RULE_BYTES in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's SessionToolPolicy",
+            meaning: "the longest tool policy pattern, in UTF-8 bytes; a grants.set with a longer one is refused invalid_request",
         },
         Limit {
             id: "record.read_work_budget",
@@ -405,13 +404,13 @@ fn catalogue() -> &'static [Limit] {
             id: "artifact.conversation_records",
             tier: "fixed",
             owner: "nessa-artifacts-core MAX_CHAT_LINKS",
-            meaning: "a conversation linking to this many artifacts makes and links no other; the write is refused outputs_full",
+            meaning: "a conversation linking to this many artifacts makes and links no other; the write is refused output_limit_reached",
         },
         Limit {
-            id: "artifact.versions",
+            id: "artifacts.listVersions",
             tier: "fixed",
             owner: "nessa-artifacts-core MAX_VERSIONS, the schema's ArtifactVersion maximum",
-            meaning: "a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded",
+            meaning: "a publish that would record one more version of an artifact holding this many is refused version_limit_reached and nothing is recorded",
         },
         Limit {
             id: "artifact.held_bytes",
@@ -440,62 +439,62 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.read_range_bytes",
             tier: "fixed",
-            owner: "attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes",
-            meaning: "the most bytes one artifact.read answers with; its base64 fits the socket's ordinary frame",
+            owner: "attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactsReadParams maxBytes",
+            meaning: "the most bytes one artifacts.read answers with; its base64 fits the socket's ordinary frame",
         },
         Limit {
             id: "app.records",
             tier: "fixed",
             owner: "nessa-apps-core record::MAX_RECORDS",
-            meaning: "a write that would add one more record to an app holding this many is refused app_records_full and nothing is stored",
+            meaning: "a write that would add one more record to an app holding this many is refused record_limit_reached and nothing is stored",
         },
         Limit {
             id: "app.record_bytes",
             tier: "fixed",
-            owner: "nessa-apps-core record::MAX_RECORD_BYTES, the schema's AppRecordWriteParams json",
+            owner: "nessa-apps-core record::MAX_RECORD_BYTES, the schema's RecordsSetParams json",
             meaning: "a record's JSON longer than this is refused invalid_request and nothing is stored",
         },
         Limit {
             id: "app.records_bytes",
             tier: "fixed",
             owner: "nessa-apps-core record::MAX_SHELF_BYTES",
-            meaning: "a write that would take an app's records past this together is refused app_records_full and nothing is stored",
+            meaning: "a write that would take an app's records past this together is refused record_limit_reached and nothing is stored",
         },
         Limit {
             id: "app.record_page",
             tier: "fixed",
-            owner: "nessa-app-package MAX_PAGE_RECORDS, the schema's AppRecordListResult records",
-            meaning: "the most records one record.list answers with, fewer when their bytes fill the frame; the cursor goes on from the last",
+            owner: "nessa-app-package MAX_PAGE_RECORDS, the schema's RecordsListResult records",
+            meaning: "the most records one records.list answers with, fewer when their bytes fill the frame; the cursor goes on from the last",
         },
         Limit {
             id: "attachment.write_piece_bytes",
             tier: "fixed",
-            owner: "attachments socket::MAX_PIECE_BYTES, the schema's AttachmentWriteParams data",
-            meaning: "the most bytes one attachment.write piece carries; its base64 fits the socket's ordinary frame",
+            owner: "attachments socket::MAX_PIECE_BYTES, the schema's AttachmentsWriteUploadParams data",
+            meaning: "the most bytes one attachments.writeUpload piece carries; its base64 fits the socket's ordinary frame",
         },
         Limit {
             id: "server.socket_uploads",
             tier: "fixed",
             owner: "attachments socket::MAX_SOCKET_UPLOADS",
-            meaning: "uploads attachment.write receives in pieces at once across the gateway; past this a first piece is refused temporarily_unavailable and nothing starts",
+            meaning: "uploads attachments.writeUpload receives in pieces at once across the gateway; past this a first piece is refused busy and nothing starts",
         },
         Limit {
             id: "artifact.read_busy_wait",
             tier: "fixed",
             owner: "attachments HeldReads::BUSY_WAIT",
-            meaning: "how long one artifact.read waits, queued in arrival order, for the store's one read slot before it answers temporarily_unavailable",
+            meaning: "how long one artifacts.read waits, queued in arrival order, for the store's one read slot before it answers busy",
         },
         Limit {
             id: "server.artifact_reads",
             tier: "fixed",
             owner: "attachments HeldReads::CONCURRENT_READS",
-            meaning: "artifact.read requests the gateway reads or waits on at once, apart from server.requests; past this one is refused temporarily_unavailable at once",
+            meaning: "artifacts.read requests the gateway reads or waits on at once, apart from server.requests; past this one is refused busy at once",
         },
         Limit {
             id: "server.change_reads",
             tier: "fixed",
             owner: "changes ChangesService::CONCURRENT_READS",
-            meaning: "changes requests the gateway runs git for at once, apart from server.requests; past this one is refused temporarily_unavailable at once",
+            meaning: "changes requests the gateway runs git for at once, apart from server.requests; past this one is refused busy at once",
         },
         Limit {
             id: "artifact.publish_deadline",
@@ -514,7 +513,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.poll_interval",
             tier: "fixed",
             owner: "POLL_INTERVAL in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and the conversation.subscribe sessions its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
+            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and a sessions.followView for each session its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
         },
         Limit {
             id: "peer.poll_backoff_cap",
@@ -532,13 +531,13 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.preempt",
             tier: "fixed",
             owner: "PREEMPT in crates/nessa-peer-gateways/src/infrastructure/commands.rs",
-            meaning: "the longest peer.forget, peer.relay, or peer.follow waits for the read of the peer it names to give back that peer's turn; peer.enroll does not stop a read. At least twice the read's unstoppable connect (the 5 s handshake), and the read only queues its audit records before it gives the turn back, so past it the command answers peer_busy only if local storage stalls",
+            meaning: "the longest peerGateways.remove, peerGateways.setRelay, or peerGateways.setCopied waits for the read of the peer it names to give back that peer's turn; peerGateways.add does not stop a read. At least twice the read's unstoppable connect (the 5 s handshake), and the read only queues its audit records before it gives the turn back, so past it the command answers busy only if local storage stalls",
         },
         Limit {
             id: "peer.audit_queue",
             tier: "fixed",
             owner: "AUDIT_QUEUE in crates/nessa-peer-gateways/src/infrastructure/audit.rs",
-            meaning: "the most peer audit records waiting to be written, one at a time in the order they were handed over; sized for every read running at once plus two owner records, and a further owner command waits for a place inside its 5 s audit deadline; a record past it is refused at once, its sequence left as a gap, so peer.enroll, peer.forget, peer.relay, or peer.follow answers peer_audit_unavailable before any effect and a peer read's change stands with its record logged as not kept",
+            meaning: "the most peer audit records waiting to be written, one at a time in the order they were handed over; sized for every read running at once plus two owner records, and a further owner command waits for a place inside its 5 s audit deadline; a record past it is refused at once, its sequence left as a gap, so peerGateways.add, peerGateways.remove, peerGateways.setRelay, or peerGateways.setCopied answers audit_unavailable before any effect and a peer read's change stands with its record logged as not kept",
         },
         Limit {
             id: "peer.reads_at_once",
@@ -580,7 +579,7 @@ fn catalogue() -> &'static [Limit] {
             id: "directory.path_bytes",
             tier: "fixed",
             owner: "MAX_DIRECTORY_PATH_BYTES in crates/nessa-conversation/src/domain/directory_grants.rs",
-            meaning: "a shared folder whose canonical path is longer than this is refused invalid_request by directory.share",
+            meaning: "a shared folder whose canonical path is longer than this is refused invalid_request by folderGrants.set",
         },
         Limit {
             id: "directory.read_bytes",
@@ -616,7 +615,7 @@ fn catalogue() -> &'static [Limit] {
             id: "issue_slots.connection_pages",
             tier: "fixed",
             owner: "MAX_CONNECTION_PAGES in crates/nessa-gateway/src/providers/slot_pages.rs",
-            meaning: "an `issue.slot` past this many page instances open on one connection is refused issue_slot_capacity; ending one with `issue.slotClose` makes room",
+            meaning: "an `issues.openSlot` past this many page instances open on one connection is refused issue_slot_limit_reached; ending one with `issues.closeSlot` makes room",
         },
         Limit {
             id: "issue_slots.page_bytes",
@@ -628,13 +627,13 @@ fn catalogue() -> &'static [Limit] {
             id: "live_doc.joined",
             tier: "fixed",
             owner: "MAX_JOINED in crates/nessa-docs-core/src/admission.rs",
-            meaning: "a `doc.join` past this many documents open on one connection is refused live_full; `doc.leave` makes room",
+            meaning: "a `docs.join` past this many documents open on one connection is refused live_limit_reached; `docs.leave` makes room",
         },
         Limit {
             id: "live_doc.unread_bytes",
             tier: "fixed",
             owner: "MAX_UNREAD_BYTES in crates/nessa-docs-core/src/admission.rs",
-            meaning: "a `doc.join` that would leave more than this many bytes of documents unread on one connection is refused live_full; reading a document's parts makes room",
+            meaning: "a `docs.join` that would leave more than this many bytes of documents unread on one connection is refused live_limit_reached; reading a document's parts makes room",
         },
         Limit {
             id: "socket.event_slots",
@@ -646,13 +645,13 @@ fn catalogue() -> &'static [Limit] {
             id: "live_doc.connections",
             tier: "fixed",
             owner: "MAX_CONNECTIONS in crates/nessa-docs-core/src/admission.rs",
-            meaning: "a `doc.join` past this many connections in one document is refused live_full",
+            meaning: "a `docs.join` past this many connections in one document is refused live_limit_reached",
         },
         Limit {
             id: "live_doc.waiting_events",
             tier: "fixed",
             owner: "MAX_WAITING_EVENTS in crates/nessa-docs-core/src/admission.rs",
-            meaning: "a connection with this many of a document's events unsent is ended with `doc.ended` behind, and joins again",
+            meaning: "a connection with this many of a document's events unsent is ended with `docs.followEnded` behind, and joins again",
         },
         Limit {
             id: "live_doc.presence_bytes",
@@ -664,7 +663,7 @@ fn catalogue() -> &'static [Limit] {
             id: "live_doc.change_per_document",
             tier: "fixed",
             owner: "CHANGE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs",
-            meaning: "one change may weigh this many times the largest document; past it `doc.change` is refused too_large",
+            meaning: "one change may weigh this many times the largest document; past it `docs.change` is refused too_large",
         },
         Limit {
             id: "live_doc.state_per_document",
@@ -784,16 +783,10 @@ pub fn effective_json(
         "socket.record_delivery_deadline",
         millis(RECORD_SEND_TIMEOUT),
     );
-    put(
-        "socket.subscription_delivery_deadline",
-        SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-    );
-    put(
-        "socket.conversation_subscriptions",
-        count(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
-    );
+    put("socket.follow_write_deadline", FOLLOW_WRITE_MS);
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
+    put("socket.event_readers", count(MOST_EVENT_READERS));
     put(
         "grant.log_retained",
         crate::conversation::application::GRANT_LOG_RETAINED,
@@ -869,7 +862,7 @@ pub fn effective_json(
         nessa_artifacts::domain::MAX_CHAT_LINKS,
     );
     put(
-        "artifact.versions",
+        "artifacts.listVersions",
         u64::from(nessa_artifacts::domain::MAX_VERSIONS),
     );
     put(

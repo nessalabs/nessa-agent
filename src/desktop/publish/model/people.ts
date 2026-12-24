@@ -10,10 +10,10 @@ export interface PagePerson {
   readonly state: PersonState
   readonly here: boolean
   readonly checkCode?: string
-  readonly change: number
+  readonly revision: number
 }
 
 export interface PagePeople {
-  readonly people: readonly PagePerson[]
+  readonly items: readonly PagePerson[]
   readonly next?: string
 }

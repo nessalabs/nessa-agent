@@ -39,7 +39,7 @@ export function waitingAsk(
 ): WaitingReview {
   const named = title?.trim()
   return {
-    conversationId,
+    conversationId: conversationId,
     executionId: ask.askId,
     permissionId: ASK_NOTICE,
     tool: "ask_owner",
@@ -109,7 +109,6 @@ function text(record: object, name: string): string | null {
   return typeof value === "string" && value.length > 0 ? value : null
 }
 
-/** The reviews in a `permission.reviewWaiting` payload, or null when it is not one. */
 export function waitingReviews(payload: unknown): readonly WaitingReview[] | null {
   if (
     typeof payload !== "object" ||
@@ -122,15 +121,15 @@ export function waitingReviews(payload: unknown): readonly WaitingReview[] | nul
   const parsed: WaitingReview[] = []
   for (const review of reviews) {
     if (typeof review !== "object" || review === null) return null
-    const conversationId = text(review, "conversationId")
-    const executionId = text(review, "executionId")
+    const conversationId = text(review, "sessionId")
+    const executionId = text(review, "turnId")
     const permissionId = text(review, "permissionId")
     const tool = text(review, "tool")
     if (!conversationId || !executionId || !permissionId || !tool) return null
     const title = text(review, "title")?.trim()
     parsed.push({
-      conversationId,
-      executionId,
+      conversationId: conversationId,
+      executionId: executionId,
       permissionId,
       tool,
       ...(title ? { conversationTitle: title } : {}),
@@ -142,7 +141,6 @@ export function waitingReviews(payload: unknown): readonly WaitingReview[] | nul
 /** The reviews the gateway last said are waiting, whichever notices show them. */
 let waitingNow: readonly WaitingReview[] = []
 
-/** Whether a review still waits in `conversationId`, by the last set the gateway sent. */
 export function reviewWaitsIn(conversationId: string): boolean {
   return waitingNow.some((review) => review.conversationId === conversationId)
 }

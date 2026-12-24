@@ -26,19 +26,19 @@ export default story(
     })
     assert.deepEqual([...review.requestedCapabilities].sort(), [
       "artifacts.change",
-      "chats.change",
       "issues.change",
+      "sessions.change",
     ])
     await owner.plugins.install(
       { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
       { requestId: `eval-${randomUUID()}` },
     )
     await owner.plugins.setPinned(
-      { appId: "student-workspace", sidebar: true },
+      { pluginId: "student-workspace", sidebar: true },
       { requestId: `eval-${randomUUID()}` },
     )
-    const own = (await owner.plugins.list()).apps.find(
-      (app) => app.appId === "student-workspace",
+    const own = (await owner.plugins.list()).items.find(
+      (app) => app.pluginId === "student-workspace",
     )?.setup?.projectId
     assert.ok(own, "setup made the app's own project")
 
@@ -61,17 +61,21 @@ export default story(
 
     const listed = await waitFor(
       () => owner.issues.list({ projectId: own }),
-      (list) => list.issues.length === 1,
+      (list) => list.items.length === 1,
       abort,
       "the page's Get help opens one issue in the app's own project",
     )
-    const [help] = listed.issues
+    const [help] = listed.items
     assert.deepEqual(
       help?.createdBy,
-      { kind: "app", id: "student-workspace", person: owner.productSession.principalId },
+      {
+        kind: "plugin",
+        id: "student-workspace",
+        person: owner.productSession.principalId,
+      },
       "PLUGIN-010: the issue names the app and the person",
     )
-    assert.ok(help?.lead?.threadId, "the issue starts its agent lead")
+    assert.ok(help?.lead?.sessionId, "the issue starts its agent lead")
     assert.deepEqual(opened.errors(), [])
   },
 )

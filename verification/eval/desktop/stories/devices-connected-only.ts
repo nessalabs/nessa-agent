@@ -29,31 +29,31 @@ export default story(
       now: () => world.clock.wallNow(),
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "devices.list",
-        "boat.status",
-        "agent37.status",
-        "remote.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "machines.getOverview",
+        "boat.getStatus",
+        "agent37.getStatus",
+        "remoteGateways.list",
       ],
       handle: (method) => {
-        if (method === "devices.list") return { ok: true, payload: {} }
-        if (method === "remote.list") return { ok: true, payload: { items: [] } }
-        if (method === "boat.status")
+        if (method === "machines.getOverview") return { ok: true, payload: {} }
+        if (method === "remoteGateways.list") return { ok: true, payload: { items: [] } }
+        if (method === "boat.getStatus")
           return {
             ok: true,
             payload:
@@ -65,7 +65,7 @@ export default story(
                   }
                 : { state: "disconnected" },
           }
-        if (method === "agent37.status")
+        if (method === "agent37.getStatus")
           return { ok: true, payload: { state: "connected", template: "nessa-eval" } }
         return undefined
       },

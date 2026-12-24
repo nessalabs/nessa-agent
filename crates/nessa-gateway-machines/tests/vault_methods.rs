@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nessa_contract_machines::methods::{
-    VaultChangePassphrase, VaultConfirmRecoveryCode, VaultLock, VaultMakeRecoveryCode, VaultSetup,
-    VaultStatus, VaultUnlock, VaultUnlockWithRecoveryCode,
+    VaultConfirmRecoveryCode, VaultCreate, VaultCreateRecoveryCode, VaultGetStatus, VaultLock,
+    VaultSetPassphrase, VaultUnlock, VaultUnlockWithRecoveryCode,
 };
 use nessa_gateway_frame::testing::StandInConnection;
 use nessa_gateway_frame::testing::{ask, owner, owner_on, person, Happened, Said};
@@ -184,11 +184,11 @@ macro_rules! asks {
 }
 
 asks! {
-    status VaultStatus
-    setup VaultSetup
+    status VaultGetStatus
+    setup VaultCreate
     unlock VaultUnlock
-    change VaultChangePassphrase
-    make_code VaultMakeRecoveryCode
+    change VaultSetPassphrase
+    make_code VaultCreateRecoveryCode
     confirm_code VaultConfirmRecoveryCode
     unlock_with_code VaultUnlockWithRecoveryCode
     lock VaultLock
@@ -227,7 +227,7 @@ async fn only_the_window_that_opened_it_changes_the_passphrase_and_a_change_lock
 
     assert_eq!(
         other.change(typed(OTHER)).await,
-        nothing("vault_session_owned")
+        nothing("vault_held_elsewhere")
     );
     assert_eq!(
         window.change(typed("aaaaaaaaaaaaaaa")).await,
@@ -259,9 +259,9 @@ async fn a_window_that_goes_locks_only_the_vault_it_opened() {
     assert_eq!(state(window.setup(typed(LONG)).await), "unlocked");
     assert_eq!(
         other.unlock(typed(LONG)).await,
-        nothing("vault_session_owned")
+        nothing("vault_held_elsewhere")
     );
-    assert_eq!(other.lock(none()).await, nothing("vault_session_owned"));
+    assert_eq!(other.lock(none()).await, nothing("vault_held_elsewhere"));
 
     drop(other.ends);
     assert_eq!(world.vault.status(), Ok(Status::Unlocked));
@@ -281,7 +281,7 @@ async fn a_window_that_goes_locks_only_the_vault_it_opened() {
     );
     assert_eq!(
         ask::<VaultUnlock>(&*world.area, &caller, typed(LONG)).await,
-        nothing("vault_session_closed")
+        nothing("vault_connection_closed")
     );
     assert_eq!(world.vault.status(), Ok(Status::Locked));
 }
@@ -311,7 +311,7 @@ async fn spec_vaultshort_012_wire_lifecycle() {
     assert_eq!(state(window.confirm_code(small).await), "unconfigured");
     let open = json!({
         "state": "unlocked", "shortPassword": true, "retryAfterSeconds": 0,
-        "recoveryCodeSetAt": NOW_MS
+        "recoveryCodeSetAtMs": NOW_MS
     });
     assert_eq!(window.setup(four()).await, Ok(open.clone()));
     drop(window);
@@ -365,10 +365,7 @@ async fn spec_vaultshort_009_an_unfinished_import_does_not_hold_up_the_recovery_
     window.lock(none()).await.unwrap();
 
     world.old.unreadable.store(true, Ordering::SeqCst);
-    assert_eq!(
-        window.unlock(typed("7391")).await,
-        nothing("vault_migration_unavailable")
-    );
+    assert_eq!(window.unlock(typed("7391")).await, nothing("unavailable"));
     assert_eq!(state(window.unlock_with_code(code).await), "unlocked");
 }
 
@@ -378,10 +375,7 @@ async fn a_vault_whose_old_secrets_were_not_all_moved_is_locked_again_and_nobody
     let world = World::at(root.path());
     let window = world.window();
     world.old.unfinished.store(true, Ordering::SeqCst);
-    assert_eq!(
-        window.setup(typed(LONG)).await,
-        nothing("vault_migration_unavailable")
-    );
+    assert_eq!(window.setup(typed(LONG)).await, nothing("unavailable"));
     assert_eq!(world.vault.status(), Ok(Status::Unconfigured));
 
     world.old.unfinished.store(false, Ordering::SeqCst);
@@ -390,10 +384,7 @@ async fn a_vault_whose_old_secrets_were_not_all_moved_is_locked_again_and_nobody
     assert_eq!(world.told.0.lock().unwrap().len(), 1);
 
     world.old.unfinished.store(true, Ordering::SeqCst);
-    assert_eq!(
-        window.unlock(typed(LONG)).await,
-        unknown("vault_migration_unavailable")
-    );
+    assert_eq!(window.unlock(typed(LONG)).await, unknown("unavailable"));
     assert_eq!(world.vault.status(), Ok(Status::Locked));
     assert_eq!(world.told.0.lock().unwrap().len(), 1);
 }
@@ -468,24 +459,18 @@ async fn a_record_that_is_not_kept_says_the_vault_may_have_moved() {
     world.records.refuse("setup", "published");
     assert_eq!(
         window.setup(typed(LONG)).await,
-        unknown("vault_audit_unavailable")
+        unknown("audit_unavailable")
     );
     assert_eq!(world.vault.status(), Ok(Status::Locked));
 
     assert_eq!(state(window.unlock(typed(LONG)).await), "unlocked");
     world.records.refuse("lock", "key_cleared");
-    assert_eq!(
-        window.lock(none()).await,
-        unknown("vault_audit_unavailable")
-    );
+    assert_eq!(window.lock(none()).await, unknown("audit_unavailable"));
     assert_eq!(world.vault.status(), Ok(Status::Locked));
 
     world.records.refuse("recovery_code_made", "not_in_use");
     window.unlock(typed(LONG)).await.unwrap();
-    assert_eq!(
-        window.make_code(none()).await,
-        nothing("vault_audit_unavailable")
-    );
+    assert_eq!(window.make_code(none()).await, nothing("audit_unavailable"));
 }
 
 struct EndsAs {
@@ -540,21 +525,21 @@ async fn a_change_tells_what_became_of_the_file_apart_from_what_was_recorded() {
         (
             committed,
             Some("committed"),
-            unknown("vault_changed_audit_unavailable"),
+            unknown("vault_changed_unrecorded"),
         ),
-        (unchanged, None, unknown("vault_change_unchanged")),
+        (unchanged, None, unknown("vault_unchanged")),
         (
             unchanged,
             Some("unchanged"),
-            unknown("vault_change_unchanged_audit_unavailable"),
+            unknown("vault_unchanged_unrecorded"),
         ),
-        (uncertain, None, unknown("vault_change_not_confirmed")),
+        (uncertain, None, unknown("vault_change_unconfirmed")),
         (
             uncertain,
             Some("not_confirmed"),
-            unknown("vault_change_not_confirmed_audit_unavailable"),
+            unknown("vault_change_unconfirmed_unrecorded"),
         ),
-        (None, None, unknown("vault_change_not_confirmed")),
+        (None, None, unknown("vault_change_unconfirmed")),
     ] {
         let root = tempfile::tempdir().unwrap();
         let world = World::of(Arc::new(EndsAs {
@@ -580,11 +565,11 @@ async fn a_gateway_without_a_vault_says_so() {
     let area = VaultArea::new(None, None, None);
     let caller = owner(person("ada", "acme"));
     assert_eq!(
-        ask::<VaultStatus>(&*area, &caller, none()).await,
-        nothing("vault_unavailable")
+        ask::<VaultGetStatus>(&*area, &caller, none()).await,
+        nothing("unavailable")
     );
     assert_eq!(
-        ask::<VaultSetup>(&*area, &caller, typed(LONG)).await,
-        nothing("vault_unavailable")
+        ask::<VaultCreate>(&*area, &caller, typed(LONG)).await,
+        nothing("unavailable")
     );
 }

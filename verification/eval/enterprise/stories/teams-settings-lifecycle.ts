@@ -33,7 +33,7 @@ export default story(
     const admin = await people.owner.client()
     const panel = await people.owner.app()
     const before = await admin.organization.listGroups()
-    const root = before.groups.find((each) => each.parentId === null)
+    const root = before.items.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
 
     const teamName = `eval-team-${seed}`
@@ -56,7 +56,7 @@ export default story(
 
       const team = await waitFor(
         async () =>
-          (await admin.organization.listGroups()).groups.find(
+          (await admin.organization.listGroups()).items.find(
             (each) => each.name === teamName,
           ),
         (found) => found !== undefined,
@@ -91,8 +91,8 @@ export default story(
       await openTeams(page, abort)
       await selectTeam(page, teamName)
       const inTeam = async () =>
-        (await panel.organization.listOwners()).owners.some(
-          (each) => each.owner.id === team.id,
+        (await panel.organization.listOwners()).items.some(
+          (each) => each.owner.id === team.groupId,
         )
       await page.getByRole("button", { name: "Add people" }).click({ timeout: 10_000 })
       const adding = page.getByRole("dialog", { name: `Add people to ${teamName}` })
@@ -111,8 +111,8 @@ export default story(
       await youRow.waitFor({ timeout: 10_000 })
 
       const originalName = (
-        await admin.organization.listGroupMembers({ groupId: team.id })
-      ).members[0]?.displayName
+        await admin.organization.listGroupMembers({ groupId: team.groupId })
+      ).items[0]?.displayName
       assert.ok(originalName, "the added member has a display name in the registry")
       const renamedTo = `${originalName.slice(0, 40)} ${teamName.slice(-6)}`
       for (const [from, to] of [
@@ -130,8 +130,8 @@ export default story(
         await field.press("Enter")
         await waitFor(
           async () =>
-            (await admin.organization.listGroupMembers({ groupId: team.id })).members[0]
-              ?.displayName,
+            (await admin.organization.listGroupMembers({ groupId: team.groupId }))
+              .items[0]?.displayName,
           (name) => name === to,
           AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
           `registry display name to become ${to}`,
@@ -154,7 +154,7 @@ export default story(
         `project ${projectName} in channels.list`,
       )
       assert.ok(made)
-      assert.deepEqual(made.owner, { kind: "group", id: team.id })
+      assert.deepEqual(made.owner, { kind: "group", id: team.groupId })
 
       await page
         .locator(".workspace-sidebar nav")
@@ -162,14 +162,14 @@ export default story(
         .first()
         .hover({ timeout: 30_000 })
       await page
-        .locator(`[data-channel-settings-open="${made.channelId}"]`)
+        .locator(`[data-channel-settings-open="${made.projectId}"]`)
         .click({ timeout: 10_000 })
       const sheet = page.locator("[data-channel-settings]")
       await sheet.locator('[data-channel-settings-tab="access"]').click({
         timeout: 10_000,
       })
       await sheet
-        .locator(`[data-project-access="${made.channelId}"]`)
+        .locator(`[data-project-access="${made.projectId}"]`)
         .waitFor({ timeout: 10_000 })
       await waitFor(
         () => sheet.locator(".teams-owner-name").textContent(),
@@ -192,8 +192,8 @@ export default story(
       const dialog = page.locator('[data-slot="dialog"]')
       await page.getByText(`${teamName} still owns work`).waitFor({ timeout: 10_000 })
       assert.ok(
-        (await admin.organization.listGroups()).groups.some(
-          (each) => each.id === team.id,
+        (await admin.organization.listGroups()).items.some(
+          (each) => each.groupId === team.groupId,
         ),
         "a team that owns a project is kept when delete is refused",
       )
@@ -209,7 +209,7 @@ export default story(
       await waitFor(
         async () =>
           (await everyProject(panel)).channels.find(
-            (each) => each.channelId === made.channelId,
+            (each) => each.projectId === made.projectId,
           )?.owner.kind,
         (kind) => kind === "person",
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
@@ -236,8 +236,8 @@ export default story(
       await deleteSelectedTeam(page)
       await waitFor(
         async () =>
-          !(await admin.organization.listGroups()).groups.some(
-            (each) => each.id === team.id,
+          !(await admin.organization.listGroups()).items.some(
+            (each) => each.groupId === team.groupId,
           ),
         (gone) => gone,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
@@ -245,8 +245,8 @@ export default story(
       )
       const after = await admin.organization.listGroups()
       assert.deepEqual(
-        after.groups.map((each) => each.id).sort(),
-        before.groups.map((each) => each.id).sort(),
+        after.items.map((each) => each.groupId).sort(),
+        before.items.map((each) => each.groupId).sort(),
       )
     } finally {
       await window.close()

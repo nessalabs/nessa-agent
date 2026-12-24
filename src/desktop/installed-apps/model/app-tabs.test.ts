@@ -44,7 +44,7 @@ const yes: BridgeAnswer = { kind: "result", result: { opens: ["page"] } }
 const answers: readonly BridgeAnswer[] = [
   yes,
   { kind: "result", result: {} },
-  { kind: "error", code: "app_tabs_off", applied: "no" },
+  { kind: "error", code: "plugin_tabs_off", applied: "no" },
 ]
 
 function events({ bridge }: World): readonly BridgeEvent[] {
@@ -327,9 +327,9 @@ describe("tabs an app opens", () => {
 describe("what an app may ask for", () => {
   it("reads a web page and a chat, and nothing else", () => {
     expect(tabAskOf(page)).toEqual(page)
-    expect(tabAskOf({ kind: "chat", conversationId: "c1" })).toEqual({
-      kind: "chat",
-      conversationId: "c1",
+    expect(tabAskOf({ kind: "session", sessionId: "c1" })).toEqual({
+      kind: "session",
+      sessionId: "c1",
     })
     for (const params of [
       undefined,
@@ -339,15 +339,18 @@ describe("what an app may ask for", () => {
       { kind: "page", url: "javascript:alert(1)" },
       { kind: "page", url: "file:///etc/passwd" },
       { kind: "page", url: "https://user:secret@example.com/" },
-      { kind: "page", url: "https://example.com/", conversationId: "c1" },
-      { kind: "chat", conversationId: "" },
+      { kind: "page", url: "https://example.com/", sessionId: "c1" },
+      { kind: "session", sessionId: "" },
       { kind: "page", url: "https://example.com/", front: true },
     ])
       expect(tabAskOf(params)).toBeUndefined()
   })
 
   it("keeps only the kinds it knows from an answer", () => {
-    expect(tabKindsOf({ opens: ["chat", "terminal", "page"] })).toEqual(["page", "chat"])
+    expect(tabKindsOf({ opens: ["session", "terminal", "page"] })).toEqual([
+      "page",
+      "session",
+    ])
     expect(tabKindsOf({ opens: [] })).toEqual([])
     for (const result of [null, undefined, {}, { opens: "page" }])
       expect(tabKindsOf(result)).toBeUndefined()
@@ -355,13 +358,15 @@ describe("what an app may ask for", () => {
 
   it("[APPTAB-003|person-told-why] has its own words for each reason", () => {
     const details = [
-      "app_tabs_off",
-      "app_tab_not_its_own",
+      "plugin_tabs_off",
+      "plugin_tab_not_its_own",
       "app_tabs_not_drawn",
       "app_unavailable",
-      "temporarily_unavailable",
+      "busy",
     ].map((code) => refusalWords("Study", code).detail)
     expect(new Set(details).size).toBe(details.length)
-    expect(refusalWords("Study", "app_tabs_off").title).toBe("Study couldn’t open a tab")
+    expect(refusalWords("Study", "plugin_tabs_off").title).toBe(
+      "Study couldn’t open a tab",
+    )
   })
 })

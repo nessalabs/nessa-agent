@@ -2,7 +2,7 @@ use super::*;
 use async_trait::async_trait;
 use axum::body::to_bytes;
 use axum::http::HeaderValue;
-use nessa_contract_machines::shapes::{AgentsDescribeResult, AgentsListResult};
+use nessa_contract_machines::shapes::{AgentsListDetailsResult, AgentsListResult};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 
@@ -20,7 +20,7 @@ impl ShownAgents for Answers {
         Err(NotListed::NoneConfigured)
     }
 
-    fn described(&self) -> AgentsDescribeResult {
+    fn described(&self) -> AgentsListDetailsResult {
         ListedAgents::default().described()
     }
 

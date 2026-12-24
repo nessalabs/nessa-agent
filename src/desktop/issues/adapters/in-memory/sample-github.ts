@@ -1,4 +1,4 @@
-import type { IssueGithubPull, IssueReadGithubResult } from "@nessa/client/internal"
+import type { IssueGithubPull, IssuesGetGithubResult } from "@nessa/client/internal"
 
 const checkNames = [
   "Format and lint",
@@ -43,7 +43,7 @@ function pull(
 
 export interface SampleGithubLinks {
   readonly pulls: readonly IssueGithubPull[]
-  readonly issues: IssueReadGithubResult["issues"]
+  readonly issues: IssuesGetGithubResult["issues"]
 }
 
 export const sampleGithub: Readonly<Record<string, SampleGithubLinks>> = {
@@ -121,9 +121,9 @@ export function sampleGithubRead(
   issueId: string,
   links: readonly string[],
   readAt: number,
-): IssueReadGithubResult {
+): IssuesGetGithubResult {
   const pulls: IssueGithubPull[] = []
-  const issues: IssueReadGithubResult["issues"][number][] = []
+  const issues: IssuesGetGithubResult["issues"][number][] = []
   for (const link of links) {
     const known = sampleGithub[link]
     if (known) {
@@ -133,5 +133,12 @@ export function sampleGithubRead(
       issues.push({ reference: link, title: link.replace(/^.*\//, ""), closed: false })
     }
   }
-  return { issueId, readAt, fresh: true, pullRequests: pulls, issues, truncated: false }
+  return {
+    issueId,
+    readAtMs: readAt,
+    fresh: true,
+    pullRequests: pulls,
+    issues,
+    truncated: false,
+  }
 }

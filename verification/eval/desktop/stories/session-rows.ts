@@ -103,11 +103,11 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [`row reply ${i}`] }, { do: "end" }],
       })
-      await newChat(client, { conversationId, agent: agent.kind })
+      await newChat(client, { sessionId: conversationId, agent: agent.kind })
       await sendText(client, conversationId, `session row check ${i}`)
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,

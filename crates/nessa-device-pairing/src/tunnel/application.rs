@@ -1,14 +1,3 @@
-//! What the gateway knows about its web tunnel, whichever provider carries
-//! it (`docs/design/auth/tunnel.md`): the saved setting, and the status its
-//! service publishes. A provider is a shepherd service that reports the
-//! tunnel's public address once it is ready; the bridge, the ingress, the
-//! listener's edge and every reader know nothing of which provider it is.
-//!
-//! ```text
-//! config.json native.tunnel + the token file ──▶ TunnelSetting ──▶ composition picks the provider's service
-//! shepherd ServiceSupervisor (failure kind) + LaunchRefusal ──▶ composition::tunnel ──▶ watch<TunnelStatus>
-//!   ──▶ pairing.tunnel, server.reach
-//! ```
 use nessa_protocol::tunnel::TunnelAddress;
 use sha2::{Digest, Sha256};
 use std::{fmt, net::SocketAddr};
@@ -190,9 +179,7 @@ impl TunnelSetting {
 /// Why a device tunnel secret was revoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretRevocation {
-    /// The device was unpaired (`pairing.cancel` of an active enrollment).
     Unpaired,
-    /// Its credential was revoked (`credential.revoke`).
     CredentialRevoked,
 }
 

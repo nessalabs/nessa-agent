@@ -1,16 +1,16 @@
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_contract_desk::methods::{
-    TerminalAttach, TerminalDetach, TerminalFit, TerminalFocus, TerminalHistory, TerminalInput,
-    TerminalList, TerminalRead,
+    TerminalsAttach, TerminalsDetach, TerminalsFit, TerminalsFocus, TerminalsGetHistory,
+    TerminalsGetText, TerminalsList, TerminalsWrite,
 };
 use nessa_contract_desk::methods::{
-    TerminalAttachError, TerminalDetachError, TerminalFitError, TerminalFocusError,
-    TerminalHistoryError, TerminalInputError, TerminalListError, TerminalReadError,
+    TerminalsAttachError, TerminalsDetachError, TerminalsFitError, TerminalsFocusError,
+    TerminalsGetHistoryError, TerminalsGetTextError, TerminalsListError, TerminalsWriteError,
 };
 use nessa_contract_desk::shapes::{
-    TerminalDetachParams, TerminalHistoryParams, TerminalInputParams, TerminalListResult,
-    TerminalReadParams, TerminalReadResult, TerminalViewParams,
+    TerminalViewParams, TerminalsDetachParams, TerminalsGetHistoryParams, TerminalsGetTextParams,
+    TerminalsGetTextResult, TerminalsListResult, TerminalsWriteParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::EmptyResult;
@@ -31,37 +31,37 @@ impl TerminalsArea {
     ) -> Result<EmptyResult, Refused<E>> {
         self.on_its_link(caller, work)
             .await
-            .ok_or(Refused::Because(E::UNAVAILABLE))?
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?
             .map_err(E::refused)?;
         Ok(EmptyResult {})
     }
 }
 
 #[async_trait]
-impl Handle<TerminalList> for TerminalsArea {
+impl Handle<TerminalsList> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<TerminalListResult, Refused<TerminalListError>> {
+    ) -> Result<TerminalsListResult, Refused<TerminalsListError>> {
         let terminals = self
             .on_its_link(caller, TerminalLink::list)
             .await
             .and_then(Result::ok)
-            .ok_or(Refused::Because(TerminalListError::TerminalUnavailable))?;
-        Ok(TerminalListResult {
-            terminals: terminals.iter().map(summary).collect(),
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
+        Ok(TerminalsListResult {
+            items: terminals.iter().map(summary).collect(),
         })
     }
 }
 
 #[async_trait]
-impl Handle<TerminalAttach> for TerminalsArea {
+impl Handle<TerminalsAttach> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: TerminalViewParams,
-    ) -> Result<EmptyResult, Refused<TerminalAttachError>> {
+    ) -> Result<EmptyResult, Refused<TerminalsAttachError>> {
         let size = size(params.cols, params.rows)?;
         self.of_a_view(caller, move |link| {
             link.attach(&params.terminal_id, &params.view_id, size)
@@ -71,12 +71,12 @@ impl Handle<TerminalAttach> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalFocus> for TerminalsArea {
+impl Handle<TerminalsFocus> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: TerminalViewParams,
-    ) -> Result<EmptyResult, Refused<TerminalFocusError>> {
+    ) -> Result<EmptyResult, Refused<TerminalsFocusError>> {
         let size = size(params.cols, params.rows)?;
         self.of_a_view(caller, move |link| {
             link.focus(&params.terminal_id, &params.view_id, size)
@@ -86,12 +86,12 @@ impl Handle<TerminalFocus> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalFit> for TerminalsArea {
+impl Handle<TerminalsFit> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: TerminalViewParams,
-    ) -> Result<EmptyResult, Refused<TerminalFitError>> {
+    ) -> Result<EmptyResult, Refused<TerminalsFitError>> {
         let size = size(params.cols, params.rows)?;
         self.of_a_view(caller, move |link| {
             link.fit(&params.terminal_id, &params.view_id, size)
@@ -101,12 +101,12 @@ impl Handle<TerminalFit> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalDetach> for TerminalsArea {
+impl Handle<TerminalsDetach> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: TerminalDetachParams,
-    ) -> Result<EmptyResult, Refused<TerminalDetachError>> {
+        params: TerminalsDetachParams,
+    ) -> Result<EmptyResult, Refused<TerminalsDetachError>> {
         self.of_a_view(caller, move |link| {
             link.detach(&params.terminal_id, &params.view_id)
         })
@@ -115,12 +115,12 @@ impl Handle<TerminalDetach> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalInput> for TerminalsArea {
+impl Handle<TerminalsWrite> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: TerminalInputParams,
-    ) -> Result<EmptyResult, Refused<TerminalInputError>> {
+        params: TerminalsWriteParams,
+    ) -> Result<EmptyResult, Refused<TerminalsWriteError>> {
         let bytes = STANDARD
             .decode(&params.data)
             .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
@@ -130,12 +130,12 @@ impl Handle<TerminalInput> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalHistory> for TerminalsArea {
+impl Handle<TerminalsGetHistory> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: TerminalHistoryParams,
-    ) -> Result<EmptyResult, Refused<TerminalHistoryError>> {
+        params: TerminalsGetHistoryParams,
+    ) -> Result<EmptyResult, Refused<TerminalsGetHistoryError>> {
         let count = params.count.min(MOST_ROWS) as u16;
         self.of_a_view(caller, move |link| {
             link.history(&params.terminal_id, &params.view_id, params.start, count)
@@ -145,20 +145,20 @@ impl Handle<TerminalHistory> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalRead> for TerminalsArea {
+impl Handle<TerminalsGetText> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: TerminalReadParams,
-    ) -> Result<TerminalReadResult, Refused<TerminalReadError>> {
-        let unavailable = Refused::Because(TerminalReadError::TerminalUnavailable);
+        params: TerminalsGetTextParams,
+    ) -> Result<TerminalsGetTextResult, Refused<TerminalsGetTextError>> {
+        let unavailable = Refused::Shared(SharedRefusal::Unavailable);
         let link = self.link_of(caller).ok_or(unavailable)?;
         let owner = link.owner().clone();
         let count = usize::try_from(params.count).unwrap_or(MAX_READ_LINES);
         let text = read(&self.hub, owner, &params.terminal_id, params.start, count)
             .await
-            .map_err(TerminalReadError::refused)?;
-        Ok(TerminalReadResult {
+            .map_err(TerminalsGetTextError::refused)?;
+        Ok(TerminalsGetTextResult {
             start: text.start,
             lines: text.lines,
             total: text.total,

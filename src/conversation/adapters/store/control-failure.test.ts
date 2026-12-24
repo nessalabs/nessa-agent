@@ -1,7 +1,7 @@
-import { answeringClient, refusing } from "@nessa/client/testing"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { executionTargets } from "@nessa/client/internal"
 import { permissionTargets } from "@nessa/client/internal"
-import { ConversationErrorCode } from "@nessa/client/internal"
+import { SessionErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -126,19 +126,26 @@ it("keeps the client's sentence where the outcome really is open", async () => {
   }
 })
 
+function withoutAView(answers: Answers) {
+  const { client } = answeringClient(answers)
+  const followView = () => {
+    throw new Error("no conversation")
+  }
+  return {
+    ...client,
+    sessions: { ...client.sessions, followView },
+  } as unknown as ChatConnection
+}
+
 it("carries a refused creation's reason through the control that asked for it", async () => {
   // A control opens the conversation first, so a cold agent stops it here, with
   // nothing sent and no failed turn. The whole path runs, through the real
   // adapter: the gateway's code, the client's error, the translation, the notice.
-  const client = {
-    ...answeringClient({
-      "conversation.create": () => {
-        throw refusing(ConversationErrorCode.AgentStartupDeadline)
-      },
-    }).client,
-    // The read the control runs before reporting has nothing to read.
-    subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-  } as unknown as ChatConnection
+  const client = withoutAView({
+    "sessions.create": () => {
+      throw refusing(SessionErrorCode.AgentStartupDeadline)
+    },
+  })
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -168,21 +175,20 @@ it.each([
   // The gateway attaches the review's state to an ordinary diagnostic code, so
   // the case that matters most is the one with no word for the reason at all.
   ["audit_unavailable", undefined],
-  ["conversation_not_found", "conversation-not-found"],
+  ["session_not_found", "conversation-not-found"],
 ] as const)(
   "never tells somebody the gateway left a review pending that it could not be trusted, under %s",
   async (code, reason) => {
     // The whole path: the gateway's answer, the client's typed error with its
     // selection state, the adapter's translation, the store, and the notice.
-    const client = {
-      ...answeringClient({
-        "conversation.create": ({ conversationId }) => ({ conversationId }),
-        "conversation.answer": () => {
-          throw refusing(code, { details: { selectionState: "pending" } })
-        },
-      }).client,
-      subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-    } as unknown as ChatConnection
+    const client = withoutAView({
+      "sessions.create": ({ sessionId: conversationId }) => ({
+        sessionId: conversationId,
+      }),
+      "reviews.answer": () => {
+        throw refusing(code, { details: { selectionState: "pending" } })
+      },
+    })
     const store = makeStore(
       createDependencies({
         conversation: gatewayEffects(
@@ -280,16 +286,16 @@ it("does not tell a refused retry its message is back in the draft, because it i
   await store.dispatch(sendDraft({ content: textContent("hello") }))
   const turn = store.getState().conversation.conversations[0]!.turns[0]!
   expect(turn).toMatchObject({ receipt: "unknown" })
-  if (turn.from !== "user" || !turn.executionId) throw new Error("no submission identity")
+  if (turn.from !== "user" || !turn.turnId) throw new Error("no submission identity")
   await store.dispatch(
     controlConversation({
       id: "c0",
       control: {
         kind: "retry",
         target: executionTargets({
-          conversationId:
+          sessionId:
             store.getState().conversation.conversations[0]!.serverConversationId!,
-          messages: [{ executionId: turn.executionId }],
+          messages: [{ turnId: turn.turnId }],
           pending: [],
         })[0]!,
       },
@@ -308,11 +314,11 @@ it("does not tell a refused retry its message is back in the draft, because it i
 
 function reviewTarget(conversationId: string) {
   return permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "execution",
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
         options: [{ id: "deny" }],
       },

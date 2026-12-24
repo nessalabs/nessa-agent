@@ -18,7 +18,7 @@ export default story(
         .issue
       const opened = await refusal(
         client.issues
-          .create({ projectId: other, title: "There", parent: parent.issueId })
+          .create({ projectId: other, title: "There", parentIssueId: parent.issueId })
           .then(({ issue }) => issue),
       )
       assert.equal(opened?.code, "issue_parent_other_project")
@@ -32,19 +32,19 @@ export default story(
       const moved = await refusal(
         client.issues
           .update({
-            issue: there.issueId,
-            version: there.version,
-            parent: parent.issueId,
+            issueId: there.issueId,
+            ifRevision: there.revision,
+            parentIssueId: parent.issueId,
           })
           .then(({ issue }) => issue),
       )
       assert.equal(moved?.code, "issue_parent_other_project")
-      const after = (await client.issues.get({ issue: there.issueId })).issue
-      assert.equal(after.version, there.version)
+      const after = (await client.issues.get({ issueId: there.issueId })).issue
+      assert.equal(after.revision, there.revision)
       assert.equal(after.parentId, undefined)
       assert.equal(
-        (await client.issues.get({ issue: parent.issueId })).issue.version,
-        parent.version,
+        (await client.issues.get({ issueId: parent.issueId })).issue.revision,
+        parent.revision,
       )
     })
   },

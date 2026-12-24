@@ -101,10 +101,12 @@ pub(super) enum BoardAccess {
 
 pub(super) fn shared_action(method: &str) -> Option<SharedAction> {
     match method {
-        "issue.list" | "issue.read" | "issue.readText" | "issue.children" | "issue.follow" => {
-            Some(SharedAction::Read)
-        }
-        "issue.comment" => Some(SharedAction::Comment),
+        "issues.list"
+        | "issues.get"
+        | "issues.getText"
+        | "issues.listChildren"
+        | "issues.follow" => Some(SharedAction::Read),
+        "issues.addComment" => Some(SharedAction::Comment),
         _ => None,
     }
 }
@@ -118,10 +120,10 @@ pub(super) fn code(refused: &Refused) -> nessa_contract_work::shapes::IssueError
     match refused {
         Refused::Invalid => Code::InvalidRequest,
         Refused::Code(code) => *code,
-        Refused::ThreadNotFound => Code::IssueThreadNotFound,
-        Refused::ThreadNotStarted => Code::IssueThreadNotStarted,
-        Refused::Denied | Refused::Project => Code::IssueNotPermitted,
-        Refused::Unavailable => Code::IssuesUnavailable,
+        Refused::ThreadNotFound => Code::SessionNotFound,
+        Refused::ThreadNotStarted => Code::SessionNotStarted,
+        Refused::Denied | Refused::Project => Code::NotAllowed,
+        Refused::Unavailable => Code::Unavailable,
         Refused::Issue(error) => error_code(error),
     }
 }
@@ -334,7 +336,7 @@ impl Threads<'_> {
             admit_now(
                 self.state,
                 self.session,
-                nessa_contract_sessions::methods::names::CONVERSATION_CREATE,
+                nessa_contract_sessions::methods::names::SESSIONS_CREATE,
             )
             .await
             .map_err(|_| Refused::Project)?;
@@ -469,31 +471,31 @@ pub(super) async fn hold(
 ) -> Result<Option<Box<dyn Send>>, nessa_contract_work::shapes::IssueErrorCode> {
     let reads = matches!(
         method,
-        "issue.list"
-            | "issue.read"
-            | "issue.readText"
-            | "issue.children"
-            | "issue.readGithub"
-            | "issue.slot"
+        "issues.list"
+            | "issues.get"
+            | "issues.getText"
+            | "issues.listChildren"
+            | "issues.getGithub"
+            | "issues.openSlot"
     );
     if reads {
         return Ok(None);
     }
     if shared_action(method).is_some() {
-        let moves = method == "issue.comment";
+        let moves = method == "issues.addComment";
         return match state.shared_hold(session, moves).await {
             Ok(held) => Ok(Some(held)),
             Err(AccessError::InvalidCredential) => {
-                Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted)
+                Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)
             }
-            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable),
+            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::Unavailable),
         };
     }
     state
         .group_hold(session.context().credential_id(), owner)
         .await
         .map(|hold| hold.map(|hold| Box::new(hold) as Box<dyn Send>))
-        .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
+        .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::Unavailable)
 }
 
 #[derive(Clone, Debug)]
@@ -527,7 +529,7 @@ impl IssueAccess {
     ) -> Told<Asking<'a>> {
         let access = if board.shared {
             let action = shared_action(method)
-                .ok_or(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted)?;
+                .ok_or(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)?;
             BoardAccess::Shared(action)
         } else {
             BoardAccess::Owner
@@ -548,7 +550,7 @@ impl IssueAccess {
         self.0
             .issues
             .as_deref()
-            .ok_or(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
+            .ok_or(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
     }
 
     pub async fn open(
@@ -569,8 +571,8 @@ impl IssueAccess {
         let held = hold(&self.0, caller.session(), &owner, method).await?;
         let shared = match board_access(service, caller.session(), &owner, method) {
             Ok(Some(access)) => access != BoardAccess::Owner,
-            Ok(None) => return Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted),
-            Err(_) => return Err(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable),
+            Ok(None) => return Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
+            Err(_) => return Err(nessa_contract_work::shapes::IssueErrorCode::Unavailable),
         };
         Ok((IssueBoard { owner, shared }, Box::new(held)))
     }
@@ -584,10 +586,10 @@ impl IssueAccess {
         use nessa_contract_work::shapes::IssueErrorCode as Code;
         let conversations = self.conversations()?;
         let own = project.and_then(|project| ChannelId::new(project).ok());
-        let own = own.ok_or(Code::IssueNotPermitted)?;
+        let own = own.ok_or(Code::NotAllowed)?;
         let owner = match conversations.channel_owner(&own).await {
             Ok(Some(owner)) => owner,
-            Ok(None) | Err(_) => return Err(Code::IssueNotPermitted),
+            Ok(None) | Err(_) => return Err(Code::NotAllowed),
         };
         let board = IssueBoard {
             owner,
@@ -606,7 +608,7 @@ impl IssueAccess {
             .conversation
             .service
             .as_deref()
-            .ok_or(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
+            .ok_or(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
     }
 
     pub async fn unstopped(&self, caller: &Caller) -> Told<Box<dyn Send>> {
@@ -616,7 +618,7 @@ impl IssueAccess {
         let gate = super::conversation::caller(caller.session(), caller.frame().to_owned());
         match self.conversations()?.unfenced(&gate).await {
             Ok(unfenced) => Ok(Box::new(unfenced)),
-            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted),
+            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
         }
     }
 
@@ -674,7 +676,7 @@ impl IssueAccess {
             && admit_now(
                 &self.0.on(caller),
                 caller.session(),
-                nessa_contract_work::methods::names::GITHUB_STATUS,
+                nessa_contract_work::methods::names::GITHUB_GET_STATUS,
             )
             .await
             .is_ok()

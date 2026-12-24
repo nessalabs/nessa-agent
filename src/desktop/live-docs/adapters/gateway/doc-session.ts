@@ -522,7 +522,7 @@ function notKept(cause: unknown): undefined {
   console.error("What is kept of a document could not be read", cause)
 }
 
-const answersOfAnyMethod = new Set(["invalid_request", "temporarily_unavailable"])
+const answersOfAnyMethod = new Set(["invalid_request", "busy", "unavailable"])
 
 function answered(cause: unknown): boolean {
   const code = refusalCode(cause)
@@ -551,31 +551,31 @@ const overReasons = {
 
 const joinFailures: Readonly<Record<DocErrorCode, JoinFailure>> = {
   [DocErrorCode.ArtifactNotFound]: "no_access",
-  [DocErrorCode.NotAvailableYet]: "failed",
+  [DocErrorCode.NotSupported]: "failed",
   [DocErrorCode.NotADocument]: "failed",
   [DocErrorCode.ReadOnly]: "failed",
   [DocErrorCode.InvalidChange]: "failed",
-  [DocErrorCode.TooLarge]: "failed",
-  [DocErrorCode.VersionCap]: "failed",
+  [DocErrorCode.DocTooLarge]: "failed",
+  [DocErrorCode.VersionLimitReached]: "failed",
   [DocErrorCode.MissingChanges]: "later",
-  [DocErrorCode.LiveFull]: "later",
+  [DocErrorCode.LiveLimitReached]: "later",
   [DocErrorCode.LiveEnded]: "later",
 }
 
 const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
   [DocErrorCode.ReadOnly]: "read_only",
-  [DocErrorCode.TooLarge]: "too_large",
+  [DocErrorCode.DocTooLarge]: "too_large",
   [DocErrorCode.InvalidChange]: "rejected",
   [DocErrorCode.MissingChanges]: "missing",
   [DocErrorCode.ArtifactNotFound]: "again",
-  [DocErrorCode.NotAvailableYet]: "again",
+  [DocErrorCode.NotSupported]: "again",
   [DocErrorCode.NotADocument]: "again",
-  [DocErrorCode.LiveFull]: "again",
+  [DocErrorCode.LiveLimitReached]: "again",
   [DocErrorCode.LiveEnded]: "again",
-  [DocErrorCode.VersionCap]: "again",
+  [DocErrorCode.VersionLimitReached]: "again",
 }
 
-const refusedForGood = new Set(["forbidden", "invalid_request", "unknown_method"])
+const refusedForGood = new Set(["not_allowed", "invalid_request", "not_supported"])
 
 function joinFailure(cause: unknown): JoinFailure {
   if (cause instanceof AnotherPerson) return "failed"

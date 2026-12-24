@@ -5,7 +5,7 @@ import { watchProviderReview } from "./watch-provider-review"
 
 function fixture() {
   const board: ProviderBoard = {
-    sourceVersion: 4,
+    sourceRevision: 4,
     more: false,
     issues: [
       {

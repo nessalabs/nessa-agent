@@ -29,7 +29,7 @@ export default story(
     let client = await people.owner.app()
     const codex = world.agent("codex")
 
-    const { conversationId } = await newChat(client, { agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
     const phrase = "long-eval-turn"
     let lastPrompt = ""
     for (let turnIndex = 0; turnIndex < LONG_TURNS; turnIndex += 1) {
@@ -41,8 +41,8 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       await sendText(client, conversationId, lastPrompt)
@@ -57,7 +57,7 @@ export default story(
       assert.equal(turn.status, "completed")
     }
 
-    const view = await client.sessions.get({ conversationId })
+    const view = await client.sessions.get({ sessionId: conversationId })
     const lastAnswer = view.messages.find((each) => each.userText === lastPrompt)
     assert.ok(lastAnswer)
     const said = replyText(lastAnswer)
@@ -75,7 +75,9 @@ export default story(
     client = await people.owner.app()
     const reopened = await waitFor(
       async () => {
-        const read = await client.sessions.get({ conversationId }).catch(() => null)
+        const read = await client.sessions
+          .get({ sessionId: conversationId })
+          .catch(() => null)
         return read?.transcriptState === "complete" ? read : undefined
       },
       (read) => read !== undefined,
@@ -94,15 +96,15 @@ export default story(
         { do: "end" },
       ],
     })
-    const { executionId: oversizedId } = await sendText(
+    const { turnId: oversizedId } = await sendText(
       client,
       conversationId,
       oversizedPrompt,
     )
     const oversizedDone = await waitFor(
       async () => {
-        const shown = await client.sessions.get({ conversationId })
-        const found = shown.messages.find((each) => each.executionId === oversizedId)
+        const shown = await client.sessions.get({ sessionId: conversationId })
+        const found = shown.messages.find((each) => each.turnId === oversizedId)
         return found !== undefined && isEnded(found.status) ? found : undefined
       },
       (found) => found !== undefined,

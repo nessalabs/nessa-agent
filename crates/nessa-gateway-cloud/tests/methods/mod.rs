@@ -31,15 +31,15 @@ async fn a_method_that_is_not_built_says_so() {
     let person = front::signed_in("person");
     for (method, params) in [
         (
-            names::PAGE_SET_SERVER_UNLOCK,
+            names::PAGES_SET_SERVER_UNLOCK,
             json!({"requestId": "one", "pageId": "page_00000000000000000000000000000001", "on": true, "confirmed": true}),
         ),
-        (names::ACCOUNT_KEY_UNLOCKS, json!({})),
+        (names::ACCOUNT_KEY_LIST_UNLOCKS, json!({})),
     ] {
         let refused = front.answers(&person, method, params).await;
         assert_eq!(
             refused["error"],
-            json!({"code": "not_available_yet", "applied": "no"})
+            json!({"code": "not_supported", "applied": "no"})
         );
     }
 }

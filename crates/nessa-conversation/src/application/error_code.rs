@@ -9,7 +9,7 @@ use nessa_agent_ports::agent_execution::{
     providers::ImageInputRefusal,
     sessions::StorageError,
 };
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::view::ConversationAgentExit;
 
 pub fn agent_exit(error: &ConversationError) -> Option<ConversationAgentExit> {
@@ -27,70 +27,66 @@ pub fn agent_exit(error: &ConversationError) -> Option<ConversationAgentExit> {
     }
 }
 
-pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
+pub fn error_code(error: &ConversationError) -> SessionErrorCode {
     match error {
         ConversationError::InvalidInput
         | ConversationError::CatalogueInvalidRequest
-        | ConversationError::Library(_) => ConversationErrorCode::InvalidRequest,
-        ConversationError::ImagesUnsupported => ConversationErrorCode::ImageInputUnsupported,
-        ConversationError::AttachmentNotFound => ConversationErrorCode::AttachmentNotFound,
-        ConversationError::ArtifactNotFound => ConversationErrorCode::ArtifactNotFound,
-        ConversationError::MethodUnavailable => ConversationErrorCode::MethodUnavailable,
-        ConversationError::StaleVersion => ConversationErrorCode::StaleVersion,
-        ConversationError::ReplaceRequired => ConversationErrorCode::ReplaceRequired,
-        ConversationError::EditNotFound => ConversationErrorCode::EditNotFound,
-        ConversationError::EditAmbiguous => ConversationErrorCode::EditAmbiguous,
-        ConversationError::NotADocument => ConversationErrorCode::NotADocument,
-        ConversationError::VersionCap => ConversationErrorCode::VersionCap,
-        ConversationError::Quota => ConversationErrorCode::Quota,
-        ConversationError::OutputsFull => ConversationErrorCode::OutputsFull,
-        ConversationError::CommentTargetGone => ConversationErrorCode::CommentTargetGone,
-        ConversationError::CommentsFull => ConversationErrorCode::Quota,
-        ConversationError::CommentRateLimited => ConversationErrorCode::RateLimited,
+        | ConversationError::Library(_) => SessionErrorCode::InvalidRequest,
+        ConversationError::ImagesUnsupported => SessionErrorCode::ImageInputUnsupported,
+        ConversationError::AttachmentNotFound => SessionErrorCode::AttachmentNotFound,
+        ConversationError::ArtifactNotFound => SessionErrorCode::ArtifactNotFound,
+        ConversationError::MethodUnavailable => SessionErrorCode::NotSupported,
+        ConversationError::StaleVersion => SessionErrorCode::RevisionMoved,
+        ConversationError::ReplaceRequired => SessionErrorCode::ReplaceRequired,
+        ConversationError::EditNotFound => SessionErrorCode::EditNotFound,
+        ConversationError::EditAmbiguous => SessionErrorCode::EditAmbiguous,
+        ConversationError::NotADocument => SessionErrorCode::NotADocument,
+        ConversationError::VersionCap => SessionErrorCode::VersionLimitReached,
+        ConversationError::Quota => SessionErrorCode::ArtifactLimitReached,
+        ConversationError::OutputsFull => SessionErrorCode::OutputLimitReached,
+        ConversationError::CommentTargetGone => SessionErrorCode::CommentTargetGone,
+        ConversationError::CommentsFull => SessionErrorCode::ArtifactLimitReached,
+        ConversationError::CommentRateLimited => SessionErrorCode::RateLimited,
         // Everything was let go and only the evidence of it was lost, so there
         // is no cleanup left to retry: the answer is the lost record.
         ConversationError::AttachmentCleanup {
             storage_failures: 0,
             ..
-        } => ConversationErrorCode::AuditUnavailable,
+        } => SessionErrorCode::AuditUnavailable,
         // The conversation did close; what failed is cleanup the caller can retry.
         ConversationError::AttachmentRelease(_) | ConversationError::AttachmentCleanup { .. } => {
-            ConversationErrorCode::AttachmentCleanupUnavailable
+            SessionErrorCode::AttachmentCleanupUnavailable
         }
         // The conversation did not close, which is what a caller must act on;
         // closing again also lets go of the uploads again. The release failure
         // stays in the typed error and the log, not in a second wire code.
         ConversationError::CloseIncomplete { agent, .. } => error_code(agent),
-        ConversationError::NotFound => ConversationErrorCode::ConversationNotFound,
-        ConversationError::DeferredSourceUnavailable => {
-            ConversationErrorCode::DeferredSourceUnavailable
-        }
-        ConversationError::DeferredSourceChanged => ConversationErrorCode::DeferredSourceChanged,
-        ConversationError::Deleted => ConversationErrorCode::ConversationDeleted,
-        ConversationError::ShareTargetNotPaired => ConversationErrorCode::ShareTargetNotPaired,
-        ConversationError::CapabilitiesRefused { .. } => ConversationErrorCode::CapabilitiesRefused,
-        ConversationError::ShareGrantChanged => ConversationErrorCode::ShareGrantChanged,
+        ConversationError::NotFound => SessionErrorCode::SessionNotFound,
+        ConversationError::DeferredSourceUnavailable => SessionErrorCode::DeferredSourceUnavailable,
+        ConversationError::DeferredSourceChanged => SessionErrorCode::DeferredSourceChanged,
+        ConversationError::Deleted => SessionErrorCode::SessionDeleted,
+        ConversationError::ShareTargetNotPaired => SessionErrorCode::DeviceNotPaired,
+        ConversationError::CapabilitiesRefused { .. } => SessionErrorCode::CapabilitiesRefused,
+        ConversationError::ShareGrantChanged => SessionErrorCode::RevisionMoved,
         ConversationError::IdempotencyConflict | ConversationError::OrgLinkStale => {
-            ConversationErrorCode::IdempotencyConflict
+            SessionErrorCode::RequestReused
         }
-        ConversationError::MessageQuotaExceeded => ConversationErrorCode::MessageQuotaExceeded,
-        ConversationError::DrivePolicyUnenforceable => {
-            ConversationErrorCode::DrivePolicyUnenforceable
-        }
-        ConversationError::Revoked => ConversationErrorCode::Revoked,
-        ConversationError::RevokedAfterSave => ConversationErrorCode::RevokedAfterSave,
-        ConversationError::UnavailableAfterSave => ConversationErrorCode::UnavailableAfterSave,
+        ConversationError::MessageQuotaExceeded => SessionErrorCode::NoteLimitReached,
+        ConversationError::DrivePolicyUnenforceable => SessionErrorCode::DrivePolicyUnenforceable,
+        ConversationError::Revoked => SessionErrorCode::Revoked,
+        ConversationError::RevokedAfterSave => SessionErrorCode::RevokedAfterSave,
+        ConversationError::UnavailableAfterSave => SessionErrorCode::UnavailableAfterSave,
         ConversationError::DeletionIncomplete(failures) => deletion_incomplete(failures),
-        ConversationError::AgentNotConfigured => ConversationErrorCode::AgentNotConfigured,
-        ConversationError::ChannelNotFound => ConversationErrorCode::ChannelNotFound,
-        ConversationError::ProfileRequired => ConversationErrorCode::ProfileRequired,
-        ConversationError::ProfileNotUsable => ConversationErrorCode::ProfileNotUsable,
-        ConversationError::ModelAccountMissing => ConversationErrorCode::ModelAccountMissing,
-        ConversationError::OwnerRequired => ConversationErrorCode::OwnerRequired,
-        ConversationError::AgentUnsupported => ConversationErrorCode::AgentUnsupported,
-        ConversationError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
+        ConversationError::AgentNotConfigured => SessionErrorCode::AgentNotConfigured,
+        ConversationError::ChannelNotFound => SessionErrorCode::ProjectNotFound,
+        ConversationError::ProfileRequired => SessionErrorCode::ProfileRequired,
+        ConversationError::ProfileNotUsable => SessionErrorCode::ProfileNotUsable,
+        ConversationError::ModelAccountMissing => SessionErrorCode::ModelAccountMissing,
+        ConversationError::OwnerRequired => SessionErrorCode::OwnerRequired,
+        ConversationError::AgentUnsupported => SessionErrorCode::AgentUnsupported,
+        ConversationError::AgentUnavailable => SessionErrorCode::AgentUnavailable,
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable) => {
-            ConversationErrorCode::SandboxUnavailable
+            SessionErrorCode::SandboxUnavailable
         }
         // Every other refusal was a remote host's answer (ADR 1417): the
         // workspace could not be had, worth asking again. Not
@@ -103,72 +99,66 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             | LeaseRefusal::EnvironmentVersionMismatch
             | LeaseRefusal::EnvironmentPlatformUnsupported
             | LeaseRefusal::EnvironmentInstallFailed,
-        ) => ConversationErrorCode::EnvironmentUnavailable,
+        ) => SessionErrorCode::EnvironmentUnavailable,
         ConversationError::EnvironmentNotConfigured | ConversationError::PlaceRefused(_) => {
-            ConversationErrorCode::EnvironmentNotConfigured
+            SessionErrorCode::EnvironmentNotConfigured
         }
         // Saved state this build cannot read and never will: the same answer
         // as an unreadable history, which no retry changes.
         ConversationError::LeaseUnreadable | ConversationError::PlacementUnreadable => {
-            ConversationErrorCode::ConversationStateUnreadable
+            SessionErrorCode::SessionUnreadable
         }
-        ConversationError::ModelUnavailable => ConversationErrorCode::ModelUnavailable,
-        ConversationError::ModelNotOfferedByProvider => {
-            ConversationErrorCode::ModelNotOfferedByProvider
-        }
-        ConversationError::ApprovalModeUnavailable => {
-            ConversationErrorCode::ApprovalModeUnavailable
-        }
-        ConversationError::RequestConflict => ConversationErrorCode::ApprovalRequestConflict,
+        ConversationError::ModelUnavailable => SessionErrorCode::ModelUnavailable,
+        ConversationError::ModelNotOfferedByProvider => SessionErrorCode::ModelNotOfferedByProvider,
+        ConversationError::ApprovalModeUnavailable => SessionErrorCode::ApprovalModeUnavailable,
+        ConversationError::RequestConflict => SessionErrorCode::RequestReused,
         ConversationError::ChildCreationRefused(cause) | ConversationError::AfterItBegan(cause) => {
             error_code(cause)
         }
-        ConversationError::TurnRunning => ConversationErrorCode::TurnRunning,
-        ConversationError::SandboxResetDenied => ConversationErrorCode::SandboxResetDenied,
-        ConversationError::AskChanged => ConversationErrorCode::StalePermission,
-        ConversationError::AskNotSettled => ConversationErrorCode::AskNotSettled,
-        ConversationError::ExplainWindowExpired => ConversationErrorCode::ExplainWindowExpired,
-        ConversationError::RuleNotFound => ConversationErrorCode::RuleNotFound,
-        ConversationError::RuleStale => ConversationErrorCode::RuleStale,
-        ConversationError::StaleRuleBasis(_) => ConversationErrorCode::StaleRuleBasis,
-        ConversationError::RuleLimitReached => ConversationErrorCode::RuleLimitReached,
-        ConversationError::RuleQuestionNotAllowed => ConversationErrorCode::RuleQuestionNotAllowed,
-        ConversationError::AskNotReturned => ConversationErrorCode::AskNotReturned,
-        ConversationError::SelectionChanged => ConversationErrorCode::SelectionChanged,
+        ConversationError::TurnRunning => SessionErrorCode::TurnRunning,
+        ConversationError::SandboxResetDenied => SessionErrorCode::SandboxResetDenied,
+        ConversationError::AskChanged => SessionErrorCode::StalePermission,
+        ConversationError::AskNotSettled => SessionErrorCode::AskNotSettled,
+        ConversationError::ExplainWindowExpired => SessionErrorCode::ExplainWindowExpired,
+        ConversationError::RuleNotFound => SessionErrorCode::RuleNotFound,
+        ConversationError::RuleStale => SessionErrorCode::RevisionMoved,
+        ConversationError::StaleRuleBasis(_) => SessionErrorCode::RuleBasisMoved,
+        ConversationError::RuleLimitReached => SessionErrorCode::RuleLimitReached,
+        ConversationError::RuleQuestionNotAllowed => SessionErrorCode::RuleQuestionNotAllowed,
+        ConversationError::AskNotReturned => SessionErrorCode::AskNotReturned,
+        ConversationError::SelectionChanged => SessionErrorCode::SelectionChanged,
         ConversationError::SelectionNotApplied { code } => *code,
-        ConversationError::ModelChangeNotApplied => ConversationErrorCode::ModelChangeNotApplied,
-        ConversationError::ModelChangeUncertain => ConversationErrorCode::ModelChangeUncertain,
-        ConversationError::ApprovalModeNotApplied => ConversationErrorCode::ApprovalModeNotApplied,
-        ConversationError::ApprovalModeUncertain => ConversationErrorCode::ApprovalModeUncertain,
-        ConversationError::AccessAboveCaller => ConversationErrorCode::CapabilitiesRefused,
+        ConversationError::ModelChangeNotApplied => SessionErrorCode::ModelChangeNotApplied,
+        ConversationError::ModelChangeUncertain => SessionErrorCode::ModelChangeUncertain,
+        ConversationError::ApprovalModeNotApplied => SessionErrorCode::ApprovalModeNotApplied,
+        ConversationError::ApprovalModeUncertain => SessionErrorCode::ApprovalModeUncertain,
+        ConversationError::AccessAboveCaller => SessionErrorCode::CapabilitiesRefused,
         ConversationError::Capacity | ConversationError::ThreadLimit => {
-            ConversationErrorCode::ConversationCapacity
+            SessionErrorCode::SessionLimitReached
         }
-        ConversationError::PrincipalLimitReached => ConversationErrorCode::AppLimitReached,
-        ConversationError::PrincipalFenced => ConversationErrorCode::Revoked,
+        ConversationError::PrincipalLimitReached => SessionErrorCode::PluginLimitReached,
+        ConversationError::PrincipalFenced => SessionErrorCode::Revoked,
         ConversationError::Unavailable
         | ConversationError::Retirement(_)
-        | ConversationError::RetirementAdmission { .. } => {
-            ConversationErrorCode::TemporarilyUnavailable
-        }
+        | ConversationError::RetirementAdmission { .. } => SessionErrorCode::Busy,
         ConversationError::CatalogueIdentityChanged
         | ConversationError::RevisionChanged
         | ConversationError::Storage(StorageError::IdentityMismatch)
         | ConversationError::Agent(AgentError::Storage(StorageError::IdentityMismatch)) => {
-            ConversationErrorCode::ConversationConfigurationChanged
+            SessionErrorCode::SessionSetupChanged
         }
-        ConversationError::Audit => ConversationErrorCode::AuditUnavailable,
+        ConversationError::Audit => SessionErrorCode::AuditUnavailable,
         ConversationError::AdmissionEvidence { audit: Some(_), .. } => {
-            ConversationErrorCode::AuditUnavailable
+            SessionErrorCode::AuditUnavailable
         }
         ConversationError::AdmissionEvidence {
             audit: None,
             storage: Some(_),
-        } => ConversationErrorCode::ConversationStorageUnavailable,
+        } => SessionErrorCode::Unavailable,
         ConversationError::AdmissionEvidence {
             audit: None,
             storage: None,
-        } => ConversationErrorCode::AgentOperationFailed,
+        } => SessionErrorCode::AgentOperationFailed,
         // A record this build cannot read will not become readable later.
         // `AnotherVersion` is that marker. `Corrupt` on this path is stored
         // data that does not decode. Opening that chat answers the permanent
@@ -178,38 +168,36 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         // someone else holds stays the retryable code.
         ConversationError::Storage(
             StorageError::Corrupt(_) | StorageError::AnotherVersion { .. },
-        ) => ConversationErrorCode::ConversationStateUnreadable,
+        ) => SessionErrorCode::SessionUnreadable,
         ConversationError::Metadata | ConversationError::Storage(_) => {
-            ConversationErrorCode::ConversationStorageUnavailable
+            SessionErrorCode::Unavailable
         }
         ConversationError::Agent(error) => match error {
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Waiting | AttachmentPhase::Starting | AttachmentPhase::Attached,
-            ) => ConversationErrorCode::TemporarilyUnavailable,
+            ) => SessionErrorCode::Busy,
             AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
                 AttachmentFailureCode::AgentUnavailable,
-            )) => ConversationErrorCode::AgentUnavailable,
+            )) => SessionErrorCode::AgentUnavailable,
             AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
                 AttachmentFailureCode::ContextNotRestored,
-            )) => ConversationErrorCode::ContextNotRestored,
+            )) => SessionErrorCode::ContextNotRestored,
             AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
                 AttachmentFailureCode::AgentExited(_),
-            )) => ConversationErrorCode::AgentExited,
+            )) => SessionErrorCode::AgentExited,
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Absent | AttachmentPhase::Failed(_),
             )
-            | AgentError::AttachmentAuthorizationStale => {
-                ConversationErrorCode::AgentOperationFailed
-            }
-            AgentError::SubmissionConflict => ConversationErrorCode::SubmissionConflict,
-            AgentError::SubmissionUnresolved => ConversationErrorCode::SubmissionUnresolved,
-            AgentError::SteeringUnconfirmed => ConversationErrorCode::SteeringUnconfirmed,
-            AgentError::Closed => ConversationErrorCode::ConversationClosed,
-            AgentError::StalePermission => ConversationErrorCode::StalePermission,
+            | AgentError::AttachmentAuthorizationStale => SessionErrorCode::AgentOperationFailed,
+            AgentError::SubmissionConflict => SessionErrorCode::RequestReused,
+            AgentError::SubmissionUnresolved => SessionErrorCode::SubmissionUnresolved,
+            AgentError::SteeringUnconfirmed => SessionErrorCode::SteeringUnconfirmed,
+            AgentError::Closed => SessionErrorCode::SessionClosed,
+            AgentError::StalePermission => SessionErrorCode::StalePermission,
             // A message naming an app no earlier MCP tool call drew is a
             // request no conversation could take as it stands.
             AgentError::InvalidInput(_) | AgentError::UnknownApp(_) => {
-                ConversationErrorCode::InvalidRequest
+                SessionErrorCode::InvalidRequest
             }
             // Refused before the message was accepted, so the caller still has it.
             // An agent that takes no images is the same fact whether this service
@@ -220,24 +208,24 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             // or this model or binding offers none. One fact, one code.
             AgentError::ImageInputRefused(
                 ImageInputRefusal::AgentDoesNotAccept | ImageInputRefusal::NotOffered,
-            ) => ConversationErrorCode::ImageInputUnsupported,
+            ) => SessionErrorCode::ImageInputUnsupported,
             AgentError::ImageInputRefused(
                 ImageInputRefusal::MediaType(_) | ImageInputRefusal::ImageTooLarge { .. },
             )
-            | AgentError::MessageTooLarge { .. } => ConversationErrorCode::InvalidRequest,
+            | AgentError::MessageTooLarge { .. } => SessionErrorCode::InvalidRequest,
             AgentError::UserImage(_) | AgentError::UserFile(_) => {
-                ConversationErrorCode::AttachmentUnavailable
+                SessionErrorCode::AttachmentUnavailable
             }
-            AgentError::AuditFailure => ConversationErrorCode::AuditUnavailable,
+            AgentError::AuditFailure => SessionErrorCode::AuditUnavailable,
             // Startup never reaches the provider with input. This code carries
             // no claim that a later attachment attempt will succeed.
-            AgentError::StartupDeadline(_) => ConversationErrorCode::AgentStartupDeadline,
+            AgentError::StartupDeadline(_) => SessionErrorCode::AgentStartupDeadline,
             // The provider answered that it needs signing in where the
             // conversation runs: no retry differs until someone signs it in.
-            AgentError::AuthenticationRequired { .. } => ConversationErrorCode::AgentSignInRequired,
-            AgentError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
-            AgentError::ContextNotRestored { .. } => ConversationErrorCode::ContextNotRestored,
-            AgentError::AgentExited(_) => ConversationErrorCode::AgentExited,
+            AgentError::AuthenticationRequired { .. } => SessionErrorCode::AgentSignInRequired,
+            AgentError::AgentUnavailable => SessionErrorCode::AgentUnavailable,
+            AgentError::ContextNotRestored { .. } => SessionErrorCode::ContextNotRestored,
+            AgentError::AgentExited(_) => SessionErrorCode::AgentExited,
             // Saved state this gateway cannot read, which it will not be able
             // to read later either: the failure is cached and every later
             // command is answered from it without touching the provider again.
@@ -247,13 +235,11 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             // `IdentityMismatch` is answered above as a changed configuration,
             // which is what it means and already says "start a new one".
             AgentError::Storage(StorageError::Corrupt(_) | StorageError::AnotherVersion { .. }) => {
-                ConversationErrorCode::ConversationStateUnreadable
+                SessionErrorCode::SessionUnreadable
             }
             // The records database, not this conversation's saved bytes.
-            AgentError::Storage(StorageError::Store(_)) => {
-                ConversationErrorCode::AgentOperationFailed
-            }
-            _ => ConversationErrorCode::AgentOperationFailed,
+            AgentError::Storage(StorageError::Store(_)) => SessionErrorCode::AgentOperationFailed,
+            _ => SessionErrorCode::AgentOperationFailed,
         },
         ConversationError::PermissionAnswer { error, .. } => {
             error_code(&ConversationError::Agent(error.clone()))
@@ -268,7 +254,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
 /// missing is evidence: a deletion record the sink did not take, which kept
 /// the history too, or uploads let go without their records, where nothing is
 /// left to erase and the answer is the lost record, as it is for `close`.
-fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
+fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
     // Every field named, so a new one cannot be left out of this decision
     // without failing to compile.
     let DeletionFailures {
@@ -307,9 +293,9 @@ fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
             })
         );
     if audit.is_some() || (evidence_only && attachments.is_some()) {
-        ConversationErrorCode::AuditUnavailable
+        SessionErrorCode::AuditUnavailable
     } else {
-        ConversationErrorCode::ConversationErasureIncomplete
+        SessionErrorCode::SessionEraseIncomplete
     }
 }
 

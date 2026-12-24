@@ -40,7 +40,7 @@ model:
       out the report is kept for its answer, once settled any agent but the
       recorded one fails the session.
     RequestChange: The person picks another Kiro agent mid-chat
-      (conversation.setModel); the binding sends session/set_mode for it.
+      (sessions.setModel); the binding sends session/set_mode for it.
     ChangeAcknowledged: Kiro answers the change; the record moves to the new agent
       unless Kiro reported another one since the request, which fails the session.
     ChangeUncertain: The change's answer is lost; the session is failed rather than

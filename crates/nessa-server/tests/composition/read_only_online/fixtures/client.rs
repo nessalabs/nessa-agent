@@ -8,7 +8,7 @@ use nessa_client_core::composition;
 use nessa_product_values::{
     limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
     shapes::{
-        ProductClientMetadata, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
+        ConnectionAuthenticateParams, ProductClientMetadata, ProductSurface, ProductSurfaceKind,
     },
 };
 use nessa_protocol::pairing::{
@@ -137,9 +137,6 @@ pub(crate) struct WireClient {
     // Frames that arrived while a call waited for its own response, in order.
     held: VecDeque<Frame>,
 }
-/// One frame as it arrived: its decoded text, or the end of the connection.
-/// A named native close arrives first as `session.terminated`; the read
-/// after that event is the end.
 enum Frame {
     Text { value: Value },
     Closed,
@@ -190,7 +187,7 @@ impl WireClient {
             held: VecDeque::new(),
         };
         let challenge = client.value();
-        let params = SessionAuthenticateParams {
+        let params = ConnectionAuthenticateParams {
             min_version: PRODUCT_VERSION,
             max_version: PRODUCT_VERSION,
             nonce: challenge["payload"]["nonce"].as_str().unwrap().into(),

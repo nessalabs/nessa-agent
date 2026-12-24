@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::ConversationCaller;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 
@@ -30,7 +30,7 @@ fn title(value: &str) -> ConversationTitle {
     ConversationTitle::new(value).expect("a title")
 }
 
-fn nothing(code: ConversationErrorCode) -> Result<bool, Failed> {
+fn nothing(code: SessionErrorCode) -> Result<bool, Failed> {
     Err(Failed {
         code,
         applied: Applied::No,
@@ -119,15 +119,15 @@ async fn a_delete_is_final_and_its_first_request_is_known_again(harness: &dyn Up
     assert_eq!(delete(&later, ChatArtifacts::Delete).await, Ok(false));
     assert_eq!(
         delete(&owner, ChatArtifacts::Delete).await,
-        nothing(ConversationErrorCode::IdempotencyConflict)
+        nothing(SessionErrorCode::RequestReused)
     );
     assert_eq!(
         upkeep.rename(opened(&chat, &later), title("Gone")).await,
-        nothing(ConversationErrorCode::ConversationDeleted)
+        nothing(SessionErrorCode::SessionDeleted)
     );
     assert_eq!(
         upkeep.archive(opened(&chat, &later), true).await,
-        nothing(ConversationErrorCode::ConversationDeleted)
+        nothing(SessionErrorCode::SessionDeleted)
     );
 }
 
@@ -138,7 +138,7 @@ async fn nobody_changes_a_chat_that_is_not_theirs(harness: &dyn UpkeepHarness) {
     let nowhere = ConversationId::new("6ba7b810-9dad-41d1-80b4-00c04fd430c8").expect("an id");
     let upkeep = harness.upkeep();
     let before = harness.listed(&owner, &chat).await;
-    let unseen = nothing(ConversationErrorCode::ConversationNotFound);
+    let unseen = nothing(SessionErrorCode::SessionNotFound);
 
     for (chat, by) in [(&chat, &other), (&nowhere, &owner)] {
         assert_eq!(
@@ -161,7 +161,7 @@ async fn a_request_without_an_id_changes_nothing(harness: &dyn UpkeepHarness) {
     let chat = harness.put(&owner, true);
     let upkeep = harness.upkeep();
     let before = harness.listed(&owner, &chat).await;
-    let refused = nothing(ConversationErrorCode::InvalidRequest);
+    let refused = nothing(SessionErrorCode::InvalidRequest);
 
     assert_eq!(
         upkeep.rename(opened(&chat, &unnamed), title("Never")).await,

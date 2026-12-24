@@ -39,8 +39,8 @@ export async function decisionFor(
 }
 
 export async function nudgeTurns(client: PersonClient, conversationId: string) {
-  return (await client.sessions.get({ conversationId })).messages.filter((each) =>
-    each.executionId.startsWith("nudge-"),
+  return (await client.sessions.get({ sessionId: conversationId })).messages.filter(
+    (each) => each.turnId.startsWith("nudge-"),
   )
 }
 
@@ -49,11 +49,11 @@ export async function executionOf(
   conversationId: string,
   text: string,
 ): Promise<string> {
-  const turn = (await client.sessions.get({ conversationId })).messages.find(
+  const turn = (await client.sessions.get({ sessionId: conversationId })).messages.find(
     (each) => each.userText === text,
   )
   assert.ok(turn, `the turn ${JSON.stringify(text)} is in the chat`)
-  return turn.executionId
+  return turn.turnId
 }
 
 export async function send(
@@ -61,8 +61,8 @@ export async function send(
   conversationId: string,
   text: string,
 ): Promise<ReadonlySet<string>> {
-  const before = await client.sessions.get({ conversationId })
-  const seen = new Set(before.messages.map((each) => each.executionId))
+  const before = await client.sessions.get({ sessionId: conversationId })
+  const seen = new Set(before.messages.map((each) => each.turnId))
   await sendText(client, conversationId, text)
   return seen
 }

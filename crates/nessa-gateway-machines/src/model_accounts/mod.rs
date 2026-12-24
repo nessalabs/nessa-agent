@@ -5,12 +5,12 @@ use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth::application::ports::AccessAdmission;
 use nessa_auth::domain::{GroupId, GroupStatus};
 use nessa_contract_machines::methods::{
-    ModelAccountClearKey, ModelAccountClearKeyError, ModelAccountGet, ModelAccountGetError,
-    ModelAccountSetKey, ModelAccountSetKeyError,
+    ModelKeysDelete, ModelKeysDeleteError, ModelKeysList, ModelKeysListError, ModelKeysSet,
+    ModelKeysSetError,
 };
 use nessa_contract_machines::shapes::{
-    ModelAccountChangeResult, ModelAccountClearKeyParams, ModelAccountParams,
-    ModelAccountSetKeyParams, ModelAccountView,
+    ModelAccountChangeResult, ModelAccountView, ModelKeysDeleteParams, ModelKeysListParams,
+    ModelKeysSetParams,
 };
 use nessa_conversation::application::model_accounts::{ModelAccountChange, ModelAccountStore};
 use nessa_deployment::application::Revision;
@@ -58,9 +58,9 @@ impl ModelAccountsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ModelAccountGet, _>(&area)
-            .on::<ModelAccountSetKey, _>(&area)
-            .on::<ModelAccountClearKey, _>(&area)
+            .on::<ModelKeysList, _>(&area)
+            .on::<ModelKeysSet, _>(&area)
+            .on::<ModelKeysDelete, _>(&area)
     }
 
     fn kept(&self) -> Result<&ModelKeys, NotRead> {
@@ -104,12 +104,12 @@ fn key_fits(key: &str) -> bool {
 }
 
 #[async_trait]
-impl Handle<ModelAccountGet> for ModelAccountsArea {
+impl Handle<ModelKeysList> for ModelAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ModelAccountParams,
-    ) -> Result<ModelAccountView, Refused<ModelAccountGetError>> {
+        params: ModelKeysListParams,
+    ) -> Result<ModelAccountView, Refused<ModelKeysListError>> {
         let kept = self.kept()?;
         let group = group_named(params.group_id)?;
         let root = self.root_above(caller, &group).await?;
@@ -119,14 +119,14 @@ impl Handle<ModelAccountGet> for ModelAccountsArea {
 }
 
 #[async_trait]
-impl Handle<ModelAccountSetKey> for ModelAccountsArea {
+impl Handle<ModelKeysSet> for ModelAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ModelAccountSetKeyParams,
-    ) -> Result<ModelAccountChangeResult, Refused<ModelAccountSetKeyError>> {
+        params: ModelKeysSetParams,
+    ) -> Result<ModelAccountChangeResult, Refused<ModelKeysSetError>> {
         let kept = self.kept()?;
-        let expected = at_revision(&params.request_id, params.revision)?;
+        let expected = at_revision(&params.request_id, params.if_revision)?;
         let group = group_named(params.group_id)?;
         if !key_fits(&params.api_key) {
             return Err(invalid());
@@ -154,23 +154,23 @@ impl Handle<ModelAccountSetKey> for ModelAccountsArea {
             .ok_or(NotRead::Unavailable)?;
         match gateway.probe(&key).await {
             KeyProbe::Accepted => Ok(command.run(Some(&key)).await?),
-            KeyProbe::Rejected => Err(Refused::Because(ModelAccountSetKeyError::ModelKeyRejected)),
-            KeyProbe::Unanswered => Err(Refused::Because(
-                ModelAccountSetKeyError::ModelProviderUnanswered,
-            )),
+            KeyProbe::Rejected => Err(Refused::Because(ModelKeysSetError::ModelKeyRejected)),
+            KeyProbe::Unanswered => {
+                Err(Refused::Because(ModelKeysSetError::ModelProviderUnanswered))
+            }
         }
     }
 }
 
 #[async_trait]
-impl Handle<ModelAccountClearKey> for ModelAccountsArea {
+impl Handle<ModelKeysDelete> for ModelAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ModelAccountClearKeyParams,
-    ) -> Result<ModelAccountChangeResult, Refused<ModelAccountClearKeyError>> {
+        params: ModelKeysDeleteParams,
+    ) -> Result<ModelAccountChangeResult, Refused<ModelKeysDeleteError>> {
         let kept = self.kept()?;
-        let expected = at_revision(&params.request_id, params.revision)?;
+        let expected = at_revision(&params.request_id, params.if_revision)?;
         let group = group_named(params.group_id)?;
         let provider = told::provider_of(params.provider);
         let command = Command {

@@ -193,8 +193,8 @@ describe("Changes to an installed app (PLUGIN-022)", () => {
 
   it("[PLUGIN-022|unit|app-page-settles-it] says the chats an app keeps and runs, and nothing when it has none", () => {
     expect(chatsLine({})).toBeUndefined()
-    expect(chatsLine({ conversations: 0, running: 0 })).toBeUndefined()
-    expect(chatsLine({ conversations: 1, running: 0 })).toBe("1 chat")
-    expect(chatsLine({ conversations: 3, running: 2 })).toBe("3 chats, 2 running")
+    expect(chatsLine({ sessions: 0, running: 0 })).toBeUndefined()
+    expect(chatsLine({ sessions: 1, running: 0 })).toBe("1 chat")
+    expect(chatsLine({ sessions: 3, running: 2 })).toBe("3 chats, 2 running")
   })
 })

@@ -55,8 +55,8 @@ fn note((note, state): (NoteRecord, NoteState)) -> LeftNote {
 
 fn submission(mode: SubmissionMode) -> &'static str {
     match mode {
-        SubmissionMode::Queue => names::CONVERSATION_SEND,
-        SubmissionMode::Steer => names::CONVERSATION_STEER,
+        SubmissionMode::Queue => names::SESSIONS_SEND,
+        SubmissionMode::Steer => names::SESSIONS_STEER,
     }
 }
 
@@ -129,11 +129,11 @@ impl NewChats for ServiceSending {
         self.0
             .creation_default_mode(by, project)
             .await
-            .map_err(not_run(names::CONVERSATION_CREATE))
+            .map_err(not_run(names::SESSIONS_CREATE))
     }
 
     async fn create(&self, chat: Opened, wanted: RequestedConversation) -> Result<(), NotRun> {
-        let refused = not_run(names::CONVERSATION_CREATE);
+        let refused = not_run(names::SESSIONS_CREATE);
         let commands = match self.commands() {
             Ok(commands) => commands,
             Err(error) => return Err(refused(error)),
@@ -150,7 +150,7 @@ impl NewChats for ServiceSending {
         chat: Opened,
         wanted: RequestedConversation,
     ) -> Result<Option<CreationStage>, NotRun> {
-        let refused = not_answered(names::CONVERSATION_RECEIPT);
+        let refused = not_answered(names::SESSIONS_GET_RECEIPT);
         let commands = match self.commands() {
             Ok(commands) => commands,
             Err(error) => return Err(refused(error)),
@@ -163,7 +163,7 @@ impl NewChats for ServiceSending {
     }
 
     async fn fork(&self, chat: Opened, of: Fork) -> Result<(), NotRun> {
-        let refused = not_run(names::CONVERSATION_FORK);
+        let refused = not_run(names::SESSIONS_FORK);
         let commands = match self.commands() {
             Ok(commands) => commands,
             Err(error) => return Err(refused(error)),
@@ -191,7 +191,7 @@ impl NewChats for ServiceSending {
         self.0
             .set_profile(chat.chat, chat.acting, profile, if_unbound)
             .await
-            .map_err(not_run(names::CONVERSATION_SET_PROFILE))
+            .map_err(not_run(names::SESSIONS_SET_PROFILE))
     }
 }
 
@@ -211,7 +211,7 @@ impl Turns for ServiceSending {
     ) -> Result<Option<Progress>, NotRun> {
         self.look_up(by, turn, Some((message, mode)))
             .await
-            .map_err(not_answered(names::CONVERSATION_RECEIPT))
+            .map_err(not_answered(names::SESSIONS_GET_RECEIPT))
     }
 
     async fn stop(&self, by: Commanded, turn: String) -> Result<Progress, NotRun> {
@@ -225,13 +225,13 @@ impl Turns for ServiceSending {
         };
         stopped
             .map(|receipt| progress(&receipt))
-            .map_err(not_run(names::CONVERSATION_STOP))
+            .map_err(not_run(names::TURNS_STOP))
     }
 
     async fn stopped(&self, by: Commanded, turn: String) -> Result<Option<Progress>, NotRun> {
         self.look_up(by, turn, None)
             .await
-            .map_err(not_answered(names::CONVERSATION_RECEIPT))
+            .map_err(not_answered(names::SESSIONS_GET_RECEIPT))
     }
 }
 
@@ -252,7 +252,7 @@ impl Notes for ServiceSending {
             }
             Err(error) => Err(error),
         };
-        left.map(note).map_err(not_run(names::CONVERSATION_MESSAGE))
+        left.map(note).map_err(not_run(names::SESSIONS_ADD_NOTE))
     }
 
     async fn left(&self, by: Commanded) -> Result<Option<LeftNote>, NotRun> {
@@ -260,6 +260,6 @@ impl Notes for ServiceSending {
             .note_status_of(by.chat.chat, by.chat.acting, &by.by.principal_id)
             .await
             .map(|left| left.map(note))
-            .map_err(not_answered(names::CONVERSATION_MESSAGE_STATUS))
+            .map_err(not_answered(names::SESSIONS_GET_NOTE))
     }
 }

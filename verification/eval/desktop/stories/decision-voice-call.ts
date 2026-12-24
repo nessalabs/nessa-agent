@@ -3,6 +3,7 @@ import type { WebSocketRoute } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { tellList } from "../pages/list-follow.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const CHAT_EASY = "33333333-4444-4555-8666-777777777771"
 const CHAT_COSTLY = "33333333-4444-4555-8666-777777777772"
@@ -95,7 +96,7 @@ export default story(
     const settled = new Map<string, Record<string, unknown>>()
 
     const makeView = (conversationId: string, title: string) => ({
-      conversationId,
+      sessionId: conversationId,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -125,7 +126,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -148,7 +149,7 @@ export default story(
       [CHAT_EASY, CHAT_COSTLY, CHAT_ELSEWHERE].map((conversationId, index) => {
         const ask = asksByChat.get(conversationId)
         return {
-          conversationId,
+          sessionId: conversationId,
           title: titles.get(conversationId)!,
           preview: "Waiting for decision",
           createdAtMs: 1_000 + index * 100,
@@ -167,40 +168,39 @@ export default story(
     let voice = null as WebSocketRoute | null
     let emitList = null as (() => void) | null
     let callOpen = false
-    let subscriptions = 0
 
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "conversation.read",
-        "conversation.subscribe",
-        "conversation.decisions",
-        "decision.helperQueue",
-        "conversation.pauseAutoPick",
-        "conversation.send",
-        "conversation.steer",
-        "conversation.message",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "sessions.get",
+        "sessions.followView",
+        "sessions.listDecisions",
+        "decisions.getHelperQueue",
+        "decisions.setAutoPick",
+        "sessions.send",
+        "sessions.steer",
+        "sessions.addNote",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
+        "voice.getStatus",
         "voice.startCall",
-        "voice.read",
+        "voice.callTool",
         "voice.renewCall",
         "voice.endCall",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       beforeGoto: async (page) => {
         await page.routeWebSocket(/\/voice-scripted/, (ws) => {
@@ -216,24 +216,24 @@ export default story(
         })
       },
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.followList") {
+        if (method === "sessions.followList") {
           emitList = () => tellList(emitEvent, params.followId, listedRows(), now())
           queueMicrotask(() => emitList?.())
           return { ok: true, payload: {} }
         }
-        if (method === "conversation.read") {
-          const cid = String(params.conversationId ?? CHAT_EASY)
+        if (method === "sessions.get") {
+          const cid = String(params.sessionId ?? CHAT_EASY)
           return { ok: true, payload: makeView(cid, titles.get(cid) ?? "Chat") }
         }
-        if (method === "conversation.decisions") {
-          const cid = String(params.conversationId ?? CHAT_EASY)
+        if (method === "sessions.listDecisions") {
+          const cid = String(params.sessionId ?? CHAT_EASY)
           const initial =
             cid === CHAT_EASY ? easyAsk : cid === CHAT_COSTLY ? costlyAsk : elsewhereAsk
           const outcome = settled.get(initial.askId)
           return {
             ok: true,
             payload: {
-              decisions: [
+              items: [
                 outcome
                   ? { ask: initial, outcome }
                   : "autoPick" in initial
@@ -246,30 +246,30 @@ export default story(
             },
           }
         }
-        if (method === "decision.helperQueue")
+        if (method === "decisions.getHelperQueue")
           return {
             ok: true,
             payload: { screening: 0, returned: [], answered: [], truncated: false },
           }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const cid = String(params.conversationId ?? CHAT_EASY)
+        if (method === "sessions.followView") {
           queueMicrotask(() =>
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view: makeView(cid, titles.get(cid) ?? "Chat"),
-            }),
+            tellView(
+              emitEvent,
+              params.followId,
+              makeView(
+                String(params.sessionId ?? CHAT_EASY),
+                titles.get(String(params.sessionId ?? CHAT_EASY)) ?? "Chat",
+              ),
+            ),
           )
-          return { ok: true, payload: { subscriptionId } }
+          return { ok: true, payload: {} }
         }
-        if (method === "conversation.send") {
+        if (method === "sessions.send") {
           sent.push(params)
-          const cid = String(params.conversationId ?? "")
-          const askId = String(params.expectedAskId ?? "")
+          const cid = String(params.sessionId ?? "")
+          const askId = String(params.ifAskId ?? "")
           const text = String(params.text ?? "")
-          const executionId = String(params.executionId ?? "")
+          const executionId = String(params.turnId ?? "")
           if (askId) {
             settled.set(askId, {
               state: "decided",
@@ -281,9 +281,9 @@ export default story(
             asksByChat.set(cid, undefined)
             queueMicrotask(() => emitList?.())
           }
-          return { ok: true, payload: { executionId, disposition: "queued" } }
+          return { ok: true, payload: { turnId: executionId, disposition: "queued" } }
         }
-        if (method === "voice.status")
+        if (method === "voice.getStatus")
           return { ok: true, payload: { keySaved: true, model: "gpt-realtime" } }
         if (method === "voice.startCall") {
           startCalls.push(params)
@@ -295,22 +295,22 @@ export default story(
               transport: "scripted",
               callUrl: `${wsOrigin}/voice-scripted`,
               clientSecret: `eval-secret-${startCalls.length}`,
-              expiresAt: now() + 60_000,
-              leaseExpiresAt: now() + 30_000,
+              expiresAtMs: now() + 60_000,
+              leaseExpiresAtMs: now() + 30_000,
               model: "gpt-realtime",
               grantId: GRANT_ID,
             },
           }
         }
         if (method === "voice.renewCall") {
-          return { ok: true, payload: { expiresAt: now() + 30_000 } }
+          return { ok: true, payload: { expiresAtMs: now() + 30_000 } }
         }
         if (method === "voice.endCall") {
           endCalls.push(params)
           callOpen = false
           return { ok: true, payload: {} }
         }
-        if (method === "voice.read") {
+        if (method === "voice.callTool") {
           reads.push(params)
           return { ok: true, payload: { text: FILE_TEXT } }
         }
@@ -463,7 +463,7 @@ export default story(
         abort,
         "the held easy choice to send after the hold",
       )
-      assert.equal(sent[0]?.expectedAskId, ASK_EASY)
+      assert.equal(sent[0]?.ifAskId, ASK_EASY)
       assert.equal(sent[0]?.text, "Add a retry queue")
       assert.equal(sent[0]?.voiceGrantId, GRANT_ID)
       assert.equal(sent[0]?.spoken, true)

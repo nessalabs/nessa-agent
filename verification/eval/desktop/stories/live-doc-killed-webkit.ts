@@ -5,7 +5,7 @@ export default story(
   {
     rule: "DOCWIRE-009",
     scenario: "killed-and-started-again-in-webkit",
-    needs: ["world.local", "world.window.webkit", "agent.mock", "artifact.versions"],
+    needs: ["world.local", "world.window.webkit", "agent.mock", "artifacts.listVersions"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   (context) => liveDocKilled("webkit", context),

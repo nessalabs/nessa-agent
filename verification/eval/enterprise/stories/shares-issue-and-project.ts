@@ -39,21 +39,21 @@ export default story(
         },
         { requestId: reqId("project") },
       )
-    ).channel
-    const projectId = project.channelId
+    ).project
+    const projectId = project.projectId
     const made = (
       await sharer.issues.create({ projectId, title: `Shared issue ${seed}` })
     ).issue
     const issue = made.issueId
     const resource = { kind: "issue" as const, id: issue }
     const readerSubject = { kind: "person" as const, id: people.reader.principalId }
-    const reads = () => refusalCode(reader.issues.get({ issue, owner: board }))
+    const reads = () => refusalCode(reader.issues.get({ issueId: issue, owner: board }))
     const comments = (body: string) =>
-      refusalCode(reader.issues.addComment({ owner: board, issue, body }))
+      refusalCode(reader.issues.addComment({ owner: board, issueId: issue, body }))
 
     assert.equal(
       await reads(),
-      "issue_not_permitted",
+      "not_allowed",
       "an unshared issue is refused to someone outside its owner",
     )
 
@@ -64,38 +64,47 @@ export default story(
     assert.equal(granted.applied, true, "sharing an issue is applied")
 
     const received = await reader.sharing.listReceivedShares()
-    const found = received.shares.find((each) => each.resource.id === issue)
-    assert.deepEqual(found?.owner, board, "share.received names the issue's owning board")
+    const found = received.items.find((each) => each.resource.id === issue)
+    assert.deepEqual(
+      found?.owner,
+      board,
+      "shares.listReceived names the issue's owning board",
+    )
 
     assert.equal(await reads(), "allowed", "reading an issue shared to read succeeds")
     assert.equal(
       await comments("a reader may not comment"),
-      "issue_not_permitted",
+      "not_allowed",
       "a person with a read share cannot comment on the issue",
     )
 
     const edited = await refusalCode(
       reader.issues
-        .setStatus({ owner: board, issue, version: made.version, action: "close" })
+        .setStatus({
+          owner: board,
+          issueId: issue,
+          ifRevision: made.revision,
+          action: "close",
+        })
         .then(({ issue }) => issue),
     )
     assert.equal(
       edited,
-      "issue_not_permitted",
-      "closing an issue shared to read is refused issue_not_permitted",
+      "not_allowed",
+      "closing an issue shared to read is refused not_allowed",
     )
 
     const wholeBoard = await refusalCode(reader.issues.list({ owner: board }))
     assert.equal(
       wholeBoard,
-      "issue_not_permitted",
+      "not_allowed",
       "listing the board of a single shared issue is refused",
     )
 
     const projectList = await refusalCode(reader.issues.list({ owner: board, projectId }))
     assert.equal(
       projectList,
-      "issue_not_permitted",
+      "not_allowed",
       "listing a project when only one issue is shared is refused",
     )
 
@@ -137,7 +146,7 @@ export default story(
     )
     const body = `comment through a share ${tag}`
     assert.equal(await comments(body), "allowed", "commenting with a comment share lands")
-    const timeline = await sharer.issues.get({ issue })
+    const timeline = await sharer.issues.get({ issueId: issue })
     assert.ok(
       timeline.entries.some(
         (entry) =>
@@ -156,7 +165,7 @@ export default story(
       "a stopped issue share no longer reads the issue",
     )
 
-    const projectShare = { kind: "channel" as const, id: projectId }
+    const projectShare = { kind: "project" as const, id: projectId }
     const endsAtMs = world.clock.wallNow() + EXPIRY_LEAD_MS
     await sharer.sharing.setShare(
       { resource: projectShare, subject: readerSubject, access: "read", endsAtMs },
@@ -165,7 +174,7 @@ export default story(
 
     const listedIssues = await reader.issues.list({ owner: board, projectId })
     assert.ok(
-      listedIssues.issues.some((card) => card.issueId === issue),
+      listedIssues.items.some((card) => card.issueId === issue),
       "listing a shared project's issues includes the issue",
     )
     assert.equal(

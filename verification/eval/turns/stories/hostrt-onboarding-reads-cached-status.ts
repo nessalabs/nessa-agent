@@ -64,8 +64,8 @@ export default story(
       abort,
     )
     await codex.queueTurn({ steps: [{ do: "sign-in-expired" }] })
-    const before = await client.sessions.get({ conversationId })
-    const seen = new Set(before.messages.map((each) => each.executionId))
+    const before = await client.sessions.get({ sessionId: conversationId })
+    const seen = new Set(before.messages.map((each) => each.turnId))
     const refused = "turn refused for an expired sign-in"
     await sendText(client, conversationId, refused)
     const { turn } = await waitForTurn(

@@ -983,13 +983,13 @@ async fn transcript_attachment_requires_both_a_turn_and_a_current_hold() {
         .read_transcript(&id, &reader, None, None, false, None)
         .await
         .unwrap();
-    let digest = &page.turns[0].attachments.as_ref().unwrap()[0].attachment_id;
+    let digest = &page.items[0].attachments.as_ref().unwrap()[0].attachment_id;
     assert_eq!(digest, &image(1).digest().to_string());
     let whole = service
         .attachment_range(&id, &reader, digest, 0, 2048)
         .await
         .unwrap();
-    assert_eq!(whole.mime_type, "image/png");
+    assert_eq!(whole.media_type, "image/png");
     assert_eq!(whole.data.len(), 1368);
     assert_eq!(whole.next_offset, None);
     assert!(matches!(

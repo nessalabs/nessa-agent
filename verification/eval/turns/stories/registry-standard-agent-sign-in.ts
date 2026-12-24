@@ -50,13 +50,17 @@ export default story(
     const client = await people.owner.app()
     const offered = await waitFor(
       async () =>
-        (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA),
+        (await client.agents.listDetails()).items.find((agent) => agent.name === QUOKKA),
       (agent) => agent !== undefined,
       abort,
       "the catalog's quokka to be described",
     )
     await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest: offered?.launch?.launchDigest ?? "" },
+      {
+        agent: QUOKKA,
+        enabled: true,
+        ifLaunchDigest: offered?.launch?.launchDigest ?? "",
+      },
       { requestId: "enable-quokka" },
     )
 

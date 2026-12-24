@@ -1,10 +1,10 @@
 import {
-  ChannelErrorCode,
+  ProjectErrorCode,
   fromBase64,
   refusalAmong,
   toBase64,
   type AgentsListResult,
-  type Channel,
+  type Project,
   type ClientGroups,
 } from "@nessa/client/internal"
 import { agentForProvider } from "../../../model/composer-options"
@@ -30,32 +30,32 @@ export type ChannelCalls = {
   >
 }
 
-const channelRefusal = refusalAmong(ChannelErrorCode)
+const channelRefusal = refusalAmong(ProjectErrorCode)
 
-const failures: Record<ChannelErrorCode, ChannelFailure> = {
-  [ChannelErrorCode.InvalidRequest]: "invalid",
-  [ChannelErrorCode.Forbidden]: "forbidden",
-  [ChannelErrorCode.ConversationsNotConfigured]: "unavailable",
-  [ChannelErrorCode.ChannelFolderNotFound]: "folder-not-found",
-  [ChannelErrorCode.ChannelFolderNotADirectory]: "folder-not-a-directory",
-  [ChannelErrorCode.ChannelFolderRefused]: "folder-refused",
-  [ChannelErrorCode.ChannelResourceNotFound]: "resource-not-found",
-  [ChannelErrorCode.ChannelLimitReached]: "limit",
-  [ChannelErrorCode.ChannelRequestConflict]: "conflict",
-  [ChannelErrorCode.ChannelStorageUnavailable]: "unavailable",
-  [ChannelErrorCode.TemporarilyUnavailable]: "unavailable",
-  [ChannelErrorCode.ChannelIssuesSourceNotFound]: "issues-source-not-found",
-  [ChannelErrorCode.ChannelIssuesSourceNotConnected]: "issues-source-not-connected",
-  [ChannelErrorCode.ChannelIssuesSourceUnauthorized]: "issues-source-unauthorized",
-  [ChannelErrorCode.ChannelIssuesSourceUnreachable]: "issues-source-unreachable",
-  [ChannelErrorCode.PlaceChanged]: "place-changed",
-  [ChannelErrorCode.BoxNotFound]: "box-not-found",
-  [ChannelErrorCode.ChannelFolderTooLarge]: "folder-too-large",
-  [ChannelErrorCode.ChannelCopyGone]: "copy-lost",
-  [ChannelErrorCode.ChannelCopyMismatch]: "copy-lost",
-  [ChannelErrorCode.ChannelHoldsIssues]: "holds-issues",
-  [ChannelErrorCode.ProfileNotUsable]: "forbidden",
-  [ChannelErrorCode.OwnerRequired]: "forbidden",
+const failures: Record<ProjectErrorCode, ChannelFailure> = {
+  [ProjectErrorCode.InvalidRequest]: "invalid",
+  [ProjectErrorCode.NotAllowed]: "not_allowed",
+  [ProjectErrorCode.NotSupported]: "unavailable",
+  [ProjectErrorCode.ProjectFolderNotFound]: "folder-not-found",
+  [ProjectErrorCode.ProjectFolderNotADirectory]: "folder-not-a-directory",
+  [ProjectErrorCode.ProjectFolderRefused]: "folder-refused",
+  [ProjectErrorCode.ProjectResourceNotFound]: "resource-not-found",
+  [ProjectErrorCode.ProjectLimitReached]: "limit",
+  [ProjectErrorCode.RequestReused]: "conflict",
+  [ProjectErrorCode.Unavailable]: "unavailable",
+  [ProjectErrorCode.Busy]: "unavailable",
+  [ProjectErrorCode.ProjectIssuesSourceNotFound]: "issues-source-not-found",
+  [ProjectErrorCode.ProjectIssuesSourceNotConnected]: "issues-source-not-connected",
+  [ProjectErrorCode.ProjectIssuesSourceUnauthorized]: "issues-source-unauthorized",
+  [ProjectErrorCode.ProjectIssuesSourceUnreachable]: "issues-source-unreachable",
+  [ProjectErrorCode.RevisionMoved]: "place-changed",
+  [ProjectErrorCode.BoxNotFound]: "box-not-found",
+  [ProjectErrorCode.ProjectFolderTooLarge]: "folder-too-large",
+  [ProjectErrorCode.FolderPackGone]: "copy-lost",
+  [ProjectErrorCode.FolderPackMismatch]: "copy-lost",
+  [ProjectErrorCode.ProjectHoldsIssues]: "holds-issues",
+  [ProjectErrorCode.ProfileNotUsable]: "not_allowed",
+  [ProjectErrorCode.OwnerRequired]: "not_allowed",
 }
 
 export function channelGateway(options: {
@@ -78,10 +78,10 @@ export function channelGateway(options: {
   }
   const changed = (
     what: string,
-    ask: (projects: ChannelCalls["projects"]) => Promise<{ readonly channel: Channel }>,
+    ask: (projects: ChannelCalls["projects"]) => Promise<{ readonly project: Project }>,
   ) =>
     answered(what, async ({ projects }) =>
-      channelFrom((await ask(projects)).channel, await catalog()),
+      channelFrom((await ask(projects)).project, await catalog()),
     )
 
   return {
@@ -109,7 +109,7 @@ export function channelGateway(options: {
               ? {
                   twinOf: {
                     gateway: draft.twinOf.gateway,
-                    channel: gatewayChannelRef(draft.twinOf.channel),
+                    project: gatewayChannelRef(draft.twinOf.channel),
                     ...(draft.twinOf.coordinator === undefined
                       ? {}
                       : { coordinator: draft.twinOf.coordinator }),
@@ -125,10 +125,10 @@ export function channelGateway(options: {
       changed("Changing where a project runs", (projects) =>
         projects.setHome(
           {
-            channelId: gatewayChannelRef(channelId),
-            expectedVersion,
+            projectId: gatewayChannelRef(channelId),
+            ifRevision: expectedVersion,
             home: home
-              ? { box: home.box, channel: gatewayChannelRef(home.channel) }
+              ? { box: home.box, project: gatewayChannelRef(home.channel) }
               : null,
           },
           { requestId },
@@ -137,7 +137,7 @@ export function channelGateway(options: {
     packFolder: (channelId, requestId) =>
       answered("Packing a project's folder", async ({ projects }) => {
         const { pack } = await projects.packFolder(
-          { channelId: gatewayChannelRef(channelId) },
+          { projectId: gatewayChannelRef(channelId) },
           { requestId },
         )
         return { size: pack.size, digest: pack.digest }
@@ -145,7 +145,7 @@ export function channelGateway(options: {
     readPack: (channelId, digest, offset) =>
       answered("Reading a project's pack", async ({ projects }) => {
         const { data } = await projects.readFolderPack({
-          channelId: gatewayChannelRef(channelId),
+          projectId: gatewayChannelRef(channelId),
           digest,
           offset,
         })
@@ -154,7 +154,7 @@ export function channelGateway(options: {
     readIcon: (channelId) =>
       answered("Reading a project's icon", async ({ projects }) => {
         const { icon } = await projects.getIcon({
-          channelId: gatewayChannelRef(channelId),
+          projectId: gatewayChannelRef(channelId),
         })
         return icon ? `data:${icon.mediaType};base64,${icon.data}` : null
       }),
@@ -162,7 +162,7 @@ export function channelGateway(options: {
       answered("Copying a project's folder", async ({ projects }) => {
         const { received, seeded } = await projects.writeFolderPack(
           {
-            channelId: gatewayChannelRef(channelId),
+            projectId: gatewayChannelRef(channelId),
             digest: piece.digest,
             size: piece.size,
             offset: piece.offset,
@@ -174,18 +174,18 @@ export function channelGateway(options: {
       }),
     ownerChoices: () =>
       answered("Reading who may own a project", async ({ organization }) => {
-        const { owners } = await organization.listOwners()
+        const { items: owners } = await organization.listOwners()
         return owners.map(({ owner, name, people }) => ({ owner, name, people }))
       }),
     ownerPeople: (_gatewayId, owner) =>
       answered("Reading who can use a project", async ({ organization }) => {
-        const { people, complete } = await organization.listOwnerPeople({ owner })
+        const { items: people, complete } = await organization.listOwnerPeople({ owner })
         return { people, complete }
       }),
     transferOwner: (channelId, to, requestId) =>
       answered("Moving a project to another owner", async ({ organization }) => {
         await organization.setOwner(
-          { channelId: gatewayChannelRef(channelId), to },
+          { projectId: gatewayChannelRef(channelId), to },
           { requestId },
         )
       }),
@@ -194,7 +194,7 @@ export function channelGateway(options: {
       if (agent === undefined) throw new ChannelCreationError("invalid")
       return changed("Changing a project's model", (projects) =>
         projects.setDefaults(
-          { channelId: gatewayChannelRef(channelId), agent, model: model.modelId },
+          { projectId: gatewayChannelRef(channelId), agent, model: model.modelId },
           { requestId },
         ),
       )
@@ -202,7 +202,7 @@ export function channelGateway(options: {
     setCoordinator: (channelId, on, requestId) =>
       changed("Switching a channel's coordinator", (projects) =>
         projects.setCoordinator(
-          { channelId: gatewayChannelRef(channelId), on },
+          { projectId: gatewayChannelRef(channelId), on },
           { requestId },
         ),
       ),

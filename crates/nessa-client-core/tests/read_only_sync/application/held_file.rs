@@ -193,7 +193,7 @@ impl FetchFiles for Part {
 
 fn busy_answer() -> Result<RangeAnswer, GatewayError> {
     Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-        ConversationErrorCode::TemporarilyUnavailable,
+        SessionErrorCode::Busy,
     )))
 }
 
@@ -271,10 +271,10 @@ fn a_complete_part_the_gateway_refuses_or_misanswers_keeps_nothing() {
     for (answer, cause) in [
         (
             Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             ))),
             FetchCause::Gateway(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             ))),
         ),
         (
@@ -630,10 +630,10 @@ fn a_range_busy_past_the_bound_fails_typed_and_keeps_the_part() {
 fn refusals_other_than_busy_fail_at_once_and_keep_the_part() {
     for cause in [
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::AttachmentNotFound,
+            SessionErrorCode::AttachmentNotFound,
         )),
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::ConversationDeleted,
+            SessionErrorCode::SessionDeleted,
         )),
         GatewayError::HeldFile(HeldFileRefusal::Forbidden),
         GatewayError::Closed(None),

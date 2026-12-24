@@ -157,7 +157,7 @@ function step(store: Store, next: (below: number) => number): string {
             version: 1,
             name: `f${n}.md`,
             digest: `a${n}`,
-            mimeType: "text/markdown",
+            mediaType: "text/markdown",
             size: 1,
           },
         }),

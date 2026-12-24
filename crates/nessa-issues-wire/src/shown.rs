@@ -51,12 +51,12 @@ pub fn wire_actor(actor: &Actor) -> nessa_contract_work::shapes::IssueActor {
             person: None,
         },
         Actor::App { app, person } => nessa_contract_work::shapes::IssueActor {
-            kind: "app".to_owned(),
+            kind: "plugin".to_owned(),
             id: app.as_str().to_owned(),
             person: Some(person.as_str().to_owned()),
         },
         Actor::Thread(thread) => nessa_contract_work::shapes::IssueActor {
-            kind: "thread".to_owned(),
+            kind: "session".to_owned(),
             id: thread.as_str().to_owned(),
             person: None,
         },
@@ -77,8 +77,8 @@ pub fn wire_external(link: &ExternalIssue) -> nessa_contract_work::shapes::Issue
 
 fn wire_assignment(assignment: &Assignment) -> nessa_contract_work::shapes::IssueAssignment {
     nessa_contract_work::shapes::IssueAssignment {
-        thread_id: assignment.thread.as_str().to_owned(),
-        started_at: millis(assignment.started_at),
+        session_id: assignment.thread.as_str().to_owned(),
+        started_at_ms: millis(assignment.started_at),
     }
 }
 
@@ -106,16 +106,16 @@ pub fn wire_issue(issue: &Issue) -> nessa_contract_work::shapes::Issue {
         external: issue.external.iter().map(wire_external).collect(),
         mirror_of: issue.mirror_of.as_ref().map(wire_external),
         created_by: wire_actor(&issue.created_by),
-        created_at: millis(issue.created_at),
-        updated_at: millis(issue.updated_at),
-        version: issue.version,
+        created_at_ms: millis(issue.created_at),
+        updated_at_ms: millis(issue.updated_at),
+        revision: issue.version,
         change_seq: issue.change_seq,
         lead: issue.lead.as_ref().map(wire_assignment),
         helpers: issue.helpers.iter().map(wire_assignment).collect(),
         child_count: issue.tally.children,
         done_children: issue.tally.done_children,
         entry_count: issue.tally.entries,
-        last_entry_at: millis(issue.tally.last_entry_at),
+        last_entry_at_ms: millis(issue.tally.last_entry_at),
     }
 }
 
@@ -133,9 +133,9 @@ pub fn wire_card(issue: &Issue) -> nessa_contract_work::shapes::IssueCard {
         external: issue.external.iter().map(wire_external).collect(),
         mirror_of: issue.mirror_of.as_ref().map(wire_external),
         created_by: wire_actor(&issue.created_by),
-        created_at: millis(issue.created_at),
-        updated_at: millis(issue.updated_at),
-        version: issue.version,
+        created_at_ms: millis(issue.created_at),
+        updated_at_ms: millis(issue.updated_at),
+        revision: issue.version,
         change_seq: issue.change_seq,
         lead: issue.lead.as_ref().map(wire_assignment),
         helpers: issue.helpers.iter().map(wire_assignment).collect(),
@@ -143,7 +143,7 @@ pub fn wire_card(issue: &Issue) -> nessa_contract_work::shapes::IssueCard {
         done_children: issue.tally.done_children,
         helper_count: u64::try_from(issue.helpers.len()).unwrap_or(u64::MAX),
         entry_count: issue.tally.entries,
-        last_entry_at: millis(issue.tally.last_entry_at),
+        last_entry_at_ms: millis(issue.tally.last_entry_at),
     }
 }
 

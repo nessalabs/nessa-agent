@@ -12,7 +12,7 @@ use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -43,7 +43,7 @@ fn refuse(socket: &mut PeerSocket, code: &str) {
     let read = request(socket);
     assert_eq!(
         read.method,
-        nessa_contract_work::methods::names::ARTIFACT_READ
+        nessa_contract_work::methods::names::ARTIFACTS_READ
     );
     send(
         socket,
@@ -128,7 +128,7 @@ fn a_refused_fetch_leaves_no_output_and_no_empty_part() {
     let root = tempfile::tempdir().unwrap();
     let out = root.path().join("file.bin");
     let (result, value, asked) = run(&out, &held(&bytes()), |socket| {
-        refuse(socket, ConversationErrorCode::AttachmentNotFound.as_str())
+        refuse(socket, SessionErrorCode::AttachmentNotFound.as_str())
     });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));
     assert_eq!(value["successful"], false);
@@ -147,7 +147,9 @@ fn a_refused_fetch_leaves_no_output_and_no_empty_part() {
 fn a_forbidden_range_asks_the_status_again() {
     let root = tempfile::tempdir().unwrap();
     let out = root.path().join("file.bin");
-    let (result, value, asked) = run(&out, &held(&bytes()), |socket| refuse(socket, "forbidden"));
+    let (result, value, asked) = run(&out, &held(&bytes()), |socket| {
+        refuse(socket, "not_allowed")
+    });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));
     assert_eq!(asked, 1);
     assert_eq!(value["recheck"], json!({"enrollment":{"phase":"terminal"}}));
@@ -164,10 +166,7 @@ fn a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more() {
     let (result, value, asked) = run(&out, &file, move |socket| {
         serve(socket, &served);
         for _ in 0..=BUSY_RETRY_DELAYS_MS.len() {
-            refuse(
-                socket,
-                ConversationErrorCode::TemporarilyUnavailable.as_str(),
-            );
+            refuse(socket, SessionErrorCode::Busy.as_str());
         }
     });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));

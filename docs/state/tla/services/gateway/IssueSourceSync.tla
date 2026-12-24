@@ -60,14 +60,14 @@ Fresh == srcVer = readVer
 
 \* New project with repository A: the handler stores the source as a
 \* pending row under the channel's id first. A pending row is a GitHub
-\* source to issue.create, and nothing syncs it.
+\* source to issues.create, and nothing syncs it.
 WritePending ==
     /\ chan = "none" /\ row = "none"
     /\ row' = "pending" /\ source' = "A" /\ srcVer' = srcVer + 1
     /\ listedCurrent' = FALSE
     /\ UNCHANGED <<chan, mirrors, Runner, synced, person, saw, events, Flags>>
 
-\* channel.create runs its own checks and may refuse.
+\* projects.create runs its own checks and may refuse.
 CreateChannel ==
     /\ chan = "none" /\ row = "pending"
     /\ chan' \in {"exists", "refused"}

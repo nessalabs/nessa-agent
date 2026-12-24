@@ -57,10 +57,10 @@ const annotations = new Set([
 
 export const namedByClient = [
   "CloudLimitDetails",
-  "ConversationExpectedSelection",
-  "ConversationPermission",
-  "ConversationQuestion",
-  "ConversationSelectionErrorDetails",
+  "SessionExpectedSelection",
+  "SessionPermission",
+  "SessionQuestion",
+  "SessionSelectionErrorDetails",
   "CopiesFindParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
@@ -69,7 +69,7 @@ export const namedByClient = [
   "McpServersRevisionConflictDetails",
   "McpServersStorageUnavailableDetails",
   "PageFirst",
-  "PersonInviteParams",
+  "InvitesCreateParams",
   "PublishingPausedDetails",
 ]
 

@@ -115,7 +115,7 @@ const studentOffer: AppOffer = {
   digest: "a".repeat(64),
   trust: "nessa",
   description: "Courses and deadlines in one place.",
-  inNessa: ["workspace.change", "issues.read.everywhere", "camera"],
+  inNessa: ["window.change", "issues.read.everywhere", "camera"],
   onComputer: ["notifications"],
 }
 const labOffer: AppOffer = {
@@ -124,7 +124,7 @@ const labOffer: AppOffer = {
   version: "0.4.2",
   digest: "b".repeat(64),
   trust: "team",
-  inNessa: ["chats.read"],
+  inNessa: ["sessions.read"],
   onComputer: [],
 }
 const newerLabOffer: AppOffer = {

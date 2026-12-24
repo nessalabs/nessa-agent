@@ -13,7 +13,8 @@ use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_contract_people::methods::{
-    GuestDial, GuestHangUp, GuestKey, OrgGatewayProof, OrgLink, OrgLinkStatus, OrgUnlink,
+    GuestsDial, GuestsGetKey, GuestsHangUp, OrganizationGetLink, OrganizationLink,
+    OrganizationProveGateway, OrganizationUnlink,
 };
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_product_values::SharedRefusal;
@@ -105,13 +106,13 @@ impl LinkingArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<OrgLink, _>(&area)
-            .on::<OrgUnlink, _>(&area)
-            .on::<OrgLinkStatus, _>(&area)
-            .on::<OrgGatewayProof, _>(&area)
-            .on::<GuestKey, _>(&area)
-            .on::<GuestDial, _>(&area)
-            .on::<GuestHangUp, _>(&area)
+            .on::<OrganizationLink, _>(&area)
+            .on::<OrganizationUnlink, _>(&area)
+            .on::<OrganizationGetLink, _>(&area)
+            .on::<OrganizationProveGateway, _>(&area)
+            .on::<GuestsGetKey, _>(&area)
+            .on::<GuestsDial, _>(&area)
+            .on::<GuestsHangUp, _>(&area)
     }
 }
 

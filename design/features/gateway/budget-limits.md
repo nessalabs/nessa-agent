@@ -5,8 +5,8 @@
 An organization admin caps what model requests may cost, for the whole
 organization, one team or one person, per UTC day or month, and reads what
 each request cost. The egress enforces the limits when it admits a request
-(P2-5a PR 1); this feature is the admin's side: `budget.list/set/remove` and
-`modelUsage.list`, answered by the leader from the egress ledger.
+(P2-5a PR 1); this feature is the admin's side: `budgets.list/set/remove` and
+`usage.listModelRequests`, answered by the leader from the egress ledger.
 
 The limits and counters are the CostLimits and ModelEgressBudget models
 (`docs/state/services/gateway/cost-limits.md`); the leader only writes limits
@@ -23,7 +23,7 @@ and §15.
 - **BUDGET-002**: A limit names the organization, a live team that is not the root group, or a person with an active membership; anything else is refused `budget_subject_not_found` or `invalid_request`.
   Required scenarios: live-team-or-active-person
   Tier: pr
-- **BUDGET-003**: `modelUsage.list` pages the organization's rows in admission order, never past a request still open, filtered by time, conversation and direct owner (the root group is every row), and every row it answers matches `ModelUsageRow` in `v1.json`, including a request that named no model and a provider request id it could not carry.
+- **BUDGET-003**: `usage.listModelRequests` pages the organization's rows in admission order, never past a request still open, filtered by time, conversation and direct owner (the root group is every row), and every row it answers matches `ModelUsageRow` in `v1.json`, including a request that named no model and a provider request id it could not carry.
   Required scenarios: usage-rows-on-the-wire
 - **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.manage`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
   Required scenarios: member-refused

@@ -4,7 +4,7 @@ title: "Search the enterprise directory while people are renamed"
 kind: statechart
 status: proposed
 parent: enterprise
-summary: "A rename moves a person's place in directory.search's order, and the
+summary: "A rename moves a person's place in enterprise.searchPeople's order, and the
   gateway cannot know the old name. Every cursor of one search keeps the
   revision of the view its first page was read from, and a later page is refused
   when the held view is older than that or holds a matching person whose record
@@ -43,7 +43,7 @@ modelCheck:
 ---
 # Search the enterprise directory while people are renamed
 
-`directory.search` sorts people by name and then person id, and each page
+`enterprise.searchPeople` sorts people by name and then person id, and each page
 starts strictly after the last key sent ([paging](directory-paging.md)). An
 enterprise admin can rename a person, which moves their key: a person moved
 past the cursor would be sent twice, and one moved before it would never be

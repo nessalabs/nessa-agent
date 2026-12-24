@@ -120,14 +120,14 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   only the artifacts on screen.
 - **A change that was not written ends the follow with `again`.** The gateway never
   goes on past one, because when it was the newest, nothing later would show the loss.
-- **Live docs are not a source.** `doc.*` is a two-way connection with its own log,
+- **Live docs are not a source.** `docs.*` is a two-way connection with its own log,
   places and catching up, owned by the sync engine. A second owner would be a copy.
 
 ## On the wire
 
 | Message | Fields |
 |---|---|
-| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifact.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
@@ -198,8 +198,8 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 | Issues of a project, or of all | log, plus source, counts and GitHub work | done: `product/following/issues.rs` |
 | Grants of a paired gateway | log | done: `product/following/grants.rs` |
 | The chat list | log of rows, plus running chats and shared chats | done: `product/following/list.rs` |
-| A chat's view | picture | `target.rs` |
-| A chat's events | log | `events.rs` |
+| A chat's view | picture | done: `product/following/view.rs` |
+| A chat's events | log | done: `product/following/events.rs` |
 
 What each keeps, moves or drops:
 
@@ -218,12 +218,19 @@ What each keeps, moves or drops:
   never shown as idle first. A chat that moves to another catalogue is told as its row, not
   as gone. The page [follow-list](../../../docs/state/services/gateway/follow-list.md) has
   the details.
-- **A chat's view.** It no longer carries `artifact.changed`. An open artifact has its
-  own follow.
+- **A chat's view.** It is told whole each time it differs. While a long history is still
+  read in, the frame has `more`, and a client that showed the whole chat waits for the one
+  without it. It no longer carries `artifact.changed`: an open artifact has its
+  own follow. The page [follow-view](../../../docs/state/services/gateway/follow-view.md) has
+  the details.
 - **A chat's events.** Without `after`, a follow begins with an empty start at
-  the newest event. `from:
-  "first"` replaces `replay: true`, and `kinds` stays. `from` counts only while the caller has no place. When the place stops counting,
-  the start is empty, so a caller that must not miss an event learns that it did.
+  the newest event. `from: "first"` begins at the first one, and `kinds` tells only those.
+  `from` counts only while the caller has no place. When the place stops counting, the
+  follow starts afresh, at the first event with `from: "first"` and otherwise at the newest
+  one. The caller sees a start, so one that must not miss an event learns that it did.
+  An event is told only once it is saved whole, and following opens no agent. A chat whose
+  store keeps no events, whose first events were trimmed, or whose history has a hole, ends
+  the follow for good, each with its own code.
 - **Grants.** `livePage` in the old answer chose a way to read records. It is no
   part of following and is gone: a gateway that does not offer that way refuses it when
   it is asked for, and the reader goes on with the ordinary one.
@@ -261,11 +268,11 @@ retires the page and its model, or cuts them down to what is left.
 
 | Page | When | What is left |
 |---|---|---|
-| `client-event-registration`, the opens and unclaimed frames of `client-subscriptions` | The last source moves | What a connection does |
+| The opens and unclaimed frames of `client-subscriptions` | All sources moved | Nothing: the page is gone |
 | `desktop-workspace-issues-view`, without its model; its two neighbours for the store's history and the counts are gone | Issues moved | The board: what it paints, and moves made while it waits |
 | `gateway-list-feed`, now `gateway-follow-list` | The list moved | Which rows a read tells |
 | `ListFirstRows`, without its model | The list moved | That the window shows a list from its first part |
-| [Record subscriptions](../../../docs/design/record-subscriptions.md) | With each source | What a chat's view holds |
+| [Record subscriptions](../../../docs/design/record-subscriptions.md) | All sources moved | What a chat's view holds, and how the window and the panel show it |
 
 ## Requirements
 
@@ -298,7 +305,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: abort-before-reading, abort-in-first-start, abort-in-later-start, abort-with-changes-waiting
   Tier: pr
 - **FOLLOW-010**: `live` is told only when the caller comes back from a complete copy. A lost connection is told at once, also while the caller is busy. What `onState` throws ends the loop and is thrown from it.
-  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws
+  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws, lost-while-waiting
   Tier: pr
 - **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, takes chance into each pause, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
   Required scenarios: again-after-a-pause, not-all-together, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
@@ -327,8 +334,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-019**: A follow asks each minute whether its caller may still read, when it is quiet and while it writes a long start. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
   Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, slow-reads-hide-no-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
   Tier: pr
-- **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
-  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once, an-id-and-a-place-have-one-size-everywhere
+- **FOLLOW-020**: A connection has 64 follows and four reads at once. A follow that has to wait before it can read gives up its turn to the others. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
+  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-reads-later-holds-up-no-other, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once, an-id-and-a-place-have-one-size-everywhere
   Tier: pr
 - **FOLLOW-021**: In every order of changes, ended access and a lost frame around each step of a read, the caller gets no gap, no repeat and nothing from after its access ended, and ends with the newest change or an ending.
   Required scenarios: any-order-of-changes-refusals-and-lost-frames
@@ -367,6 +374,31 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-032**: The client checks what the list tells and puts it together in one place, for the window, the panel and the tests: rows, what left, what runs and what is shared, each whatever order they come in. What one read tells is shown at once, so no chat leaves the window or comes back halfway through it. Chats shared from elsewhere stay when they can't be read.
   Required scenarios: read-in-the-client, held-in-the-client, one-read-is-one-step
   Tier: pr
+- **FOLLOW-033**: Whoever may read a chat can follow its view, also through a grant on a paired device or gateway. Each view is whole. A save, a live fact such as a waiting approval, a new title or a closed agent leads to another one, and many of them while a frame is written lead to one. Following opens no agent. Access that ended, a deleted chat and a chat that never was end the follow for good, and nothing is read after it. A client that has shown the whole chat is not taken back to part of it, nor to an older view, also when a copy of another gateway's chat starts over. After a restore from an older copy the chat counts as another one. A follow doesn't wait for an agent that is opening. Access is asked for again at least once a minute while nothing changes. A read that got no further waits for the next change.
+  Required scenarios: a-chats-view-keeps-what-every-source-promises, never-taken-back, a-quiet-view-ends-within-a-minute-of-its-share, a-read-that-got-no-further-rests, a-restored-chat-is-another-one, an-opening-agent-is-not-waited-for
+  Model rules: gateway-follow-view#NeverBack, gateway-follow-view#Settles
+  Tier: pr
+- **FOLLOW-034**: A view that differs only in what no person sees, its revision and the time it was read, is not told again.
+  Required scenarios: the-same-view-is-told-once
+  Tier: pr
+- **FOLLOW-035**: A chat's events are told in the order they were saved, each once and each with its place, from the first one when the caller asks for that. A follow that was cut goes on after the last one taken, and each step says its place, so a caller that keeps it can go on in another process. The client checks each event as the contract describes it.
+  Required scenarios: a-chats-events-keep-what-every-source-promises, events-are-told-from-the-first-and-go-on-after-a-cut, read-in-the-client
+  Tier: pr
+- **FOLLOW-036**: Without `from`, only events saved from then on are told, and with `kinds` only those. What is saved between two of them moves the place and tells nothing. An open with an empty, repeated or unknown kind, or an unknown `from`, is turned down before anything is read.
+  Required scenarios: without-from-only-new-events-of-the-asked-kinds-are-told, long-text-between-two-events-is-passed-over-quietly, an-ill-formed-open-is-turned-down-before-any-work
+  Tier: pr
+- **FOLLOW-037**: A place in another chat's events, or in a history that is gone, starts afresh.
+  Required scenarios: a-place-of-another-history-starts-afresh
+  Tier: pr
+- **FOLLOW-038**: Events are told only while the caller may read the chat. A grant that is taken away ends the follow for good before the next event.
+  Required scenarios: events-are-told-only-while-the-chat-may-be-read
+  Tier: pr
+- **FOLLOW-039**: A store that is full is asked again a few times and then ends the follow with `again`. One connection keeps the read-up history of only a few followed chats, however many it follows; the rest read theirs again at the next event. A store without events, trimmed first events, a hole in the history and an event too large to tell each end it for good with their own code.
+  Required scenarios: a-full-store-is-asked-again-and-a-gap-ends-the-follow, many-event-follows-hold-only-a-few-histories
+  Tier: pr
+- **FOLLOW-040**: While the gateway is killed and started again and connections are cut or stall, with turns running in several chats, every follower ends with exactly the saved messages and events, no event is told twice, and events never start over.
+  Required scenarios: chats-across-cuts-and-restarts
+  Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
 
@@ -377,8 +409,7 @@ The rules below get their numbers with the code that proves them.
 
 | Comes with | Rule | Check |
 |---|---|---|
-| Gateway | Each real source passes `log_contract` or `whole_contract` | With each source |
-| Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
+| Phone | The iPhone app follows through one loop of its own, with these rules | In nessa-ios |
 
 ## Order of the work
 

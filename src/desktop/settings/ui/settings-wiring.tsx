@@ -19,6 +19,7 @@ import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import type { LaunchSourcesGateway } from "../adapters/launch-sources-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
+import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
@@ -372,20 +373,24 @@ export function useBoatGateway() {
   return useContext(BoatContext)
 }
 
+export const AwayKeysContext = createContext<AwayKeysGateway | undefined>(undefined)
+
 export const RentedMachinesContext = createContext<RentedMachinesGateway | undefined>(
   undefined,
 )
 
 export function RentedMachinesProvider({
   gateway,
+  awayKeys,
   children,
 }: {
   gateway?: RentedMachinesGateway
+  awayKeys?: AwayKeysGateway
   children: ReactNode
 }) {
   return (
     <RentedMachinesContext.Provider value={gateway}>
-      {children}
+      <AwayKeysContext.Provider value={awayKeys}>{children}</AwayKeysContext.Provider>
     </RentedMachinesContext.Provider>
   )
 }

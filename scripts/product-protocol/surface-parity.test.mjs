@@ -45,27 +45,30 @@ test("a new manifest method with no entry and no exclusion fails", () => {
 
 test("an exclusion without a reason fails", () => {
   const input = sources()
-  input.exclusions = { ...input.exclusions, "server.health": "   " }
+  input.exclusions = { ...input.exclusions, "gateway.getHealth": "   " }
   input.hints = { ...input.hints }
-  delete input.hints["server.health"]
-  assert.throws(() => buildSurfaceCatalog(input), /server\.health needs a written reason/)
+  delete input.hints["gateway.getHealth"]
+  assert.throws(
+    () => buildSurfaceCatalog(input),
+    /gateway\.getHealth needs a written reason/,
+  )
 })
 
 test("excluding a method removes it from the exposed list", () => {
   const input = sources()
   input.exclusions = {
     ...input.exclusions,
-    "server.health": "Kept off this surface for the test.",
+    "gateway.getHealth": "Kept off this surface for the test.",
   }
   input.hints = { ...input.hints }
-  delete input.hints["server.health"]
+  delete input.hints["gateway.getHealth"]
   const catalog = buildSurfaceCatalog(input)
   assert.equal(
-    catalog.methods.some((method) => method.name === "server.health"),
+    catalog.methods.some((method) => method.name === "gateway.getHealth"),
     false,
   )
   assert.equal(
-    catalog.excluded.find((entry) => entry.method === "server.health")?.reason,
+    catalog.excluded.find((entry) => entry.method === "gateway.getHealth")?.reason,
     "Kept off this surface for the test.",
   )
 })

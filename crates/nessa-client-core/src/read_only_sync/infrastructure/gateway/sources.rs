@@ -1,16 +1,16 @@
 //! Private core facades share the admitted session and retain one typed outcome.
 use super::session::{CommandExchange, RpcKind, Session};
+use super::view_follow::ViewDelivery;
 use crate::read_only_sync::application::{
-    follow::{Subscribed, Wait},
+    follow::{Ended, Following, ViewCursor, Wait},
     GatewayAttempt, GatewayError, GatewayOutcome,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_contract_sessions::shapes::{
-    CatalogueManifestRequest, ConversationCatalogueHeadParams, ConversationCatalogueHeadResult,
-    ConversationCatalogueManifestParams, ConversationCatalogueManifestResult,
-    ConversationCatalogueResolveParams, ConversationCatalogueResolveResult,
-    ConversationRecordsHeadParams, ConversationRecordsHeadResult, ConversationRecordsPageParams,
-    ConversationRecordsPageResult, ConversationSubscribeParams,
+    CatalogueManifestRequest, SessionsGetCatalogEntryParams, SessionsGetCatalogEntryResult,
+    SessionsGetCatalogHeadParams, SessionsGetCatalogHeadResult, SessionsGetRecordsHeadParams,
+    SessionsGetRecordsHeadResult, SessionsListCatalogParams, SessionsListCatalogResult,
+    SessionsListRecordsParams, SessionsListRecordsResult,
 };
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::{catalogue_read, record_read};
@@ -133,29 +133,20 @@ impl GatewayConnection {
             outcome: self.finish()?,
         })
     }
-    /// Subscribe to `conversation` and take its first frame, as one
-    /// operation. The subscription is not bound to a receiver: the gateway
-    /// admits it on this session's credential and the conversation's share.
-    pub(crate) fn subscribe(
+    pub(crate) fn follow_view(
         &self,
         conversation: &ConversationId,
-    ) -> Result<Subscribed, GatewayError> {
-        let params = ConversationSubscribeParams {
-            conversation_id: conversation.to_string(),
-            after: None,
-        };
+    ) -> Result<Following, GatewayError> {
         let attempt = self.run(|| {
             let mut session = self.0.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
-            let subscription = session.subscribe(&params)?;
-            let first = session.wait_view()?;
-            Ok((subscription, first))
+            session.follow_view(conversation.to_string(), None)?;
+            match waited(session.wait_view()?, true) {
+                Wait::Ended(Ended::Refused(cause)) => Err(cause),
+                first => Ok(first),
+            }
         })?;
         let operation = attempt.outcome.operation;
-        settled(attempt).map(|(subscription, first)| Subscribed {
-            subscription,
-            operation,
-            first,
-        })
+        settled(attempt).map(|first| Following { operation, first })
     }
     pub(crate) fn follow_grants(&self, after: Option<String>) -> Result<(), GatewayError> {
         settled(self.run(|| {
@@ -183,15 +174,14 @@ impl GatewayConnection {
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
                 .poll_view(wait_ms)
+                .map(|told| told.map(|told| waited(told, true)))
         })?)
     }
-    /// Wait for the subscription's next view or end as its own operation.
     pub(crate) fn wait_view(&self) -> Result<Wait, GatewayError> {
         settled(self.run(|| {
-            self.0
-                .try_borrow_mut()
-                .map_err(|_| GatewayError::Busy)?
-                .wait_view()
+            let mut session = self.0.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
+            let during_pass = session.view_waits();
+            session.wait_view().map(|told| waited(told, during_pass))
         })?)
     }
     pub(crate) fn records(
@@ -224,6 +214,19 @@ impl GatewayConnection {
     }
 }
 /// One operation's value, or the first failure the operation retained.
+fn waited(told: ViewDelivery, during_pass: bool) -> Wait {
+    match told {
+        ViewDelivery::View(view) => Wait::View {
+            cursor: ViewCursor {
+                incarnation: view.followed.cursor.incarnation,
+                position: view.followed.cursor.position,
+            },
+            during_pass,
+        },
+        ViewDelivery::Again => Wait::Ended(Ended::Again),
+        ViewDelivery::Refused(cause) => Wait::Ended(Ended::Refused(cause)),
+    }
+}
 pub(super) fn settled<R>(
     attempt: GatewayAttempt<Result<R, GatewayError>>,
 ) -> Result<R, GatewayError> {
@@ -269,10 +272,10 @@ impl GatewaySource {
     fn discover_inner(&self) -> Result<(Scope, u64), GatewayError> {
         let (scope, head) = match &self.target {
             Target::Record(conversation) => {
-                let wire: ConversationRecordsHeadResult = self.rpc(
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
-                    &ConversationRecordsHeadParams {
-                        conversation_id: conversation.to_string(),
+                let wire: SessionsGetRecordsHeadResult = self.rpc(
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+                    &SessionsGetRecordsHeadParams {
+                        session_id: conversation.to_string(),
                         receiver_id: self.receiver.as_str().to_owned(),
                         access_epoch: self.epoch.to_string(),
                     },
@@ -281,9 +284,9 @@ impl GatewaySource {
                 record_read::decode_head(wire).map_err(wire_error)?
             }
             Target::Catalogue(_) => {
-                let wire: ConversationCatalogueHeadResult = self.rpc(
-                    nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD,
-                    &ConversationCatalogueHeadParams {
+                let wire: SessionsGetCatalogHeadResult = self.rpc(
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD,
+                    &SessionsGetCatalogHeadParams {
                         receiver_id: self.receiver.as_str().to_owned(),
                         access_epoch: self.epoch.to_string(),
                     },
@@ -344,10 +347,10 @@ impl ScopeAuthorizer for GatewaySource {
             Ok((actual, _)) => Access::Allowed(actual),
             Err(
                 GatewayError::Record(
-                    RecordReadErrorCode::Unauthorized | RecordReadErrorCode::Forbidden,
+                    RecordReadErrorCode::NotSignedIn | RecordReadErrorCode::NotAllowed,
                 )
                 | GatewayError::Catalogue(
-                    CatalogueReadErrorCode::Unauthorized | CatalogueReadErrorCode::Forbidden,
+                    CatalogueReadErrorCode::NotSignedIn | CatalogueReadErrorCode::NotAllowed,
                 ),
             ) => Access::Denied,
             Err(_) => Access::Unverifiable,
@@ -368,11 +371,11 @@ impl RecordSource for GatewaySource {
             self.check_scope(&request.scope)?;
             let wire = record_read::wire_request(request);
             record_read::decode_page_request(&wire).map_err(|_| GatewayError::InvalidRequest)?;
-            let wire: ConversationRecordsPageResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
-                &ConversationRecordsPageParams {
+            let wire: SessionsListRecordsResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
+                &SessionsListRecordsParams {
                     request: wire,
-                    conversation_id: match &self.target {
+                    session_id: match &self.target {
                         Target::Record(conversation) => conversation.to_string(),
                         Target::Catalogue(_) => return Err(GatewayError::Correlation),
                     },
@@ -402,9 +405,9 @@ impl CatalogueSource for GatewaySource {
             validate_manifest_request(request, MAX_CATALOGUE_ENTRIES)
                 .map_err(|_| GatewayError::InvalidRequest)?;
             self.check_scope(&request.pass.scope)?;
-            let wire: ConversationCatalogueManifestResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST,
-                &ConversationCatalogueManifestParams {
+            let wire: SessionsListCatalogResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG,
+                &SessionsListCatalogParams {
                     access_epoch: self.epoch.to_string(),
                     request: CatalogueManifestRequest {
                         pass: catalogue_read::wire_pass(&request.pass),
@@ -439,9 +442,9 @@ impl CatalogueSource for GatewaySource {
                 .iter()
                 .find(|entry| &entry.key.id == id)
                 .ok_or(GatewayError::Correlation)?;
-            let wire: ConversationCatalogueResolveResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE,
-                &ConversationCatalogueResolveParams {
+            let wire: SessionsGetCatalogEntryResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_ENTRY,
+                &SessionsGetCatalogEntryParams {
                     access_epoch: self.epoch.to_string(),
                     pass: catalogue_read::wire_pass(pass),
                     descriptor: catalogue_read::wire_descriptor(descriptor),

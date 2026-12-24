@@ -45,9 +45,9 @@ export default story(
       await waitFor(
         async () => {
           const listed = await client.sessions.list()
-          for (const item of listed.conversations) {
+          for (const item of listed.items) {
             const view = await client.sessions.get({
-              conversationId: item.conversationId,
+              sessionId: item.sessionId,
             })
             if (
               view.messages.at(-1)?.status === "completed" &&

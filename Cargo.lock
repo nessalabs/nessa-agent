@@ -675,28 +675,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
-dependencies = [
- "base64 0.22.1",
- "fastrand",
- "futures-core",
- "futures-util",
- "httpdate",
- "percent-encoding",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "boat_client"
-version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=c87847b4110b38c59eae314a10969868dae8dcf5#c87847b4110b38c59eae314a10969868dae8dcf5"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -4348,6 +4327,7 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-away-core",
+ "nessa-contract-machines",
  "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-core",
@@ -4362,6 +4342,7 @@ dependencies = [
  "tracing",
  "uuid",
  "workspace_sdk",
+ "zeroize",
 ]
 
 [[package]]
@@ -4699,7 +4680,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4)",
+ "boat_client",
  "nessa-compute",
  "nessa-lambda-client",
  "nessa-local-storage",
@@ -6163,7 +6144,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
+ "boat_client",
  "futures-util",
  "getrandom 0.3.4",
  "nessa-agent-launch",
@@ -11594,11 +11575,11 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=c87847b4110b38c59eae314a10969868dae8dcf5#c87847b4110b38c59eae314a10969868dae8dcf5"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
+ "boat_client",
  "ed25519-dalek",
  "flate2",
  "fs2",

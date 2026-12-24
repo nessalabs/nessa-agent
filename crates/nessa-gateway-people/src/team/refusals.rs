@@ -1,28 +1,29 @@
 use nessa_contract_people::methods::{
-    ConnectorAuthorizeError, ConnectorCreateError, ConnectorListError, ConnectorRemoveError,
-    ConnectorRevokeError, GithubAppReadError, GithubAppRegisterError, ProfileAttachConnectorError,
-    ProfileDetachConnectorError, ProfileListError, ProfileRemoveError, ProfileSaveError,
+    AgentProfilesAddConnectorError, AgentProfilesDeleteError, AgentProfilesListError,
+    AgentProfilesRemoveConnectorError, AgentProfilesSaveError, ConnectorsAuthorizeError,
+    ConnectorsCreateError, ConnectorsDeleteError, ConnectorsListError, ConnectorsRevokeError,
+    GithubAppGetError, GithubAppRegisterError,
 };
 use nessa_conversation::application::TeamRegistryError;
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 pub(super) trait FromTeam: Sized {
-    const UNAVAILABLE: Self;
+    const UNAVAILABLE: Reason<Self>;
 
-    fn told(error: TeamRegistryError) -> Option<Self>;
+    fn told(error: TeamRegistryError) -> Option<Reason<Self>>;
 
     fn refused(error: TeamRegistryError) -> Refused<Self> {
         let shared = match error {
             TeamRegistryError::Invalid => SharedRefusal::InvalidRequest,
             TeamRegistryError::Reused => SharedRefusal::RequestReused,
             TeamRegistryError::Stale(revision) => SharedRefusal::RevisionMoved {
-                revision: revision.get(),
+                revision: Some(revision.get()),
             },
-            TeamRegistryError::Unavailable => return Refused::Because(Self::UNAVAILABLE),
+            TeamRegistryError::Unavailable => return Refused::nothing_done(Self::UNAVAILABLE),
             error => {
-                let told = Self::told(error).map(Refused::Because);
-                return told.unwrap_or(Refused::Unknown(Self::UNAVAILABLE));
+                let told = Self::told(error).map(Refused::nothing_done);
+                return told.unwrap_or(Refused::maybe_done(Self::UNAVAILABLE));
             }
         };
         Refused::Shared(shared)
@@ -32,11 +33,11 @@ pub(super) trait FromTeam: Sized {
 macro_rules! from_team {
     ($($error:ident / $unavailable:ident { $($from:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl FromTeam for $error {
-            const UNAVAILABLE: Self = Self::$unavailable;
+            const UNAVAILABLE: Reason<Self> = reason!(Self, $unavailable);
 
-            fn told(error: TeamRegistryError) -> Option<Self> {
+            fn told(error: TeamRegistryError) -> Option<Reason<Self>> {
                 match error {
-                    $(TeamRegistryError::$from => Some(Self::$code),)*
+                    $(TeamRegistryError::$from => Some(reason!(Self, $code)),)*
                     $(TeamRegistryError::$never)|*
                     | TeamRegistryError::Invalid
                     | TeamRegistryError::Reused
@@ -50,90 +51,90 @@ macro_rules! from_team {
 }
 
 from_team! {
-    ProfileListError / ProfileStoreUnavailable {
+    AgentProfilesListError / Unavailable {
     } never {
         Forbidden OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileSaveError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesSaveError / Unavailable {
+        Forbidden => NotAllowed,
         OwnerNotFound => ProfileOwnerNotFound,
         ProfileNotFound => ProfileNotFound,
         AgentUnsupported => ProfileAgentUnsupported,
         ModelUnknown => ProfileModelUnknown,
-        ProfileCapacity => ProfileCapacity,
+        ProfileCapacity => ProfileLimitReached,
     } never {
         NotAttachable ProfileInUse ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileRemoveError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesDeleteError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
         ProfileInUse => ProfileInUse,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileCapacity
         ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileAttachConnectorError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesAddConnectorError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
         ConnectorNotFound => ConnectorNotFound,
         NotAttachable => ConnectorNotAttachable,
-        ProfileCapacity => ProfileCapacity,
+        ProfileCapacity => ProfileLimitReached,
     } never {
         OwnerNotFound AgentUnsupported ModelUnknown ProfileInUse ConnectorInUse
         ConnectorCapacity
     }
-    ProfileDetachConnectorError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesRemoveConnectorError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileInUse
         ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ConnectorListError / ConnectorStoreUnavailable {
+    ConnectorsListError / Unavailable {
     } never {
         Forbidden OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ConnectorCreateError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsCreateError / Unavailable {
+        Forbidden => NotAllowed,
         OwnerNotFound => ConnectorOwnerNotFound,
         ConnectorNotFound => ConnectorNotFound,
-        ConnectorCapacity => ConnectorCapacity,
+        ConnectorCapacity => ConnectorLimitReached,
     } never {
         NotAttachable AgentUnsupported ModelUnknown ProfileNotFound ProfileInUse
         ProfileCapacity ConnectorInUse
     }
-    ConnectorRemoveError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsDeleteError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
         ConnectorInUse => ConnectorInUse,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorCapacity
     }
-    ConnectorAuthorizeError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsAuthorizeError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorInUse ConnectorCapacity
     }
-    ConnectorRevokeError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsRevokeError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorInUse ConnectorCapacity
     }
-    GithubAppReadError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    GithubAppGetError / Unavailable {
+        Forbidden => NotAllowed,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    GithubAppRegisterError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    GithubAppRegisterError / Unavailable {
+        Forbidden => NotAllowed,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity

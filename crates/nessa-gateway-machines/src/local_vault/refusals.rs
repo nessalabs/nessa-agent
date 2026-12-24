@@ -1,9 +1,9 @@
 use nessa_contract_machines::methods::{
-    VaultChangePassphraseError, VaultConfirmRecoveryCodeError, VaultLockError,
-    VaultMakeRecoveryCodeError, VaultSetupError, VaultStatusError, VaultUnlockError,
+    VaultConfirmRecoveryCodeError, VaultCreateError, VaultCreateRecoveryCodeError,
+    VaultGetStatusError, VaultLockError, VaultSetPassphraseError, VaultUnlockError,
     VaultUnlockWithRecoveryCodeError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 use nessa_vault::domain::{ChangePublication, Failure};
 
@@ -54,9 +54,9 @@ macro_rules! from_failure {
         impl From<NotDone> for Refused<$error> {
             fn from(not_done: NotDone) -> Self {
                 let refused = match not_done.why {
-                    $(Failure::$failure => Self::Because($error::$code),)*
+                    $(Failure::$failure => refused!(Because $error, $code),)*
                     Failure::Unavailable | Failure::InvalidEntry => {
-                        Self::Because($error::VaultUnavailable)
+                        Refused::Shared(SharedRefusal::Unavailable)
                     }
                     $(Failure::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)
@@ -73,22 +73,22 @@ macro_rules! from_failure {
 }
 
 from_failure! {
-    VaultStatusError {} never {
+    VaultGetStatusError {} never {
         Locked PassphrasePolicy WrongPassphrase Busy Cooldown SessionClosed SessionOwned
         AlreadyConfigured Capacity AuditUnavailable MigrationUnavailable DeviceKeyMissing
         DeviceKeyUnavailable RecoveryCodeNeeded RecoveryCodeMistyped WrongRecoveryCode
         RecoveryCodeNotConfirmed PasswordChangeNeeded
     }
-    VaultSetupError {
+    VaultCreateError {
         Locked => VaultLocked
         PassphrasePolicy => VaultPassphrasePolicy
-        Busy => VaultBusy
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
+        Busy => Busy
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
         AlreadyConfigured => VaultAlreadyConfigured
-        Capacity => VaultCapacity
-        AuditUnavailable => VaultAuditUnavailable
-        MigrationUnavailable => VaultMigrationUnavailable
+        Capacity => VaultLimitReached
+        AuditUnavailable => AuditUnavailable
+        MigrationUnavailable => Unavailable
         DeviceKeyUnavailable => VaultDeviceKeyUnavailable
         RecoveryCodeNeeded => VaultRecoveryCodeNeeded
     } never {
@@ -99,12 +99,12 @@ from_failure! {
         Locked => VaultLocked
         PassphrasePolicy => VaultPassphrasePolicy
         WrongPassphrase => VaultWrongPassphrase
-        Busy => VaultBusy
+        Busy => Busy
         Cooldown => VaultCooldown
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        AuditUnavailable => VaultAuditUnavailable
-        MigrationUnavailable => VaultMigrationUnavailable
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        AuditUnavailable => AuditUnavailable
+        MigrationUnavailable => Unavailable
         DeviceKeyMissing => VaultDeviceKeyMissing
         DeviceKeyUnavailable => VaultDeviceKeyUnavailable
     } never {
@@ -113,10 +113,10 @@ from_failure! {
     }
     VaultUnlockWithRecoveryCodeError {
         Locked => VaultLocked
-        Busy => VaultBusy
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        AuditUnavailable => VaultAuditUnavailable
+        Busy => Busy
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        AuditUnavailable => AuditUnavailable
         RecoveryCodeMistyped => VaultRecoveryCodeInvalid
         WrongRecoveryCode => VaultWrongRecoveryCode
     } never {
@@ -124,11 +124,11 @@ from_failure! {
         MigrationUnavailable DeviceKeyMissing DeviceKeyUnavailable RecoveryCodeNeeded
         RecoveryCodeNotConfirmed PasswordChangeNeeded
     }
-    VaultMakeRecoveryCodeError {
+    VaultCreateRecoveryCodeError {
         Locked => VaultLocked
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        AuditUnavailable => VaultAuditUnavailable
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        AuditUnavailable => AuditUnavailable
         PasswordChangeNeeded => VaultPasswordChangeNeeded
     } never {
         PassphrasePolicy WrongPassphrase Busy Cooldown AlreadyConfigured Capacity
@@ -137,11 +137,11 @@ from_failure! {
     }
     VaultConfirmRecoveryCodeError {
         Locked => VaultLocked
-        Busy => VaultBusy
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        Capacity => VaultCapacity
-        AuditUnavailable => VaultAuditUnavailable
+        Busy => Busy
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        Capacity => VaultLimitReached
+        AuditUnavailable => AuditUnavailable
         RecoveryCodeNeeded => VaultRecoveryCodeNeeded
         RecoveryCodeMistyped => VaultRecoveryCodeInvalid
         WrongRecoveryCode => VaultWrongRecoveryCode
@@ -151,13 +151,13 @@ from_failure! {
         PassphrasePolicy WrongPassphrase Cooldown AlreadyConfigured MigrationUnavailable
         DeviceKeyMissing DeviceKeyUnavailable
     }
-    VaultChangePassphraseError {
+    VaultSetPassphraseError {
         Locked => VaultLocked
         PassphrasePolicy => VaultPassphrasePolicy
-        Busy => VaultBusy
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        AuditUnavailable => VaultAuditUnavailable
+        Busy => Busy
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        AuditUnavailable => AuditUnavailable
         DeviceKeyUnavailable => VaultDeviceKeyUnavailable
         RecoveryCodeNeeded => VaultRecoveryCodeNeeded
     } never {
@@ -166,9 +166,9 @@ from_failure! {
         PasswordChangeNeeded
     }
     VaultLockError {
-        SessionClosed => VaultSessionClosed
-        SessionOwned => VaultSessionOwned
-        AuditUnavailable => VaultAuditUnavailable
+        SessionClosed => VaultConnectionClosed
+        SessionOwned => VaultHeldElsewhere
+        AuditUnavailable => AuditUnavailable
     } never {
         Locked PassphrasePolicy WrongPassphrase Busy Cooldown AlreadyConfigured Capacity
         MigrationUnavailable DeviceKeyMissing DeviceKeyUnavailable RecoveryCodeNeeded
@@ -179,8 +179,8 @@ from_failure! {
 pub(super) fn change_refused(
     change: Change,
     cleanup_failed: bool,
-) -> Option<Refused<VaultChangePassphraseError>> {
-    use VaultChangePassphraseError as Error;
+) -> Option<Refused<VaultSetPassphraseError>> {
+    use VaultSetPassphraseError as Error;
     let (publication, unrecorded) = match change {
         Change::Refused(why) => return Some(NotDone::nothing(why).into()),
         Change::Broke => (
@@ -194,11 +194,11 @@ pub(super) fn change_refused(
     };
     let refused = match (publication, unrecorded) {
         (ChangePublication::Committed, false) => return None,
-        (ChangePublication::Committed, true) => Error::VaultChangedAuditUnavailable,
-        (ChangePublication::Unchanged(_), false) => Error::VaultChangeUnchanged,
-        (ChangePublication::Unchanged(_), true) => Error::VaultChangeUnchangedAuditUnavailable,
-        (ChangePublication::Uncertain(_), false) => Error::VaultChangeNotConfirmed,
-        (ChangePublication::Uncertain(_), true) => Error::VaultChangeNotConfirmedAuditUnavailable,
+        (ChangePublication::Committed, true) => Error::VaultChangedUnrecorded,
+        (ChangePublication::Unchanged(_), false) => Error::VaultUnchanged,
+        (ChangePublication::Unchanged(_), true) => Error::VaultUnchangedUnrecorded,
+        (ChangePublication::Uncertain(_), false) => Error::VaultChangeUnconfirmed,
+        (ChangePublication::Uncertain(_), true) => Error::VaultChangeUnconfirmedUnrecorded,
     };
     Some(Refused::Unknown(refused))
 }

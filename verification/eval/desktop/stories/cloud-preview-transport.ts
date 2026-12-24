@@ -55,7 +55,7 @@ export default story(
     const chatId = randomUUID()
 
     try {
-      await newChat(client, { conversationId: chatId, agent: "codex" })
+      await newChat(client, { sessionId: chatId, agent: "codex" })
       await agents.codex.queueTurn({
         steps: [
           { do: "text", chunks: [`Preview ready at ${previewUrl}`] },
@@ -65,7 +65,7 @@ export default story(
       await sendText(client, chatId, "start preview")
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId: chatId })
+          const view = await client.sessions.get({ sessionId: chatId })
           return view.messages.some(
             (msg) => msg.userText === "start preview" && msg.status === "completed",
           )
@@ -130,7 +130,7 @@ export default story(
         "browser tab address bar to hold submitted preview URL",
       )
 
-      await client.sessions.delete({ conversationId: chatId })
+      await client.sessions.delete({ sessionId: chatId })
       await waitFor(
         () => chatRow(page, chatId).count(),
         (count) => count === 0,

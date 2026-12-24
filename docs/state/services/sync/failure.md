@@ -52,7 +52,7 @@ Page budget is a normal stop, not an error. `complete: false` means the caller m
 
 `follow::discover` and the follow loop treat `RecordReadErrorCode::SourcePreparing` as retryable on the same session. `PREPARING_ATTEMPTS` is 4, counting the first answer. Further preparing answers warn with limit `client.preparing_attempts` and end the run. The module comment says the gateway keeps preparation progress between those attempts.
 
-`keeps_connection` in `session.rs` keeps the socket for `SourcePreparing`, `WrongOwner`, any `GatewayError::Subscription`, and a held-file `TemporarilyUnavailable`. Other gateway errors take the socket (`fail` drops it). A dropped socket is not reopened inside the pass. The next command or poll connects again.
+`keeps_connection` in `session.rs` keeps the socket for `SourcePreparing`, `WrongOwner`, any `GatewayError::Follow`, and a held-file `TemporarilyUnavailable`. Other gateway errors take the socket (`fail` drops it). A dropped socket is not reopened inside the pass. The next command or poll connects again.
 
 `GatewayError::TimedOut` while `follow` is waiting for a view ends the loop as `Idle`. That idle end is `clean`: the owner treats it as a finished bound, not a failed copy. Timeouts during the pass itself are failures.
 

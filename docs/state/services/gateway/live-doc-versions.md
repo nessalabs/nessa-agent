@@ -46,7 +46,7 @@ stateDiagram-v2
     [*] --> Owed: Done, last writer left, five minutes, an agent's edit
     Owed --> Asked: the oldest owed goes first
     Asked --> Made: recorded or unchanged
-    Asked --> Capped: someone else took the last version / version_cap
+    Asked --> Capped: someone else took the last version / version_limit_reached
     Asked --> Owed: no answer / asked again for the same place
     Asked --> [*]: artifact gone
     Made --> [*]: the log forgets it
@@ -59,7 +59,7 @@ An agent's `edit_artifact` follows this chart:
 stateDiagram-v2
     [*] --> Deciding: asked with a request id
     Deciding --> Answered: the log holds this request / its first answer
-    Deciding --> Refused: text missing or not unique, thread gone, version_cap
+    Deciding --> Refused: text missing or not unique, thread gone, version_limit_reached
     Deciding --> Saving: every edit found in the text as it is now
     Saving --> Owed: saved with its version owed
     Saving --> Deciding: no answer, asked again
@@ -90,7 +90,7 @@ stateDiagram-v2
   write ever reach the store another way.
 - **At the version cap, or with no storage left for it,** an agent's edit is
   refused before it changes anything. People go on typing: their text is saved in the log and
-  `version_cap` is the answer to Done. What happens when someone else takes the
+  `version_limit_reached` is the answer to Done. What happens when someone else takes the
   last version is on [its own page](live-doc-cap.md).
 
 ## Rules the model checks

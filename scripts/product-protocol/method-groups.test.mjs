@@ -25,36 +25,17 @@ test("[GROUPS-001|test|every-method-once] every method is one call or internal",
       assert.equal(`${group}.${action}`, names.methods[method].client)
 })
 
-test("[GROUPS-001|test|every-method-once] the names of after the rename give the same calls", () => {
-  const { groups } = groupsOf()
-  const renamed = methodGroups({
-    methods: Object.fromEntries(
-      Object.entries(manifest.methods).map(([method, row]) => [
-        names.methods[method].name,
-        row,
-      ]),
-    ),
-    handshakeMethod: names.methods[handshakeMethod].name,
-    names: { ...names, methods: {} },
-  }).groups
-  const actions = (all) =>
-    Object.entries(all).map(([group, calls]) => [group, Object.keys(calls)])
-  assert.deepEqual(actions(renamed), actions(groups))
-})
-
 test("[GROUPS-001|test|every-method-once] only signing in and following are internal", () => {
   const { internal } = groupsOf()
   assert.equal(internal[handshakeMethod], "handshake")
   for (const [method, use] of Object.entries(internal))
     if (method !== handshakeMethod) {
       assert.equal(use, "following")
-      assert.match(method, /^follows\.|\.((un)?subscribe(List|Events)?|follow\w*)$/)
+      assert.match(method, /^follows\.|\.follow\w*$/)
     }
-  const { groups } = groupsOf(({ methods, names }) => {
-    for (const name of ["sessions.sendFollowUp", "sessions.listFollowers"]) {
+  const { groups } = groupsOf(({ methods }) => {
+    for (const name of ["sessions.sendFollowUp", "sessions.listFollowers"])
       methods[name] = {}
-      names.methods[name] = { name }
-    }
   })
   assert.equal(groups.sessions.sendFollowUp, "sessions.sendFollowUp")
   assert.equal(groups.sessions.listFollowers, "sessions.listFollowers")
@@ -76,9 +57,9 @@ test("[GROUPS-001|test|clash-refused] two methods cannot be one call", () => {
   assert.throws(
     () =>
       groupsOf(({ names }) => {
-        names.methods["conversation.read"].name = names.methods["conversation.send"].name
+        names.nouns.grants = { ...names.nouns.shares }
       }),
-    /would both be sessions\.send/,
+    /would both be sharing\.listReceivedShares|would both be sharing/,
   )
   assert.throws(
     () => groupsOf(({ methods }) => (methods["nonsense"] = {})),
@@ -87,7 +68,7 @@ test("[GROUPS-001|test|clash-refused] two methods cannot be one call", () => {
 })
 
 test("[GROUPS-001|test|right-needs-a-group] a right on an internal method is refused", () => {
-  for (const method of [handshakeMethod, "issue.follow"])
+  for (const method of [handshakeMethod, "issues.follow"])
     assert.throws(
       () => groupsOf(({ methods }) => (methods[method].right = "issues.read")),
       /no group has it/,

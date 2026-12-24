@@ -32,7 +32,7 @@ export function signInFailureText(cause: string): string {
       return "Sign-in was cancelled on Boat."
     case "expired":
       return "Boat didn't answer in time. Try signing in again."
-    case "boat_worker_unavailable":
+    case "unavailable":
       return "This Nessa build needs a matching Boat worker image. Update Nessa and try again."
     case "boat_environment_blocks_credentials":
       return "The Nessa environment in Boat blocks agent credentials. Allow connected agents there, then retry."

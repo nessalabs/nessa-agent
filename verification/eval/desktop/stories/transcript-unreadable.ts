@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const CONVERSATION_ID = "7d1e2f3a-4b5c-4d6e-8f0a-1b2c3d4e5f61"
 const SENTENCE = "Couldn't read this part of the conversation"
@@ -25,13 +26,13 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const wireView = {
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "run-1",
+          turnId: "run-1",
           userText: "Plan the release.",
           attachments: [],
           files: [],
@@ -52,7 +53,7 @@ export default story(
       artifacts: [],
       artifactsTotal: 0,
       notes: [],
-      unreadable: [{ id: "3" }, { id: "9", afterExecutionId: "run-1" }],
+      unreadable: [{ id: "3" }, { id: "9", afterTurnId: "run-1" }],
       unreadableTruncated: true,
       handoffs: [],
       permissions: [],
@@ -73,7 +74,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -92,7 +93,7 @@ export default story(
       now,
       conversations: [
         {
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           title: "Unreadable record",
           preview: "Here is the plan.",
           updatedAtMs: now(),
@@ -101,19 +102,13 @@ export default story(
           archived: false,
         },
       ],
-      handle: (method, _params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+      handle: (method, params, _socket, emitEvent) => {
+        if (method === "sessions.get") {
           return { ok: true, payload: wireView }
         }
-        if (method === "conversation.subscribe") {
-          queueMicrotask(() =>
-            emitEvent("conversation.view", {
-              subscriptionId: "42",
-              view: wireView,
-              cursor: { incarnation: "inc-1", position: "1" },
-            }),
-          )
-          return { ok: true, payload: { subscriptionId: "42" } }
+        if (method === "sessions.followView") {
+          queueMicrotask(() => tellView(emitEvent, params.followId, wireView))
+          return { ok: true, payload: {} }
         }
         return undefined
       },

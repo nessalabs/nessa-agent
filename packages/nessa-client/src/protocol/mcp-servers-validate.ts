@@ -4,7 +4,7 @@ import {
   type McpServerListEntry,
   type McpServersAuditUnavailableDetails,
   type McpServersConfigTooLargeDetails,
-  type McpServersInspectResult,
+  type McpServersCheckResult,
   type McpServersInvalidDetails,
   type McpServersListResult,
   type McpServersRevisionConflictDetails,
@@ -27,11 +27,6 @@ function member<T extends string>(
     : undefined
 }
 
-/**
- * The mcpServers refusal code this build knows by that name, or `undefined`
- * for any other string — including codes refused before dispatch, such as
- * `forbidden`, which are the session's and not these methods'.
- */
 export const mcpServersErrorCode = (code: unknown): McpServersErrorCode | undefined =>
   member(McpServersErrorCode, code)
 
@@ -39,7 +34,7 @@ export const mcpServersErrorCode = (code: unknown): McpServersErrorCode | undefi
 function entry(item: McpServerListEntry): McpServerListEntry {
   const stdio = item.kind === McpServerKind.Stdio
   const local = [item.command, item.args, item.envNames]
-  const remote = [item.id, item.url]
+  const remote = [item.mcpServerId, item.url]
   if (
     (stdio ? local : remote).some((field) => field === undefined) ||
     (stdio ? remote : local).some((field) => field !== undefined)
@@ -51,13 +46,12 @@ function entry(item: McpServerListEntry): McpServerListEntry {
 /** The answer to `mcpServers.list`: a revision, and each server in the gateway's order. */
 export function mcpServersListResult(value: unknown): McpServersListResult {
   const list = value as McpServersListResult
-  list.servers.forEach(entry)
+  list.items.forEach(entry)
   return list
 }
 
-/** The answer to `mcpServers.inspect`. `cut` is present exactly when `complete` is false. */
-export function mcpServersInspectResult(value: unknown): McpServersInspectResult {
-  const inspection = value as McpServersInspectResult
+export function mcpServersInspectResult(value: unknown): McpServersCheckResult {
+  const inspection = value as McpServersCheckResult
   if ((inspection.cut === undefined) !== inspection.complete)
     throw new Error("An inspection names a cut exactly when it is incomplete")
   return inspection
@@ -67,19 +61,12 @@ function details<T>(value: unknown, shape: ProductShapeName): T | undefined {
   return fitsProductShape(value, shape) ? (value as T) : undefined
 }
 
-/** `mcp_servers_invalid`'s details, or undefined when they are not that shape. */
 export const mcpServersInvalidDetails = (value: unknown) =>
   details<McpServersInvalidDetails>(value, "McpServersInvalidDetails")
 
-/** `mcp_servers_revision_conflict`'s details, or undefined when they are not that shape. */
 export const mcpServersRevisionConflictDetails = (value: unknown) =>
   details<McpServersRevisionConflictDetails>(value, "McpServersRevisionConflictDetails")
 
-/**
- * `mcp_servers_config_too_large`'s details from `mcpServers.list`, or
- * undefined when they are not that shape. A save refused on the same code
- * carries none, and neither does a config.json that itself passes 64 KiB.
- */
 export const mcpServersConfigTooLargeDetails = (value: unknown) =>
   details<McpServersConfigTooLargeDetails>(value, "McpServersConfigTooLargeDetails")
 
@@ -100,7 +87,6 @@ export function mcpServersAuditUnavailableDetails(
   return details<McpServersAuditUnavailableDetails>(rest, shape)
 }
 
-/** `mcp_servers_storage_unavailable`'s details, or undefined when they are not that shape. */
 export const mcpServersStorageUnavailableDetails = (value: unknown) =>
   details<McpServersStorageUnavailableDetails>(
     value,

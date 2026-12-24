@@ -112,27 +112,12 @@ impl ConversationService {
             if let Some(read) = self.pending_change_view(&id, &caller).await? {
                 return Ok(read);
             }
-            // While its cloud machine is made ready, which can take a minute
-            // or more, a follower is not held until the agent opens, nor
-            // behind the send waiting on it (which holds this lock): it reads
-            // the history and how far the setup got, and the agent's own
-            // view once the opening ends (`SetupSteps` wakes it each step).
-            // Asked again on each change while it waits, since the first
-            // step can come after the send took the lock.
-            let steps = self
-                .inner
-                .setup
-                .get()
-                .filter(|_| matches!(opening, ReadOpening::LiveOnly));
             let mut changes = self.inner.live_changes.subscribe(&id);
             let mode_changes = self.inner.records.mode_changes();
             let locked = mode_changes.lock(&id);
             tokio::pin!(locked);
             loop {
-                let Some(steps) = steps else {
-                    break (&mut locked).await;
-                };
-                if steps.running(&id) && !self.opened(&id).await {
+                if matches!(opening, ReadOpening::LiveOnly) && !self.opened(&id).await {
                     return self.read_unopened(&id, &caller).await;
                 }
                 tokio::select! {
@@ -178,6 +163,9 @@ impl ConversationService {
             ReadOpening::LiveOnly => {
                 if let Some(read) = self.pending_change_view(&id, &caller).await? {
                     return Ok(read);
+                }
+                if !self.opened(&id).await {
+                    return self.read_unopened(&id, &caller).await;
                 }
             }
         }
@@ -272,11 +260,6 @@ impl ConversationService {
             .is_none_or(|slot| slot.value.get().is_some())
     }
 
-    /// The agent of `id` if one is live or opening (waited for), after the
-    /// caller's access is checked; `None` when nothing has it open, or its
-    /// opening failed. Opens nothing. A failed opening is not the follower's
-    /// to report: it reads the committed history, and `conversation.read` or
-    /// a send says why the agent did not open (row S28).
     pub(in crate::application::service) async fn live_now(
         &self,
         id: &ConversationId,

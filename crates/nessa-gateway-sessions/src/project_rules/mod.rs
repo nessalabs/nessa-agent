@@ -43,7 +43,7 @@ impl ProjectRulesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<nessa_contract_sessions::methods::ProjectRules, _>(&area)
-            .on::<nessa_contract_sessions::methods::RuleChange, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsListRules, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsChangeRule, _>(&area)
     }
 }

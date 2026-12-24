@@ -45,16 +45,19 @@ export default story(
           },
           { requestId: `shared-channel-${seed}` },
         )
-      ).channel
+      ).project
       assert.deepEqual(channel.owner, team.owner)
 
       const conversationId = randomUUID()
       await newChat(bea, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await bea.sessions.setProfile({ conversationId, profileId: team.profileId })
+      await bea.sessions.setProfile({
+        sessionId: conversationId,
+        profileId: team.profileId,
+      })
 
       await replyTurn({
         client: bea,
@@ -67,14 +70,12 @@ export default story(
 
       const carlChannels = await everyProject(carl)
       assert.ok(
-        carlChannels.channels.some((each) => each.channelId === channel.channelId),
+        carlChannels.channels.some((each) => each.projectId === channel.projectId),
         "the second person in the group lists the group's channel",
       )
       const carlConversations = await carl.sessions.list()
       assert.ok(
-        carlConversations.conversations.some(
-          (each) => each.conversationId === conversationId,
-        ),
+        carlConversations.items.some((each) => each.sessionId === conversationId),
         "the second person in the group lists the group's conversation",
       )
 
@@ -89,19 +90,19 @@ export default story(
 
       const onPersonalBoard = await refusalCode(
         carl.issues
-          .create({ projectId: channel.channelId, title: `personal-board-${seed}` })
+          .create({ projectId: channel.projectId, title: `personal-board-${seed}` })
           .then(({ issue }) => issue),
       )
       assert.equal(
         onPersonalBoard,
-        "issue_not_permitted",
+        "not_allowed",
         "filing a group channel's issue on a member's own board is refused",
       )
 
       const onGroupBoard = await refusalCode(
         carl.issues
           .create({
-            projectId: channel.channelId,
+            projectId: channel.projectId,
             title: `group-board-${seed}`,
             owner: team.owner,
           })
@@ -115,14 +116,12 @@ export default story(
 
       const adminConversations = await admin.sessions.list()
       assert.ok(
-        !adminConversations.conversations.some(
-          (each) => each.conversationId === conversationId,
-        ),
+        !adminConversations.items.some((each) => each.sessionId === conversationId),
         "an admin outside the group does not list the group's conversation",
       )
       const adminChannels = await everyProject(admin)
       assert.ok(
-        !adminChannels.channels.some((each) => each.channelId === channel.channelId),
+        !adminChannels.channels.some((each) => each.projectId === channel.projectId),
         "an admin outside the group does not list the group's channel",
       )
     })

@@ -97,7 +97,7 @@ export default story(
       { requestId: `eval-${randomUUID()}` },
     )
     await owner.plugins.setPinned(
-      { appId: APP, sidebar: true },
+      { pluginId: APP, sidebar: true },
       { requestId: `eval-${randomUUID()}` },
     )
 

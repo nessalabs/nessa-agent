@@ -170,7 +170,7 @@ export default story(
     const root = mkdtempSync(join(tmpdir(), "nessa-eval-peer-"))
     try {
       await newChat(owner, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
       })
       const stateRoot = join(root, "state")
@@ -202,12 +202,12 @@ export default story(
       )
 
       await owner.sharing.setGrant({
-        conversationId,
+        sessionId: conversationId,
         credentialId: enrollment.credentialId,
         capabilities: ["read", "comment"],
       })
       await owner.sharing.setGrant({
-        conversationId,
+        sessionId: conversationId,
         credentialId: enrollment.credentialId,
         capabilities: ["read", "comment", "drive"],
         policy: { preset: "read_only_tools" },
@@ -233,7 +233,7 @@ export default story(
       assert.equal(driven.outcome?.successful, true)
       assert.equal(await settleTurn(owner, conversationId, drive, abort), "completed")
 
-      const view = await owner.sessions.get({ conversationId })
+      const view = await owner.sessions.get({ sessionId: conversationId })
       const saved = view.notes.find((each) => each.text === note)
       assert.equal(saved?.author.kind, "grant")
 
@@ -299,12 +299,12 @@ export default story(
           [["no_such_tool"], true],
         ] as const) {
           const updated = await owner.sharing.setGrant({
-            conversationId,
+            sessionId: conversationId,
             credentialId: enrollment.credentialId,
             capabilities: ["read", "comment", "drive"],
             policy: { allow: [], deny: [...deny] },
           })
-          const rulePrompt = `peer revision ${updated.policyRevision} ${seed}`
+          const rulePrompt = `peer revision ${updated.revision} ${seed}`
           await agents.codex.queueTurn(permissionTurn)
           const ruleDrive = await runPeerExample(
             binary,
@@ -316,7 +316,7 @@ export default story(
             let asking = false
             await waitFor(
               async () => {
-                const current = await owner.sessions.get({ conversationId })
+                const current = await owner.sessions.get({ sessionId: conversationId })
                 asking ||= (current.permissions?.length ?? 0) > 0
                 const found = current.messages.find(
                   (each) => each.userText === rulePrompt,
@@ -342,13 +342,13 @@ export default story(
             await settleTurn(owner, conversationId, rulePrompt, abort),
             "completed",
           )
-          const afterRule = await owner.sessions.get({ conversationId })
+          const afterRule = await owner.sessions.get({ sessionId: conversationId })
           const settled = afterRule.messages.find((each) => each.userText === rulePrompt)
           const said = (settled?.parts ?? []).map((part) => part.text ?? "").join("")
           const expected = asked ? "Tool ran after allow." : "Tool was denied."
           assert.ok(
             said.includes(expected),
-            `turn at revision ${updated.policyRevision} said ${JSON.stringify(expected)}`,
+            `turn at revision ${updated.revision} said ${JSON.stringify(expected)}`,
           )
           assert.equal(afterRule.permissions?.length ?? 0, 0)
         }

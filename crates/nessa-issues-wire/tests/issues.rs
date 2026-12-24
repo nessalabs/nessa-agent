@@ -22,14 +22,14 @@ fn an_issue_is_named_by_identity_or_by_number() {
 #[test]
 fn every_refusal_has_its_own_code() {
     let refusals = [
-        (IssueRefusal::Stale, "issue_stale"),
+        (IssueRefusal::Stale, "revision_moved"),
         (IssueRefusal::Closed, "issue_closed"),
         (IssueRefusal::StatusMove, "issue_status_move"),
-        (IssueRefusal::AlreadyThere, "issue_already_there"),
-        (IssueRefusal::NotThere, "issue_not_there"),
+        (IssueRefusal::AlreadyThere, "already_linked"),
+        (IssueRefusal::NotThere, "not_linked"),
         (IssueRefusal::Unchanged, "issue_unchanged"),
         (IssueRefusal::OwnParent, "issue_own_parent"),
-        (IssueRefusal::TooManyLinks, "issue_too_many_links"),
+        (IssueRefusal::TooManyLinks, "issue_link_limit_reached"),
     ];
     for (refusal, expected) in refusals {
         let told = error_code(&IssueError::Refused(refusal));
@@ -37,15 +37,15 @@ fn every_refusal_has_its_own_code() {
     }
     let errors = [
         (IssueError::NotFound, "issue_not_found"),
-        (IssueError::Stale, "issue_stale"),
+        (IssueError::Stale, "revision_moved"),
         (
             IssueError::NotPermitted {
                 policy_ids: Box::new([]),
             },
-            "issue_not_permitted",
+            "not_allowed",
         ),
-        (IssueError::PolicyUnavailable, "issues_unavailable"),
-        (IssueError::Unavailable, "issues_unavailable"),
+        (IssueError::PolicyUnavailable, "unavailable"),
+        (IssueError::Unavailable, "unavailable"),
     ];
     for (error, expected) in errors {
         assert_eq!(error_code(&error).as_str(), expected);
@@ -106,16 +106,16 @@ fn an_issue_reads_as_the_schema_names_it() {
             "labels": ["bug"],
             "external": [{"source": "github", "reference": "nessalabs/nessa-agent#1540"}],
             "createdBy": {"kind": "person", "id": "person"},
-            "createdAt": 10,
-            "updatedAt": 20,
-            "version": 3,
+            "createdAtMs": 10,
+            "updatedAtMs": 20,
+            "revision": 3,
             "changeSeq": 12,
-            "lead": {"threadId": "6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41", "startedAt": 15},
+            "lead": {"sessionId": "6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41", "startedAtMs": 15},
             "helpers": [],
             "childCount": 2,
             "doneChildren": 1,
             "entryCount": 5,
-            "lastEntryAt": 18
+            "lastEntryAtMs": 18
         })
     );
 }
@@ -143,11 +143,11 @@ fn a_timeline_tells_comments_and_events_apart() {
     assert_eq!(wire["intent"], "question");
     assert_eq!(
         wire["author"],
-        json!({"kind": "thread", "id": thread.as_str()})
+        json!({"kind": "session", "id": thread.as_str()})
     );
     assert_eq!(
         wire["decision"],
-        json!({"threadId": thread.as_str(), "decisionId": "dec_1"})
+        json!({"sessionId": thread.as_str(), "decisionId": "dec_1"})
     );
     assert!(wire.get("event").is_none());
 
@@ -175,7 +175,7 @@ fn a_timeline_tells_comments_and_events_apart() {
     let wire = serde_json::to_value(wire_entry(&handed)).unwrap();
     assert_eq!(
         wire["event"],
-        json!({"change": "handedTo", "threadId": thread.as_str()})
+        json!({"change": "handedTo", "sessionId": thread.as_str()})
     );
 }
 
@@ -198,7 +198,7 @@ fn labels_and_links_out_of_bounds_are_invalid() {
 fn a_project_sourced_elsewhere_has_its_code_and_a_tracker_reads_as_one() {
     assert_eq!(
         error_code(&IssueError::SourcedElsewhere).as_str(),
-        "issue_project_external"
+        "project_issues_external"
     );
     let tracker = wire_actor(&Actor::Tracker(
         nessa_issues::domain::ExternalSource::Github,
@@ -217,7 +217,7 @@ fn spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person() {
     });
     assert_eq!(
         serde_json::to_value(app).unwrap(),
-        json!({"kind": "app", "id": "student-workspace", "person": "person-1"})
+        json!({"kind": "plugin", "id": "student-workspace", "person": "person-1"})
     );
     let person = wire_actor(&Actor::Person(PrincipalId::new("person-1").unwrap()));
     assert_eq!(
@@ -256,7 +256,7 @@ fn largest_issue() -> Issue {
     let label_count = schema_limit("Issue", &["labels"], "maxItems");
     let helper_count = schema_limit("Issue", &["helpers"], "maxItems");
     let link_count = schema_limit("Issue", &["external"], "maxItems");
-    let thread_bytes = schema_limit("IssueAssignment", &["threadId"], "x-utf8MaxBytes");
+    let thread_bytes = schema_limit("IssueAssignment", &["sessionId"], "x-utf8MaxBytes");
     let actor_bytes = schema_limit("IssueActor", &["id"], "x-utf8MaxBytes");
     let assignment = |n: usize| Assignment {
         id: Some(nessa_issues::domain::AssignmentId(i64::MAX)),
@@ -344,7 +344,7 @@ fn a_comment_is_answered_by_an_ack_that_carries_no_body() {
     let ack = nessa_contract_work::shapes::IssueEntryAck {
         entry_id: "ent_0123456789abcdef0123456789abcdef".to_owned(),
         issue_id: "iss_0123456789abcdef0123456789abcdef".to_owned(),
-        at: 1 << 52,
+        at_ms: 1 << 52,
     };
     assert!(json_len(&ack) < 256);
     let value = serde_json::to_value(&ack).unwrap();
@@ -360,10 +360,10 @@ fn a_card_is_the_issue_without_its_description() {
     assert_eq!(card["childCount"], 2);
     let largest = largest_issue();
     let cards: Vec<_> = (0..256).map(|_| wire_card(&largest)).collect();
-    let list = nessa_contract_work::shapes::IssueListResult {
+    let list = nessa_contract_work::shapes::IssuesListResult {
         provider_board: None,
-        issues: Vec::new(),
-        before: None,
+        items: Vec::new(),
+        next: None,
         head: nessa_contract_work::shapes::IssueCursor {
             incarnation: "a".repeat(32),
             change_seq: 1,
@@ -374,7 +374,7 @@ fn a_card_is_the_issue_without_its_description() {
     let kept = fit(&list, &cards, |card| Some(card));
     assert!((1..256).contains(&kept));
     let mut full = list;
-    full.issues = cards.into_iter().take(kept).collect();
+    full.items = cards.into_iter().take(kept).collect();
     assert!(json_len(&full) <= BUDGET);
 }
 
@@ -400,7 +400,7 @@ fn an_opened_entry_carries_the_values_it_opened_with() {
             "priority": "high",
             "labels": ["bug"],
             "external": [{"source": "github", "reference": "nessalabs/nessa-agent#1540"}],
-            "leadThreadId": "6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41"
+            "leadSessionId": "6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41"
         })
     );
     let child = Entry {
@@ -439,5 +439,5 @@ fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
     let fixtures: serde_json::Value =
         serde_json::from_str(include_str!("../../../protocol/product/fixtures.json")).unwrap();
     assert_eq!(page["entries"][0]["event"]["from"], "");
-    assert_eq!(page, fixtures["IssueReadResult"]);
+    assert_eq!(page, fixtures["IssuesGetResult"]);
 }

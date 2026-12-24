@@ -50,6 +50,6 @@ fn synced(sync: &PeerSync) -> WireSync {
             SyncState::Quota => PeerSyncState::Quota,
         },
         last_synced_at_ms: sync.last_synced_ms,
-        conversations: sync.conversations,
+        sessions: sync.conversations,
     }
 }

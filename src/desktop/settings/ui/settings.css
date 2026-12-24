@@ -1769,7 +1769,8 @@ html
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-[data-compute-dialog] .settings-boat-fields .settings-input {
+[data-compute-dialog] .settings-boat-fields .settings-input,
+[data-away-key-dialog] .settings-boat-fields .settings-input {
   flex: 1 1 0;
 }
 .settings-boat-note.settings-decisions-problem {
@@ -1781,7 +1782,8 @@ html
     flex-direction: column;
   }
   .settings-boat-fields .settings-input,
-  [data-compute-dialog] .settings-boat-fields .settings-input {
+  [data-compute-dialog] .settings-boat-fields .settings-input,
+  [data-away-key-dialog] .settings-boat-fields .settings-input {
     flex: none;
   }
 }

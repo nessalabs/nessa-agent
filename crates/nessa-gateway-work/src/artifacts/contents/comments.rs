@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use nessa_artifacts::domain::{CommentAnchor, CommentId, CommentText};
 use nessa_contract_work::methods::{
-    ArtifactComment, ArtifactCommentError, ArtifactReply, ArtifactReplyError, ArtifactResolve,
-    ArtifactResolveError,
+    ArtifactsAddComment, ArtifactsAddCommentError, ArtifactsAddReply, ArtifactsAddReplyError,
+    ArtifactsResolveComment, ArtifactsResolveCommentError,
 };
 use nessa_contract_work::shapes::{
-    ArtifactCommentParams, ArtifactCommentResult, ArtifactReplyParams, ArtifactResolveParams,
+    ArtifactCommentResult, ArtifactsAddCommentParams, ArtifactsAddReplyParams,
+    ArtifactsResolveCommentParams,
 };
 use nessa_conversation::application::{CommentAnswer, CommentAsk};
 use nessa_conversation::artifact_wire::{people_in, thread_told};
@@ -54,26 +55,26 @@ impl ContentsArea {
         Ok(ArtifactCommentResult {
             request_id,
             comment: thread_told(thread, &id, &names),
-            change,
+            revision: change,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ArtifactComment> for ContentsArea {
+impl Handle<ArtifactsAddComment> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactCommentParams,
-    ) -> Result<ArtifactCommentResult, Refused<ArtifactCommentError>> {
+        params: ArtifactsAddCommentParams,
+    ) -> Result<ArtifactCommentResult, Refused<ArtifactsAddCommentError>> {
         let ask = CommentAsk::Thread {
             version: u32::try_from(params.version).map_err(|_| malformed())?,
             anchor: params.anchor.as_ref().map(anchor).transpose()?,
             text: text(params.text)?,
         };
-        self.write::<ArtifactComment>(
+        self.write::<ArtifactsAddComment>(
             caller,
-            params.conversation_id.as_deref(),
+            params.session_id.as_deref(),
             &params.artifact_id,
             params.request_id,
             ask,
@@ -83,19 +84,19 @@ impl Handle<ArtifactComment> for ContentsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactReply> for ContentsArea {
+impl Handle<ArtifactsAddReply> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactReplyParams,
-    ) -> Result<ArtifactCommentResult, Refused<ArtifactReplyError>> {
+        params: ArtifactsAddReplyParams,
+    ) -> Result<ArtifactCommentResult, Refused<ArtifactsAddReplyError>> {
         let ask = CommentAsk::Reply {
             thread: thread(&params.comment_id)?,
             text: text(params.text)?,
         };
-        self.write::<ArtifactReply>(
+        self.write::<ArtifactsAddReply>(
             caller,
-            params.conversation_id.as_deref(),
+            params.session_id.as_deref(),
             &params.artifact_id,
             params.request_id,
             ask,
@@ -105,19 +106,19 @@ impl Handle<ArtifactReply> for ContentsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactResolve> for ContentsArea {
+impl Handle<ArtifactsResolveComment> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactResolveParams,
-    ) -> Result<ArtifactCommentResult, Refused<ArtifactResolveError>> {
+        params: ArtifactsResolveCommentParams,
+    ) -> Result<ArtifactCommentResult, Refused<ArtifactsResolveCommentError>> {
         let ask = CommentAsk::Resolve {
             thread: thread(&params.comment_id)?,
             resolved: params.resolved,
         };
-        self.write::<ArtifactResolve>(
+        self.write::<ArtifactsResolveComment>(
             caller,
-            params.conversation_id.as_deref(),
+            params.session_id.as_deref(),
             &params.artifact_id,
             params.request_id,
             ask,

@@ -14,7 +14,7 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
-use nessa_contract_people::methods::GuestRefresh;
+use nessa_contract_people::methods::GuestsRefresh;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
@@ -190,7 +190,7 @@ impl World {
         let area = GuestSessionArea {
             sessions: Some(self.sessions.clone()),
         };
-        ask::<GuestRefresh>(&area, &self.guest, json!({ "statement": statement })).await
+        ask::<GuestsRefresh>(&area, &self.guest, json!({ "statement": statement })).await
     }
 
     fn held_until(&self) -> Option<u64> {
@@ -255,20 +255,14 @@ async fn a_statement_that_does_not_fit_leaves_the_session_as_it_was() {
 async fn an_ended_session_is_not_brought_back() {
     let world = World::new().await;
     let link = std::mem::replace(&mut *world.links.0.lock().unwrap(), Ok(None));
-    assert_eq!(
-        world.refresh(NEXT.sealed()).await,
-        nothing("guest_session_ended")
-    );
+    assert_eq!(world.refresh(NEXT.sealed()).await, nothing("guest_ended"));
     *world.links.0.lock().unwrap() = link;
     world.clock.0.store(NOW + LIFE, Ordering::SeqCst);
     let late = Vouched {
         issued: NOW + LIFE,
         ..FIRST
     };
-    assert_eq!(
-        world.refresh(late.sealed()).await,
-        nothing("guest_session_ended")
-    );
+    assert_eq!(world.refresh(late.sealed()).await, nothing("guest_ended"));
     assert_eq!(world.held_until(), None);
 }
 
@@ -277,11 +271,11 @@ async fn nothing_is_refreshed_that_could_not_be_checked_or_written_down() {
     let world = World::new().await;
     *world.journal.broken.lock().unwrap() = true;
     let unwritten = world.refresh(NEXT.sealed()).await;
-    assert_eq!(unwritten, nothing("temporarily_unavailable"));
+    assert_eq!(unwritten, nothing("unavailable"));
     *world.journal.broken.lock().unwrap() = false;
     *world.links.0.lock().unwrap() = Err(AccessError::Unavailable);
     let unread = world.refresh(NEXT.sealed()).await;
-    assert_eq!(unread, nothing("temporarily_unavailable"));
+    assert_eq!(unread, nothing("unavailable"));
     assert_eq!(world.held_until(), Some(NOW + LIFE));
 }
 
@@ -292,6 +286,6 @@ async fn only_a_guest_refreshes_a_visit() {
     assert_eq!(world.refresh(NEXT.sealed()).await, nothing("not_a_guest"));
     let area = GuestSessionArea { sessions: None };
     let params = json!({ "statement": NEXT.sealed() });
-    let refused = ask::<GuestRefresh>(&area, &guest, params).await;
-    assert_eq!(refused, nothing("temporarily_unavailable"));
+    let refused = ask::<GuestsRefresh>(&area, &guest, params).await;
+    assert_eq!(refused, nothing("unavailable"));
 }

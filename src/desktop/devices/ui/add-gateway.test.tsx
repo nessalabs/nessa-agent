@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PairingCreateResult } from "@nessa/client/internal"
+import type { PairingsCreateResult } from "@nessa/client/internal"
 import type {
   GatewayInvitations,
   GatewayPairing,
@@ -255,7 +255,7 @@ it("resumes Human invitations without asking their immutable choice again", asyn
 })
 
 it("serializes double create and ignores a late answer after sign-out", async () => {
-  let finish!: (value: PairingCreateResult) => void
+  let finish!: (value: PairingsCreateResult) => void
   vi.mocked(scope.pairing.create).mockImplementation(
     () =>
       new Promise((resolve) => {

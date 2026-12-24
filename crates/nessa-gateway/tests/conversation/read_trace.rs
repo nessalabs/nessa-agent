@@ -1,6 +1,3 @@
-//! A refused `conversation.read` is a warning on the gateway's tracing
-//! subscriber, with the conversation and why. The ask is the debug event on
-//! the same span. Neither carries the error's own text.
 use super::{
     trace_conversation_index, trace_conversation_read, AgentError, ConversationError,
     ConversationId,
@@ -27,9 +24,9 @@ fn a_refused_conversation_read_is_traced_with_the_conversation_and_why() {
         text.contains("11111111-1111-4111-8111-111111111111"),
         "{text}"
     );
-    assert!(text.contains("method=\"conversation.read\""), "{text}");
+    assert!(text.contains("method=\"sessions.get\""), "{text}");
     assert!(text.contains("subject=\"conversation\""), "{text}");
-    assert!(text.contains("code=\"temporarily_unavailable\""), "{text}");
+    assert!(text.contains("code=\"busy\""), "{text}");
     assert!(text.contains("hint=\"unavailable\""), "{text}");
     // Busy and a socket share `agent_operation_failed` on the wire. The hint
     // is what tells them apart, and it is not the transport's own text.
@@ -40,7 +37,7 @@ fn a_refused_conversation_read_is_traced_with_the_conversation_and_why() {
     // The index is the list, not a conversation.
     assert!(text.contains("conversation index asked"), "{text}");
     assert!(text.contains("conversation index refused"), "{text}");
-    assert!(text.contains("method=\"conversation.list\""), "{text}");
+    assert!(text.contains("method=\"sessions.list\""), "{text}");
     assert!(text.contains("subject=\"index\""), "{text}");
 }
 

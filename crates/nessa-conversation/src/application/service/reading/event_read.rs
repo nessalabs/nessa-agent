@@ -36,7 +36,7 @@ pub fn event_error_code(error: &ConversationEventError) -> &'static str {
         ConversationEventError::Conversation(error) => error_code(error).as_str(),
         ConversationEventError::Events(error) => match error {
             EventReadError::Unsupported => "events_unsupported",
-            EventReadError::NotFound => "conversation_not_found",
+            EventReadError::NotFound => "session_not_found",
             EventReadError::InvalidCursor => "event_cursor_invalid",
             EventReadError::IdentityChanged => "event_history_changed",
             EventReadError::HistoryPruned => "event_history_pruned",
@@ -133,7 +133,7 @@ pub struct ThreadEvent {
 
 impl ConversationService {
     /// Check current owner access without opening an Agent or writer.
-    pub async fn authorize_events(
+    pub async fn authorize_read(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -153,7 +153,7 @@ impl ConversationService {
             .admit()
             .await
             .map_err(|error| ConversationEventError::Conversation(error.into()))?;
-        self.authorize_events(&id, &caller)
+        self.authorize_read(&id, &caller)
             .await
             .map_err(ConversationEventError::Conversation)?;
         self.prepare_restored_history(&id)

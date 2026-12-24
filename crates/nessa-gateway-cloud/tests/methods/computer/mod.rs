@@ -521,7 +521,7 @@ impl Computer {
     }
 
     async fn state(&self) -> Value {
-        self.asks("accountKey.status", json!({})).await
+        self.asks("accountKey.getStatus", json!({})).await
     }
 
     fn device(&self) -> String {
@@ -576,11 +576,11 @@ async fn shows_numbers(on: &Computer, new: &Computer) -> (String, String) {
     assert_eq!(request["confirmed"], false);
     assert!(request.get("number").is_none());
     let approval = request["approvalId"].as_str().unwrap().to_owned();
-    let first = on.asks("accountKey.approvals", json!({})).await;
-    assert_eq!(first, json!({"approvals": [], "numberPending": true}));
+    let first = on.asks("accountKey.listApprovals", json!({})).await;
+    assert_eq!(first, json!({"items": [], "numberPending": true}));
     new.state().await;
     for _ in 0..3 {
-        on.asks("accountKey.approvals", json!({})).await;
+        on.asks("accountKey.listApprovals", json!({})).await;
         new.state().await;
     }
     let shown = new.state().await["request"]["number"].clone();

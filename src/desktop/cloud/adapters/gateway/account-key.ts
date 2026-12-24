@@ -231,7 +231,7 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
         devices: [],
         ...(request.number === undefined ? {} : { number: request.number }),
         confirmed: request.confirmed,
-        until: request.expiresAt,
+        until: request.expiresAtMs,
       }
     case AccountKeyState.Ready:
     case AccountKeyState.Changing:
@@ -258,9 +258,11 @@ async function askingOf(
 ): Promise<{ requests: readonly KeyRequest[]; numberPending?: true }> {
   let pending = false
   const all = await everyPage(async (after) => {
-    const { approvals, next, numberPending } = await api.listAccountKeyApprovals(
-      after === undefined ? {} : { cursor: after },
-    )
+    const {
+      items: approvals,
+      next,
+      numberPending,
+    } = await api.listAccountKeyApprovals(after === undefined ? {} : { after: after })
     pending ||= numberPending === true
     return { rows: approvals.map(requestOf), next }
   })
@@ -272,8 +274,8 @@ async function askingOf(
 
 async function devicesOf(api: Api): Promise<readonly KeyDevice[]> {
   const all = await everyPage(async (after) => {
-    const { devices, next } = await api.listAccountKeyDevices(
-      after === undefined ? {} : { cursor: after },
+    const { items: devices, next } = await api.listAccountKeyDevices(
+      after === undefined ? {} : { after: after },
     )
     return { rows: devices.map(deviceOf), next }
   })
@@ -310,17 +312,17 @@ function requestOf(approval: AccountApproval): KeyRequest {
     requestId: approval.approvalId,
     name: approval.deviceName,
     number: approval.number,
-    at: approval.askedAt,
-    until: approval.expiresAt,
+    at: approval.askedAtMs,
+    until: approval.expiresAtMs,
   }
 }
 
 const refusals: Readonly<Record<AccountKeyErrorCode, CloudRefusal>> = {
-  [AccountKeyErrorCode.NotAvailableYet]: { kind: "not_available" },
+  [AccountKeyErrorCode.NotSupported]: { kind: "not_available" },
   [AccountKeyErrorCode.VaultLocked]: { kind: "locked" },
-  [AccountKeyErrorCode.NessaCloudNotConfigured]: { kind: "not_available" },
-  [AccountKeyErrorCode.NessaCloudNotConnected]: { kind: "signed_out" },
-  [AccountKeyErrorCode.NessaCloudUpstreamUnavailable]: { kind: "unavailable" },
+  [AccountKeyErrorCode.CloudNotSetUp]: { kind: "not_available" },
+  [AccountKeyErrorCode.CloudNotConnected]: { kind: "signed_out" },
+  [AccountKeyErrorCode.CloudUnreachable]: { kind: "unavailable" },
   [AccountKeyErrorCode.AccountKeyExists]: { kind: "changed_since" },
   [AccountKeyErrorCode.AccountKeyMissing]: { kind: "changed_since" },
   [AccountKeyErrorCode.ApprovalNotFound]: { kind: "gone" },
@@ -332,9 +334,9 @@ const refusals: Readonly<Record<AccountKeyErrorCode, CloudRefusal>> = {
   [AccountKeyErrorCode.DeviceNotFound]: { kind: "gone" },
   [AccountKeyErrorCode.LastDevice]: { kind: "not_allowed" },
   [AccountKeyErrorCode.NotConfirmed]: { kind: "not_allowed" },
-  [AccountKeyErrorCode.RequestConflict]: { kind: "not_allowed" },
-  [AccountKeyErrorCode.AccountKeyStorageUnavailable]: { kind: "unavailable" },
-  [AccountKeyErrorCode.AccountKeyAuditUnavailable]: { kind: "unavailable" },
+  [AccountKeyErrorCode.RequestReused]: { kind: "not_allowed" },
+  [AccountKeyErrorCode.Unavailable]: { kind: "unavailable" },
+  [AccountKeyErrorCode.AuditUnavailable]: { kind: "unavailable" },
 }
 
 function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
@@ -345,11 +347,11 @@ function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
 
 function sharedRefusal(cause: unknown, invalid: CloudRefusal): CloudRefusal {
   switch (refusalCode(cause)) {
-    case "forbidden":
+    case "not_allowed":
       return { kind: "not_your_account" }
     case "invalid_request":
       return invalid
-    case "temporarily_unavailable":
+    case "busy":
       return { kind: "unavailable" }
     default:
       return { kind: "unanswered" }

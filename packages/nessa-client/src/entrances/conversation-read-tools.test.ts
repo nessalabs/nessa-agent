@@ -34,9 +34,9 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   const listed = {
     complete: false,
     serverNowMs: 0,
-    conversations: [
+    items: [
       {
-        conversationId: sampleView.conversationId,
+        sessionId: sampleView.sessionId,
         title: "Synthetic gateway fixture",
         preview: "Synthetic text only",
         createdAtMs: 1,
@@ -51,10 +51,10 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
     socket.send(
       JSON.stringify({
         type: "event",
-        event: "session.challenge",
+        event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.on("message", (raw) => {
@@ -68,7 +68,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
             payload,
           }),
         )
-      if (frame.method === "session.authenticate") {
+      if (frame.method === "connection.authenticate") {
         expect(frame.params.nonce).toBe(nonce)
         credentials.push(frame.params.credential)
         const authenticate = () =>
@@ -81,10 +81,10 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
             organizationId: "org",
             membershipId: "member",
             credentialId: "fixture-credential",
-            expiresAt: 2_000_000_000,
+            expiresAtSeconds: 2_000_000_000,
             grants: [],
             complete: true,
-            methods: ["conversation.list", "conversation.read"],
+            methods: ["sessions.list", "sessions.get"],
           })
         if (connections === 1) authenticate()
         else releaseAuthentication = authenticate
@@ -98,7 +98,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
             id: frame.id,
             ok: false,
             error: {
-              code: "forbidden",
+              code: "not_allowed",
               message: "Fixture authority was revoked",
               details: { fixture: true },
             },
@@ -107,8 +107,8 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
       } else if (drop) {
         drop = false
         socket.terminate()
-      } else if (frame.method === "conversation.list") respond(listed)
-      else if (frame.method === "conversation.read") respond(view)
+      } else if (frame.method === "sessions.list") respond(listed)
+      else if (frame.method === "sessions.get") respond(view)
       else throw new Error(`Unexpected fixture method ${frame.method}`)
     })
   })
@@ -116,7 +116,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
     profile: "product",
     stage: "ci",
     role: "surface",
-    url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}/session`,
+    url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}/connection`,
     surface: { kind: "cli", instance: "read-tool-fixture" },
     client: { id: "read-tool-fixture", version: "1", platform: "node" },
     auth: { credential: "synthetic-fixture-only" },
@@ -128,17 +128,17 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   await expect(tools.call("nessa_conversations_list", {})).resolves.toEqual(listed)
   await expect(
     tools.call("nessa_conversation_read", {
-      conversationId: sampleView.conversationId,
+      sessionId: sampleView.sessionId,
     }),
   ).resolves.toEqual(view)
   revoked = true
   await expect(
     tools.call("nessa_conversation_read", {
-      conversationId: sampleView.conversationId,
+      sessionId: sampleView.sessionId,
     }),
   ).rejects.toBeInstanceOf(Refusal)
   await expect(tools.call("nessa_conversations_list", {})).rejects.toMatchObject({
-    code: "forbidden",
+    code: "not_allowed",
     details: { fixture: true },
   })
   expect(requests).toHaveLength(4)
@@ -157,19 +157,19 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   expect(requests).toHaveLength(6)
   await expect(tools.call("nessa_conversations_list", {})).resolves.toEqual(listed)
   expect(requests).toEqual([
-    { method: "conversation.list", params: {} },
+    { method: "sessions.list", params: {} },
     {
-      method: "conversation.read",
-      params: { conversationId: sampleView.conversationId },
+      method: "sessions.get",
+      params: { sessionId: sampleView.sessionId },
     },
     {
-      method: "conversation.read",
-      params: { conversationId: sampleView.conversationId },
+      method: "sessions.get",
+      params: { sessionId: sampleView.sessionId },
     },
-    { method: "conversation.list", params: {} },
-    { method: "conversation.list", params: {} },
-    { method: "conversation.list", params: {} },
-    { method: "conversation.list", params: {} },
+    { method: "sessions.list", params: {} },
+    { method: "sessions.list", params: {} },
+    { method: "sessions.list", params: {} },
+    { method: "sessions.list", params: {} },
   ])
   expect(connections).toBe(2)
   expect(credentials).toEqual(["synthetic-fixture-only", "synthetic-fixture-only"])

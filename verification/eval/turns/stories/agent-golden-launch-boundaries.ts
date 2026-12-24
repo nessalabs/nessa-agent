@@ -91,8 +91,8 @@ export default story(
     const client = await people.owner.connect()
     try {
       const listed = await client.agents.list()
-      assert.ok(listed.agents.some((each) => each.agent === "codex"))
-      assert.ok(listed.agents.some((each) => each.agent === "claude"))
+      assert.ok(listed.items.some((each) => each.agent === "codex"))
+      assert.ok(listed.items.some((each) => each.agent === "claude"))
 
       for (const agentName of ["codex", "claude"] as const) {
         const handle = world.agent(agentName)
@@ -107,9 +107,9 @@ export default story(
         assert.ok(replyText(firstTurn).length > 0)
 
         const forked = await forkChat(client, conversationId)
-        assert.ok(forked.conversationId)
+        assert.ok(forked.sessionId)
         const deleted = await client.sessions.delete({
-          conversationId: forked.conversationId,
+          sessionId: forked.sessionId,
         })
         assert.equal(deleted.applied, true)
 

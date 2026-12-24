@@ -21,7 +21,7 @@ sources:
   - crates/nessa-catalog/src/infrastructure/baseline.rs
   - crates/nessa-catalog/src/infrastructure/files.rs
   - crates/nessa-gateway-machines/src/agents/application/gateway_catalog.rs
-  - crates/nessa-gateway/src/product/subscription/target.rs
+  - crates/nessa-gateway/src/product/following/view.rs
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
@@ -250,7 +250,7 @@ layer agent's provider, and its runtime rules must name its program with a
 (`agent_layer_changed`), and keeps the snapshot.
 
 `agents.setEnabled` (Cedar `agents.manage`) enables one launch by name: the
-request carries the launch digest the admin saw in `agents.describe`
+request carries the launch digest the admin saw in `agents.listDetails`
 (`launch.launchDigest`, with the program and arguments), and the step refuses
 `launch_changed`, storing nothing, when the snapshot's digest for that agent
 is no longer that one. The digest is the sha256 of one canonical form (keys
@@ -283,7 +283,7 @@ and so is a layer giving one agent's runtime rules twice.
 The model and limits are configured values from then on: a later catalog
 change to that model does not move them, and nothing of the catalog enters a
 conversation's fingerprint. An entry whose launch digest differs from the
-recorded one is offered (in `agents.describe`, `enabled: false`) and not
+recorded one is offered (in `agents.listDetails`, `enabled: false`) and not
 listed, and its models and runtime rules leave the snapshot with it. The
 command's own records go to `<namespace>/audit/agent-enablement/`, keyed by
 principal, request id and attempt number, never replaced: a `requested`
@@ -308,8 +308,8 @@ the revision admits a now-outdated CLI (control S5).
 ## Restarts: SnapshotId is per process
 
 `SnapshotId` starts at 1 in every process, so it orders answers only within
-one process. Every answer that carries it (`agents.list`, `agents.describe`,
-`agents.runtimeStatus`) also carries `gatewayEpoch`, a random value chosen at
+one process. Every answer that carries it (`agents.list`, `agents.listDetails`,
+`agents.listRuntimes`) also carries `gatewayEpoch`, a random value chosen at
 start (contract N5). A window orders listings by `(gatewayEpoch, snapshotId)`
 and replaces what it holds when the epoch differs. A window that compared
 `snapshotId` alone would refuse the new process's listings until their id

@@ -8,7 +8,7 @@ use nessa_conversation::application::{
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, StoredDecisionLogRow,
     StoredHelperQueue, StoredHelperSettings,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{
@@ -59,7 +59,7 @@ pub const SENT_BACK: Settlement = Settlement {
 };
 
 const LOST: Failed = Failed {
-    code: Code::TemporarilyUnavailable,
+    code: Code::Busy,
     applied: Applied::Unknown,
 };
 
@@ -80,7 +80,7 @@ fn person(by: &ConversationCaller) -> Person {
 fn known(project: Option<&str>) -> Result<(), Failed> {
     match project {
         None | Some("default") => Ok(()),
-        Some(_) => Err(refused(Code::ChannelNotFound)),
+        Some(_) => Err(refused(Code::ProjectNotFound)),
     }
 }
 
@@ -329,7 +329,7 @@ impl DecisionHistory for KeptDecisionBook {
                             .as_ref()
                             .is_none_or(|chat| chat == &page.row.conversation_id)
                 })
-                .ok_or(refused(Code::ConversationNotFound))?;
+                .ok_or(refused(Code::SessionNotFound))?;
             let settled = page.row.settled_at_ms;
             let explained_at_ms = settled.ok_or(refused(Code::AskNotSettled))?;
             page.row.reason = Some(reason.clone());
@@ -413,7 +413,7 @@ impl DecisionHelper for KeptDecisionBook {
             }
             let now = book.settings_of(&by, project.as_deref());
             if now.rev != base_rev {
-                return Err(refused(Code::RuleStale));
+                return Err(refused(Code::RevisionMoved));
             }
             let place = |at: &str| (person(&by), at.to_owned());
             let flags = now.effective();
@@ -479,7 +479,7 @@ impl DecisionHelper for KeptDecisionBook {
                         && page.row.ask.ask_id == ask
                         && asked_of(&page.row, &by)
                 })
-                .ok_or(refused(Code::ConversationNotFound))?;
+                .ok_or(refused(Code::SessionNotFound))?;
             if !page.row.can_show_anyway() {
                 return Err(refused(Code::AskNotReturned));
             }

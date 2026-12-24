@@ -160,7 +160,7 @@ impl Revision {
             });
         };
         let request = app_request(
-            "artifact.revise",
+            "artifacts.addVersion",
             &format!("{}\n{}", app.app.as_str(), caller.action_id),
         );
         Ok(Self {
@@ -547,18 +547,6 @@ impl ConversationService {
         })
     }
 
-    pub async fn artifact_index(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<ArtifactIndexEntry>, ConversationError> {
-        Ok(self
-            .linked(id)
-            .await?
-            .into_iter()
-            .map(|linked| linked.artifact.into())
-            .collect())
-    }
-
     pub async fn artifacts_changed(&self, artifact: ArtifactId) {
         let Some(store) = self.artifact_store() else {
             return;
@@ -833,7 +821,7 @@ impl ConversationService {
         let (name, media_type) = save.checked()?;
         let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into());
         let request = write_request(
-            &app_request("artifact.save", &caller.action_id),
+            &app_request("artifacts.create", &caller.action_id),
             &serde_json::json!([
                 "save",
                 save.app.as_str(),

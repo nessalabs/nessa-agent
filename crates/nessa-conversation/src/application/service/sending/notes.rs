@@ -1,24 +1,3 @@
-//! Notes left in a conversation (`conversation.message`, ADR 0011 phase B;
-//! slice J3 of #707): what a Comment grant, or the owner, leaves for the
-//! conversation without starting or steering a turn, and where the sender's
-//! own note stands (`conversation.messageStatus`).
-//!
-//! ```text
-//! leave_note(conversation, caller, author, text, delivery)
-//!   ──▶ the caller's conversation, not deleted ── else not_found / deleted
-//!   ──▶ its agent, opened as a read opens it
-//!   ──▶ SessionManager::record_note ──▶ the receipt, or the same request's first one
-//!         another note under the request ──▶ idempotency_conflict
-//!         full, or the author past its rate ──▶ message_quota_exceeded
-//! note_status(conversation, caller)
-//!   ──▶ the caller's conversation ──▶ its committed records, read on to their head
-//!   ──▶ the caller's note, if saved
-//! ```
-//!
-//! The rules are the SDK's ([`NoteRecord`]): the conversation's records are
-//! the one place a note, its retry and its quota are decided, not a ledger
-//! here. Who may leave one is the socket's admission
-//! (`product::read_access::admit_request`), which hands this the author.
 use super::super::{
     conversation_session, load_conversation, ConversationService, LiveConversation,
 };

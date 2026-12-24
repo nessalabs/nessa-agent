@@ -37,5 +37,5 @@ async fn spec_livedoc_015_a_document_open_through_a_group_ends_when_the_group_ch
     desk.join("doc-1", None).await.unwrap();
     access.allow(&doc, &ana, None);
     LiveDocuments(Some(documents)).may_have_changed();
-    assert_eq!(told.recv().await.unwrap().name, "doc.ended");
+    assert_eq!(told.recv().await.unwrap().name, "docs.followEnded");
 }

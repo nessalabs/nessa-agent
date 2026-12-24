@@ -1,12 +1,12 @@
 /** Product-session wire contract generated from protocol/product/v1.json. */
 export type {
-  BrowserLoginCodeResult,
-  CredentialIssueParams,
-  CredentialListParams,
-  CredentialListResult,
-  CredentialRevokeParams,
-  CredentialRevokeResult,
-  ExistingCredentialResult,
+  CredentialsCreateLoginCodeResult,
+  CredentialsIssueParams,
+  CredentialsListParams,
+  CredentialsListResult,
+  CredentialsRevokeParams,
+  CredentialsRevokeResult,
+  CredentialsIssueResult,
   IssuedCredentialResult,
   ProductClientMetadata,
   ProductSurface,
@@ -16,8 +16,8 @@ export type {
   ProductMembership,
   ProductPrincipal,
   ProductResource,
-  ProductSessionReady,
-  SessionAuthenticateParams,
-  SessionChallenge,
+  ConnectionReady,
+  ConnectionAuthenticateParams,
+  ConnectionChallenge,
 } from "../generated/product.js"
 export { ProductEvent, ProductMethod } from "../generated/product.js"

@@ -37,7 +37,7 @@ fn wire_opened(values: &OpenedValues, cut: bool) -> nessa_contract_work::shapes:
         labels: names(&values.labels),
         parent_id: values.parent.as_ref().map(|id| id.as_str().to_owned()),
         external: values.external.iter().map(wire_external).collect(),
-        lead_thread_id: values.lead.as_ref().map(|lead| lead.as_str().to_owned()),
+        lead_session_id: values.lead.as_ref().map(|lead| lead.as_str().to_owned()),
     }
 }
 
@@ -52,7 +52,7 @@ fn wire_event(event: &IssueEvent, cut: bool) -> nessa_contract_work::shapes::Iss
         to_cut: None,
         from_labels: None,
         to_labels: None,
-        thread_id: None,
+        session_id: None,
         source: None,
         reference: None,
         child_id: None,
@@ -101,20 +101,20 @@ fn wire_event(event: &IssueEvent, cut: bool) -> nessa_contract_work::shapes::Iss
             "parentChanged"
         }
         IssueEvent::HandedTo { thread, from } => {
-            out.thread_id = Some(thread.as_str().to_owned());
+            out.session_id = Some(thread.as_str().to_owned());
             out.from = from.as_ref().map(|from| from.as_str().to_owned());
             "handedTo"
         }
         IssueEvent::LeadRemoved { thread } => {
-            out.thread_id = Some(thread.as_str().to_owned());
+            out.session_id = Some(thread.as_str().to_owned());
             "leadRemoved"
         }
         IssueEvent::HelperAdded { thread } => {
-            out.thread_id = Some(thread.as_str().to_owned());
+            out.session_id = Some(thread.as_str().to_owned());
             "helperAdded"
         }
         IssueEvent::HelperRemoved { thread } => {
-            out.thread_id = Some(thread.as_str().to_owned());
+            out.session_id = Some(thread.as_str().to_owned());
             "helperRemoved"
         }
         IssueEvent::Linked { external } => {
@@ -148,7 +148,7 @@ pub fn entry_preview(entry: &Entry) -> nessa_contract_work::shapes::IssueEntry {
 pub(super) fn shaped_entry(entry: &Entry, cut: bool) -> nessa_contract_work::shapes::IssueEntry {
     let mut out = nessa_contract_work::shapes::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
-        at: millis(entry.at),
+        at_ms: millis(entry.at),
         author: wire_actor(&entry.author),
         kind: String::new(),
         body: None,
@@ -174,7 +174,7 @@ pub(super) fn shaped_entry(entry: &Entry, cut: bool) -> nessa_contract_work::sha
                 decision
                     .as_ref()
                     .map(|decision| nessa_contract_work::shapes::IssueDecision {
-                        thread_id: decision.thread.as_str().to_owned(),
+                        session_id: decision.thread.as_str().to_owned(),
                         decision_id: decision.decision.clone(),
                     });
         }

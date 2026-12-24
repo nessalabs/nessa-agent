@@ -4,12 +4,14 @@ use crate::domain::{
     read::{Read, Told},
 };
 use async_trait::async_trait;
+use nessa_product_values::SharedRefusal;
 use nessa_timer::clock::Instant;
 use serde::Serialize;
 use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotRead {
+    Later(Duration),
     Again(Option<Refusal>),
     Refused(Refusal),
 }
@@ -17,6 +19,7 @@ pub enum NotRead {
 impl From<NotRead> for Ended {
     fn from(not_read: NotRead) -> Self {
         match not_read {
+            NotRead::Later(_) => Self::Again(Some(SharedRefusal::Busy.into())),
             NotRead::Again(why) => Self::Again(why),
             NotRead::Refused(why) => Self::Refused(why),
         }

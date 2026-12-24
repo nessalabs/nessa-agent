@@ -98,9 +98,9 @@ next handshake. The tunnel permit is what an open session holds.
 | Ingress | Listens on loopback only, checks the device secret before taking a tunnel permit, accepts the upgrade on `/native` only, and feeds the bridged socket to the native listener as `Accepted::Tunneled` | `nessa-server` `tunnel` |
 | Supervisor | Keeps any helper program running: starts it, waits for it to be ready, starts it again with a backoff, and takes it back across a gateway restart. It knows nothing about Cloudflare | shepherd's service mode and kept processes (`shepherd::ServiceSupervisor`, `KeptProcesses`), composed in `composition::tunnel` |
 | Cloudflare service | The one provider today: a pinned, digest-checked `cloudflared`, what it is run with, and how its metrics say it is ready and at which address. Another way to reach the gateway is another service behind the same supervisor | `nessa-server` `tunnel` |
-| Switch | `pairing.setTunnel` (`machines.manage`), saved in `config.json` `native.tunnel`, audited with the setting before and after (hostname, token by fingerprint), applied by restarting the gateway like `pairing.setLinking`; `pairing.tunnel` reads its state. In Settings → Connections → Linked devices, the Web tunnel group is folded behind `More options…` while off, shown automatically while on, changing or reporting a notice, and kept open once shown. Its off sentence names the relay `pairing.tunnel` says this run serves: `DEFAULT_NATIVE_RELAY` as the Nessa relay (published to clients as the schema's `x-nessaRelay`), another relay by its address, and no relay when none is served | product, composition, desktop |
-| Address | `server.reach` (`machines.read`, the owner phone's purpose list in Cedar) gives a paired device the current public address. The gateway also publishes that address on the #266 relay under its key. A paired device reads it there when the address it saved no longer connects | product, relay |
-| Phone dial | The phone keeps the origin `server.reach` last named beside its paired gateway and opens its native session with it (`NativeSession::open`'s `tunnel`), and keeps the relay `server.reach` last named the same way (`remember_relay`; with none named, the session dials no relay). Its product dial races direct LAN first; after the head start it dials a saved tunnel origin, or asks that relay (`Lookup{K}`) when a tunnel secret is present—dialing the web tunnel if the gateway signed its origin, refusing one signed by any other key, and otherwise joining directly over the relay (`Connect{K}`). Retained reads, live subscriptions and artifact fetches likewise race direct LAN against `Connect{K}` on the relay (reporting `away` on `Offline`); initial enrollment and status checks still dial directly | `nessa-device-client`, nessa-ios |
+| Switch | `pairings.setTunnel` (`machines.manage`), saved in `config.json` `native.tunnel`, audited with the setting before and after (hostname, token by fingerprint), applied by restarting the gateway like `pairings.setLinking`; `pairings.getTunnel` reads its state. In Settings → Connections → Linked devices, the Web tunnel group is folded behind `More options…` while off, shown automatically while on, changing or reporting a notice, and kept open once shown. Its off sentence names the relay `pairings.getTunnel` says this run serves: `DEFAULT_NATIVE_RELAY` as the Nessa relay (published to clients as the schema's `x-nessaRelay`), another relay by its address, and no relay when none is served | product, composition, desktop |
+| Address | `gateway.getReach` (`machines.read`, the owner phone's purpose list in Cedar) gives a paired device the current public address. The gateway also publishes that address on the #266 relay under its key. A paired device reads it there when the address it saved no longer connects | product, relay |
+| Phone dial | The phone keeps the origin `gateway.getReach` last named beside its paired gateway and opens its native session with it (`NativeSession::open`'s `tunnel`), and keeps the relay `gateway.getReach` last named the same way (`remember_relay`; with none named, the session dials no relay). Its product dial races direct LAN first; after the head start it dials a saved tunnel origin, or asks that relay (`Lookup{K}`) when a tunnel secret is present—dialing the web tunnel if the gateway signed its origin, refusing one signed by any other key, and otherwise joining directly over the relay (`Connect{K}`). Retained reads, live subscriptions and artifact fetches likewise race direct LAN against `Connect{K}` on the relay (reporting `away` on `Offline`); initial enrollment and status checks still dial directly | `nessa-device-client`, nessa-ios |
 
 Why a loopback pair, not a new stream type: every reader and the gateway
 are built on a TCP stream, for their deadlines, their wake on shutdown and
@@ -141,7 +141,7 @@ users of the machine can see it (see below).
 - **What it gets.** Its arguments, and `HOME` set to the tunnel directory:
   nothing else of the gateway's environment. A named tunnel's token is in
   `<namespace>/tunnel/token`, readable by the gateway's user only, written
-  by `pairing.setTunnel` and read by nothing else in the gateway;
+  by `pairings.setTunnel` and read by nothing else in the gateway;
   `cloudflared` is pointed at it with `--token-file`, so the token is never
   on a command line, in `config.json` or in a log.
 - **Its address.** cloudflared serves its metrics on a loopback port the
@@ -175,7 +175,7 @@ users of the machine can see it (see below).
   any process. Under systemd's default `KillMode=control-group`, restarting
   the gateway's unit ends `cloudflared` with it; the next start runs a new
   one, at a new quick address. A gateway that starts itself again in
-  place (`pairing.setLinking`, `pairing.setTunnel`) leaves it and takes it
+  place (`pairings.setLinking`, `pairings.setTunnel`) leaves it and takes it
   back. Kept processes run on Linux and macOS; on other Unix systems the
   tunnel reads `failed` (`unsupported`), and on Windows there is no
   tunnel (native linking is Unix only). Before shepherd kept it, the gateway wrote its
@@ -217,14 +217,14 @@ users of the machine can see it (see below).
 | T10 | The gateway starts again with the same tunnel setting and `cloudflared` still running | It takes it back: the same quick address | `cloudflare` (port of the kept program), shepherd, stress `tunnel` |
 | T11 | The tunnel is turned off, or its mode changes | `cloudflared` is ended; a new mode starts a new one | `composition::tunnel`, shepherd, stress `tunnel` |
 | T12 | The downloaded `cloudflared` does not match its pinned size or digest | Nothing is run; the tunnel reads `failed` | gateway |
-| T13 | `pairing.setTunnel` from a credential without `machines.manage` | `forbidden` from Cedar | gateway |
-| T14 | `server.reach` from a paired owner phone | The current public address, or none | gateway |
+| T13 | `pairings.setTunnel` from a credential without `machines.manage` | `not_allowed` from Cedar | gateway |
+| T14 | `gateway.getReach` from a paired owner phone | The current public address, or none | gateway |
 | T14a | The quick address changes while a paired phone is away | The phone asks the relay with its tunnel secret and is told the new address. A stranger is not | gateway, client core |
 | T15 | The recorded pid now names another process (reboot, reuse) | Left alone; a new `cloudflared` is started | shepherd (kept attach checks the start token) |
-| T16 | `pairing.tunnel` after a named tunnel is saved | Says a token is saved, never the token; Settings never fills the token field | gateway, desktop |
+| T16 | `pairings.getTunnel` after a named tunnel is saved | Says a token is saved, never the token; Settings never fills the token field | gateway, desktop |
 | T18 | The saved token cannot be read (loose permissions, not a token) | Read as no token: Settings says to save it again, and a new one is saved over it; the ingress is not held meanwhile | gateway |
 | T19 | Whatever answers the metrics port names an address that is not a `trycloudflare.com` name | Not taken as the tunnel's address | gateway |
-| T17 | `pairing.setTunnel` on while linking is off, or named with no hostname or token | `pairing_linking_off` or `pairing_tunnel_incomplete`; nothing saved | gateway |
+| T17 | `pairings.setTunnel` on while linking is off, or named with no hostname or token | `pairing_linking_off` or `pairing_tunnel_incomplete`; nothing saved | gateway |
 
 ## What this does not do
 

@@ -43,8 +43,8 @@ const teams = {
   list: async () => ({
     revision: 1,
     teams: [
-      { id: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
-      { id: "design", parentId: "org", name: "Design", memberCount: 1 },
+      { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
+      { groupId: "design", parentId: "org", name: "Design", memberCount: 1 },
     ],
   }),
   people: async () => [
@@ -145,7 +145,7 @@ it("[USAGE-002|test|rereads-after-refusal] a refused change shows the reason and
       limits: async () => (reads++ === 0 ? first : second),
       change: async (revision, change) => {
         sent.push([revision, change])
-        if (sent.length === 1) throw new NessaRpcError("revision_conflict", "moved")
+        if (sent.length === 1) throw new NessaRpcError("revision_moved", "moved")
         return revision + 1
       },
     }),
@@ -177,7 +177,7 @@ it("[USAGE-002|test|rereads-after-refusal] a refused change shows the reason and
 
 it("[USAGE-006|test|member-sees-no-amounts] a member is told only an admin sees usage, and a team page has no cost limit", async () => {
   const refuse = async (): Promise<never> => {
-    throw new NessaRpcError("forbidden", "admins only")
+    throw new NessaRpcError("not_allowed", "admins only")
   }
   const member = gateway({ limits: refuse, summary: refuse, days: refuse })
   await show(member)

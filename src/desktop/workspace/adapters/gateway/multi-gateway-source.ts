@@ -339,8 +339,6 @@ export function multiGatewaySource(
     },
 
     async send(message: OutgoingMessage): Promise<void> {
-      // A brand-new draft uses a local UUID for `sessionId`, so route by
-      // `start.channelId` when starting a session in a remote channel.
       const routingId = message.start ? message.start.channelId : message.sessionId
       const { gateway } = await reachable(routingId).catch((error: unknown) =>
         WorkspaceSourceError.beforeAnswerSubmission(error, message.expectedAskId),

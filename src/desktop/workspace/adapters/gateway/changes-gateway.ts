@@ -3,8 +3,8 @@ import {
   refusalCode,
   refusalDetails,
   type ChangesErrorDetails,
-  type ChangesFileResult,
-  type ChangesReadResult,
+  type ChangesReadFileResult,
+  type ChangesListResult,
   type ClientGroups,
 } from "@nessa/client/internal"
 import type { ChangesSource } from "../../application/ports"
@@ -32,21 +32,21 @@ export function changesGateway(
 ): ChangesSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = parseQualifiedId(sessionId)
-    return { sessions: (await connected(gatewayId)).sessions, conversationId: rawId }
+    return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {
     async read(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(() => readListing(sessions, conversationId))
     },
     async file(sessionId, version, file, side) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(() => readSide(sessions, conversationId, version, file, side))
     },
     async guide(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(async () =>
-        guideFrom(await sessions.getChangeGuide({ conversationId })),
+        guideFrom(await sessions.getChangeGuide({ sessionId: conversationId })),
       )
     },
   }
@@ -56,14 +56,14 @@ async function readListing(
   sessions: ChangesCalls["sessions"],
   conversationId: string,
 ): Promise<ReadAnswer> {
-  const first = await sessions.listChanges({ conversationId })
+  const first = await sessions.listChanges({ sessionId: conversationId })
   if (first.state !== "ready") return { state: first.state }
   const head = readyPage(first)
   const files: ChangedFile[] = [...head.files]
   let next = first.next
   while (next !== undefined) {
     const page = await sessions.listChanges({
-      conversationId,
+      sessionId: conversationId,
       page: { version: head.version, offset: next },
     })
     if (page.state !== "ready" || page.version !== head.version) return { state: "moved" }
@@ -81,8 +81,8 @@ async function readListing(
   }
 }
 
-function readyPage(page: ChangesReadResult) {
-  const { version, root, repository, files, totals, truncated } = page
+function readyPage(page: ChangesListResult) {
+  const { version, root, repository, items: files, totals, truncated } = page
   if (
     version === undefined ||
     root === undefined ||
@@ -91,7 +91,7 @@ function readyPage(page: ChangesReadResult) {
     totals === undefined ||
     truncated === undefined
   )
-    throw new TypeError("Invalid changes.read answer")
+    throw new TypeError("Invalid changes.list answer")
   return { version, root, repository, files, totals, truncated }
 }
 
@@ -106,7 +106,7 @@ async function readSide(
   let offset = 0
   for (;;) {
     const range = await sessions.readChangeFile({
-      conversationId,
+      sessionId: conversationId,
       version,
       path: file.path,
       side,
@@ -119,7 +119,7 @@ async function readSide(
     const bytes = fromBase64(range.data ?? "")
     const size = range.size ?? 0
     if (range.offset !== offset || (bytes.length === 0 && offset < size))
-      throw new TypeError("Invalid changes.file answer")
+      throw new TypeError("Invalid changes.readFile answer")
     chunks.push(bytes)
     offset += bytes.length
     if (offset >= size) break
@@ -127,7 +127,7 @@ async function readSide(
   return textOf(chunks)
 }
 
-function sideFrom(range: ChangesFileResult): SideAnswer {
+function sideFrom(range: ChangesReadFileResult): SideAnswer {
   switch (range.state) {
     case "tooLarge":
       return { state: "tooLarge", limit: range.limit ?? 0 }
@@ -137,7 +137,7 @@ function sideFrom(range: ChangesFileResult): SideAnswer {
     case "moved":
       return { state: range.state }
     case "ready":
-      throw new TypeError("Invalid changes.file answer")
+      throw new TypeError("Invalid changes.readFile answer")
   }
 }
 

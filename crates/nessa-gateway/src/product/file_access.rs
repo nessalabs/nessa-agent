@@ -3,7 +3,7 @@ use nessa_artifacts::application::ArtifactStoreError;
 use nessa_attachments::application::HeldReadError;
 use nessa_attachments::domain::{Attachment, MediaType};
 use nessa_gateway_frame::Caller;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::artifacts::own_session;
@@ -32,7 +32,7 @@ impl FileAccess {
     ) -> Bytes {
         own_session(&self.0, caller.session()).await?;
         let service = self.0.conversation.service.as_ref();
-        let service = service.ok_or(ConversationErrorCode::ConversationsNotConfigured.as_str())?;
+        let service = service.ok_or(SessionErrorCode::NotSupported.as_str())?;
         let reader = by(caller.session(), caller.frame().to_owned());
         service
             .read_artifact_file(&reader, artifact, file, offset, max_bytes)
@@ -51,7 +51,7 @@ impl FileAccess {
         let (state, session) = (&self.0, caller.session());
         let stored = MediaType::parse(file.media_type().as_str())
             .and_then(|declared| Attachment::new(*file.digest(), declared, file.size()))
-            .map_err(|_| ConversationErrorCode::InvalidRequest.as_str())?;
+            .map_err(|_| SessionErrorCode::InvalidRequest.as_str())?;
         admit_conversation(state, session, conversation).await?;
         if let Some(reads) = state.files.held_reads.as_ref() {
             let context = session.context();
@@ -111,20 +111,14 @@ impl FileAccess {
         .await
         {
             Ok(SharedFileRead::Range(bytes)) => Ok(bytes),
-            Ok(SharedFileRead::NotHeld) => Err(ConversationErrorCode::AttachmentNotFound.as_str()),
-            Ok(SharedFileRead::Missing) => {
-                Err(ConversationErrorCode::ConversationNotFound.as_str())
-            }
-            Ok(SharedFileRead::Unavailable) => {
-                Err(ConversationErrorCode::TemporarilyUnavailable.as_str())
-            }
+            Ok(SharedFileRead::NotHeld) => Err(SessionErrorCode::AttachmentNotFound.as_str()),
+            Ok(SharedFileRead::Missing) => Err(SessionErrorCode::SessionNotFound.as_str()),
+            Ok(SharedFileRead::Unavailable) => Err(SessionErrorCode::Busy.as_str()),
             Ok(SharedFileRead::Elsewhere) if state.files.held_reads.is_some() => {
-                Err(ConversationErrorCode::ConversationNotFound.as_str())
+                Err(SessionErrorCode::SessionNotFound.as_str())
             }
-            Ok(SharedFileRead::Elsewhere) => {
-                Err(ConversationErrorCode::ConversationsNotConfigured.as_str())
-            }
-            Err(_) => Err(ConversationErrorCode::TemporarilyUnavailable.as_str()),
+            Ok(SharedFileRead::Elsewhere) => Err(SessionErrorCode::NotSupported.as_str()),
+            Err(_) => Err(SessionErrorCode::Busy.as_str()),
         }
     }
 }
@@ -136,7 +130,7 @@ async fn read_published(
     offset: u64,
     max_bytes: usize,
 ) -> Bytes {
-    let not_held = || Err(ConversationErrorCode::AttachmentNotFound.as_str());
+    let not_held = || Err(SessionErrorCode::AttachmentNotFound.as_str());
     let Some(store) = state
         .conversation
         .service
@@ -151,18 +145,18 @@ async fn read_published(
     {
         Ok(bytes) => Ok(bytes),
         Err(ArtifactStoreError::NotFound) => not_held(),
-        Err(_) => Err(ConversationErrorCode::TemporarilyUnavailable.as_str()),
+        Err(_) => Err(SessionErrorCode::Busy.as_str()),
     }
 }
 
-fn read_error_code(error: HeldReadError) -> ConversationErrorCode {
+fn read_error_code(error: HeldReadError) -> SessionErrorCode {
     match error {
-        HeldReadError::InvalidRequest => ConversationErrorCode::InvalidRequest,
-        HeldReadError::ConversationNotFound => ConversationErrorCode::ConversationNotFound,
-        HeldReadError::ConversationDeleted => ConversationErrorCode::ConversationDeleted,
-        HeldReadError::OwnershipUnavailable => ConversationErrorCode::TemporarilyUnavailable,
-        HeldReadError::NotHeld => ConversationErrorCode::AttachmentNotFound,
-        HeldReadError::Busy => ConversationErrorCode::TemporarilyUnavailable,
-        HeldReadError::Unavailable => ConversationErrorCode::AttachmentUnavailable,
+        HeldReadError::InvalidRequest => SessionErrorCode::InvalidRequest,
+        HeldReadError::ConversationNotFound => SessionErrorCode::SessionNotFound,
+        HeldReadError::ConversationDeleted => SessionErrorCode::SessionDeleted,
+        HeldReadError::OwnershipUnavailable => SessionErrorCode::Busy,
+        HeldReadError::NotHeld => SessionErrorCode::AttachmentNotFound,
+        HeldReadError::Busy => SessionErrorCode::Busy,
+        HeldReadError::Unavailable => SessionErrorCode::AttachmentUnavailable,
     }
 }

@@ -1,9 +1,9 @@
 use nessa_compute::domain::{ComputeError, Refusal};
 use nessa_contract_machines::methods::{
-    ComputeAccountsError, ComputeAddressesError, ComputeConnectError, ComputeDisconnectError,
-    ComputeGroupError, ComputeGroupsError, ComputeOffersError, ComputeReadJobError,
-    ComputeRunError, ComputeStartError, ComputeStartJobError, ComputeStopError,
-    ComputeStopJobError,
+    ComputeAccountsConnectError, ComputeAccountsDisconnectError, ComputeAccountsListError,
+    ComputeGroupsGetError, ComputeGroupsListAddressesError, ComputeGroupsListError,
+    ComputeGroupsRunScriptError, ComputeGroupsStartError, ComputeGroupsStopError,
+    ComputeJobsGetError, ComputeJobsStartError, ComputeJobsStopError, ComputeOffersListError,
 };
 use nessa_contract_machines::shapes::ComputeErrorCode;
 use nessa_contract_machines::shapes::ComputeReasonDetails;
@@ -85,91 +85,91 @@ macro_rules! from_desk {
 }
 
 from_desk! {
-    ComputeAccountsError by perhaps_done {
+    ComputeAccountsListError by perhaps_done {
         VaultLocked ComputeStorageUnavailable
     } with_reason {
 
     } never {
         ComputeNotConfigured ComputeNotConnected ComputeAlreadyConnected ComputeInUse ComputeKeyRefused ComputeAccountRefused ComputeQuota ComputeNoRoom ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeRejected ComputeNotFound ComputeUnavailable ComputeUncertain ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeConnectError by perhaps_done {
+    ComputeAccountsConnectError by perhaps_done {
         ComputeNotConfigured VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeAlreadyConnected ComputeInUse ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeNotConnected ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
     }
-    ComputeDisconnectError by perhaps_done {
+    ComputeAccountsDisconnectError by perhaps_done {
         ComputeNotConfigured VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeInUse ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeNotConnected ComputeAlreadyConnected ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
     }
-    ComputeOffersError by perhaps_done {
+    ComputeOffersListError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeGroupsError by perhaps_done {
+    ComputeGroupsListError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeGroupError by perhaps_done {
+    ComputeGroupsGetError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeAddressesError by perhaps_done {
+    ComputeGroupsListAddressesError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeStartError by perhaps_sent {
+    ComputeGroupsStartError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain ComputeLeftRunning
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeJobDiffers
     }
-    ComputeStopError by perhaps_sent {
+    ComputeGroupsStopError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
     }
-    ComputeRunError by perhaps_sent {
+    ComputeGroupsRunScriptError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
     }
-    ComputeStartJobError by perhaps_sent {
+    ComputeJobsStartError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeJobDiffers ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeLeftRunning
     }
-    ComputeReadJobError by perhaps_done {
+    ComputeJobsGetError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
     } never {
         ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
     }
-    ComputeStopJobError by perhaps_sent {
+    ComputeJobsStopError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeUnrecorded
     } with_reason {
         ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain

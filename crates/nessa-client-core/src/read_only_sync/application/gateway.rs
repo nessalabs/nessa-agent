@@ -1,5 +1,5 @@
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
-use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
+use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 use nessa_protocol::product_contract::{connection_outcome, ConnectionOutcome};
 use std::io::{Read, Result as IoResult, Write};
 use std::net::SocketAddr;
@@ -75,7 +75,7 @@ pub(crate) enum GatewayError {
     Cancelled,
     TimedOut,
     Transport,
-    Closed(Option<SessionCloseReason>),
+    Closed(Option<ConnectionCloseReason>),
     Protocol,
     Correlation,
     /// TLS refused the connection: the gateway key is not the pinned one, or
@@ -91,16 +91,14 @@ pub(crate) enum GatewayError {
     /// not told apart from a full pool here; the pinned status asked next
     /// tells them apart (row PC5).
     ProductRefused,
-    Authentication(SessionCloseReason),
+    Authentication(ConnectionCloseReason),
     ScopeChanged,
     Busy,
     Record(RecordReadErrorCode),
     Catalogue(CatalogueReadErrorCode),
-    /// The gateway refused one `artifact.read` range with its typed code.
+    /// The gateway refused one `artifacts.read` range with its typed code.
     HeldFile(HeldFileRefusal),
-    /// The gateway refused `conversation.subscribe` or `conversation.unsubscribe`
-    /// with a code this client was taught.
-    Subscription(SubscriptionRefusal),
+    Follow(FollowRefusal),
 }
 
 impl GatewayError {
@@ -115,50 +113,23 @@ impl GatewayError {
     }
 }
 
-/// How the gateway refuses a conversation subscription. A code this client
-/// was not taught is a protocol failure, never stored here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SubscriptionRefusal {
-    /// The socket's access refusal, which is no conversation code.
+pub(crate) enum FollowRefusal {
     Forbidden,
-    /// The socket's access refusal, which is no conversation code.
     Unauthorized,
-    /// `subscription_capacity`, `subscription_duplicate`, `unknown_subscription`,
-    /// or `cursor_ahead`.
-    Subscription(SubscriptionCode),
-    /// A conversation code, including `conversation_not_found` for a
-    /// conversation this device was not granted.
-    Conversation(ConversationErrorCode),
+    LimitReached,
+    TooLarge,
+    Conversation(SessionErrorCode),
 }
 
-/// The subscription codes the product schema publishes, apart from the
-/// conversation codes a subscribe is also refused with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SubscriptionCode {
-    Capacity,
-    Duplicate,
-    Unknown,
-    CursorAhead,
-}
-impl SubscriptionCode {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Capacity => "subscription_capacity",
-            Self::Duplicate => "subscription_duplicate",
-            Self::Unknown => "unknown_subscription",
-            Self::CursorAhead => "cursor_ahead",
-        }
-    }
-}
-
-/// How the gateway refuses an `artifact.read` range: a conversation code, or
+/// How the gateway refuses an `artifacts.read` range: a conversation code, or
 /// the socket's own access refusals, which are no conversation code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HeldFileRefusal {
-    /// The gateway does not know `artifact.read`: it is older than held-file
-    /// reads. Its `unknown_method` is never a `Conversation` code here.
+    /// The gateway does not know `artifacts.read`: it is older than held-file
+    /// reads. Its `not_supported` is never a `Conversation` code here.
     UnknownMethod,
-    Conversation(ConversationErrorCode),
+    Conversation(SessionErrorCode),
     Forbidden,
     Unauthorized,
 }

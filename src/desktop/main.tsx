@@ -776,6 +776,9 @@ function startWindow(
                                                                                                       gateway={
                                                                                                         dependencies.rentedMachines
                                                                                                       }
+                                                                                                      awayKeys={
+                                                                                                        dependencies.awayKeys
+                                                                                                      }
                                                                                                     >
                                                                                                       <LibraryProvider
                                                                                                         folders={

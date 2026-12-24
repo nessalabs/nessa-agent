@@ -15,14 +15,14 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.app()
     const model =
-      (await owner.agents.list()).agents.find(({ agent }) => agent === AGENT)
+      (await owner.agents.list()).items.find(({ agent }) => agent === AGENT)
         ?.defaultModel ?? "default"
     const channel = (
       await owner.projects.create(
         { name: "The person's own", agent: AGENT, model, coordinator: false },
         { requestId: randomUUID() },
       )
-    ).channel
+    ).project
     const { app: reader } = await installedApp(world, owner, "reader", ["projects.read"])
     const { app: watcher } = await installedApp(world, owner, "watcher", [
       "projects.read.everywhere",
@@ -30,30 +30,36 @@ export default story(
     const { app: changer } = await installedApp(world, owner, "changer", [
       "projects.change.everywhere",
     ])
-    const on = () => ({ requestId: randomUUID(), channelId: channel.channelId, on: true })
+    const on = () => ({ requestId: randomUUID(), projectId: channel.projectId, on: true })
     const coordinated = async () =>
       (await everyProject(owner)).channels.find(
-        ({ channelId }) => channelId === channel.channelId,
+        ({ projectId: channelId }) => channelId === channel.projectId,
       )?.coordinatorOn
     try {
       const everything = (await everyProject(owner)).channels.map(
-        ({ channelId }) => channelId,
+        ({ projectId: channelId }) => channelId,
       )
-      const own = (await everyProject(reader)).channels.map(({ channelId }) => channelId)
+      const own = (await everyProject(reader)).channels.map(
+        ({ projectId: channelId }) => channelId,
+      )
       assert.equal(own.length, 1)
       assert.ok(everything.includes(own[0] ?? ""))
-      assert.ok(!own.includes(channel.channelId))
+      assert.ok(!own.includes(channel.projectId))
       assert.deepEqual(
-        (await everyProject(watcher)).channels.map(({ channelId }) => channelId).sort(),
+        (await everyProject(watcher)).channels
+          .map(({ projectId: channelId }) => channelId)
+          .sort(),
         [...everything].sort(),
       )
 
       for (const app of [reader, watcher]) {
         assert.equal(
           await refusal(
-            app.projects.setCoordinator(...sameAsk(on())).then(({ channel }) => channel),
+            app.projects
+              .setCoordinator(...sameAsk(on()))
+              .then(({ project: channel }) => channel),
           ),
-          "forbidden",
+          "not_allowed",
         )
       }
       assert.equal(await coordinated(), false)
@@ -65,10 +71,10 @@ export default story(
           { name: "Made by a plugin", agent: AGENT, model },
           { requestId: randomUUID() },
         )
-      ).channel
+      ).project
       assert.ok(
         (await everyProject(owner)).channels.some(
-          ({ channelId }) => channelId === made.channelId,
+          ({ projectId: channelId }) => channelId === made.projectId,
         ),
       )
     } finally {

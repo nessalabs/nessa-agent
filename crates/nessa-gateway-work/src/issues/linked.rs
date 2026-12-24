@@ -4,8 +4,8 @@ use nessa_issues::domain::{CheckState, IssueId, LinkedIssue, PullRequest, Review
 pub(super) fn refused(refused: &GithubReadRefused) -> nessa_contract_work::shapes::IssueErrorCode {
     use nessa_contract_work::shapes::IssueErrorCode as Code;
     match refused {
-        GithubReadRefused::NotPermitted { .. } => Code::IssueNotPermitted,
-        GithubReadRefused::PolicyUnavailable => Code::IssuesUnavailable,
+        GithubReadRefused::NotPermitted { .. } => Code::NotAllowed,
+        GithubReadRefused::PolicyUnavailable => Code::Unavailable,
         GithubReadRefused::Unavailable | GithubReadRefused::Linked(LinkedError::NotConnected) => {
             Code::IssueSourceNotConnected
         }
@@ -81,13 +81,13 @@ fn json_len<T: serde::Serialize>(value: &T) -> usize {
 pub(super) fn result(
     issue: &IssueId,
     read: &LinkedRead,
-) -> nessa_contract_work::shapes::IssueReadGithubResult {
+) -> nessa_contract_work::shapes::IssuesGetGithubResult {
     fitted(
-        nessa_contract_work::shapes::IssueReadGithubResult {
+        nessa_contract_work::shapes::IssuesGetGithubResult {
             issue_id: issue.as_str().to_owned(),
-            read_at: millis(read.read_at),
+            read_at_ms: millis(read.read_at),
             fresh: read.fresh,
-            retry_at: read.retry_at.map(millis),
+            retry_at_ms: read.retry_at.map(millis),
             pull_requests: Vec::new(),
             issues: read.work.issues.iter().map(linked_issue).collect(),
             truncated: read.work.truncated,
@@ -98,10 +98,10 @@ pub(super) fn result(
 }
 
 fn fitted(
-    mut out: nessa_contract_work::shapes::IssueReadGithubResult,
+    mut out: nessa_contract_work::shapes::IssuesGetGithubResult,
     pulls: Vec<nessa_contract_work::shapes::IssueGithubPull>,
     budget: usize,
-) -> nessa_contract_work::shapes::IssueReadGithubResult {
+) -> nessa_contract_work::shapes::IssuesGetGithubResult {
     let mut size = json_len(&out);
     for mut pull in pulls {
         let whole = json_len(&pull).saturating_add(1);
@@ -159,12 +159,12 @@ mod tests {
         }
     }
 
-    fn empty() -> nessa_contract_work::shapes::IssueReadGithubResult {
-        nessa_contract_work::shapes::IssueReadGithubResult {
+    fn empty() -> nessa_contract_work::shapes::IssuesGetGithubResult {
+        nessa_contract_work::shapes::IssuesGetGithubResult {
             issue_id: "iss_1".to_owned(),
-            read_at: 1,
+            read_at_ms: 1,
             fresh: true,
-            retry_at: None,
+            retry_at_ms: None,
             pull_requests: Vec::new(),
             issues: Vec::new(),
             truncated: false,

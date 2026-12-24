@@ -57,7 +57,7 @@ export function folderKey(folder: FolderRef): string {
   return `${folder.gatewayId}|${folder.folderId}`
 }
 
-type Placed = Pick<LibraryRow, "gatewayId" | "artifactId" | "folderId" | "change">
+type Placed = Pick<LibraryRow, "gatewayId" | "artifactId" | "folderId" | "revision">
 
 export interface MovedRow {
   readonly folderId: string | null
@@ -81,7 +81,7 @@ export function movedAway(
 
 export function folderIdOf(row: Placed, moved: MovedRows): string | null {
   const now = moved.get(artifactRefKey(row))
-  return now === undefined || row.change >= now.change
+  return now === undefined || row.revision >= now.change
     ? (row.folderId ?? null)
     : now.folderId
 }

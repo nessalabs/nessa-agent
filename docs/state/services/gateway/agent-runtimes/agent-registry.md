@@ -98,7 +98,7 @@ stateDiagram-v2
 ### One snapshot per answer
 
 Each request takes one `Arc<CatalogSnapshot>` and answers every view from it
-(`agents.describe`, `agents.list`, `GET /onboarding/described`, the thread
+(`agents.listDetails`, `agents.list`, `GET /onboarding/described`, the thread
 tool schema) with its `SnapshotId`. After a publish the gateway sends
 `agents.follow`. A client drops an answer whose `SnapshotId` is older than
 one it holds. (Checked by test, not by the model: a single reader taking one
@@ -170,7 +170,7 @@ conversation answer `agent_unavailable` too. Which refusal a create or open
 gets is decided by the catalog-owning source, never by the conversation
 service: `CurrentAgentResolver::resolve` refuses an agent the snapshot it read
 does not list, and a listed catalog agent whose program is not installed, with
-`agent_unavailable`; `ConversationAgentSource::unresolved` answers
+`agent_unavailable`; `SessionAgentSource::unresolved` answers
 `agent_not_configured` only for a compiled agent the snapshot lists. Session
 deletion keeps its untyped refusal until standard session erasure (P2b part 2b). One
 catalog-listing use wraps every agent's program in composition

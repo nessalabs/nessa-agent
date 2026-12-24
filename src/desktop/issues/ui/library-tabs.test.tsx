@@ -82,7 +82,7 @@ const seed = (artifactId: string, name: string, sessionId: string, text = "Hi") 
     version: 1,
     name,
     digest: `${artifactId}-1`,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 4,
   },
   text,

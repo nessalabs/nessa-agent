@@ -94,7 +94,7 @@ agent is signed out.
   ran in it may still be exiting.
 - **When a probe starts**: on an applied Re-check, told by `RecheckCommands`
   (the owner of "applied": a replayed request id or a rate-limited one starts
-  nothing), and on an authenticated `agents.runtimeStatus` read only when no
+  nothing), and on an authenticated `agents.listRuntimes` read only when no
   probe runs and nothing is kept for the current launch, so reads start at
   most one probe per launch. Never from `GET /onboarding/agents` or the
   readiness cache's own timers: opening a session starts the agent, and the

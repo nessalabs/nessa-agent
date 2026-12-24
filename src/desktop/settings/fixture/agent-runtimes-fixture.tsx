@@ -216,7 +216,7 @@ export function AgentRuntimesFixture({
           if (catalog === "turning-off") await new Promise(() => undefined)
           await new Promise((resolve) => setTimeout(resolve, 700))
           setEnabling((now) => new Set([...now].filter((each) => each !== agent)))
-          if (catalog === "member") return { kind: "forbidden" }
+          if (catalog === "member") return { kind: "not_allowed" }
           if (moved) {
             setMoved(false)
             setLaunches((all) =>

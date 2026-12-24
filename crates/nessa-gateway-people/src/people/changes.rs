@@ -3,14 +3,14 @@ use nessa_auth::application::hosted_people::{InviteId, InviteRequest};
 use nessa_auth::application::people_admin::PersonRenameRequest;
 use nessa_auth::domain::{NormalizedEmail, PersonName, PrincipalId};
 use nessa_contract_people::methods::{
-    PersonInvite, PersonInviteError, PersonRemove, PersonRemoveError, PersonRename,
-    PersonRenameError, PersonRestore, PersonRestoreError, PersonSetRole, PersonSetRoleError,
-    PersonWithdrawInvite, PersonWithdrawInviteError,
+    InvitesCreate, InvitesCreateError, InvitesRevoke, InvitesRevokeError, PeopleRemove,
+    PeopleRemoveError, PeopleRename, PeopleRenameError, PeopleRestore, PeopleRestoreError,
+    PeopleSetRole, PeopleSetRoleError,
 };
 use nessa_contract_people::shapes::{
-    PersonChangeResult, PersonInviteParams, PersonInviteResult, PersonRemoveParams,
-    PersonRenameParams, PersonRenameResult, PersonRestoreParams, PersonSetRoleParams,
-    PersonWithdrawInviteParams,
+    InvitesCreateParams, InvitesCreateResult, InvitesRevokeParams, PeopleRemoveParams,
+    PeopleRenameParams, PeopleRenameResult, PeopleRestoreParams, PeopleSetRoleParams,
+    PersonChangeResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
@@ -31,32 +31,32 @@ fn name<E>(name: String) -> Result<PersonName, Refused<E>> {
 }
 
 #[async_trait]
-impl Handle<PersonRename> for PeopleArea {
+impl Handle<PeopleRename> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonRenameParams,
-    ) -> Result<PersonRenameResult, Refused<PersonRenameError>> {
+        params: PeopleRenameParams,
+    ) -> Result<PeopleRenameResult, Refused<PeopleRenameError>> {
         let request = PersonRenameRequest {
             organization: caller.organization().clone(),
             initiator: caller.principal().clone(),
-            base_revision: params.revision,
+            base_revision: params.if_revision,
             person: person(params.principal_id)?,
             name: name(params.display_name)?,
             at: self.clock.unix_seconds(),
         };
         let revision = self.names.rename(request).await.map_err(not_renamed)?;
-        Ok(PersonRenameResult { revision })
+        Ok(PeopleRenameResult { revision })
     }
 }
 
 #[async_trait]
-impl Handle<PersonInvite> for PeopleArea {
+impl Handle<InvitesCreate> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonInviteParams,
-    ) -> Result<PersonInviteResult, Refused<PersonInviteError>> {
+        params: InvitesCreateParams,
+    ) -> Result<InvitesCreateResult, Refused<InvitesCreateError>> {
         let request = InviteRequest {
             email: well_formed(NormalizedEmail::parse(&params.email).ok())?,
             role: external_role(params.role),
@@ -64,19 +64,19 @@ impl Handle<PersonInvite> for PeopleArea {
         };
         let (people, act) = self.roster(caller)?;
         let invite = people.invite(request, &act).await;
-        Ok(PersonInviteResult {
+        Ok(InvitesCreateResult {
             invite_id: invite.map_err(FromRoster::refused)?.as_str().to_owned(),
         })
     }
 }
 
 #[async_trait]
-impl Handle<PersonWithdrawInvite> for PeopleArea {
+impl Handle<InvitesRevoke> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonWithdrawInviteParams,
-    ) -> Result<PersonChangeResult, Refused<PersonWithdrawInviteError>> {
+        params: InvitesRevokeParams,
+    ) -> Result<PersonChangeResult, Refused<InvitesRevokeError>> {
         let invite = well_formed(InviteId::parse(&params.invite_id))?;
         let (people, act) = self.roster(caller)?;
         let withdrawn = people.withdraw(&invite, &act).await;
@@ -86,12 +86,12 @@ impl Handle<PersonWithdrawInvite> for PeopleArea {
 }
 
 #[async_trait]
-impl Handle<PersonRemove> for PeopleArea {
+impl Handle<PeopleRemove> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonRemoveParams,
-    ) -> Result<PersonChangeResult, Refused<PersonRemoveError>> {
+        params: PeopleRemoveParams,
+    ) -> Result<PersonChangeResult, Refused<PeopleRemoveError>> {
         let person = person(params.principal_id)?;
         let (people, act) = self.roster(caller)?;
         let removed = people.remove(&person, &act).await;
@@ -101,12 +101,12 @@ impl Handle<PersonRemove> for PeopleArea {
 }
 
 #[async_trait]
-impl Handle<PersonRestore> for PeopleArea {
+impl Handle<PeopleRestore> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonRestoreParams,
-    ) -> Result<PersonChangeResult, Refused<PersonRestoreError>> {
+        params: PeopleRestoreParams,
+    ) -> Result<PersonChangeResult, Refused<PeopleRestoreError>> {
         let person = person(params.principal_id)?;
         let (people, act) = self.roster(caller)?;
         let restored = people
@@ -118,12 +118,12 @@ impl Handle<PersonRestore> for PeopleArea {
 }
 
 #[async_trait]
-impl Handle<PersonSetRole> for PeopleArea {
+impl Handle<PeopleSetRole> for PeopleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PersonSetRoleParams,
-    ) -> Result<PersonChangeResult, Refused<PersonSetRoleError>> {
+        params: PeopleSetRoleParams,
+    ) -> Result<PersonChangeResult, Refused<PeopleSetRoleError>> {
         let person = person(params.principal_id)?;
         let (people, act) = self.roster(caller)?;
         let given = people

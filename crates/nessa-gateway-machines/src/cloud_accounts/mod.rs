@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use nessa_contract_machines::methods::{
-    Agent37Disconnect, Agent37Save, Agent37Status, BoatCancelSignIn, BoatDisconnect, BoatSave,
-    BoatSignIn, BoatStatus, CloudChoose, CloudRead,
+    Agent37Connect, Agent37Disconnect, Agent37GetStatus, BoatCancelSignIn, BoatConnect,
+    BoatDisconnect, BoatGetStatus, BoatSignIn, BoxesGetProvider, BoxesSetProvider,
 };
 use nessa_gateway_frame::Routes;
 
@@ -21,15 +21,15 @@ impl CloudAccountsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<BoatStatus, _>(&area)
-            .on::<BoatSave, _>(&area)
+            .on::<BoatGetStatus, _>(&area)
+            .on::<BoatConnect, _>(&area)
             .on::<BoatSignIn, _>(&area)
             .on::<BoatCancelSignIn, _>(&area)
             .on::<BoatDisconnect, _>(&area)
-            .on::<Agent37Status, _>(&area)
-            .on::<Agent37Save, _>(&area)
+            .on::<Agent37GetStatus, _>(&area)
+            .on::<Agent37Connect, _>(&area)
             .on::<Agent37Disconnect, _>(&area)
-            .on::<CloudRead, _>(&area)
-            .on::<CloudChoose, _>(&area)
+            .on::<BoxesGetProvider, _>(&area)
+            .on::<BoxesSetProvider, _>(&area)
     }
 }

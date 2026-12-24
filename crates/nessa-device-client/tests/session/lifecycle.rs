@@ -90,8 +90,10 @@ fn compose(root: &Path, connector: Arc<dyn EnrollmentConnector>) -> NativeSessio
 #[test]
 fn a_kept_view_still_asks_status_after_an_authority_refusal() {
     let view = FollowedConversation {
-        incarnation: "incarnation".to_owned(),
-        position: "4".to_owned(),
+        place: ViewPlace {
+            incarnation: "i".to_owned(),
+            position: "1".to_owned(),
+        },
         view_json: "{}".to_owned(),
     };
     let (followed, authority) =
@@ -101,8 +103,8 @@ fn a_kept_view_still_asks_status_after_an_authority_refusal() {
     let (missing, authority) = super::settled_or_error(None, ReadFailure::Refused, true);
     assert_eq!(missing, Err(ReadFailure::Refused));
     assert!(authority);
-    let (ahead, authority) = super::settled_or_error(None, ReadFailure::CursorAhead, false);
-    assert_eq!(ahead, Err(ReadFailure::CursorAhead));
+    let (full, authority) = super::settled_or_error(None, ReadFailure::FollowLimit, false);
+    assert_eq!(full, Err(ReadFailure::FollowLimit));
     assert!(!authority);
 }
 

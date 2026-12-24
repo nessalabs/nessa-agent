@@ -49,11 +49,13 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     const found: ArtifactFolder[] = []
     let cursor: string | undefined
     do {
-      const page = await library.listFolders(cursor === undefined ? {} : { cursor })
-      found.push(...page.folders)
+      const page = await library.listFolders(
+        cursor === undefined ? {} : { after: cursor },
+      )
+      found.push(...page.items)
       cursor = page.next
     } while (cursor !== undefined)
-    const folders = found.map(({ folderId, name, channelId, reach }) => ({
+    const folders = found.map(({ folderId, name, projectId: channelId, reach }) => ({
       gatewayId,
       folderId,
       name,
@@ -95,7 +97,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     switch (change.kind) {
       case "create": {
         const library = await apiAt(change.gatewayId)
-        const place = placeOf(change)
+        const place = placeOf({ projectId: change.channelId })
         await library.createFolder({ name: change.name, place }, { requestId })
         return
       }
@@ -103,7 +105,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         const { gatewayId, folderId } = change.folder
         const library = await apiAt(gatewayId)
         await library.renameFolder(
-          { folderId, expectedName: change.from, name: change.name },
+          { folderId, ifName: change.from, name: change.name },
           { requestId },
         )
         return
@@ -117,7 +119,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         const { gatewayId, artifactId } = change.artifact
         const library = await apiAt(gatewayId)
         await library.rename(
-          { artifactId, expectedName: change.from, name: change.name },
+          { artifactId, ifName: change.from, name: change.name },
           { requestId },
         )
       }
@@ -133,35 +135,51 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         if (to !== null && to.gatewayId !== gatewayId)
           throw new CloudRefused({ kind: "not_allowed" })
         const library = await apiAt(gatewayId)
-        const place = placeOf(to ?? (channelId === undefined ? {} : { channelId }))
-        const { change } = await library.move({ artifactId, place }, { requestId })
+        const place = placeOf(
+          to ?? (channelId === undefined ? {} : { projectId: channelId }),
+        )
+        const { revision: change } = await library.move(
+          { artifactId, place },
+          { requestId },
+        )
         return change
       }).finally(tellAll),
     make: (requestId, { gatewayId, name, ...home }) =>
       answered(async (): Promise<LibraryRow> => {
         const library = await apiAt(gatewayId)
-        const place = placeOf(home)
+        const place = placeOf({ folderId: home.folderId, projectId: home.channelId })
         const made = await library.createBlank({ name, place }, { requestId })
         const { version: first, change } = await ports.newest({
           gatewayId,
           artifactId: made.artifactId,
         })
-        const { artifactId, title, version, digest, mimeType, size, recordedAt } = first
+        const {
+          artifactId,
+          title,
+          version,
+          digest,
+          mediaType: mimeType,
+          size,
+          recordedAt,
+        } = first
         return {
           gatewayId,
           artifactId,
           name: made.name,
           ...(title === undefined ? {} : { title }),
-          mimeType,
+          mediaType: mimeType,
           kind: "document",
           size,
           version,
           digest,
-          recordedAt,
+          recordedAtMs: recordedAt,
           publisher: "person",
           reach: "own",
-          change,
-          ...made.place,
+          revision: change,
+          ...(made.place.folderId === undefined ? {} : { folderId: made.place.folderId }),
+          ...(made.place.projectId === undefined
+            ? {}
+            : { channelId: made.place.projectId }),
         }
       }).finally(tellAll),
     follow: (changed) => {
@@ -180,9 +198,9 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   }
 }
 
-function placeOf({ folderId, channelId }: ArtifactPlace): ArtifactPlace {
+function placeOf({ folderId, projectId: channelId }: ArtifactPlace): ArtifactPlace {
   if (folderId !== undefined) return { folderId }
-  return channelId === undefined ? {} : { channelId }
+  return channelId === undefined ? {} : { projectId: channelId }
 }
 
 const libraryRefusal = refusalAmong(LibraryErrorCode)
@@ -192,8 +210,8 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
   [LibraryErrorCode.ArtifactNotFound]: { kind: "gone" },
   [LibraryErrorCode.FolderNotFound]: { kind: "gone" },
   [LibraryErrorCode.ProjectNotFound]: { kind: "gone" },
-  [LibraryErrorCode.ConversationNotFound]: { kind: "gone" },
-  [LibraryErrorCode.StaleChange]: { kind: "changed_since" },
+  [LibraryErrorCode.SessionNotFound]: { kind: "gone" },
+  [LibraryErrorCode.RevisionMoved]: { kind: "changed_since" },
   [LibraryErrorCode.FolderCycle]: { kind: "not_allowed" },
   [LibraryErrorCode.DifferentOwner]: { kind: "not_allowed" },
   [LibraryErrorCode.TypeChanged]: { kind: "not_allowed" },
@@ -202,15 +220,15 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
     kind: "limit_reached",
     limit: "artifact_storage",
   },
-  [LibraryErrorCode.LinksFull]: { kind: "limit_reached", limit: "library" },
-  [LibraryErrorCode.RequestConflict]: { kind: "not_allowed" },
-  [LibraryErrorCode.LibraryStorageUnavailable]: { kind: "unavailable" },
+  [LibraryErrorCode.LinkLimitReached]: { kind: "limit_reached", limit: "library" },
+  [LibraryErrorCode.RequestReused]: { kind: "not_allowed" },
+  [LibraryErrorCode.Unavailable]: { kind: "unavailable" },
 }
 
 const beforeTheLibrary: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
-  ["forbidden", { kind: "not_allowed" }],
-  ["unknown_method", { kind: "not_available" }],
-  ["temporarily_unavailable", { kind: "unavailable" }],
+  ["not_allowed", { kind: "not_allowed" }],
+  ["not_supported", { kind: "not_available" }],
+  ["busy", { kind: "unavailable" }],
 ])
 
 function refusalFrom(cause: unknown): CloudRefusal {

@@ -41,7 +41,7 @@ function groups(
   value: ModelChoice,
   valueName: string | undefined,
 ): ModelPickerGroup[] {
-  const listed: ModelPickerGroup[] = catalog.agents.map((entry) => {
+  const listed: ModelPickerGroup[] = catalog.items.map((entry) => {
     const { name, mark } = agentMark(entry.agent)
     return {
       id: entry.agent,
@@ -105,7 +105,7 @@ export function ComposerModelPicker({
     ?.models.find((model) => model.id === value.model)
   const name = current?.label ?? value.model
   const mocked =
-    catalog.agents.find((entry) => entry.agent === value.agent)?.launchSource === "mock"
+    catalog.items.find((entry) => entry.agent === value.agent)?.launchSource === "mock"
   // Escape or a press hides the hover label until the pointer leaves (or, for
   // the keyboard, focus does), so it neither needs moving away from nor comes
   // back over the picker's trigger after the picker closes.

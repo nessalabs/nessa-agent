@@ -34,7 +34,7 @@ describe("connectDevSession", () => {
       expiresAt: null,
       grants: [],
       complete: true,
-      methods: ["server.health"],
+      methods: ["gateway.getHealth"],
     }
     const health = { ok: true, runtimeStatus: "ready", uptimeMs: 1 }
     const client = {

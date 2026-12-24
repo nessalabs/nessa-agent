@@ -4,7 +4,7 @@ import {
   toBase64,
   type ClientGroups,
   type ConnectionState,
-  type DocKeepResult,
+  type DocsKeepResult,
   type DocsListener,
 } from "@nessa/client/internal"
 import { joinBytes } from "../../model/delivery"
@@ -22,7 +22,7 @@ export interface JoinedDoc {
 
 export interface GatewayDocs {
   personKey(): Promise<Uint8Array>
-  keep(artifactId: string, numbers: number): Promise<DocKeepResult>
+  keep(artifactId: string, numbers: number): Promise<DocsKeepResult>
   join(artifactId: string, have?: Uint8Array): Promise<JoinedDoc>
   state(joined: JoinedDoc): Promise<Uint8Array>
   change(liveId: string, update: Uint8Array): Promise<number | undefined>

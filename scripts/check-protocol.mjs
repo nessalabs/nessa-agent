@@ -65,7 +65,7 @@ const fixtureSpecs = [
       const frame = ajv.getSchema("nessa://protocol/v1/frames.json#/$defs/ResFrame")
       if (!frame?.(doc)) return frame?.errors
       const payload = ajv.getSchema(
-        "nessa://protocol/product/v1#/$defs/ServerHealthResult",
+        "nessa://protocol/product/v1#/$defs/GatewayGetHealthResult",
       )
       return payload?.(doc.payload) ? null : payload?.errors
     },

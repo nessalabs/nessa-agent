@@ -2,7 +2,7 @@ import {
   refusalCode,
   refusalDetails,
   type ClientGroups,
-  type TerminalResumeSettings,
+  type TerminalsSetResumeSettingsParams,
   type TerminalResumeState,
 } from "@nessa/client/internal"
 import { RuleRefused, type RefusedPart } from "../model/terminal-resume"
@@ -16,7 +16,7 @@ export interface TerminalResumeGateway {
    * Keep `settings`; answers with what the gateway kept, and the kept
    * programs. Rejects with {@link RuleRefused} when the gateway refuses a rule.
    */
-  set(settings: TerminalResumeSettings): Promise<TerminalResumeState>
+  set(settings: TerminalsSetResumeSettingsParams): Promise<TerminalResumeState>
   /** Forget one kept program; answers with what is kept now. */
   forget(terminalId: string): Promise<TerminalResumeState>
 }
@@ -45,7 +45,7 @@ export function terminalResumeGateway({
 /** The part a gateway refusal names, when it is a refused rule. */
 function refusedPart(cause: unknown): RefusedPart | undefined {
   const code = refusalCode(cause)
-  if (code === "terminal_resume_rules_limit") return "count"
+  if (code === "terminal_resume_rule_limit_reached") return "count"
   if (code !== "terminal_resume_rule_invalid") return undefined
   const details = refusalDetails(cause) as { field?: unknown } | null | undefined
   const field = details?.field

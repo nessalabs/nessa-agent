@@ -41,6 +41,10 @@ import type {
   WorkspaceSettingsGateways,
 } from "./settings/ui/environments-provider"
 import {
+  awayKeysGateway,
+  type AwayKeysGateway,
+} from "./settings/adapters/away-keys-gateway"
+import {
   rentedMachinesGateway,
   type RentedMachinesGateway,
 } from "./settings/adapters/rented-machines-gateway"
@@ -131,7 +135,7 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type { ArtifactChanged, ClientFiles } from "@nessa/client/internal"
+import type { ClientFiles } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -214,7 +218,6 @@ import {
   heldFilesGateway,
   artifactChangeHub,
   type ArtifactFollowClient,
-  type ArtifactChangeHub,
   artifactsGateway,
   createArtifactDrafts,
   draftStoreHere,
@@ -316,6 +319,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly rentedMachines: RentedMachinesGateway | undefined
+  readonly awayKeys: AwayKeysGateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
@@ -461,14 +465,7 @@ export function createDesktopDependencies(
   // its conversations; a source composition names has no client to give.
   const source =
     options.workspace === undefined && gateway
-      ? gatewayWorkspace(
-          gateway,
-          { now, after },
-          widgets,
-          apps,
-          options.reviewNotices,
-          (change) => artifactChangesHere.take(LOCAL_GATEWAY_ID, change),
-        )
+      ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
       : undefined
   if (source)
     learnAgentsFrom(
@@ -516,8 +513,6 @@ export function createDesktopDependencies(
             digest: sha256Digest,
           },
           connectRemote: options.connectRemote,
-          onArtifactChanged: (gatewayId, change) =>
-            artifactChangesHere.take(gatewayId, change),
           cloudBoxes: {
             ensure: async (cloud) =>
               foundCloudBox(
@@ -541,7 +536,7 @@ export function createDesktopDependencies(
             },
             state: async (boxId) => {
               const client = await source.connected()
-              const { boxes } = await client.machines.listBoxes()
+              const { items: boxes } = await client.machines.listBoxes()
               const box = boxes.find((each) => each.boxId === boxId)
               return box && recordedStateOf(box.state)
             },
@@ -577,8 +572,11 @@ export function createDesktopDependencies(
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
           credential: async (id) =>
-            (await (await source.connected()).machines.getRemoteGatewayCredential({ id }))
-              .credential,
+            (
+              await (
+                await source.connected()
+              ).machines.getRemoteGatewayCredential({ remoteGatewayId: id })
+            ).credential,
           appVersion: async () => (await source.connected()).productSession?.buildVersion,
           registry: {
             syncSshHosts: (hosts) => gatewayRegistry.syncSshHosts?.(hosts),
@@ -599,7 +597,6 @@ export function createDesktopDependencies(
           now,
           after,
           newId,
-          onArtifactChanged: artifactChangesHere.take,
         })
       : undefined
   /** A reached gateway's client, by the id the window's chats route to it under. */
@@ -643,7 +640,10 @@ export function createDesktopDependencies(
     followAgentTabs(
       windowClients.follow,
       (client, handler) =>
-        (client as unknown as BrowserAgentListener).on("browser.agent", handler),
+        (client as unknown as BrowserAgentListener).on(
+          "window.agentTabsChanged",
+          handler,
+        ),
       (client, handler) =>
         (client as unknown as BrowserAgentListener).onConnectionStateChange(handler),
     )
@@ -692,7 +692,7 @@ export function createDesktopDependencies(
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
         if (text === undefined) throw new HeldFileReadError("not-held")
-        return new Blob([text], { type: file.mimeType })
+        return new Blob([text], { type: file.mediaType })
       }
   const artifacts = source
     ? artifactsGateway(
@@ -811,6 +811,7 @@ export function createDesktopDependencies(
       enterprise: enterpriseGateway({ connected: calls }),
       agent37: agent37Gateway(calls),
       rentedMachines: rentedMachinesGateway(calls),
+      awayKeys: awayKeysGateway(calls),
       github: githubGateway({ connected: calls }),
     }
   }
@@ -1030,6 +1031,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   enterprise: undefined,
   agent37: undefined,
   rentedMachines: undefined,
+  awayKeys: undefined,
   github: undefined,
 }
 
@@ -1086,7 +1088,6 @@ function windowReached(
     now: () => number
     after: Timers["after"]
     newId: () => string
-    onArtifactChanged: ArtifactChangeHub["take"]
   },
 ): ReachedGateways<GatewaySource<WindowClient>> {
   return reachedGateways(
@@ -1104,12 +1105,11 @@ function windowReached(
       bridged,
       onGateways: ports.onOrganizations,
       organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
-      source: (gatewayId, connect) =>
+      source: (_, connect) =>
         gatewaySource<WindowClient>({
           connect,
           clock: { now: parts.now, after: parts.after },
           listed: false,
-          onArtifactChanged: (change) => parts.onArtifactChanged(gatewayId, change),
         }),
       newId: parts.newId,
     }),
@@ -1118,7 +1118,8 @@ function windowReached(
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = ClientGroups &
-  ClientFollows & {
+  Omit<ClientFollows, "sessions"> & {
+    readonly sessions: Pick<ClientFollows["sessions"], "followView" | "followList">
     readonly sessionUrl?: string
     readonly productSession?: {
       readonly gatewayId: string
@@ -1173,7 +1174,6 @@ function gatewayWorkspace(
   registry: DesktopWidgetRegistry,
   apps: AppsOptions | undefined,
   reviewNotices: HostNotices | undefined,
-  onArtifactChanged: (change: ArtifactChanged) => void,
 ): GatewaySource<WindowGatewayClient> {
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
@@ -1189,7 +1189,6 @@ function gatewayWorkspace(
       clock,
       onReviewWaiting,
       onAsksWaiting,
-      onArtifactChanged,
       imageBytes,
     })
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
@@ -1197,7 +1196,6 @@ function gatewayWorkspace(
     clock,
     onReviewWaiting,
     onAsksWaiting,
-    onArtifactChanged,
     imageBytes,
     apps: gatewayApps({
       registry,

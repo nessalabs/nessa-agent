@@ -1,2 +1,2 @@
-pub const SESSION_CHALLENGE: &str = "session.challenge";
-pub const SESSION_TERMINATED: &str = "session.terminated";
+pub const CONNECTION_CHALLENGED: &str = "connection.challenged";
+pub const CONNECTION_ENDED: &str = "connection.ended";

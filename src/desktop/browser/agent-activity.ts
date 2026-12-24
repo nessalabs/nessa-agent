@@ -58,7 +58,10 @@ export function clearAgentTabs(): void {
 }
 
 export interface BrowserAgentListener {
-  on(event: "browser.agent", handler: (signal: BrowserAgentChanged) => void): () => void
+  on(
+    event: "window.agentTabsChanged",
+    handler: (signal: BrowserAgentChanged) => void,
+  ): () => void
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
 

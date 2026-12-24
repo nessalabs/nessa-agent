@@ -1,1 +1,1 @@
-pub const PAIRING_WAITING: &str = "pairing.waiting";
+pub const PAIRINGS_WAITING_CHANGED: &str = "pairings.waitingChanged";

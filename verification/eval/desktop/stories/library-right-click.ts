@@ -17,18 +17,18 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const channelId = await makeChannel(owner, randomUUID())
-    const { conversationId } = await newChat(owner, {
-      conversationId: randomUUID(),
+    const { sessionId: conversationId } = await newChat(owner, {
+      sessionId: randomUUID(),
       requestId: randomUUID(),
       agent: "codex",
-      channelId,
+      projectId: channelId,
     })
     await runTurn(
       owner,

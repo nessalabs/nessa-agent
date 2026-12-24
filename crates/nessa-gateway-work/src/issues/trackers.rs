@@ -1,14 +1,15 @@
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_contract_work::methods::{
-    IssueSlot, IssueSlotCall, IssueSlotCallError, IssueSlotClose, IssueSlotCloseError,
-    IssueSlotError, ProvidersCloseIssue, ProvidersCloseIssueError, ProvidersProbe,
-    ProvidersProbeError,
+    IssueProvidersCheck, IssueProvidersCheckError, IssueProvidersCloseIssue,
+    IssueProvidersCloseIssueError, IssuesCallSlot, IssuesCallSlotError, IssuesCloseSlot,
+    IssuesCloseSlotError, IssuesOpenSlot, IssuesOpenSlotError,
 };
 use nessa_contract_work::shapes::{
-    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotCloseParams, IssueSlotName,
-    IssueSlotParams, IssueSlotResult, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome,
-    ProviderCloseParams, ProviderCloseResult, ProviderProbeParams, ProviderProbeResult,
+    IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCheckResult,
+    IssueProvidersCloseIssueParams, IssueProvidersCloseIssueResult, IssueSlotName, IssueSyncStatus,
+    IssuesCallSlotParams, IssuesCallSlotResult, IssuesCloseSlotParams, IssuesOpenSlotParams,
+    IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_issues::application::SourceView;
@@ -59,7 +60,7 @@ pub trait Trackers: Send + Sync {
     async fn sync(
         &self,
         caller: &Caller,
-        params: &IssueSyncParams,
+        params: &IssuesSyncSourceParams,
     ) -> Result<IssueSyncStatus, TrackerRefused>;
 
     async fn open_page(
@@ -68,24 +69,27 @@ pub trait Trackers: Send + Sync {
         board: &Board,
         issue: &Issue,
         slot: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused>;
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused>;
 
     async fn call_page(
         &self,
         caller: &Caller,
         board: &Board,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused>;
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused>;
 
     fn end_page(&self, caller: &Caller, page: &str);
 
-    async fn probe(&self, caller: &Caller, params: ProviderProbeParams)
-        -> Result<(), ProbeRefused>;
+    async fn probe(
+        &self,
+        caller: &Caller,
+        params: IssueProvidersCheckParams,
+    ) -> Result<(), ProbeRefused>;
 
     async fn close_issue(
         &self,
         caller: &Caller,
-        params: ProviderCloseParams,
+        params: IssueProvidersCloseIssueParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused>;
 }
 
@@ -111,16 +115,16 @@ fn only_people<E>(caller: &Caller) -> Result<(), Refused<E>> {
 }
 
 #[async_trait]
-impl Handle<IssueSlot> for IssuesArea {
+impl Handle<IssuesOpenSlot> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSlotParams,
-    ) -> Result<IssueSlotResult, Refused<IssueSlotError>> {
+        params: IssuesOpenSlotParams,
+    ) -> Result<IssuesOpenSlotResult, Refused<IssuesOpenSlotError>> {
         let (opened, _held) = self
-            .open(IssueSlot::NAME, caller, params.owner.as_ref())
+            .open(IssuesOpenSlot::NAME, caller, params.owner.as_ref())
             .await?;
-        let issue = opened.issue(&params.issue).await?;
+        let issue = opened.issue(&params.issue_id).await?;
         self.trackers
             .open_page(caller, &opened.board, &issue, params.slot)
             .await
@@ -129,19 +133,19 @@ impl Handle<IssueSlot> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueSlotCall> for IssuesArea {
+impl Handle<IssuesCallSlot> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, Refused<IssueSlotCallError>> {
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, Refused<IssuesCallSlotError>> {
         let (opened, _held) = match self
-            .open(IssueSlotCall::NAME, caller, params.owner.as_ref())
+            .open(IssuesCallSlot::NAME, caller, params.owner.as_ref())
             .await
         {
             Ok(opened) => opened,
             Err(shut) => {
-                if shut == refused(IssueErrorCode::IssueNotPermitted) {
+                if shut == refused(IssueErrorCode::NotAllowed) {
                     self.trackers.end_page(caller, &params.page);
                 }
                 return Err(shut);
@@ -155,12 +159,12 @@ impl Handle<IssueSlotCall> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueSlotClose> for IssuesArea {
+impl Handle<IssuesCloseSlot> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSlotCloseParams,
-    ) -> Result<EmptyResult, Refused<IssueSlotCloseError>> {
+        params: IssuesCloseSlotParams,
+    ) -> Result<EmptyResult, Refused<IssuesCloseSlotError>> {
         only_people(caller)?;
         self.trackers.end_page(caller, &params.page);
         Ok(EmptyResult {})
@@ -168,37 +172,37 @@ impl Handle<IssueSlotClose> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<ProvidersProbe> for IssuesArea {
+impl Handle<IssueProvidersCheck> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ProviderProbeParams,
-    ) -> Result<ProviderProbeResult, Refused<ProvidersProbeError>> {
+        params: IssueProvidersCheckParams,
+    ) -> Result<IssueProvidersCheckResult, Refused<IssueProvidersCheckError>> {
         only_people(caller)?;
         match self.trackers.probe(caller, params).await {
-            Ok(()) => Ok(ProviderProbeResult { readable: true }),
+            Ok(()) => Ok(IssueProvidersCheckResult { readable: true }),
             Err(ProbeRefused::NotAsked(shared)) => Err(Refused::Shared(shared)),
             Err(ProbeRefused::Asked(shared)) => Err(Refused::UnknownShared(shared)),
             Err(ProbeRefused::NotRecorded { asked: true }) => {
-                Err(Refused::Unknown(ProvidersProbeError::AuditUnavailable))
+                Err(Refused::Unknown(IssueProvidersCheckError::AuditUnavailable))
             }
             Err(ProbeRefused::NotRecorded { asked: false }) => {
-                Err(Refused::Because(ProvidersProbeError::AuditUnavailable))
+                Err(Refused::Because(IssueProvidersCheckError::AuditUnavailable))
             }
         }
     }
 }
 
 #[async_trait]
-impl Handle<ProvidersCloseIssue> for IssuesArea {
+impl Handle<IssueProvidersCloseIssue> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ProviderCloseParams,
-    ) -> Result<ProviderCloseResult, Refused<ProvidersCloseIssueError>> {
+        params: IssueProvidersCloseIssueParams,
+    ) -> Result<IssueProvidersCloseIssueResult, Refused<IssueProvidersCloseIssueError>> {
         only_people(caller)?;
         match self.trackers.close_issue(caller, params).await {
-            Ok(outcome) => Ok(ProviderCloseResult { outcome }),
+            Ok(outcome) => Ok(IssueProvidersCloseIssueResult { outcome }),
             Err(refusal) => Err(turned_down(refusal)),
         }
     }

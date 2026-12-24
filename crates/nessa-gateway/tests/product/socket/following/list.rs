@@ -1,4 +1,6 @@
+use super::held_list::HeldList;
 use super::*;
+use crate::conversation::application::{ConversationRepository, OwnerTransfer, TransferredWork};
 use crate::conversation::application::{
     ConversationSummaries, ShareGrantTransition, MAX_LISTED_CONVERSATIONS,
 };
@@ -7,22 +9,20 @@ use crate::product::following::{ConversationList, LIST_GATHERS};
 use crate::product::shared_chat::{
     OpenedReplica, SharedCatalogue, SharedChats, SharedFileRead, SharedFileRequest,
 };
-use crate::conversation::application::{ConversationRepository, OwnerTransfer, TransferredWork};
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
-use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::CreationStorage;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_gateway_follows::{
     contract_tests::{log_contract, LogHarness, SourceHarness},
     Followed, Place, Then,
 };
 use nessa_session_view::domain::{ConversationPreview, ConversationSummary};
+use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 use paired_lists::stored_row;
 use tokio::sync::Mutex as AsyncMutex;
-use super::held_list::HeldList;
 
 async fn says(fixture: &SubscriptionFixture, chat: &ConversationId, said: &str, at: u64) {
     let preview = Some(ConversationPreview::new(said).unwrap());
@@ -33,11 +33,11 @@ async fn says(fixture: &SubscriptionFixture, chat: &ConversationId, said: &str, 
 
 async fn archive(fixture: &SubscriptionFixture, chat: &ConversationId, archived: bool) {
     let request = Uuid::new_v4().to_string();
-    let params = json!({"conversationId": chat.to_string(), "requestId": request});
+    let params = json!({"sessionId": chat.to_string(), "requestId": request});
     let method = if archived {
-        "conversation.archive"
+        "sessions.archive"
     } else {
-        "conversation.unarchive"
+        "sessions.unarchive"
     };
     let reply = fixture.call(method, params).await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -148,7 +148,10 @@ async fn spec_follow_030_a_client_goes_on_from_its_place_on_another_connection()
     let other = client
         .follow_list(json!({"after": list.place, "archived": true}))
         .await;
-    assert_eq!(other.starts, 1, "a place of the list is none of the archive");
+    assert_eq!(
+        other.starts, 1,
+        "a place of the list is none of the archive"
+    );
     assert_eq!(other.ids(), [gone.to_string()].into());
     client.close().await;
 }
@@ -166,7 +169,9 @@ async fn spec_follow_030_archived_chats_leave_one_list_and_join_the_other() {
     client.list_moves(&mut active).await;
     assert!(active.ids().is_empty());
     archive(&fixture, &chat, false).await;
-    client.list_until(&mut active, |list| !list.ids().is_empty()).await;
+    client
+        .list_until(&mut active, |list| !list.ids().is_empty())
+        .await;
     assert_eq!((active.starts, archived.starts), (1, 1));
     client.close().await;
     let mut client = fixture.connect();
@@ -188,18 +193,18 @@ async fn spec_follow_030_a_rename_reaches_the_list_and_the_view() {
     let mut list = listing.follow_list(json!({})).await;
     assert_ne!(list.row(&fixture.id)["title"], "Lisbon in May");
     let mut viewing = fixture.connect();
-    let view = viewing.subscribe("view", &fixture.id).await;
+    let follow = viewing.follow_view("view", &fixture.id).await;
     let params = json!({
-        "conversationId": fixture.id.to_string(),
+        "sessionId": fixture.id.to_string(),
         "requestId": "rename",
         "title": "Lisbon in May",
     });
-    let renamed = fixture.call("conversation.rename", params).await;
+    let renamed = fixture.call("sessions.rename", params).await;
     assert_eq!(renamed["payload"]["applied"], true, "{renamed}");
     let named = |list: &HeldList| list.row(&fixture.id)["title"] == "Lisbon in May";
     listing.list_until(&mut list, named).await;
-    let named = |frame: &Value| frame["payload"]["view"]["title"] == "Lisbon in May";
-    viewing.until(&view, named).await;
+    let named = |frame: &Value| view(frame)["title"] == "Lisbon in May";
+    viewing.until(&follow, named).await;
     listing.close().await;
     viewing.close().await;
 }
@@ -213,7 +218,9 @@ async fn spec_follow_030_a_wake_that_changes_no_row_tells_nothing() {
     fixture.commit(&quiet).await;
     client.list_rests(&list).await;
     fixture.turn("turn-1").await;
-    client.list_until(&mut list, |list| list.ids().len() == 1).await;
+    client
+        .list_until(&mut list, |list| list.ids().len() == 1)
+        .await;
     client.close().await;
 }
 
@@ -244,7 +251,9 @@ async fn spec_follow_031_what_runs_is_told_as_it_starts_and_ends() {
     let mut client = fixture.connect();
     let mut list = client.follow_list(json!({})).await;
     client
-        .list_until(&mut list, |list| list.doing(&fixture.id)["running"] == false)
+        .list_until(&mut list, |list| {
+            list.doing(&fixture.id)["running"] == false
+        })
         .await;
     let (release, gate) = tokio::sync::oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
@@ -256,7 +265,9 @@ async fn spec_follow_031_what_runs_is_told_as_it_starts_and_ends() {
     assert!(since <= list.server_now_ms());
     release.send(()).unwrap();
     client
-        .list_until(&mut list, |list| list.doing(&fixture.id)["running"] == false)
+        .list_until(&mut list, |list| {
+            list.doing(&fixture.id)["running"] == false
+        })
         .await;
     assert_eq!(list.doing(&fixture.id).get("runningSinceMs"), None);
     assert_eq!(list.starts, 1);
@@ -293,7 +304,7 @@ async fn spec_follow_031_what_runs_is_known_before_the_rows() {
     fixture.turn("turn-1").await;
     let mut client = fixture.connect();
     let asked = json!({"followId": "list"});
-    assert_eq!(client.ask("conversation.followList", asked).await["ok"], true);
+    assert_eq!(client.ask("sessions.followList", asked).await["ok"], true);
     let mut kinds = Vec::new();
     loop {
         let told = client.told("list").await;
@@ -323,9 +334,13 @@ async fn spec_follow_030_a_grant_changes_what_a_paired_device_is_told() {
     client.list_rests(&list).await;
     let read = ShareGrantTransition::Grant(ShareAccess::read());
     fixture.grant_on(&hidden, read).await;
-    client.list_until(&mut list, |list| list.ids().len() == 2).await;
+    client
+        .list_until(&mut list, |list| list.ids().len() == 2)
+        .await;
     fixture.grant_on(&shown, ShareGrantTransition::Revoke).await;
-    client.list_until(&mut list, |list| list.ids().len() == 1).await;
+    client
+        .list_until(&mut list, |list| list.ids().len() == 1)
+        .await;
     assert_eq!(list.ids(), [hidden.to_string()].into());
     client.close().await;
 }
@@ -342,7 +357,7 @@ impl SharedChats for OneSharedChat {
             Vec::new()
         } else {
             vec![serde_json::from_value(json!({
-                "conversationId": Uuid::from_u128(77).to_string(),
+                "sessionId": Uuid::from_u128(77).to_string(),
                 "title": "Elsewhere",
                 "preview": null,
                 "createdAtMs": 1,
@@ -450,7 +465,7 @@ async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
         (&fixture.session, 1),
     ] {
         let (facts, _) = rests(&mut list, session).await;
-        let chats = fact(&facts, "shared")["conversations"].as_array();
+        let chats = fact(&facts, "shared")["sessions"].as_array();
         assert_eq!(chats.unwrap().len(), sees);
     }
 }
@@ -460,7 +475,11 @@ async fn left(
     fixture: &SubscriptionFixture,
     after: &mut Option<Place>,
 ) -> Vec<String> {
-    let read = list.read(&fixture.session, after.as_ref()).await.ok().unwrap();
+    let read = list
+        .read(&fixture.session, after.as_ref())
+        .await
+        .ok()
+        .unwrap();
     assert_eq!(read.start, after.is_none());
     if let Then::Rest { place, .. } = read.then {
         *after = place;
@@ -523,7 +542,10 @@ async fn spec_follow_030_a_chat_that_is_not_on_the_list_is_told_once_at_most() {
     assert_eq!(told, [chat.to_string()]);
     for (now, leaves) in [(true, 0), (false, 1)] {
         archive(&fixture, &chat, now).await;
-        assert_eq!(left(&mut archived, &fixture, &mut place).await.len(), leaves);
+        assert_eq!(
+            left(&mut archived, &fixture, &mut place).await.len(),
+            leaves
+        );
     }
 }
 

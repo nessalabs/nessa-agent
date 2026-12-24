@@ -3,7 +3,7 @@ import {
   type Page,
   type PageLiveRelease,
   type PageRelease as WireRelease,
-  type PageStandingResult,
+  type PagesGetStandingResult,
   type PageSummary as WireSummary,
 } from "@nessa/client/internal"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
@@ -29,7 +29,7 @@ const dayLasts = 24 * 60 * 60_000
 
 export interface AroundPage {
   readonly here: ArtifactHere | undefined
-  readonly standing: PageStandingResult | undefined
+  readonly standing: PagesGetStandingResult | undefined
   readonly lastLive: WireRelease | undefined
   readonly username: string | undefined
 }
@@ -60,7 +60,7 @@ export function firstRules(kind: PageKind): PublishRules {
 export function lastLiveOf(releases: readonly WireRelease[]): WireRelease | undefined {
   return releases.reduce<WireRelease | undefined>(
     (last, each) =>
-      each.lastLiveAt !== undefined && each.lastLiveAt > (last?.lastLiveAt ?? -1)
+      each.lastLiveAtMs !== undefined && each.lastLiveAtMs > (last?.lastLiveAtMs ?? -1)
         ? each
         : last,
     undefined,
@@ -68,7 +68,7 @@ export function lastLiveOf(releases: readonly WireRelease[]): WireRelease | unde
 }
 
 export function summaryOf(gatewayId: string, summary: WireSummary): PageSummary {
-  const { artifactId, release, artifactVersion, publishedAt } = summary
+  const { artifactId, release, artifactVersion, publishedAtMs: publishedAt } = summary
   return {
     pageId: qualifyEntityId(gatewayId, summary.pageId),
     ...(artifactId === undefined ? {} : { artifact: { gatewayId, artifactId } }),
@@ -81,7 +81,7 @@ export function summaryOf(gatewayId: string, summary: WireSummary): PageSummary 
     ...(release === undefined ? {} : { releaseId: release }),
     ...(artifactVersion === undefined ? {} : { liveVersion: artifactVersion }),
     ...(publishedAt === undefined ? {} : { publishedAt }),
-    change: summary.change,
+    change: summary.revision,
     yourRole: summary.role,
   }
 }
@@ -103,29 +103,29 @@ function draftOf(
 
 function lastSeen(lastLive: WireRelease | undefined) {
   if (!lastLive) return {}
-  const { release, artifactVersion, lastLiveAt } = lastLive
+  const { release, artifactVersion, lastLiveAtMs: lastLiveAt } = lastLive
   return {
     releaseId: release,
     ...(artifactVersion === undefined ? {} : { liveVersion: artifactVersion }),
-    ...(lastLiveAt === undefined ? {} : { publishedAt: lastLiveAt }),
+    ...(lastLiveAt === undefined ? {} : { publishedAtMs: lastLiveAt }),
   }
 }
 
 function readyOf(
   here: ArtifactHere | undefined,
   liveVersion: number | undefined,
-  standing: PageStandingResult | undefined,
+  standing: PagesGetStandingResult | undefined,
 ): ReadyVersion | undefined {
   if (!here) return undefined
   const version = standing?.newest ?? here.version
   const isNewer = liveVersion === undefined ? !standing?.published : version > liveVersion
-  return isNewer ? { version, at: here.recordedAt } : undefined
+  return isNewer ? { version, at: here.recordedAtMs } : undefined
 }
 
 export function pageAt(
   page: PublishedPage,
   here: ArtifactHere | undefined,
-  standing: PageStandingResult,
+  standing: PagesGetStandingResult,
 ): PublishedPage {
   const { hasLive: _before, ...rest } = withReady(
     page,
@@ -141,7 +141,7 @@ export function pageOf(gatewayId: string, page: Page, around: AroundPage): Publi
     ...lastSeen(around.lastLive),
   }
   const ready = readyOf(around.here, summary.liveVersion, around.standing)
-  const { together: on, anyone, change } = page.live
+  const { together: on, anyone, revision: change } = page.live
   return {
     ...summary,
     options: page.options,
@@ -161,7 +161,7 @@ export function releaseOf({
   artifactVersion,
   note,
   by,
-  at,
+  atMs: at,
   live,
 }: WireRelease): PageRelease {
   return {
@@ -174,12 +174,12 @@ export function releaseOf({
   }
 }
 
-type Clashing = PageStandingResult & {
+type Clashing = PagesGetStandingResult & {
   readonly live: PageLiveRelease
   readonly newest: number
 }
 
-function isClashing(standing: PageStandingResult): standing is Clashing {
+function isClashing(standing: PagesGetStandingResult): standing is Clashing {
   const { live, newest, hasLive, published, merging } = standing
   if (!live || newest === undefined) return false
   return merging !== undefined || (!hasLive && !published)
@@ -193,7 +193,7 @@ function numberFor(text: string): number {
 }
 
 export function clashingVersion(
-  standing: PageStandingResult,
+  standing: PagesGetStandingResult,
 ): { readonly change: number; readonly over: number } | undefined {
   if (!isClashing(standing)) return undefined
   const { live, newest, merging } = standing
@@ -210,7 +210,7 @@ export interface AroundClash {
 }
 
 function mergeOf(
-  { merging, hasLive }: PageStandingResult,
+  { merging, hasLive }: PagesGetStandingResult,
   isMerging: boolean,
 ): PageClash["merge"] {
   if (merging === undefined || !hasLive) return { kind: "not_started" }
@@ -218,7 +218,7 @@ function mergeOf(
 }
 
 export function clashOf(
-  standing: PageStandingResult,
+  standing: PagesGetStandingResult,
   { here, lastLive, isMerging }: AroundClash,
 ): PageClash | null {
   const clashing = clashingVersion(standing)
@@ -229,9 +229,9 @@ export function clashOf(
     theirs: {
       personId: live.personId ?? live.release,
       by: live.by ?? SOMEONE,
-      at: live.at ?? lastLive?.lastLiveAt ?? here.recordedAt,
+      at: live.atMs ?? lastLive?.lastLiveAtMs ?? here.recordedAtMs,
     },
-    yours: { personId: you ?? "you", at: here.recordedAt },
+    yours: { personId: you ?? "you", at: here.recordedAtMs },
     merge: mergeOf(standing, isMerging),
   }
 }

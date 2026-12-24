@@ -28,8 +28,8 @@ export default story(
         await feed.until(() => openIn(other) === 1, "the new project's issue counted")
         assert.equal(openIn("default"), 1)
         await writer.issues.setStatus({
-          issue: made.issueId,
-          version: made.version,
+          issueId: made.issueId,
+          ifRevision: made.revision,
           action: "close",
         })
         await feed.until(

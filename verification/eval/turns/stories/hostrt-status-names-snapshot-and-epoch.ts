@@ -13,7 +13,7 @@ async function stamped(client: PersonClient) {
   assert.ok(status.snapshotId >= 1, `snapshotId ${status.snapshotId}`)
   for (const [what, answer] of [
     ["agents.list", listed],
-    ["agents.describe", described],
+    ["agents.listDetails", described],
   ] as const) {
     assert.equal(
       answer.gatewayEpoch,
@@ -25,8 +25,8 @@ async function stamped(client: PersonClient) {
   assert.equal(listed.catalog.source, "baseline")
   assert.ok(listed.catalog.revision >= 1)
   assert.deepEqual(
-    status.agents.map((each) => each.agent),
-    described.agents.map((each) => each.name),
+    status.items.map((each) => each.agent),
+    described.items.map((each) => each.name),
     "runtimeStatus names every described agent, in listing order",
   )
   return status
@@ -41,7 +41,7 @@ export default story(
   },
   async ({ world, people }) => {
     const before = await stamped(await people.owner.app())
-    for (const status of before.agents) {
+    for (const status of before.items) {
       assert.equal(status.provisional, false)
       assert.equal(status.pinned, false)
     }
@@ -50,11 +50,11 @@ export default story(
     assert.equal(recheck.gatewayEpoch, before.gatewayEpoch)
     assert.deepEqual(
       recheck.generations.map((each) => each.agent).sort(),
-      before.agents.map((each) => each.agent).sort(),
+      before.items.map((each) => each.agent).sort(),
       "Re-check answers a generation for every agent",
     )
     for (const each of recheck.generations) {
-      const held = before.agents.find((status) => status.agent === each.agent)
+      const held = before.items.find((status) => status.agent === each.agent)
       assert.ok(each.generation > held!.generation, `${each.agent} generation moves on`)
     }
     assert.equal(

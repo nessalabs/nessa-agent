@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import described from "../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../onboarding/model/onboarding"
@@ -9,7 +9,7 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import "../styles.css"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const agent = new URLSearchParams(window.location.search).get("agent") ?? "claude"
 

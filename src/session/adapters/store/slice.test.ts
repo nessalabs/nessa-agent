@@ -19,10 +19,10 @@ const readyPayload = {
     membershipId: "panel-member",
     credentialId: "panel-token",
     audienceId: "gateway",
-    expiresAt: null,
+    expiresAtSeconds: null,
     grants: [],
     complete: true as const,
-    methods: ["server.health"],
+    methods: ["gateway.getHealth"],
   },
   health: { ok: true as const, runtimeStatus: "ready" as const, uptimeMs: 1 },
 }

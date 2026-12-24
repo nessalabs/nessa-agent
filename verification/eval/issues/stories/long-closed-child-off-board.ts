@@ -29,22 +29,26 @@ export default story(
       await client.issues.create({
         projectId: "default",
         title: "Still open",
-        parent: parent.issueId,
+        parentIssueId: parent.issueId,
       })
       const child = (
         await client.issues.create({
           projectId: "default",
           title: "Closed long ago",
-          parent: parent.issueId,
+          parentIssueId: parent.issueId,
         })
       ).issue
       return client.issues
-        .setStatus({ issue: child.issueId, version: child.version, action: "close" })
+        .setStatus({
+          issueId: child.issueId,
+          ifRevision: child.revision,
+          action: "close",
+        })
         .then(({ issue }) => issue)
     })
     const window = await ownerWindow(people)
     const page = window.page
-    await page.clock.install({ time: closed.updatedAt + PAST_THE_DONE_COLUMN })
+    await page.clock.install({ time: closed.updatedAtMs + PAST_THE_DONE_COLUMN })
     await page.reload()
     await openProjectTasks(page)
     await page.getByRole("tab", { name: /^All/ }).click()

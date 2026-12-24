@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_contract_work::methods::ArtifactRead;
+use nessa_contract_work::methods::ArtifactsRead;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{Caller, LaneSizes, Lanes, WayIn};
 use nessa_gateway_frame_core::Happened;
@@ -31,7 +31,7 @@ impl HeldFiles for Files {
 
 fn params(more: Value) -> Value {
     let mut params = json!({
-        "digest": format!("sha256:{}", "ab".repeat(32)), "mimeType": "text/plain",
+        "digest": format!("sha256:{}", "ab".repeat(32)), "mediaType": "text/plain",
         "size": 40, "offset": 8, "maxBytes": 4
     });
     for (field, value) in more.as_object().unwrap() {
@@ -45,7 +45,7 @@ async fn asked(files: Arc<Files>, params: Value) -> Told {
     let connected = connected(person("ann", "org"));
     let ends = Arc::new(KeptEnds::default());
     let request = areas
-        .request(ArtifactRead::NAME, "frame".into(), params, connected, ends)
+        .request(ArtifactsRead::NAME, "frame".into(), params, connected, ends)
         .expect("the area has the method");
     let lanes = Lanes::new(LaneSizes {
         requests: 1,
@@ -63,7 +63,7 @@ async fn asked(files: Arc<Files>, params: Value) -> Told {
 #[tokio::test]
 async fn spec_workarea_044_a_range_is_read_from_the_chat_or_the_artifact_that_holds_it() {
     for (holder, held_by) in [
-        (json!({"conversationId": CHAT}), "chat"),
+        (json!({"sessionId": CHAT}), "chat"),
         (json!({"artifactId": FILE}), "artifact"),
     ] {
         let files = Arc::new(Files::default());
@@ -91,11 +91,11 @@ async fn spec_workarea_044_a_range_nobody_could_hold_is_not_looked_for() {
     let files = Arc::new(Files::default());
     for wrong in [
         json!({}),
-        json!({"conversationId": CHAT, "artifactId": FILE}),
-        json!({"conversationId": ""}),
+        json!({"sessionId": CHAT, "artifactId": FILE}),
+        json!({"sessionId": ""}),
         json!({"artifactId": "short"}),
         json!({"artifactId": FILE, "digest": "sha256:short"}),
-        json!({"artifactId": FILE, "mimeType": "not a type"}),
+        json!({"artifactId": FILE, "mediaType": "not a type"}),
         json!({"artifactId": FILE, "size": 0}),
     ] {
         let Told::Refusal(refusal) = asked(files.clone(), params(wrong.clone())).await else {
@@ -109,23 +109,23 @@ async fn spec_workarea_044_a_range_nobody_could_hold_is_not_looked_for() {
 #[tokio::test]
 async fn spec_workarea_044_each_refusal_keeps_its_own_code() {
     for (code, told) in [
-        ("conversation_not_found", "conversation_not_found"),
-        ("conversation_deleted", "conversation_deleted"),
+        ("session_not_found", "session_not_found"),
+        ("session_deleted", "session_deleted"),
         ("capabilities_refused", "capabilities_refused"),
         ("attachment_not_found", "attachment_not_found"),
         ("attachment_unavailable", "attachment_unavailable"),
         ("artifact_not_found", "artifact_not_found"),
-        ("conversations_not_configured", "unknown_method"),
+        ("not_supported", "not_supported"),
         ("invalid_request", "invalid_request"),
-        ("forbidden", "forbidden"),
-        ("unauthorized", "unauthorized"),
-        ("something_new", "temporarily_unavailable"),
+        ("not_allowed", "not_allowed"),
+        ("not_signed_in", "not_signed_in"),
+        ("something_new", "unavailable"),
     ] {
         let files = Arc::new(Files {
             refuses: Some(code),
             ..Files::default()
         });
-        let holder = json!({"conversationId": CHAT});
+        let holder = json!({"sessionId": CHAT});
         let Told::Refusal(refusal) = asked(files, params(holder)).await else {
             panic!("{code} was answered");
         };

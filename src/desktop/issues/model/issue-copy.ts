@@ -5,7 +5,7 @@ export type FeedPhase = "idle" | "loading" | "live" | "catchingUp" | "down" | "e
 export interface CardShape {
   readonly issueId: string
   readonly changeSeq: number
-  readonly version: number
+  readonly revision: number
   readonly status: string
   readonly number?: number
   readonly parentId?: string
@@ -276,7 +276,7 @@ export function moveSent<C extends CardShape, D>(
       ...copy.pending,
       [move.issueId]: {
         requestId: move.requestId,
-        baseVersion: card.version,
+        baseVersion: card.revision,
         to: move.to,
       },
     },

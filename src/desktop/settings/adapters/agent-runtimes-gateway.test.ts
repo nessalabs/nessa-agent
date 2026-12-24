@@ -17,13 +17,13 @@ describe("RUNUPD-003: a refused runtime command says what the gateway answered",
       reason: "temporary_folder",
     })
     expect(refused("agent_runtime_managed")).toEqual({ kind: "managed" })
-    expect(refused("forbidden")).toEqual({ kind: "forbidden" })
+    expect(refused("not_allowed")).toEqual({ kind: "not_allowed" })
     expect(refused("agent_runtime_storage_failed")).toEqual({ kind: "not-saved" })
     expect(refused("agent_runtime_audit_failed")).toEqual({ kind: "not-saved" })
-    expect(refused("temporarily_unavailable")).toEqual({ kind: "busy" })
+    expect(refused("busy")).toEqual({ kind: "busy" })
     expect(refused("request_reused")).toEqual({ kind: "busy" })
     expect(refused("invalid_request")).toEqual({ kind: "not-a-path" })
-    expect(refused("conversations_not_configured")).toEqual({ kind: "no-agents" })
+    expect(refused("not_supported")).toEqual({ kind: "no-agents" })
   })
 
   it("never says the gateway was unreachable when it answered", () => {
@@ -63,7 +63,7 @@ describe("AGENT-042: agents.setEnabled through the Agents tab", () => {
     })
     await gateway.setEnabled("quokka", undefined, "r2")
     expect(asked.map(({ params }) => params)).toEqual([
-      { agent: "quokka", enabled: true, launchDigest: "a".repeat(64), requestId: "r1" },
+      { agent: "quokka", enabled: true, ifLaunchDigest: "a".repeat(64), requestId: "r1" },
       { agent: "quokka", enabled: false, requestId: "r2" },
     ])
   })
@@ -75,7 +75,7 @@ describe("AGENT-042: agents.setEnabled through the Agents tab", () => {
           details: { reason: "temporary_folder" },
         })
       },
-      "agents.recheckRuntimes": () => {
+      "agents.checkRuntimes": () => {
         throw losing()
       },
     })

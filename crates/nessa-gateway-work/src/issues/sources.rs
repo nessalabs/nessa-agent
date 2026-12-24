@@ -3,25 +3,26 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_contract_work::methods::{
-    IssueReadSource, IssueReadSourceError, IssueSetSource, IssueSetSourceError, IssueSync,
-    IssueSyncError,
+    IssuesGetSource, IssuesGetSourceError, IssuesSetSource, IssuesSetSourceError, IssuesSyncSource,
+    IssuesSyncSourceError,
 };
 use nessa_contract_work::shapes::{
-    IssueErrorCode, IssueReadSourceParams, IssueSetSourceParams, IssueSourceResult,
-    IssueSyncParams, IssueSyncResult,
+    IssueErrorCode, IssueSourceResult, IssuesGetSourceParams, IssuesSetSourceParams,
+    IssuesSyncSourceParams, IssuesSyncSourceResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{IssueSources, SourceKind, SourceRefused};
 use nessa_issues::domain::ProjectId;
 use nessa_issues_wire::{repository, source_error_code, source_result, sync_status, Malformed};
 use nessa_product_values::Method;
+use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
 use super::refusals::{malformed, refused, unsure, Told};
 use super::trackers::{turned_down, Selected, Standstill};
 use super::{IssuesArea, Opened};
 
-type Change = Result<IssueSourceResult, Refused<IssueSetSourceError>>;
+type Change = Result<IssueSourceResult, Refused<IssuesSetSourceError>>;
 
 fn unchanged<E: Told>(refusal: SourceRefused) -> Refused<E> {
     let told = refused(source_error_code(refusal));
@@ -41,7 +42,7 @@ fn unread<E: Told>(refusal: SourceRefused) -> Refused<E> {
 impl Opened<'_> {
     fn sources<E: Told>(&self) -> Result<Arc<IssueSources>, Refused<E>> {
         let sources = self.issues.sources().cloned();
-        sources.ok_or_else(|| refused(IssueErrorCode::IssuesUnavailable))
+        sources.ok_or_else(|| refused(IssueErrorCode::Unavailable))
     }
 
     fn is_their_own(&self) -> bool {
@@ -65,7 +66,7 @@ impl Opened<'_> {
         }
         match sources.pending(owner, project.clone()).await {
             Ok(true) => Ok(project),
-            Ok(false) => Err(refused(IssueErrorCode::IssueNotPermitted)),
+            Ok(false) => Err(refused(IssueErrorCode::NotAllowed)),
             Err(refusal) => Err(unread(refusal)),
         }
     }
@@ -100,21 +101,21 @@ impl Opened<'_> {
             }
         })
         .await
-        .map_err(|_| Refused::Unknown(IssueSetSourceError::IssuesUnavailable))?
+        .map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?
         .map_err(unchanged)?;
         Ok(source_result(&project, &view))
     }
 }
 
 #[async_trait]
-impl Handle<IssueReadSource> for IssuesArea {
+impl Handle<IssuesGetSource> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueReadSourceParams,
-    ) -> Result<IssueSourceResult, Refused<IssueReadSourceError>> {
+        params: IssuesGetSourceParams,
+    ) -> Result<IssueSourceResult, Refused<IssuesGetSourceError>> {
         let (opened, _held) = self
-            .open(IssueReadSource::NAME, caller, params.owner.as_ref())
+            .open(IssuesGetSource::NAME, caller, params.owner.as_ref())
             .await?;
         let sources = opened.sources()?;
         let project = opened.sourced(&sources, &params.project_id).await?;
@@ -131,14 +132,14 @@ impl Handle<IssueReadSource> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueSetSource> for IssuesArea {
-    async fn handle(&self, caller: &Caller, params: IssueSetSourceParams) -> Change {
+impl Handle<IssuesSetSource> for IssuesArea {
+    async fn handle(&self, caller: &Caller, params: IssuesSetSourceParams) -> Change {
         if params.source.kind == "provider" {
             return self.choose_provider(caller, params).await;
         }
         let repository = repository(&params.source).map_err(malformed)?;
         let (opened, _held) = self
-            .open(IssueSetSource::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetSource::NAME, caller, params.owner.as_ref())
             .await?;
         let sources = opened.sources()?;
         let steady = self.moves.steady().await;
@@ -149,16 +150,19 @@ impl Handle<IssueSetSource> for IssuesArea {
             .await
             .map_err(unread)?;
         let version = current.row.as_ref().map_or(0, |row| row.version);
-        if params.source_version.is_some_and(|named| named != version) {
-            return Err(refused(IssueErrorCode::IssueSourceStale));
+        if params
+            .if_source_revision
+            .is_some_and(|named| named != version)
+        {
+            return Err(refused(IssueErrorCode::RevisionMoved));
         }
         if matches!(current.kind, SourceKind::Provider(_)) {
             if repository.is_some() || !opened.is_their_own() {
-                return Err(refused(IssueErrorCode::IssueNotPermitted));
+                return Err(refused(IssueErrorCode::NotAllowed));
             }
             let version = params
-                .source_version
-                .ok_or_else(|| refused(IssueErrorCode::IssueSourceStale))?;
+                .if_source_revision
+                .ok_or_else(|| refused(IssueErrorCode::RevisionMoved))?;
             drop(steady);
             let standstill = self
                 .trackers
@@ -174,7 +178,7 @@ impl Handle<IssueSetSource> for IssuesArea {
                 owner,
                 project.clone(),
                 repository,
-                params.source_version,
+                params.if_source_revision,
                 &steady,
             )
             .await
@@ -184,20 +188,20 @@ impl Handle<IssueSetSource> for IssuesArea {
 }
 
 impl IssuesArea {
-    async fn choose_provider(&self, caller: &Caller, params: IssueSetSourceParams) -> Change {
+    async fn choose_provider(&self, caller: &Caller, params: IssuesSetSourceParams) -> Change {
         let (Some(version), Some(provider), None) = (
-            params.source_version,
+            params.if_source_revision,
             params.source.provider_id.as_deref(),
             params.source.repository.as_deref(),
         ) else {
             return Err(malformed(Malformed));
         };
         let (opened, _held) = self
-            .open(IssueSetSource::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetSource::NAME, caller, params.owner.as_ref())
             .await?;
         let sources = opened.sources()?;
         if !opened.is_their_own() {
-            return Err(refused(IssueErrorCode::IssueNotPermitted));
+            return Err(refused(IssueErrorCode::NotAllowed));
         }
         let Selected {
             project,
@@ -215,20 +219,20 @@ impl IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueSync> for IssuesArea {
+impl Handle<IssuesSyncSource> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSyncParams,
-    ) -> Result<IssueSyncResult, Refused<IssueSyncError>> {
+        params: IssuesSyncSourceParams,
+    ) -> Result<IssuesSyncSourceResult, Refused<IssuesSyncSourceError>> {
         let (opened, _held) = self
-            .open(IssueSync::NAME, caller, params.owner.as_ref())
+            .open(IssuesSyncSource::NAME, caller, params.owner.as_ref())
             .await?;
         let sources = opened.sources()?;
-        if params.provider_source_version.is_some() {
+        if params.if_source_revision.is_some() {
             let status = self.trackers.sync(caller, &params).await;
             let status = status.map_err(turned_down)?;
-            return Ok(IssueSyncResult { status });
+            return Ok(IssuesSyncSourceResult { status });
         }
         let _steady = self.moves.steady().await;
         let project = opened.sourced(&sources, &params.project_id).await?;
@@ -236,7 +240,7 @@ impl Handle<IssueSync> for IssuesArea {
             .sync(opened.board.owner.clone(), project)
             .await
             .map_err(unchanged)?;
-        Ok(IssueSyncResult {
+        Ok(IssuesSyncSourceResult {
             status: sync_status(&view),
         })
     }

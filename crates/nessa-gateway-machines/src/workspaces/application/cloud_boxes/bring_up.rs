@@ -365,7 +365,9 @@ impl CloudBoxes {
         let new = placed.record.url.is_none();
         let set_up = async {
             if new {
-                self.setup.install(connection.as_ref()).await?;
+                self.setup
+                    .install(connection.as_ref(), placed.record.made_for)
+                    .await?;
             }
             self.setup.enroll(connection.as_ref()).await
         };

@@ -25,7 +25,7 @@ export default story(
       for (let index = 0; index < CONVERSATIONS; index += 1) {
         const client = clients[index % clients.length]!
         const made = await newChat(client, { agent: "codex" })
-        created.push({ id: made.conversationId, client })
+        created.push({ id: made.sessionId, client })
       }
 
       for (let round = 0; round < ROUNDS; round += 1) {
@@ -39,7 +39,7 @@ export default story(
           const settled = await waitFor(
             async () => {
               const view = await entry.client.sessions.get({
-                conversationId: entry.id,
+                sessionId: entry.id,
               })
               return (
                 view.messages.find(
@@ -57,7 +57,7 @@ export default story(
 
       const listings = await Promise.all(clients.map((client) => client.sessions.list()))
       for (const listed of listings) {
-        const ids = new Set(listed.conversations.map((each) => each.conversationId))
+        const ids = new Set(listed.items.map((each) => each.sessionId))
         for (const entry of created) {
           assert.equal(ids.has(entry.id), true, `socket listed conversation ${entry.id}`)
         }

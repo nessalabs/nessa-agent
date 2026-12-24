@@ -23,14 +23,14 @@ Every message runs only on the selection it was written for.
   native fallback pair (`M.state='handed_off'` + `S.origin='set_model_fallback'`
   with agreeing fields), or cross-agent handoff (`origin='switch_agent'`). Any
   other combination is damaged metadata (`ConversationError::Metadata`). Both
-  `conversation.setModel` and `conversation.switchAgent` consult the resolver
+  `sessions.setModel` and `sessions.setAgent` consult the resolver
   after authorization and before any journal write.
-- **Public `conversation.switchAgent` stays cross-agent.** Asking `switchAgent`
+- **Public `sessions.setAgent` stays cross-agent.** Asking `switchAgent`
   for the conversation's current agent is refused `invalid_request` (checked
   after the resolver so settled retries still replay). Same-agent handoffs exist
-  only inside `conversation.setModel`.
+  only inside `sessions.setModel`.
 - **Approval mode on a switch (`target_mode`).** Resolved via
-  `ConversationAgentSource::resolve_for` before any write (stepping down to
+  `SessionAgentSource::resolve_for` before any write (stepping down to
   `ask` when `prior_mode` is `ApprovalModeUnavailable`), persisted on the
   pending `agent_switches` row, used to plan every opening, and verified after
   `Agent::prepare` before `authorize_attachment`. Because the SDK writes the
@@ -52,10 +52,10 @@ Every message runs only on the selection it was written for.
   already-admitted switch (`settle_switch`, `settle_if_saved`, `finish_switch`)
   takes no lock so background opening completion never deadlocks a foreground
   caller holding the lock.
-- **Wire contract & desktop intent.** `conversation.send` and
-  `conversation.steer` carry optional `expectedSelection: { agent, model }`;
-  `conversation.setModel` carries optional `agent`; `conversation.switchAgent`
-  returns `ConversationSwitchAgentResult { requestId, applied, approvalMode? }`
+- **Wire contract & desktop intent.** `sessions.send` and
+  `sessions.steer` carry optional `ifSelection: { agent, model }`;
+  `sessions.setModel` carries optional `agent`; `sessions.setAgent`
+  returns `SessionsSetAgentResult { requestId, applied, approvalMode? }`
   with `applied = true <=> approvalMode` present. Desktop outbox entries capture
   immutable `selection: { agent, modelId }` at enqueue and fix
   `attempt: { requestId, method }` at first RPC, keeping it across `unknown` and
@@ -105,7 +105,7 @@ Every message runs only on the selection it was written for.
   Required scenarios: s2-direct-handoff, s2a-direct-no-history, s2b-live-open-failed, s3-direct-turn-running
 - **MODEL-032**: Recovery of a pending model request settles `applied` when committed history holds the acknowledged change (S9), verifies prior configuration and runs T-fallback for eligible `provider_answer` when idle with history (S10), settles `not_applied` when prior is verified but ineligible or busy (S11), refuses submissions with `model_change_uncertain` when neither is established (S12), and decides `pending + refused` purely from the stored row without replaying native control, retiring, or re-attaching (S13).
   Required scenarios: s9-recover-applied, s10-recover-prior-fallback, s11-recover-prior-not-applied, s12-recover-uncertain, s13-resume-refused-from-row
-- **MODEL-033**: A pending handoff settles `applied` once history holds its Switch and invalidation commits (S14), settles `not_applied` keeping `failure_code` when no running opening can save it (S15), resumes the same operation on retry or restart (S16), replays the saved outcome for a settled request (S17), refuses `request_conflict` on reused `R` with different target, initiator, surface, or method (S18), settles a prior pending request before evaluating a new `R2` (S19), and refuses approval-mode changes with `request_conflict` while a switch is pending (S20).
+- **MODEL-033**: A pending handoff settles `applied` once history holds its Switch and invalidation commits (S14), settles `not_applied` keeping `failure_code` when no running opening can save it (S15), resumes the same operation on retry or restart (S16), replays the saved outcome for a settled request (S17), refuses `request_reused` on reused `R` with different target, initiator, surface, or method (S18), settles a prior pending request before evaluating a new `R2` (S19), and refuses approval-mode changes with `request_reused` while a switch is pending (S20).
   Required scenarios: s14-handoff-applied, s15-handoff-not-applied, s16-resume-pending, s17-replay-terminal, s18-request-conflict, s19-settle-before-new-request, s20-mode-change-conflict
 
 ### Durable store, resolver, and diagnostic persistence (§2.3)
@@ -125,12 +125,12 @@ Every message runs only on the selection it was written for.
 
 ### Wire contract (§2.6)
 
-- **MODEL-070**: `conversation.send` and `conversation.steer` accept optional `expectedSelection` and refuse `selection_changed` against the reloaded record (while replaying already-held submissions); `conversation.setModel` accepts optional `agent` and refuses `selection_changed` when stale; `conversation.switchAgent` returns `ConversationSwitchAgentResult` enforcing `applied = true <=> approvalMode` present across schema, gateway, and client while leaving `ConversationMutationResult` and its other users unchanged.
+- **MODEL-070**: `sessions.send` and `sessions.steer` accept optional `ifSelection` and refuse `selection_changed` against the reloaded record (while replaying already-held submissions); `sessions.setModel` accepts optional `agent` and refuses `selection_changed` when stale; `sessions.setAgent` returns `SessionsSetAgentResult` enforcing `applied = true <=> approvalMode` present across schema, gateway, and client while leaving `SessionMutationResult` and its other users unchanged.
   Required scenarios: switch-agent-result-applied-and-not-applied, selection-changed-send-steer-set-model, schema-rejects-invalid-switch-result, client-decodes-switch-result-and-mutation-users
 
 ### Desktop intent, attempt identity, and retry (§2.7)
 
-- **MODEL-080**: Desktop outbox entries capture immutable `selection: { agent, modelId }` at enqueue, fix `attempt: { requestId, method }` at first RPC from `selection.agent` vs. current `runtime.agent`, send `expectedSelection` on every send and steer, preserve approval-mode guards, and handle busy waiting, queued pick-less messages, `turn_running` vs. terminal S6, `unknown` retry, `refused` retry, `selection_changed` retry, repick while waiting, late answers, removed entries, and session close. A bad personal refresh leaves the queue asleep. The chat dialog, Decisions and transcript Retry share answer flights. A lost send acknowledgement stays uncertain when the ask disappears. Queued answers retain their original ask through dispatch. A live selection waiter protects publication until it settles or expires. The client reports whether admission is uncertain. Direct, queued and retried answers use the same receipt or transcript retirement to check the original decision on the chat's owning gateway, even after a lost acknowledgement. A connection failure before submission permits Retry. A competing dialog refresh cannot replace the confirmation response. The displayed list is the newest-asked read that succeeded, and a failed read changes only the state of the newest read asked. Check both completion orders in the answer-delivery regression.
+- **MODEL-080**: Desktop outbox entries capture immutable `selection: { agent, modelId }` at enqueue, fix `attempt: { requestId, method }` at first RPC from `selection.agent` vs. current `runtime.agent`, send `ifSelection` on every send and steer, preserve approval-mode guards, and handle busy waiting, queued pick-less messages, `turn_running` vs. terminal S6, `unknown` retry, `refused` retry, `selection_changed` retry, repick while waiting, late answers, removed entries, and session close. A bad personal refresh leaves the queue asleep. The chat dialog, Decisions and transcript Retry share answer flights. A lost send acknowledgement stays uncertain when the ask disappears. Queued answers retain their original ask through dispatch. A live selection waiter protects publication until it settles or expires. The client reports whether admission is uncertain. Direct, queued and retried answers use the same receipt or transcript retirement to check the original decision on the chat's owning gateway, even after a lost acknowledgement. A connection failure before submission permits Retry. A competing dialog refresh cannot replace the confirmation response. The displayed list is the newest-asked read that succeeded, and a failed read changes only the state of the newest read asked. Check both completion orders in the answer-delivery regression.
   Required scenarios: selection-matches-no-rpc, send-while-turn-runs-waits, queued-pickless-inherits-selection, turn-running-waits-s6-refuses, retry-unknown-reuses-attempt, retry-refused-mints-attempt, retry-selection-changed-retargets, repick-while-waiting, late-answer-dropped, waiting-entry-removed, session-closed-forgets, retry-invalid-snapshot-keeps-queue, chat-answer-flight, transcript-answer-flight, answer-admission-unknown, queued-ask-replaced, queued-ask-confirmation, selection-waiters, answer-delivery
 
 ## Verification

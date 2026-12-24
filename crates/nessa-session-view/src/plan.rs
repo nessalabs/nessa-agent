@@ -45,6 +45,7 @@ pub struct ConversationAgentPlan {
     /// The call that set it, as `executionId/toolId`. A new call is a new
     /// version, so a reader that hid one version shows the next.
     pub version: String,
+    #[serde(rename = "turnId")]
     pub execution_id: String,
     pub steps: Vec<ConversationPlanStep>,
     /// The plan's turn, or a later one, is still running.

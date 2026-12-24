@@ -148,15 +148,15 @@ function namedDoc(
   madeIn: string | undefined,
 ): NamedDoc | undefined {
   if (version === undefined) return undefined
-  const { name, title, mimeType, size, digest, recordedAt, author } = version
+  const { name, title, mediaType: mimeType, size, digest, recordedAt, author } = version
   return {
     name,
     ...(title === undefined ? {} : { title }),
-    mimeType,
+    mediaType: mimeType,
     size,
     version: version.version,
     digest,
-    recordedAt,
+    recordedAtMs: recordedAt,
     publisher: author.kind === "agent" ? "agent" : "person",
     ...(madeIn === undefined ? {} : { conversationId: parseQualifiedId(madeIn).rawId }),
   }
@@ -843,7 +843,7 @@ function heldBase(
   text: string | undefined,
 ): ArtifactBase | undefined {
   return version && text !== undefined
-    ? { version: version.version, mimeType: version.mimeType, text }
+    ? { version: version.version, mimeType: version.mediaType, text }
     : undefined
 }
 
@@ -1114,8 +1114,17 @@ function useScrolledEdge(surface: RefObject<HTMLElement | null>) {
 
 function fileOf(
   artifactId: string,
-  { version, name, title, digest, mimeType, size }: ArtifactVersion,
+  { version, name, title, digest, mediaType: mimeType, size }: ArtifactVersion,
 ): FilePart {
   const titled = title === undefined ? {} : { title }
-  return { kind: "file", artifactId, version, name, ...titled, digest, mimeType, size }
+  return {
+    kind: "file",
+    artifactId,
+    version,
+    name,
+    ...titled,
+    digest,
+    mediaType: mimeType,
+    size,
+  }
 }

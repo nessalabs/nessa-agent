@@ -6,15 +6,14 @@ use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::methods::names;
 use nessa_contract_sessions::methods::{
-    ConversationClose, ConversationCloseError, ConversationDelete, ConversationSetModel,
+    SessionsClose, SessionsCloseError, SessionsDelete, SessionsSetModel,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationCloseParams, ConversationDeleteParams, ConversationSetModelParams,
-    ConversationSetModelResult,
+    SessionObserveCursor, SessionView, SessionsGetWebhookCursorResult, SessionsListAllResult,
+    SessionsListResult, SessionsResetWebhookCursorResult,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationObserveCursor, ConversationObserveResult, ConversationView,
-    ConversationWebhookCursorResult, ConversationWebhookResetResult,
+    SessionsCloseParams, SessionsDeleteParams, SessionsSetModelParams, SessionsSetModelResult,
 };
 use nessa_gateway_frame::testing::owner;
 use nessa_gateway_frame::{Allowed, Gate, Handle, NotAdmitted, Refused};
@@ -23,9 +22,9 @@ use nessa_gateway_sessions::{
     Opened, PhoneDoor, ReplyTimes, SessionsArea, Shut, Unread, UploadDoor, WebhookPlaces,
 };
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::Method;
-use nessa_product_values::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationEarlier;
@@ -109,13 +108,9 @@ impl ChatViews for Door {
             .map_err(Shut::told)
     }
 
-    async fn read(
-        &self,
-        caller: &Caller,
-        chat: &ConversationId,
-    ) -> Result<ConversationView, Unread> {
+    async fn read(&self, caller: &Caller, chat: &ConversationId) -> Result<SessionView, Unread> {
         let read = self.0.read(caller, chat).await;
-        read.map_err(unread(names::CONVERSATION_READ))
+        read.map_err(unread(names::SESSIONS_GET))
     }
 
     async fn earlier(
@@ -127,26 +122,22 @@ impl ChatViews for Door {
         self.0
             .earlier(caller, chat, &before, after.as_ref())
             .await
-            .map_err(unread(names::CONVERSATION_READ_EARLIER))
+            .map_err(unread(names::SESSIONS_GET_EARLIER))
     }
 
-    async fn list(
-        &self,
-        caller: &Caller,
-        archived: bool,
-    ) -> Result<ConversationListResult, Unread> {
+    async fn list(&self, caller: &Caller, archived: bool) -> Result<SessionsListResult, Unread> {
         let listed = self.0.list(caller, archived).await;
-        listed.map_err(unread(names::CONVERSATION_LIST))
+        listed.map_err(unread(names::SESSIONS_LIST))
     }
 
     async fn observe(
         &self,
         caller: &Caller,
         archived: bool,
-        from: Option<ConversationObserveCursor>,
-    ) -> Result<ConversationObserveResult, Unread> {
+        from: Option<SessionObserveCursor>,
+    ) -> Result<SessionsListAllResult, Unread> {
         let page = self.0.observe(caller, archived, from).await;
-        page.map_err(unread(names::CONVERSATION_OBSERVE))
+        page.map_err(unread(names::SESSIONS_LIST_ALL))
     }
 }
 
@@ -164,7 +155,7 @@ impl WebhookPlaces for Door {
         caller: &Caller,
         Followed { webhook, chat }: Followed,
         with_newest: bool,
-    ) -> Result<ConversationWebhookCursorResult, NotPlaced> {
+    ) -> Result<SessionsGetWebhookCursorResult, NotPlaced> {
         self.0
             .webhook_place(caller, webhook, chat, with_newest)
             .await
@@ -176,7 +167,7 @@ impl WebhookPlaces for Door {
         caller: &Caller,
         Followed { webhook, chat }: Followed,
         request: Uuid,
-    ) -> Result<ConversationWebhookResetResult, NotPlaced> {
+    ) -> Result<SessionsResetWebhookCursorResult, NotPlaced> {
         self.0
             .restart_webhook(caller, webhook, chat, request)
             .await
@@ -238,7 +229,7 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
 
 pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState {
     let state = &crate::product::issue_access::tests::with_work_areas(state.clone());
-    if !state.methods_not_set_up().contains(&"conversation.rename") {
+    if !state.methods_not_set_up().contains(&"sessions.rename") {
         return state.clone();
     }
     let app_calls = McpAppsArea {
@@ -293,18 +284,14 @@ pub(crate) async fn delete_chat(
     session: &AuthenticatedSession,
     chat: &str,
     request_id: &str,
-) -> Result<ConversationMutationResult, Refused<UnlistedCode>> {
-    let params = ConversationDeleteParams {
-        conversation_id: chat.to_owned(),
+) -> Result<SessionMutationResult, Refused<SessionErrorCode>> {
+    let params = SessionsDeleteParams {
+        session_id: chat.to_owned(),
         request_id: request_id.to_owned(),
         delete_artifacts: None,
     };
-    Handle::<ConversationDelete>::handle(
-        &area(state, None).upkeep(),
-        &owner(session.clone()),
-        params,
-    )
-    .await
+    Handle::<SessionsDelete>::handle(&area(state, None).upkeep(), &owner(session.clone()), params)
+        .await
 }
 
 pub(crate) async fn close_chat(
@@ -312,12 +299,12 @@ pub(crate) async fn close_chat(
     session: &AuthenticatedSession,
     chat: &str,
     request_id: &str,
-) -> Result<ConversationMutationResult, Refused<ConversationCloseError>> {
-    let params = ConversationCloseParams {
-        conversation_id: chat.to_owned(),
+) -> Result<SessionMutationResult, Refused<SessionsCloseError>> {
+    let params = SessionsCloseParams {
+        session_id: chat.to_owned(),
         request_id: request_id.to_owned(),
     };
-    Handle::<ConversationClose>::handle(
+    Handle::<SessionsClose>::handle(
         &area(state, None).running(),
         &owner(session.clone()),
         params,
@@ -330,14 +317,14 @@ pub(crate) async fn set_model(
     session: &AuthenticatedSession,
     chat: &str,
     request_id: &str,
-) -> Result<ConversationSetModelResult, Refused<<ConversationSetModel as Method>::Error>> {
-    let params = ConversationSetModelParams {
-        conversation_id: chat.to_owned(),
+) -> Result<SessionsSetModelResult, Refused<<SessionsSetModel as Method>::Error>> {
+    let params = SessionsSetModelParams {
+        session_id: chat.to_owned(),
         request_id: request_id.to_owned(),
         model: "second-model".to_owned(),
         agent: None,
     };
-    Handle::<ConversationSetModel>::handle(
+    Handle::<SessionsSetModel>::handle(
         &area(state, None).running(),
         &owner(session.clone()),
         params,

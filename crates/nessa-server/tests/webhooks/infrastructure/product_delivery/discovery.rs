@@ -41,9 +41,9 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .unwrap();
         let shared = client
             .call(
-                "conversation.share",
+                "grants.set",
                 json!({
-                    "requestId":format!("overflow-share-{n}"), "conversationId":id.to_string(),
+                    "requestId":format!("overflow-share-{n}"), "sessionId":id.to_string(),
                     "credentialId":first, "capabilities":["read"]
                 }),
             )
@@ -56,14 +56,14 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     params["principal"]["id"] = json!("healthy");
     params["membership"]["principalId"] = json!("healthy");
     params["membership"]["id"] = json!("healthy-member");
-    let issued = client.call("credential.issue", params).await;
+    let issued = client.call("credentials.issue", params).await;
     assert_eq!(issued["ok"], true, "{issued}");
     let second = issued["payload"]["credential"]["id"].as_str().unwrap();
     let shared = client
         .call(
-            "conversation.share",
+            "grants.set",
             json!({"requestId":"overflow-healthy-share",
-        "conversationId":f.b.to_string(), "credentialId":second, "capabilities":["read"]}),
+        "sessionId":f.b.to_string(), "credentialId":second, "capabilities":["read"]}),
         )
         .await;
     assert_eq!(shared["ok"], true, "{shared}");
@@ -74,14 +74,14 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     if healthy.is_err() {
         let removed = client
             .call(
-                "conversation.unshare",
+                "grants.revoke",
                 json!({"requestId":"overflow-remove",
-            "conversationId":extra.last().unwrap().to_string(), "credentialId":first}),
+            "sessionId":extra.last().unwrap().to_string(), "credentialId":first}),
             )
             .await;
         let revoked = client
             .call(
-                "credential.revoke",
+                "credentials.revoke",
                 json!({"requestId":"overflow-revoke",
             "credentialId":first}),
             )
@@ -139,9 +139,9 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     // The same live runtime must freshly discover and deliver the original chat.
     let removed = client
         .call(
-            "conversation.unshare",
+            "grants.revoke",
             json!({"requestId":"overflow-remove",
-        "conversationId":extra.last().unwrap().to_string(), "credentialId":first}),
+        "sessionId":extra.last().unwrap().to_string(), "credentialId":first}),
         )
         .await;
     assert_eq!(removed["ok"], true, "{removed}");
@@ -163,7 +163,7 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     two_fresh_cycles(&f).await;
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"overflow-revoke",
         "credentialId":first}),
         )

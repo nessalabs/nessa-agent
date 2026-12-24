@@ -252,7 +252,7 @@ Examples of our complete current enforcement flow:
 | Unknown action | Deny | Our adapter accepts only the implemented action vocabulary |
 
 Passing the management check does not authorize arbitrary issuance. Two more
-Cedar actions decide what may be issued: `credential.issue` says who a new
+Cedar actions decide what may be issued: `credentials.issue` says who a new
 credential may be issued to, and `credential.hold` says which grants it may
 carry. Both read the issuing path as a fact in `context.path`, so an issue over
 the product protocol cannot hand out an admin membership or a
@@ -262,7 +262,7 @@ as matching organizations and an active membership.
 
 ## 7. A request through the real application
 
-This sequence starts after the client has authenticated on `/session`:
+This sequence starts after the client has authenticated on `/connection`:
 
 ```mermaid
 sequenceDiagram
@@ -272,7 +272,7 @@ sequenceDiagram
     participant Store as Current local snapshot
     participant Cedar as Embedded Cedar
     participant Handler as Health handler
-    Client->>Gateway: server.health
+    Client->>Gateway: gateway.getHealth
     Gateway->>Gateway: Resolve machines.read and trusted gateway resource
     Gateway->>Auth: Check verified session and requested action
     Auth->>Store: Read current credential and membership
@@ -346,7 +346,7 @@ Actions on an Actor            Request context
   environment.serve
 
 credential.hold on a Holder      action: string, path: string
-credential.issue on a Recipient  path: string
+credentials.issue on a Recipient  path: string
 ```
 
 We validate the policy bundle against this schema at startup. The adapter also
@@ -445,7 +445,7 @@ sets, we need measurements and a suitable freshness/admission contract.
 ## 12. How a new feature would use this
 
 The Cedar profile now includes `sessions.history` for passive sync admission.
-The existing `conversation.read` product view still requires `sessions.read`
+The existing `sessions.get` product view still requires `sessions.read`
 because it can open an Agent; bounded passive routes land in #296 and #297.
 For another action, follow this path:
 

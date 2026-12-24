@@ -152,7 +152,15 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     .unwrap();
     let hidden = stored_row(&fixture, 2_000_000_000_000, false).await;
     let fixture = fixture.with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     fixture
         .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
         .await;
@@ -162,13 +170,16 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     let (finish, executing) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(executing);
     let (owner, authority) = super::super::super::fixture(MembershipRole::Member);
-    grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+    );
     let owner = owner.with_conversations(fixture.service.clone());
     let owner_session = authenticate(&owner).await;
     let request = RequestFrame::new(
-        "send-held-reply", "conversation.send", &json!({
-            "conversationId": fixture.id.to_string(), "requestId": "send-held-reply",
-            "executionId": execution, "text": format!("question {execution}"), "attachments": [], "files": [],
+        "send-held-reply", "sessions.send", &json!({
+            "sessionId": fixture.id.to_string(), "requestId": "send-held-reply",
+            "turnId": execution, "text": format!("question {execution}"), "attachments": [], "files": [],
         }),
     ).unwrap();
     let OutgoingMessage::Response(answer) = dispatch(&owner, &owner_session, request).await else {
@@ -183,7 +194,9 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     timeout(EXPECTED, summary_waiting).await.unwrap().unwrap();
     fixture.turn_settled(execution).await;
     client
-        .list_until(&mut list, |list| list.doing(&fixture.id)["running"] == false)
+        .list_until(&mut list, |list| {
+            list.doing(&fixture.id)["running"] == false
+        })
         .await;
     assert!(
         !reply_settled(&list, &fixture.id, &reply),
@@ -199,7 +212,9 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
         .record(
             &hidden,
             ConversationSummary::new(None, None, 3_000_000_000_000, false).unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(

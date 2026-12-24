@@ -1,4 +1,4 @@
-import type { ConversationLease } from "../generated/product.js"
+import type { SessionLease } from "../generated/product.js"
 
 /**
  * Where a conversation's lease stands, in a few words a person reads: allowed,
@@ -10,7 +10,7 @@ import type { ConversationLease } from "../generated/product.js"
  * about it.
  */
 export function conversationLeaseStatus(
-  lease: Pick<ConversationLease, "state" | "cause" | "refusal" | "environment">,
+  lease: Pick<SessionLease, "state" | "cause" | "refusal" | "environment">,
 ): string {
   switch (lease.state) {
     // Granted, not a claim that the harness is up: nothing moves a lease when
@@ -112,7 +112,7 @@ export function isPairedEnvironment(name: string): boolean {
  * nothing when the lease does not say.
  */
 export function conversationLeasePlace(
-  lease: Pick<ConversationLease, "environment" | "host">,
+  lease: Pick<SessionLease, "environment" | "host">,
 ): string | undefined {
   switch (lease.environment) {
     case "boat":

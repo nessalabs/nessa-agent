@@ -13,7 +13,7 @@ use nessa_apps_core::source_request::HeldRequest;
 use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::ports::PortFuture;
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 use nessa_installed_apps::application::{AppStore, Installed, KeptChoice, StoreRefusal};
 use nessa_installed_apps::records::{AppRecords, RecordsRefusal};
@@ -123,7 +123,7 @@ impl AppStore for SqliteAppStore {
         &mut self,
         package: &VerifiedPackage,
         install_id: &str,
-        turned_off: &[AppRight],
+        turned_off: &[PluginRight],
     ) -> Result<AppSetup, StoreRefusal> {
         let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
         self.store
@@ -154,7 +154,7 @@ impl AppStore for SqliteAppStore {
     fn set_turned_off(
         &mut self,
         app: &ExtensionAppId,
-        turned_off: &[AppRight],
+        turned_off: &[PluginRight],
     ) -> Result<AppSetup, StoreRefusal> {
         let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
         self.store.set_turned_off(app, &names).map_err(refusal)

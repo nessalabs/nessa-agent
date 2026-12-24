@@ -40,7 +40,7 @@ pub(super) async fn sign_out_device(
     );
     let removed = removing
         .await
-        .map_err(|_| own(AccountKeyErrorCode::AccountKeyStorageUnavailable).perhaps_done())?;
+        .map_err(|_| own(AccountKeyErrorCode::Unavailable).perhaps_done())?;
     removed.map_err(|problem| not_removed(problem).perhaps_done())?;
     let after = key.keeper.status_after_sending(by(session)).await;
     let view = after.map_err(|problem| refused(problem).perhaps_done())?;
@@ -53,8 +53,8 @@ pub(super) async fn sign_out_device(
 fn not_removed(problem: RemovalProblem) -> Refusal {
     match problem {
         RemovalProblem::ThisDevice => Refusal::INVALID,
-        RemovalProblem::AuditUnavailable => own(AccountKeyErrorCode::AccountKeyAuditUnavailable),
-        RemovalProblem::Unconfirmed => own(AccountKeyErrorCode::NessaCloudUpstreamUnavailable),
+        RemovalProblem::AuditUnavailable => own(AccountKeyErrorCode::AuditUnavailable),
+        RemovalProblem::Unconfirmed => own(AccountKeyErrorCode::CloudUnreachable),
         RemovalProblem::Call(error) => not_answered(&error),
     }
 }

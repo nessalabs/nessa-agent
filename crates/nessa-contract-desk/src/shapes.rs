@@ -21,25 +21,25 @@ impl nessa_product_values::ErrorCode for ReferenceErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReferenceOpenParams {
+pub struct WindowShowParams {
     pub kind: ReferenceKind,
-    pub conversation_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReferenceOpenResult {
+pub struct WindowShowResult {
     pub kind: ReferenceKind,
-    pub conversation_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSetUsageLimitAutoContinueParams {
+pub struct GatewaySetAutoContinueParams {
     pub request_id: String,
     pub enabled: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSetUsageLimitAutoContinueResult {
+pub struct GatewaySetAutoContinueResult {
     pub request_id: String,
     pub enabled: bool,
 }
@@ -78,18 +78,18 @@ pub struct FollowsEnded {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ServerActivityResult {
+pub struct GatewayGetActivityResult {
     pub busy: bool,
-    pub running_conversations: u64,
+    pub running_sessions: u64,
     pub background_commands: u64,
     pub app_calls: u64,
     pub open_terminals: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ServerDrainResult {
+pub struct GatewayDrainResult {
     pub drained: bool,
-    pub activity: ServerActivityResult,
+    pub activity: GatewayGetActivityResult,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -199,7 +199,7 @@ pub struct PreviewOpenResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ServerReachResult {
+pub struct GatewayGetReachResult {
     #[serde(deserialize_with = "Option::deserialize")]
     pub tunnel: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -246,32 +246,32 @@ pub struct WorkspaceWidget {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspacePaneKind {
-    #[serde(rename = "conversation")]
-    Conversation,
+    #[serde(rename = "session")]
+    Session,
     #[serde(rename = "draft")]
     Draft,
     #[serde(rename = "widget")]
     Widget,
     #[serde(rename = "terminal")]
     Terminal,
-    #[serde(rename = "app")]
-    App,
+    #[serde(rename = "plugin")]
+    Plugin,
 }
 impl WorkspacePaneKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Conversation => "conversation",
+            Self::Session => "session",
             Self::Draft => "draft",
             Self::Widget => "widget",
             Self::Terminal => "terminal",
-            Self::App => "app",
+            Self::Plugin => "plugin",
         }
     }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceAppView {
-    pub app_id: String,
+pub struct WorkspacePluginView {
+    pub plugin_id: String,
     pub view: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -279,11 +279,11 @@ pub struct WorkspaceAppView {
 pub struct WorkspacePaneItem {
     pub kind: WorkspacePaneKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<WorkspaceWidget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<WorkspaceAppView>,
+    pub plugin: Option<WorkspacePluginView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -320,7 +320,7 @@ pub struct WorkspaceWindow {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspacePublishParams {
+pub struct WindowPublishParams {
     pub window_id: String,
     pub revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -328,7 +328,7 @@ pub struct WorkspacePublishParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspacePublishResult {
+pub struct WindowPublishResult {
     pub revision: u64,
     pub applied: bool,
 }
@@ -344,8 +344,8 @@ pub enum WorkspaceActionKind {
     PanelTab,
     #[serde(rename = "show")]
     Show,
-    #[serde(rename = "open_conversation")]
-    OpenConversation,
+    #[serde(rename = "open_session")]
+    OpenSession,
     #[serde(rename = "focus_pane")]
     FocusPane,
     #[serde(rename = "close_pane")]
@@ -359,7 +359,7 @@ impl WorkspaceActionKind {
             Self::Panel => "panel",
             Self::PanelTab => "panel_tab",
             Self::Show => "show",
-            Self::OpenConversation => "open_conversation",
+            Self::OpenSession => "open_session",
             Self::FocusPane => "focus_pane",
             Self::ClosePane => "close_pane",
         }
@@ -377,8 +377,8 @@ pub enum WorkspaceArrangeKind {
     PanelTab,
     #[serde(rename = "show")]
     Show,
-    #[serde(rename = "open_conversation")]
-    OpenConversation,
+    #[serde(rename = "open_session")]
+    OpenSession,
     #[serde(rename = "focus_pane")]
     FocusPane,
 }
@@ -390,7 +390,7 @@ impl WorkspaceArrangeKind {
             Self::Panel => "panel",
             Self::PanelTab => "panel_tab",
             Self::Show => "show",
-            Self::OpenConversation => "open_conversation",
+            Self::OpenSession => "open_session",
             Self::FocusPane => "focus_pane",
         }
     }
@@ -442,7 +442,7 @@ pub struct WorkspaceAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<WorkspaceWidget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<WorkspaceOpenPlace>,
 }
@@ -457,13 +457,13 @@ pub struct WorkspaceArrangeAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<WorkspaceWidget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<WorkspaceOpenPlace>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceCommand {
+pub struct WindowAsk {
     pub window_id: String,
     pub command_id: u64,
     pub action: WorkspaceAction,
@@ -488,16 +488,16 @@ impl WorkspaceAnswerOutcome {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkspaceCommandRefusal {
-    #[serde(rename = "conversation_not_listed")]
-    ConversationNotListed,
+    #[serde(rename = "session_not_listed")]
+    SessionNotListed,
     #[serde(rename = "not_on_screen")]
     NotOnScreen,
     #[serde(rename = "tab_not_found")]
     TabNotFound,
     #[serde(rename = "no_session_list")]
     NoSessionList,
-    #[serde(rename = "no_chat_focused")]
-    NoChatFocused,
+    #[serde(rename = "no_session_focused")]
+    NoSessionFocused,
     #[serde(rename = "no_room")]
     NoRoom,
     #[serde(rename = "covered")]
@@ -506,11 +506,11 @@ pub enum WorkspaceCommandRefusal {
 impl WorkspaceCommandRefusal {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::ConversationNotListed => "conversation_not_listed",
+            Self::SessionNotListed => "session_not_listed",
             Self::NotOnScreen => "not_on_screen",
             Self::TabNotFound => "tab_not_found",
             Self::NoSessionList => "no_session_list",
-            Self::NoChatFocused => "no_chat_focused",
+            Self::NoSessionFocused => "no_session_focused",
             Self::NoRoom => "no_room",
             Self::Covered => "covered",
         }
@@ -523,7 +523,7 @@ impl nessa_product_values::ErrorCode for WorkspaceCommandRefusal {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceAnswerParams {
+pub struct WindowAnswerParams {
     pub window_id: String,
     pub command_id: u64,
     pub outcome: WorkspaceAnswerOutcome,
@@ -534,7 +534,7 @@ pub struct WorkspaceAnswerParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceAnswerResult {
+pub struct WindowAnswerResult {
     pub settled: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -552,17 +552,17 @@ pub struct WorkspaceReadResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceArrangeParams {
+pub struct WindowArrangeParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_id: Option<String>,
     pub action: WorkspaceArrangeAction,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceClosePaneParams {
+pub struct WindowClosePaneParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_id: Option<String>,
-    pub conversation_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -575,12 +575,12 @@ pub type TerminalId = String;
 pub type TerminalViewId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalOpenParams {
+pub struct TerminalsOpenParams {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
     pub cols: u64,
@@ -593,10 +593,10 @@ pub struct TerminalSummary {
     pub title: String,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
-    pub request_id: String,
+    pub session_id: Option<String>,
+    pub of_request_id: String,
     pub folder: String,
     pub shell: String,
     pub runs_on: String,
@@ -631,13 +631,13 @@ pub struct TerminalProgramStatus {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalOpenResult {
+pub struct TerminalsOpenResult {
     pub terminal: TerminalSummary,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalListResult {
-    pub terminals: Vec<TerminalSummary>,
+pub struct TerminalsListResult {
+    pub items: Vec<TerminalSummary>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -662,19 +662,19 @@ pub struct TerminalViewParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalDetachParams {
+pub struct TerminalsDetachParams {
     pub terminal_id: TerminalId,
     pub view_id: TerminalViewId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalInputParams {
+pub struct TerminalsWriteParams {
     pub terminal_id: TerminalId,
     pub data: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalHistoryParams {
+pub struct TerminalsGetHistoryParams {
     pub terminal_id: TerminalId,
     pub view_id: TerminalViewId,
     pub start: u64,
@@ -682,7 +682,7 @@ pub struct TerminalHistoryParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalReadParams {
+pub struct TerminalsGetTextParams {
     pub terminal_id: TerminalId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<u64>,
@@ -690,19 +690,19 @@ pub struct TerminalReadParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalReadResult {
+pub struct TerminalsGetTextResult {
     pub start: u64,
     pub lines: Vec<String>,
     pub total: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalCloseParams {
+pub struct TerminalsCloseParams {
     pub terminal_id: TerminalId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalRenameParams {
+pub struct TerminalsRenameParams {
     pub terminal_id: TerminalId,
     pub title: String,
 }
@@ -718,7 +718,7 @@ pub struct TerminalResumeRule {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalResumeSettings {
+pub struct TerminalsSetResumeSettingsParams {
     pub enabled: bool,
     pub rules: Vec<TerminalResumeRule>,
 }
@@ -736,8 +736,8 @@ pub struct TerminalSavedProgram {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WindowErrorCode {
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
     #[serde(rename = "window_unavailable")]
     WindowUnavailable,
     #[serde(rename = "window_busy")]
@@ -750,7 +750,7 @@ pub enum WindowErrorCode {
 impl WindowErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::WindowUnavailable => "window_unavailable",
             Self::WindowBusy => "window_busy",
             Self::WindowNotAnswering => "window_not_answering",
@@ -790,26 +790,26 @@ impl nessa_product_values::ErrorCode for PreviewErrorCode {
 pub enum TerminalErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "terminal_unavailable")]
-    TerminalUnavailable,
-    #[serde(rename = "channel_not_found")]
-    ChannelNotFound,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
     #[serde(rename = "terminal_folder_missing")]
     TerminalFolderMissing,
-    #[serde(rename = "terminal_limit")]
-    TerminalLimit,
+    #[serde(rename = "terminal_limit_reached")]
+    TerminalLimitReached,
     #[serde(rename = "terminal_start_failed")]
     TerminalStartFailed,
     #[serde(rename = "terminal_not_found")]
     TerminalNotFound,
     #[serde(rename = "terminal_closing")]
     TerminalClosing,
-    #[serde(rename = "terminal_resume_storage_unavailable")]
-    TerminalResumeStorageUnavailable,
-    #[serde(rename = "terminal_resume_rules_limit")]
-    TerminalResumeRulesLimit,
+    #[serde(rename = "terminal_resume_unavailable")]
+    TerminalResumeUnavailable,
+    #[serde(rename = "terminal_resume_rule_limit_reached")]
+    TerminalResumeRuleLimitReached,
     #[serde(rename = "terminal_resume_rule_invalid")]
     TerminalResumeRuleInvalid,
 }
@@ -817,16 +817,16 @@ impl TerminalErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::TerminalUnavailable => "terminal_unavailable",
-            Self::ChannelNotFound => "channel_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::Unavailable => "unavailable",
+            Self::ProjectNotFound => "project_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::TerminalFolderMissing => "terminal_folder_missing",
-            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalLimitReached => "terminal_limit_reached",
             Self::TerminalStartFailed => "terminal_start_failed",
             Self::TerminalNotFound => "terminal_not_found",
             Self::TerminalClosing => "terminal_closing",
-            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
-            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
+            Self::TerminalResumeRuleLimitReached => "terminal_resume_rule_limit_reached",
             Self::TerminalResumeRuleInvalid => "terminal_resume_rule_invalid",
         }
     }
@@ -862,13 +862,13 @@ impl TerminalResumeRulePart {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalResumeState {
-    pub settings: TerminalResumeSettings,
+    pub settings: TerminalsSetResumeSettingsParams,
     pub saved: Vec<TerminalSavedProgram>,
     pub more: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalForgetSavedParams {
+pub struct TerminalsDeleteSavedParams {
     pub terminal_id: TerminalId,
 }
 #[derive(Deserialize, Serialize)]
@@ -880,60 +880,60 @@ pub struct TerminalOutput {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewOpenParams {
-    pub conversation_id: String,
+pub struct PreviewsOpenParams {
+    pub session_id: String,
     pub port: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TabKind {
     #[serde(rename = "page")]
     Page,
-    #[serde(rename = "chat")]
-    Chat,
+    #[serde(rename = "session")]
+    Session,
 }
 impl TabKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Page => "page",
-            Self::Chat => "chat",
+            Self::Session => "session",
         }
     }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TabOpenParams {
+pub struct WindowOpenTabParams {
     pub kind: TabKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TabOpenResult {
+pub struct WindowOpenTabResult {
     pub opens: Vec<TabKind>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TabErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "app_tabs_off")]
-    AppTabsOff,
-    #[serde(rename = "app_tab_not_its_own")]
-    AppTabNotItsOwn,
-    #[serde(rename = "forbidden")]
-    Forbidden,
-    #[serde(rename = "temporarily_unavailable")]
-    TemporarilyUnavailable,
+    #[serde(rename = "plugin_tabs_off")]
+    PluginTabsOff,
+    #[serde(rename = "plugin_tab_not_its_own")]
+    PluginTabNotItsOwn,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "busy")]
+    Busy,
 }
 impl TabErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::AppTabsOff => "app_tabs_off",
-            Self::AppTabNotItsOwn => "app_tab_not_its_own",
-            Self::Forbidden => "forbidden",
-            Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::PluginTabsOff => "plugin_tabs_off",
+            Self::PluginTabNotItsOwn => "plugin_tab_not_its_own",
+            Self::NotAllowed => "not_allowed",
+            Self::Busy => "busy",
         }
     }
 }

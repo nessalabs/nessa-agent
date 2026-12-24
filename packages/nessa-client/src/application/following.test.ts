@@ -52,7 +52,7 @@ describe("leaving a follow", () => {
       setup.gateway.connect(true)
       const reads = (async () => {
         for await (const taken of setup.loop) {
-          expect(taken).toEqual({ start: true, changes: [1], more: false })
+          expect(taken).toEqual({ start: true, changes: [1], more: false, place: "1" })
           break
         }
       })()
@@ -137,7 +137,12 @@ describe("an abort", () => {
     const { caller, gateway, loop, nothingLeft, states } = aborting()
     const first = loop.next()
     gateway.tell({ ...start(2), more: true })
-    expect(await value(first)).toEqual({ start: true, changes: [2], more: true })
+    expect(await value(first)).toEqual({
+      start: true,
+      changes: [2],
+      more: true,
+      place: "2",
+    })
     const rest = loop.next()
     caller.abort()
     expect(await rest).toEqual({ done: true, value: undefined })
@@ -208,6 +213,16 @@ describe("the state it tells", () => {
     gateway.end({ again: true, code: "busy" })
     gateway.connect(false)
     expect(states).toEqual(["opening", "waiting: busy", "waiting"])
+  })
+
+  it("[FOLLOW-010|test|lost-while-waiting] tells a connection lost during a pause", () => {
+    const { gateway, loop, states } = follow()
+    void loop.next()
+    gateway.end({ again: true })
+    gateway.connect(false)
+    expect(states).toEqual(["opening", "waiting", "waiting"])
+    gateway.connect(false)
+    expect(states).toHaveLength(3)
   })
 
   it("[FOLLOW-010|test|read-ahead] counts a second read as coming back", () => {
@@ -317,7 +332,12 @@ describe("coming back", () => {
     gateway.connect(true)
     expect(gateway.opened.at(-1)).toEqual({ open: 2, after: "b1" })
     gateway.tell(placed(2))
-    expect(await value(next)).toEqual({ start: true, changes: [1, 2], more: false })
+    expect(await value(next)).toEqual({
+      start: true,
+      changes: [1, 2],
+      more: false,
+      place: "2",
+    })
   })
 
   it("[FOLLOW-007|test|shown-before] gives even its first start in one piece to a caller that shows a copy", async () => {
@@ -326,7 +346,12 @@ describe("coming back", () => {
     expect(gateway.opened).toEqual([{ open: 1, after: undefined }])
     gateway.tell({ change: 1, place: "a1", whole: true, more: true })
     gateway.tell({ change: 2, place: "a2" })
-    expect(await value(next)).toEqual({ start: true, changes: [1, 2], more: false })
+    expect(await value(next)).toEqual({
+      start: true,
+      changes: [1, 2],
+      more: false,
+      place: "a2",
+    })
     expect(states).toEqual(["catching up"])
   })
 
@@ -342,6 +367,7 @@ describe("coming back", () => {
       start: true,
       changes: [1, 2],
       more: false,
+      place: "2",
     })
     expect(gateway.opened).toEqual([
       { open: 1, after: undefined },
@@ -357,7 +383,12 @@ describe("coming back", () => {
     await first
     gateway.tell(placed(2))
     gateway.end({ again: false, refusal: { code: "deleted" } })
-    expect(await value(loop.next())).toEqual({ start: false, changes: [2], more: false })
+    expect(await value(loop.next())).toEqual({
+      start: false,
+      changes: [2],
+      more: false,
+      place: "2",
+    })
     await expect(loop.next()).rejects.toEqual({ code: "deleted" })
     expect(await loop.next()).toEqual({ done: true, value: undefined })
     setup.nothingLeft()
@@ -386,7 +417,12 @@ describe("a connection that misbehaves", () => {
     expect(timing.waits()).toEqual([1_000])
     gateway.whenOpened = () => gateway.tell(start(1))
     timing.pass(1_000)
-    expect(await value(first)).toEqual({ start: true, changes: [1], more: false })
+    expect(await value(first)).toEqual({
+      start: true,
+      changes: [1],
+      more: false,
+      place: "1",
+    })
     expect(gateway.opened).toHaveLength(4)
   })
 
@@ -398,7 +434,12 @@ describe("a connection that misbehaves", () => {
     await first
     gateway.tell(placed(2))
     gateway.giveUp({ code: "signed_out" })
-    expect(await value(loop.next())).toEqual({ start: false, changes: [2], more: false })
+    expect(await value(loop.next())).toEqual({
+      start: false,
+      changes: [2],
+      more: false,
+      place: "2",
+    })
     await expect(loop.next()).rejects.toEqual({ code: "signed_out" })
     expect(await loop.next()).toEqual({ done: true, value: undefined })
     setup.nothingLeft()
@@ -483,7 +524,12 @@ describe("a connection that misbehaves", () => {
     expect(gateway.served.size).toBe(1)
     expect(states.at(-1)).toBe("opening")
     gateway.tell(start(1))
-    expect(await value(first)).toEqual({ start: true, changes: [1], more: false })
+    expect(await value(first)).toEqual({
+      start: true,
+      changes: [1],
+      more: false,
+      place: "1",
+    })
   })
 })
 

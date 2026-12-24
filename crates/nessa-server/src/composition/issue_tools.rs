@@ -457,7 +457,7 @@ An issue is a piece of work your person tracks in Nessa. One thread leads it; ot
 - `read_issue` shows one issue and its newest timeline entries, including what your person wrote. Long texts are cut and show their full size; `read_text` returns the whole description, or one comment by its `entryId`.\n\
 - Post with `post_to_issue`: `intent` is `plan`, `update`, `review`, `done` or `note`. Post a plan before you start and an update when something real changed. Keep each post short.\n\
 - To ask your person something about the issue, use `ask_on_issue`: the same input as `ask_owner` plus `issueId`. It asks them as a Decision and shows the question on the issue. Their answer arrives as their next message here, so end your turn after asking.\n\
-- Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `issue_stale` means read it again first.\n\
+- Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `revision_moved` means read it again first.\n\
 - As the lead you may split work off with `split_issue`, passing the parent's `version`. The sub-issue opens with nobody on it; your person decides who works it.\n\
 - A post's answer is its `entryId`. If an answer never came, `read_issue` first. Do not post again blindly: the post may already be there.\n\
 - Your person's comments on an issue you lead reach you as notes with your next turn. Such a note's `about` has kind `issue` and key `issueId/entryId/assignment`; `read_text` with that issue and entry has a long one in full.\n\

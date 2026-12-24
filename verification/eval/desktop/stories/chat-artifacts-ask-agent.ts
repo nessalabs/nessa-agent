@@ -17,7 +17,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
       "artifact.agent",
       "artifact.window",
     ],
@@ -72,7 +72,7 @@ export default story(
       abort,
       "the agent's edit to show as version 2",
     )
-    const sent = (await owner.sessions.get({ conversationId: chat })).messages.at(-1)
+    const sent = (await owner.sessions.get({ sessionId: chat })).messages.at(-1)
     assert.ok(sent?.userText?.includes("make it clearer"))
     const prompt = (await agent.frames()).find(
       (frame) =>

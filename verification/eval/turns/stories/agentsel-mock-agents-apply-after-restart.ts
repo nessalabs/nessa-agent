@@ -17,7 +17,7 @@ async function readLaunchState(client: PersonClient, agent: string) {
   const now = await client.agents.list()
   return {
     stored: now.launchSources.find((each) => each.agent === agent)?.source,
-    started: now.agents.find((each) => each.agent === agent)?.launchSource,
+    started: now.items.find((each) => each.agent === agent)?.launchSource,
   }
 }
 
@@ -30,7 +30,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.app()
-    const first = (await client.agents.list()).agents[0]
+    const first = (await client.agents.list()).items[0]
     assert.ok(first, "agents.list must configure at least one agent")
     const agent = first.agent
     assert.equal(first.launchSource, "default")
@@ -52,7 +52,7 @@ export default story(
           const listed = await probe.agents.list().catch(() => null)
           probe.close()
           if (listed === null) return undefined
-          const started = listed.agents.find((each) => each.agent === agent)?.launchSource
+          const started = listed.items.find((each) => each.agent === agent)?.launchSource
           return holds(started) ? { listed, started } : undefined
         },
         (found) => found !== undefined,

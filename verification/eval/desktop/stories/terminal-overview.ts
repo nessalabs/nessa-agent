@@ -14,7 +14,7 @@ const TERMINALS = [
     terminalId: CLAUDE_ID,
     title: "Claude",
     kind: "shell",
-    requestId: "req-claude",
+    ofRequestId: "req-claude",
     folder: "/repo",
     shell: "/bin/zsh",
     runsOn: "here",
@@ -32,7 +32,7 @@ const TERMINALS = [
     terminalId: CODEX_ID,
     title: "Codex",
     kind: "shell",
-    requestId: "req-codex",
+    ofRequestId: "req-codex",
     folder: "/repo",
     shell: "/bin/zsh",
     runsOn: "here",
@@ -52,15 +52,15 @@ type TerminalInput = { readonly terminalId: unknown; readonly data: unknown }
 
 function terminalHandler(inputs: TerminalInput[]): ScriptedGatewayHandler {
   return (method, params, _socket, emitEvent) => {
-    if (method === "terminal.list") return { ok: true, payload: { terminals: TERMINALS } }
-    if (method === "terminal.attach") {
+    if (method === "terminals.list") return { ok: true, payload: { items: TERMINALS } }
+    if (method === "terminals.attach") {
       const { terminalId, viewId } = params
       const cols = typeof params.cols === "number" ? params.cols : 80
       const rows = typeof params.rows === "number" ? params.rows : 24
       const prompt =
         terminalId === CLAUDE_ID ? "Allow running cargo test? [y/n]" : "codex> working..."
       const emit = (message: Record<string, unknown>) =>
-        emitEvent("terminal.output", {
+        emitEvent("terminals.outputAdded", {
           terminalId,
           viewId,
           message: JSON.stringify(message),
@@ -90,12 +90,12 @@ function terminalHandler(inputs: TerminalInput[]): ScriptedGatewayHandler {
       })
       return { ok: true, payload: {} }
     }
-    if (method === "terminal.input") {
+    if (method === "terminals.write") {
       inputs.push({ terminalId: params.terminalId, data: params.data })
       return { ok: true, payload: {} }
     }
-    if (method.startsWith("terminal.")) return { ok: true, payload: {} }
-    if (method === "apps.installed") return { ok: true, payload: { apps: [] } }
+    if (method.startsWith("terminals.")) return { ok: true, payload: {} }
+    if (method === "plugins.list") return { ok: true, payload: { items: [] } }
     return undefined
   }
 }
@@ -114,23 +114,22 @@ export default story(
       now: () => 1_700_000_200_000,
       desktopHost: true,
       methods: [
-        "server.health",
-        "channel.list",
-        "conversation.followList",
-        "conversation.unsubscribe",
-        "terminal.list",
-        "terminal.attach",
-        "terminal.focus",
-        "terminal.fit",
-        "terminal.detach",
-        "terminal.input",
-        "agents.describe",
+        "gateway.getHealth",
+        "projects.list",
+        "sessions.followList",
+        "terminals.list",
+        "terminals.attach",
+        "terminals.focus",
+        "terminals.fit",
+        "terminals.detach",
+        "terminals.write",
+        "agents.listDetails",
         "agents.list",
         "agents.follow",
         "follows.stop",
-        "remote.list",
-        "voice.status",
-        "apps.installed",
+        "remoteGateways.list",
+        "voice.getStatus",
+        "plugins.list",
       ],
       handle: terminalHandler(inputs),
     })
@@ -211,7 +210,7 @@ export default story(
         () => inputs.length,
         (count) => count > inputsBefore,
         abort,
-        "Arrow keys inside inline TerminalPeek to reach terminal.input",
+        "Arrow keys inside inline TerminalPeek to reach terminals.write",
       )
       const focusInsidePeek = await page.evaluate(() => {
         const body = document.querySelector(

@@ -13,7 +13,7 @@ import { ReactReduxContext } from "react-redux"
 import {
   NessaCloudHookProvider,
   type NessaCloudDeadLetter,
-  type NessaCloudHookCreateParams,
+  type WebhooksCreateParams,
   type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
 } from "@nessa/client/internal"
@@ -378,7 +378,7 @@ export function WebhooksTab() {
     }
   }
 
-  const handleCreate = (params: NessaCloudHookCreateParams) =>
+  const handleCreate = (params: WebhooksCreateParams) =>
     act(
       async (active, isCurrent) => {
         const created = await active.create(params)
@@ -388,9 +388,9 @@ export function WebhooksTab() {
           prev
             ? {
                 ...prev,
-                hooks: [
+                items: [
                   created.hook,
-                  ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+                  ...prev.items.filter((item) => item.hookId !== created.hook.hookId),
                 ],
               }
             : undefined,
@@ -446,7 +446,7 @@ export function WebhooksTab() {
       setDeadLetters(next.items)
     }, "Could not dismiss it. Try again.")
 
-  const existingGithubAppHook = listResult?.hooks.find(
+  const existingGithubAppHook = listResult?.items.find(
     (hook) => hook.provider === NessaCloudHookProvider.GithubApp,
   )
 
@@ -469,16 +469,16 @@ export function WebhooksTab() {
       const created = await active.create({
         label: "GitHub App",
         provider: NessaCloudHookProvider.GithubApp,
-        conversationId: defaultConversation.id,
+        sessionId: defaultConversation.id,
       })
       if (!isCurrent()) return
       setListResult((prev) =>
         prev
           ? {
               ...prev,
-              hooks: [
+              items: [
                 created.hook,
-                ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+                ...prev.items.filter((item) => item.hookId !== created.hook.hookId),
               ],
             }
           : undefined,
@@ -614,12 +614,12 @@ export function WebhooksTab() {
                 )
               }
             />
-            {listResult?.hooks.map((hook) => (
+            {listResult?.items.map((hook) => (
               <ItemRow
                 key={hook.hookId}
                 data-webhook-row={hook.hookId}
                 label={hook.label}
-                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.conversationId)} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
+                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.sessionId)} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
                 control={
                   <WebhookMenu
                     hook={hook}
@@ -638,20 +638,20 @@ export function WebhooksTab() {
             <Group title="Webhooks that didn’t start a message">
               {deadLetters.map((item) => (
                 <ItemRow
-                  key={item.id}
-                  data-dead-letter-row={item.id}
+                  key={item.deadLetterId}
+                  data-dead-letter-row={item.deadLetterId}
                   label={deadLetterTitle(item)}
                   detail={deadLetterDetail(
                     item,
-                    item.conversationId === undefined
+                    item.sessionId === undefined
                       ? undefined
-                      : conversationName(item.conversationId),
+                      : conversationName(item.sessionId),
                   )}
                   control={
                     <RowAction
                       disabled={busy}
-                      data-webhooks={`dismiss-${item.id}`}
-                      onClick={() => void handleDismissDeadLetter(item.id)}
+                      data-webhooks={`dismiss-${item.deadLetterId}`}
+                      onClick={() => void handleDismissDeadLetter(item.deadLetterId)}
                     >
                       Dismiss
                     </RowAction>

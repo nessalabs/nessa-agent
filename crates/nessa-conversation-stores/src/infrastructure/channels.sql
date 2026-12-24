@@ -105,7 +105,7 @@ CREATE TABLE channel_places (
     PRIMARY KEY (organization_id, owner_kind, owner_id, channel)
 ) STRICT;
 CREATE INDEX channel_places_by_home ON channel_places (home_box) WHERE home_box IS NOT NULL;
--- Each move of a channel to another owner (`owner.transfer`): the owner it
+-- Each move of a channel to another owner (`owners.set`): the owner it
 -- left and the one it joined, who asked, through which surface and action,
 -- and when. Written with the move; never changed or removed.
 CREATE TABLE channel_transfers (

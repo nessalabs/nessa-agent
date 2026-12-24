@@ -309,7 +309,7 @@ async fn spec_runupd_007_managed_refuses_commands() {
         json!({ "agent": "codex", "requestId": "r" }),
     ] {
         assert_eq!(
-            call::<AgentsRecheckRuntimes>(&setup.area, params).await,
+            call::<AgentsCheckRuntimes>(&setup.area, params).await,
             nothing("agent_runtime_managed")
         );
     }
@@ -322,7 +322,7 @@ async fn spec_runupd_007_managed_refuses_commands() {
 async fn spec_runupd_009_a_burst_past_the_budget_is_rate_limited_and_starts_nothing() {
     let setup = setup(Runtimes::new(false, None));
     for attempt in 0..RECHECKS_PER_WINDOW {
-        let answer = call::<AgentsRecheckRuntimes>(
+        let answer = call::<AgentsCheckRuntimes>(
             &setup.area,
             json!({ "agent": "claude", "requestId": format!("r{attempt}") }),
         )
@@ -334,7 +334,7 @@ async fn spec_runupd_009_a_burst_past_the_budget_is_rate_limited_and_starts_noth
         );
     }
     let wait = rate_limited(
-        call::<AgentsRecheckRuntimes>(&setup.area, json!({ "requestId": "r-late" })).await,
+        call::<AgentsCheckRuntimes>(&setup.area, json!({ "requestId": "r-late" })).await,
     );
     assert!(wait > 0 && wait <= 60_000, "{wait}");
     assert_eq!(
@@ -353,10 +353,10 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
         .unwrap();
     assert!(wake.has_changed().unwrap());
     let listed = call::<AgentsList>(&setup.area, json!({})).await.unwrap();
-    let status = call::<AgentsRuntimeStatus>(&setup.area, json!({}))
+    let status = call::<AgentsListRuntimes>(&setup.area, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["runtimes"], status["agents"]);
+    assert_eq!(listed["runtimes"], status["items"]);
     assert_eq!(listed["runtimes"][0]["pinned"], true);
     assert_eq!(listed["runtimes"][0]["generation"], 2);
 }
@@ -365,10 +365,10 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
 async fn spec_runupd_002_status_starts_no_runtime_check() {
     let setup = setup(Runtimes::new(false, None));
     for _ in 0..3 {
-        let status = call::<AgentsRuntimeStatus>(&setup.area, json!({}))
+        let status = call::<AgentsListRuntimes>(&setup.area, json!({}))
             .await
             .unwrap();
-        assert_eq!(status["agents"][0]["generation"], 1);
+        assert_eq!(status["items"][0]["generation"], 1);
         let listed = call::<AgentsList>(&setup.area, json!({})).await.unwrap();
         assert_eq!(listed["runtimes"][0]["generation"], 1, "{listed}");
     }
@@ -405,7 +405,7 @@ async fn spec_runupd_009_a_retried_recheck_answers_its_first_generations_and_spe
         if let Some(agent) = agent {
             params["agent"] = json!(agent);
         }
-        call::<AgentsRecheckRuntimes>(&setup.area, params)
+        call::<AgentsCheckRuntimes>(&setup.area, params)
     };
     let first = ask(Some("claude"), "r1").await.unwrap();
     for _ in 0..RECHECKS_PER_WINDOW {
@@ -428,13 +428,11 @@ async fn spec_runupd_009_a_recheck_the_resolver_cannot_start_still_counts() {
     });
     let setup = setup(runtimes);
     for attempt in 0..=RECHECKS_PER_WINDOW {
-        let answer = call::<AgentsRecheckRuntimes>(
-            &setup.area,
-            json!({ "requestId": format!("r{attempt}") }),
-        )
-        .await;
+        let answer =
+            call::<AgentsCheckRuntimes>(&setup.area, json!({ "requestId": format!("r{attempt}") }))
+                .await;
         if attempt < RECHECKS_PER_WINDOW {
-            assert_eq!(answer, unknown("temporarily_unavailable"));
+            assert_eq!(answer, unknown("unavailable"));
         } else {
             rate_limited(answer);
         }
@@ -533,7 +531,7 @@ async fn a_pin_that_can_not_be_checked_or_stored_says_whether_it_may_be_in_effec
     let path = json!("/usr/local/bin/claude");
     assert_eq!(
         pin(&unchecked, path.clone(), "pin-1").await,
-        nothing("temporarily_unavailable")
+        nothing("unavailable")
     );
     assert!(unchecked.audit.records.lock().unwrap().is_empty());
     let unstored = setup(Runtimes::new(false, None));

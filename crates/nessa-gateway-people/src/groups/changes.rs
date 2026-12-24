@@ -2,13 +2,13 @@ use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupChangeRequest;
 use nessa_auth::domain::{GroupChange, GroupId, GroupName, MembershipId};
 use nessa_contract_people::methods::{
-    GroupAddMember, GroupAddMemberError, GroupCreate, GroupCreateError, GroupDelete,
-    GroupDeleteError, GroupMove, GroupMoveError, GroupRemoveMember, GroupRemoveMemberError,
-    GroupRename, GroupRenameError,
+    GroupsAddMember, GroupsAddMemberError, GroupsCreate, GroupsCreateError, GroupsDelete,
+    GroupsDeleteError, GroupsMove, GroupsMoveError, GroupsRemoveMember, GroupsRemoveMemberError,
+    GroupsRename, GroupsRenameError,
 };
 use nessa_contract_people::shapes::{
-    GroupChangeResult, GroupCreateParams, GroupDeleteParams, GroupMemberParams, GroupMoveParams,
-    GroupRenameParams,
+    GroupChangeResult, GroupMemberParams, GroupsCreateParams, GroupsDeleteParams, GroupsMoveParams,
+    GroupsRenameParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
@@ -61,91 +61,91 @@ fn membership<E>(id: String) -> Result<MembershipId, Refused<E>> {
 }
 
 #[async_trait]
-impl Handle<GroupCreate> for GroupsArea {
+impl Handle<GroupsCreate> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GroupCreateParams,
-    ) -> Result<GroupChangeResult, Refused<GroupCreateError>> {
+        params: GroupsCreateParams,
+    ) -> Result<GroupChangeResult, Refused<GroupsCreateError>> {
         let change = GroupChange::Create {
             id: group(format!("group-{}", Uuid::new_v4().simple()))?,
             parent: group(params.parent_id)?,
             name: name(params.name)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }
 
 #[async_trait]
-impl Handle<GroupRename> for GroupsArea {
+impl Handle<GroupsRename> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GroupRenameParams,
-    ) -> Result<GroupChangeResult, Refused<GroupRenameError>> {
+        params: GroupsRenameParams,
+    ) -> Result<GroupChangeResult, Refused<GroupsRenameError>> {
         let change = GroupChange::Rename {
             id: group(params.group_id)?,
             name: name(params.name)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }
 
 #[async_trait]
-impl Handle<GroupMove> for GroupsArea {
+impl Handle<GroupsMove> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GroupMoveParams,
-    ) -> Result<GroupChangeResult, Refused<GroupMoveError>> {
+        params: GroupsMoveParams,
+    ) -> Result<GroupChangeResult, Refused<GroupsMoveError>> {
         let change = GroupChange::Move {
             id: group(params.group_id)?,
             parent: group(params.parent_id)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }
 
 #[async_trait]
-impl Handle<GroupDelete> for GroupsArea {
+impl Handle<GroupsDelete> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GroupDeleteParams,
-    ) -> Result<GroupChangeResult, Refused<GroupDeleteError>> {
+        params: GroupsDeleteParams,
+    ) -> Result<GroupChangeResult, Refused<GroupsDeleteError>> {
         let change = GroupChange::Delete {
             id: group(params.group_id)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }
 
 #[async_trait]
-impl Handle<GroupAddMember> for GroupsArea {
+impl Handle<GroupsAddMember> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: GroupMemberParams,
-    ) -> Result<GroupChangeResult, Refused<GroupAddMemberError>> {
+    ) -> Result<GroupChangeResult, Refused<GroupsAddMemberError>> {
         let change = GroupChange::AddMember {
             id: group(params.group_id)?,
             membership: membership(params.membership_id)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }
 
 #[async_trait]
-impl Handle<GroupRemoveMember> for GroupsArea {
+impl Handle<GroupsRemoveMember> for GroupsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: GroupMemberParams,
-    ) -> Result<GroupChangeResult, Refused<GroupRemoveMemberError>> {
+    ) -> Result<GroupChangeResult, Refused<GroupsRemoveMemberError>> {
         let change = GroupChange::RemoveMember {
             id: group(params.group_id)?,
             membership: membership(params.membership_id)?,
         };
-        self.change(caller, params.revision, change).await
+        self.change(caller, params.if_revision, change).await
     }
 }

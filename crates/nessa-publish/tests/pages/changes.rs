@@ -222,7 +222,7 @@ async fn spec_pagepub_009_a_change_decided_on_an_old_page_changes_nothing() {
             .await
             .map(|_| ()),
     ] {
-        assert_eq!(answer.unwrap_err().cause(), "stale_change");
+        assert_eq!(answer.unwrap_err().cause(), "page_changed");
     }
     let now = fixture
         .pages
@@ -339,7 +339,7 @@ async fn spec_pagepub_011_live_settings_have_their_own_change_number() {
             .await
             .unwrap_err()
             .cause(),
-        "stale_change"
+        "page_changed"
     );
 }
 
@@ -464,12 +464,12 @@ async fn spec_pagepub_009_a_change_somebody_else_made_is_not_told_as_ones_own() 
         .unwrap();
     live.request = "request_live_too".to_owned();
     let told = fixture.pages.set_live(&owner, &live, settings).await;
-    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    assert_eq!(told.unwrap_err().cause(), "page_changed");
     let down = ask("request_down", &view);
     fixture.pages.take_down(&owner, &down).await.unwrap();
     let down = ask("request_down_too", &view);
     let told = fixture.pages.take_down(&owner, &down).await;
-    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    assert_eq!(told.unwrap_err().cause(), "page_changed");
 }
 
 #[tokio::test]
@@ -1091,7 +1091,7 @@ async fn spec_pagepub_008_somebody_elses_restore_is_not_this_one() {
         .pages
         .restore(&caller(), &ask("request_back", &two), &earlier(&live(&one)))
         .await;
-    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    assert_eq!(told.unwrap_err().cause(), "page_changed");
 }
 
 #[tokio::test]
@@ -1113,7 +1113,7 @@ async fn spec_pagepub_010_a_page_opened_elsewhere_under_another_name_is_not_this
         .cloud
         .set_access_elsewhere(&view.page.page, public("leak"));
     let told = fixture.pages.set_access(&caller(), &set).await;
-    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    assert_eq!(told.unwrap_err().cause(), "page_changed");
     assert_eq!(fixture.cloud.switches().len(), 1);
     let now = fixture
         .pages
@@ -1372,7 +1372,7 @@ async fn spec_pagepub_010_an_opening_another_change_settled_is_still_finished() 
     );
     let old = again("request_update", "planner", 2, &view);
     let told = fixture.pages.publish(&caller(), &old).await;
-    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    assert_eq!(told.unwrap_err().cause(), "page_changed");
     let opened = fixture.pages.set_access(&caller(), &open).await.unwrap();
     assert_eq!(opened.artifact_version, Some(1));
     assert_eq!(opened.page.reach, PageReach::Public);

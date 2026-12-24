@@ -1,10 +1,3 @@
-/**
- * Settings › Teams (Advanced): the organization's teams as a tree, and one
- * team's page. Lists, people and every change are the gateway's: a change
- * names the revision last read, a refusal shows the gateway's reason and the
- * list is read again (TeamOwners.tla). The projects a team owns are the
- * index's, as the gateway listed them; moving one is `owner.transfer`.
- */
 import { useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {
@@ -49,7 +42,7 @@ import type { TeamsGateway } from "../adapters/teams-gateway"
 
 const keyRefusalCode = (error: unknown): string | undefined =>
   modelAccountRefusal(error) ??
-  (refusalCode(error) === "forbidden" ? "forbidden" : undefined)
+  (refusalCode(error) === "not_allowed" ? "not_allowed" : undefined)
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
@@ -143,7 +136,7 @@ function Teams({
     ),
     open?.id ?? "",
   )
-  const rootId = tree?.root.id
+  const rootId = tree?.root.groupId
   const [everyone, rereadEveryone] = useTeamRead(
     useCallback(
       () => (open && rootId ? gateway.people(rootId) : Promise.resolve([])),
@@ -246,10 +239,10 @@ function Teams({
     team && open ? (
       <TeamPage
         tree={tree}
-        teamId={team.id}
+        teamId={team.groupId}
         people={listedPeople(people)}
         everyone={everyone}
-        owned={owned.get(team.id) ?? []}
+        owned={owned.get(team.groupId) ?? []}
         startRenaming={open.made}
         profiles={
           <ProfilesSection profiles={profiles} models={models} onChange={changeProfile} />
@@ -290,7 +283,7 @@ function Teams({
           ? {
               costLimit: (
                 <CostLimitSection
-                  scope={{ kind: "team", id: team.id }}
+                  scope={{ kind: "team", id: team.groupId }}
                   name={team.name}
                   limits={limits.limits}
                   busy={limitEditor.sending}
@@ -307,7 +300,7 @@ function Teams({
         onChange={async (change) => {
           let left: number | undefined
           try {
-            left = await gateway.change(revision, team.id, change)
+            left = await gateway.change(revision, team.groupId, change)
             if (change.kind === "delete") {
               setOpen(undefined)
             }
@@ -347,7 +340,7 @@ function Teams({
           refusal={createRefused}
           onNewTeam={() => {
             setCreateRefused(undefined)
-            void gateway.create(revision, tree.root.id, newTeamName).then(
+            void gateway.create(revision, tree.root.groupId, newTeamName).then(
               (made) => {
                 setOpen({ id: made.id, made: true })
                 changed(made.revision)

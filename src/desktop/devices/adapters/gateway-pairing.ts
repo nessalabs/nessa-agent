@@ -9,21 +9,21 @@ import {
   NessaClientConfig,
   PairingEnrollee,
   type ClientGroups,
-  type PairingApproveResult,
-  type PairingCreateParams,
-  type PairingCreateResult,
+  type PairingsApproveResult,
+  type PairingsCreateParams,
+  type PairingsCreateResult,
   type PairingOwnerStatus,
-  type PairingPendingResult,
+  type PairingsListResult,
   type Stage,
   type connectWindow,
   type WindowClient,
 } from "@nessa/client/internal"
 
 export interface GatewayInvitations {
-  create(params: PairingCreateParams): Promise<PairingCreateResult>
-  pending(): Promise<PairingPendingResult>
+  create(params: PairingsCreateParams): Promise<PairingsCreateResult>
+  pending(): Promise<PairingsListResult>
   status(invitationId: number[]): Promise<PairingOwnerStatus>
-  approve(invitationId: number[], deviceKey: number[]): Promise<PairingApproveResult>
+  approve(invitationId: number[], deviceKey: number[]): Promise<PairingsApproveResult>
   cancel(invitationId: number[]): Promise<PairingOwnerStatus>
 }
 
@@ -110,7 +110,7 @@ export function gatewayPairing(options: {
           if (panel.sessionUrl !== endpoint)
             throw new Error("Gateway changed during sign-in; continue again")
           const url = new URL(endpoint)
-          if (url.pathname === "/browser/session") url.pathname = "/session"
+          if (url.pathname === "/browser/session") url.pathname = "/connection"
           const client = await inScope(
             options.connect({
               profile: "product",

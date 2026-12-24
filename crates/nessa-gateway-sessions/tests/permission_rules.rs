@@ -2,13 +2,10 @@ use std::sync::Arc;
 
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::MembershipRole;
-use nessa_contract_sessions::methods::{
-    ConversationPermissionRules, ConversationRevokePermissionRule,
-};
+use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_contract_sessions::shapes::{
-    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
-    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    PermissionRuleEffect,
+    PermissionRuleEffect, PermissionRulesListParams, PermissionRulesListResult,
+    PermissionRulesRevokeParams, PermissionRulesRevokeResult,
 };
 use nessa_conversation::application::stand_ins::StandInPermissionRules;
 use nessa_conversation::application::RuleCatalogError;
@@ -63,24 +60,23 @@ fn an_owner() -> Setup {
 
 async fn list(
     area: &PermissionRulesArea,
-) -> Result<ConversationPermissionRulesResult, Refused<UnlistedCode>> {
-    let params = ConversationPermissionRulesParams {
+) -> Result<PermissionRulesListResult, Refused<UnlistedCode>> {
+    let params = PermissionRulesListParams {
         request_id: "list".to_owned(),
     };
-    Handle::<ConversationPermissionRules>::handle(area, &owner(person("person", "org")), params)
-        .await
+    Handle::<PermissionRulesList>::handle(area, &owner(person("person", "org")), params).await
 }
 
 async fn revoke(
     area: &PermissionRulesArea,
     request_id: &str,
-) -> Result<ConversationRevokePermissionRuleResult, Refused<UnlistedCode>> {
-    let params = ConversationRevokePermissionRuleParams {
+) -> Result<PermissionRulesRevokeResult, Refused<UnlistedCode>> {
+    let params = PermissionRulesRevokeParams {
         request_id: request_id.to_owned(),
         rule_id: "allowed".to_owned(),
     };
     let caller = owner(person("person", "org"));
-    Handle::<ConversationRevokePermissionRule>::handle(area, &caller, params).await
+    Handle::<PermissionRulesRevoke>::handle(area, &caller, params).await
 }
 
 #[tokio::test]
@@ -88,11 +84,11 @@ async fn spec_sessarea_010_owner_lists_and_revokes() {
     let setup = an_owner();
     let answer = list(&setup.area).await.ok().unwrap();
     assert_eq!(answer.request_id, "list");
-    assert_eq!(answer.rules.len(), 2);
-    let allowed = &answer.rules[0];
+    assert_eq!(answer.items.len(), 2);
+    let allowed = &answer.items[0];
     assert_eq!(
         (
-            allowed.id.as_str(),
+            allowed.rule_id.as_str(),
             allowed.revision.as_str(),
             allowed.workspace.as_str(),
             allowed.source.as_str(),
@@ -110,8 +106,8 @@ async fn spec_sessarea_010_owner_lists_and_revokes() {
             PermissionRuleEffect::Allow
         )
     );
-    assert_eq!(answer.rules[1].effect, PermissionRuleEffect::Deny);
-    assert_eq!(answer.rules[1].site.as_deref(), Some("example.com"));
+    assert_eq!(answer.items[1].effect, PermissionRuleEffect::Deny);
+    assert_eq!(answer.items[1].site.as_deref(), Some("example.com"));
     assert!(revoke(&setup.area, "revoke").await.ok().unwrap().applied);
 }
 
@@ -180,14 +176,14 @@ async fn spec_sessarea_011_bad_request_id() {
         revoke(&setup.area, "").await.err().unwrap(),
         Refused::Shared(SharedRefusal::InvalidRequest)
     );
-    assert_eq!(list(&setup.area).await.ok().unwrap().rules.len(), 2);
+    assert_eq!(list(&setup.area).await.ok().unwrap().items.len(), 2);
 }
 
 #[tokio::test]
 async fn spec_sessarea_012_no_permission_rules() {
     let mut setup = an_owner();
     setup.area.rules = Arc::new(NoConversations);
-    let why = Refused::Because(UnlistedCode("conversations_not_configured"));
+    let why = Refused::Because(UnlistedCode("not_supported"));
     assert_eq!(list(&setup.area).await.err().unwrap(), why);
     assert_eq!(revoke(&setup.area, "revoke").await.err().unwrap(), why);
 }

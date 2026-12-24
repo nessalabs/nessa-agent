@@ -1,24 +1,3 @@
-//! Removing an account (docs/design/agent-accounts.md, "Remove"; state page
-//! docs/state/services/gateway/agent-accounts.md: `MarkRemoving`, `Suspend`,
-//! `Logout`, `Delete`, `SweepAfter`).
-//!
-//! ```text
-//! agentAccount.remove ──▶ AgentAccounts::remove ─[change lock, lease lock]─▶ row removing
-//!   (admission now refuses every opening on it but its logout)
-//! AgentAccounts::finish_removal (in the background, and again after a restart)
-//!   ──▶ idle harnesses on it suspended
-//!   ──▶ logout admitted once no other lease or older group holds it (wait, look again)
-//!   ──▶ folder account: the agent's own sign-out on its folder ──▶ done | failed | skipped
-//!   ─[change lock]─▶ folder deleted, key deleted, row deleted with how the logout ended
-//!   ──▶ its own folder path swept again
-//! ```
-//!
-//! The mark takes the lease lock admission checks presence under
-//! (`AtomicLease`), and the change lock a key change takes (`Locking`), so no
-//! opening is granted and no key is written after it. Only the removed
-//! account's own path is swept afterwards: another folder with no row may be
-//! an add still in flight.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

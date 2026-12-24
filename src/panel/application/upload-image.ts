@@ -27,7 +27,7 @@ export type UploadPorts = {
     input: {
       conversationId: string
       placementId: string
-      file: { digest: string; mimeType: string; size: number }
+      file: { digest: string; mediaType: string; size: number }
       bytes: Blob
     },
     signal: AbortSignal,
@@ -76,7 +76,7 @@ export async function uploadImage(
     await ports.stage(
       {
         ...target,
-        file: { digest, mimeType: resource.mimeType, size: bytes.size },
+        file: { digest, mediaType: resource.mimeType, size: bytes.size },
         bytes,
       },
       signal,

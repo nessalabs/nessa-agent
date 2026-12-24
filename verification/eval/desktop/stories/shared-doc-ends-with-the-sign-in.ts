@@ -43,7 +43,7 @@ export default story(
       await owner.cloud.setPageLive(
         {
           pageId: page.summary.pageId,
-          expectedLiveChange: page.live.change,
+          ifLiveRevision: page.live.revision,
           together: true,
         },
         { requestId: "together" },

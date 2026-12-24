@@ -2,6 +2,7 @@ use super::super::agents::MemoryStorage;
 use super::super::support::*;
 use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
 use nessa_agent_domain::agent_execution::permissions::RefusalOutcome;
+use nessa_agent_engine::agent_execution::agents::ended_turns;
 use nessa_agent_engine::agent_execution::hooks::{
     AfterInvocation, AfterInvocationEvent, BeforeInvocation, BeforePermissionReview, HookError,
     HookRegistration, InvocationContext, InvocationHook, InvocationObservationWindow,
@@ -1171,6 +1172,40 @@ async fn close_session_is_a_policy_refusal() {
         matches!(second, Err(AgentError::AttachmentUnavailable(_))),
         "closing the session left it usable: {second:?}"
     );
+}
+
+#[tokio::test]
+async fn a_turn_a_hook_stopped_is_not_owed_once_the_refusal_is_saved() {
+    let mut owed = Vec::new();
+    for outcome in [RefusalOutcome::EndTurn, RefusalOutcome::CloseSession] {
+        let fixture = agent_with(
+            script(),
+            vec![Arc::new(ReviewHook {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                verdict: ToolVerdict::refuse("stop", outcome),
+            })],
+        )
+        .await;
+        let _ = fixture
+            .agent
+            .enqueue(request(), Submitter::owner(close_action()))
+            .await
+            .unwrap()
+            .wait()
+            .await;
+        assert_eq!(fixture.cancelled.load(Ordering::SeqCst), 1);
+        let mut history = fixture.storage.snapshot();
+        owed.push((outcome, "ended", ended_turns(&history).resumable.len()));
+        history.invocations[0].scheduling.pop();
+        owed.push((outcome, "no ending", ended_turns(&history).resumable.len()));
+        history.invocations[0].result = None;
+        history.invocations[0].local_outcome = None;
+        owed.push((outcome, "no result", ended_turns(&history).resumable.len()));
+        history.invocations[0].provider_report = None;
+        history.invocations[0].local_cancellation = None;
+        owed.push((outcome, "no report", ended_turns(&history).resumable.len()));
+    }
+    assert!(owed.iter().all(|(_, _, owed)| *owed == 0), "{owed:?}");
 }
 
 struct SlowToolHook {

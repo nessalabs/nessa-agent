@@ -2,9 +2,7 @@ mod handlers;
 
 use std::sync::Arc;
 
-use nessa_contract_sessions::methods::{
-    ConversationPermissionRules, ConversationRevokePermissionRule,
-};
+use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_conversation::application::{ConversationCaller, ListedPermissionRule, RulePrincipal};
 use nessa_gateway_frame::Routes;
 
@@ -40,7 +38,7 @@ impl PermissionRulesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationPermissionRules, _>(&area)
-            .on::<ConversationRevokePermissionRule, _>(&area)
+            .on::<PermissionRulesList, _>(&area)
+            .on::<PermissionRulesRevoke, _>(&area)
     }
 }

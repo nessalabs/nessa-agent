@@ -18,7 +18,7 @@ import { RowActions, type RowChoice } from "./row-actions"
 import { Group, ItemRow } from "./settings-controls"
 import { useNewestRead } from "./use-rented-machines"
 
-const nothing: CloudBoxListing = { boxes: [], otherMachines: [], unread: [] }
+const nothing: CloudBoxListing = { items: [], otherMachines: [], unread: [] }
 
 type Act = (box: CloudBox, action: CloudBoxAction) => Promise<void>
 

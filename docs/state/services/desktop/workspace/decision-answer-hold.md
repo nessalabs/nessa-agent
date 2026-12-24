@@ -60,7 +60,7 @@ and nothing else is going to it.
 | The held answer: which chat, which ask, which words, and whether it sends the ask back | `ViewerState.held`, changed only by `hold`, `unhold` and `release` in `decisions-viewer.ts` |
 | When the hold ends | the one timer in `DecisionAnswersProvider`, started on `hold` and cleared on `unhold`, `release` and unmount |
 | What is going to each chat | `ViewerState.flights`, as before ([Needs you viewer](needs-you-viewer.md)) |
-| Whether the answer lands on the ask it was meant for | the gateway, by the message's `expectedAskId` |
+| Whether the answer lands on the ask it was meant for | the gateway, by the message's `ifAskId` |
 
 ## One answer
 

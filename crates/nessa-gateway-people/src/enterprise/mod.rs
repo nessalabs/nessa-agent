@@ -11,18 +11,16 @@ use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_people::methods::{
-    DirectorySearch, DirectoryTeams, EnterpriseAdminsSet, EnterpriseInspectInvite,
-    EnterpriseInvite, EnterpriseInvites, EnterpriseJoin, EnterpriseLeave, EnterprisePeople,
-    EnterprisePersonRemove, EnterprisePersonRename, EnterprisePersonRestore,
-    EnterprisePersonSuspend, EnterprisePrepareAdmin, EnterpriseRemoveOrg, EnterpriseRepin,
-    EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseStatus, EnterpriseWithdrawInvite,
+    EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
+    EnterpriseListInvites, EnterpriseListPeople, EnterpriseListTeams, EnterprisePrepareChange,
+    EnterpriseRemoveOrganization, EnterpriseRemovePerson, EnterpriseRenamePerson,
+    EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite, EnterpriseSearchPeople,
+    EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseSuspendPerson,
 };
 use nessa_enterprise::domain::EnterpriseView;
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-
-use refusals::OfEnterprise;
 
 pub struct EnterpriseArea {
     pub linked: Option<Arc<LinkedOrganization>>,
@@ -34,31 +32,31 @@ impl EnterpriseArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<EnterpriseStatus, _>(&area)
+            .on::<EnterpriseGet, _>(&area)
             .on::<EnterpriseLeave, _>(&area)
-            .on::<EnterpriseInspectInvite, _>(&area)
+            .on::<EnterpriseGetInvite, _>(&area)
             .on::<EnterpriseJoin, _>(&area)
-            .on::<EnterpriseRepin, _>(&area)
-            .on::<EnterpriseInvites, _>(&area)
-            .on::<EnterprisePrepareAdmin, _>(&area)
-            .on::<EnterpriseInvite, _>(&area)
-            .on::<EnterpriseWithdrawInvite, _>(&area)
-            .on::<EnterpriseRemoveOrg, _>(&area)
+            .on::<EnterpriseRenewLink, _>(&area)
+            .on::<EnterpriseListInvites, _>(&area)
+            .on::<EnterprisePrepareChange, _>(&area)
+            .on::<EnterpriseCreateInvite, _>(&area)
+            .on::<EnterpriseRevokeInvite, _>(&area)
+            .on::<EnterpriseRemoveOrganization, _>(&area)
             .on::<EnterpriseSetPolicy, _>(&area)
             .on::<EnterpriseSetIdentity, _>(&area)
-            .on::<EnterpriseAdminsSet, _>(&area)
-            .on::<EnterprisePersonRename, _>(&area)
-            .on::<EnterprisePersonSuspend, _>(&area)
-            .on::<EnterprisePersonRemove, _>(&area)
-            .on::<EnterprisePersonRestore, _>(&area)
-            .on::<EnterprisePeople, _>(&area)
-            .on::<DirectorySearch, _>(&area)
-            .on::<DirectoryTeams, _>(&area)
+            .on::<EnterpriseSetAdmins, _>(&area)
+            .on::<EnterpriseRenamePerson, _>(&area)
+            .on::<EnterpriseSuspendPerson, _>(&area)
+            .on::<EnterpriseRemovePerson, _>(&area)
+            .on::<EnterpriseRestorePerson, _>(&area)
+            .on::<EnterpriseListPeople, _>(&area)
+            .on::<EnterpriseSearchPeople, _>(&area)
+            .on::<EnterpriseListTeams, _>(&area)
     }
 
-    fn linked<E: OfEnterprise>(&self) -> Result<&LinkedOrganization, Refused<E>> {
+    fn linked<E>(&self) -> Result<&LinkedOrganization, Refused<E>> {
         let linked = self.linked.as_deref();
-        linked.ok_or(Refused::Because(E::NOT_CONFIGURED))
+        linked.ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 
     async fn is_admin_here<E>(&self, caller: &Caller) -> Result<bool, Refused<E>> {
@@ -74,9 +72,9 @@ impl EnterpriseArea {
     }
 }
 
-fn view_of<E: OfEnterprise>(linked: &LinkedOrganization) -> Result<EnterpriseView, Refused<E>> {
+fn view_of<E>(linked: &LinkedOrganization) -> Result<EnterpriseView, Refused<E>> {
     let view = linked.link.cache().held();
-    view.ok_or(Refused::Because(E::UNAVAILABLE))
+    view.ok_or(Refused::Shared(SharedRefusal::Unavailable))
 }
 
 fn well_formed<T, E>(value: Option<T>) -> Result<T, Refused<E>> {

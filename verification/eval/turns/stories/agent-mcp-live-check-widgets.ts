@@ -67,29 +67,29 @@ export default story(
         const { permissionTargets } = await nessaClient()
         const client = await people.owner.connect()
         try {
-          const { conversationId } = await newChat(client, { agent: "claude" })
+          const { sessionId: conversationId } = await newChat(client, { agent: "claude" })
           const prepared = await preparedMessage(conversationId, PROMPT)
           await client.chat.send(prepared)
 
           const answered = new Set<string>()
           const finalView = await waitFor(
             async () => {
-              const view = await client.sessions.get({ conversationId })
+              const view = await client.sessions.get({ sessionId: conversationId })
               for (const entry of view.permissions) {
-                if (answered.has(entry.review)) continue
+                if (answered.has(entry.reviewId)) continue
                 const detail = await client.chat
-                  .readReview({ conversationId, review: entry.review })
+                  .readReview({ sessionId: conversationId, reviewId: entry.reviewId })
                   .catch(() => null)
                 if (!detail) continue
                 const allow = detail.options.find((each) => each.effect === "allow")
                 if (!allow) continue
-                answered.add(entry.review)
+                answered.add(entry.reviewId)
                 const [target] = permissionTargets({
-                  conversationId,
+                  sessionId: conversationId,
                   permissions: [
                     {
-                      review: entry.review,
-                      executionId: detail.executionId,
+                      reviewId: entry.reviewId,
+                      turnId: detail.turnId,
                       permissionId: detail.permissionId,
                       options: detail.options,
                     },

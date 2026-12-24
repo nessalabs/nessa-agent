@@ -12,18 +12,18 @@ const threadId = "b".repeat(32)
 const digest = `sha256:${"d".repeat(64)}`
 
 const row = {
-  conversationId: chatId,
+  sessionId: chatId,
   artifactId: reportId,
   name: "report.md",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   kind: "document",
   size: 10,
   version: 1,
   digest,
-  recordedAt: 1,
+  recordedAtMs: 1,
   publisher: "agent",
   reach: "own",
-  change: 1,
+  revision: 1,
 } as const
 
 type ArtifactCommentResult = Awaited<ReturnType<ClientGroups["artifacts"]["addComment"]>>
@@ -48,19 +48,19 @@ async function unused(): Promise<never> {
   throw new Error("nothing is uploaded here")
 }
 
-const library = (answer: NonNullable<Answers["artifact.library"]>) =>
-  over({ "artifact.library": answer })
+const library = (answer: NonNullable<Answers["artifacts.list"]>) =>
+  over({ "artifacts.list": answer })
 
 const first: LibraryAsk = { sort: "newest", limit: 60 }
 
 describe("library through the gateway adapter", () => {
   it("[LIBRARY-021] names the default project by the gateway's id and gives rows the index's", async () => {
     const { source, asked } = library(() => ({
-      rows: [row, { ...row, artifactId: "2".repeat(32), channelId: "ch_abcdefghij" }],
+      items: [row, { ...row, artifactId: "2".repeat(32), projectId: "ch_abcdefghij" }],
       whole: true,
     }))
     const page = await source.library("local", { ...first, channelId: gatewayChannel.id })
-    expect(asked()[0]).toMatchObject({ channelId: "default" })
+    expect(asked()[0]).toMatchObject({ projectId: "default" })
     expect(page.rows.map((each) => each.channelId)).toEqual([
       gatewayChannel.id,
       "ch_abcdefghij",
@@ -68,22 +68,22 @@ describe("library through the gateway adapter", () => {
   })
 
   it("[LIBRARY-021] passes a project channel through unchanged", async () => {
-    const { source, asked } = library(() => ({ rows: [], whole: true }))
+    const { source, asked } = library(() => ({ items: [], whole: true }))
     await source.library("local", { ...first, channelId: "ch_abcdefghij" })
     await source.library("local", first)
-    expect(asked()).toEqual([{ ...first, channelId: "ch_abcdefghij" }, first])
+    expect(asked()).toEqual([{ ...first, projectId: "ch_abcdefghij" }, first])
   })
 
   it("[PLUGIN-010|unit|library-filters-by-app] asks for an app's artifacts and keeps each row's app and the apps that exist", async () => {
     const { source, asked } = library(() =>
       Promise.resolve({
-        rows: [{ ...row, publisher: "person", app: "student-workspace" }, row],
+        items: [{ ...row, publisher: "person", plugin: "student-workspace" }, row],
         whole: true,
-        apps: ["notes", "student-workspace"],
+        plugins: ["notes", "student-workspace"],
       }),
     )
     const page = await source.library("local", { ...first, app: "student-workspace" })
-    expect(asked()[0]).toMatchObject({ app: "student-workspace" })
+    expect(asked()[0]).toMatchObject({ plugin: "student-workspace" })
     expect(page.rows.map((each) => each.app)).toEqual(["student-workspace", undefined])
     expect(page.apps).toEqual(["notes", "student-workspace"])
   })
@@ -101,16 +101,16 @@ describe("library through the gateway adapter", () => {
     )
   })
 
-  it("[LIBRARY-024] reads method_unavailable from a shared store as unavailable", async () => {
-    const { source } = library(refuses("method_unavailable"))
+  it("[LIBRARY-024] reads not_supported from a shared store as unavailable", async () => {
+    const { source } = library(refuses("not_supported"))
     await expect(source.library("local", first)).rejects.toMatchObject({
       refusal: "unavailable",
     })
   })
 
-  it("[LIBRARY-025|unit|a-recent-row-without-its-key-fails-the-page] takes a recent page with a row missing recentAt as failed", async () => {
+  it("[LIBRARY-025|unit|a-recent-row-without-its-key-fails-the-page] takes a recent page with a row missing recentAtMs as failed", async () => {
     const { source } = library((params) => ({
-      rows: [params.sort === "recent" ? row : { ...row, recentAt: 5 }],
+      items: [params.sort === "recent" ? row : { ...row, recentAtMs: 5 }],
       whole: true,
     }))
     await expect(
@@ -120,18 +120,18 @@ describe("library through the gateway adapter", () => {
   })
 
   it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the artifact's gateway and swallows a refusal", async () => {
-    const { source, asked } = over({ "artifact.opened": refuses("forbidden") })
+    const { source, asked } = over({ "artifacts.markOpened": refuses("not_allowed") })
     await expect(source.opened(artifactIn(chatId, reportId))).resolves.toBeUndefined()
-    expect(asked()).toEqual([{ conversationId: chatId, artifactId: reportId }])
+    expect(asked()).toEqual([{ sessionId: chatId, artifactId: reportId }])
   })
 
   it("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] asks again without the chat only when the chat is what is missing", async () => {
     const asked: unknown[] = []
     const failing = (code: string, alone: () => ArtifactCommentResult) =>
       over({
-        "artifact.comment": (params) => {
-          asked.push(params.conversationId)
-          return params.conversationId === undefined ? alone() : refuses(code)()
+        "artifacts.addComment": (params) => {
+          asked.push(params.sessionId)
+          return params.sessionId === undefined ? alone() : refuses(code)()
         },
       }).source
     const comment = { version: 1, text: "Shorter" }
@@ -144,14 +144,14 @@ describe("library through the gateway adapter", () => {
         outdated: false,
         author: { kind: "person", person: "p", surface: "s" },
         text: "Shorter",
-        createdAt: 1,
+        createdAtMs: 1,
         replies: [],
         replyCount: 0,
         resolved: false,
       },
-      change: 4,
+      revision: 4,
     }
-    const kept = failing("conversation_deleted", () => written)
+    const kept = failing("session_deleted", () => written)
     expect(await kept.comment(artifactIn(chatId, reportId), "r1", comment)).toEqual({
       commentId: threadId,
       change: 4,
@@ -166,7 +166,7 @@ describe("library through the gateway adapter", () => {
     expect(await gone.comment(artifactIn(chatId, reportId), "r3", comment)).toEqual({
       refused: "not-found",
     })
-    const unsure = failing("conversation_deleted", refuses("rate_limited"))
+    const unsure = failing("session_deleted", refuses("rate_limited"))
     expect(await unsure.comment(artifactIn(chatId, reportId), "r5", comment)).toEqual({
       refused: "rate-limited",
     })
@@ -182,19 +182,19 @@ describe("an artifact's newest version through the gateway adapter", () => {
     version,
     name: "plan.md",
     digest,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 10,
     source: { kind: "lease", lease: "l1" },
-    actor: { kind: "agent", person: "p", surface: "s", executionId: "e1" },
-    recordedAt: version,
+    actor: { kind: "agent", person: "p", surface: "s", turnId: "e1" },
+    recordedAtMs: version,
     ...(commentId ? { commentId } : {}),
   })
   const reading = (versions: ConversationArtifact[]) =>
     over({
-      "artifact.versions": () => ({
+      "artifacts.listVersions": () => ({
         artifactId: reportId,
-        versions,
-        change: 7,
+        items: versions,
+        revision: 7,
         more: false,
       }),
     }).source
@@ -215,10 +215,10 @@ describe("an artifact's newest version through the gateway adapter", () => {
   it("[ARTIFACT-024|test|reads-every-page] reads every page of the versions, and shows the last one of the last page", async () => {
     const every = [record(1, "c".repeat(32)), record(2), record(3), record(4), record(5)]
     const { source } = over({
-      "artifact.versions": ({ after = 0 }) => ({
+      "artifacts.listVersions": ({ after = 0 }) => ({
         artifactId: reportId,
-        versions: every.slice(after, after + 2),
-        change: 7 + after,
+        items: every.slice(after, after + 2),
+        revision: 7 + after,
         more: after + 2 < every.length,
       }),
     })
@@ -232,7 +232,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
     const answer = await reading([
       {
         ...record(1),
-        source: { kind: "app", app: "student-workspace" },
+        source: { kind: "plugin", plugin: "student-workspace" },
         actor: { kind: "person", person: "p", surface: "s" },
       },
     ]).newest(key)
@@ -245,10 +245,10 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(agent.version.author.app).toBeUndefined()
   })
 
-  it.each(["conversation_not_found", "conversation_deleted", "artifact_not_found"])(
+  it.each(["session_not_found", "session_deleted", "artifact_not_found"])(
     "[LIBTAB-010|unit|an-artifact-gone-with-its-chat] reads %s as an artifact that is not there",
     async (code) => {
-      const { source } = over({ "artifact.versions": refuses(code) })
+      const { source } = over({ "artifacts.listVersions": refuses(code) })
       await expect(source.newest(key)).rejects.toMatchObject({ refusal: "not-found" })
     },
   )
@@ -258,13 +258,13 @@ describe("an artifact's newest version through the gateway adapter", () => {
       kind: "person",
       person: "p",
       surface: "app:notes",
-      app: "notes",
+      plugin: "notes",
     } as const
-    const written = { author, text: "Say more.", createdAt: 1 }
+    const written = { author, text: "Say more.", createdAtMs: 1 }
     const { source } = over({
-      "artifact.comments": () => ({
+      "artifacts.listComments": () => ({
         artifactId: reportId,
-        comments: [
+        items: [
           {
             commentId: threadId,
             artifactId: reportId,
@@ -276,7 +276,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
             ...written,
           },
         ],
-        change: 1,
+        revision: 1,
       }),
     })
     const { comments } = await source.comments(key)

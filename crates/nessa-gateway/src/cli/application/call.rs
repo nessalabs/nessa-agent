@@ -54,7 +54,7 @@ pub fn invoke(
 fn prepare_failure(error: PrepareError) -> CallFailure {
     match error {
         PrepareError::Unknown => {
-            CallFailure::code("unknown_method", "the manifest has no such method")
+            CallFailure::code("not_supported", "the manifest has no such method")
         }
         PrepareError::Excluded { reason } => CallFailure::code("invalid_request", reason),
         PrepareError::Invalid => {
