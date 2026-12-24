@@ -1,3 +1,4 @@
+use crate::page_limits::{ui_csp, ui_permissions};
 use nessa_contract_work::shapes::{
     McpAuthorizationPhase, McpInspectedTool, McpInspectedUi, McpRemoteObservation,
     McpServerAuthorization, McpServerKind, McpServerListEntry, McpServersInspectCut,
@@ -8,7 +9,6 @@ use nessa_conversation::mcp_servers::application::{
 };
 use nessa_mcp_authorization::application::ListedAuthorization;
 use nessa_mcp_authorization::domain::RemoteObservation;
-use crate::page_limits::{ui_csp, ui_permissions};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use serde::Serialize;
 

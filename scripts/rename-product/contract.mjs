@@ -217,6 +217,7 @@ export function renameFacts(facts, manifest, plan, schema, errorEnums) {
         ),
       ),
     ].filter((entry) => !Object.hasOwn(plan.sharedErrors, entry))
+  const renamedShape = (type) => renameDefinition(type, schema.$defs[type], rename)
   const ownDetails = (details) => {
     const renamed = Object.entries(details).map(([named, said]) => {
       const [type, code] = named.split(".")
@@ -231,7 +232,11 @@ export function renameFacts(facts, manifest, plan, schema, errorEnums) {
     const own = renamed.filter(({ named, said, code }) => {
       if (!Object.hasOwn(plan.sharedErrors, code)) return true
       const shared = facts.sharedErrorDetails?.[code]
-      if (shared && saysTheSame(schema.$defs[shared], schema.$defs[said.shape]))
+      if (
+        shared &&
+        said.always &&
+        saysTheSame(renamedShape(shared), renamedShape(said.shape))
+      )
         return false
       throw new Error(
         `${named} cannot become ${code}: every method shares ${code}, and it does not say what ${said.shape} says`,
@@ -284,15 +289,35 @@ export function renameFacts(facts, manifest, plan, schema, errorEnums) {
   }
 }
 
-export function renameAreas(areas, plan) {
+export function renameAreas(areas, plan, dropped) {
   const rename = renamer(plan)
   const moved = (byArea, change) =>
-    mapObject(byArea, (area, names) => [area, [...new Set(names.map(change))]])
+    mapObject(byArea, (area, names) => [
+      area,
+      [...new Set(names.map(change))].filter((name) => !dropped.has(name)),
+    ])
   return {
     ...areas,
     shapes: moved(areas.shapes, rename.type),
     events: moved(areas.events, rename.event),
   }
+}
+
+const detailShapes = (facts) =>
+  Object.values(facts?.errorDetails ?? {}).map(({ shape }) => shape)
+
+function isNamed(shape, { manifest, schema, facts }) {
+  const methods = Object.values(manifest.methods)
+  return (
+    [
+      ...detailShapes(facts),
+      ...Object.values(facts.sharedErrorDetails ?? {}),
+      ...Object.values(facts.methods).map(({ anyErrorDetails }) => anyErrorDetails),
+      ...methods.flatMap(({ params, result, change }) => [params, result, change].flat()),
+      ...Object.values(manifest.events),
+    ].includes(shape) ||
+    JSON.stringify(schema.$defs).includes(`"${definitionPath}${shape}"`)
+  )
 }
 
 export function renameContract(contract, wanted, { apart = false } = {}) {
@@ -312,19 +337,24 @@ export function renameContract(contract, wanted, { apart = false } = {}) {
       contract.schema,
       contract.errorEnums,
     )
-  const shapesOf = (details = {}) => Object.values(details).map(({ shape }) => shape)
-  const kept = shapesOf(facts?.errorDetails)
-  for (const shape of shapesOf(contract.facts?.errorDetails).map(rename.type))
-    if (!kept.includes(shape)) delete schema.$defs[shape]
+  const dropped = new Set(
+    detailShapes(contract.facts)
+      .map(rename.type)
+      .filter((shape) => !isNamed(shape, { manifest, schema, facts })),
+  )
+  const without = (rows) =>
+    Object.fromEntries(Object.entries(rows).filter(([type]) => !dropped.has(type)))
   return {
     manifest,
-    schema,
-    fixtures: mapObject(contract.fixtures, (type, sample) => [
-      rename.type(type),
-      contract.schema.$defs[type]
-        ? renameSample(type, sample, contract.schema, plan)
-        : sample,
-    ]),
+    schema: { ...schema, $defs: without(schema.$defs) },
+    fixtures: without(
+      mapObject(contract.fixtures, (type, sample) => [
+        rename.type(type),
+        contract.schema.$defs[type]
+          ? renameSample(type, sample, contract.schema, plan)
+          : sample,
+      ]),
+    ),
     samples: mapObject(contract.samples, (type, sample) => [
       type,
       renameSample(present.get(type) ?? type, sample, contract.schema, plan),
@@ -332,6 +362,6 @@ export function renameContract(contract, wanted, { apart = false } = {}) {
     hints: byMethod(contract.hints),
     exclusions: byMethod(contract.exclusions),
     ...(facts && { facts }),
-    ...(contract.areas && { areas: renameAreas(contract.areas, plan) }),
+    ...(contract.areas && { areas: renameAreas(contract.areas, plan, dropped) }),
   }
 }

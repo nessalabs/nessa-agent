@@ -41,6 +41,22 @@ test("two files cannot give one rule number twice", () => {
   ])
 })
 
+test("names that are repeated, empty or badly written are refused", () => {
+  for (const line of [
+    "Required scenarios: Not Kebab",
+    "Required scenarios: a, a",
+    "Required scenarios:",
+    "Model rules: holds",
+  ])
+    assert.match(
+      failuresOf(`- **ONE-001**: It holds.\n  ${line}`)[0],
+      /well-formed/,
+      line,
+    )
+})
+
 test("an example in a fence is no rule", () => {
+  const text = "Required scenarios: a"
+  assert.deepEqual(failuresOf(`\`\`\`\`\n\`\`\`js\n\`\`\`\n${text}\n\`\`\`\``), [])
   assert.deepEqual(failuresOf("```\nRequired scenarios: a\n```"), [])
 })

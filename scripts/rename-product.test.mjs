@@ -416,10 +416,23 @@ test("[RENAME-002|test|refusal-details] what a refusal says beside its code move
     },
   })
   assert.ok(!Object.hasOwn(merged.schema.$defs, "ChatMoved"))
+  from.areas = { shapes: { shared: ["ChatMoved", "Moved"] }, events: {} }
+  from.fixtures.ChatMoved = { revision: 1 }
+  assert.deepEqual(run().areas.shapes.shared, ["Moved"])
+  assert.ok(!Object.hasOwn(run().fixtures, "ChatMoved"))
+  from.schema.$defs.Gone.properties.moved = { $ref: "#/$defs/ChatMoved" }
+  assert.ok(Object.hasOwn(run().schema.$defs, "ChatMoved"))
+  delete from.schema.$defs.Gone.properties.moved
   const apart = run({ apart: true })
   assert.deepEqual(apart.facts.errorDetails.moved_merged1, details)
   assert.deepEqual(apart.facts.errorGroups.reading, ["moved_merged1", "unknown"])
   assert.ok(Object.hasOwn(apart.schema.$defs, "ChatMoved"))
+  names.fields.ChatMoved = { revision: "version" }
+  assert.throws(run, /chat_deleted cannot become moved/)
+  delete names.fields.ChatMoved
+  details.always = false
+  assert.throws(run, /chat_deleted cannot become moved/)
+  details.always = true
   from.facts.errorDetails.chat_deleted.shape = "Why"
   assert.throws(run, /chat_deleted cannot become moved: every method shares moved/)
 })

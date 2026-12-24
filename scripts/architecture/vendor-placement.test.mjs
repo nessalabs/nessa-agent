@@ -200,23 +200,19 @@ test("an allowlist file may only lose entries", () => {
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
 })
 
-test("an entry that moved with its file replaces the one that is gone, one for one", () => {
+test("an entry may follow the file that git says was renamed, and no other", () => {
   const at = (path, rule = "vendor", count = 1) => ({ path, rule, count })
   const old = at("crates/nessa-x/src/record.rs")
   const moved = at("crates/nessa-y/src/record.rs")
-  const second = at("crates/nessa-z/src/record.rs")
-  assert.deepEqual(addedAllowlistEntries([old], [moved]), [])
-  assert.deepEqual(addedAllowlistEntries([old], [moved, second]).length, 1)
-  assert.deepEqual(addedAllowlistEntries([old], [old, moved]).length, 1)
-  assert.deepEqual(
-    addedAllowlistEntries([old], [at(moved.path, "event-stream-tables")]).length,
-    1,
-  )
-  assert.deepEqual(addedAllowlistEntries([old], [at(moved.path, "vendor", 2)]).length, 1)
-  assert.deepEqual(
-    addedAllowlistEntries([old, second], [at(second.path, "vendor", 2)]).length,
-    1,
-  )
+  const renames = new Map([[moved.path, old.path]])
+  const added = (after, renamed = renames) =>
+    addedAllowlistEntries([old], after, renamed).length
+  assert.equal(added([moved]), 0)
+  assert.equal(added([moved], new Map()), 1)
+  assert.equal(added([at("crates/nessa-z/src/new.rs")]), 1)
+  assert.equal(added([old, moved]), 1)
+  assert.equal(added([at(moved.path, "event-stream-tables")]), 1)
+  assert.equal(added([at(moved.path, "vendor", 2)]), 1)
 })
 
 test("a crate that says it is an adapter crate may not have a domain or application layer", () => {

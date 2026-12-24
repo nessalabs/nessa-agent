@@ -107,7 +107,9 @@ first and then merge. Both sides then have the new names.
 - **Codes that became one.** Code that treats two merged codes in two ways needs
   a choice.
 - **Sentences.** Prose in comments, documents and messages that says
-  "conversation" is not a name, and isn't touched.
+  "conversation" is not a name, and isn't touched. The descriptions in the contract
+  itself are not touched either, also where they name a method or a code, and the
+  script does not list them.
 
 ## Requirements
 
