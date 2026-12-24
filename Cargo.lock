@@ -5456,6 +5456,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "nessa-github",
+ "nessa-github-access",
  "nessa-github-https",
  "nessa-mcp-authorization",
  "nessa-telemetry",
@@ -5903,7 +5904,6 @@ name = "nessa-product-codecs"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "nessa-agent-domain",
  "nessa-auth",
  "nessa-contract-machines",
  "nessa-contract-sessions",

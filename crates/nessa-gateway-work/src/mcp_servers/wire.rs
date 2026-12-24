@@ -8,7 +8,7 @@ use nessa_conversation::mcp_servers::application::{
 };
 use nessa_mcp_authorization::application::ListedAuthorization;
 use nessa_mcp_authorization::domain::RemoteObservation;
-use nessa_product_codecs::mcp_apps::{ui_csp, ui_permissions};
+use crate::page_limits::{ui_csp, ui_permissions};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use serde::Serialize;
 
