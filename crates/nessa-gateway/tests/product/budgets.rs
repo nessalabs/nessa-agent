@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use super::super::groups::{code, registry, session};
-use super::BudgetRoutes;
+use super::groups::{code, registry, session};
+use super::state::ProductRouteState;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::domain::MembershipRole;
 use nessa_deployment::{Epoch, StoreIncarnation};
+use nessa_gateway_machines::{BudgetsArea, Ledger as BudgetLedger};
 use nessa_model_egress::application::{AdmitRequest, Attribution, EgressStore, RowEnd};
 use nessa_model_egress::domain::{
     CacheTtl, CostMicros, InputBucket, LedgerOutcome, RequestId, RunRef, TokenUsage,
@@ -22,12 +23,12 @@ const RESULTS: [(&str, &str); 5] = [
 ];
 
 pub(crate) async fn call(
-    state: &super::super::state::ProductRouteState,
+    state: &super::state::ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, (String, Option<serde_json::Value>)> {
-    let answer = super::super::groups::call(state, session, method, params).await;
+    let answer = super::groups::call(state, session, method, params).await;
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
         let wire: serde_json::Value =
@@ -44,6 +45,17 @@ pub(crate) async fn call(
         );
     }
     answer
+}
+
+pub(crate) fn budgeted(state: ProductRouteState, ledger: Option<Arc<Ledger>>) -> ProductRouteState {
+    let area = BudgetsArea {
+        ledger: ledger.map(|ledger| BudgetLedger {
+            limits: ledger.clone(),
+            usage: ledger,
+        }),
+        groups: state.accounts.groups.clone(),
+    };
+    state.with_areas(area.routes())
 }
 
 pub(crate) const NOW: u64 = 1_764_979_200_000 + 3_600_000;
@@ -148,7 +160,7 @@ async fn spend_with(
 async fn admin(
     directory: &tempfile::TempDir,
 ) -> (
-    super::super::state::ProductRouteState,
+    super::state::ProductRouteState,
     nessa_auth::application::session::AuthenticatedSession,
     Ledger,
 ) {
@@ -156,10 +168,7 @@ async fn admin(
     let ledger = ledger(directory);
     holding(&ledger).await;
     let shared = Arc::new(ledger.clone());
-    let state = state.with_budgets(Arc::new(BudgetRoutes {
-        limits: shared.clone(),
-        usage: shared,
-    }));
+    let state = budgeted(state, Some(shared));
     (state, session, ledger)
 }
 
@@ -425,10 +434,7 @@ async fn spec_budget_004_member_refused() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     let shared = Arc::new(ledger(&directory));
-    let state = state.with_budgets(Arc::new(BudgetRoutes {
-        limits: shared.clone(),
-        usage: shared,
-    }));
+    let state = budgeted(state, Some(shared));
     for (method, params) in [
         ("budget.list", json!({})),
         ("modelUsage.list", json!({})),
@@ -452,6 +458,7 @@ async fn spec_budget_004_member_refused() {
 async fn without_a_ledger_every_method_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let state = budgeted(state, None);
     assert_eq!(
         code(call(&state, &session, "budget.list", json!({})).await),
         "budget_store_unavailable"
@@ -484,7 +491,7 @@ async fn spec_budget_001_request_id_names_one_command() {
         .unwrap();
     assert_eq!(
         code(call(&state, &session, "budget.set", org("first", 200)).await),
-        "invalid_request",
+        "request_reused",
         "a request id names one command"
     );
     assert_eq!(
@@ -500,7 +507,7 @@ async fn spec_budget_001_request_id_names_one_command() {
             )
             .await
         ),
-        "invalid_request"
+        "request_reused"
     );
     let absent = call(
         &state,
@@ -536,7 +543,7 @@ async fn spec_budget_001_request_id_names_one_command() {
 async fn spec_gwcall_003_absent_params_mean_none_by_the_older_way_in() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, _ledger) = admin(&directory).await;
-    for (params, taken) in super::super::areas::tests::EMPTY_OR_NOT {
+    for (params, taken) in super::areas::tests::EMPTY_OR_NOT {
         let listed = call(&state, &session, "budget.list", params()).await;
         assert_eq!(listed.is_ok(), taken, "{}", params());
     }

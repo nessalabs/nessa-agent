@@ -1,9 +1,11 @@
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use crate::remote_gateways::application::RemoteGateways;
-use crate::remote_gateways::infrastructure::{DurableRemoteAudit, LoopbackPorts, VaultRemoteStore};
 use nessa_auth::application::ports::Clock;
+use nessa_gateway_machines::remote_gateways::application::RemoteGateways;
+use nessa_gateway_machines::remote_gateways::infrastructure::{
+    DurableRemoteAudit, LoopbackPorts, VaultRemoteStore,
+};
 
 pub(super) fn compose(
     namespace: &Path,

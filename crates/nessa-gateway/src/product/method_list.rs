@@ -1,5 +1,4 @@
 use nessa_product_values::{Method, ProductLane, TimeLimit};
-use serde_json::Value;
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
@@ -5191,6 +5190,10 @@ impl ProductMethod {
             ProductMethod::GithubUnreactComment => {
                 within::<nessa_contract_work::methods::GithubUnreactComment>()
             }
+            ProductMethod::PeerEnroll => within::<nessa_contract_machines::methods::PeerEnroll>(),
+            ProductMethod::PeerForget => within::<nessa_contract_machines::methods::PeerForget>(),
+            ProductMethod::PeerRelay => within::<nessa_contract_machines::methods::PeerRelay>(),
+            ProductMethod::PeerFollow => within::<nessa_contract_machines::methods::PeerFollow>(),
             ProductMethod::ChannelCreate => {
                 within::<nessa_contract_sessions::methods::ChannelCreate>()
             }
@@ -5214,6 +5217,14 @@ impl ProductMethod {
             }
             ProductMethod::ConversationFork => {
                 within::<nessa_contract_sessions::methods::ConversationFork>()
+            }
+            ProductMethod::VaultSetup => within::<nessa_contract_machines::methods::VaultSetup>(),
+            ProductMethod::VaultUnlock => within::<nessa_contract_machines::methods::VaultUnlock>(),
+            ProductMethod::VaultChangePassphrase => {
+                within::<nessa_contract_machines::methods::VaultChangePassphrase>()
+            }
+            ProductMethod::VaultUnlockWithRecoveryCode => {
+                within::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>()
             }
             ProductMethod::BoatStatus => within::<nessa_contract_machines::methods::BoatStatus>(),
             ProductMethod::BoatSave => within::<nessa_contract_machines::methods::BoatSave>(),
@@ -5247,6 +5258,9 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => {
                 within::<nessa_contract_machines::methods::CloudBoxesDelete>()
             }
+            ProductMethod::CloudBoxesRemove => {
+                within::<nessa_contract_machines::methods::CloudBoxesRemove>()
+            }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
             }
@@ -5277,6 +5291,9 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseRepin => {
                 within::<nessa_contract_people::methods::EnterpriseRepin>()
+            }
+            ProductMethod::ModelAccountSetKey => {
+                within::<nessa_contract_machines::methods::ModelAccountSetKey>()
             }
             ProductMethod::ConnectorCreate => {
                 within::<nessa_contract_people::methods::ConnectorCreate>()
@@ -5338,7 +5355,8 @@ impl ProductMethod {
         }
     }
 
-    pub fn takes(self, params: Value) -> bool {
+    #[cfg(test)]
+    pub fn takes(self, params: serde_json::Value) -> bool {
         match self {
             ProductMethod::SessionAuthenticate => {
                 decodes::<nessa_contract_desk::methods::SessionAuthenticate>(params)
@@ -6681,6 +6699,7 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decodes<M: Method>(params: Value) -> bool {
+#[cfg(test)]
+fn decodes<M: Method>(params: serde_json::Value) -> bool {
     serde_json::from_value::<M::Params>(params).is_ok()
 }

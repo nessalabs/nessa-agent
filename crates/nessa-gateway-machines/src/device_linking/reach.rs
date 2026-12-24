@@ -1,0 +1,148 @@
+use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    PairingSetLinking, PairingSetLinkingError, PairingSetTunnel, PairingSetTunnelError,
+    PairingTunnel, PairingTunnelError,
+};
+use nessa_contract_machines::shapes::{
+    PairingLinkingApply, PairingSetLinkingParams, PairingSetLinkingResult, PairingSetTunnelParams,
+    PairingSetTunnelResult, PairingTunnelMode, PairingTunnelResult, PairingTunnelStatus,
+};
+use nessa_device_pairing::application::{LinkingApply, LinkingCaller, TunnelRequest};
+use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelStatus, TunnelToken};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_protocol::tunnel::TunnelAddress;
+
+use super::refusals::ByLinking;
+use super::DeviceLinkingArea;
+
+fn named(caller: &Caller) -> LinkingCaller {
+    LinkingCaller {
+        organization_id: caller.organization().as_str().to_owned(),
+        principal_id: caller.principal().as_str().to_owned(),
+        credential_id: caller.credential().as_str().to_owned(),
+    }
+}
+
+fn applies(how: LinkingApply) -> PairingLinkingApply {
+    match how {
+        LinkingApply::Unchanged => PairingLinkingApply::Unchanged,
+        LinkingApply::Restarting => PairingLinkingApply::Restarting,
+    }
+}
+
+fn told_mode(mode: TunnelMode) -> PairingTunnelMode {
+    match mode {
+        TunnelMode::Quick => PairingTunnelMode::Quick,
+        TunnelMode::Named => PairingTunnelMode::Named,
+    }
+}
+
+fn mode_of(mode: PairingTunnelMode) -> TunnelMode {
+    match mode {
+        PairingTunnelMode::Quick => TunnelMode::Quick,
+        PairingTunnelMode::Named => TunnelMode::Named,
+    }
+}
+
+fn asked(params: PairingSetTunnelParams) -> Option<TunnelRequest> {
+    let hostname = params.hostname.map(TunnelAddress::try_from);
+    let token = match params.token {
+        Some(token) => Some(TunnelToken::new(token)?),
+        None => None,
+    };
+    Some(TunnelRequest {
+        enabled: params.enabled,
+        mode: params.mode.map(mode_of),
+        hostname: hostname.transpose().ok()?,
+        token,
+    })
+}
+
+#[async_trait]
+impl Handle<PairingSetLinking> for DeviceLinkingArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: PairingSetLinkingParams,
+    ) -> Result<PairingSetLinkingResult, Refused<PairingSetLinkingError>> {
+        let linking = self
+            .linking
+            .as_ref()
+            .ok_or(Refused::Because(PairingSetLinkingError::PairingUnavailable))?;
+        let change = linking
+            .set(named(caller), params.enabled)
+            .await
+            .map_err(ByLinking)?;
+        Ok(PairingSetLinkingResult {
+            enabled: change.enabled,
+            applies: applies(change.applies),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<PairingSetTunnel> for DeviceLinkingArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: PairingSetTunnelParams,
+    ) -> Result<PairingSetTunnelResult, Refused<PairingSetTunnelError>> {
+        let request = asked(params).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
+        let linking = self
+            .linking
+            .as_ref()
+            .ok_or(Refused::Because(PairingSetTunnelError::PairingUnavailable))?;
+        let change = linking
+            .set_tunnel(named(caller), request)
+            .await
+            .map_err(ByLinking)?;
+        Ok(PairingSetTunnelResult {
+            enabled: change.enabled,
+            mode: told_mode(change.mode),
+            applies: applies(change.applies),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<PairingTunnel> for DeviceLinkingArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<PairingTunnelResult, Refused<PairingTunnelError>> {
+        let linking = self
+            .linking
+            .as_ref()
+            .ok_or(Refused::Because(PairingTunnelError::PairingUnavailable))?;
+        let saved = linking.tunnel().await.map_err(ByLinking)?;
+        let live = self
+            .tunnel
+            .as_ref()
+            .map(|tunnel| tunnel.status.borrow().clone());
+        let (status, address, failure) = match live {
+            None => (PairingTunnelStatus::Off, None, None),
+            Some(TunnelStatus::Starting) => (PairingTunnelStatus::Starting, None, None),
+            Some(TunnelStatus::Ready(address)) => {
+                let address = address.as_str().to_owned();
+                (PairingTunnelStatus::Ready, Some(address), None)
+            }
+            Some(TunnelStatus::Failed(failure)) => {
+                let failure = failure.as_str().to_owned();
+                (PairingTunnelStatus::Failed, None, Some(failure))
+            }
+        };
+        Ok(PairingTunnelResult {
+            enabled: saved.enabled,
+            mode: told_mode(saved.mode),
+            hostname: saved.hostname.map(String::from),
+            has_token: saved.has_token,
+            ingress: saved.ingress.to_string(),
+            status,
+            address,
+            failure,
+            relay: self.relay.as_ref().map(|relay| relay.as_str().to_owned()),
+        })
+    }
+}

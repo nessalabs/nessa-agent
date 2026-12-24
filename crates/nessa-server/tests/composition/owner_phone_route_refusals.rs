@@ -43,7 +43,7 @@ async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_eff
     let receivers = inputs.receivers.clone();
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -119,7 +119,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -194,7 +194,7 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -244,7 +244,7 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
     let receivers = inputs.receivers.clone();
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,

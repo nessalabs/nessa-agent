@@ -8,7 +8,6 @@ export function gatewayMethodsRust({ methods, facts, ready, names, rights }) {
   if (new Set(variants).size !== variants.length)
     throw new Error("Two product methods share one Rust variant name")
   return `use nessa_product_values::{Method, ProductLane, TimeLimit};
-use serde_json::Value;
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[${ready.map((method) => JSON.stringify(method)).join(",")}];
 
@@ -79,7 +78,8 @@ impl ProductMethod {
         }
     }
 
-    pub fn takes(self, params: Value) -> bool {
+    #[cfg(test)]
+    pub fn takes(self, params: serde_json::Value) -> bool {
         match self {
             ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => decodes::<${crate(method)}::methods::${methodTypeName(method)}>(params),`).join("\n            ")}
         }
@@ -90,7 +90,8 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decodes<M: Method>(params: Value) -> bool {
+#[cfg(test)]
+fn decodes<M: Method>(params: serde_json::Value) -> bool {
     serde_json::from_value::<M::Params>(params).is_ok()
 }
 `

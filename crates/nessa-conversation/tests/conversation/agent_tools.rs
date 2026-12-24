@@ -581,13 +581,32 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     assert_eq!(refusal.tool, "create_thread");
     assert_eq!(refusal.reason.as_deref(), Some("access_above_caller"));
 
+    let elsewhere = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","where":"new"}),
+        )
+        .await;
+    let told = elsewhere["structuredContent"]["error"].as_str();
+    assert!(
+        told.is_some_and(|told| told.starts_with("place_refused")
+            && told.contains("needs access auto or full")
+            && told.ends_with("nothing was made")),
+        "{elsewhere}"
+    );
+    let refusal = audit.records.lock().unwrap().last().cloned().unwrap();
+    assert!(!refusal.allowed);
+    assert_eq!(refusal.reason.as_deref(), Some("place_refused"));
+    assert_eq!(refusal.policies, ["thread.start_elsewhere"]);
+
     let made = client
         .call(
             "create_thread",
-            json!({"requestId":"first","message":"first work","access":"ask"}),
+            json!({"requestId":"first","message":"first work","access":"ask","where":"here"}),
         )
         .await;
     assert_eq!(made["isError"], false, "{made}");
+    assert_eq!(made["structuredContent"]["where"], Value::Null);
     let worker = made["structuredContent"]["threadId"]
         .as_str()
         .unwrap()

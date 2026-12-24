@@ -211,8 +211,8 @@ describe("what is kept of documents", () => {
 
   it.each([
     [DocErrorCode.ArtifactNotFound, 0],
-    [DocErrorCode.TemporarilyUnavailable, 1],
-  ])(
+    ["temporarily_unavailable", 1],
+  ] as const)(
     "[DOCAWAY-003|test|refused-while-closed] asks for closed documents too when the gateway is back (%s)",
     async (gone, left) => {
       const { room, computer, app, doc } = await openedAt("home")
@@ -378,7 +378,7 @@ describe("what is kept of documents", () => {
     const { room, computer, app, doc } = await openedAt("home")
     doc.leave()
     app.kill()
-    room.gone = DocErrorCode.TemporarilyUnavailable
+    room.gone = "temporarily_unavailable"
     room.calls.length = 0
     const time = clock()
     newApp(room, computer, time, ["home"])

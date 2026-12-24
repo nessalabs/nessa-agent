@@ -65,6 +65,9 @@ pub(super) async fn admit(
             | ProductMethod::ShareChats
             | ProductMethod::ShareCandidates,
         ) if !shown_to_by_a_share(session) => admit_grant(state, session, "owner.surface").await,
+        Some(ProductMethod::PageCopy | ProductMethod::PageCheckOut) => {
+            admit_grant(state, session, "artifacts.change").await
+        }
         _ => Ok(()),
     }
 }

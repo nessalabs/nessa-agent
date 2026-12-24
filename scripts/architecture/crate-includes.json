@@ -14,7 +14,7 @@
       "files": 62
     },
     {
-      "from": "crates/nessa-gateway/tests/product/socket/cloud_computer.rs",
+      "from": "crates/nessa-gateway-cloud/tests/methods/computer/mod.rs",
       "to": "crates/nessa-copies/tests/copies/served.rs"
     },
     {

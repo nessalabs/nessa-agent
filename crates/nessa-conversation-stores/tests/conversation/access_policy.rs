@@ -1051,6 +1051,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
                 thread_access: (action == AccessAction::StartThread).then_some(ThreadAccess {
                     asked,
                     current: "auto",
+                    elsewhere: false,
                 }),
                 app_holds: Some(&[AppRight::ChatsChange]),
                 app_needs: Some(needs.get()),
@@ -2516,7 +2517,11 @@ fn a_turn_starts_a_thread_at_most_at_its_own_access() {
     let order = ["ask", "auto", "full"];
     for (asked_at, asked) in order.iter().enumerate() {
         for (current_at, current) in order.iter().enumerate() {
-            let access = Some(ThreadAccess { asked, current });
+            let access = Some(ThreadAccess {
+                asked,
+                current,
+                elsewhere: false,
+            });
             assert_eq!(
                 ask(&live, access, true),
                 asked_at <= current_at,
@@ -2527,6 +2532,7 @@ fn a_turn_starts_a_thread_at_most_at_its_own_access() {
     let at_full = Some(ThreadAccess {
         asked: "ask",
         current: "full",
+        elsewhere: false,
     });
     assert!(!ask(&live, None, true), "no access asked");
     assert!(!ask(&live, at_full, false), "a turn an agent started");
@@ -2543,12 +2549,56 @@ fn a_turn_starts_a_thread_at_most_at_its_own_access() {
             &live,
             Some(ThreadAccess {
                 asked: "unknown",
-                current: "full"
+                current: "full",
+                elsewhere: false,
             }),
             true
         ),
         "an access the policy does not know"
     );
+}
+
+#[test]
+fn spec_away_008_only_a_chat_that_may_act_alone_starts_a_thread_elsewhere() {
+    let policy = policy();
+    let (org, owner) = (organization("org"), principal("owner"));
+    let live = conversation("org", "owner", false);
+    let an_apps =
+        conversation("org", "owner", false).in_project_made_for(Some(principal("app-notes")));
+    let ask = |live: &Conversation, asked: &'static str, current: &'static str| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &owner,
+                owner_initiated: true,
+                conversation: "parent",
+                is_helper: false,
+            },
+            action: AccessAction::StartThread,
+            resource: AccessResource::of(live),
+            held: None,
+            request: RequestShape {
+                thread_access: Some(ThreadAccess {
+                    asked,
+                    current,
+                    elsewhere: true,
+                }),
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    let order = ["ask", "auto", "full"];
+    for (asked_at, asked) in order.iter().enumerate() {
+        for (current_at, current) in order.iter().enumerate() {
+            assert_eq!(
+                allowed(&ask(&live, asked, current)),
+                asked_at > 0 && asked_at <= current_at,
+                "{asked} from a chat at {current}"
+            );
+            assert!(!allowed(&ask(&an_apps, asked, current)), "an app's chat");
+        }
+    }
 }
 
 #[test]

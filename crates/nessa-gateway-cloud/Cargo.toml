@@ -1,0 +1,83 @@
+[package]
+name = "nessa-gateway-cloud"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for Nessa Cloud: the account, webhooks, pages, live documents, copies and the account key"
+
+[dependencies]
+nessa-account-key = { path = "../nessa-account-key" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-builders = { path = "../nessa-builders" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-contract-cloud = { path = "../nessa-contract-cloud" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-copies = { path = "../nessa-copies" }
+nessa-device-pairing = { path = "../nessa-device-pairing" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-publish = { path = "../nessa-publish" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-shared-docs = { path = "../nessa-shared-docs" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+nessa-vault = { path = "../nessa-vault" }
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.22"
+futures-util = "0.3"
+getrandom = "0.3"
+hex = "0.4"
+hmac = "0.12"
+http-body-util = "0.1"
+ring = "=0.17.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.6"
+time = "0.3"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tracing = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
+nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
+nessa-publish-core = { path = "../nessa-publish-core" }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
+nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
+nessa-sql = { path = "../nessa-sql" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "io-util"] }
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

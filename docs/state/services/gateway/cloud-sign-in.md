@@ -8,9 +8,9 @@ summary: Every sign-in that lives at Nessa Cloud is in use, on the list of those
   to end, or in the hands of the attempt that asked for it. News about one
   sign-in never ends another.
 sources:
-  - crates/nessa-gateway/src/nessa_cloud/application/connections.rs
-  - crates/nessa-gateway/src/nessa_cloud/domain/sign_ins.rs
-  - crates/nessa-gateway/src/nessa_cloud/infrastructure/vault_store.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/application/connections.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/domain/sign_ins.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/vault_store.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CloudSignIn.tla

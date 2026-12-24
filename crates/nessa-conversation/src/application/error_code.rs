@@ -104,7 +104,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             | LeaseRefusal::EnvironmentPlatformUnsupported
             | LeaseRefusal::EnvironmentInstallFailed,
         ) => ConversationErrorCode::EnvironmentUnavailable,
-        ConversationError::EnvironmentNotConfigured => {
+        ConversationError::EnvironmentNotConfigured | ConversationError::PlaceRefused(_) => {
             ConversationErrorCode::EnvironmentNotConfigured
         }
         // Saved state this build cannot read and never will: the same answer

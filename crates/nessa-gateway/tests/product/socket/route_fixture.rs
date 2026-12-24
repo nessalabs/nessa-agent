@@ -2,7 +2,6 @@
 // tests build on: a fixed credential authority, its access snapshots, and
 // the passive-read substitutes.
 use super::*;
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError,
     RecordReadFuture, RecordReadOperation, RecordReadResponse, RecordReadSource,
@@ -357,7 +356,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
             clock: authority.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: authority.clone(),
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(

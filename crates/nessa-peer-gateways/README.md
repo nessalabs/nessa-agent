@@ -10,9 +10,9 @@ nessa-server ──▶ nessa-peer-gateways ──▶ nessa-client-core, nessa-pr
 ```
 
 Arrows are compile-time dependencies. nessa-server imports it as
-`nessa_peer_gateways`; the product methods (`product/peers.rs`) and the
-composition that starts and joins the poller (`composition/native_pairing.rs`)
-stay in the server.
+`nessa_peer_gateways`; the composition that starts and joins the poller
+(`composition/native_pairing.rs`) stays in the server, and the product methods are
+in `nessa-gateway-machines` (`src/peers/`).
 
 | Path | Responsibility |
 | --- | --- |

@@ -2,6 +2,7 @@
 use super::agent::AgentsConfig;
 use crate::{
     core::RunError,
+    limits::ThreadLimits,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
 use nessa_auth::{adapters::local::LocalStoreConfig, domain::pairing::OwnerPhoneRequest};
@@ -77,12 +78,17 @@ pub(super) struct SubagentsConfig {
     /// `create_thread` answers `thread_limit_reached`. 0, the default,
     /// bounds none. Only here: no settings view shows it.
     pub max_live_threads: u64,
+    pub max_machines: u64,
+    pub machine_idle_seconds: u64,
 }
 impl Default for SubagentsConfig {
     fn default() -> Self {
+        let limits = ThreadLimits::default();
         Self {
             stop_children_on_parent_stop: true,
             max_live_threads: 0,
+            max_machines: limits.machines as u64,
+            machine_idle_seconds: limits.machine_idle.as_secs(),
         }
     }
 }
@@ -92,6 +98,14 @@ impl SubagentsConfig {
         usize::try_from(self.max_live_threads)
             .ok()
             .filter(|limit| *limit > 0)
+    }
+
+    pub fn limits(&self) -> ThreadLimits {
+        ThreadLimits {
+            live: self.live_threads(),
+            machines: usize::try_from(self.max_machines).unwrap_or(usize::MAX),
+            machine_idle: Duration::from_secs(self.machine_idle_seconds),
+        }
     }
 }
 

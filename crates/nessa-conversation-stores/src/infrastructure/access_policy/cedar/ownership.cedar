@@ -586,6 +586,18 @@ when {
       (context.threadAccess.asked == "full" && context.threadAccess.current == "full"))
 };
 
+@id("thread.start_elsewhere")
+forbid (
+    principal,
+    action == NessaConversation::Action::"conversation.start_thread",
+    resource
+)
+when {
+    context has threadAccess &&
+    context.threadAccess.elsewhere &&
+    (context.threadAccess.asked == "ask" || resource has madeFor)
+};
+
 // A turn the owner started closes a thread its own thread's agent created
 // (`close_thread` with a `threadId`). The SDK's record of the spawn names
 // that creator; a thread no agent created, or another one created, is not

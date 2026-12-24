@@ -1414,16 +1414,6 @@ mod tests {
         }
     }
 
-    struct NoAgents;
-    impl nessa_gateway_machines::agents::application::AgentProbe for NoAgents {
-        fn evidence(
-            &self,
-            _: AgentId,
-        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
-            None
-        }
-    }
-
     async fn ask(
         state: &ProductRouteState,
         session: &nessa_auth::application::session::AuthenticatedSession,
@@ -1560,11 +1550,13 @@ mod tests {
                 clock: Arc::new(Wall),
                 policy: policy.clone(),
                 uptime_clock: RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
             },
         )
         .with_conversations(Arc::new(service))
-        .with_agents_catalog(catalog)
+        .with_shown_agents(Arc::new(
+            crate::product::shown_agents::stand_in::ListedAgents::of(catalog),
+        ))
         .with_catalogue_owner(nessa_auth::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             nessa_auth::domain::PrincipalId::new("owner").unwrap(),
@@ -1811,7 +1803,9 @@ mod tests {
             "runtimes": []
         }))
         .unwrap();
-        let state = state.with_agents_catalog(bare);
+        let state = state.with_shown_agents(Arc::new(
+            crate::product::shown_agents::stand_in::ListedAgents::of(bare),
+        ));
         let read = ask(
             &state,
             &session,

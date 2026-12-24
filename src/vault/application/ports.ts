@@ -36,7 +36,7 @@ export const biometricFailures = [
 ] as const
 export type BiometricFailure = (typeof biometricFailures)[number]
 export type VaultFailure =
-  import("@nessa/client/internal").VaultErrorCode | BiometricFailure
+  import("@nessa/client/internal").VaultErrorCode | "vault_forbidden" | BiometricFailure
 /** Only a known redacted code crosses the UI port. */
 export class VaultRefusal extends Error {
   constructor(readonly code: VaultFailure) {

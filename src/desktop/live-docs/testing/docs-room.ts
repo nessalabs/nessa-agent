@@ -32,12 +32,12 @@ export class DocsRoom {
   readonly log: number[] = []
   readonly calls: string[] = []
   desks: Desk[] = []
-  gone: DocErrorCode | undefined
+  gone: DocErrorCode | "temporarily_unavailable" | undefined
   canWrite = true
   private writers = 0
   private faults: { method: string; fault: Fault; code: string }[] = []
 
-  next(method: string, fault: Fault, code: string = DocErrorCode.TemporarilyUnavailable) {
+  next(method: string, fault: Fault, code: string = "temporarily_unavailable") {
     this.faults.push({ method, fault, code })
   }
 

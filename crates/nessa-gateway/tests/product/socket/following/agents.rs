@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use nessa_gateway_machines::agent_programs::AgentsListing;
+use nessa_gateway_machines::agent_programs::{AgentsListing, ShownAgents};
 use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
@@ -29,8 +29,11 @@ impl AgentsFixture {
         let hooks =
             NativeHooksPreferences::open(directory.path().join("hooks"), Arc::new(TestClock))
                 .unwrap();
-        let state = inner.state.clone().with_native_hooks(hooks.clone());
-        inner.state = answering_agents(state, Arc::new(APerson));
+        let shown = ShownAgents {
+            listing: Some(Arc::new(composed_catalog())),
+            ..choosing(hooks.clone())
+        };
+        inner.state = answering_agents(inner.state.clone(), shown, Arc::new(APerson));
         let fixture = Self {
             inner,
             hooks,
@@ -211,7 +214,10 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
         .inner
         .state
         .clone()
-        .with_agents_listing(Arc::new(BrokenListing));
+        .with_shown_agents(Arc::new(MachinesAgents(ShownAgents {
+            listing: Some(Arc::new(BrokenListing)),
+            ..Default::default()
+        })));
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     let told = client.told("agents").await;
@@ -223,7 +229,7 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 #[tokio::test]
 async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
-    fixture.inner.state.agents.listing = None;
+    fixture.inner.state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(refusal(&client.told("agents").await), "unknown_method");

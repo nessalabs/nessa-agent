@@ -217,6 +217,7 @@ export const methodErrorEnums = {
   PreviewErrorCode: ["preview."],
   ProviderProbeErrorCode: ["providers.probe"],
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
+  RemoteErrorCode: ["remote."],
   ShareErrorCode: ["share."],
   ReferenceErrorCode: ["reference.open"],
   TabErrorCode: ["tab.open"],

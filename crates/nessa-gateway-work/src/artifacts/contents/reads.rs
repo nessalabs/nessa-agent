@@ -8,15 +8,15 @@ use nessa_contract_work::methods::{
     ArtifactRepliesError, ArtifactVersions, ArtifactVersionsError,
 };
 use nessa_contract_work::shapes::{
-    ArtifactCommentsParams, ArtifactCommentsResult, ArtifactGetParams, ArtifactGetResult,
-    ArtifactRepliesParams, ArtifactRepliesResult, ArtifactVersionsParams, ArtifactVersionsResult,
+    ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult, ArtifactRepliesParams,
+    ArtifactRepliesResult, ArtifactVersionsParams, ArtifactVersionsResult,
 };
 use nessa_conversation::application::ArtifactListing;
 use nessa_conversation::artifact_wire::{
-    artifact_people, name_artifacts, people_in, reply_told, thread_told, version_told,
+    artifact_people, comments_told, name_artifacts, people_in, reply_told, version_told,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationArtifact;
+use nessa_product_values::shapes::{ArtifactCommentsResult, ConversationArtifact};
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
@@ -126,16 +126,8 @@ impl Handle<ArtifactComments> for ContentsArea {
             .map_err(unread)?;
         let people = people_in(view.threads.iter().map(|shown| &shown.thread));
         let names = self.names(caller, people).await;
-        Ok(ArtifactCommentsResult {
-            artifact_id: params.artifact_id,
-            comments: view
-                .threads
-                .into_iter()
-                .map(|shown| thread_told(shown, &id, &names))
-                .collect(),
-            next: view.next.map(|position| position.to_string()),
-            change: view.change,
-        })
+        let next = view.next.map(|position| position.to_string());
+        Ok(comments_told(&id, view.change, view.threads, next, &names))
     }
 }
 

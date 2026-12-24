@@ -675,7 +675,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -758,6 +758,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4"
 dependencies = [
  "tinyvec",
+]
+
+[[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
 ]
 
 [[package]]
@@ -1283,6 +1293,25 @@ name = "crossbeam-channel"
 version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d85363c37faeca707aef026efa9f3b34d077bce547e48f770770625c6013679e"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
 dependencies = [
  "crossbeam-utils",
 ]
@@ -2601,6 +2630,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "globset"
+version = "0.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0"
+dependencies = [
+ "aho-corasick",
+ "bstr",
+ "log",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "gobject-sys"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3123,6 +3165,22 @@ checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ignore"
+version = "0.4.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270"
+dependencies = [
+ "crossbeam-deque",
+ "globset",
+ "log",
+ "memchr",
+ "regex-automata",
+ "same-file",
+ "walkdir",
+ "winapi-util",
 ]
 
 [[package]]
@@ -4281,6 +4339,36 @@ name = "nessa-auth-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-away"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-util",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-away-core",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace_sdk",
+]
+
+[[package]]
+name = "nessa-away-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-aws"
 version = "0.1.0"
 dependencies = [
@@ -4632,6 +4720,7 @@ version = "0.1.0"
 dependencies = [
  "nessa-product-values",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5048,14 +5137,11 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hex",
- "hmac 0.12.1",
- "http-body-util",
  "hyper-util",
  "image",
  "jsonschema",
  "libc",
  "mdns-sd",
- "nessa-account-key",
  "nessa-acp",
  "nessa-agent-domain",
  "nessa-agent-engine",
@@ -5070,14 +5156,10 @@ dependencies = [
  "nessa-browser-contracts",
  "nessa-browser-session-store",
  "nessa-browser-sessions",
- "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
  "nessa-cloud-box-core",
- "nessa-cloud-client",
- "nessa-cloud-contract",
- "nessa-cloud-sealing",
  "nessa-contract-cloud",
  "nessa-contract-desk",
  "nessa-contract-machines",
@@ -5086,11 +5168,9 @@ dependencies = [
  "nessa-contract-work",
  "nessa-conversation",
  "nessa-conversation-stores",
- "nessa-copies",
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
- "nessa-docs",
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
@@ -5118,13 +5198,10 @@ dependencies = [
  "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
- "nessa-publish",
- "nessa-publish-core",
  "nessa-sandbox",
  "nessa-session-records",
  "nessa-session-store",
  "nessa-session-view",
- "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
@@ -5136,7 +5213,6 @@ dependencies = [
  "nessa-workspace-windows",
  "rcgen",
  "reqwest 0.13.4",
- "ring",
  "rustls",
  "rustls-webpki",
  "ruzstd",
@@ -5145,7 +5221,6 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.10.9",
  "socket2",
- "subtle",
  "tar",
  "tempfile",
  "time",
@@ -5159,6 +5234,66 @@ dependencies = [
  "url",
  "uuid",
  "workspace_sdk",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-gateway-cloud"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hmac 0.12.1",
+ "http-body-util",
+ "nessa-account-key",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-artifacts",
+ "nessa-auth",
+ "nessa-builders",
+ "nessa-cloud-client",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "nessa-contract-cloud",
+ "nessa-conversation",
+ "nessa-conversation-stores",
+ "nessa-copies",
+ "nessa-deployment",
+ "nessa-device-pairing",
+ "nessa-docs",
+ "nessa-docs-core",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-publish",
+ "nessa-publish-core",
+ "nessa-session-store",
+ "nessa-session-view",
+ "nessa-shared-docs",
+ "nessa-sql",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "nessa-vault",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "uuid",
  "zeroize",
 ]
 
@@ -5280,24 +5415,35 @@ dependencies = [
  "nessa-auth",
  "nessa-aws-setup",
  "nessa-catalog",
+ "nessa-client-core",
  "nessa-cloud-box-core",
  "nessa-compute",
  "nessa-contract-machines",
  "nessa-conversation",
  "nessa-conversation-stores",
+ "nessa-deployment",
+ "nessa-device-pairing",
  "nessa-gateway-frame",
+ "nessa-github-access",
+ "nessa-host-core",
  "nessa-host-release",
  "nessa-https-archives",
+ "nessa-issues",
  "nessa-keychain",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-login-shell",
+ "nessa-mcp-authorization",
+ "nessa-model-egress",
+ "nessa-peer-gateways",
  "nessa-policy-table",
  "nessa-processes",
+ "nessa-product-codecs",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-session-store",
  "nessa-session-view",
+ "nessa-ssh-forward",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
@@ -6017,7 +6163,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
  "futures-util",
  "getrandom 0.3.4",
  "nessa-agent-launch",
@@ -6136,6 +6282,8 @@ dependencies = [
  "nessa-artifacts",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-away",
+ "nessa-away-core",
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
@@ -6167,8 +6315,10 @@ dependencies = [
  "nessa-enterprise",
  "nessa-eval-control",
  "nessa-gateway",
+ "nessa-gateway-cloud",
  "nessa-gateway-desk",
  "nessa-gateway-endpoint",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
@@ -11444,15 +11594,17 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
  "ed25519-dalek",
+ "flate2",
  "fs2",
  "futures-util",
  "getrandom 0.2.16",
+ "ignore",
  "libc",
  "pty-runtime",
  "reqwest 0.12.28",

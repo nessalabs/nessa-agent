@@ -5,6 +5,8 @@ export const AREAS = "crates/nessa-gateway/src/product/areas.rs"
 
 const LIST = /\banswered_by_areas!\s*\{([^{}]*)\}/g
 const HANDLER = /\bHandle\s*<\s*(?:::\s*)?(?:\w+\s*::\s*)*(\$?\w+)\s*,?\s*>\s*for\b/g
+const TABLE = /\banswers!\s*\{\s*\w+\s*\{([^{}]*)\}/g
+const TABLE_RULES = /\bmacro_rules!\s*answers\s*(?=\{)/
 const REGISTERED = /\bon(?:_within)?\s*::\s*<\s*(?:::\s*)?(?:\w+\s*::\s*)*(\$?\w+)/g
 
 function listedMethods(source) {
@@ -14,11 +16,28 @@ function listedMethods(source) {
   return names && new Set(names)
 }
 
+function withoutTableRules(source) {
+  const rules = TABLE_RULES.exec(source)
+  if (!rules) return source
+  const start = rules.index + rules[0].length
+  let depth = 0
+  let end = start
+  do {
+    if (source[end] === "{") depth += 1
+    if (source[end] === "}") depth -= 1
+    end += 1
+  } while (depth > 0 && end < source.length)
+  return source.slice(0, rules.index) + source.slice(end)
+}
+
 function handledMethods(sources, areaCrates) {
   const handled = new Map()
   for (const [file, source] of sources) {
     if (!areaCrates.some((crate) => file.startsWith(`${crate}/src/`))) continue
-    const masked = maskRustNonCode(source)
+    const masked = withoutTableRules(maskRustNonCode(source))
+    for (const [, table] of masked.matchAll(TABLE))
+      for (const [, method] of table.matchAll(/(\w+)\s*=>/g))
+        if (!handled.has(method)) handled.set(method, file)
     for (const pattern of [HANDLER, REGISTERED])
       for (const [, method] of masked.matchAll(pattern))
         if (!handled.has(method)) handled.set(method, file)

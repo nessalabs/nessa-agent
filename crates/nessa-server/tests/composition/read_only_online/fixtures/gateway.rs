@@ -1,6 +1,5 @@
 //! Independent client/gateway processes use canonical credential, receiver and cache owners.
 use super::{private_write, uuid, Setup};
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::composition::native_pairing::{bind, prepare, start, NativeInputs};
@@ -57,12 +56,6 @@ use std::time::{Duration, Instant};
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};
 use tokio::runtime::Handle;
 
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 // Deterministic timing at the actual source port; replies still come from SDK storage.
 struct GatedRead {
     source: Arc<NessaRecordReadSource>,
@@ -449,7 +442,9 @@ async fn gateway_child() {
             clock: Arc::new(SystemClock),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
     .with_passive_read(
@@ -491,12 +486,20 @@ async fn gateway_child() {
         state = state
             .with_conversations(service)
             // The model the setup conversation was created with.
-            .with_agents_catalog(super::semantic::catalog_for("model"));
+            .with_shown_agents(Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::of(
+                    super::semantic::catalog_for("model"),
+                ),
+            ));
     }
     if let Some(corpus) = &semantic {
         state = state
             .with_conversations(corpus.service.clone())
-            .with_agents_catalog(super::semantic::catalog());
+            .with_shown_agents(Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::of(
+                    super::semantic::catalog(),
+                ),
+            ));
     }
     // `NESSA_TUNNEL_PROGRAM`: the web tunnel is on, quick, with that program
     // standing in for cloudflared, as the stress check runs it.

@@ -51,8 +51,8 @@ fn print_limits() -> Result<(), RunError> {
         .agents
         .as_ref()
         .map_or(super::agent::REVIEW_WAIT, |agents| agents.review_wait());
-    let live_threads = config.subagents.live_threads();
-    let document = crate::limits::effective_json(&limits, &session, review_wait, live_threads);
+    let threads = config.subagents.limits();
+    let document = crate::limits::effective_json(&limits, &session, review_wait, threads);
     let mut bytes = serde_json::to_vec(&document)
         .map_err(|error| RunError::RuntimeConfig(error.to_string()))?;
     bytes.push(b'\n');
@@ -130,6 +130,14 @@ impl CompositionRoot {
                 gateway: Some(gateway),
                 ..
             } => blocking(move || super::cli::hosted_call(&method, &params, &gateway)).await,
+            #[cfg(unix)]
+            Command::ServeFolder { root } => nessa_away::infrastructure::serve_folder(&root)
+                .await
+                .map_err(|error| RunError::Agent(error.to_string())),
+            #[cfg(not(unix))]
+            Command::ServeFolder { .. } => Err(RunError::Agent(
+                "moving a folder needs a Unix system".into(),
+            )),
             Command::Login { gateway } => blocking(move || super::cli::login(&gateway)).await,
             Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
@@ -288,18 +296,7 @@ impl CompositionRoot {
         }
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
-                let vault = composed
-                    .routes
-                    .accounts
-                    .vault
-                    .as_ref()
-                    .ok_or_else(|| {
-                        RunError::Authentication(
-                            "vault is unavailable in this configuration".into(),
-                        )
-                    })?
-                    .vault
-                    .clone();
+                let vault = composed.vault.clone();
                 let session = nessa_telemetry::blocking(move || {
                     super::vault::bootstrap_headless(
                         &vault,
@@ -322,6 +319,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            vault: _,
             devices,
             compute,
             desk,

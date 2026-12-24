@@ -80,7 +80,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -200,7 +200,7 @@ async fn exact_replay_returns_the_stored_original_when_entropy_is_unavailable() 
         })
     });
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,

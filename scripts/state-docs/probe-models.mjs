@@ -41,6 +41,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as cloudArea } from "./probes/cloud-area.mjs"
 import { probes as cloudCall } from "./probes/cloud-call.mjs"
 import { probes as cloudSignIn } from "./probes/cloud-sign-in.mjs"
 import { probes as phoneCloudAccount } from "./probes/phone-cloud-account.mjs"
@@ -87,6 +88,8 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
+import { probes as awayPlace } from "./probes/away-place.mjs"
+import { probes as awayThread } from "./probes/away-thread.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as projectTabPlaces } from "./probes/project-tab-places.mjs"
@@ -249,6 +252,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...cloudArea,
   ...cloudCall,
   ...cloudSignIn,
   ...phoneCloudAccount,
@@ -292,6 +296,8 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...cloudBoxMachine,
+  ...awayPlace,
+  ...awayThread,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,

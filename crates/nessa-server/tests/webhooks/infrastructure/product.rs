@@ -1,5 +1,4 @@
 //! Actual product credential/share contracts with synthetic private authorities.
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
@@ -100,12 +99,6 @@ impl Clock for Time {
 impl nessa_protocol::clock::Clock for Time {
     fn elapsed_ms(&self) -> u64 {
         0
-    }
-}
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
     }
 }
 struct NoReceivers {
@@ -446,7 +439,9 @@ impl Harness {
                 clock: clock.clone(),
                 uptime_clock: clock.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(
+                    nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+                ),
             },
         )
         .with_passive_read(

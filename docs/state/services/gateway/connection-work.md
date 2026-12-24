@@ -55,7 +55,7 @@ Some methods belong to the connection they came in on. `terminal.attach` starts
 output that only this window may get, and that stops when the window goes. This
 page follows what an area keeps for one connection, from the moment the socket
 opens until nothing of it is left. The socket tells
-every area of every connection, and the terminals are the first area that keeps
+every area of every connection. Terminals, windows and live documents keep
 something for one. How a request is allowed and
 answered is
 [Carry one request through the gateway](gateway-call.md).

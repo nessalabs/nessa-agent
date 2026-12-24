@@ -16,8 +16,8 @@ use crate::conversation::application::{
     MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
-use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
+use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
     OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_EVENT_READERS, RECORD_LANE,
@@ -32,8 +32,8 @@ use nessa_attachments::domain::Attachment;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
 use nessa_contract_work::limits::{LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS};
 use nessa_docs_core::admission::{
-    CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
-    MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
+    CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_JOINED,
+    MAX_PRESENCE_BYTES, MAX_UNREAD_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
 };
 use nessa_docs_core::edits::MAX_EDITS;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
@@ -143,6 +143,18 @@ fn catalogue() -> &'static [Limit] {
             meaning: "an agent's create_thread while this many of its threads are at work, or made and not yet given work, is refused thread_limit_reached; inside its turn the agent closes a thread, or waits with subscribe for a busy one to finish, then creates the next; a retry of a create_thread already made is answered, not refused. 0, the default, bounds none",
         },
         Limit {
+            id: "agent.thread_machines",
+            tier: "configured",
+            owner: "config.json subagents.maxMachines",
+            meaning: "a create_thread with where new while this many machines made for threads are not deleted yet is refused place_refused and nothing is made; closing a thread that is done deletes its machine. Stopped ones count. 0 makes none",
+        },
+        Limit {
+            id: "agent.thread_machine_idle_seconds",
+            tier: "configured",
+            owner: "config.json subagents.machineIdleSeconds",
+            meaning: "a machine made for a thread is stopped once the thread's files are home and it had no turn for this many seconds; the thread's next turn starts it again. After a day without a turn it is deleted",
+        },
+        Limit {
             id: "organization.leases",
             tier: "configured",
             owner: "config.json limits.organizationLeases",
@@ -187,7 +199,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "socket.ordinary_lane",
             tier: "derived",
-            owner: "ordinary slots plus app calls per socket plus live_doc.event_slots",
+            owner: "ordinary slots plus app calls per socket plus socket.event_slots",
             meaning: "a response that does not fit the ordinary lane closes the socket",
         },
         Limit {
@@ -614,20 +626,20 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "live_doc.joined",
             tier: "fixed",
-            owner: "MAX_JOINED in crates/nessa-gateway/src/live_docs/desk.rs",
+            owner: "MAX_JOINED in crates/nessa-docs-core/src/admission.rs",
             meaning: "a `doc.join` past this many documents open on one connection is refused live_full; `doc.leave` makes room",
         },
         Limit {
             id: "live_doc.unread_bytes",
             tier: "fixed",
-            owner: "MAX_UNREAD_BYTES in crates/nessa-gateway/src/live_docs/desk.rs",
+            owner: "MAX_UNREAD_BYTES in crates/nessa-docs-core/src/admission.rs",
             meaning: "a `doc.join` that would leave more than this many bytes of documents unread on one connection is refused live_full; reading a document's parts makes room",
         },
         Limit {
-            id: "live_doc.event_slots",
+            id: "socket.event_slots",
             tier: "fixed",
-            owner: "DOC_EVENT_SLOTS in crates/nessa-gateway/src/live_docs/desk.rs",
-            meaning: "this many of a connection's document events wait to be sent at once; the others wait their turn and take no room from its other requests",
+            owner: "EVENT_SLOTS in crates/nessa-gateway/src/product/operational_limits.rs",
+            meaning: "this many of the events that areas tell a connection wait to be sent at once; the others wait their turn and take no room from its other requests",
         },
         Limit {
             id: "live_doc.connections",
@@ -688,12 +700,29 @@ fn count(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ThreadLimits {
+    pub live: Option<usize>,
+    pub machines: usize,
+    pub machine_idle: Duration,
+}
+
+impl Default for ThreadLimits {
+    fn default() -> Self {
+        Self {
+            live: None,
+            machines: 4,
+            machine_idle: Duration::from_secs(5 * 60),
+        }
+    }
+}
+
 /// Effective server values, keyed by limit id, in sorted order.
 pub fn effective_json(
     limits: &OperationalLimits,
     session: &SessionSettings,
     review_wait: Duration,
-    live_threads: Option<usize>,
+    threads: ThreadLimits,
 ) -> serde_json::Value {
     let mut values = BTreeMap::new();
     let mut put = |id: &str, value: u64| {
@@ -726,7 +755,12 @@ pub fn effective_json(
         limits.agent_idle().map_or(0, |idle| idle.as_secs()),
     );
     put("agent.review_wait_seconds", review_wait.as_secs());
-    put("agent.live_threads", live_threads.map_or(0, count));
+    put("agent.live_threads", threads.live.map_or(0, count));
+    put("agent.thread_machines", count(threads.machines));
+    put(
+        "agent.thread_machine_idle_seconds",
+        threads.machine_idle.as_secs(),
+    );
     put(
         "organization.leases",
         limits.organization_leases().map_or(0, count),
@@ -894,7 +928,7 @@ pub fn effective_json(
     put("issue_slots.page_bytes", count(MAX_PAGE_BYTES));
     put("live_doc.joined", count(MAX_JOINED));
     put("live_doc.unread_bytes", count(MAX_UNREAD_BYTES));
-    put("live_doc.event_slots", count(DOC_EVENT_SLOTS));
+    put("socket.event_slots", count(EVENT_SLOTS));
     put("live_doc.connections", count(MAX_CONNECTIONS));
     put("live_doc.waiting_events", count(MAX_WAITING_EVENTS));
     put("live_doc.presence_bytes", count(MAX_PRESENCE_BYTES));
@@ -924,7 +958,7 @@ pub const REVIEW_WAIT: std::time::Duration = std::time::Duration::from_secs(5 * 
 /// The catalogue rendered as the committed `docs/limits.md`.
 #[cfg(test)]
 fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
-    let values = match effective_json(limits, session, REVIEW_WAIT, None) {
+    let values = match effective_json(limits, session, REVIEW_WAIT, ThreadLimits::default()) {
         serde_json::Value::Object(values) => values,
         _ => serde_json::Map::new(),
     };
@@ -1030,7 +1064,7 @@ mod tests {
     fn effective_values_follow_the_owners() {
         let limits = OperationalLimits::default();
         let session = SessionSettings::default();
-        let document = effective_json(&limits, &session, REVIEW_WAIT, None);
+        let document = effective_json(&limits, &session, REVIEW_WAIT, ThreadLimits::default());
         let values = document.as_object().expect("object");
         assert_eq!(
             values.get("server.requests").and_then(|v| v.as_u64()),

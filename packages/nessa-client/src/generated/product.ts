@@ -7867,7 +7867,6 @@ export interface VaultRecoveryCodeParams {
 /** Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
 export const VaultErrorCode = {
   VaultUnavailable: "vault_unavailable",
-  VaultForbidden: "vault_forbidden",
   VaultLocked: "vault_locked",
   VaultPassphrasePolicy: "vault_passphrase_policy",
   VaultWrongPassphrase: "vault_wrong_passphrase",
@@ -9823,6 +9822,17 @@ export interface RemoteListResult {
   /** Every remote gateway this gateway keeps. */
   items: RemoteGateway[]
 }
+/** Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrongGateway: another remote with that SSH alias is kept, and it is a different gateway. remote_already_added: this remote is already kept. remote_not_found: no remote with that id. remote_limit: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back. */
+export const RemoteErrorCode = {
+  VaultLocked: "vault_locked",
+  WrongGateway: "wrongGateway",
+  RemoteAlreadyAdded: "remote_already_added",
+  RemoteNotFound: "remote_not_found",
+  RemoteLimit: "remote_limit",
+  RemoteNoPort: "remote_no_port",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type RemoteErrorCode = (typeof RemoteErrorCode)[keyof typeof RemoteErrorCode]
 /** Wire input for remote.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it). */
 export interface RemoteAddParams {
   /** The host as the person's ssh config names it (what `nessa host add` was given). */
@@ -10166,7 +10176,7 @@ export interface AgentProfile {
 export interface BudgetChangeResult {
   revision: number
 }
-/** Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
 export const BudgetErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10435,7 +10445,7 @@ export interface ModelAccountClearKeyParams {
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10753,7 +10763,6 @@ export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier
 export const NessaCloudErrorCode = {
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  InvalidRequest: "invalid_request",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
   NessaCloudCallbackUnavailable: "nessa_cloud_callback_unavailable",
@@ -10858,7 +10867,6 @@ export const NessaCloudHooksErrorCode = {
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
-  InvalidRequest: "invalid_request",
   HookLimitReached: "hook_limit_reached",
   HookNotFound: "hook_not_found",
   DeadLetterNotFound: "dead_letter_not_found",
@@ -11312,10 +11320,9 @@ export interface FolderChangeResult {
 }
 /** One doc joined on one connection. It ends with doc.leave, with doc.ended, or when the connection closes. */
 export type DocLiveId = string
-/** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc. temporarily_unavailable: the doc could not be read or saved, and nothing was changed. audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc. */
 export const DocErrorCode = {
   NotAvailableYet: "not_available_yet",
-  InvalidRequest: "invalid_request",
   ArtifactNotFound: "artifact_not_found",
   NotADocument: "not_a_document",
   ReadOnly: "read_only",
@@ -11325,8 +11332,6 @@ export const DocErrorCode = {
   LiveFull: "live_full",
   LiveEnded: "live_ended",
   VersionCap: "version_cap",
-  TemporarilyUnavailable: "temporarily_unavailable",
-  AuditUnavailable: "audit_unavailable",
 } as const
 export type DocErrorCode = (typeof DocErrorCode)[keyof typeof DocErrorCode]
 /** Join a doc on this connection, to see it change and to change it. */
@@ -11480,10 +11485,9 @@ export interface DocEnded {
 export type CloudPageId = string
 /** One whole version of a page, as Nessa pages names it. */
 export type CloudReleaseId = string
-/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
   NotAvailableYet: "not_available_yet",
-  InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
@@ -11515,7 +11519,6 @@ export const PageErrorCode = {
   NotAllowed: "not_allowed",
   AlreadyPublished: "already_published",
   AlreadyInvited: "already_invited",
-  NotConfirmed: "not_confirmed",
   PublishUnconfirmed: "publish_unconfirmed",
   RequestConflict: "request_conflict",
   PageStorageUnavailable: "page_storage_unavailable",
@@ -12132,10 +12135,8 @@ export interface PageVisitsResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why copies in Nessa Cloud were not read or changed. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed. */
 export const CopiesErrorCode = {
-  NotAvailableYet: "not_available_yet",
-  InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
@@ -12148,7 +12149,6 @@ export const CopiesErrorCode = {
   RequestConflict: "request_conflict",
   CopyUnreadable: "copy_unreadable",
   CopiesStorageUnavailable: "copies_storage_unavailable",
-  CopiesAuditUnavailable: "copies_audit_unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
 /** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
@@ -12303,10 +12303,9 @@ export interface CopiesReadParams {
   /** First byte wanted. */
   offset: number
 }
-/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not read or keep the key; applied says whether anything changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
 export const AccountKeyErrorCode = {
   NotAvailableYet: "not_available_yet",
-  InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
@@ -12535,7 +12534,6 @@ export interface AccountKeyUnlocksResult {
 }
 /** Why the account's usage could not be read. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here, or Nessa Cloud no longer takes its sign-in; sign in again. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer, its answer could not be read, or the account changed while it was asked. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {
-  InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",

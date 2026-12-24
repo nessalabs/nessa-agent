@@ -199,9 +199,20 @@ impl ConversationService {
         let asking = caller.clone();
         let thread = made.clone();
         let ((receipt, replay), inherited) = nessa_telemetry::spawn(async move {
-            let prepared = service
+            service
+                .place_owned_thread(&parent, &id, &caller, preparation.environment.as_deref())
+                .await
+                .map_err(CreationFailure::Target)?;
+            let prepared = match service
                 .prepare_owned_thread(source, id, caller, preparation, access)
-                .await?;
+                .await
+            {
+                Ok(prepared) => prepared,
+                Err(failure) => {
+                    service.withdraw_place(&thread, &asking).await;
+                    return Err(failure);
+                }
+            };
             let inherited = service.inherit_profile(&asking, &parent, &thread).await;
             Ok::<_, CreationFailure<ConversationError>>((prepared, inherited))
         })
@@ -214,6 +225,40 @@ impl ConversationService {
         }
         inherited.map_err(CreationFailure::Target)?;
         Ok(receipt)
+    }
+
+    async fn place_owned_thread(
+        &self,
+        parent: &ConversationId,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        place: Option<&str>,
+    ) -> Result<(), ConversationError> {
+        let Some(place) = place.filter(|place| *place != "here") else {
+            return Ok(());
+        };
+        let (principal, surface) = (caller.principal_id.as_str(), &caller.surface_id);
+        if self.creation_spawned(principal, surface, &caller.action_id) {
+            return Ok(());
+        }
+        let (channel, _) = self.thread_start(parent).await?;
+        let channel = self.channel_for_creation(caller, channel.as_ref()).await?;
+        self.place_on_a_machine(id, place, channel.as_ref(), caller)
+            .await
+            .map(drop)
+    }
+
+    async fn withdraw_place(&self, id: &ConversationId, caller: &ConversationCaller) {
+        let Some(machines) = self.inner.environment.other_machines() else {
+            return;
+        };
+        let Ok(_admission) = self.agent_thread_admission().await else {
+            return;
+        };
+        let (principal, surface) = (caller.principal_id.as_str(), &caller.surface_id);
+        if !self.creation_spawned(principal, surface, &caller.action_id) {
+            machines.withdraw(id).await;
+        }
     }
 
     async fn agent_thread_admission(

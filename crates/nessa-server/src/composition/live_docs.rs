@@ -5,7 +5,7 @@ use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
     infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},
 };
-use nessa_gateway::live_docs::ArtifactAccess;
+use nessa_gateway_cloud::live_docs::ArtifactAccess;
 use std::sync::Arc;
 
 pub(super) fn open(

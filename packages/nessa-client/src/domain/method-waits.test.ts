@@ -112,6 +112,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "cloud.boxes.wake": 150_000 + travelMs,
     "cloud.boxes.sleep": 60_000 + travelMs,
     "cloud.boxes.delete": 60_000 + travelMs,
+    "cloud.boxes.remove": 60_000 + travelMs,
     "compute.start": 2_700_000 + travelMs,
     "compute.addresses": 2_700_000 + travelMs,
     "compute.accounts": 150_000 + travelMs,
@@ -124,6 +125,15 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "compute.startJob": 150_000 + travelMs,
     "compute.readJob": 150_000 + travelMs,
     "compute.stopJob": 150_000 + travelMs,
+    "modelAccount.setKey": 60_000 + travelMs,
+    "peer.enroll": 60_000 + travelMs,
+    "peer.follow": 40_000 + travelMs,
+    "peer.forget": 40_000 + travelMs,
+    "peer.relay": 40_000 + travelMs,
+    "vault.changePassphrase": 150_000 + travelMs,
+    "vault.setup": 150_000 + travelMs,
+    "vault.unlock": 150_000 + travelMs,
+    "vault.unlockWithRecoveryCode": 150_000 + travelMs,
   })
 })
 

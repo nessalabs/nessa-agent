@@ -209,6 +209,7 @@ pub use passive_read::AdmittedCatalogueRead;
 mod local_team;
 mod org_sandbox;
 pub use local_team::LocalTeamRuns;
+mod other_machines;
 mod placement;
 pub use org_sandbox::{
     OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
@@ -311,6 +312,7 @@ pub use browser_policy::{
     BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
     OpenBrowserBridge,
 };
+pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 #[cfg(unix)]
 pub(crate) use service::tools::browser_act::{site_host, BrowserRequest};
@@ -413,10 +415,10 @@ pub use service::{
     RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
-    AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,
+    AccessRequestOutcome, ChainEnd, Device, ThreadStart, TurnChain, TurnOrigin, TurnReading,
     ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX,
     LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    PLACE_REFUSED, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use service::{

@@ -1045,7 +1045,7 @@
   {
     "id": "A49",
     "item": "`Hands.sign_ins` (new Nessa Cloud sign-ins whose attempt still decides)",
-    "sites": ["crates/nessa-gateway/src/nessa_cloud/application/hands.rs"],
+    "sites": ["crates/nessa-gateway-cloud/src/nessa_cloud/application/hands.rs"],
     "parts": [
       {
         "outcome": "disabled"

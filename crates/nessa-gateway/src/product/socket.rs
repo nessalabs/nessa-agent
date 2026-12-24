@@ -49,8 +49,7 @@ mod writer;
 
 use self::app_mounts::{reserve_app_mount, MountCap};
 use self::forwarding::{
-    forward_browser_agent, forward_doc_signals, forward_pairing_waiting, forward_review_notices,
-    forward_rule_changes,
+    forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
 use self::sign_in::record_authenticated_surface;
@@ -149,7 +148,6 @@ const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     connection: Option<ConnectionId>,
-    docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
@@ -199,7 +197,7 @@ where
 /// named, until it closes.
 async fn serve_authenticated<S>(
     socket: S,
-    mut state: ProductRouteState,
+    state: ProductRouteState,
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
@@ -209,8 +207,6 @@ async fn serve_authenticated<S>(
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
-    // This guard belongs to the connection loop, never a cloned request state.
-    let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
     let (sink, mut incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
     let connection_id = state.connection_work.next();
@@ -308,24 +304,13 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    let area_work = state.connection_work.open(
-        connection_id,
-        &session,
-        ordinary_send.downgrade(),
-        Arc::clone(&ordinary_slots),
-    );
+    let area_work = state
+        .connection_work
+        .open(connection_id, &session, ordinary_send.downgrade());
     let provider_work = state
         .provider_connections
         .keep(connection_id, ProviderConnection::default());
     let browser = state.browsers.keep(connection_id, state.browser.clone());
-    let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
-    let docs = docs.map(|hub| {
-        let (desk, signals) = hub.connect(super::docs::owner(&session));
-        let forward = forward_doc_signals(signals, ordinary_send.clone());
-        (desk, tokio::spawn(forward))
-    });
-    let (docs, docs_task) = docs.unzip();
-    let docs = docs.map(Arc::new);
     let record_slots = Arc::new(Semaphore::new(RECORD_SLOT));
     let app_slots = Arc::new(Semaphore::new(limits.app_calls_per_socket()));
     let app_mounts = Arc::new(Mutex::new(HashMap::new()));
@@ -699,7 +684,6 @@ async fn serve_authenticated<S>(
         };
         let request_state = state.clone();
         let request_session = session.clone();
-        let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
         let task = tokio::spawn(async move {
@@ -737,7 +721,6 @@ async fn serve_authenticated<S>(
                     admitted,
                     Places {
                         connection: Some(connection_id),
-                        docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
                     },
@@ -773,14 +756,12 @@ async fn serve_authenticated<S>(
         }
         requests.push(task);
     }
-    if let Some(owner) = vault_session.as_mut() {
-        owner.close();
-    }
     if let Some(providers) = state.provider_connections.find(connection_id) {
         providers.end();
     }
     drop(provider_work);
     drop(browser);
+    drop(area_work);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
@@ -810,12 +791,6 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    drop(area_work);
-    if let Some(task) = docs_task {
-        task.abort();
-        let _ = task.await;
-    }
-    drop(docs);
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {
@@ -879,7 +854,7 @@ async fn dispatch_on(
         );
         return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
-    let answering = answer_request(state, session, admitted, places);
+    let answering = answer_request(state, session, admitted);
     let answered =
         super::request_runs::answered(&run, &method, answering, |answer| Some(answer)).await;
     let response = from_handler(&method, answered);
@@ -897,7 +872,6 @@ async fn answer_request(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     admitted: Admitted,
-    places: Places<'_>,
 ) -> OutgoingMessage {
     let (request, _place) = admitted.into_parts();
     let frame = request.frame();
@@ -931,7 +905,7 @@ async fn answer_request(
         Ok(_) => {
             let id = frame.id.clone();
             match Authorized::new(request) {
-                Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
+                Some(authorized) => dispatch_authorized(authorized),
                 // Authorization refuses a method the manifest lacks first.
                 None => nothing_done(&id, "unknown_method"),
             }
@@ -940,12 +914,7 @@ async fn answer_request(
     }
 }
 
-fn dispatch_authorized<'a>(
-    state: &'a ProductRouteState,
-    session: &'a AuthenticatedSession,
-    authorized: Authorized,
-    places: Places<'a>,
-) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
+fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
     let method = authorized.method();
     let frame = authorized.into_frame();
     match method {
@@ -954,167 +923,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationRecordsPage
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
-        | ProductMethod::ConversationCatalogueResolve => {
-            Box::pin(async move { failure(&frame.id, "unknown_method") })
-        }
-        ProductMethod::BudgetList
-        | ProductMethod::BudgetSet
-        | ProductMethod::BudgetRemove
-        | ProductMethod::ModelUsageList => {
-            Box::pin(async move { super::budgets::dispatch(state, session, method, frame).await })
-        }
-        ProductMethod::UsageSummary => {
-            Box::pin(async move { super::usage::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ModelAccountGet
-        | ProductMethod::ModelAccountSetKey
-        | ProductMethod::ModelAccountClearKey => {
-            Box::pin(
-                async move { super::model_accounts::dispatch(state, session, method, frame).await },
-            )
-        }
-        ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
-        ProductMethod::CloudBoxesList
-        | ProductMethod::CloudBoxesCreate
-        | ProductMethod::CloudBoxesEnsure
-        | ProductMethod::CloudBoxesWake
-        | ProductMethod::CloudBoxesSleep
-        | ProductMethod::CloudBoxesRename
-        | ProductMethod::CloudBoxesDelete
-        | ProductMethod::CloudBoxesRemove => {
-            Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::VaultStatus
-        | ProductMethod::VaultSetup
-        | ProductMethod::VaultUnlock
-        | ProductMethod::VaultChangePassphrase
-        | ProductMethod::VaultMakeRecoveryCode
-        | ProductMethod::VaultConfirmRecoveryCode
-        | ProductMethod::VaultUnlockWithRecoveryCode
-        | ProductMethod::VaultLock => {
-            Box::pin(async move { super::vault::dispatch(state, frame).await })
-        }
-        ProductMethod::NessaCloudStatus
-        | ProductMethod::NessaCloudSignIn
-        | ProductMethod::NessaCloudCancelSignIn
-        | ProductMethod::NessaCloudDisconnect => {
-            Box::pin(async move { super::nessa_cloud::dispatch(state, session, frame).await })
-        }
-        ProductMethod::NessaCloudHooksList
-        | ProductMethod::NessaCloudHooksCreate
-        | ProductMethod::NessaCloudHooksSetSigningSecret
-        | ProductMethod::NessaCloudHooksRevoke
-        | ProductMethod::NessaCloudHooksDeadLetters
-        | ProductMethod::NessaCloudHooksDismissDeadLetter => {
-            Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
-        }
-        ProductMethod::DocJoin
-        | ProductMethod::DocPart
-        | ProductMethod::DocChange
-        | ProductMethod::DocPresence
-        | ProductMethod::DocDone
-        | ProductMethod::DocLeave
-        | ProductMethod::DocKeep
-        | ProductMethod::DocPersonKey => {
-            Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
-        }
-        ProductMethod::PageList
-        | ProductMethod::PageFind
-        | ProductMethod::PageRead
-        | ProductMethod::PageReleases
-        | ProductMethod::PageVisits
-        | ProductMethod::PagePublish
-        | ProductMethod::PageRestore
-        | ProductMethod::PageSetLive
-        | ProductMethod::PageSetServerUnlock
-        | ProductMethod::PageSetAccess
-        | ProductMethod::PageReplaceLink
-        | ProductMethod::PageSetOptions
-        | ProductMethod::PageTakeDown
-        | ProductMethod::PageDelete => {
-            Box::pin(async move { super::publish::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PageSaves
-        | ProductMethod::PageRestoreSave
-        | ProductMethod::PagePublishDraft
-        | ProductMethod::PageCloseDraft
-        | ProductMethod::PageCopy
-        | ProductMethod::PageCheckOut
-        | ProductMethod::PageStanding => {
-            Box::pin(super::page_builds::dispatch(state, session, frame))
-        }
-        ProductMethod::PageInvite
-        | ProductMethod::PageSetRole
-        | ProductMethod::PageRemovePerson
-        | ProductMethod::PagePeople => {
-            Box::pin(super::page_people::dispatch(state, session, frame))
-        }
-        ProductMethod::CopiesStatus
-        | ProductMethod::CopiesSet
-        | ProductMethod::CopiesSetArtifact
-        | ProductMethod::CopiesComputers
-        | ProductMethod::CopiesList
-        | ProductMethod::CopiesFind
-        | ProductMethod::CopiesRead => {
-            Box::pin(async move { super::copies::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AccountKeyStatus
-        | ProductMethod::AccountKeyCreate
-        | ProductMethod::AccountKeyRequestApproval
-        | ProductMethod::AccountKeyConfirmRequest
-        | ProductMethod::AccountKeyCancelRequest
-        | ProductMethod::AccountKeyApprovals
-        | ProductMethod::AccountKeyApprove
-        | ProductMethod::AccountKeyDeny
-        | ProductMethod::AccountKeyRecover
-        | ProductMethod::AccountKeyDevices
-        | ProductMethod::AccountKeyRemoveDevice
-        | ProductMethod::AccountKeySignOutDevice
-        | ProductMethod::AccountKeyReplaceCode
-        | ProductMethod::AccountKeyAcceptReplaced
-        | ProductMethod::AccountKeySetServerAccess
-        | ProductMethod::AccountKeyUnlocks => {
-            Box::pin(async move { super::account_key::dispatch(state, session, frame).await })
-        }
-        ProductMethod::NessaCloudUsage => {
-            Box::pin(async move { super::cloud_usage::dispatch(state, frame).await })
-        }
-        ProductMethod::PairingSetLinking => {
-            Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
-        }
-        ProductMethod::PairingSetTunnel => {
-            Box::pin(async move { super::pairing::set_tunnel(state, session, frame).await })
-        }
-        ProductMethod::PairingTunnel => {
-            Box::pin(async move { super::pairing::tunnel(state, frame).await })
-        }
-        ProductMethod::PairingCreate
-        | ProductMethod::PairingPending
-        | ProductMethod::PairingStatus
-        | ProductMethod::PairingApprove
-        | ProductMethod::PairingDeny
-        | ProductMethod::PairingCancel => {
-            Box::pin(async move { super::pairing::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PhoneEndpoint => Box::pin(std::future::ready(
-            super::phone_endpoint::dispatch(state, session, frame),
-        )),
-        ProductMethod::PhoneAuthorize | ProductMethod::PhoneStatus => {
-            Box::pin(async move { super::phone::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PeerEnroll
-        | ProductMethod::PeerList
-        | ProductMethod::PeerForget
-        | ProductMethod::PeerRelay
-        | ProductMethod::PeerFollow => {
-            Box::pin(async move { super::peers::dispatch(state, session, frame).await })
-        }
-        ProductMethod::RemoteList
-        | ProductMethod::RemoteAdd
-        | ProductMethod::RemoteRemove
-        | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
-            state, session, frame,
-        ))),
+        | ProductMethod::ConversationCatalogueResolve => failure(&frame.id, "unknown_method"),
+        ProductMethod::TabOpen => nothing_done(&frame.id, "forbidden"),
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
@@ -1125,19 +935,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
         | ProductMethod::IssueFollow
-        | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
-            &frame.id,
-            "unknown_method",
-        ))),
+        | ProductMethod::ArtifactFollow => nothing_done(&frame.id, "unknown_method"),
     }
-}
-
-pub(super) fn served_relay(state: &ProductRouteState) -> Option<String> {
-    state
-        .linking
-        .relay
-        .as_ref()
-        .map(|relay| relay.as_str().to_owned())
 }
 
 pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> OutgoingMessage {
@@ -1462,38 +1261,11 @@ mod tests {
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
-    mod publish_tests {
-        include!("../../tests/product/socket/publish.rs");
-
-        mod artifact_shelf_tests {
-            include!("../../tests/product/socket/artifact_shelf.rs");
-        }
-    }
-    mod cloud_computer {
-        include!("../../tests/product/socket/cloud_computer.rs");
-
-        mod account_key_tests {
-            include!("../../tests/product/socket/account_key.rs");
-        }
-        mod copies_tests {
-            include!("../../tests/product/socket/copies.rs");
-
-            mod signed_out_midway_tests {
-                include!("../../tests/product/socket/signed_out_midway.rs");
-            }
-        }
-    }
-    mod live_docs_tests {
-        include!("../../tests/product/socket/live_docs.rs");
+    mod hook_chats_tests {
+        include!("../../tests/product/socket/hook_chats.rs");
     }
     mod not_available_tests {
         include!("../../tests/product/socket/not_available.rs");
-    }
-    mod page_builders_tests {
-        include!("../../tests/product/socket/page_builders.rs");
-    }
-    mod cloud_usage_tests {
-        include!("../../tests/product/socket/cloud_usage.rs");
     }
     mod sessions_area {
         include!("../../tests/product/socket/sessions_area.rs");
@@ -3381,7 +3153,7 @@ mod tests {
                 MembershipStatus::Active,
                 &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             );
-            let state = answering_agents(state, Arc::new(APerson));
+            let state = answering_agents(state.clone(), as_listed(&state), Arc::new(APerson));
             let session = authenticate(&state).await;
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
@@ -3523,53 +3295,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
+    async fn spec_contract_020_a_call_refused_before_any_work_did_nothing() {
         let (state, authority) = fixture(MembershipRole::Admin);
         let session = authenticate(&state).await;
-        let (mut reads, mut changes) = (0, 0);
+        let mut refused = 0;
         for method in ProductMethod::ALL {
             let Some((code, applied)) = refusal_of(&state, &session, method.as_str()).await else {
                 continue;
             };
-            let stopped_before = [
-                "unknown_method",
-                "already_authenticated",
-                "not_available_yet",
-            ];
-            let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc."]
-                    .iter()
-                    .any(|kind| method.as_str().starts_with(kind));
-            let refused_by_its_area = code == "invalid_request"
-                && matches!(method, crate::product::areas::answered_by_an_area!());
-            let only_for_apps = matches!(
-                method,
-                ProductMethod::ArtifactSave
-                    | ProductMethod::TabOpen
-                    | ProductMethod::RecordWrite
-                    | ProductMethod::RecordDelete
-                    | ProductMethod::ProvidersCloseIssue
-            );
-            let no_chats_here = code == "conversations_not_configured"
-                && (method.as_str().starts_with("conversation.")
-                    || method.as_str().starts_with("mcp."));
-            if !method.changes()
-                || only_for_apps
-                || no_chats_here
-                || refused_by_its_area
-                || stopped_before.contains(&code.as_str())
-            {
-                reads += 1;
-                assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
-            } else if code != "forbidden" && !perhaps_not_built {
-                changes += 1;
-                assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
-            }
+            refused += 1;
+            assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
         }
-        assert!(
-            reads > 100 && changes > 50,
-            "{reads} reads, {changes} changes"
-        );
+        assert!(refused > 400, "{refused}");
 
         let unknown = refusal_of(&state, &session, "nobody.knows").await.unwrap();
         assert_eq!(unknown, ("unknown_method".into(), Applied::No));
@@ -3728,17 +3465,93 @@ mod tests {
 
     fn answering_agents(
         state: ProductRouteState,
+        shown: nessa_gateway_machines::agent_programs::ShownAgents,
         caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
     ) -> ProductRouteState {
+        use nessa_gateway_machines::agents::application::AgentReadinessCache;
+        use nessa_gateway_machines::agents_test_support::StubAgentProbe;
+
+        let state = state.with_shown_agents(Arc::new(MachinesAgents(shown.clone())));
+        let probe = StubAgentProbe::answering(false, false);
         let parts = nessa_gateway_machines::AgentProgramsParts {
-            shown: state.agents.clone(),
-            readiness: state.agent_readiness.clone(),
+            shown,
+            readiness: Arc::new(AgentReadinessCache::new(Arc::new(probe))),
             standard_sign_ins: None,
             enablements: None,
             restart: None,
             caller_kinds,
         };
         state.with_areas(nessa_gateway_machines::AgentProgramsArea::new(parts).routes())
+    }
+
+    fn as_listed(state: &ProductRouteState) -> nessa_gateway_machines::agent_programs::ShownAgents {
+        let listed = state.agents.listed().ok();
+        nessa_gateway_machines::agent_programs::ShownAgents {
+            listing: listed.map(|listed| Arc::new(listed) as _),
+            ..Default::default()
+        }
+    }
+
+    fn choosing(
+        hooks: Arc<nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences>,
+    ) -> nessa_gateway_machines::agent_programs::ShownAgents {
+        nessa_gateway_machines::agent_programs::ShownAgents {
+            native_hooks: Some(hooks),
+            ..Default::default()
+        }
+    }
+
+    struct MachinesAgents(nessa_gateway_machines::agent_programs::ShownAgents);
+
+    #[async_trait::async_trait]
+    impl crate::product::shown_agents::ShownAgents for MachinesAgents {
+        fn knows(&self, agent: nessa_types::agents::AgentId) -> bool {
+            let snapshot = self.0.gateway_catalog.current();
+            snapshot.agents().get(agent).is_some()
+        }
+
+        fn listed(
+            &self,
+        ) -> Result<
+            nessa_contract_machines::shapes::AgentsListResult,
+            crate::product::shown_agents::NotListed,
+        > {
+            use crate::product::shown_agents::NotListed;
+            use nessa_gateway_machines::agent_programs::NotListed as Machines;
+            self.0.now().map_err(|refused| match refused {
+                Machines::NoneConfigured => NotListed::NoneConfigured,
+                Machines::NotNow => NotListed::NotNow,
+            })
+        }
+
+        fn described(&self) -> nessa_contract_machines::shapes::AgentsDescribeResult {
+            nessa_gateway_machines::agent_programs::describe(&self.0.gateway_catalog)
+        }
+
+        async fn readings(
+            &self,
+        ) -> Result<
+            Vec<crate::product::shown_agents::AgentReading>,
+            crate::product::shown_agents::NoReadings,
+        > {
+            Err(crate::product::shown_agents::NoReadings::Undetermined)
+        }
+
+        fn changes(&self) -> Box<dyn crate::product::shown_agents::AgentChanges> {
+            Box::new(MachinesChanges(self.0.changes()))
+        }
+    }
+
+    struct MachinesChanges(nessa_gateway_machines::agent_programs::ListingChanges);
+
+    #[async_trait::async_trait]
+    impl crate::product::shown_agents::AgentChanges for MachinesChanges {
+        async fn changed(&mut self) -> nessa_gateway_follows::Woken {
+            match self.0.changed().await {
+                Ok(()) => nessa_gateway_follows::Woken::Changed,
+                Err(_) => nessa_gateway_follows::Woken::Closed,
+            }
+        }
     }
 
     struct APerson;
@@ -3767,7 +3580,7 @@ mod tests {
             MembershipStatus::Active,
             &nessa_types::permissions::owner(),
         );
-        let state = answering_agents(state.with_native_hooks(preferences), Arc::new(APerson));
+        let state = answering_agents(state, choosing(preferences), Arc::new(APerson));
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),

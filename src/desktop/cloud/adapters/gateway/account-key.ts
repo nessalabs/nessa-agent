@@ -315,9 +315,7 @@ function requestOf(approval: AccountApproval): KeyRequest {
   }
 }
 
-const refusals: Readonly<
-  Record<Exclude<AccountKeyErrorCode, "invalid_request">, CloudRefusal>
-> = {
+const refusals: Readonly<Record<AccountKeyErrorCode, CloudRefusal>> = {
   [AccountKeyErrorCode.NotAvailableYet]: { kind: "not_available" },
   [AccountKeyErrorCode.VaultLocked]: { kind: "locked" },
   [AccountKeyErrorCode.NessaCloudNotConfigured]: { kind: "not_available" },
@@ -341,11 +339,19 @@ const refusals: Readonly<
 
 function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
   const code = accountKeyRefusal(cause)
-  const runId = failedRun(cause)
-  if (refusalCode(cause) === "forbidden") return { kind: "not_your_account" }
-  if (code === undefined) return inRun({ kind: "unanswered" }, runId)
-  return inRun(
-    code === AccountKeyErrorCode.InvalidRequest ? invalid : refusals[code],
-    runId,
-  )
+  const refusal = code === undefined ? sharedRefusal(cause, invalid) : refusals[code]
+  return refusal.kind === "not_your_account" ? refusal : inRun(refusal, failedRun(cause))
+}
+
+function sharedRefusal(cause: unknown, invalid: CloudRefusal): CloudRefusal {
+  switch (refusalCode(cause)) {
+    case "forbidden":
+      return { kind: "not_your_account" }
+    case "invalid_request":
+      return invalid
+    case "temporarily_unavailable":
+      return { kind: "unavailable" }
+    default:
+      return { kind: "unanswered" }
+  }
 }

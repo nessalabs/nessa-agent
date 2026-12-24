@@ -54,6 +54,21 @@ test("[BORDER-012] handlers written by a macro are refused, for their names can'
   )
 })
 
+test("[BORDER-012] the names in an answers! table are read, and only its own rules may use a macro", () => {
+  const rules =
+    "macro_rules! answers { ($($m:ident => $f:path,)+) => { $(impl Handle<$m> for Area {})+ } }"
+  const table = (method) => `${rules}\nanswers! { Area { ${method} => list, } }`
+  assert.deepEqual(failuresOf(table("GroupList")), [])
+  only(failuresOf(table("FolderList")), /FolderList has a handler here/)
+  only(failuresOf(`${rules} ${handler("FolderList")}`), /FolderList has a handler here/)
+  only(
+    failuresOf(
+      `${rules} macro_rules! more { ($m:ident) => { impl Handle<$m> for A {} } }`,
+    ),
+    /\$m has a handler here/,
+  )
+})
+
 test("[BORDER-012] a comment, a text and a file outside the area's source don't count", () => {
   assert.deepEqual(failuresOf(`// ${handler("FolderList")}`), [])
   assert.deepEqual(failuresOf(`const A: &str = "${handler("FolderList")}";`), [])
