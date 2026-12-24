@@ -8,6 +8,7 @@ use nessa_contract_machines::shapes::{
 use nessa_product_values::shapes::NativeHooksChoice;
 use tokio::sync::watch;
 
+use super::changes::ListingChanges;
 use super::told;
 use crate::agents::application::{
     CatalogWire, GatewayCatalog, LaunchSourceChoice, NativeHooksSelection, SharedHostRuntimes,
@@ -42,7 +43,7 @@ pub struct ShownAgents {
 }
 
 impl ShownAgents {
-    pub fn composed(&self) -> Result<AgentsListResult, NotListed> {
+    pub(super) fn composed(&self) -> Result<AgentsListResult, NotListed> {
         self.composed_of().map(|(_, listed)| listed)
     }
 
@@ -92,7 +93,11 @@ impl ShownAgents {
         })
     }
 
-    pub fn choice_changes(&self) -> Vec<watch::Receiver<u64>> {
+    pub fn changes(&self) -> ListingChanges {
+        ListingChanges::of(self)
+    }
+
+    pub(super) fn choice_changes(&self) -> Vec<watch::Receiver<u64>> {
         let hooks = self.native_hooks.as_ref().map(|hooks| hooks.changes());
         let sources = self.launch_sources.as_ref();
         hooks

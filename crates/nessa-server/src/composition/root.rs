@@ -296,18 +296,7 @@ impl CompositionRoot {
         }
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
-                let vault = composed
-                    .routes
-                    .accounts
-                    .vault
-                    .as_ref()
-                    .ok_or_else(|| {
-                        RunError::Authentication(
-                            "vault is unavailable in this configuration".into(),
-                        )
-                    })?
-                    .vault
-                    .clone();
+                let vault = composed.vault.clone();
                 let session = nessa_telemetry::blocking(move || {
                     super::vault::bootstrap_headless(
                         &vault,
@@ -330,6 +319,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            vault: _,
             devices,
             compute,
             desk,
@@ -551,7 +541,10 @@ impl CompositionRoot {
                         .and_then(|hosted| reqwest::Url::parse(hosted.issuer()).ok())
                         .map(|issuer| issuer.origin().ascii_serialization())
                     {
-                        app = app.with_identity_provider(origin);
+                        app = app.reaching(origin);
+                    }
+                    if let Some(origin) = voice.as_ref().and_then(|voice| voice.origin.clone()) {
+                        app = app.reaching(origin);
                     }
                     app = app.with_served(served.clone());
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
@@ -696,7 +689,7 @@ impl CompositionRoot {
                 let pause = Arc::new(ServiceDecisions(service.as_ref().clone()));
                 scheduler.spawn(
                     "voice_lease_sweeper",
-                    Box::pin(async move { voice.run_lease_sweeper(pause).await }),
+                    Box::pin(async move { voice.calls.run_lease_sweeper(pause).await }),
                 );
             }
             scheduler.spawn(

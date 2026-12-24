@@ -17,7 +17,7 @@ sources:
   - crates/nessa-conversation/tests/conversation/resumption.rs
   - crates/nessa-conversation/tests/conversation/background_tasks.rs
   - crates/nessa-installed-apps/src/application.rs
-  - crates/nessa-gateway/src/product/app_conversations.rs
+  - crates/nessa-gateway-work/src/installed_apps/conversations.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPrincipalTeardown.tla

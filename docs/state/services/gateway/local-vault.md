@@ -14,8 +14,8 @@ sources:
   - crates/nessa-vault/tests/passphrase_change.rs
   - crates/nessa-vault/src/infrastructure/encrypted_file.rs
   - crates/nessa-vault/tests/lifecycle.rs
-  - crates/nessa-gateway/src/product/vault.rs
-  - crates/nessa-gateway/src/vault/infrastructure/legacy_github.rs
+  - crates/nessa-gateway-machines/src/local_vault/mod.rs
+  - crates/nessa-gateway-machines/src/local_vault/legacy_github.rs
   - crates/nessa-server/src/composition/vault_session.rs
   - src-tauri/src/vault/infrastructure/process.rs
   - src-tauri/src/vault/application/biometrics.rs

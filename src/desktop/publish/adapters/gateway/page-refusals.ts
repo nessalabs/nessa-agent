@@ -28,7 +28,6 @@ type Plain = Exclude<
 const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLimit }>> =
   {
     [PageErrorCode.NotAvailableYet]: "not_available",
-    [PageErrorCode.InvalidRequest]: "not_allowed",
     [PageErrorCode.VaultLocked]: "locked",
     [PageErrorCode.NessaCloudNotConfigured]: "not_available",
     [PageErrorCode.NessaCloudNotConnected]: "signed_out",
@@ -60,7 +59,6 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.NotAllowed]: "not_allowed",
     [PageErrorCode.AlreadyPublished]: "changed_since",
     [PageErrorCode.AlreadyInvited]: "already_invited",
-    [PageErrorCode.NotConfirmed]: "not_allowed",
     [PageErrorCode.PublishUnconfirmed]: "unanswered",
     [PageErrorCode.RequestConflict]: "not_allowed",
     [PageErrorCode.PageStorageUnavailable]: "unavailable",
@@ -69,6 +67,7 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
 
 const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
   ["forbidden", "not_allowed"],
+  ["invalid_request", "not_allowed"],
   ["unknown_method", "not_available"],
   ["temporarily_unavailable", "unavailable"],
 ])

@@ -83,11 +83,7 @@ impl Handle<IssueChildren> for IssuesArea {
             .open(IssueChildren::NAME, caller, params.owner.as_ref())
             .await?;
         let parent = opened.issue(&params.issue).await?;
-        opened
-            .door
-            .project(opened.method, caller, &opened.board, &parent.project)
-            .await
-            .map_err(refused)?;
+        opened.project(&parent.project).await.map_err(refused)?;
         let page = opened
             .issues
             .children(opened.board.owner.clone(), parent.project, parent.id, above)

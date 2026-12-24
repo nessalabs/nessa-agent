@@ -131,7 +131,7 @@ mod gateway {
         let authority = Arc::new(ChatAuthority { snapshots });
         state.access = authority.clone();
         state.verifier = authority;
-        state.with_agents_catalog(
+        state.with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
             serde_json::from_value(serde_json::json!({
                 "agents": [{
                     "agent": "claude",
@@ -156,7 +156,7 @@ mod gateway {
             "runtimes": []
             }))
             .unwrap(),
-        )
+        )))
     }
     pub(super) async fn chat_session(
         state: &ProductRouteState,
@@ -242,22 +242,11 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 "conversation.setApprovalMode",
             ] {
                 let mut params = json!({});
-                if [
-                    "conversation.archive",
-                    "conversation.unarchive",
-                    "conversation.rename",
-                    "conversation.delete",
-                    "conversation.remove",
-                    "conversation.reorder",
-                    "conversation.close",
-                    "conversation.setApprovalMode",
-                ]
-                .contains(&method)
-                {
-                    params = json!({
-                        "conversationId": "00000000-0000-4000-8000-000000000001",
-                        "requestId": "control",
-                    });
+                if method != "conversation.list" {
+                    params["conversationId"] = json!("00000000-0000-4000-8000-000000000001");
+                }
+                if !["conversation.list", "conversation.read"].contains(&method) {
+                    params["requestId"] = json!("control");
                 }
                 if method == "conversation.rename" {
                     params["title"] = json!("Lisbon");
@@ -266,6 +255,27 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                     "conversation.remove" => params["executionId"] = json!("turn"),
                     "conversation.reorder" => params["executionIds"] = json!(["turn"]),
                     "conversation.setApprovalMode" => params["mode"] = json!("ask"),
+                    "conversation.stop" => params["executionId"] = json!("turn"),
+                    "conversation.receipt" => {
+                        params["executionId"] = json!("turn");
+                        params["operation"] = json!("submit");
+                    }
+                    "conversation.send" | "conversation.steer" => {
+                        params["executionId"] = json!("turn");
+                        params["text"] = json!("hello");
+                        params["attachments"] = json!([]);
+                        params["files"] = json!([]);
+                    }
+                    "conversation.answer" | "conversation.cancel" => {
+                        params["executionId"] = json!("turn");
+                        params["review"] = json!("0123456789abcdef0123456789abcdef");
+                        params["permissionId"] = json!("p");
+                        if method == "conversation.answer" {
+                            params["optionId"] = json!("allow");
+                        } else {
+                            params["reason"] = json!("no");
+                        }
+                    }
                     _ => {}
                 }
                 let response = chat_request(&state, &session, method, params).await;
@@ -281,7 +291,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
     #[tokio::test]
     async fn the_agent_catalog_requires_the_gateway_read_grant() {
-        let state = answering_agents(chat_state(), Arc::new(APerson));
+        let state = chat_state();
+        let state = answering_agents(state.clone(), as_listed(&state), Arc::new(APerson));
         for (credential, allowed) in [("reader", true), ("owner-phone", true), ("foreign", false)] {
             let session = chat_session(&state, credential).await;
             let response = chat_request(&state, &session, "agents.list", json!({})).await;
@@ -349,6 +360,9 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             });
             if method == "conversation.rename" {
                 params["title"] = json!("Lisbon");
+            }
+            if method == "conversation.stop" {
+                params["executionId"] = json!("turn");
             }
             send_command(&peer, method, method, params);
             let value = response(&mut peer).await;
@@ -702,12 +716,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // may be named in them, and the filter is a boolean or absent.
         for params in [
             json!({"conversationId":id}),
-            json!(null),
             json!({"archived":"yes"}),
         ] {
             let refused = chat_request(&state, &owner, "conversation.list", params).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
+        let unnamed = chat_request(&state, &owner, "conversation.list", json!(null)).await;
+        assert!(unnamed.ok);
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened);
     }
 

@@ -7,12 +7,12 @@ publish = false
 description = "The gateway's handlers for sessions and the projects they are in"
 
 [features]
-contract-tests = ["dep:nessa-agent-domain", "dep:nessa-conversation-core"]
+contract-tests = ["dep:nessa-conversation-core"]
 
 [dependencies]
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
-nessa-agent-domain = { path = "../nessa-agent-domain", optional = true }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-attachments = { path = "../nessa-attachments" }
@@ -29,6 +29,7 @@ nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }
+nessa-projection = { path = "../nessa-projection" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
@@ -44,7 +45,6 @@ zeroize = "=1.9.0"
 
 [dev-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
-nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = [
     "contract-tests",
@@ -54,6 +54,7 @@ nessa-conversation-stores = { path = "../nessa-conversation-stores", features = 
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tempfile = "3"

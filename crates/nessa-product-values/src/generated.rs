@@ -99,6 +99,20 @@ impl SharedRefusal {
         "revision_conflict",
         "request_reused",
     ];
+
+    /// The refusal a code spells, when the code alone says all of it.
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "invalid_request" => Some(Self::InvalidRequest),
+            "forbidden" => Some(Self::NotAllowed),
+            "unauthorized" => Some(Self::NotSignedIn),
+            "response_too_large" => Some(Self::TooLarge),
+            "temporarily_unavailable" => Some(Self::Unavailable),
+            "unknown_method" => Some(Self::NotSupported),
+            "request_reused" => Some(Self::RequestReused),
+            _ => None,
+        }
+    }
 }
 
 impl ErrorCode for SharedRefusal {

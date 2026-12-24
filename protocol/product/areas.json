@@ -4,6 +4,7 @@
       "ArtifactAnchor",
       "ArtifactComment",
       "ArtifactCommentReply",
+      "ArtifactCommentsResult",
       "ConversationSubscriptionErrorCode",
       "ConversationViewCursor",
       "ProductSessionReady",
@@ -34,8 +35,7 @@
       "ConversationSelectionErrorDetails",
       "VoiceToolName"
     ],
-    "work": ["IssueEntryAck"],
-    "cloud": ["CloudLimitDetails", "PageChangedDetails", "PublishingPausedDetails"]
+    "work": ["IssueEntryAck"]
   },
   "limits": {
     "shared": [
@@ -112,6 +112,8 @@
     "work": [
       "DEFAULT_LIBRARY_PAGE",
       "LIBRARY_PAGE_BYTES",
+      "MAX_APP_REQUEST_ID_BYTES",
+      "MAX_APP_CREDENTIAL_REQUEST_ID_BYTES",
       "MAX_APP_TRANSFER_BYTES",
       "MAX_APP_TRANSFER_PART_BYTES",
       "MAX_ISSUE_COUNTS_PROJECTS",

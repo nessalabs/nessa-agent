@@ -70,7 +70,7 @@ it("says access is over only when the gateway refused, not when the answer was l
   }
   expect(await why(() => refusing(DocErrorCode.ArtifactNotFound))).toBe(true)
   expect(await why(() => refusing("forbidden"))).toBe(true)
-  expect(await why(() => refusing(DocErrorCode.TemporarilyUnavailable))).toBe(false)
+  expect(await why(() => refusing("temporarily_unavailable"))).toBe(false)
   expect(await why(losing)).toBe(false)
 })
 

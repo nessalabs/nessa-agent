@@ -21,7 +21,7 @@ sources:
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
-  - crates/nessa-gateway/src/product/conversation.rs
+  - crates/nessa-gateway-sessions/src/sending/handlers.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"

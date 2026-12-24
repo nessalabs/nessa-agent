@@ -14,7 +14,7 @@ use nessa_conversation::application::stand_ins::StandInPermissionRules;
 use nessa_conversation::application::RuleCatalogError;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::{Handle, Refused};
-use nessa_gateway_sessions::{CatalogRules, NoConversations, PermissionRulesArea};
+use nessa_gateway_sessions::{CatalogRules, NoConversations, PermissionRulesArea, Standings};
 use nessa_product_values::SharedRefusal;
 use nessa_product_values::UnlistedCode;
 
@@ -44,11 +44,13 @@ fn setup(membership: Result<MembershipRole, AccessError>, now: u64) -> Setup {
     ]));
     Setup {
         area: PermissionRulesArea {
-            access: Arc::new(match membership {
-                Ok(role) => SignedIn::now("person", "org", role),
-                Err(error) => SignedIn::unreadable(error),
-            }),
-            clock: Arc::new(At(now)),
+            standings: Standings {
+                access: Arc::new(match membership {
+                    Ok(role) => SignedIn::now("person", "org", role),
+                    Err(error) => SignedIn::unreadable(error),
+                }),
+                clock: Arc::new(At(now)),
+            },
             rules: Arc::new(CatalogRules(rules.clone())),
         },
         rules,

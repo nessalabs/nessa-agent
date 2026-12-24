@@ -113,11 +113,11 @@ The Windows timeout report did not retain response bytes, so removing the EOF
 dependency does not establish the cause of that earlier failure. The fixture's
 HTTP client does not change listener shutdown or production admission.
 
-- [HTTP signature and resource boundary](../../crates/nessa-gateway/src/external_events/entrypoint/http.rs).
-- [Loopback HTTP reply ownership and framing regressions](../../crates/nessa-gateway/tests/external_events/http_client.rs).
-- [Current authority and durable submit mapping](../../crates/nessa-gateway/src/external_events/application/admission.rs).
-- [Delivery identity value](../../crates/nessa-gateway/src/external_events/domain/value_objects/identity.rs).
-- [Loopback HTTP, failure, concurrency and reopen tests](../../crates/nessa-gateway/tests/external_events/ingress.rs).
+- [HTTP signature and resource boundary](../../crates/nessa-gateway-cloud/src/external_events/entrypoint/http.rs).
+- [Loopback HTTP reply ownership and framing regressions](../../crates/nessa-gateway-cloud/tests/external_events/http_client.rs).
+- [Current authority and durable submit mapping](../../crates/nessa-gateway-cloud/src/external_events/application/admission.rs).
+- [Delivery identity value](../../crates/nessa-gateway-cloud/src/external_events/domain/value_objects/identity.rs).
+- [Loopback HTTP, failure, concurrency and reopen tests](../../crates/nessa-gateway-cloud/tests/external_events/ingress.rs).
 - [Existing command crash, caller-loss, permission and exact-stop regressions](../../crates/nessa-conversation/tests/conversation/mutation_commands.rs), including
   `an_interrupted_submit_does_not_enqueue_again`,
   `a_submit_admitted_before_retirement_does_not_hold_it_back`, and

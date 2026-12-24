@@ -148,6 +148,7 @@ describe("the side chat page", () => {
         title: "Side chat",
         side: true,
       },
+      atLeastMs: 368_000,
     })
     await page.answer()
     expect(page.last()).toMatchObject({

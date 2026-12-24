@@ -349,6 +349,15 @@ pub struct ArtifactComment {
 pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentsResult {
+    pub artifact_id: ArtifactId,
+    pub comments: Vec<ArtifactComment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ArtifactCommentCursor>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationQuestionEntry {
     pub question: String,
     pub message: String,
@@ -995,9 +1004,17 @@ pub struct WorkOwner {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSource {
     pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub provider_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub repository: Option<String>,
 }
 #[derive(Deserialize, Serialize)]

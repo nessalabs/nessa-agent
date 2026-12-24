@@ -468,7 +468,7 @@ pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
-pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]

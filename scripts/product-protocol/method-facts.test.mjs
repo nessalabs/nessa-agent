@@ -48,7 +48,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 202
+const METHODS_WITHOUT_LISTED_ERRORS = 27
 const CHANGES_WITHOUT_REQUEST_ID = 170
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -302,7 +302,8 @@ test("[CONTRACT-026|test|beside-listed-errors-only] what goes beside any reason 
 test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
   const rust = publishedMethodTypes()
   const map = read(productOutputs.methodMap)
-  const codesIn = (text) => [...text.matchAll(/"([a-z0-9_]+)"/g)].map(([, code]) => code)
+  const codesIn = (text) =>
+    [...text.matchAll(/"([A-Za-z0-9_]+)"/g)].map(([, code]) => code)
   const listed = Object.keys(facts).filter((method) => facts[method].errors)
   assert.ok(listed.length > 0)
   for (const method of listed) {
@@ -323,7 +324,7 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
   }
-  assert.doesNotMatch(map.match(/^ {2}"copies\.list": \{([^}]*)\}/m)[1], /errors/)
+  assert.doesNotMatch(map.match(/^ {2}"replyStyle\.read": \{([^}]*)\}/m)[1], /errors/)
 })
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {

@@ -659,11 +659,15 @@ pub(super) fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
         "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
         "artifact.comment" | "artifact.reply" | "artifact.resolve" => Some(SharedUse::Comment),
-        _ => match paired_action(method) {
-            AccessAction::Drive => Some(SharedUse::Drive),
-            AccessAction::Comment => Some(SharedUse::Comment),
-            _ => None,
-        },
+        _ => paired_use(method),
+    }
+}
+
+pub(super) fn paired_use(method: &str) -> Option<SharedUse> {
+    match paired_action(method) {
+        AccessAction::Drive => Some(SharedUse::Drive),
+        AccessAction::Comment => Some(SharedUse::Comment),
+        _ => None,
     }
 }
 

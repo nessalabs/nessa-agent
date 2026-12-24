@@ -12,7 +12,7 @@ summary: "modelAccount.setKey and clearKey change two stores, the key row the
 sources:
   - crates/nessa-conversation/src/application/model_accounts.rs
   - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
-  - crates/nessa-gateway/src/product/model_accounts.rs
+  - crates/nessa-gateway-machines/src/model_accounts/command.rs
   - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md
 sourceRevision: "ab4d0dbb4a99e0084706af6ce08d0386ff0bee96"

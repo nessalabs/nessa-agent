@@ -22,7 +22,7 @@ impl ChatAccess {
         self.reads(caller, chat).await
     }
 
-    async fn reads(&self, caller: &Caller, chat: &ConversationId) -> Result<(), &'static str> {
+    pub async fn reads(&self, caller: &Caller, chat: &ConversationId) -> Result<(), &'static str> {
         admit_conversation(self.state(), caller.session(), chat)
             .await
             .map(|_| ())

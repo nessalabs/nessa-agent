@@ -4,6 +4,7 @@ import {
   NessaCloudTier,
   failedRun,
   refusalAmong,
+  refusalCode,
   type ClientGroups,
   type NessaCloudAccount,
   type NessaCloudDirectoryState,
@@ -42,7 +43,6 @@ const refusals: Record<NessaCloudErrorCode, string> = {
     "Unlock Nessa to change your Nessa Cloud connection.",
   [NessaCloudErrorCode.NessaCloudNotConfigured]:
     "Nessa Cloud is not configured on this gateway.",
-  [NessaCloudErrorCode.InvalidRequest]: "The gateway did not understand the request.",
   [NessaCloudErrorCode.NessaCloudStorageUnavailable]:
     "Nessa could not reach your encrypted vault. Try again.",
   [NessaCloudErrorCode.NessaCloudAuditUnavailable]:
@@ -88,8 +88,11 @@ export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
 const cloudRefusal = refusalAmong(NessaCloudErrorCode)
 
 export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
+  const isMalformed = refusalCode(cause) === "invalid_request"
   return {
-    text: nessaCloudErrorText(cloudRefusal(cause), fallback),
+    text: isMalformed
+      ? "The gateway did not understand the request."
+      : nessaCloudErrorText(cloudRefusal(cause), fallback),
     runId: failedRun(cause),
   }
 }

@@ -14,8 +14,11 @@ sources:
   - docs/state/tla/services/gateway/AgentReadinessCache.tla
   - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
   - crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs
+  - crates/nessa-gateway/src/product/shown_agents.rs
   - crates/nessa-gateway/src/server/entrypoint/agents.rs
   - crates/nessa-gateway-machines/src/agent_programs/mod.rs
+  - crates/nessa-gateway-machines/src/agent_programs/readings.rs
+  - crates/nessa-server/src/composition/shown_agents.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - src/onboarding/adapters/agents.ts
 sourceRevision: "8646bb6611017bbb71d4323d4580996893c8ff90"
@@ -96,7 +99,11 @@ route serves a kept answer and never starts a process.
   each probe starts, so a catalog agent appears once listed. A catalog agent's
   sign-in comes from [its own check](standard-agent-sign-in.md), which only
   authenticated callers start; this cache's probes only read what it kept.
-- **The route**: reads what is kept. It has no way to call `refresh`.
+- **The route**: reads what is kept. It has no way to call `refresh`, and it reaches the
+  cache only through the gateway's port `ShownAgents`, whose `readings` says that nothing is
+  kept yet or that the probe came apart instead of a reading. The route answers those with 503 and 500, because
+  an invented readiness would send a person to install or sign in to an agent that is
+  fine. An agent whose sign-in could not be told is shown as one that needs it.
 
 ## States
 

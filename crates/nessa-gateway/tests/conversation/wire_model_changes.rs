@@ -19,7 +19,6 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
 use nessa_contract_machines::shapes::AgentsListResult;
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,
 };
@@ -71,7 +70,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -83,7 +82,9 @@ async fn an_unopened_view_carries_the_conversations_model() {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -120,7 +121,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -132,7 +133,9 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -181,9 +184,11 @@ async fn wire_control_budget(
         "\u{1}".repeat(ActionContext::MAX_IDENTITY_BYTES),
     )
     .unwrap();
-    let mut listed = state.agents_listing().unwrap();
+    let mut listed = state.agents.listed().unwrap();
     listed.agents[0].models[0].model_id = model.as_str().to_owned();
-    state.agents.listing = Some(Arc::new(listed));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        listed,
+    ));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,
@@ -549,7 +554,7 @@ async fn a_selection_whose_approval_mode_is_not_listed_is_a_passive_view() {
 #[tokio::test]
 async fn no_listing_is_unavailable_for_a_local_read_and_passive_for_a_replica() {
     let mut state = reading_state();
-    state.agents.listing = None;
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
     assert!(matches!(
         wire_view(
             &state,
@@ -583,7 +588,7 @@ fn reading_state() -> ProductRouteState {
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -595,7 +600,9 @@ fn reading_state() -> ProductRouteState {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     state
 }
 
@@ -824,186 +831,4 @@ impl ScheduledMessageStore for ScheduleReads {
     ) -> ConversationFuture<'_, Vec<crate::conversation::application::ReconcileRetry>> {
         schedule_unavailable()
     }
-}
-
-#[tokio::test]
-async fn spec_model_070_selection_changed_send_steer_set_model() {
-    use super::{
-        conversation_id, error_code, submitted_message, ConversationCaller, ConversationSendParams,
-        RequestedConversation, SubmissionMode,
-    };
-    use nessa_auth::domain::PrincipalId;
-    use nessa_contract_sessions::shapes::ConversationSetModelParams;
-
-    let (service, provider, _, _, _) = mode_fixture();
-    let chat = "11111111-1111-4111-8111-111111111111";
-    let id = conversation_id(chat).unwrap();
-    let caller = |action: &str| ConversationCaller {
-        organization_id: OrganizationId::new("org").unwrap(),
-        principal_id: PrincipalId::new("person").unwrap(),
-        surface_id: "desktop".into(),
-        action_id: action.into(),
-        person: None,
-    };
-    service
-        .create(
-            id.clone(),
-            caller("create"),
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    use nessa_agent_ports::agent_execution::commands::{CreationStorage, MutationOutcome};
-    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
-    use nessa_session_store::RecordStorage;
-
-    let directory = tempfile::tempdir().unwrap();
-    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-    service.bind_commands(storage.clone());
-    for (method, mode, agent, outcome) in [
-        (
-            "send",
-            SubmissionMode::Queue,
-            "claude",
-            MutationOutcome::ModelChangedBeforeAttempt,
-        ),
-        (
-            "steer",
-            SubmissionMode::Steer,
-            "codex",
-            MutationOutcome::AgentChangedBeforeAttempt,
-        ),
-    ] {
-        let params: ConversationSendParams = serde_json::from_value(json!({
-            "conversationId": chat, "requestId": method, "executionId": method, "text": "stale",
-            "attachments": [], "files": [], "expectedSelection": {"agent": agent, "model": "second-model"}
-        })).unwrap();
-        for _ in 0..2 {
-            let actor = caller(&params.request_id);
-            let failure = service
-                .submit_command_for(
-                    service.commands().unwrap(),
-                    id.clone(),
-                    actor.clone(),
-                    actor,
-                    super::Initiation::owner(),
-                    true,
-                    params.execution_id.clone(),
-                    submitted_message(&params, None).unwrap(),
-                    mode,
-                    None,
-                )
-                .await
-                .err()
-                .expect("stale selection admitted");
-            assert_eq!(
-                error_code(&super::mutation_failure(failure)).as_str(),
-                "selection_changed"
-            );
-        }
-        let lease = storage
-            .open_creation("person".into(), method.into(), false)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            lease
-                .load_mutation(method)
-                .await
-                .unwrap()
-                .unwrap()
-                .outcome(),
-            Some(outcome)
-        );
-    }
-    storage.shutdown().await.unwrap();
-    let params: ConversationSetModelParams = serde_json::from_value(json!({
-        "conversationId": chat, "requestId": "model", "agent": "codex", "model": "second-model"
-    }))
-    .unwrap();
-    let error = service
-        .set_model(
-            id,
-            caller(&params.request_id),
-            params.agent.as_deref().and_then(AgentId::parse),
-            ConversationModelId::new(params.model).unwrap(),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(error_code(&error).as_str(), "selection_changed");
-    assert!(provider.messages.lock().unwrap().is_empty());
-    assert!(provider.model_updates.lock().unwrap().is_empty());
-    service.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn spec_model_070_settled_mode_mismatch_is_distinct_from_an_unsettled_change() {
-    use super::{conversation_failure, conversation_id, ConversationCaller, RequestedConversation};
-    use nessa_agent_ports::agent_execution::providers::ApprovalMode;
-    use nessa_auth::domain::PrincipalId;
-    let (service, provider, _, _, _) = mode_fixture();
-    let id = conversation_id("11111111-1111-4111-8111-111111111111").unwrap();
-    let actor = ConversationCaller {
-        organization_id: OrganizationId::new("org").unwrap(),
-        principal_id: PrincipalId::new("person").unwrap(),
-        surface_id: "desktop".into(),
-        action_id: "select".into(),
-        person: None,
-    };
-    service
-        .create(
-            id.clone(),
-            ConversationCaller {
-                action_id: "create".into(),
-                ..actor.clone()
-            },
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    let (changing, _, repository, _, _) = mode_fixture();
-    changing
-        .create(
-            id.clone(),
-            ConversationCaller {
-                action_id: "create".into(),
-                ..actor.clone()
-            },
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    repository
-        .lose_mode_intent_ack
-        .store(true, Ordering::SeqCst);
-    provider.no_live_model.store(true, Ordering::SeqCst);
-    *provider.target_mode_override.lock().unwrap() = Some(ApprovalMode::Auto);
-    for frame in ["first", "retry"] {
-        let mismatch = service
-            .set_model(
-                id.clone(),
-                actor.clone(),
-                Some(AgentId::CLAUDE),
-                ConversationModelId::new("second-model").unwrap(),
-            )
-            .await
-            .unwrap_err();
-        let pending = changing
-            .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
-            .await
-            .unwrap_err();
-        for (failure, expected) in [
-            (mismatch, Some(json!({"selectionOutcome":"notApplied"}))),
-            (pending, None),
-        ] {
-            let outgoing = conversation_failure(frame, failure);
-            let response: ResponseFrame =
-                serde_json::from_str(&outgoing.to_wire_text().unwrap()).unwrap();
-            let error = response.error.unwrap();
-            assert_eq!(error.code, "approval_mode_uncertain");
-            assert_eq!(error.details, expected);
-        }
-    }
-    changing.shutdown().await.unwrap();
-    service.shutdown().await.unwrap();
 }

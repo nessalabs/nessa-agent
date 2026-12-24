@@ -9606,6 +9606,7 @@
           "description": "The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9613,11 +9614,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9780,6 +9783,7 @@
           "description": "Required for submit, steer, and stop. The captured turn."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9787,11 +9791,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -16394,7 +16400,7 @@
         "oversized_entry",
         "read_timeout",
         "response_too_large",
-        "server_busy"
+        "temporarily_unavailable"
       ],
       "description": "Typed catalogue admission, source, capacity, and transport refusals."
     },
@@ -17407,6 +17413,7 @@
       "required": [],
       "properties": {
         "binding": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/ProviderProjectBinding",
           "description": "Required for a project-bound registration. Omit for an unbound registration."
         }
@@ -21825,7 +21832,6 @@
       "type": "string",
       "enum": [
         "vault_unavailable",
-        "vault_forbidden",
         "vault_locked",
         "vault_passphrase_policy",
         "vault_wrong_passphrase",
@@ -24470,16 +24476,13 @@
         "issue_too_many_helpers",
         "issue_mirror_field",
         "issue_source_stale",
-        "issue_source_changed",
-        "issue_link_taken",
-        "issue_link_from_source",
         "issue_source_pending",
         "issue_source_rate_limited",
         "issue_thread_not_started",
         "issue_slot_closed",
         "issue_slot_capacity"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -24487,6 +24490,7 @@
       "required": ["projectId", "title"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24505,6 +24509,7 @@
           "description": "What the issue is called. Trimmed; may not be empty."
         },
         "description": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 0,
           "maxLength": 16384,
@@ -24512,10 +24517,12 @@
           "description": "What should be true when it is done, in Markdown."
         },
         "priority": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssuePriority",
           "description": "How soon it matters; none when absent."
         },
         "labels": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -24528,6 +24535,7 @@
           "description": "Its labels."
         },
         "parent": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 36,
@@ -24535,6 +24543,7 @@
           "description": "The issue this is part of."
         },
         "external": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -24543,6 +24552,7 @@
           "description": "Outside issues to link."
         },
         "leadThreadId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
@@ -24550,6 +24560,7 @@
           "description": "Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead."
         },
         "startLead": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStartLead",
           "description": "Start a new lead thread for the issue as it opens. Not with leadThreadId."
         }
@@ -24590,10 +24601,12 @@
           "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
@@ -24601,14 +24614,17 @@
           "description": "Only this project's issues."
         },
         "status": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStatus",
           "description": "Only issues in this status."
         },
         "includeClosed": {
+          "x-refuses-null": true,
           "type": "boolean",
           "description": "Also list done and canceled issues. Implied by status."
         },
         "before": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueCursor",
           "description": "Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest."
         }
@@ -24869,6 +24885,7 @@
       "required": ["issue"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25147,6 +25164,7 @@
       "required": ["issue", "slot"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25239,6 +25257,7 @@
       "required": ["page", "call"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25262,6 +25281,7 @@
       "required": ["page"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25286,6 +25306,7 @@
           "description": "provider_comment: post a comment, with body and nothing else. provider_react: set a reaction on or off, with target, reaction and on and nothing else. Anything else is refused invalid_request."
         },
         "body": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 16384,
@@ -25293,10 +25314,12 @@
           "description": "For provider_comment: what the comment says."
         },
         "target": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueSlotReactionTarget",
           "description": "For provider_react: the issue, or one of its comments."
         },
         "reaction": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
@@ -25305,6 +25328,7 @@
           "description": "For provider_react: the reaction's name."
         },
         "on": {
+          "x-refuses-null": true,
           "type": "boolean",
           "description": "For provider_react: set it on, or off."
         }
@@ -25322,6 +25346,7 @@
           "description": "issue: the issue itself. comment: one of its comments."
         },
         "comment": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
@@ -25468,12 +25493,14 @@
           "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
         },
         "providerId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 2048,
           "description": "Required only for provider selection. Names the configured registration on this personal project."
         },
         "repository": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
@@ -25565,6 +25592,7 @@
       "required": ["projectId"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25584,6 +25612,7 @@
       "required": ["projectId", "source"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25599,6 +25628,7 @@
           "description": "The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed."
         },
         "sourceVersion": {
+          "x-refuses-null": true,
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
@@ -25642,12 +25672,14 @@
       "required": ["projectId"],
       "properties": {
         "providerSourceVersion": {
+          "x-refuses-null": true,
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -26753,7 +26785,7 @@
       "description": "Result of remote.list.",
       "properties": {
         "items": {
-          "x-whole": "crates/nessa-gateway/src/remote_gateways/domain/list.rs#MAX_REMOTES",
+          "x-whole": "crates/nessa-gateway-machines/src/remote_gateways/domain/list.rs#MAX_REMOTES",
           "type": "array",
           "items": {
             "$ref": "#/$defs/RemoteGateway"
@@ -26763,6 +26795,19 @@
         }
       },
       "required": ["items"]
+    },
+    "RemoteErrorCode": {
+      "type": "string",
+      "enum": [
+        "vault_locked",
+        "wrongGateway",
+        "remote_already_added",
+        "remote_not_found",
+        "remote_limit",
+        "remote_no_port",
+        "audit_unavailable"
+      ],
+      "description": "Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrongGateway: another remote with that SSH alias is kept, and it is a different gateway. remote_already_added: this remote is already kept. remote_not_found: no remote with that id. remote_limit: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back."
     },
     "RemoteAddParams": {
       "type": "object",
@@ -27739,7 +27784,7 @@
         "budget_store_unavailable",
         "usage_window_too_long"
       ],
-      "description": "Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
+      "description": "Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
     },
     "BudgetLimitView": {
       "type": "object",
@@ -28486,7 +28531,7 @@
         "model_provider_unanswered",
         "model_account_store_unavailable"
       ],
-      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
     },
     "ModelAccountParams": {
       "type": "object",
@@ -29367,7 +29412,6 @@
       "enum": [
         "vault_locked",
         "nessa_cloud_not_configured",
-        "invalid_request",
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable",
         "nessa_cloud_callback_unavailable"
@@ -29532,7 +29576,6 @@
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
-        "invalid_request",
         "hook_limit_reached",
         "hook_not_found",
         "dead_letter_not_found",
@@ -29633,7 +29676,7 @@
         "hooks": {
           "type": "array",
           "maxItems": 20,
-          "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_HOOKS",
+          "x-whole": "crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_HOOKS",
           "items": {
             "$ref": "#/$defs/NessaCloudHookSummary"
           },
@@ -29795,7 +29838,7 @@
         "items": {
           "type": "array",
           "maxItems": 64,
-          "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_DEAD_LETTERS",
+          "x-whole": "crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_DEAD_LETTERS",
           "items": {
             "$ref": "#/$defs/NessaCloudDeadLetter"
           },
@@ -30721,7 +30764,6 @@
       "type": "string",
       "enum": [
         "not_available_yet",
-        "invalid_request",
         "artifact_not_found",
         "not_a_document",
         "read_only",
@@ -30730,11 +30772,9 @@
         "too_large",
         "live_full",
         "live_ended",
-        "version_cap",
-        "temporarily_unavailable",
-        "audit_unavailable"
+        "version_cap"
       ],
-      "description": "Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc. temporarily_unavailable: the doc could not be read or saved, and nothing was changed. audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc."
     },
     "DocJoinParams": {
       "type": "object",
@@ -31112,7 +31152,6 @@
       "type": "string",
       "enum": [
         "not_available_yet",
-        "invalid_request",
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
@@ -31144,13 +31183,12 @@
         "not_allowed",
         "already_published",
         "already_invited",
-        "not_confirmed",
         "publish_unconfirmed",
         "request_conflict",
         "page_storage_unavailable",
         "page_audit_unavailable"
       ],
-      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed. page_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "PageAccess": {
       "type": "string",
@@ -32657,8 +32695,6 @@
     "CopiesErrorCode": {
       "type": "string",
       "enum": [
-        "not_available_yet",
-        "invalid_request",
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
@@ -32670,10 +32706,9 @@
         "not_copyable",
         "request_conflict",
         "copy_unreadable",
-        "copies_storage_unavailable",
-        "copies_audit_unavailable"
+        "copies_storage_unavailable"
       ],
-      "description": "Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why copies in Nessa Cloud were not read or changed. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed."
     },
     "CopiesState": {
       "type": "string",
@@ -33011,7 +33046,7 @@
           "items": {
             "$ref": "#/$defs/ArtifactCopy"
           },
-          "x-whole": "crates/nessa-gateway/src/product/copies.rs#MAX_FOUND_COPIES",
+          "x-whole": "crates/nessa-gateway-cloud/src/methods/copies/reading.rs#MAX_FOUND_COPIES",
           "description": "Their copies."
         }
       },
@@ -33062,7 +33097,6 @@
       "type": "string",
       "enum": [
         "not_available_yet",
-        "invalid_request",
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
@@ -33082,7 +33116,7 @@
         "account_key_storage_unavailable",
         "account_key_audit_unavailable"
       ],
-      "description": "Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not read or keep the key; applied says whether anything changed. account_key_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "AccountKeyState": {
       "type": "string",
@@ -33616,7 +33650,6 @@
     "CloudUsageErrorCode": {
       "type": "string",
       "enum": [
-        "invalid_request",
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
@@ -33773,6 +33806,11 @@
         }
       },
       "required": ["opens"]
+    },
+    "ProviderProbeErrorCode": {
+      "type": "string",
+      "enum": ["audit_unavailable"],
+      "description": "Why a provider check was refused. audit_unavailable: the check could not be recorded, so its result is not told."
     },
     "TabErrorCode": {
       "type": "string",

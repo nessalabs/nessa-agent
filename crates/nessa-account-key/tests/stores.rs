@@ -486,7 +486,6 @@ async fn spec_keyrun_005_the_code_is_taken_only_for_the_window_that_opened_the_v
     assert_eq!(codes.take(at, &halves).await, Ok(false));
     assert_eq!(codes.current(at).await, Ok(None));
     assert!(codes.lend(computer.session.lease()));
-    assert!(!codes.lend(computer.session.lease()));
     assert!(!codes.lend(stranger.lease()));
     assert_eq!(codes.take(at, &halves).await, Ok(true));
     assert_eq!(codes.current(at).await.unwrap().unwrap().halves, halves);

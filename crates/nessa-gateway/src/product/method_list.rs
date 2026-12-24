@@ -1,5 +1,4 @@
 use nessa_product_values::{Method, ProductLane, TimeLimit};
-use serde_json::Value;
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
@@ -5118,6 +5117,12 @@ impl ProductMethod {
 
     pub const fn answered_within(self) -> TimeLimit {
         match self {
+            ProductMethod::ProvidersCloseIssue => {
+                within::<nessa_contract_work::methods::ProvidersCloseIssue>()
+            }
+            ProductMethod::ProvidersProbe => {
+                within::<nessa_contract_work::methods::ProvidersProbe>()
+            }
             ProductMethod::CredentialIssue => {
                 within::<nessa_contract_people::methods::CredentialIssue>()
             }
@@ -5138,6 +5143,12 @@ impl ProductMethod {
             }
             ProductMethod::ConversationRemove => {
                 within::<nessa_contract_sessions::methods::ConversationRemove>()
+            }
+            ProductMethod::ConversationStop => {
+                within::<nessa_contract_sessions::methods::ConversationStop>()
+            }
+            ProductMethod::ConversationMessage => {
+                within::<nessa_contract_sessions::methods::ConversationMessage>()
             }
             ProductMethod::ConversationClose => {
                 within::<nessa_contract_sessions::methods::ConversationClose>()
@@ -5192,6 +5203,18 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => {
                 within::<nessa_contract_work::methods::McpServersRevoke>()
             }
+            ProductMethod::AppsUpdate => within::<nessa_contract_work::methods::AppsUpdate>(),
+            ProductMethod::AppsUninstall => within::<nessa_contract_work::methods::AppsUninstall>(),
+            ProductMethod::AppsBlockSource => {
+                within::<nessa_contract_work::methods::AppsBlockSource>()
+            }
+            ProductMethod::AppsSetPermission => {
+                within::<nessa_contract_work::methods::AppsSetPermission>()
+            }
+            ProductMethod::AppsRevokeCredentials => {
+                within::<nessa_contract_work::methods::AppsRevokeCredentials>()
+            }
+            ProductMethod::AppsStop => within::<nessa_contract_work::methods::AppsStop>(),
             ProductMethod::GithubLiveEvents => {
                 within::<nessa_contract_work::methods::GithubLiveEvents>()
             }
@@ -5217,6 +5240,10 @@ impl ProductMethod {
             ProductMethod::GithubUnreactComment => {
                 within::<nessa_contract_work::methods::GithubUnreactComment>()
             }
+            ProductMethod::PeerEnroll => within::<nessa_contract_machines::methods::PeerEnroll>(),
+            ProductMethod::PeerForget => within::<nessa_contract_machines::methods::PeerForget>(),
+            ProductMethod::PeerRelay => within::<nessa_contract_machines::methods::PeerRelay>(),
+            ProductMethod::PeerFollow => within::<nessa_contract_machines::methods::PeerFollow>(),
             ProductMethod::ConversationSubscribe => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribe>()
             }
@@ -5243,6 +5270,17 @@ impl ProductMethod {
             }
             ProductMethod::ConversationStartFresh => {
                 within::<nessa_contract_sessions::methods::ConversationStartFresh>()
+            }
+            ProductMethod::ConversationFork => {
+                within::<nessa_contract_sessions::methods::ConversationFork>()
+            }
+            ProductMethod::VaultSetup => within::<nessa_contract_machines::methods::VaultSetup>(),
+            ProductMethod::VaultUnlock => within::<nessa_contract_machines::methods::VaultUnlock>(),
+            ProductMethod::VaultChangePassphrase => {
+                within::<nessa_contract_machines::methods::VaultChangePassphrase>()
+            }
+            ProductMethod::VaultUnlockWithRecoveryCode => {
+                within::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>()
             }
             ProductMethod::BoatStatus => within::<nessa_contract_machines::methods::BoatStatus>(),
             ProductMethod::BoatSave => within::<nessa_contract_machines::methods::BoatSave>(),
@@ -5276,12 +5314,18 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => {
                 within::<nessa_contract_machines::methods::CloudBoxesDelete>()
             }
+            ProductMethod::CloudBoxesRemove => {
+                within::<nessa_contract_machines::methods::CloudBoxesRemove>()
+            }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
             }
             ProductMethod::ConversationResetSandbox => {
                 within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
             }
+            ProductMethod::IssueCreate => within::<nessa_contract_work::methods::IssueCreate>(),
+            ProductMethod::IssueSlot => within::<nessa_contract_work::methods::IssueSlot>(),
+            ProductMethod::IssueSlotCall => within::<nessa_contract_work::methods::IssueSlotCall>(),
             ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
             ProductMethod::ChangesRead => within::<nessa_contract_sessions::methods::ChangesRead>(),
             ProductMethod::ChangesFile => within::<nessa_contract_sessions::methods::ChangesFile>(),
@@ -5291,6 +5335,10 @@ impl ProductMethod {
             ProductMethod::ChangesGuideSet => {
                 within::<nessa_contract_sessions::methods::ChangesGuideSet>()
             }
+            ProductMethod::IssueSetSource => {
+                within::<nessa_contract_work::methods::IssueSetSource>()
+            }
+            ProductMethod::IssueSync => within::<nessa_contract_work::methods::IssueSync>(),
             ProductMethod::IssueReadGithub => {
                 within::<nessa_contract_work::methods::IssueReadGithub>()
             }
@@ -5299,6 +5347,9 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseRepin => {
                 within::<nessa_contract_people::methods::EnterpriseRepin>()
+            }
+            ProductMethod::ModelAccountSetKey => {
+                within::<nessa_contract_machines::methods::ModelAccountSetKey>()
             }
             ProductMethod::ConnectorCreate => {
                 within::<nessa_contract_people::methods::ConnectorCreate>()
@@ -5360,7 +5411,8 @@ impl ProductMethod {
         }
     }
 
-    pub fn takes(self, params: Value) -> bool {
+    #[cfg(test)]
+    pub fn takes(self, params: serde_json::Value) -> bool {
         match self {
             ProductMethod::SessionAuthenticate => {
                 decodes::<nessa_contract_desk::methods::SessionAuthenticate>(params)
@@ -6718,6 +6770,7 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decodes<M: Method>(params: Value) -> bool {
+#[cfg(test)]
+fn decodes<M: Method>(params: serde_json::Value) -> bool {
     serde_json::from_value::<M::Params>(params).is_ok()
 }

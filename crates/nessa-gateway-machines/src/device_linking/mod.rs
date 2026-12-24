@@ -1,0 +1,191 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use nessa_auth::application::pairing::OwnerDecision;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::pairing::{
+    ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+    OwnerPhoneSource, PairingRecord,
+};
+use nessa_auth::domain::Resource;
+use nessa_contract_machines::methods::{
+    PairingApprove, PairingCancel, PairingCreate, PairingDeny, PairingPending, PairingSetLinking,
+    PairingSetTunnel, PairingStatus, PairingTunnel, PhoneAuthorize, PhoneEndpoint, PhoneStatus,
+};
+use nessa_device_pairing::application::{Approval, NativeLinking};
+use nessa_device_pairing::infrastructure::{
+    PairingOwnerCommands, PairingRuntimeError, PhoneAuthorization,
+};
+use nessa_device_pairing::tunnel::application::TunnelView;
+use nessa_gateway_frame::Routes;
+use nessa_protocol::relay::RelayAddress;
+use zeroize::Zeroizing;
+
+mod invitations;
+mod phone;
+mod reach;
+mod refusals;
+
+use refusals::NotPaired;
+
+pub struct Invited {
+    pub code: Zeroizing<String>,
+    pub record: PairingRecord,
+}
+
+#[async_trait]
+pub trait OwnersPairing: Send + Sync {
+    async fn create(
+        &self,
+        session: &AuthenticatedSession,
+        class: ConsentClass,
+        same_person: bool,
+    ) -> Result<Invited, PairingRuntimeError>;
+
+    async fn pending(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<Box<[PairingRecord]>, PairingRuntimeError>;
+
+    async fn status(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+    ) -> Result<PairingRecord, PairingRuntimeError>;
+
+    async fn approve(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+        device: DeviceKey,
+    ) -> Result<Approval, PairingRuntimeError>;
+
+    async fn decide(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+        decision: OwnerDecision,
+    ) -> Result<PairingRecord, PairingRuntimeError>;
+
+    async fn authorize_phone(
+        &self,
+        session: &AuthenticatedSession,
+        request: OwnerPhoneRequest,
+        signature: [u8; 64],
+    ) -> Result<PhoneAuthorization, PairingRuntimeError>;
+
+    async fn phone_status(
+        &self,
+        session: &AuthenticatedSession,
+        source: OwnerPhoneSource,
+        request: OwnerPhoneRequestId,
+        digest: [u8; 32],
+    ) -> Result<PhoneAuthorization, PairingRuntimeError>;
+
+    fn native_endpoint(&self) -> Option<(SocketAddr, [u8; 44])>;
+}
+
+#[async_trait]
+impl OwnersPairing for PairingOwnerCommands {
+    async fn create(
+        &self,
+        session: &AuthenticatedSession,
+        class: ConsentClass,
+        same_person: bool,
+    ) -> Result<Invited, PairingRuntimeError> {
+        let created = PairingOwnerCommands::create(self, session, class, same_person).await?;
+        let shown = created.code().display_bytes();
+        Ok(Invited {
+            code: Zeroizing::new(shown.iter().copied().map(char::from).collect()),
+            record: created.record().clone(),
+        })
+    }
+
+    async fn pending(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<Box<[PairingRecord]>, PairingRuntimeError> {
+        PairingOwnerCommands::pending(self, session).await
+    }
+
+    async fn status(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+    ) -> Result<PairingRecord, PairingRuntimeError> {
+        PairingOwnerCommands::status(self, session, invitation).await
+    }
+
+    async fn approve(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+        device: DeviceKey,
+    ) -> Result<Approval, PairingRuntimeError> {
+        PairingOwnerCommands::approve(self, session, invitation, device).await
+    }
+
+    async fn decide(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+        decision: OwnerDecision,
+    ) -> Result<PairingRecord, PairingRuntimeError> {
+        PairingOwnerCommands::decide(self, session, invitation, decision).await
+    }
+
+    async fn authorize_phone(
+        &self,
+        session: &AuthenticatedSession,
+        request: OwnerPhoneRequest,
+        signature: [u8; 64],
+    ) -> Result<PhoneAuthorization, PairingRuntimeError> {
+        PairingOwnerCommands::authorize_phone(self, session, request, signature).await
+    }
+
+    async fn phone_status(
+        &self,
+        session: &AuthenticatedSession,
+        source: OwnerPhoneSource,
+        request: OwnerPhoneRequestId,
+        digest: [u8; 32],
+    ) -> Result<PhoneAuthorization, PairingRuntimeError> {
+        PairingOwnerCommands::phone_status(self, session, source, request, digest).await
+    }
+
+    fn native_endpoint(&self) -> Option<(SocketAddr, [u8; 44])> {
+        PairingOwnerCommands::native_endpoint(self)
+    }
+}
+
+pub struct DeviceLinkingArea {
+    pub gateway: Resource,
+    pub pairing: Option<Arc<dyn OwnersPairing>>,
+    pub linking: Option<Arc<dyn NativeLinking>>,
+    pub tunnel: Option<TunnelView>,
+    pub relay: Option<RelayAddress>,
+}
+
+impl DeviceLinkingArea {
+    pub fn routes(self) -> Routes {
+        let area = Arc::new(self);
+        Routes::new()
+            .on::<PairingCreate, _>(&area)
+            .on::<PairingPending, _>(&area)
+            .on::<PairingStatus, _>(&area)
+            .on::<PairingApprove, _>(&area)
+            .on::<PairingDeny, _>(&area)
+            .on::<PairingCancel, _>(&area)
+            .on::<PairingSetLinking, _>(&area)
+            .on::<PairingSetTunnel, _>(&area)
+            .on::<PairingTunnel, _>(&area)
+            .on::<PhoneEndpoint, _>(&area)
+            .on::<PhoneAuthorize, _>(&area)
+            .on::<PhoneStatus, _>(&area)
+    }
+
+    fn pairing(&self) -> Result<&dyn OwnersPairing, NotPaired> {
+        self.pairing.as_deref().ok_or(NotPaired)
+    }
+}

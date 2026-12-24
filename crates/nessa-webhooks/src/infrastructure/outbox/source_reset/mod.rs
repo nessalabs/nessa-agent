@@ -11,4 +11,4 @@ pub(super) use store::{capture, delivery, observe, read};
 pub(super) use store::{insert, READ};
 
 pub(super) use owner::verify_receipt;
-pub use owner::{ResetCommand, ResetReceipt};
+pub use owner::{ResetCommand, ResetReceipt, ResetSnapshot};

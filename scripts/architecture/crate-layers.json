@@ -663,9 +663,7 @@
     "wry",
     "zbus"
   ],
-  "expected": {
-    "nessa-gateway-cloud": "cloud"
-  },
+  "expected": {},
   "toRemove": [
     {
       "from": "nessa-conversation",
@@ -681,11 +679,6 @@
       "from": "nessa-conversation",
       "to": "tokio/process",
       "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-account-key",
-      "piece": "cloud"
     },
     {
       "from": "nessa-gateway",
@@ -714,16 +707,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-builders",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-catalog",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-changes",
       "piece": "P"
     },
@@ -734,28 +717,8 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-cloud-client",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-cloud-contract",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-cloud-sealing",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-conversation",
       "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-copies",
-      "piece": "cloud"
     },
     {
       "from": "nessa-gateway",
@@ -765,11 +728,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-device-pairing",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-docs",
       "piece": "P"
     },
     {
@@ -786,11 +744,6 @@
       "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-gateway-machines",
-      "piece": "P"
     },
     {
       "from": "nessa-gateway",
@@ -844,11 +797,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-publish",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-sandbox",
       "piece": "P"
     },
@@ -861,11 +809,6 @@
       "from": "nessa-gateway",
       "to": "nessa-agent-ports",
       "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-shared-docs",
-      "piece": "cloud"
     },
     {
       "from": "nessa-gateway",

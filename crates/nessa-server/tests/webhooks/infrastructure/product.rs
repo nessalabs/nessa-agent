@@ -1,5 +1,4 @@
 //! Actual product credential/share contracts with synthetic private authorities.
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
@@ -100,12 +99,6 @@ impl Clock for Time {
 impl nessa_protocol::clock::Clock for Time {
     fn elapsed_ms(&self) -> u64 {
         0
-    }
-}
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
     }
 }
 struct NoReceivers {
@@ -446,7 +439,9 @@ impl Harness {
                 clock: clock.clone(),
                 uptime_clock: clock.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(
+                    nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+                ),
             },
         )
         .with_passive_read(
@@ -462,7 +457,8 @@ impl Harness {
         let host = Arc::new(crate::terminal::SystemTerminalHost);
         let desk = super::desk_area::desk(&state, None, host);
         let chats = super::areas::chat_grants(&state);
-        let state = state.with_areas(credentials.join(chats).join(desk.routes));
+        let sessions = super::sessions_area::sessions(&state, None);
+        let state = state.with_areas(credentials.join(chats).join(sessions).join(desk.routes));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel();

@@ -1,4 +1,7 @@
 use super::*;
+use nessa_gateway_machines::local_vault::{
+    KeptVault, LegacyGithubMigration, Migration, MigrationSnapshot, VaultArea,
+};
 use nessa_vault::{
     application::{Clock as VaultClock, Vault},
     domain::Status,
@@ -16,7 +19,7 @@ impl VaultClock for Time {
         0
     }
 }
-fn composed(root: &std::path::Path) -> Arc<crate::product::VaultRoutes> {
+fn composed(root: &std::path::Path) -> KeptVault {
     let vault = Vault::new(
         Arc::new(EncryptedFileVault::new(
             root.join("vault"),
@@ -25,15 +28,14 @@ fn composed(root: &std::path::Path) -> Arc<crate::product::VaultRoutes> {
         Arc::new(FileAudit::new(root.join("audit"), Arc::new(Time))),
         Arc::new(Time),
     );
-    Arc::new(crate::product::VaultRoutes {
-        key_store: Default::default(),
+    KeptVault {
         vault,
-        migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
+        migration: Arc::new(LegacyGithubMigration::new(
             root.to_path_buf(),
             Err(nessa_vault::application::SecretUnavailable::Unavailable),
             Err(nessa_vault::application::SecretUnavailable::Unavailable),
         )),
-    })
+    }
 }
 /// How long one vault reply may take. A create, unlock or passphrase change
 /// runs the real memory-hard KDF before it answers: about half a second on a CI
@@ -64,108 +66,12 @@ async fn ask(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> Valu
     }
 }
 #[tokio::test]
-async fn passphrase_change_requires_the_live_owner_and_seals_before_explicit_reunlock() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    let root = tempfile::tempdir().unwrap();
-    let routes = composed(root.path());
-    let (state, _) = fixture(MembershipRole::Admin);
-    let state = state.with_vault(routes.clone());
-    let session = authenticate(&state).await;
-    let (socket, mut owner) = test_socket(None);
-    let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-    let old = "old synthetic passphrase for socket rotation";
-    let new = "replacement synthetic passphrase for socket rotation";
-    assert_eq!(
-        ask(&mut owner, "1", "vault.setup", json!({"passphrase":old})).await["payload"]["state"],
-        "unlocked"
-    );
-    let name = nessa_vault::domain::EntryName::new("synthetic-credential").unwrap();
-    routes
-        .vault
-        .write(&name, b"generated-synthetic-value")
-        .unwrap();
-    let bytes = std::fs::read(root.path().join("vault/entries.enc")).unwrap();
-    let session = authenticate(&state).await;
-    let (socket, mut foreign) = test_socket(None);
-    let foreign_task = tokio::spawn(run_authenticated(socket, state, session));
-    assert_eq!(
-        ask(
-            &mut foreign,
-            "2",
-            "vault.changePassphrase",
-            json!({"passphrase":new})
-        )
-        .await["error"]["code"],
-        "vault_session_owned"
-    );
-    assert_eq!(routes.vault.status(), Ok(Status::Unlocked));
-    assert_eq!(
-        std::fs::read(root.path().join("vault/entries.enc")).unwrap(),
-        bytes
-    );
-    assert_eq!(
-        ask(
-            &mut owner,
-            "3",
-            "vault.changePassphrase",
-            json!({"passphrase":"aaaaaaaaaaaaaaa"})
-        )
-        .await["error"]["code"],
-        "vault_passphrase_policy"
-    );
-    assert_eq!(routes.vault.status(), Ok(Status::Unlocked));
-    assert_eq!(
-        ask(
-            &mut owner,
-            "4",
-            "vault.changePassphrase",
-            json!({"passphrase":new})
-        )
-        .await["payload"]["state"],
-        "locked"
-    );
-    assert_eq!(routes.vault.status(), Ok(Status::Locked));
-    assert!(routes.vault.read(&name).is_err());
-    assert_eq!(
-        ask(
-            &mut owner,
-            "5",
-            "vault.changePassphrase",
-            json!({"passphrase":new})
-        )
-        .await["error"]["code"],
-        "vault_locked"
-    );
-    assert_eq!(
-        ask(&mut owner, "6", "vault.unlock", json!({"passphrase":old})).await["error"]["code"],
-        "vault_wrong_passphrase"
-    );
-    assert_eq!(
-        ask(&mut owner, "7", "vault.unlock", json!({"passphrase":new})).await["payload"]["state"],
-        "unlocked"
-    );
-    assert_eq!(
-        routes.vault.read(&name).unwrap().unwrap().as_slice(),
-        b"generated-synthetic-value"
-    );
-    drop(owner);
-    drop(foreign);
-    tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(5), foreign_task)
-        .await
-        .unwrap()
-        .unwrap();
-}
-#[tokio::test]
 async fn vault_exists_without_agents_and_only_its_own_socket_close_seals_it() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     let root = tempfile::tempdir().unwrap();
     let routes = composed(root.path());
     let (state, _) = fixture(MembershipRole::Admin);
-    let state = state.with_vault(routes.clone());
+    let state = holding_a_vault(state, &routes);
     let session = authenticate(&state).await;
     let (socket, mut first) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
@@ -209,236 +115,29 @@ async fn vault_exists_without_agents_and_only_its_own_socket_close_seals_it() {
         .unwrap();
     assert_eq!(routes.vault.status(), Ok(Status::Locked));
 }
-fn with_key_store(
-    root: &std::path::Path,
-    keys: &Arc<nessa_vault::test_support::StandInDeviceKeys>,
-) -> Arc<crate::product::VaultRoutes> {
-    Arc::new(crate::product::VaultRoutes {
-        key_store: Default::default(),
-        vault: Vault::new(
-            Arc::new(
-                EncryptedFileVault::new(root.join("vault"), Arc::new(OsEntropy))
-                    .with_recovery(keys.clone(), Arc::new(Time)),
-            ),
-            Arc::new(FileAudit::new(root.join("audit"), Arc::new(Time))),
-            Arc::new(Time),
-        ),
-        migration: composed(root).migration.clone(),
-    })
+fn holding_a_vault(state: ProductRouteState, kept: &KeptVault) -> ProductRouteState {
+    let area = VaultArea::new(Some(kept.clone()), state.accounts.github.clone(), None);
+    state
+        .with_areas(area.routes())
+        .with_connection_work(nessa_gateway_frame::OnConnections::default().and("vault", area))
 }
 async fn connect(
-    routes: &Arc<crate::product::VaultRoutes>,
+    routes: &KeptVault,
     role: MembershipRole,
 ) -> (TestPeer, tokio::task::JoinHandle<()>) {
     let (state, _) = fixture(role);
-    let state = state.with_vault(routes.clone());
+    let state = holding_a_vault(state, routes);
     let session = authenticate(&state).await;
     let (socket, peer) = test_socket(None);
     (peer, tokio::spawn(run_authenticated(socket, state, session)))
 }
 
-#[tokio::test]
-async fn spec_vaultshort_012_wire_lifecycle() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    let root = tempfile::tempdir().unwrap();
-    let keys = Arc::new(nessa_vault::test_support::StandInDeviceKeys::default());
-    let routes = with_key_store(root.path(), &keys);
-    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
-    let four = json!({"passphrase":"7391"});
-    assert_eq!(
-        ask(&mut window, "1", "vault.status", json!({})).await["payload"],
-        json!({"state":"unconfigured","shortPassword":true,"retryAfterSeconds":0})
-    );
-    assert_eq!(
-        ask(&mut window, "2", "vault.setup", four.clone()).await["error"]["code"],
-        "vault_recovery_code_needed"
-    );
-    let made = ask(&mut window, "3", "vault.makeRecoveryCode", json!({})).await;
-    let code = made["payload"]["code"].as_str().unwrap().to_owned();
-    assert_eq!(
-        ask(&mut window, "4", "vault.confirmRecoveryCode", json!({"code":"typo"})).await["error"]
-            ["code"],
-        "vault_recovery_code_invalid"
-    );
-    assert_eq!(
-        ask(
-            &mut window,
-            "5",
-            "vault.confirmRecoveryCode",
-            json!({"code":code.to_lowercase()})
-        )
-        .await["payload"]["state"],
-        "unconfigured"
-    );
-    let open = json!({
-        "state":"unlocked","shortPassword":true,"retryAfterSeconds":0,
-        "recoveryCodeSetAt":1793030400000u64
-    });
-    assert_eq!(
-        ask(&mut window, "6", "vault.setup", four.clone()).await["payload"],
-        open
-    );
-    drop(window);
-    task.await.unwrap();
-
-    let restarted = with_key_store(root.path(), &keys);
-    let (mut window, task) = connect(&restarted, MembershipRole::Admin).await;
-    assert_eq!(
-        ask(&mut window, "1", "vault.unlock", four.clone()).await["payload"],
-        open
-    );
-    drop(window);
-    task.await.unwrap();
-
-    keys.wipe();
-    let (mut window, task) = connect(&restarted, MembershipRole::Admin).await;
-    assert_eq!(
-        ask(&mut window, "1", "vault.unlock", four).await["error"]["code"],
-        "vault_device_key_missing"
-    );
-    assert_eq!(
-        ask(
-            &mut window,
-            "2",
-            "vault.unlockWithRecoveryCode",
-            json!({"code":code})
-        )
-        .await["payload"],
-        open
-    );
-    assert_eq!(
-        ask(&mut window, "3", "vault.makeRecoveryCode", json!({})).await["error"]["code"],
-        "vault_password_change_needed"
-    );
-    drop(window);
-    task.await.unwrap();
-
-    let mut kept = Vec::new();
-    let mut folders = vec![root.path().to_owned()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else {
-                kept.extend(std::fs::read(path).unwrap());
-            }
-        }
-    }
-    let kept = String::from_utf8_lossy(&kept).to_uppercase();
-    assert!(kept.contains("RECOVERY_CODE_MADE"));
-    assert!(!kept.contains(&code) && !kept.contains(&code.replace('-', "")));
-}
-
-struct UnreadableOldStore;
-impl crate::vault::application::Migration for UnreadableOldStore {
-    fn capture(
-        &self,
-    ) -> Result<Box<dyn crate::vault::application::MigrationSnapshot>, nessa_vault::domain::Failure>
-    {
-        Err(nessa_vault::domain::Failure::MigrationUnavailable)
-    }
-}
-
-#[tokio::test]
-async fn spec_vaultshort_009_an_unfinished_import_does_not_hold_up_the_recovery_code() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    let root = tempfile::tempdir().unwrap();
-    let keys = Arc::new(nessa_vault::test_support::StandInDeviceKeys::default());
-    let mut routes = with_key_store(root.path(), &keys);
-    let four = json!({"passphrase":"7391"});
-    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
-    let made = ask(&mut window, "1", "vault.makeRecoveryCode", json!({})).await;
-    let code = json!({"code":made["payload"]["code"]});
-    ask(&mut window, "2", "vault.confirmRecoveryCode", code.clone()).await;
-    assert_eq!(
-        ask(&mut window, "3", "vault.setup", four.clone()).await["payload"]["state"],
-        "unlocked"
-    );
-    drop(window);
-    task.await.unwrap();
-
-    Arc::get_mut(&mut routes).unwrap().migration = Arc::new(UnreadableOldStore);
-    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
-    assert_eq!(
-        ask(&mut window, "1", "vault.unlock", four).await["error"]["code"],
-        "vault_migration_unavailable"
-    );
-    assert_eq!(
-        ask(&mut window, "2", "vault.unlockWithRecoveryCode", code).await["payload"]["state"],
-        "unlocked"
-    );
-    drop(window);
-    task.await.unwrap();
-}
-
-#[tokio::test]
-async fn a_stalled_key_store_offers_no_short_password_and_holds_up_nothing() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use nessa_vault::test_support::{KeyStoreMood, StandInDeviceKeys};
-    let root = tempfile::tempdir().unwrap();
-    let keys = Arc::new(StandInDeviceKeys::default());
-    let routes = with_key_store(root.path(), &keys);
-    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
-    keys.feels(KeyStoreMood::Slow);
-    let long = json!({"passphrase":"long disposable test passphrase"});
-    for (method, params, state) in [
-        ("vault.setup", long.clone(), "unlocked"),
-        ("vault.lock", json!({}), "locked"),
-        ("vault.unlock", long, "unlocked"),
-    ] {
-        let reply = ask(&mut window, method, method, params).await;
-        assert_eq!(reply["payload"]["state"], state);
-        assert_eq!(reply["payload"]["shortPassword"], false);
-    }
-    keys.feels(KeyStoreMood::Working);
-    assert_eq!(
-        ask(&mut window, "again", "vault.status", json!({})).await["payload"]["shortPassword"],
-        true
-    );
-    drop(window);
-    task.await.unwrap();
-}
-
-#[tokio::test]
-async fn a_wrong_run_of_passwords_tells_every_window_how_long_to_wait() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    let root = tempfile::tempdir().unwrap();
-    let routes = composed(root.path());
-    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
-    let right = json!({"passphrase":"long disposable test passphrase"});
-    ask(&mut window, "1", "vault.setup", right.clone()).await;
-    ask(&mut window, "2", "vault.lock", json!({})).await;
-    for _ in 0..nessa_vault::contract::FAILED_ATTEMPTS {
-        assert_eq!(
-            ask(&mut window, "3", "vault.unlock", json!({"passphrase":"wrong"})).await["error"]
-                ["code"],
-            "vault_wrong_passphrase"
-        );
-    }
-    let (mut other, other_task) = connect(&routes, MembershipRole::Admin).await;
-    assert_eq!(
-        ask(&mut other, "1", "vault.unlock", right).await["error"]["code"],
-        "vault_cooldown"
-    );
-    assert_eq!(
-        ask(&mut other, "2", "vault.status", json!({})).await["payload"],
-        json!({
-            "state":"locked","shortPassword":false,
-            "retryAfterSeconds":nessa_vault::contract::COOLDOWN_SECONDS
-        })
-    );
-    drop((window, other));
-    task.await.unwrap();
-    other_task.await.unwrap();
-}
 
 #[tokio::test]
 async fn spec_vaultshort_012_wire_refused() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     let root = tempfile::tempdir().unwrap();
-    let keys = Arc::new(nessa_vault::test_support::StandInDeviceKeys::default());
-    let routes = with_key_store(root.path(), &keys);
+    let routes = composed(root.path());
     let (mut member, task) = connect(&routes, MembershipRole::Member).await;
     for (method, params) in [
         ("vault.makeRecoveryCode", json!({})),
@@ -461,7 +160,7 @@ async fn ordinary_credential_without_manage_permission_cannot_initialize_storage
     let root = tempfile::tempdir().unwrap();
     let routes = composed(root.path());
     let (state, _) = fixture(MembershipRole::Member);
-    let state = state.with_vault(routes.clone());
+    let state = holding_a_vault(state, &routes);
     let session = authenticate(&state).await;
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state, session));
@@ -615,10 +314,10 @@ async fn a_vault_locked_because_opening_it_could_not_finish_still_retires_github
 #[derive(Default)]
 struct UnfinishedMigration(std::sync::atomic::AtomicBool);
 struct Sources(Vec<nessa_vault::domain::EntryName>);
-impl crate::vault::application::Migration for UnfinishedMigration {
+impl Migration for UnfinishedMigration {
     fn capture(
         &self,
-    ) -> Result<Box<dyn crate::vault::application::MigrationSnapshot>, nessa_vault::domain::Failure>
+    ) -> Result<Box<dyn MigrationSnapshot>, nessa_vault::domain::Failure>
     {
         let missing = self.0.load(std::sync::atomic::Ordering::SeqCst);
         Ok(Box::new(Sources(if missing {
@@ -628,7 +327,7 @@ impl crate::vault::application::Migration for UnfinishedMigration {
         })))
     }
 }
-impl crate::vault::application::MigrationSnapshot for Sources {
+impl MigrationSnapshot for Sources {
     fn entries(&self) -> &[(nessa_vault::domain::EntryName, nessa_vault::domain::Secret)] {
         &[]
     }
@@ -700,11 +399,10 @@ async fn assert_failed_seal_retires_github(
         };
     let vault = Vault::new(repository, audit.clone(), Arc::new(Time));
     let migration = Arc::new(UnfinishedMigration::default());
-    let routes = Arc::new(crate::product::VaultRoutes {
-        key_store: Default::default(),
+    let routes = KeptVault {
         vault: vault.clone(),
         migration: migration.clone(),
-    });
+    };
     let evidence = Arc::new(GithubEvidence::default());
     let connections = Arc::new(
         nessa_github_access::GithubConnections::load(
@@ -737,10 +435,8 @@ async fn assert_failed_seal_retires_github(
         ))),
         clock: state.clock.clone(),
     };
-    let state = state
-        .with_vault(routes)
-        .with_github(connections.clone())
-        .with_areas(github.routes());
+    let state = holding_a_vault(state.with_github(connections.clone()), &routes);
+    let state = state.with_areas(github.routes());
     let session = authenticate(&state).await;
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state, session));
@@ -977,287 +673,44 @@ impl nessa_vault::application::Repository for ChangeRepository {
         self.publication
     }
 }
-struct ChangeAudit {
-    inner: FileAudit,
-    terminal_fail: bool,
-}
-impl nessa_vault::application::Audit for ChangeAudit {
-    fn record(
-        &self,
-        row: &nessa_vault::application::AuditRecord,
-    ) -> Result<(), nessa_vault::domain::Failure> {
-        if self.terminal_fail && row.action == "passphrase_change" && row.result != "requested" {
-            return Err(nessa_vault::domain::Failure::AuditUnavailable);
-        }
-        self.inner.record(row)
+
+#[derive(Default)]
+struct Opened(std::sync::Mutex<Vec<bool>>);
+
+impl nessa_gateway_machines::local_vault::OnVaultOpened for Opened {
+    fn opened(&self, lease: nessa_vault::application::Lease) {
+        self.0.lock().unwrap().push(lease.is_active());
     }
 }
+
 #[tokio::test]
-async fn change_wire_preserves_each_publication_fact_independently_of_audit_failure() {
+async fn whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use nessa_vault::domain::{ChangePublication, Failure, Passphrase};
-    for (publication, audit_failed, expected) in [
-        (ChangePublication::Committed, false, None),
-        (
-            ChangePublication::Committed,
-            true,
-            Some("vault_changed_audit_unavailable"),
-        ),
-        (
-            ChangePublication::Unchanged(Failure::Unavailable),
-            false,
-            Some("vault_change_unchanged"),
-        ),
-        (
-            ChangePublication::Unchanged(Failure::Unavailable),
-            true,
-            Some("vault_change_unchanged_audit_unavailable"),
-        ),
-        (
-            ChangePublication::Uncertain(Failure::Unavailable),
-            false,
-            Some("vault_change_not_confirmed"),
-        ),
-        (
-            ChangePublication::Uncertain(Failure::Unavailable),
-            true,
-            Some("vault_change_not_confirmed_audit_unavailable"),
-        ),
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let vault = Vault::new(
-            Arc::new(ChangeRepository {
-                inner: EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy)),
-                publication,
-                panic: false,
-            }),
-            Arc::new(ChangeAudit {
-                inner: FileAudit::new(root.path().join("audit"), Arc::new(Time)),
-                terminal_fail: audit_failed,
-            }),
-            Arc::new(Time),
-        );
-        let owner = vault.session(
-            "synthetic-owner".into(),
-            nessa_vault::application::Caller {
-                principal: "owner".into(),
-                credential: "surface".into(),
-            },
-        );
-        let lease = owner.lease();
-        vault
-            .create(
-                &lease,
-                Passphrase::new("synthetic original vault phrase".into()).unwrap(),
-                &[],
-            )
-            .unwrap();
-        let routes = Arc::new(crate::product::VaultRoutes {
-            key_store: Default::default(),
-            vault: vault.clone(),
-            migration: composed(root.path()).migration.clone(),
-        });
-        let (state, _) = fixture(MembershipRole::Admin);
-        let mut state = state.with_vault(routes);
-        state.accounts.vault_lease = Some(lease);
-        let frame = RequestFrame::new(
-            "change",
-            "vault.changePassphrase",
-            &json!({"passphrase":"synthetic replacement vault phrase"}),
-        )
-        .unwrap();
-        let response = crate::product::vault::dispatch(&state, frame).await;
-        let value = serde_json::to_value(response).unwrap();
-        match expected {
-            Some(code) => assert_eq!(
-                value["error"]["code"], code,
-                "{publication:?}, audit={audit_failed}"
-            ),
-            None => assert_eq!(value["payload"]["state"], "locked"),
-        }
-        assert_eq!(vault.status(), Ok(Status::Locked));
-    }
-}
-
-#[tokio::test]
-async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() {
-    use crate::nessa_cloud::seat::{Seat, GENERATION};
-
-    let seat = Seat::of("maya").await;
-    let connections = seat.connections.clone();
-    let (unconfigured_state, authority) = fixture(MembershipRole::Admin);
-    let admin_session = authenticate(&unconfigured_state).await;
-    let unconfigured_reply = serde_json::to_value(
-        crate::product::nessa_cloud::dispatch(
-            &unconfigured_state,
-            &admin_session,
-            RequestFrame::new("u1", "nessaCloud.status", &json!({})).unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert_eq!(
-        unconfigured_reply["error"]["code"],
-        "nessa_cloud_not_configured"
-    );
-
-    let state = unconfigured_state.with_nessa_cloud(connections.clone());
-    let bad_null = serde_json::to_value(
-        crate::product::nessa_cloud::dispatch(
-            &state,
-            &admin_session,
-            RequestFrame::new("bad1", "nessaCloud.signIn", &Value::Null).unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert_eq!(bad_null["error"]["code"], "invalid_request");
-
-    let bad_extra = serde_json::to_value(
-        crate::product::nessa_cloud::dispatch(
-            &state,
-            &admin_session,
-            RequestFrame::new("bad2", "nessaCloud.signIn", &json!({"extra": true})).unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert_eq!(bad_extra["error"]["code"], "invalid_request");
-
-    let sign_in_reply = serde_json::to_value(
-        crate::product::nessa_cloud::dispatch(
-            &state,
-            &admin_session,
-            RequestFrame::new("s1", "nessaCloud.signIn", &json!({})).unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert_eq!(sign_in_reply["payload"]["state"], "connected");
-    assert_eq!(sign_in_reply["payload"]["signIn"]["state"], "waiting");
-    assert!(sign_in_reply["payload"]["signIn"]["url"].is_string());
-    let own = authority.target_principal.lock().unwrap().insert(
-        "credential".into(),
-        nessa_auth::domain::PrincipalId::new("colleague").unwrap(),
-    );
-    let colleague = authenticate(&state).await;
-    let seen = crate::product::nessa_cloud::dispatch(
-        &state,
-        &colleague,
-        RequestFrame::new("s2", "nessaCloud.status", &json!({})).unwrap(),
-    );
-    let seen = serde_json::to_value(seen.await).unwrap();
-    assert_eq!(seen["payload"]["signIn"]["state"], "waiting");
-    assert!(seen["payload"]["signIn"].get("url").is_none());
-    match own {
-        Some(own) => authority.target_principal.lock().unwrap().insert("credential".into(), own),
-        None => authority.target_principal.lock().unwrap().remove("credential"),
-    };
-
-    let cancel_reply = serde_json::to_value(
-        crate::product::nessa_cloud::dispatch(
-            &state,
-            &admin_session,
-            RequestFrame::new("c1", "nessaCloud.cancelSignIn", &json!({})).unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert!(cancel_reply["payload"]["signIn"].is_null());
-
-    seat.kept.stops_at_load.store(1, Ordering::SeqCst);
-    let state_for_status = state.clone();
-    let session_for_status = admin_session.clone();
-    let status_task = tokio::spawn(async move {
-        crate::product::nessa_cloud::dispatch(
-            &state_for_status,
-            &session_for_status,
-            RequestFrame::new("hold", "nessaCloud.status", &json!({})).unwrap(),
-        )
-        .await
-    });
-    seat.kept.reached.notified().await;
-
-    let recorded = seat.audit.events();
-    let mut queued_disconnect = Box::pin(crate::product::nessa_cloud::dispatch(
-        &state,
-        &admin_session,
-        RequestFrame::new("old-gen", "nessaCloud.disconnect", &json!({})).unwrap(),
-    ));
-    assert!(futures_util::poll!(queued_disconnect.as_mut()).is_pending());
-
-    seat.access.unlocks(GENERATION + 1);
-    seat.kept.goes_on.notify_one();
-    let _ = status_task.await.unwrap();
-
-    let disconnect_reply = serde_json::to_value(queued_disconnect.await).unwrap();
-    assert_eq!(disconnect_reply["error"]["code"], "vault_locked");
-    assert_eq!(seat.audit.events(), recorded);
-    assert_eq!(seat.kept.person().as_deref(), Some("maya"));
-
-    let (member_state, _) = fixture(MembershipRole::Member);
-    let member_state = member_state.with_nessa_cloud(connections);
-    let member_session = authenticate(&member_state).await;
-    let (socket, mut peer) = test_socket(None);
-    let member_task = tokio::spawn(run_authenticated(socket, member_state, member_session));
-    let denied = ask(&mut peer, "m1", "nessaCloud.status", json!({})).await;
-    assert_eq!(denied["error"]["code"], "forbidden");
-    let denied_hooks = ask(&mut peer, "m2", "nessaCloudHooks.list", json!({})).await;
-    assert_eq!(denied_hooks["error"]["code"], "forbidden");
-    drop(peer);
-    let _ = member_task.await;
-}
-
-#[tokio::test]
-async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_connected() {
-    use crate::nessa_cloud::directory::{
-        application::{DirectoryInputs, NessaCloudDirectory},
-        domain::Reached,
-        infrastructure::CloudDevices,
-    };
-    use crate::nessa_cloud::seat::{Seat, NOW_MS};
-    let signed_in = Seat::of("maya").await;
-    let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
-        connections: signed_in.held(),
-        devices: Arc::new(CloudDevices {
-            cloud: signed_in.cloud.clone(),
-            calls: signed_in.calls.clone(),
-        }),
-        reach: Ok(Reached {
-            relay: "tcp://relay.nessalabs.ai:443".into(),
-            native_key: [7; 32],
-        }),
-        machine: signed_in.machine.clone(),
-        audit: signed_in.audit.clone(),
-        clock: signed_in.clock.clone(),
-    }));
+    let root = tempfile::tempdir().unwrap();
     let (state, _) = fixture(MembershipRole::Admin);
-    let session = authenticate(&state).await;
+    let opened = Arc::new(Opened::default());
+    let area = VaultArea::new(Some(composed(root.path())), None, Some(opened.clone()));
     let state = state
-        .with_nessa_cloud(signed_in.connections.clone())
-        .with_nessa_cloud_directory(directory.clone());
-    let status = |id: &'static str| {
-        let state = state.clone();
-        let session = session.clone();
-        async move {
-            serde_json::to_value(
-                crate::product::nessa_cloud::dispatch(
-                    &state,
-                    &session,
-                    RequestFrame::new(id, "nessaCloud.status", &json!({})).unwrap(),
-                )
-                .await,
-            )
-            .unwrap()
-        }
-    };
-    assert_eq!(
-        status("s1").await["payload"]["directory"],
-        json!({"state": "notListed", "reason": "pending"})
-    );
-    directory.reconcile().await;
-    assert_eq!(
-        status("s2").await["payload"]["directory"],
-        json!({"state": "listed", "listedAtMs": NOW_MS})
-    );
+        .with_areas(area.routes())
+        .with_connection_work(nessa_gateway_frame::OnConnections::default().and("vault", area));
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+    let right = json!({"passphrase": "correct horse battery staple"});
+    let wrong = json!({"passphrase": "another horse battery staple"});
+    let told = || opened.0.lock().unwrap().len();
+    for (method, params, times) in [
+        ("vault.status", json!({}), 0),
+        ("vault.setup", right.clone(), 1),
+        ("vault.status", json!({}), 1),
+        ("vault.lock", json!({}), 1),
+        ("vault.unlock", wrong, 1),
+        ("vault.unlock", right, 2),
+    ] {
+        ask(&mut peer, method, method, params).await;
+        assert_eq!(told(), times, "{method}");
+    }
+    assert_eq!(*opened.0.lock().unwrap(), [true, true]);
+    drop(peer);
+    task.await.unwrap();
 }

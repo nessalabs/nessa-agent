@@ -40,5 +40,5 @@ They can sign out here, or remove this computer from another device. Either way 
 ## Verification
 
 - State and model: [Sign in to Nessa Cloud, and out of it](../../../docs/state/services/gateway/cloud-sign-in.md), with a control that breaks each rule.
-- `crates/nessa-gateway/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to three kept sign-ins, two of them by the same person.
+- `crates/nessa-gateway-cloud/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to three kept sign-ins, two of them by the same person.
 - `src/desktop/settings/ui/nessa-cloud-row.test.tsx`, and the window story `NCLOUD-003`.

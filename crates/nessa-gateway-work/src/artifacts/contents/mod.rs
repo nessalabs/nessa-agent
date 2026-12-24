@@ -22,7 +22,7 @@ use nessa_conversation::application::{
     ArtifactRevise as Revision, CommentAnswer, CommentAsk, CommentReader, ConversationCaller,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
-use nessa_product_values::{ErrorCode, Method, SharedRefusal};
+use nessa_product_values::{Method, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 
 use self::refusals::Told;
@@ -116,16 +116,9 @@ impl Closed {
             "conversation_not_found" | "conversation_deleted" => Self::NoChat,
             "capabilities_refused" => Self::OthersChat,
             "conversations_not_configured" => Self::Shared(SharedRefusal::NotSupported),
-            code => Self::Shared(
-                [
-                    SharedRefusal::InvalidRequest,
-                    SharedRefusal::NotAllowed,
-                    SharedRefusal::NotSignedIn,
-                ]
-                .into_iter()
-                .find(|shared| shared.code() == code)
-                .unwrap_or(SharedRefusal::Unavailable),
-            ),
+            code => {
+                Self::Shared(SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable))
+            }
         }
     }
 }

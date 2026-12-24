@@ -143,7 +143,7 @@ pub use sending::turn_origins::{
     MAX_TURN_HOPS,
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
-pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
 pub use sharing::shared_chats::{SharedChats, MAX_SHARED_CHATS};
 pub use sharing::shared_use::{CommandStanding, SharedRefusal, SharedUse};

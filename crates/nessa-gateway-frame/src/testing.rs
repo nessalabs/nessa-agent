@@ -13,8 +13,9 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Initiator, IssuanceCause, Membership, MembershipId,
-    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+    Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
+    MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+    Resource,
 };
 use nessa_product_values::{ErrorCode, Method};
 use serde_json::Value;
@@ -55,12 +56,28 @@ pub fn owner(session: AuthenticatedSession) -> Caller {
     admitted(session, AdmittedAs::Owner)
 }
 
+pub fn owner_using(client: Option<&str>, session: AuthenticatedSession) -> Caller {
+    let connected = Connected {
+        client: client.map(Into::into),
+        ..connected(session)
+    };
+    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
+}
+
 pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
+    admitted_on(connection, session, AdmittedAs::Owner)
+}
+
+pub fn admitted_on(
+    connection: &StandInConnection,
+    session: AuthenticatedSession,
+    admitted_as: AdmittedAs,
+) -> Caller {
     let connected = Connected {
         connection: connection.id,
         ..connected(session)
     };
-    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
+    Caller::new(connected, admitted_as, "frame".to_owned())
 }
 
 pub fn connected(session: AuthenticatedSession) -> Connected {
@@ -94,6 +111,11 @@ impl AskAgain for StandInStanding {
         keep(&self.asked, &method);
         !self.lost.load(Ordering::SeqCst)
     }
+
+    async fn may_reach(&self, method: &'static str, _: &str) -> Result<bool, AccessError> {
+        keep(&self.asked, &method);
+        Ok(!self.lost.load(Ordering::SeqCst))
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -121,7 +143,12 @@ pub async fn ask<M: Method>(
         })
 }
 
-fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
+fn snapshot(
+    principal: &str,
+    organization: &str,
+    role: MembershipRole,
+    grants: Vec<Grant>,
+) -> AccessSnapshot {
     let principal = PrincipalId::new(principal).expect("a principal id");
     let organization = OrganizationId::new(organization).expect("an organization id");
     let credential = Credential::new(
@@ -131,7 +158,7 @@ fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> Access
         AudienceId::new(GATEWAY).expect("an audience id"),
         NOW,
         NOW * 2,
-        Vec::new(),
+        grants,
     )
     .expect("a valid credential");
     let issued = credential
@@ -165,7 +192,22 @@ pub struct SignedIn(Result<AccessSnapshot, AccessError>);
 
 impl SignedIn {
     pub fn now(principal: &str, organization: &str, role: MembershipRole) -> Self {
-        Self(Ok(snapshot(principal, organization, role)))
+        Self(Ok(snapshot(principal, organization, role, Vec::new())))
+    }
+
+    pub fn granted(
+        principal: &str,
+        gateway: &Resource,
+        role: MembershipRole,
+        grants: &[&str],
+    ) -> Self {
+        let grant = |name: &&str| {
+            let action = Action::new(*name).expect("an action");
+            Grant::new(action, gateway.clone())
+        };
+        let organization = gateway.organization_id().as_str();
+        let grants = grants.iter().map(grant).collect();
+        Self(Ok(snapshot(principal, organization, role, grants)))
     }
 
     pub fn unreadable(error: AccessError) -> Self {
@@ -356,6 +398,7 @@ impl StandInConnection {
             id: self.id,
             organization: OrganizationId::new(organization).expect("an organization id"),
             principal: PrincipalId::new(principal).expect("a principal id"),
+            credential: CredentialId::new("credential").expect("a credential id"),
             tell: self.line.clone(),
         }
     }

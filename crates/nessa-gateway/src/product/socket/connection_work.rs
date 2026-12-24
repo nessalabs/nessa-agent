@@ -8,6 +8,8 @@ use nessa_gateway_frame::{
 };
 use tokio::sync::{mpsc, watch, Semaphore};
 
+use crate::product::operational_limits::EVENT_SLOTS;
+
 use super::writer::{QueuedResponse, WireResponse};
 
 #[derive(Default)]
@@ -33,13 +35,14 @@ impl ConnectionWork {
         id: ConnectionId,
         session: &AuthenticatedSession,
         lane: mpsc::WeakSender<QueuedResponse>,
-        slots: Arc<Semaphore>,
     ) -> UntilItEnds {
         let (live, ended) = watch::channel(());
+        let slots = Arc::new(Semaphore::new(EVENT_SLOTS));
         let kept = self.areas.opened(Opened {
             id,
             organization: session.context().organization_id().clone(),
             principal: session.context().principal_id().clone(),
+            credential: session.context().credential_id().clone(),
             tell: Arc::new(SocketTell { lane, slots, ended }),
         });
         Box::new((live, kept))

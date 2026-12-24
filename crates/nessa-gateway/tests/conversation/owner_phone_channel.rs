@@ -8,12 +8,12 @@ use crate::conversation::domain::{
 };
 use crate::conversation_test_support::absolute;
 use crate::conversation_test_support::{self, EveryConversationGranted};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::chat_access::tests::dispatch;
+use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -55,7 +55,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),
@@ -164,7 +164,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::new(service))

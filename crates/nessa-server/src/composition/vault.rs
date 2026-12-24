@@ -1,6 +1,8 @@
-use crate::product::VaultRoutes;
 use crate::timer::clock;
-use crate::vault::infrastructure::{SecretDeviceKeys, ToldAudit};
+use nessa_gateway_machines::local_vault::{
+    KeptVault, LegacyGithubMigration, OnVaultOpened, SecretDeviceKeys, ToldAudit, VaultArea,
+};
+use nessa_github_access::GithubConnections;
 use nessa_keychain::KeychainSecret;
 use nessa_vault::application::SecretStore;
 use nessa_vault::{
@@ -27,10 +29,18 @@ impl Clock for Monotonic {
         clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
-pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
+pub(super) fn area(
+    kept: KeptVault,
+    github: Option<Arc<GithubConnections>>,
+    waiting: Option<Arc<dyn OnVaultOpened>>,
+) -> Arc<VaultArea> {
+    VaultArea::new(Some(kept), github, waiting)
+}
+
+pub(super) fn compose(namespace: &Path) -> KeptVault {
     compose_with(namespace, device_keys(namespace))
 }
-fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<VaultRoutes> {
+fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> KeptVault {
     let vault = Vault::new(
         Arc::new(
             EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
@@ -42,17 +52,16 @@ fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<V
         ))),
         Arc::new(Monotonic(clock::now())),
     );
-    Arc::new(VaultRoutes {
+    KeptVault {
         vault,
-        key_store: Default::default(),
-        migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
+        migration: Arc::new(LegacyGithubMigration::new(
             namespace.to_path_buf(),
             KeychainSecret::new(namespace, "github-sign-in")
                 .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
             KeychainSecret::new(namespace, "github-inbox-key")
                 .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
         )),
-    })
+    }
 }
 
 fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
@@ -392,3 +401,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/vault_opened.rs"]
+mod vault_opened;

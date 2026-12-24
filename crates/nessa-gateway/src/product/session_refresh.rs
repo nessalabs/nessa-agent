@@ -5,6 +5,7 @@
 //! socket's deadline, shared by every read the socket has open, becomes the
 //! new token's expiry; the socket's expiry wait reads it again when it wakes.
 //! A refused token changes nothing: the socket still ends at its old deadline.
+use super::refusals::nothing_done;
 use super::socket::{bounded_success, failure, is_guest, session_ready, Standing};
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
@@ -20,13 +21,13 @@ pub(super) async fn answer(
     frame: &RequestFrame,
 ) -> OutgoingMessage {
     let Ok(params) = serde_json::from_value::<SessionRefreshParams>(frame.params.clone()) else {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     };
     if state.browser.session_id.is_some() || is_guest(session) {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     }
     let Ok(evidence) = CredentialEvidence::new(params.identity_token.into_bytes()) else {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     };
     let renewed = nessa_timer::clock::timeout(
         state.settings.handshake_timeout(),

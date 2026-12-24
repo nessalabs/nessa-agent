@@ -215,3 +215,30 @@ async fn spec_connwork_008_closes_while_a_handler_holds() {
     .expect("the handler runs");
     connection.end().await;
 }
+
+#[tokio::test]
+async fn spec_connwork_011_events_leave_room_for_answers() {
+    let (state, _) = fixture(MembershipRole::Member);
+    let session = authenticate(&state).await;
+    let area = Arc::new(Area::default());
+    let work = connection_work::ConnectionWork::of(
+        OnConnections::default()
+            .and("notes", area.clone())
+            .and("more notes", area.clone()),
+    );
+    let (lane, mut queue) = mpsc::channel(16);
+    let _open = work.open(work.next(), &session, lane.downgrade());
+    let tells: Vec<_> = area.opened.lock().unwrap().iter().map(|one| one.tell.clone()).collect();
+    for tell in tells.iter().cycle().take(8) {
+        let tell = tell.clone();
+        let event = Event { name: NOTE, payload: json!({}) };
+        tokio::spawn(async move { tell.tell(event).await });
+    }
+    for _ in 0..8 {
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(queue.len() <= crate::product::operational_limits::EVENT_SLOTS, "{} wait", queue.len());
+        drop(queue.recv().await.unwrap());
+    }
+}

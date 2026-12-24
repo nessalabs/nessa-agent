@@ -6,7 +6,6 @@ use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, OrganizationId, Owner, ResourceId};
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_issues::application::{IssueRef, IssuesService};
 use nessa_issues::domain::{IssueId, Status};
 use nessa_issues::infrastructure::{
@@ -64,7 +63,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_passive_read(
@@ -318,7 +317,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(service.clone())
@@ -335,7 +334,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         phone.purpose.owner().clone(),
     );
     let mine = "00000000-0000-4000-8000-0000000000b1";
-    let made = match crate::product::dispatch_conversation(
+    let made = match crate::product::chat_access::tests::dispatch(
         &state,
         session,
         RequestFrame::new(

@@ -21,11 +21,22 @@ nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-host-core = { path = "../nessa-host-core" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-types = { path = "../nessa-types" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-vault = { path = "../nessa-vault" }
+nessa-client-core = { path = "../nessa-client-core" }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-device-pairing = { path = "../nessa-device-pairing" }
+nessa-github-access = { path = "../nessa-github-access" }
+nessa-issues = { path = "../nessa-issues" }
+nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-model-egress = { path = "../nessa-model-egress" }
+nessa-peer-gateways = { path = "../nessa-peer-gateways" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
 async-trait = "0.1"
 getrandom = "0.3"
 nessa-https-archives = { path = "../nessa-https-archives" }
@@ -50,11 +61,11 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt"
 base64 = "0.22"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
+futures-util = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-host-release = { path = "../nessa-host-release" }
-futures-util = "0.3"
 libc = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
@@ -70,6 +81,7 @@ security-framework = "3.7"
 [dev-dependencies]
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
+nessa-keychain = { path = "../nessa-keychain" }
 nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 regex = "1"
@@ -79,6 +91,9 @@ nessa-conversation-stores = { path = "../nessa-conversation-stores", features = 
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
+nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
+nessa-model-egress = { path = "../nessa-model-egress", features = ["contract-tests"] }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

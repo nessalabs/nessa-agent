@@ -321,10 +321,7 @@ pub(super) async fn shared_answer(
     }
     let answer = match way_in::standing(state, identity, &frame).await {
         Err(code) => nothing_done(&frame.id, code),
-        Ok(initiation) => match method.as_str() {
-            "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
-            _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,
-        },
+        Ok(_) => nothing_done(&frame.id, "unknown_method"),
     };
     from_handler(&method, answer)
 }
@@ -515,16 +512,6 @@ mod tests {
     impl nessa_auth::application::ports::Clock for TestClock {
         fn unix_milliseconds(&self) -> u64 {
             self.0.load(std::sync::atomic::Ordering::Acquire)
-        }
-    }
-
-    struct NoopProbe;
-    impl nessa_gateway_machines::agents::application::AgentProbe for NoopProbe {
-        fn evidence(
-            &self,
-            _agent: nessa_types::agents::AgentId,
-        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
-            None
         }
     }
 
@@ -733,7 +720,7 @@ mod tests {
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoopProbe),
+                agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
             },
         );
         let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(

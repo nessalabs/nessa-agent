@@ -1,7 +1,9 @@
 use nessa_contract_work::methods::{
-    IssueChildrenError, IssueCommentError, IssueHandOffError, IssueLinkExternalError,
-    IssueReadGithubError, IssueReadTextError, IssueSetHelperError, IssueSetStatusError,
-    IssueUpdateError,
+    IssueChildrenError, IssueCommentError, IssueCreateError, IssueHandOffError,
+    IssueLinkExternalError, IssueListError, IssueReadError, IssueReadGithubError,
+    IssueReadSourceError, IssueReadTextError, IssueSetHelperError, IssueSetSourceError,
+    IssueSetStatusError, IssueSlotCallError, IssueSlotError, IssueSyncError, IssueUpdateError,
+    ProvidersCloseIssueError,
 };
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_frame::Refused;
@@ -30,6 +32,13 @@ pub(super) fn refused<E: Told>(code: IssueErrorCode) -> Refused<E> {
         );
         E::UNAVAILABLE
     }))
+}
+
+pub(super) fn unsure<E>(refused: Refused<E>) -> Refused<E> {
+    match refused {
+        Refused::Because(error) | Refused::Unknown(error) => Refused::Unknown(error),
+        Refused::Shared(shared) | Refused::UnknownShared(shared) => Refused::UnknownShared(shared),
+    }
 }
 
 pub(super) fn unread<E: Told>(error: IssueError) -> Refused<E> {
@@ -70,6 +79,13 @@ macro_rules! told {
 }
 
 told! {
+    IssueCreateError {
+        IssueParentTooDeep IssueParentOtherProject IssueProjectExternal IssueTooManyLinks
+        IssueThreadNotFound IssueThreadNotStarted
+    }
+    IssueReadError {}
+    IssueSlotError { IssueStale IssueSlotClosed IssueSlotCapacity IssueSourceUnreachable }
+    IssueSlotCallError { IssueStale IssueSlotClosed IssueSourceUnreachable }
     IssueReadTextError {}
     IssueChildrenError {}
     IssueReadGithubError {
@@ -95,6 +111,35 @@ told! {
     IssueLinkExternalError {
         IssueStale IssueAlreadyThere IssueNotThere IssueTooManyLinks IssueMirrorField
     }
+}
+
+macro_rules! told_without_an_issue {
+    ($($error:ident { $($code:ident)* })*) => {$(
+        impl Told for $error {
+            const UNAVAILABLE: Self = Self::IssuesUnavailable;
+
+            fn told(code: IssueErrorCode) -> Option<Self> {
+                match code {
+                    IssueErrorCode::IssuesUnavailable => Some(Self::IssuesUnavailable),
+                    $(IssueErrorCode::$code => Some(Self::$code),)*
+                    _ => None,
+                }
+            }
+        }
+    )*};
+}
+
+told_without_an_issue! {
+    IssueListError { IssueNotPermitted }
+    IssueReadSourceError { IssueNotPermitted }
+    IssueSetSourceError {
+        IssueNotPermitted IssueSourceStale IssueSourceNotConnected IssueSourceNotFound
+        IssueSourceUnauthorized IssueSourceUnreachable
+    }
+    IssueSyncError {
+        IssueNotPermitted IssueProjectNotExternal IssueSourcePending IssueSourceStale
+    }
+    ProvidersCloseIssueError { IssueSourceStale }
 }
 
 #[cfg(test)]

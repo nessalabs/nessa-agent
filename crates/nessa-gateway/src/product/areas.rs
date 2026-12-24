@@ -3,6 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
     AdmittedAs, Allowed, AskAgain, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes,
@@ -27,6 +28,7 @@ use super::socket::{
 use super::state::{note_limit, ProductRouteState};
 
 mod methods {
+    pub use nessa_contract_cloud::methods::*;
     pub use nessa_contract_desk::methods::*;
     pub use nessa_contract_machines::methods::*;
     pub use nessa_contract_people::methods::*;
@@ -57,6 +59,31 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    ConversationRead
+    ConversationReadEarlier
+    ConversationPeek
+    ConversationList
+    ConversationObserve
+    ConversationWhoami
+    ConversationReadTranscript
+    ConversationSearchTranscript
+    ConversationReadAttachment
+    ConversationCreate
+    ConversationFork
+    ConversationSetProfile
+    ConversationSend
+    ConversationSteer
+    ConversationStop
+    ConversationReceipt
+    ConversationMessage
+    ConversationMessageStatus
+    ConversationAnswer
+    ConversationAnswerQuestion
+    ConversationCancel
+    ConversationPermissionReview
+    ConversationQuestionReview
+    ConversationWebhookCursor
+    ConversationWebhookReset
     ConversationRename
     ConversationArchive
     ConversationUnarchive
@@ -277,6 +304,7 @@ answered_by_areas! {
     McpSendMessage
     McpUpdateModelContext
     McpReleaseApp
+    ArtifactRead
     ArtifactGet
     ArtifactVersions
     ArtifactComments
@@ -294,6 +322,9 @@ answered_by_areas! {
     ArtifactDelete
     ArtifactLink
     ArtifactUnlink
+    IssueCreate
+    IssueList
+    IssueRead
     IssueReadText
     IssueChildren
     IssueReadGithub
@@ -303,7 +334,82 @@ answered_by_areas! {
     IssueSetHelper
     IssueComment
     IssueLinkExternal
+    IssueReadSource
+    IssueSetSource
+    IssueSync
+    IssueSlot
+    IssueSlotCall
+    IssueSlotClose
+    ProvidersProbe
+    ProvidersCloseIssue
+    AppsTrusted
+    AppsUntrust
+    AppsStarter
+    AppsReview
+    AppsInstall
+    AppsUpdate
+    AppsInstalled
+    AppsRead
+    AppsCatalogue
+    AppsCatalogueRead
+    AppsUninstall
+    AppsApproveVersion
+    AppsBlockSource
+    AppsSetMounted
+    AppsPermissions
+    AppsSetPermission
+    AppsIssueCredential
+    AppsRevokeCredentials
+    AppsStop
+    AppsTransferBegin
+    AppsTransferWrite
+    AppsTransferRead
     DevicesList
+    RemoteList
+    RemoteAdd
+    RemoteRemove
+    RemoteCredential
+    CloudBoxesList
+    CloudBoxesCreate
+    CloudBoxesEnsure
+    CloudBoxesWake
+    CloudBoxesSleep
+    CloudBoxesRename
+    CloudBoxesDelete
+    CloudBoxesRemove
+    PairingCreate
+    PairingPending
+    PairingStatus
+    PairingApprove
+    PairingDeny
+    PairingCancel
+    PairingSetLinking
+    PairingSetTunnel
+    PairingTunnel
+    PhoneEndpoint
+    PhoneAuthorize
+    PhoneStatus
+    PeerEnroll
+    PeerList
+    PeerForget
+    PeerRelay
+    PeerFollow
+    VaultStatus
+    VaultSetup
+    VaultUnlock
+    VaultChangePassphrase
+    VaultMakeRecoveryCode
+    VaultConfirmRecoveryCode
+    VaultUnlockWithRecoveryCode
+    VaultLock
+    BudgetList
+    BudgetSet
+    BudgetRemove
+    ModelUsageList
+    UsageSummary
+    ModelAccountGet
+    ModelAccountSetKey
+    ModelAccountClearKey
     AgentsList
     AgentsDescribe
     AgentsRuntimeStatus
@@ -324,6 +430,73 @@ answered_by_areas! {
     AwayKeySave
     AwayKeyForget
     AwayKeyLend
+    NessaCloudStatus
+    NessaCloudSignIn
+    NessaCloudCancelSignIn
+    NessaCloudDisconnect
+    NessaCloudHooksList
+    NessaCloudHooksCreate
+    NessaCloudHooksSetSigningSecret
+    NessaCloudHooksRevoke
+    NessaCloudHooksDeadLetters
+    NessaCloudHooksDismissDeadLetter
+    DocJoin
+    DocKeep
+    DocPersonKey
+    DocPart
+    DocChange
+    DocPresence
+    DocDone
+    DocLeave
+    PageList
+    PageFind
+    PageRead
+    PageReleases
+    PageSaves
+    PageVisits
+    PagePublish
+    PageRestore
+    PageRestoreSave
+    PageSetAccess
+    PageReplaceLink
+    PageSetOptions
+    PageSetLive
+    PageSetServerUnlock
+    PageTakeDown
+    PageDelete
+    PageInvite
+    PageSetRole
+    PageRemovePerson
+    PagePublishDraft
+    PageCloseDraft
+    PagePeople
+    PageCopy
+    PageCheckOut
+    PageStanding
+    CopiesStatus
+    CopiesSet
+    CopiesSetArtifact
+    CopiesComputers
+    CopiesList
+    CopiesFind
+    CopiesRead
+    AccountKeyStatus
+    AccountKeyCreate
+    AccountKeyRequestApproval
+    AccountKeyConfirmRequest
+    AccountKeyCancelRequest
+    AccountKeyApprovals
+    AccountKeyApprove
+    AccountKeyDeny
+    AccountKeyRecover
+    AccountKeyDevices
+    AccountKeyRemoveDevice
+    AccountKeySignOutDevice
+    AccountKeyReplaceCode
+    AccountKeyAcceptReplaced
+    AccountKeySetServerAccess
+    AccountKeyUnlocks
+    NessaCloudUsage
 }
 
 pub(super) use answered_by_an_area;
@@ -371,6 +544,8 @@ pub(super) async fn answer_in_a_lane(
     connected: AuthenticatedSession,
     frame: RequestFrame,
     gate: &dyn Gate,
+    client: Option<&str>,
+    asks: Arc<dyn AskAgain>,
     journaled: Journaled,
 ) -> OutgoingMessage {
     let run = request_runs::begin(&state.runs, &frame);
@@ -383,7 +558,7 @@ pub(super) async fn answer_in_a_lane(
     } = frame;
     let connected = state
         .connection_work
-        .connected(&connected, None, None, standing_of(state));
+        .connected(&connected, None, client, asks);
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
@@ -458,6 +633,10 @@ impl AskAgain for AsTheyStandNow {
         super::socket::admit_now(&self.0, session, method)
             .await
             .is_ok()
+    }
+
+    async fn may_reach(&self, _: &'static str, _: &str) -> Result<bool, AccessError> {
+        Err(AccessError::Denied)
     }
 }
 

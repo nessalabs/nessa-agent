@@ -16,7 +16,7 @@ sources:
   - crates/nessa-conversation/src/application/service/sending/resumption.rs
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-conversation/src/application/service/reading/event_read.rs
-  - crates/nessa-gateway/src/product/conversation.rs
+  - crates/nessa-gateway-sessions/src/sending/handlers.rs
   - src/desktop/workspace/model/retry.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
   - src/desktop/workspace/ui/transcript/message-caption.tsx

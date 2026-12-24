@@ -39,7 +39,6 @@ use nessa_protocol::pairing::{
 };
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
-    agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
     conversation::{
         application::{
@@ -71,12 +70,6 @@ fn access_policy() -> Arc<CedarConversationAccessPolicy> {
     Arc::new(CedarConversationAccessPolicy::new().unwrap())
 }
 
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 /// The registry's device verifier, as composition supplies it.
 struct Devices(Arc<nessa_auth::adapters::local::LocalCredentialStore>);
 impl DeviceCredentials for Devices {
@@ -183,7 +176,9 @@ fn sessions_on(
             clock: Arc::new(super::support::Time),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
     .with_passive_read(
@@ -199,6 +194,9 @@ fn sessions_on(
     )))
     .with_record_source(Arc::new(PrunedRecords))
     .with_areas(super::support::this_gateway());
+    let state = state
+        .clone()
+        .with_areas(super::sessions_area::sessions(&state, None));
     Arc::new(
         NativeSessions::new(state, devices)
             .with_record_mount(Some(record_mounted), fixture.registry.clone()),

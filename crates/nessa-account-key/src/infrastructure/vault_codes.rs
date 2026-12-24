@@ -58,12 +58,8 @@ impl VaultCodes {
         if !self.vault.is_open_for(&lease) {
             return false;
         }
-        let mut lent = self.lease.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_new = !lent
-            .as_ref()
-            .is_some_and(|held| self.vault.is_open_for(held));
-        *lent = Some(lease);
-        is_new
+        *self.lease.lock().unwrap_or_else(PoisonError::into_inner) = Some(lease);
+        true
     }
 
     fn lent(&self) -> Option<Lease> {

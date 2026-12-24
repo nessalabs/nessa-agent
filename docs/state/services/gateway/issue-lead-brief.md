@@ -12,7 +12,7 @@ summary: Every lead assignment is owed one brief, written in the transaction
   whose conversation is gone is ended.
 sources:
   - docs/state/tla/services/gateway/IssueLeadBrief.tla
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/opening.rs
   - crates/nessa-gateway-work/src/issues/changes.rs
   - crates/nessa-issues/src/application/briefs.rs
   - crates/nessa-issues/src/infrastructure/briefs.rs

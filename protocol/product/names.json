@@ -4154,15 +4154,13 @@
       "owner.surface": "window.own"
     },
     "second_right.rs": {
+      "artifacts.change": "artifacts.change",
       "owner.surface": "window.own"
     },
-    "webhook_reset.rs": {
+    "webhook_places.rs": {
       "sessions.history": "sessions.history"
     },
-    "page_builds.rs": {
-      "artifacts.change": "artifacts.change"
-    },
-    "nessa_cloud_hooks.rs": {
+    "hook_chats.rs": {
       "sessions.change": "sessions.change"
     }
   },
@@ -4175,13 +4173,7 @@
     "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
       "conversation.setUsageLimitAutoContinue"
     ],
-    "crates/nessa-gateway/src/nessa_cloud/publish/agent.rs": ["page.publish"],
-    "crates/nessa-gateway/src/product/account_key.rs": ["accountKey.approve"],
-    "crates/nessa-gateway/src/product/nessa_cloud.rs": ["accountKey.approve"],
-    "crates/nessa-gateway/src/product/webhook_reset.rs": [
-      "conversation.webhook.reset",
-      "conversation.webhook.cursor"
-    ]
+    "crates/nessa-gateway-cloud/src/nessa_cloud/publish/agent.rs": ["page.publish"]
   },
   "paired": {
     "permission": "sessions.history",
@@ -6420,6 +6412,11 @@
       "share_target_not_paired": "device_not_paired",
       "unsupported": "folder_not_supported"
     },
+    "RemoteErrorCode": {
+      "wrongGateway": "wrong_gateway",
+      "remote_already_added": "remote_exists",
+      "remote_limit": "remote_limit_reached"
+    },
     "ShareErrorCode": {
       "share_changed": "revision_moved",
       "share_capacity": "share_limit_reached",
@@ -6530,7 +6527,7 @@
       "unauthorized": "not_signed_in",
       "forbidden": "not_allowed",
       "response_too_large": "too_large",
-      "server_busy": "busy"
+      "temporarily_unavailable": "busy"
     },
     "PairingErrorCode": {
       "pairing_not_configured": "not_supported",
@@ -6584,7 +6581,6 @@
     },
     "VaultErrorCode": {
       "vault_unavailable": "unavailable",
-      "vault_forbidden": "not_allowed",
       "vault_busy": "busy",
       "vault_session_closed": "vault_connection_closed",
       "vault_session_owned": "vault_held_elsewhere",
@@ -6741,8 +6737,7 @@
     "DocErrorCode": {
       "not_available_yet": "not_supported",
       "live_full": "live_limit_reached",
-      "version_cap": "version_limit_reached",
-      "temporarily_unavailable": "busy"
+      "version_cap": "version_limit_reached"
     },
     "PageErrorCode": {
       "not_available_yet": "not_supported",
@@ -6756,13 +6751,11 @@
       "page_audit_unavailable": "audit_unavailable"
     },
     "CopiesErrorCode": {
-      "not_available_yet": "not_supported",
       "nessa_cloud_not_configured": "cloud_not_set_up",
       "nessa_cloud_not_connected": "cloud_not_connected",
       "nessa_cloud_upstream_unavailable": "cloud_unreachable",
       "request_conflict": "request_reused",
-      "copies_storage_unavailable": "unavailable",
-      "copies_audit_unavailable": "audit_unavailable"
+      "copies_storage_unavailable": "unavailable"
     },
     "AccountKeyErrorCode": {
       "not_available_yet": "not_supported",
@@ -6808,7 +6801,6 @@
       "audit_unavailable",
       "away_key_audit_unavailable",
       "aws_audit_unavailable",
-      "copies_audit_unavailable",
       "github_audit_unavailable",
       "nessa_cloud_audit_unavailable",
       "page_audit_unavailable",

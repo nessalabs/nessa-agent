@@ -149,13 +149,9 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
     }
 }
 
-struct Documents(Option<crate::live_docs::DocHub>);
-impl WhoReaches for Documents {
-    fn may_have_changed(&self) {
-        if let Some(documents) = &self.0 {
-            documents.ask_access_again();
-        }
-    }
+struct NoDocuments;
+impl WhoReaches for NoDocuments {
+    fn may_have_changed(&self) {}
 }
 
 pub(crate) fn with_people_area(
@@ -172,7 +168,7 @@ pub(crate) fn with_people_area(
         owned_work: owning_nothing(),
         people: people.clone(),
         clock: state.clock.clone(),
-        reaches: Arc::new(Documents(state.live_docs.clone())),
+        reaches: Arc::new(NoDocuments),
     };
     let people = PeopleArea {
         names: people,
@@ -443,48 +439,4 @@ fn the_largest_answers_fit_one_frame() {
     ] {
         assert!(bytes < budget, "{bytes}");
     }
-}
-
-#[tokio::test]
-async fn spec_livedoc_015_a_group_change_asks_again() {
-    use crate::live_docs::{DocHub, DocOwner};
-    use nessa_auth::domain::AppNamespace;
-    use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
-    use nessa_docs::domain::{DocId, PersonId};
-    use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
-    let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session_without_areas(MembershipRole::Admin, registry(&directory)).await;
-    let (doc, person) = (DocId::new("doc"), PersonId::new("principal"));
-    let (versions, access) = (MemoryVersions::new(200), MemoryAccess::default());
-    versions.publish(&doc, "plan");
-    access.allow(&doc, &person, Some(AccessAsk::Write));
-    let docs = Arc::new(LiveDocs::new(DocPorts {
-        merge: Arc::new(nessa_docs::infrastructure::YrsMerge),
-        log: Arc::new(MemoryDocLog::default()),
-        versions: Arc::new(versions),
-        access: Arc::new(access.clone()),
-        clock: Arc::new(ManualClock::default()),
-        document_bytes: 1024,
-    }));
-    let state = with_people_area(state.with_live_docs(DocHub::new(docs, None)), None);
-    let (desk, mut signals) = state.live_docs.as_ref().unwrap().connect(DocOwner {
-        organization: session.context().organization_id().clone(),
-        principal: session.context().principal_id().clone(),
-        app: AppNamespace::DEFAULT,
-        surface: "desktop".into(),
-    });
-    let joined = desk.join("doc", None).await.unwrap();
-    access.allow(&doc, &person, None);
-    let listed = call(&state, &session, "group.list", json!({}));
-    let listed = listed.await.unwrap();
-    let made = json!({
-        "revision": listed["revision"],
-        "parentId": listed["groups"][0]["id"],
-        "name": "Design",
-    });
-    call(&state, &session, "group.create", made).await.unwrap();
-    let told = signals.recv().await.unwrap();
-    assert_eq!(told.name, "doc.ended");
-    assert_eq!(told.payload["liveId"], joined.live_id.as_str());
-    assert_eq!(told.payload["reason"], "access_ended");
 }
