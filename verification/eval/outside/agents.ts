@@ -43,7 +43,12 @@ export const WORKS_ON_A_NEW_MACHINE = [
     call: {
       server: "nessa-agents",
       tool: "create_thread",
-      arguments: { access: "auto", message: "Say where you are", where: "new" },
+      arguments: {
+        access: "auto",
+        agent: "claude",
+        message: "Say where you are",
+        where: "new",
+      },
     },
     save: "thread",
     keepErrors: true,
