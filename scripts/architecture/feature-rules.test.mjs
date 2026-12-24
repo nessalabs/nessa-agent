@@ -36,9 +36,10 @@ test("scenarios after a proof, twice, or with no rule are refused", () => {
 })
 
 test("two files cannot give one rule number twice", () => {
-  assert.deepEqual(failuresOf("- **ONE-001**: This.", "- **ONE-001**: That."), [
-    "1.md:1: 0.md:1 already has ONE-001",
-  ])
+  for (const text of ["- **ONE-001**: This.", "- **ONE-001**: "])
+    assert.deepEqual(failuresOf(text, "- **ONE-001**: That."), [
+      "1.md:1: 0.md:1 already has ONE-001",
+    ])
 })
 
 test("names that are repeated, empty or badly written are refused", () => {

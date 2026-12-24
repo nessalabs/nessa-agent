@@ -1,4 +1,4 @@
-const rule = /^\s*(?:[-*+]\s+)?\*\*([A-Z][A-Z0-9]*-\d+)\*\*(?:\s*\[\w+\])*:\s*\S/
+const rule = /^\s*(?:[-*+]\s+)?\*\*([A-Z][A-Z0-9]*-\d+)\*\*(?:\s*\[\w+\])*:\s*.+$/
 const declaration = /^\s*(Required scenarios|Model rules)\s*:\s*(.*?)\s*$/i
 const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const names = {
