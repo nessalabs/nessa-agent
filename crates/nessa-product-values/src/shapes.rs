@@ -838,6 +838,10 @@ pub enum FollowErrorCode {
     ArtifactNotFound,
     #[serde(rename = "issue_not_permitted")]
     IssueNotPermitted,
+    #[serde(rename = "workflow_not_found")]
+    WorkflowNotFound,
+    #[serde(rename = "workflow_run_not_found")]
+    WorkflowRunNotFound,
     #[serde(rename = "events_unsupported")]
     EventsUnsupported,
     #[serde(rename = "event_history_pruned")]
@@ -853,6 +857,8 @@ impl FollowErrorCode {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::IssueNotPermitted => "issue_not_permitted",
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
             Self::EventsUnsupported => "events_unsupported",
             Self::EventHistoryPruned => "event_history_pruned",
             Self::EventHistoryGap => "event_history_gap",

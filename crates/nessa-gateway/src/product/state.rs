@@ -38,6 +38,7 @@ use nessa_telemetry::Runs;
 use std::{sync::Arc, time::Duration};
 
 use super::shown_agents::ShownAgents;
+use super::shown_workflows::ShownWorkflows;
 
 /// The receiver bindings, ownership and read grants a paired device's reads
 /// are admitted by.
@@ -96,6 +97,7 @@ pub struct ProductRouteState {
     pub conversation: ConversationRoutes,
     pub reads: ReadRoutes,
     pub agents: Arc<dyn ShownAgents>,
+    pub(crate) workflows: Option<Arc<dyn ShownWorkflows>>,
     pub files: FileRoutes,
     pub mcp: McpRoutes,
     pub linking: LinkingRoutes,
@@ -359,6 +361,7 @@ impl ProductRouteState {
             conversation: ConversationRoutes::default(),
             reads: ReadRoutes::default(),
             agents: dependencies.agents,
+            workflows: None,
             files: FileRoutes::default(),
             mcp: McpRoutes::default(),
             linking: LinkingRoutes::default(),
@@ -839,6 +842,11 @@ impl ProductRouteState {
     /// injects a clock it controls.
     pub fn with_view_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.view_clock = clock;
+        self
+    }
+
+    pub fn with_shown_workflows(mut self, workflows: Option<Arc<dyn ShownWorkflows>>) -> Self {
+        self.workflows = workflows;
         self
     }
 

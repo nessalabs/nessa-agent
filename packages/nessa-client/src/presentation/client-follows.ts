@@ -12,6 +12,9 @@ import {
   type IssuesFollowed,
   type IssuesFollowParams,
   type PluginRecord,
+  type WorkflowRun,
+  type WorkflowRunsListResult,
+  type WorkflowsListResult,
 } from "../generated/product.js"
 import type { pluginFollows } from "../generated/product-groups.js"
 import { agentsList } from "../protocol/agents-validate.js"
@@ -35,14 +38,16 @@ export type SessionViewOptions = Omit<FollowOptions, "after" | "shown"> & {
   readonly shown?: SessionViewCursor
 }
 
+type PictureOptions = Omit<FollowOptions, "after">
+
 export type ClientFollows = {
   readonly agents: {
-    follow(options?: Omit<FollowOptions, "after">): Following<AgentsListResult>
+    follow(options?: PictureOptions): Following<AgentsListResult>
   }
   readonly artifacts: {
     follow(
       artifactId: string,
-      options?: Omit<FollowOptions, "after"> & { readonly sessionId?: string },
+      options?: PictureOptions & { readonly sessionId?: string },
     ): Following<ArtifactsFollowed>
   }
   readonly issues: {
@@ -68,6 +73,14 @@ export type ClientFollows = {
       options?: FollowOptions,
     ): Following<SessionsListFollowed>
   }
+  readonly workflows: {
+    followList(options?: PictureOptions): Following<WorkflowsListResult>
+    followRunList(
+      workflowId: string,
+      options?: PictureOptions,
+    ): Following<WorkflowRunsListResult>
+    followRunView(runId: string, options?: PictureOptions): Following<WorkflowRun>
+  }
 }
 
 type Allowed = typeof pluginFollows
@@ -80,9 +93,9 @@ export type PluginFollows = {
 }
 
 export const pluginClientFollows = (follower: Follower): PluginFollows => {
-  const { agents, artifacts, issues, records, sessions } = clientFollows(follower)
+  const { sessions, ...open } = clientFollows(follower)
   const { follow, followView } = sessions
-  return { agents, artifacts, issues, records, sessions: { follow, followView } }
+  return { ...open, sessions: { follow, followView } }
 }
 
 export const clientFollows = (follower: Follower): ClientFollows => ({
@@ -163,6 +176,38 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           method: ProductMethod.SessionsFollowList,
           params: archived === undefined ? {} : { archived },
           read: (change) => conversationListFollowed(change, archived ?? false),
+        },
+        options,
+      ),
+  },
+  workflows: {
+    followList: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.WorkflowsFollowList,
+          params: {},
+          read: (change) =>
+            checkedChange("workflows.followList", change) as WorkflowsListResult,
+        },
+        options,
+      ),
+    followRunList: (workflowId, options) =>
+      follower.follow(
+        {
+          method: ProductMethod.WorkflowRunsFollowList,
+          params: { workflowId },
+          read: (change) =>
+            checkedChange("workflowRuns.followList", change) as WorkflowRunsListResult,
+        },
+        options,
+      ),
+    followRunView: (runId, options) =>
+      follower.follow(
+        {
+          method: ProductMethod.WorkflowRunsFollowView,
+          params: { runId },
+          read: (change) =>
+            checkedChange("workflowRuns.followView", change) as WorkflowRun,
         },
         options,
       ),

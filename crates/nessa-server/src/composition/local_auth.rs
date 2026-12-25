@@ -1684,6 +1684,7 @@ pub(super) async fn product_state(
     {
         workflow_tools.attach(service, workflows);
     }
+    product = product.with_shown_workflows(super::workflows::shown(workflows.as_ref()));
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),

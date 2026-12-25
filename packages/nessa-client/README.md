@@ -79,7 +79,8 @@ client.close()
   `sessionId`.
 
 - `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
-  `client.artifacts.follow`, `client.issues.follow` and, with a plugin's key,
+  `client.artifacts.follow`, `client.issues.follow`, `client.workflows.followList`,
+  `followRunList` and `followRunView` and, with a plugin's key,
   `client.records.follow` follow what changes. Each is a
   loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
   connection, throws only a refusal, and ends when it is left or its `signal` aborts.
@@ -364,7 +365,8 @@ A call no plugin may make is not there, and does not compile.
 
 A plugin follows with the same loops as any program, each with the permission that
 reading needs: `sessions.follow`, `sessions.followView`, `artifacts.follow`,
-`issues.follow` (its own project's), `agents.follow` and `records.follow`.
+`issues.follow` (its own project's), `agents.follow`, `records.follow`,
+`workflows.followList`, `workflows.followRunList` and `workflows.followRunView`.
 
 ```ts
 const held = new Map()

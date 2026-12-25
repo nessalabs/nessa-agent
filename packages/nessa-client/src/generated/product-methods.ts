@@ -682,12 +682,15 @@ import type {
   WorkflowRunParams,
   WorkflowRunSummary,
   WorkflowRunsAnswerParams,
+  WorkflowRunsFollowListParams,
+  WorkflowRunsFollowViewParams,
   WorkflowRunsGetStepParams,
   WorkflowRunsGetStepResult,
   WorkflowRunsListParams,
   WorkflowRunsListResult,
   WorkflowRunsStartParams,
   WorkflowsDeleteParams,
+  WorkflowsFollowListParams,
   WorkflowsGetParams,
   WorkflowsGetResult,
   WorkflowsListResult,
@@ -5367,6 +5370,12 @@ export interface ProductMethods {
     result: WorkflowsListResult
     errors: never
   }
+  "workflows.followList": {
+    params: WorkflowsFollowListParams
+    result: EmptyResult
+    change: WorkflowsListResult
+    errors: "follow_limit_reached"
+  }
   "workflows.get": {
     params: WorkflowsGetParams
     result: WorkflowsGetResult
@@ -5394,10 +5403,22 @@ export interface ProductMethods {
     result: WorkflowRunsListResult
     errors: "workflow_not_found"
   }
+  "workflowRuns.followList": {
+    params: WorkflowRunsFollowListParams
+    result: EmptyResult
+    change: WorkflowRunsListResult
+    errors: "follow_limit_reached" | "workflow_not_found"
+  }
   "workflowRuns.get": {
     params: WorkflowRunParams
     result: WorkflowRun
     errors: "workflow_run_not_found"
+  }
+  "workflowRuns.followView": {
+    params: WorkflowRunsFollowViewParams
+    result: EmptyResult
+    change: WorkflowRun
+    errors: "follow_limit_reached" | "workflow_run_not_found"
   }
   "workflowRuns.getStep": {
     params: WorkflowRunsGetStepParams

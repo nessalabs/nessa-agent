@@ -465,12 +465,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "computeJobs.get",
     "computeJobs.stop",
     "workflows.list",
+    "workflows.followList",
     "workflows.get",
     "workflows.save",
     "workflows.delete",
     "workflows.runScript",
     "workflowRuns.list",
+    "workflowRuns.followList",
     "workflowRuns.get",
+    "workflowRuns.followView",
     "workflowRuns.getStep",
     "workflowRuns.start",
     "workflowRuns.answer",
@@ -948,12 +951,15 @@ pub enum ProductMethod {
     ComputeJobsGet,
     ComputeJobsStop,
     WorkflowsList,
+    WorkflowsFollowList,
     WorkflowsGet,
     WorkflowsSave,
     WorkflowsDelete,
     WorkflowsRunScript,
     WorkflowRunsList,
+    WorkflowRunsFollowList,
     WorkflowRunsGet,
+    WorkflowRunsFollowView,
     WorkflowRunsGetStep,
     WorkflowRunsStart,
     WorkflowRunsAnswer,
@@ -1428,12 +1434,15 @@ impl ProductMethod {
         ProductMethod::ComputeJobsGet,
         ProductMethod::ComputeJobsStop,
         ProductMethod::WorkflowsList,
+        ProductMethod::WorkflowsFollowList,
         ProductMethod::WorkflowsGet,
         ProductMethod::WorkflowsSave,
         ProductMethod::WorkflowsDelete,
         ProductMethod::WorkflowsRunScript,
         ProductMethod::WorkflowRunsList,
+        ProductMethod::WorkflowRunsFollowList,
         ProductMethod::WorkflowRunsGet,
+        ProductMethod::WorkflowRunsFollowView,
         ProductMethod::WorkflowRunsGetStep,
         ProductMethod::WorkflowRunsStart,
         ProductMethod::WorkflowRunsAnswer,
@@ -1910,12 +1919,15 @@ impl ProductMethod {
             "computeJobs.get" => Some(ProductMethod::ComputeJobsGet),
             "computeJobs.stop" => Some(ProductMethod::ComputeJobsStop),
             "workflows.list" => Some(ProductMethod::WorkflowsList),
+            "workflows.followList" => Some(ProductMethod::WorkflowsFollowList),
             "workflows.get" => Some(ProductMethod::WorkflowsGet),
             "workflows.save" => Some(ProductMethod::WorkflowsSave),
             "workflows.delete" => Some(ProductMethod::WorkflowsDelete),
             "workflows.runScript" => Some(ProductMethod::WorkflowsRunScript),
             "workflowRuns.list" => Some(ProductMethod::WorkflowRunsList),
+            "workflowRuns.followList" => Some(ProductMethod::WorkflowRunsFollowList),
             "workflowRuns.get" => Some(ProductMethod::WorkflowRunsGet),
+            "workflowRuns.followView" => Some(ProductMethod::WorkflowRunsFollowView),
             "workflowRuns.getStep" => Some(ProductMethod::WorkflowRunsGetStep),
             "workflowRuns.start" => Some(ProductMethod::WorkflowRunsStart),
             "workflowRuns.answer" => Some(ProductMethod::WorkflowRunsAnswer),
@@ -2392,12 +2404,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsGet => "computeJobs.get",
             ProductMethod::ComputeJobsStop => "computeJobs.stop",
             ProductMethod::WorkflowsList => "workflows.list",
+            ProductMethod::WorkflowsFollowList => "workflows.followList",
             ProductMethod::WorkflowsGet => "workflows.get",
             ProductMethod::WorkflowsSave => "workflows.save",
             ProductMethod::WorkflowsDelete => "workflows.delete",
             ProductMethod::WorkflowsRunScript => "workflows.runScript",
             ProductMethod::WorkflowRunsList => "workflowRuns.list",
+            ProductMethod::WorkflowRunsFollowList => "workflowRuns.followList",
             ProductMethod::WorkflowRunsGet => "workflowRuns.get",
+            ProductMethod::WorkflowRunsFollowView => "workflowRuns.followView",
             ProductMethod::WorkflowRunsGetStep => "workflowRuns.getStep",
             ProductMethod::WorkflowRunsStart => "workflowRuns.start",
             ProductMethod::WorkflowRunsAnswer => "workflowRuns.answer",
@@ -2873,12 +2888,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsGet => Some("compute.manage"),
             ProductMethod::ComputeJobsStop => Some("compute.manage"),
             ProductMethod::WorkflowsList => Some("workflows.read"),
+            ProductMethod::WorkflowsFollowList => Some("workflows.read"),
             ProductMethod::WorkflowsGet => Some("workflows.read"),
             ProductMethod::WorkflowsSave => Some("workflows.change"),
             ProductMethod::WorkflowsDelete => Some("workflows.change"),
             ProductMethod::WorkflowsRunScript => Some("workflows.change"),
             ProductMethod::WorkflowRunsList => Some("workflows.read"),
+            ProductMethod::WorkflowRunsFollowList => Some("workflows.read"),
             ProductMethod::WorkflowRunsGet => Some("workflows.read"),
+            ProductMethod::WorkflowRunsFollowView => Some("workflows.read"),
             ProductMethod::WorkflowRunsGetStep => Some("workflows.read"),
             ProductMethod::WorkflowRunsStart => Some("workflows.change"),
             ProductMethod::WorkflowRunsAnswer => Some("workflows.change"),
@@ -3810,6 +3828,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::WorkflowsFollowList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::WorkflowsGet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3835,11 +3858,25 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::WorkflowRunsFollowList => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Workflows,
+                    access: nessa_types::app_rights::AppRightAccess::Read,
+                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
+                })
+            }
             ProductMethod::WorkflowRunsGet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::WorkflowRunsFollowView => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Workflows,
+                    access: nessa_types::app_rights::AppRightAccess::Read,
+                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
+                })
+            }
             ProductMethod::WorkflowRunsGetStep => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4335,12 +4372,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsGet => false,
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::WorkflowsList => false,
+            ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
             ProductMethod::WorkflowsSave => false,
             ProductMethod::WorkflowsDelete => false,
             ProductMethod::WorkflowsRunScript => false,
             ProductMethod::WorkflowRunsList => false,
+            ProductMethod::WorkflowRunsFollowList => false,
             ProductMethod::WorkflowRunsGet => false,
+            ProductMethod::WorkflowRunsFollowView => false,
             ProductMethod::WorkflowRunsGetStep => false,
             ProductMethod::WorkflowRunsStart => false,
             ProductMethod::WorkflowRunsAnswer => false,
@@ -4816,12 +4856,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsGet => false,
             ProductMethod::ComputeJobsStop => true,
             ProductMethod::WorkflowsList => false,
+            ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
             ProductMethod::WorkflowsSave => true,
             ProductMethod::WorkflowsDelete => true,
             ProductMethod::WorkflowsRunScript => false,
             ProductMethod::WorkflowRunsList => false,
+            ProductMethod::WorkflowRunsFollowList => false,
             ProductMethod::WorkflowRunsGet => false,
+            ProductMethod::WorkflowRunsFollowView => false,
             ProductMethod::WorkflowRunsGetStep => false,
             ProductMethod::WorkflowRunsStart => true,
             ProductMethod::WorkflowRunsAnswer => true,
@@ -5297,12 +5340,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsGet => ProductLane::Requests,
             ProductMethod::ComputeJobsStop => ProductLane::Controls,
             ProductMethod::WorkflowsList => ProductLane::Requests,
+            ProductMethod::WorkflowsFollowList => ProductLane::Requests,
             ProductMethod::WorkflowsGet => ProductLane::Requests,
             ProductMethod::WorkflowsSave => ProductLane::Requests,
             ProductMethod::WorkflowsDelete => ProductLane::Requests,
             ProductMethod::WorkflowsRunScript => ProductLane::Requests,
             ProductMethod::WorkflowRunsList => ProductLane::Requests,
+            ProductMethod::WorkflowRunsFollowList => ProductLane::Requests,
             ProductMethod::WorkflowRunsGet => ProductLane::Requests,
+            ProductMethod::WorkflowRunsFollowView => ProductLane::Requests,
             ProductMethod::WorkflowRunsGetStep => ProductLane::Requests,
             ProductMethod::WorkflowRunsStart => ProductLane::Requests,
             ProductMethod::WorkflowRunsAnswer => ProductLane::Requests,
@@ -7008,6 +7054,9 @@ impl ProductMethod {
             ProductMethod::WorkflowsList => {
                 decodes::<nessa_contract_work::methods::WorkflowsList>(params)
             }
+            ProductMethod::WorkflowsFollowList => {
+                decodes::<nessa_contract_work::methods::WorkflowsFollowList>(params)
+            }
             ProductMethod::WorkflowsGet => {
                 decodes::<nessa_contract_work::methods::WorkflowsGet>(params)
             }
@@ -7023,8 +7072,14 @@ impl ProductMethod {
             ProductMethod::WorkflowRunsList => {
                 decodes::<nessa_contract_work::methods::WorkflowRunsList>(params)
             }
+            ProductMethod::WorkflowRunsFollowList => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsFollowList>(params)
+            }
             ProductMethod::WorkflowRunsGet => {
                 decodes::<nessa_contract_work::methods::WorkflowRunsGet>(params)
+            }
+            ProductMethod::WorkflowRunsFollowView => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsFollowView>(params)
             }
             ProductMethod::WorkflowRunsGetStep => {
                 decodes::<nessa_contract_work::methods::WorkflowRunsGetStep>(params)

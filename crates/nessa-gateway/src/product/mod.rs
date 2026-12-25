@@ -18,6 +18,7 @@ mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
 pub mod shown_agents;
+pub mod shown_workflows;
 mod socket;
 mod state;
 pub mod turn_timing;

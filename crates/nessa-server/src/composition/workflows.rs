@@ -1,13 +1,22 @@
 use std::{path::Path, sync::Arc};
 
+use async_trait::async_trait;
 use nessa_conversation::application::ConversationService;
-use nessa_gateway_work::workflows::ServiceAgents;
-use nessa_workflows::application::{StepWork, WorkflowParts, Workflows};
+use nessa_gateway_work::workflows::{ServiceAgents, ShownWorkflows};
+use nessa_workflows::{
+    application::{StepWork, WorkflowParts, Workflows},
+    domain::Owner,
+};
 use nessa_workflows_keel::{
     in_background, KeelEngine, ProcessScripts, ScriptLimits, SqlWorkflows, WorkflowDatabase,
 };
+use serde_json::Value;
+use tokio::sync::watch;
 
 use super::local_auth::conversation_root;
+use crate::product::shown_workflows::{
+    ShownWorkflows as Followable, WorkflowsOwner, WorkflowsPicture,
+};
 
 pub(super) fn compose(
     namespace: &Path,
@@ -51,4 +60,34 @@ pub(super) fn compose(
         scripts,
         in_background,
     }))
+}
+
+pub(super) fn shown(workflows: Option<&Arc<Workflows>>) -> Option<Arc<dyn Followable>> {
+    let workflows = workflows?.clone();
+    Some(Arc::new(Pictures(ShownWorkflows(workflows))))
+}
+
+struct Pictures(ShownWorkflows);
+
+#[async_trait]
+impl Followable for Pictures {
+    fn changes(&self) -> watch::Receiver<u64> {
+        self.0.changes()
+    }
+
+    async fn shown(
+        &self,
+        owner: &WorkflowsOwner,
+        what: &WorkflowsPicture,
+    ) -> Result<Value, &'static str> {
+        let owner = Owner {
+            organization: owner.organization.clone(),
+            person: owner.person.clone(),
+        };
+        match what {
+            WorkflowsPicture::List => self.0.list(&owner).await,
+            WorkflowsPicture::RunsOf(workflow) => self.0.runs(&owner, workflow).await,
+            WorkflowsPicture::Run(run) => self.0.run(&owner, run).await,
+        }
+    }
 }

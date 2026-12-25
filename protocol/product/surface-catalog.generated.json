@@ -41,6 +41,18 @@
       "reason": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands."
     },
     {
+      "method": "workflows.followList",
+      "reason": "Follows the person's workflows by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "workflowRuns.followList",
+      "reason": "Follows a workflow's runs by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "workflowRuns.followView",
+      "reason": "Follows one run by a stream of events after the answer. One call would drop the stream."
+    },
+    {
       "method": "records.follow",
       "reason": "Follows the app's records by a stream of events after the answer. One call would drop the stream."
     },

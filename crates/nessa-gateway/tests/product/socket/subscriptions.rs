@@ -48,7 +48,7 @@ mod provider_probe;
 mod guests;
 
 #[path = "following/mod.rs"]
-mod following;
+pub(in crate::product) mod following;
 use following::refusal;
 
 /// A socket whose writes the test can hold: while the gate is shut, a flush

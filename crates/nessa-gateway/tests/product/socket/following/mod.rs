@@ -9,6 +9,7 @@ pub(super) mod held_list;
 mod issues;
 mod list;
 mod view;
+pub(in crate::product) mod workflows;
 
 impl Client {
     async fn follow_agents(&mut self, follow: &str) -> Value {
