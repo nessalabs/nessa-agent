@@ -197,12 +197,12 @@ export default story(
       await first.page.keyboard.press("ControlOrMeta+KeyN")
       const home = first.page.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
       await waitFor(
-        () => home.locator("textarea").count(),
+        () => home.locator("[data-composer-field]").count(),
         (count) => count > 0,
         abort,
         "new session composer in first browser",
       )
-      await home.locator("textarea").fill(promptText)
+      await home.locator("[data-composer-field]").fill(promptText)
       await home.getByRole("button", { name: "Send" }).click()
 
       const started = await waitFor(

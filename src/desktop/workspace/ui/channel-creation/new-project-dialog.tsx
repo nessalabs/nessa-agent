@@ -34,6 +34,7 @@ import {
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { withLink } from "./project-links"
 import "./new-project-dialog.css"
+import { composing } from "../../../ui/composing"
 
 const createChord = isMac ? "⌘↩" : "Ctrl ↩"
 
@@ -92,7 +93,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return
+    if (composing(event)) return
     if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault()
       create()
@@ -160,7 +161,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
               )
             }
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (composing(event)) return
               if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
                 event.preventDefault()
                 create()
@@ -201,7 +202,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
               disabled={creating}
               onChange={(event) => setLink(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                if (event.key !== "Enter" || composing(event)) return
                 event.preventDefault()
                 event.stopPropagation()
                 if (addLink(link)) setLink("")

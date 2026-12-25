@@ -73,7 +73,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   )
   assert.equal(
     root.scripts.architecture,
-    "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
+    "node --test scripts/architecture/*.test.mjs verification/eval/census/*.test.mjs && node scripts/check-architecture.mjs",
   )
   assert.match(workflow, /node --test scripts\/architecture\/\*\.test\.mjs/)
   assert.match(workflow, /node scripts\/check-architecture\.mjs/)

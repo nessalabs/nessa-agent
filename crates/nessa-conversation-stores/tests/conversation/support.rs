@@ -1902,6 +1902,7 @@ pub struct ProviderFactory {
     pub consume_before_answer_gate: AtomicBool,
     /// Return the controller's actual confirmed selection for successful corpus fixtures.
     pub answer_succeeds: AtomicBool,
+    pub answer_failure_needs_close: AtomicBool,
     pub answer_started: Notify,
     pub answer_gate: Mutex<Option<Receiver<()>>>,
     pub answer_failure: Mutex<Option<(AgentError, PermissionSelectionState)>>,
@@ -2281,6 +2282,15 @@ struct ModeAgentSource {
     audit: Arc<dyn ExecutionAudit>,
 }
 impl ConversationAgentSource for ModeAgentSource {
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        _: &'a crate::application::AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve_for(agent, model, mode)
+    }
     fn resolve_briefed<'a>(
         &'a self,
         agent: AgentId,
@@ -2572,7 +2582,10 @@ pub fn fixture_with_policy(
     let summaries = Arc::new(MemorySummaries::default());
     let repository = Arc::new(MemoryRepository::default());
     let (service, provider, _, _) = assemble_with(
-        access_policy,
+        Chosen {
+            agents: |provider| mode_agents(provider, Arc::new(AcceptingAudit)),
+            access_policy,
+        },
         ConversationLimits::default(),
         crate::infrastructure::in_process_environment().into(),
         Arc::new(MemoryListing {
@@ -2600,7 +2613,10 @@ fn assemble(
     Arc<InMemoryStorage>,
 ) {
     assemble_with(
-        crate::conversation_test_support::access_policy(),
+        Chosen {
+            agents: |provider| only(Arc::new(Provider::new(provider))),
+            access_policy: crate::conversation_test_support::access_policy(),
+        },
         limits,
         environment,
         listing,
@@ -2610,8 +2626,13 @@ fn assemble(
     )
 }
 
-fn assemble_with(
+struct Chosen {
+    agents: fn(Arc<ProviderFactory>) -> ConversationAgents,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+}
+
+fn assemble_with(
+    chosen: Chosen,
     limits: ConversationLimits,
     environment: crate::application::Environments,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2628,8 +2649,8 @@ fn assemble_with(
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy,
-            agents: only(Arc::new(Provider::new(provider.clone()))),
+            access_policy: chosen.access_policy,
+            agents: (chosen.agents)(provider.clone()),
             storage: storage.clone(),
             metadata: repository.clone(),
             mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
@@ -3314,10 +3335,14 @@ impl ProviderSessionBackend for Backend {
                         )
                     })?;
             }
+            let needs_close = &self.factory.answer_failure_needs_close;
+            let session = if needs_close.load(Ordering::SeqCst) {
+                ProviderSessionState::CleanupRequired
+            } else {
+                ProviderSessionState::Usable
+            };
             Err(ProviderOperationFailure::permission_answer(
-                error,
-                ProviderSessionState::Usable,
-                selection,
+                error, session, selection,
             ))
         })
     }

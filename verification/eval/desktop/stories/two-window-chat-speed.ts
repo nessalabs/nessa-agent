@@ -96,7 +96,7 @@ export default story(
       for (let sample = 1; sample <= SAMPLES; sample += 1) {
         const marker = `speed-${String(sample).padStart(3, "0")}-${conversationId}`
         await reply(`seen ${sample}`)
-        await dock.locator("textarea").fill(marker.padEnd(256, "."))
+        await dock.locator("[data-composer-field]").fill(marker.padEnd(256, "."))
         const [here, there] = await Promise.all([
           pageClock(sender.page),
           pageClock(viewer.page),

@@ -16,6 +16,7 @@ use super::{
     Environments, GrantedTerms, LeaseHold, LeaseRelease, LeaseScope, RequestedConversation,
     SubmissionMode, SubmittedMessage,
 };
+use crate::application::StopCause;
 use crate::conversation_test_support::{
     claude_erasers, AcceptingModeAudit, Provider, ProviderFactory, TestClock, DELETION_BUDGETS,
 };
@@ -29,6 +30,7 @@ use nessa_agent_domain::agent_execution::leases::{
     LeaseRefusal, LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile, SandboxProfiles,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_engine::handles::CloseError;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
@@ -1469,8 +1471,8 @@ async fn l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_op
     assert!(
         matches!(
             &failed,
-            ConversationError::Agent(AgentError::StorageDuringClose { cleanup_result, .. })
-                if cleanup_result.is_ok()
+            ConversationError::AgentKept(fault)
+                if fault.is_only_unsaved_records()
         ),
         "{failed:?}"
     );
@@ -1501,8 +1503,11 @@ async fn l7_l8_a_failed_cleanup_whose_records_cannot_be_saved_answers_both_and_k
     assert!(
         matches!(
             &failed,
-            ConversationError::Agent(AgentError::StorageDuringClose { cleanup_result, .. })
-                if matches!(cleanup_result.as_ref(), Err(AgentError::CleanupUncertain))
+            ConversationError::AgentKept(fault)
+                if matches!(
+                    fault.causes().collect::<Vec<_>>().as_slice(),
+                    [StopCause::Close(CloseError::Kept { .. }), StopCause::LeaseUnsaved(_), ..]
+                )
         ),
         "{failed:?}"
     );
@@ -1546,7 +1551,7 @@ async fn l5_a_desktop_stop_whose_cleanup_record_cannot_be_saved_says_so_and_the_
         matches!(
             &failed,
             ConversationError::Retirement(failures)
-                if matches!(failures.as_slice(), [(_, AgentError::StorageDuringClose { .. })])
+                if matches!(failures.as_slice(), [(_, fault)] if fault.causes().any(|cause| matches!(cause, StopCause::LeaseUnsaved(_))))
         ),
         "{failed:?}"
     );

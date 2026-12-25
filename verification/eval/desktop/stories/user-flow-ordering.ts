@@ -4,6 +4,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { sendAndExpectReply } from "../pages/workspace.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
+import { messageText } from "../pages/composer.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 
@@ -78,7 +79,7 @@ export default story(
 
     await chatRow(page, chatB).first().click()
     const draftB = "unsent draft owned by chat B"
-    const field = page.locator(`${FOCUSED_PANE} textarea`).first()
+    const field = page.locator(`${FOCUSED_PANE} [data-composer-field]`).first()
     await waitFor(
       () => field.count(),
       (count) => count === 1,
@@ -109,7 +110,7 @@ export default story(
 
     await chatRow(page, chatB).first().click()
     await waitFor(
-      async () => ((await field.count()) > 0 ? field.inputValue() : null),
+      async () => ((await field.count()) > 0 ? messageText(field) : null),
       (value) => value === draftB,
       abort,
       "chat B draft to remain intact after sending and clearing chat A",

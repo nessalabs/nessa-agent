@@ -31,7 +31,7 @@ impl ProviderSessionEraser for BindingSessionEraser {
                 .binding
                 .delete_session(session)
                 .await
-                .map_err(ConversationError::Agent)?;
+                .map_err(|error| ConversationError::not_started(&error))?;
             Ok(match deletion {
                 ProviderSessionDeletion::Deleted => ProviderSessionErasure::Deleted,
                 ProviderSessionDeletion::Archived => ProviderSessionErasure::Archived,

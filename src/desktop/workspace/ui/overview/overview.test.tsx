@@ -204,7 +204,7 @@ async function mount({
             ) : null}
             <main className="workspace-chat" {...{ [focusedPaneAttribute]: "" }}>
               <div className="desktop-composer">
-                <textarea aria-label="Message" />
+                <textarea data-composer-field aria-label="Message" />
               </div>
             </main>
           </div>

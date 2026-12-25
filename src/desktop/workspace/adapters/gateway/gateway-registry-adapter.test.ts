@@ -239,6 +239,55 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     registry.dispose()
   })
 
+  it.each([
+    { refreshToken: "r1", status: "connected", connects: 2 },
+    { refreshToken: undefined, status: "auth-refused", connects: 1 },
+  ])(
+    "after an expired hosted session closes, ends $status with refresh token $refreshToken",
+    async ({ refreshToken, status, connects }) => {
+      const { store } = memoryStore()
+      const remotes = [fakeRemoteClient("org-acme"), fakeRemoteClient("org-acme")]
+      let next = 0
+      const connectRemote: RemoteClientConnector = vi.fn(
+        async () => remotes[next++]!.client,
+      )
+      const clock = { now: 1000 }
+      const timers = new Set<() => void>()
+      const registry = createGatewayRegistry({
+        local: localStub,
+        store,
+        credentialStore: inMemoryGatewayCredentialStore(),
+        now: () => clock.now,
+        after: (_ms, run) => {
+          timers.add(run)
+          return () => timers.delete(run)
+        },
+        connectRemote,
+      })
+      await registry.add({
+        label: "Acme Corp",
+        url: "wss://acme.example.com",
+        credential: `nessa-hosted:${JSON.stringify({ token: "id", expiresAt: 60, refreshToken })}`,
+      })
+      const stop = registry.entry("org-acme")!.workspace.subscribe(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(registry.list()[1]?.status).toBe("connected")
+
+      remotes[0]!.emitState({
+        status: "closed",
+        error: new NessaConnectionClosedError(4003, ""),
+      })
+      clock.now = 60_000
+      for (const run of [...timers]) run()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(registry.list()[1]?.status).toBe(status)
+      expect(connectRemote).toHaveBeenCalledTimes(connects)
+      stop()
+      registry.dispose()
+    },
+  )
+
   it("restores persisted remote without credential as auth-refused with zero reconnects (R2-M1)", () => {
     const { store } = memoryStore([
       {

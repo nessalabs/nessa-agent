@@ -321,7 +321,6 @@ type ConversationState = {
   titleEdited?: boolean
   turns: Turn[]
   draft: MessageContent
-  /** Increments only when a failed send restores the draft, resetting the uncontrolled editor. */
   draftReset?: number
   /**
    * The refused turn whose message the draft was put back from, kept while the

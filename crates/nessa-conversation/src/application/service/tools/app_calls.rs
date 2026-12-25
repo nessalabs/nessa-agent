@@ -299,7 +299,7 @@ impl ConversationService {
             return false;
         };
         live.agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .is_some_and(|snapshot| {

@@ -2,7 +2,7 @@ use super::super::{ConversationService, LiveConversation};
 use crate::application::drive_tools::DriveTools;
 use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::executions::GrantInitiator;
-use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
+use nessa_agent_engine::handles::Phase;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_conversation_core::ConversationId;
 
@@ -85,8 +85,8 @@ impl ConversationService {
             return refused;
         }
         let _ = live.join_attachment_owner().await;
-        if live.agent.attachment_status().phase() != AttachmentPhase::Attached
-            || live.agent.approval_mode() != Some(ProviderApprovalMode::Ask)
+        if live.agent.state().phase() != Phase::Ready
+            || live.agent.settings().approval_mode() != Some(ProviderApprovalMode::Ask)
         {
             return refused;
         }

@@ -4,7 +4,7 @@ import { chatRow } from "../pages/rows.ts"
 import { openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const ATTACHMENT_CHIP = ".desktop-composer-image"
 const TRANSCRIPT = ".workspace-transcript"
 

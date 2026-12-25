@@ -7,8 +7,9 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 import { ACCESS_VALUES, chat, openChat, pickAccessMode } from "../pages/chat.ts"
-import { STEP_MS, seedConversation } from "../turns.ts"
+import { seedConversation } from "../turns.ts"
 
 export default story(
   {
@@ -117,10 +118,7 @@ export default story(
         abort,
         "view subscription to receive returned Ask revision",
       )
-      assert.equal(
-        await field.inputValue({ timeout: STEP_MS }),
-        "Keep this draft across mode changes",
-      )
+      assert.equal(await messageText(field), "Keep this draft across mode changes")
       assert.deepEqual(window.errors(), [])
     } finally {
       stop.abort()

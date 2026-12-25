@@ -2171,6 +2171,8 @@ pub enum IssueErrorCode {
     IssueSlotClosed,
     #[serde(rename = "issue_slot_limit_reached")]
     IssueSlotLimitReached,
+    #[serde(rename = "request_reused")]
+    RequestReused,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2204,6 +2206,7 @@ impl IssueErrorCode {
             Self::SessionNotStarted => "session_not_started",
             Self::IssueSlotClosed => "issue_slot_closed",
             Self::IssueSlotLimitReached => "issue_slot_limit_reached",
+            Self::RequestReused => "request_reused",
         }
     }
 }
@@ -2215,6 +2218,7 @@ impl nessa_product_values::ErrorCode for IssueErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuesCreateParams {
+    pub request_id: String,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2683,6 +2687,7 @@ pub struct IssuesCallSlotResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuesAddCommentParams {
+    pub request_id: String,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",

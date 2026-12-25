@@ -40,7 +40,7 @@ const SMOKE_MODEL_TURN = {
 
 async function sendInFocusedPane(page: Page, text: string): Promise<void> {
   const pane = page.locator("[data-pane-key][data-pane-focused]")
-  const field = pane.locator("textarea").first()
+  const field = pane.locator("[data-composer-field]").first()
   await field.waitFor({ timeout: UI_TIMEOUT_MS })
   await field.fill(text)
   await pane.getByRole("button", { name: "Send", exact: true }).click({
@@ -142,7 +142,7 @@ describe("AWS emulator end-to-end", () => {
             const home = adminPage.locator(
               "[data-pane-key][data-pane-focused] .workspace-pane-home",
             )
-            const homeField = home.locator("textarea")
+            const homeField = home.locator("[data-composer-field]")
             await homeField.waitFor({ timeout: UI_TIMEOUT_MS })
             await homeField.fill(openingPrompt)
             await home.getByRole("button", { name: "Send", exact: true }).click({
@@ -204,7 +204,7 @@ describe("AWS emulator end-to-end", () => {
               "read share renders read-only banner",
             )
             assert.equal(
-              await reading.locator("textarea").count(),
+              await reading.locator("[data-composer-field]").count(),
               0,
               "read share renders no composer",
             )
@@ -253,7 +253,7 @@ describe("AWS emulator end-to-end", () => {
 
             const commenting = await openSharedChat(bobPage, chatId, "comment", abort)
             const commentText = `Looks good from Bob ${runTag}`
-            await commenting.locator("textarea").fill(commentText)
+            await commenting.locator("[data-composer-field]").fill(commentText)
             await commenting.getByRole("button", { name: "Send", exact: true }).click({
               timeout: 15_000,
             })
@@ -338,7 +338,7 @@ describe("AWS emulator end-to-end", () => {
                 { do: "end" },
               ],
             })
-            await using.locator("textarea").fill(followUpPrompt)
+            await using.locator("[data-composer-field]").fill(followUpPrompt)
             await using.getByRole("button", { name: "Send", exact: true }).click({
               timeout: 15_000,
             })
@@ -711,7 +711,7 @@ describe("AWS emulator end-to-end", () => {
               await closeSettings(evePage, abort)
               const using = await openSharedChat(evePage, chatId, "use", abort)
               await mockCodex.queueTurn(SMOKE_MODEL_TURN)
-              await using.locator("textarea").fill(evePrompt)
+              await using.locator("[data-composer-field]").fill(evePrompt)
               await using.getByRole("button", { name: "Send", exact: true }).click({
                 timeout: 15_000,
               })

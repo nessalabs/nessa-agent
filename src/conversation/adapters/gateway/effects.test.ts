@@ -14,6 +14,7 @@ import {
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
   MAX_UPLOAD_BYTES,
   SessionErrorCode,
   CallFailed,
@@ -45,6 +46,7 @@ import {
   MAX_FILE_PATH_BYTES,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
+  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   STORED_IMAGE_TYPES,
 } from "../../model"
@@ -991,6 +993,7 @@ it("holds every message bound the model keeps to the one the protocol generated"
   // `protocol/product/v1.json`, so a schema change that nobody carried into the
   // model fails here rather than at the gateway.
   expect([...STORED_IMAGE_TYPES]).toEqual([...IMAGE_ATTACHMENT_TYPES])
+  expect(MAX_SEND_TEXT_BYTES).toBe(MAX_MESSAGE_TEXT_BYTES)
   expect(MAX_SEND_IMAGES).toBe(MAX_MESSAGE_IMAGES)
   expect(MAX_SEND_TOTAL_IMAGE_BYTES).toBe(MAX_MESSAGE_IMAGE_BYTES)
   // What one file may weigh to be attached at all is the upload path's bound.

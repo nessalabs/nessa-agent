@@ -70,7 +70,7 @@ impl ConversationService {
         let active_execution_id = self
             .live(id)
             .await
-            .and_then(|live| live.agent.active_execution_id())
+            .and_then(|live| live.agent.state().running().cloned())
             .map(|execution| execution.as_str().to_owned());
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?

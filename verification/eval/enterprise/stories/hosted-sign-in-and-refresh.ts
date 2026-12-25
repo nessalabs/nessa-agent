@@ -236,7 +236,7 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "hosted web window to sign in through OIDC",
           )
-          await webPage.locator("[data-pane-key] textarea").first().waitFor({
+          await webPage.locator("[data-pane-key] [data-composer-field]").first().waitFor({
             timeout: 30_000,
           })
           const at = new URL(webPage.url())

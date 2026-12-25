@@ -323,7 +323,7 @@ unless {
         resource.appRights.contains({ group: "sessions", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startChat") ||
         resource.appRights.contains({ group: "sessions", access: "change", reach: "everywhere" })) &&
-    (!resource.appAsks.contains("startCall") ||
+    (!resource.appAsks.containsAny(["startCall", "namedChat"]) ||
         resource.appRights.containsAny([
             { group: "sessions", access: "change", reach: "own" },
             { group: "sessions", access: "change", reach: "everywhere" }

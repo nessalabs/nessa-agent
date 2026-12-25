@@ -10,6 +10,7 @@ use crate::conversation_test_support::{
 };
 use crate::domain::Creation;
 use nessa_agent_engine::handles::ReviewError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -571,6 +572,7 @@ async fn terminal_inverse_intent_cannot_claim_ask_over_an_actual_auto_provider()
             .await
             .unwrap()
             .agent
+            .settings()
             .approval_mode(),
         Some(ProviderApprovalMode::Auto)
     );
@@ -586,6 +588,7 @@ async fn terminal_inverse_intent_cannot_claim_ask_over_an_actual_auto_provider()
             .await
             .unwrap()
             .agent
+            .settings()
             .approval_mode(),
         Some(ProviderApprovalMode::Ask)
     );
@@ -1795,7 +1798,10 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
     // The new attachment was put at the mode in force before the turn ran.
     assert_eq!(*provider.mode_updates.lock().unwrap(), [ApprovalMode::Full]);
     let live = service.resolve(&id, &caller()).await.unwrap();
-    assert_eq!(live.agent.approval_mode(), Some(ApprovalMode::Full));
+    assert_eq!(
+        live.agent.settings().approval_mode(),
+        Some(ApprovalMode::Full)
+    );
     drop(live);
     let sent = tokio::time::timeout(
         Duration::from_secs(5),
@@ -1858,10 +1864,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
         .unwrap();
     let live = service.resolve(&id, &caller()).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while !matches!(
-            live.agent.attachment_status().phase(),
-            nessa_agent_ports::agent_execution::agents::AttachmentPhase::Absent
-        ) {
+        while live.agent.state().may_hold_program() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1974,7 +1977,7 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
         .unwrap();
     let initial = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        initial.agent.approval_mode(),
+        initial.agent.settings().approval_mode(),
         Some(ProviderApprovalMode::Auto)
     );
     drop(initial);
@@ -1987,7 +1990,7 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
     assert_eq!(acknowledged, ConversationApprovalMode::Full);
     let reopened = service.read(id.clone(), caller()).await;
     let live = service.live_now(&id, &caller()).await.unwrap();
-    let actual = live.as_ref().map(|v| v.agent.approval_mode());
+    let actual = live.as_ref().map(|v| v.agent.settings().approval_mode());
     let updates = provider.mode_updates.lock().unwrap().clone();
     drop(live);
     service.shutdown().await.unwrap();
@@ -2036,7 +2039,7 @@ async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
         .unwrap()
         .unwrap()
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -2061,9 +2064,11 @@ async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
         .await;
     let reopened = service.read(id.clone(), caller()).await;
     let live = service.live_now(&id, &caller()).await.unwrap();
-    let native = live.as_ref().map(|live| live.agent.approval_mode());
+    let native = live
+        .as_ref()
+        .map(|live| live.agent.settings().approval_mode());
     let snapshot = match live.as_ref() {
-        Some(live) => live.agent.session_manager().snapshot().await,
+        Some(live) => live.agent.session().snapshot().await,
         None => None,
     };
     drop(live);
@@ -2182,7 +2187,7 @@ async fn cold_preset_without_sdk_configuration_remains_deferred() {
         ConversationApprovalMode::Full
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-    let mode = live.agent.approval_mode();
+    let mode = live.agent.settings().approval_mode();
     drop(live);
     service.shutdown().await.unwrap();
     assert_eq!(mode, Some(ProviderApprovalMode::Full));

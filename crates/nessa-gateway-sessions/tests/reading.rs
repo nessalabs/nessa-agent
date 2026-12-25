@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_contract_sessions::methods::{
     AttachmentsRead, SessionsGet, SessionsGetActiveTurn, SessionsGetEarlier, SessionsGetIdentity,
     SessionsGetTranscript, SessionsList, SessionsListAll, SessionsSearchTranscript,
@@ -349,7 +348,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::DeferredSourceUnavailable,
         E::DeferredSourceChanged,
         E::RevisionChanged,
-        E::Agent(AgentError::Closed),
+        E::Closed,
     ];
     let own = match method {
         "sessions.get" => vec![

@@ -12,6 +12,7 @@ use crate::application::{
 use crate::conversation_test_support::{MemoryRepository, ProviderFactory, RecordingModeAudit};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
@@ -103,7 +104,7 @@ impl Case {
 
     async fn pending(&self, application: Option<ConversationModelApplication>) {
         let live = self.service.resolve(&self.id, &self.actor).await.unwrap();
-        let prior = live.agent.provider_identity();
+        let prior = live.agent.about().agent().clone();
         let request = ConversationModelRequest {
             conversation_id: self.id.clone(),
             organization_id: self.actor.organization_id.clone(),
@@ -655,9 +656,9 @@ async fn spec_model_031_s2b_live_open_failed() {
     assert!(
         matches!(
             result,
-            Err(ConversationError::Agent(
-                AgentError::AuthenticationRequired { .. }
-            ))
+            Err(ConversationError::Start(StartFault::Provider(
+                ProviderFault::SignIn { .. }
+            )))
         ),
         "{result:?}"
     );
@@ -1219,7 +1220,7 @@ async fn attachment_authorization_refusal_ends_the_issued_lease() {
     );
     assert!(matches!(
         c.service.wait_for_slot(&c.id, slot).await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Start(StartFault::Closed))
     ));
     c.assert_closed().await;
     assert!(!c

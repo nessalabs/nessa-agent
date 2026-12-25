@@ -416,6 +416,7 @@ export type ProductShapeName =
   | "NessaCloudSignInState"
   | "NessaCloudStatus"
   | "NessaCloudTier"
+  | "NotAllowedDetails"
   | "OfferSubject"
   | "OrganizationDirectoryListing"
   | "OrganizationGetMembershipSourceResult"
@@ -2165,6 +2166,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudStatus:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"},"directory":{"$ref":"NessaCloudDirectoryState"}}}',
   NessaCloudTier: '{"type":["string"],"enum":["free","pro","max","custom"]}',
+  NotAllowedDetails:
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"missing":{"type":["string"],"minLength":1,"maxLength":64},"closed":{"type":["boolean"],"const":true}}}',
   OfferSubject:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","id"]}',
   OrganizationDirectoryListing: '{"type":["string"],"enum":["listed","hidden"]}',

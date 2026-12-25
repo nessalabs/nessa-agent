@@ -14,6 +14,8 @@ import {
 } from "../../browser/search-engine"
 import { customSearchTemplate } from "../../browser/browser-address"
 import { signOutOfAllSites } from "../../browser/browser-session"
+import { swipeRests, useSwipeRest } from "../../browser/swipe-rest"
+import { isMac } from "../../adapters/platform"
 import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
 import { CookieHelpersContext } from "./settings-wiring"
 
@@ -66,6 +68,7 @@ export function BrowserTab() {
   const native = hasNativeHost()
   const [engine, chooseEngine] = useSearchEngine()
   const [custom, setCustom] = useState(engine.id === "custom" ? engine.template : "")
+  const [rest, chooseRest] = useSwipeRest()
   const [customOpen, setCustomOpen] = useState(engine.id === "custom")
   const [signIn, setSignIn] = useState<SignInLabel>("kept")
   const cookieHelpers = useCookieHelpers()
@@ -141,6 +144,22 @@ export function BrowserTab() {
             />
           ) : undefined}
         </ItemRow>
+      </Group>
+      <Group title="Swipe between pages">
+        <ItemRow
+          label={setting("swipe-rest").label}
+          detail={setting("swipe-rest").detail}
+          setting="swipe-rest"
+          unavailable={!native || !isMac}
+          control={
+            <Choice
+              label={setting("swipe-rest").label}
+              value={rest}
+              options={swipeRests.map(({ id, label }) => ({ id, label }))}
+              onChange={chooseRest}
+            />
+          }
+        />
       </Group>
       <Group title="Sign-ins">
         <ItemRow

@@ -17,6 +17,12 @@ export const browserPage = {
           keywords: "google bing duckduckgo search engine",
         },
         {
+          id: "swipe-rest",
+          label: "Open a page you rest on",
+          detail: "Swipe with two fingers and keep dragging to see the list.",
+          keywords: "swipe back forward gesture trackpad history list seconds click",
+        },
+        {
           id: "browser-sign-out",
           label: "Sign out of all",
           keywords: "sign out sites cookies",

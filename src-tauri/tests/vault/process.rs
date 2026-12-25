@@ -154,7 +154,7 @@ fn a_lost_or_malformed_change_reply_is_uncertain_without_replay() {
         let command = serde_json::from_value(serde_json::json!({"operation":"changePassphrase","passphrase":"disposable replacement phrase"})).unwrap();
         let result = vault.command(command, vault.next_request());
         assert!(
-            matches!(result, Err(Failure::VaultChangeNotConfirmed)),
+            matches!(result, Err(Failure::VaultChangeUnconfirmed)),
             "{result:?}"
         );
         assert_eq!(std::fs::read(starts).unwrap(), b"x");
@@ -237,7 +237,7 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         assert!(
             matches!(
                 vault.command(change, vault.next_request()),
-                Err(Failure::VaultChangeNotConfirmed)
+                Err(Failure::VaultChangeUnconfirmed)
             ),
             "wrong-shaped change answer must remain uncertain"
         );

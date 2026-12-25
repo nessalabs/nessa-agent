@@ -675,11 +675,13 @@ export const screens = [
         .getByRole("textbox", { name: "Comment on the selection" })
         .fill("Why this order?")
       await pill.getByRole("button", { name: "Add to message" }).click()
-      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().waitFor()
+      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().click()
+      await page.locator("[data-quote-card]").waitFor()
       await page.waitForTimeout(400)
     },
     sources: [
       "src/desktop/ui/composer-quotes.",
+      "src/desktop/ui/quote-card.",
       "src/desktop/workspace/ui/transcript/quote-selection.",
     ],
   },
@@ -1096,6 +1098,24 @@ export const screens = [
       "src/desktop/ui/home.tsx",
       "src/desktop/workspace/adapters/in-memory/",
     ],
+  },
+  {
+    name: "composer-pills",
+    page: "/desktop.html",
+    ready: ".desktop-composer [data-composer-field][contenteditable=true]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(".desktop-composer [data-composer-field][contenteditable=true]")
+        .first()
+        .click()
+      await page.keyboard.type(
+        "/code-review @src/composer.tsx against https://github.com/nessalabs/nessa-agent/pull/2430 please",
+      )
+      await page.locator("[data-chip-id]").nth(2).waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/ui/composer-editor", "src/desktop/ui/composer-field."],
   },
   {
     name: "composer-menu",
@@ -3461,6 +3481,30 @@ export const screens = [
       "src/desktop/workspace/ui/link-preview/",
       "src/desktop/workspace/adapters/store/link-commands.ts",
     ],
+  },
+  {
+    name: "browser-swipe-back",
+    page: "/__lightbox/?state=browser-swipe-between-pages--back",
+    ready: '[data-page-swipe="pull"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
+  },
+  {
+    name: "browser-swipe-pages-before",
+    page: "/__lightbox/?state=browser-swipe-between-pages--pages-before",
+    ready: '[data-page-swipe="list"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
+  },
+  {
+    name: "browser-swipe-pages-after",
+    page: "/__lightbox/?state=browser-swipe-between-pages--pages-after",
+    ready: '[data-page-swipe="list"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
   },
   {
     name: "project-browser-split",

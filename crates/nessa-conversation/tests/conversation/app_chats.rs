@@ -1,5 +1,6 @@
 use super::*;
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_agent_engine::handles::Phase;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::application::{
     app_credential::{AppReach, AppReaches, AppRights},
@@ -916,9 +917,8 @@ async fn spec_appchats_003_a_steer_that_never_reached_the_turn_takes_nothing_fro
 async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered() {
     use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
     use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-    use nessa_agent_ports::agent_execution::{
-        agents::AttachmentPhase,
-        providers::{CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply},
+    use nessa_agent_ports::agent_execution::providers::{
+        CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply,
     };
     let backoff = crate::application::FailureBackoff {
         first: std::time::Duration::ZERO,
@@ -948,7 +948,7 @@ async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered(
         .unwrap();
     let live = chats.fixture.service.live(&id).await.unwrap();
     let (chats, ()) = tokio::join!(chats.restarted(), async {
-        reached(|| live.agent.attachment_status().phase() != AttachmentPhase::Attached).await;
+        reached(|| live.agent.state().phase() != Phase::Ready).await;
         cut_off.send(()).unwrap();
     });
     marks(&chats);

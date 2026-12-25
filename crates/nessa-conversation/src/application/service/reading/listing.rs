@@ -379,7 +379,7 @@ impl ConversationService {
             let pending = live.questions();
             let turn = live
                 .agent
-                .session_manager()
+                .session()
                 .read_snapshot(|snapshot| LiveTurn {
                     questions: question_entries(&pending, Some(snapshot), &|_| true),
                     ..live_turn(snapshot)

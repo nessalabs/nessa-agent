@@ -99,6 +99,8 @@ const SAID = [
   "waits for an answer: 1",
   "left alone: Denied.",
   "open again, nothing left: true",
+  "closed when it was done: true",
+  "read late, some of it gone: true, and it ends with 400.",
   "cut, and owed: true",
   "goes on under its id: true",
   "the old review: Err(NotWaiting)",
@@ -111,12 +113,23 @@ export function conversationFailures(said) {
   return missing.map((words) => `${EXAMPLE}: the conversation has no ${words}`)
 }
 
-function scriptedClaude(folder, name) {
+const COUNTING = {
+  when: "Count",
+  steps: [
+    { do: "text", chunks: Array.from({ length: 400 }, (_, index) => `${index + 1}.`) },
+    { do: "end" },
+  ],
+}
+
+function scriptedClaude(folder, name, more = []) {
   const program = join(folder, name)
+  const written = JSON.parse(readFileSync(join(root, SCRIPTED, `${name}.json`), "utf8"))
+  const turns = join(folder, `${name}.json`)
+  writeFileSync(turns, JSON.stringify({ ...written, turns: [...written.turns, ...more] }))
   const [node, agent, scenario] = [
     process.execPath,
     join(root, SCRIPTED, "scripted-agent.mjs"),
-    join(root, SCRIPTED, `${name}.json`),
+    turns,
   ].map((path) => `'${path.replaceAll("'", `'\\''`)}'`)
   writeFileSync(
     program,
@@ -178,7 +191,7 @@ function build(example, name, target) {
 
 function converse(program, scratch) {
   const records = join(scratch, "records")
-  const agent = scriptedClaude(scratch, "outside-example")
+  const agent = scriptedClaude(scratch, "outside-example", [COUNTING])
   for (const start of ["first", "second"]) {
     const said = run(EXAMPLE, program, [agent, records])
     console.log(`${start} start:\n${said}`)

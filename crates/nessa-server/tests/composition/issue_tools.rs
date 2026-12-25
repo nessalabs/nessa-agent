@@ -155,6 +155,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             owner(),
             Actor::Person(PrincipalId::new("person").unwrap()),
             CreateIssue {
+                named: None,
                 project: ProjectId::new("default").unwrap(),
                 title: Title::new("Fix export").unwrap(),
                 description: Description::new(&"x".repeat(Description::MAX_BYTES)).unwrap(),
@@ -405,6 +406,7 @@ async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
             owner(),
             Actor::Person(PrincipalId::new("person").unwrap()),
             CreateIssue {
+                named: None,
                 project: ProjectId::new("default").unwrap(),
                 title: Title::new("Rewrite the spec").unwrap(),
                 description: Description::new(&before).unwrap(),

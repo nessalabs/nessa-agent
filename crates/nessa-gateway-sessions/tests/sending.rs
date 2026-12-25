@@ -1,3 +1,4 @@
+use nessa_conversation::application::SendError;
 use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
@@ -553,8 +554,8 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             E::ApprovalModeUnavailable,
             E::ApprovalModeUncertain,
             E::Audit,
-            E::Agent(AgentError::Closed),
-            E::Agent(AgentError::AgentUnavailable),
+            E::Closed,
+            E::not_started(&AgentError::AgentUnavailable),
         ]
     };
     let binding = || {
@@ -567,8 +568,8 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             E::PrincipalLimitReached,
             E::Revoked,
             E::TurnRunning,
-            E::Agent(AgentError::SubmissionConflict),
-            E::Agent(AgentError::SubmissionUnresolved),
+            E::IdTaken,
+            E::Unresolved,
         ]
     };
     let own = match method {
@@ -580,7 +581,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             opening(),
             binding(),
             vec![
-                E::Agent(AgentError::SteeringUnconfirmed),
+                E::Send(Arc::new(SendError::Unanswered)),
                 E::RevokedAfterSave,
                 E::UnavailableAfterSave,
                 E::AskChanged,
@@ -597,17 +598,14 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         "turns.stop" => [
             opening(),
             vec![
-                E::Agent(AgentError::SubmissionConflict),
-                E::Agent(AgentError::SubmissionUnresolved),
+                E::IdTaken,
+                E::Unresolved,
                 E::RevokedAfterSave,
                 E::UnavailableAfterSave,
             ],
         ]
         .concat(),
-        "sessions.getReceipt" => vec![
-            E::Agent(AgentError::SubmissionConflict),
-            E::Agent(AgentError::SubmissionUnresolved),
-        ],
+        "sessions.getReceipt" => vec![E::IdTaken, E::Unresolved],
         "sessions.addNote" => [
             opening(),
             vec![E::IdempotencyConflict, E::MessageQuotaExceeded, E::Revoked],

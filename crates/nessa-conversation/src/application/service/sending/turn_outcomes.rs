@@ -35,7 +35,7 @@ impl ConversationService {
         };
         let recorded = live
             .agent
-            .session_manager()
+            .session()
             .record_turn_outcome(turn.clone(), outcome)
             .await;
         self.inner.live_changes.publish(&id);
@@ -55,7 +55,7 @@ impl ConversationService {
             let Ok(actor) = ActionContext::new("gateway", "turn_outcome", request) else {
                 return;
             };
-            let agent = live.handle.acting_as(actor.into());
+            let agent = live.agent.acting_as(actor.into());
             let Some(turn) = agent.turn(turn.as_str()).await else {
                 return;
             };

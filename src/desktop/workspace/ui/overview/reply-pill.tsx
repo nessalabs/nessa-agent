@@ -8,11 +8,16 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react"
+import { composerFieldAttribute } from "../../../model/composer-field"
 import { DesktopIcon } from "../../../ui/icons"
 import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectComposerDraft, selectSending } from "../../adapters/store/selectors"
+import { said } from "../../../ui/composer"
+import { ComposerSpoken } from "../../../ui/composer-spoken"
+import { useUnsendable } from "../panes/composer-unsendable"
+import { composing } from "../../../ui/composing"
 
 /**
  * Which session's reply pill holds the caret, or is to take it (⌘R), for as
@@ -91,9 +96,11 @@ export function ReplyPill({
     sizeReplyPill(textarea, draft)
   }, [draft, field])
 
+  const unsendable = useUnsendable(selection)
+
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
-    if (held || draft.trim() === "") return
+    if (held || draft.trim() === "" || unsendable) return
     void dispatch(
       sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
     )
@@ -102,6 +109,7 @@ export function ReplyPill({
   return (
     <div className="agents-reply" data-reply-for={sessionId}>
       <WorkspaceSendFailure sessionId={sessionId} />
+      <ComposerSpoken notes={[unsendable]} />
       <form
         className="desktop-composer agents-reply-pill"
         data-size="compact"
@@ -113,6 +121,7 @@ export function ReplyPill({
       >
         <textarea
           ref={field}
+          {...{ [composerFieldAttribute]: "" }}
           rows={1}
           aria-label={`Reply to ${agent}`}
           placeholder={`Reply to ${agent}…`}
@@ -132,8 +141,7 @@ export function ReplyPill({
               return
             }
             // Return sends; Shift-Return, and Return while composing a word, do not.
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-              return
+            if (event.key !== "Enter" || event.shiftKey || composing(event)) return
             event.preventDefault()
             send()
           }}
@@ -142,9 +150,10 @@ export function ReplyPill({
           type="submit"
           className="desktop-send agents-reply-send"
           aria-label="Send"
-          disabled={held || draft.trim() === ""}
-          {...tooltip(held ? "Chat isn’t connected yet" : "Send", {
-            shortcut: held ? undefined : "↩",
+          disabled={held || draft.trim() === "" || unsendable !== undefined}
+          {...said(unsendable)}
+          {...tooltip(held ? "Chat isn’t connected yet" : (unsendable?.text ?? "Send"), {
+            shortcut: held || unsendable ? undefined : "↩",
           })}
         >
           <DesktopIcon name="send" />

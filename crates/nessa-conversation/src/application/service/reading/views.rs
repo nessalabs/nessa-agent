@@ -41,7 +41,7 @@ impl ConversationService {
         // Waiting for an already opening slot must not retain old target authority.
         self.check_view_access(&id, &caller).await?;
         Ok(live
-            .and_then(|live| live.agent.active_execution_id())
+            .and_then(|live| live.agent.state().running().cloned())
             .map(|execution| execution.as_str().to_owned()))
     }
 
@@ -182,7 +182,7 @@ impl ConversationService {
             },
         };
         let (committed, order) = self.committed_with_order(&id).await?;
-        let active = live.agent.active_execution_id();
+        let active = live.agent.state().running().cloned();
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -193,7 +193,7 @@ impl ConversationService {
         if projection.replace_committed(&committed, &order, active.as_ref()) {
             projection.transcript_state(committed.state().into_view());
         }
-        let operation_capabilities = live.agent.operation_capabilities();
+        let operation_capabilities = *live.agent.about().operations();
         // The last known answer stands while the agent is being restored, so the
         // view never says no to what a send at the same moment would admit.
         let image_input = self
@@ -203,7 +203,7 @@ impl ConversationService {
             queue: true,
             steer: true,
             resume: operation_capabilities.session_resume(),
-            permissions: live.agent.capabilities().features().tool_use(),
+            permissions: live.agent.about().model_limits().features().tool_use(),
             image_input,
             agent_features: operation_capabilities.into_view(),
         });
@@ -382,7 +382,7 @@ impl ConversationService {
                     .get()
                     .and_then(|value| value.as_ref().ok().cloned())
             })
-            .and_then(|live| live.agent.active_execution_id());
+            .and_then(|live| live.agent.state().running().cloned());
         let (committed, order) = self.committed_with_order(id).await?;
         // Turns this gateway runs or holds queued are not ones a restart
         // left unresolved.

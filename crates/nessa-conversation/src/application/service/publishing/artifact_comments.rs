@@ -276,7 +276,7 @@ impl ConversationService {
                     .live(&chat)
                     .await
                     .ok_or(ConversationError::Unavailable)?;
-                let manager = live.agent.session_manager();
+                let manager = live.agent.session();
                 let written = manager.while_lease_writes(&lease, store.comment(write));
                 match written.await {
                     Ok(written) => written,

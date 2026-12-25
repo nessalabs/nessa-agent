@@ -33,6 +33,7 @@
 //! earliest the environment's deadline can be. The environment, not this
 //! gateway, ends the lease once its own deadline passes
 //! ([`LeaseHold::ends`]).
+use super::{StopCause, StopFault};
 use crate::timer::clock;
 use futures_util::FutureExt;
 use nessa_agent_domain::{
@@ -48,17 +49,17 @@ use nessa_agent_domain::{
     effective_capabilities::value_objects::EffectiveCapabilities,
     model_metadata::value_objects::EffortLevel,
 };
-use nessa_agent_engine::agent_execution::{
-    agents::{Agent, Close},
-    sessions::{LeaseCommit, LeaseRecordError, SessionManager},
+use nessa_agent_engine::agent_execution::sessions::{
+    LeaseCommit, LeaseRecordError, SessionManager,
 };
+use nessa_agent_engine::handles::{Agent, Close, CloseError, CloseReport};
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     permissions::ActionContext,
     providers::{
-        AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
-        HarnessHostIdentity, OpenedProviderSession, ProviderIdentity, ProviderObservationFuture,
-        ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ResourceCleanup,
+        AgentProvider, ApprovalMode, CloseOutcome, ExecutionEventStream, HarnessHostIdentity,
+        OpenedProviderSession, ProviderIdentity, ProviderObservationFuture, ProviderOpenError,
+        ProviderOpenFuture, ProviderOpenRequest,
     },
     sessions::{CurrentLease, CurrentLeaseState, LeaseRecord},
     traces::LocalTraceStore,
@@ -779,36 +780,20 @@ fn next_revision(current: Option<&CurrentLease>, accounting: &[LeaseRecord]) -> 
     Lease::next_revision(phase, known).unwrap_or_else(|_| known.unwrap_or(LeaseRevision::FIRST))
 }
 
-/// Whole SDK resource release from the actual close transaction, independent
-/// of audit diagnostics. ReleasePending still owns executable-use release.
-fn confirmed_cleanup(report: &CleanupReport) -> Option<CloseOutcome> {
-    match report.resources() {
-        ResourceCleanup::Confirmed(outcome) => Some(*outcome),
-        ResourceCleanup::ReleasePending { .. } | ResourceCleanup::Unconfirmed(_) => None,
+pub fn confirmed_despite(
+    fault: &StopFault,
+    resources: Option<LeaseCleanup>,
+) -> Option<CloseOutcome> {
+    match resources {
+        Some(LeaseCleanup::Confirmed { forced }) if fault.is_only_unsaved_records() => {
+            Some(CloseOutcome { forced })
+        }
+        _ => None,
     }
 }
 
-/// The cleanup a close that failed with `error` still confirmed: only saving
-/// the evidence of it failed. The exact lease owner must independently confirm
-/// whole SDK/environment resource release; a diagnostic cannot provide that fact.
-pub fn confirmed_despite(
-    error: &AgentError,
-    resources: Option<LeaseCleanup>,
-) -> Option<CloseOutcome> {
-    let Some(LeaseCleanup::Confirmed { forced }) = resources else {
-        return None;
-    };
-    // Each storage wrapper retains the independently observed cleanup result.
-    // Following that typed result acknowledges no write and discards no error;
-    // SDK proof and lease-finalization writes can both fail around one cleanup.
-    let mut current = error;
-    while let AgentError::StorageDuringClose { cleanup_result, .. } = current {
-        match cleanup_result.as_ref() {
-            Ok(_) => return Some(CloseOutcome { forced }),
-            Err(error) => current = error,
-        }
-    }
-    None
+fn report_of(closed: &Result<CloseReport, CloseError>) -> &CloseReport {
+    closed.as_ref().unwrap_or_else(|error| error.report())
 }
 
 /// What a close does with the agent's unfinished work. [`Self::Close`] ends
@@ -965,16 +950,6 @@ impl LiveLease {
     ///
     /// The caller runs this on a task of its own, so a caller that stops
     /// waiting does not stop the lease from being accounted for.
-    ///
-    /// A lease record that cannot be saved does not stop the close, and it
-    /// stays retained. The close then writes every record still retained,
-    /// those of an earlier close that failed to save included, and answers
-    /// success only once they are durable. Otherwise a close that confirmed
-    /// cleanup answers [`AgentError::StorageDuringClose`] carrying that
-    /// cleanup (a failed cleanup is carried the same way, and its agent is
-    /// kept for the next close): its agent is let go, and the lease, which the records do not
-    /// show ended, is accounted for by the next opening, as one an earlier
-    /// run left (`l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_opening_accounts_for_it`).
     pub async fn close(
         &self,
         agent: &Agent,
@@ -982,8 +957,8 @@ impl LiveLease {
         actor: ActionContext,
         cleanup_deadline: Duration,
         end: AgentEnd,
-    ) -> Result<CloseOutcome, AgentError> {
-        let manager = agent.session_manager();
+    ) -> Result<CloseOutcome, StopFault> {
+        let manager = agent.session();
         let lease = self.lease.clone();
         let ending_actor = actor.clone();
         // Logged where it fails; whether it was saved in the end is answered
@@ -1003,43 +978,34 @@ impl LiveLease {
             AgentEnd::Close => Close::Now,
             AgentEnd::Suspend => Close::ForRestart,
         };
-        let close = agent.close_report(how, actor.clone());
+        let agent = agent.acting_as(actor.into());
+        let close = agent.close(how);
         tokio::pin!(close);
         let within = tokio::select! {
-            result = &mut close => Some(result),
+            closed = &mut close => Some(closed),
             () = clock::sleep(cleanup_deadline) => None,
         };
-        let mut result = match within {
-            Some(result) => result,
+        let mut closed = match within {
+            Some(closed) => closed,
             None => {
                 self.interrupt(manager).await;
                 close.await
             }
         };
-        // Reconciliation shares End's original budget; it cannot extend it.
         let release_deadline = clock::now() + cleanup_deadline;
         let release = self.release(cause, cleanup_deadline).await;
-        if matches!(release, LeaseRelease::Released(_))
-            && result
-                .as_ref()
-                .is_ok_and(|report| !report.cleanup().is_confirmed())
-        {
-            let retry = agent.close_report(how, actor);
-            if let Ok(retried) = nessa_timer::clock::timeout_at(release_deadline, retry).await {
-                result = match (result, retried) {
-                    (Ok(first), Ok(retry)) => Ok(first.after_retry(retry)),
-                    (Ok(first), Err(error)) => Err(match first.into_result() {
-                        Ok(_) => error,
-                        Err(first) => first.with_independent_failure(error),
-                    }),
-                    (Err(first), _) => Err(first),
-                };
+        if matches!(release, LeaseRelease::Released(_)) && !report_of(&closed).released() {
+            let retry = clock::timeout_at(release_deadline, agent.close(how));
+            if let Ok(retried) = retry.await {
+                if let Err(first) = std::mem::replace(&mut closed, retried) {
+                    tracing::warn!(lease = self.lease.as_str(), %first, "an agent's first close failed, and it was closed again");
+                }
             }
         }
-        let confirmed = result
-            .as_ref()
-            .ok()
-            .and_then(|report| confirmed_cleanup(report.cleanup()));
+        let report = report_of(&closed);
+        let confirmed = report.released().then_some(CloseOutcome {
+            forced: report.forced(),
+        });
         let evidence = match release {
             LeaseRelease::ByAgentClose => confirmed.map(|outcome| LeaseCleanup::Confirmed {
                 forced: outcome.forced,
@@ -1057,32 +1023,11 @@ impl LiveLease {
             }),
             LeaseRelease::Unanswered => None,
         };
-        // The environment acknowledges its process tree. An SDK executable-use
-        // release is a separate retained owner, even with that physical answer.
-        let sdk_released = result
-            .as_ref()
-            .is_ok_and(|report| report.cleanup().is_confirmed());
-        *self.cleanup.lock().unwrap() = if sdk_released { evidence } else { None };
+        *self.cleanup.lock().unwrap() = if confirmed.is_some() { evidence } else { None };
         match evidence {
             Some(cleanup) => self.cleaned(manager, cleanup).await,
             None => self.interrupt(manager).await,
         }
-        // Remote physical cleanup does not acknowledge the SDK's executable-use
-        // guard. Only the actual retry above can supply whole-resource evidence.
-        let result = result
-            .and_then(|report| report.into_result())
-            .map(|outcome| CloseOutcome {
-                forced: outcome.forced
-                    || matches!(evidence, Some(LeaseCleanup::Confirmed { forced: true })),
-            });
-        let result = match (result, release) {
-            (Ok(_), LeaseRelease::Unanswered) => Err(AgentError::CleanupUncertain),
-            (Err(error), LeaseRelease::Unanswered) => Err(AgentError::MultipleOperationFailures {
-                first_error: Box::new(error),
-                subsequent_error: Box::new(AgentError::CleanupUncertain),
-            }),
-            (result, _) => result,
-        };
         // Only now: until its close returns, the Agent is still stopping the
         // turn and is its one authority, and it settles that turn from these
         // events. Dropping them at the deadline would leave the turn
@@ -1091,26 +1036,20 @@ impl LiveLease {
         self.fence.close();
         self.record_drops(manager).await;
         let saved = manager.save_retained_lease_records().await;
-        match (result, saved) {
-            (result, Ok(())) => result,
-            (Ok(outcome), Err(error)) => {
-                tracing::error!(lease = self.lease.as_str(), %error, "a close's lease records were not saved");
-                Err(AgentError::StorageDuringClose {
-                    error,
-                    cleanup_result: Box::new(Ok(outcome)),
-                })
-            }
-            // Both answered: the caller learns the records were not saved as
-            // well as why the cleanup failed. The records stay retained for
-            // the next close.
-            (Err(failure), Err(error)) => {
-                tracing::error!(lease = self.lease.as_str(), %error, "a close's lease records were not saved");
-                Err(AgentError::StorageDuringClose {
-                    error,
-                    cleanup_result: Box::new(Err(failure)),
-                })
-            }
+        if let Err(error) = &saved {
+            tracing::error!(lease = self.lease.as_str(), %error, "a close's lease records were not saved");
         }
+        let forced = matches!(evidence, Some(LeaseCleanup::Confirmed { forced: true }));
+        let outcome = CloseOutcome {
+            forced: forced || report_of(&closed).forced(),
+        };
+        let unanswered = matches!(release, LeaseRelease::Unanswered);
+        let causes = [
+            closed.err().map(StopCause::Close),
+            unanswered.then_some(StopCause::Unreleased),
+            saved.err().map(StopCause::LeaseUnsaved),
+        ];
+        StopFault::check(causes.into_iter().flatten()).map(|()| outcome)
     }
 
     pub(super) async fn close_opening(
@@ -1118,8 +1057,8 @@ impl LiveLease {
         agent: &Agent,
         actor: ActionContext,
         deadline: Duration,
-    ) -> Result<(), AgentError> {
-        let manager = agent.session_manager();
+    ) -> Result<(), StopFault> {
+        let manager = agent.session();
         let issued = manager
             .record_lease(|current| {
                 let held = current.and_then(CurrentLease::held);
@@ -1129,14 +1068,14 @@ impl LiveLease {
                 )
             })
             .await
-            .map_err(|_| AgentError::CleanupUncertain)?
+            .map_err(|_| StopCause::Unreleased)?
             .decided;
         if !issued {
-            if let Err(error) = agent.close(actor).await {
+            if let Err(error) = agent.acting_as(actor.into()).close(Close::Now).await {
                 tracing::error!(lease = self.lease.as_str(), %error, "a failed preparation's close did not finish");
             }
-            if agent.may_hold_provider_resources() || !self.release_preparation(deadline).await {
-                return Err(AgentError::CleanupUncertain);
+            if agent.state().may_hold_program() || !self.release_preparation(deadline).await {
+                return Err(StopCause::Unreleased.into());
             }
             return Ok(());
         }
@@ -1158,7 +1097,7 @@ impl LiveLease {
             })
             .await;
         if self.cleanup().is_none() || accounted != Some(true) {
-            return Err(AgentError::CleanupUncertain);
+            return Err(StopCause::Unreleased.into());
         }
         Ok(())
     }

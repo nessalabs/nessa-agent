@@ -1121,6 +1121,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
                     owner,
                     Actor::Person(PrincipalId::new("principal").unwrap()),
                     CreateIssue {
+                        named: None,
                         project: ProjectId::new("default").unwrap(),
                         title: Title::new(title).unwrap(),
                         description: Description::default(),
@@ -1177,7 +1178,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     let comment = guest
         .call(
             "issues.addComment",
-            json!({"owner": board, "issueId": shared.id.to_string(), "body": "Looks right"}),
+            json!({"requestId": "looks", "owner": board, "issueId": shared.id.to_string(), "body": "Looks right"}),
         )
         .await
         .unwrap();
@@ -1211,7 +1212,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     let create = guest
         .call(
             "issues.create",
-            json!({"owner": board, "projectId": "default", "title": "From a guest"}),
+            json!({"requestId": "guest", "owner": board, "projectId": "default", "title": "From a guest"}),
         )
         .await
         .unwrap();

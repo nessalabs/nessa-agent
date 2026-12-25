@@ -5,6 +5,7 @@ use crate::application::session_key::conversation_session;
 use crate::application::{PendingReport, ReportRegistration, ThreadReport, ThreadReportStore};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_domain::agent_execution::executions::Resumption;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::commands::MutationOutcome;
 use nessa_session_store::RecordStorage;
 use uuid::Uuid;

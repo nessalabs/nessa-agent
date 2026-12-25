@@ -29,6 +29,7 @@ import { useEffect, type RefObject } from "react"
 import { gridOf, marks } from "../../../split-panes"
 import { focusedPane } from "../../../split-panes/model/pane-layout"
 import { inModal } from "../../../adapters/modal"
+import { composerFieldSelector } from "../../../model/composer-field"
 import type { DesktopStore } from "../../../store"
 import { widgetBodyAttribute } from "../../../widgets"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
@@ -95,7 +96,7 @@ function caretTarget(scope: ParentNode): HTMLElement | null {
   const region = windowWidget ?? scope
   const selector = windowWidget
     ? `[${widgetBodyAttribute}]`
-    : `[${focusedPaneAttribute}] .desktop-composer textarea, [${focusedPaneAttribute}] [${widgetBodyAttribute}]`
+    : `[${focusedPaneAttribute}] .desktop-composer ${composerFieldSelector}, [${focusedPaneAttribute}] [${widgetBodyAttribute}]`
   const candidates = [...region.querySelectorAll<HTMLElement>(selector)]
   return (
     candidates.find(

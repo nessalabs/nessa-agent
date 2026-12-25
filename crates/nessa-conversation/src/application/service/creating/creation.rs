@@ -1,11 +1,12 @@
 //! Creation command receipts consume the SDK ordering owner and this service's
 //! existing target access, metadata, audit, provider and cleanup path.
 use super::super::{
-    conversation_session, load_conversation, AgentError, AttachmentPhase, ConversationCaller,
-    ConversationError, ConversationId, ConversationService, RequestedAgent, RequestedConversation,
+    conversation_session, load_conversation, ConversationCaller, ConversationError, ConversationId,
+    ConversationService, RequestedAgent, RequestedConversation,
 };
 use nessa_agent_domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
 use nessa_agent_engine::agent_execution::commands::CreationCoordinator;
+use nessa_agent_engine::handles::{Phase, StartFault};
 use nessa_agent_ports::agent_execution::commands::{
     CreationBinding, CreationFailure, CreationFuture, CreationInitializationFailure,
     CreationReceipt, CreationStage, CreationStorage, CreationStorageError, CreationStorageLease,
@@ -415,18 +416,15 @@ impl CreationTarget for Target {
             live.join_attachment_owner()
                 .await
                 .map_err(CreationInitializationFailure::TaskFault)?;
-            let status = live.agent.attachment_status();
-            if let Some(failure) = status.failure().or(status.evidence_failure()) {
-                return Err(CreationInitializationFailure::Target(
-                    ConversationError::Agent(failure.error().clone()),
-                ));
+            let state = live.agent.state();
+            let unrecorded = state.unrecorded().map(StartFault::Unrecorded);
+            let not_there = (state.phase() != Phase::Ready).then_some(StartFault::Interrupted);
+            match state.start_fault().cloned().or(unrecorded).or(not_there) {
+                None => Ok(()),
+                Some(fault) => Err(CreationInitializationFailure::Target(
+                    ConversationError::Start(fault),
+                )),
             }
-            if status.phase() != AttachmentPhase::Attached {
-                return Err(CreationInitializationFailure::Target(
-                    ConversationError::Agent(AgentError::AttachmentUnavailable(status.phase())),
-                ));
-            }
-            Ok(())
         }))
     }
 }

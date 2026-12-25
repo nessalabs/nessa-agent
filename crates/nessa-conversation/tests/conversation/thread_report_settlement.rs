@@ -2,10 +2,12 @@
 use super::*;
 use crate::application::ThreadReportStore;
 use crate::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
-use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
-use nessa_agent_engine::agent_execution::hooks::{InvocationContext, InvocationHook};
-use nessa_agent_ports::agent_execution::{commands::MutationFailure, hooks::HookError};
-use std::sync::Condvar;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
+    SessionSaveUnit, SessionStorageLease, StorageFuture,
+};
 
 async fn settled_reports(store: &LocalThreadReports) {
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -17,33 +19,92 @@ async fn settled_reports(store: &LocalThreadReports) {
     .expect("settled parent report releases its durable row");
 }
 
-struct HeldAfterHook {
-    entered: Arc<tokio::sync::Notify>,
-    release: Arc<(Mutex<bool>, Condvar)>,
+type HeldEnd = Arc<Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>>;
+
+struct HeldEndStorage {
+    inner: Arc<RecordStorage>,
+    held: HeldEnd,
 }
-impl InvocationHook for HeldAfterHook {
-    fn after_invocation(
+
+impl SessionStorage for HeldEndStorage {
+    fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
+        self.inner.read_committed(id)
+    }
+
+    fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
+        Box::pin(async move {
+            let inner = SessionStorage::open(self.inner.as_ref(), id).await?;
+            let held = self.held.clone();
+            Ok(Box::new(HeldEndLease { inner, held }) as Box<dyn SessionStorageLease>)
+        })
+    }
+
+    fn open_existing(
         &self,
-        _: &InvocationContext<'_>,
-        _: &Result<ExecutionOutcome, AgentError>,
-    ) -> Result<(), HookError> {
-        self.entered.notify_one();
-        let (lock, condition) = &*self.release;
-        let guard = lock.lock().unwrap();
-        let _ = condition
-            .wait_timeout_while(guard, Duration::from_secs(20), |ready| !*ready)
-            .unwrap();
-        Ok(())
+        id: SessionId,
+    ) -> StorageFuture<'_, Option<Box<dyn SessionStorageLease>>> {
+        Box::pin(async move {
+            let inner = self.inner.open_existing(id).await?;
+            let held = self.held.clone();
+            Ok(inner.map(|inner| Box::new(HeldEndLease { inner, held }) as _))
+        })
+    }
+}
+
+struct HeldEndLease {
+    inner: Box<dyn SessionStorageLease>,
+    held: HeldEnd,
+}
+
+impl SessionStorageLease for HeldEndLease {
+    fn load(&self) -> StorageFuture<'_, SessionLoad> {
+        self.inner.load()
+    }
+
+    fn save_changes(
+        &self,
+        binding: SessionSaveGeneration,
+        units: Vec<SessionSaveUnit>,
+    ) -> StorageFuture<'_, SessionSaveReceipt> {
+        Box::pin(async move {
+            let ends = units.iter().flat_map(|unit| unit.changes()).any(|change| {
+                matches!(change, SessionChange::SchedulingTransition { event, .. }
+                    if event.stage == InvocationStage::Settled)
+            });
+            let held = ends.then(|| self.held.lock().unwrap().take()).flatten();
+            if let Some((entered, release)) = held {
+                entered.send(()).unwrap();
+                let _ = release.await;
+            }
+            self.inner.save_changes(binding, units).await
+        })
+    }
+
+    fn erase(&self) -> StorageFuture<'_, ()> {
+        self.inner.erase()
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_report_waits_for_final_settlement_after_a_slow_hook() {
+async fn a_report_waits_until_the_turns_end_is_saved() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let held = HeldEnd::default();
+    let (service, storage, metadata) = fixture_saving_through(
+        &root,
+        provider.clone(),
+        crate::infrastructure::in_process_environment().into(),
+        crate::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        |inner| {
+            Arc::new(HeldEndStorage {
+                inner,
+                held: held.clone(),
+            })
+        },
+    );
     service.bind_commands(storage.clone());
     let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
     service.bind_thread_reports(store.clone());
@@ -51,13 +112,10 @@ async fn a_report_waits_for_final_settlement_after_a_slow_hook() {
     let child = id();
     opened(&service, &provider, &parent).await;
     opened(&service, &provider, &child).await;
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let release = Arc::new((Mutex::new(false), Condvar::new()));
+    let (entered, ending) = oneshot::channel();
+    let (release, end) = oneshot::channel();
     let live = service.resolve(&child, &caller("probe")).await.unwrap();
-    live.agent.add_invocation_hook(Arc::new(HeldAfterHook {
-        entered: entered.clone(),
-        release: release.clone(),
-    }));
+    *held.lock().unwrap() = Some((entered, end));
     assert_eq!(
         service
             .report_thread_turn(
@@ -73,18 +131,15 @@ async fn a_report_waits_for_final_settlement_after_a_slow_hook() {
         ReportRegistration::Registered
     );
     send(&service, &child, "slow", "synthetic").await;
-    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+    tokio::time::timeout(Duration::from_secs(5), ending)
         .await
+        .unwrap()
         .unwrap();
     tokio::time::sleep(Duration::from_secs(8)).await;
-    {
-        let (lock, condition) = &*release;
-        *lock.lock().unwrap() = true;
-        condition.notify_all();
-    }
+    release.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            let snapshot = live.agent.session().snapshot().await.unwrap();
             let record = snapshot
                 .invocations
                 .iter()
@@ -100,12 +155,7 @@ async fn a_report_waits_for_final_settlement_after_a_slow_hook() {
     .unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(2), reports_in(&service, &parent, 1)).await;
     let parent_live = service.resolve(&parent, &caller("probe")).await.unwrap();
-    let snapshot = parent_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let snapshot = parent_live.agent.session().snapshot().await.unwrap();
     let reports = snapshot
         .invocations
         .iter()

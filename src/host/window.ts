@@ -94,6 +94,7 @@ const HOST_EVENTS = {
   browserPermission: "nessa://browser-permission",
   browserOpenTab: "nessa://browser-open-tab",
   browserInput: "nessa://browser-input",
+  browserSwipe: "nessa://browser-swipe",
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
 } as const
@@ -1987,8 +1988,6 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
-  storeBack?: boolean
-  storeForward?: boolean
   blocked?: string | null
   passkeyFallback?: boolean
 }
@@ -2165,15 +2164,7 @@ export async function previewPane(
     | { kind: "snapshot"; full?: boolean }
     | { kind: "zoom"; factor: number }
     | {
-        kind:
-          | "read"
-          | "print"
-          | "back"
-          | "forward"
-          | "reload"
-          | "openInBrowser"
-          | "close"
-          | "closePopup"
+        kind: "read" | "print" | "reload" | "openInBrowser" | "close" | "closePopup"
       },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")

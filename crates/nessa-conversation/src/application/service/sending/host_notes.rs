@@ -84,7 +84,7 @@ impl ConversationService {
         let text = NoteText::new(text).map_err(|_| ConversationError::InvalidInput)?;
         let _admission = self.admit().await.map_err(ConversationError::from)?;
         let live = self.resolve(&id, &access).await?;
-        let manager = live.agent.session_manager();
+        let manager = live.agent.session();
         let record = manager
             .record_note(NoteRequest {
                 text,
@@ -113,7 +113,7 @@ impl ConversationService {
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
         live.agent
-            .session_manager()
+            .session()
             .withdraw_note(&mark)
             .await
             .map_err(note_error)

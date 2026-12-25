@@ -5,7 +5,7 @@ use super::{
 };
 use nessa_agent_engine::{
     agent_execution::{
-        providers::{AgentProvider, ApprovalMode},
+        providers::{AgentProvider, ApprovalMode, ModelChangeCause},
         sessions::StorageError,
     },
     handles::{
@@ -66,19 +66,19 @@ impl Setting {
     }
 }
 
-fn parts(host: &Host, program: &Asking) -> AgentParts {
+async fn parts(host: &Host, program: &Asking) -> AgentParts {
     let models = program.clone();
     AgentParts {
         models: Some(Arc::new(move |id| match id {
             "large" | "small" => Ok(Arc::new(models.running(id)) as Arc<dyn AgentProvider>),
             _ => Err(StartFault::Unsupported(format!("no model {id}"))),
         })),
-        ..host.parts(Arc::new(program.clone()))
+        ..host.parts(Arc::new(program.clone())).await
     }
 }
 
 async fn started(host: &Host, program: &Asking) -> Agent {
-    let agent = Agent::open(parts(host, program)).await.unwrap();
+    let agent = Agent::open(parts(host, program).await).await.unwrap();
     within(agent.start()).await.unwrap();
     agent
 }
@@ -135,22 +135,22 @@ async fn spec_embed_028_a_session_keeps_a_model_only_of_the_same_program() {
         models: Some(Arc::new(|id| {
             Err(StartFault::Unsupported(format!("{id} is gone")))
         })),
-        ..host.parts(Arc::new(program.running("large")))
+        ..host.parts(Arc::new(program.running("large"))).await
     });
     let gone = gone.await.unwrap_err();
     assert_eq!(gone.why(), &StartFault::Unsupported("small is gone".into()));
     let mismatch = StartFault::Store(StorageError::IdentityMismatch);
-    let unknown = Agent::open(host.parts(Arc::new(program.running("large")))).await;
+    let unknown = Agent::open(host.parts(Arc::new(program.running("large"))).await).await;
     assert_eq!(unknown.unwrap_err().why(), &mismatch);
     let other = Agent::open(AgentParts {
         provider: Arc::new(stand_in([])),
-        ..parts(&host, &program)
+        ..parts(&host, &program).await
     });
     assert_eq!(other.await.unwrap_err().why(), &mismatch);
     let agent = Agent::open(AgentParts {
         provider: Arc::new(program.running("large").allowing(ApprovalMode::Full)),
         models: Some(Arc::new(move |id| Ok(Arc::new(program.running(id))))),
-        ..host.parts(Arc::new(stand_in([])))
+        ..host.parts(Arc::new(stand_in([]))).await
     });
     let settings = agent.await.unwrap().settings();
     assert_eq!(settings.model(), "small");
@@ -276,7 +276,9 @@ async fn spec_embed_028_a_setting_that_is_not_saved_is_unknown() {
 async fn spec_embed_028_a_setting_needs_a_program_that_runs() {
     for setting in EACH {
         let program = Asking::new();
-        let agent = Agent::open(parts(&Host::new(), &program)).await.unwrap();
+        let agent = Agent::open(parts(&Host::new(), &program).await)
+            .await
+            .unwrap();
         let settings = agent.settings();
         let unstarted = setting.change(&settings).await.unwrap_err();
         assert!(
@@ -334,7 +336,11 @@ async fn spec_embed_028_only_a_value_the_agent_takes_is_set() {
     assert_eq!(offered.levels(), ["low", "high"].map(effort));
     let other = Arc::new(program.running("large").elsewhere());
     let other = within(settings.use_provider(other)).await.unwrap_err();
-    assert!(matches!(other, SettingsError::Unsupported(_)), "{other:?}");
+    assert!(
+        matches!(other.why, SettingsError::Unsupported(_)),
+        "{other:?}"
+    );
+    assert_eq!(other.cause, ModelChangeCause::OtherContext);
     assert_eq!(
         within(settings.set_model("small")).await,
         Ok(Holds::FromNow)

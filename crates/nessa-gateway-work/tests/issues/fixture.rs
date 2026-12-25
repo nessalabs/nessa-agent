@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::trackers::StandInTrackers;
@@ -58,26 +58,27 @@ pub struct Door {
     pub shuts: Mutex<Option<(Asked, IssueErrorCode)>>,
     pub shared: AtomicBool,
     pub may_have_started: AtomicBool,
-    pub held: Arc<AtomicBool>,
+    pub held: Arc<AtomicUsize>,
     pub asked: Mutex<Vec<Asked>>,
     pub abandoned: Mutex<Vec<ThreadId>>,
     pub keeps_chats: AtomicBool,
     pub before_the_lead_starts: Mutex<Option<Issue>>,
+    pub led: Mutex<Vec<Option<IssueId>>>,
     pub moves: OwnerMoves,
 }
 
-pub struct Holding(Arc<AtomicBool>);
+pub struct Holding(Arc<AtomicUsize>);
 
 impl Drop for Holding {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
 impl Door {
     fn ask(&self, asked: Asked) -> Result<(), IssueErrorCode> {
         self.asked.lock().unwrap().push(asked);
-        assert_eq!(self.held.load(Ordering::SeqCst), asked != Asked::Open);
+        assert!(asked == Asked::Open || self.held.load(Ordering::SeqCst) > 0);
         match *self.shuts.lock().unwrap() {
             Some((at, code)) if at == asked => Err(code),
             _ => Ok(()),
@@ -101,7 +102,7 @@ impl IssueDoor for Door {
         assert!(method.starts_with("issues."));
         assert!(owner.is_none());
         let owner = Owner::person(caller.organization().clone(), principal("ann"));
-        self.held.store(true, Ordering::SeqCst);
+        self.held.fetch_add(1, Ordering::SeqCst);
         let shared = self.shared.load(Ordering::SeqCst);
         Ok((
             Board { owner, shared },
@@ -148,7 +149,9 @@ impl IssueDoor for Door {
         _: &Caller,
         project: &ProjectId,
         _: &IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, LeadRefused> {
+        self.led.lock().unwrap().push(issue.cloned());
         assert_eq!(project.as_str(), "default");
         self.ask(Asked::StartLead).map_err(|code| LeadRefused {
             code,
@@ -265,6 +268,7 @@ impl Fixture {
             abandoned: Mutex::default(),
             keeps_chats: AtomicBool::new(false),
             before_the_lead_starts: Mutex::default(),
+            led: Mutex::default(),
             moves: moves.clone(),
         });
         Self {
@@ -289,6 +293,7 @@ impl Fixture {
 
     pub async fn open_in(&self, project: &str, title: &str, parent: Option<&Issue>) -> Issue {
         let create = CreateIssue {
+            named: None,
             project: ProjectId::new(project).unwrap(),
             title: Title::new(title).unwrap(),
             description: Description::new("As it was").unwrap(),
@@ -314,7 +319,7 @@ impl Fixture {
 
     pub async fn call(&self, method: &str, params: Value) -> Told {
         let answer = call(&self.area, &self.caller, method, params).await;
-        assert!(!self.door.held.load(Ordering::SeqCst), "{method}");
+        assert_eq!(self.door.held.load(Ordering::SeqCst), 0, "{method}");
         answer
     }
 
@@ -360,7 +365,14 @@ where
     }
 }
 
-pub async fn call(area: &IssuesArea, caller: &Caller, method: &str, params: Value) -> Told {
+static REQUESTS: AtomicI64 = AtomicI64::new(0);
+
+pub async fn call(area: &IssuesArea, caller: &Caller, method: &str, mut params: Value) -> Told {
+    if ["issues.create", "issues.addComment"].contains(&method) && params.get("requestId").is_none()
+    {
+        let next = REQUESTS.fetch_add(1, Ordering::SeqCst);
+        params["requestId"] = json!(format!("request-{next}"));
+    }
     match method {
         "issues.getText" => ask::<IssuesGetText>(area, caller, params).await,
         "issues.listChildren" => ask::<IssuesListChildren>(area, caller, params).await,

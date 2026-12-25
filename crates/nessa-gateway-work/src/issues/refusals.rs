@@ -54,7 +54,8 @@ pub(super) fn unchanged<E: Told>(error: IssueError) -> Refused<E> {
         | IssueError::SourcedElsewhere
         | IssueError::ParentCycle
         | IssueError::ParentTooDeep
-        | IssueError::ParentOtherProject => refused(error_code(&error)),
+        | IssueError::ParentOtherProject
+        | IssueError::Reused => refused(error_code(&error)),
     }
 }
 
@@ -77,7 +78,7 @@ macro_rules! told {
 told! {
     IssuesCreateError {
         IssueParentTooDeep IssueParentOtherProject ProjectIssuesExternal IssueLinkLimitReached
-        SessionNotFound SessionNotStarted
+        SessionNotFound SessionNotStarted RequestReused
     }
     IssuesGetError {}
     IssuesOpenSlotError { RevisionMoved IssueSlotClosed IssueSlotLimitReached IssueSourceUnreachable }
@@ -103,7 +104,7 @@ told! {
         RevisionMoved IssueClosed AlreadyLinked NotLinked
         IssueHelperLimitReached SessionNotFound
     }
-    IssuesAddCommentError {}
+    IssuesAddCommentError { RequestReused }
     IssuesSetExternalLinkError {
         RevisionMoved AlreadyLinked NotLinked IssueLinkLimitReached IssueMirrorField
     }

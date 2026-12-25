@@ -1006,6 +1006,10 @@ const bounds = {
   maxSharePage: sharePage,
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mediaType.enum,
+  maxMessageTextBytes: agreeing("message text bytes", [
+    schema.$defs.SessionSendParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionsAddNoteParams.properties.text["x-utf8MaxBytes"],
+  ]),
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
   maxMessageImageBytes: arrayBound("attachments", "ImageAttachment", "x-maxTotalBytes"),
   maxUploadBytes: schema.$defs.AttachmentsBeginUploadParams.properties.size.maximum,
@@ -1499,7 +1503,8 @@ function methodCatalog(methods) {
         key !== "result" &&
         key !== "change" &&
         key !== "guest" &&
-        key !== "right"
+        key !== "right" &&
+        key !== "everyCaller"
       )
         throw new Error(`Product method ${method} has unknown field ${key}`)
     }
@@ -1530,6 +1535,13 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} change must name a schema`)
     if (Object.hasOwn(spec, "guest") && spec.guest !== true)
       throw new Error(`Product method ${method} guest must be true or absent`)
+    if (
+      Object.hasOwn(spec, "everyCaller") &&
+      (spec.everyCaller !== true || Object.hasOwn(spec, "right") || grant !== null)
+    )
+      throw new Error(
+        `Product method ${method} everyCaller must be true, with no grant and no right, or absent`,
+      )
     catalog[method] = {
       params,
       grant,
@@ -1537,6 +1549,7 @@ function methodCatalog(methods) {
       result: spec.result,
       ...(Object.hasOwn(spec, "change") ? { change: spec.change } : {}),
       guest: spec.guest === true,
+      everyCaller: spec.everyCaller === true,
     }
   }
   return catalog

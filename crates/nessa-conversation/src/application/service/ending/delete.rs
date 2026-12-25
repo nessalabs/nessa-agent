@@ -13,7 +13,7 @@ use crate::application::session_key::conversation_session;
 use crate::application::{
     AttachmentRelease, AttachmentReleaseCause, ConversationDeletionAuditRecord,
     ConversationDeletionCause, ConversationError, ConversationOwnershipState, DeletionFailures,
-    StopFailure, UnfinishedDeletions,
+    StopCause, StopFailure, UnfinishedDeletions,
 };
 use crate::domain::{
     Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink,
@@ -23,7 +23,6 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_engine::handles::QueueError;
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{
     SessionSnapshot, SessionStorageLease, StorageError,
 };
@@ -134,7 +133,7 @@ impl ConversationService {
             let execution =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve(&id, &caller).await?;
-            let queue = live.handle.acting_as(actor.into()).queue();
+            let queue = live.agent.acting_as(actor.into()).queue();
             match queue.remove(execution.as_str()).await {
                 Ok(()) => {
                     service.turns_ended(&id);
@@ -621,7 +620,7 @@ impl ConversationService {
                     },
                     ConfirmedClose::EraseHistory,
                 ) => stopped,
-                () = self.retired() => Err(StopFailure::Failed(AgentError::Closed)),
+                () = self.retired() => Err(StopFailure::Failed(StopCause::GatewayStopping.into())),
             };
             match stopped {
                 Ok(()) => {}

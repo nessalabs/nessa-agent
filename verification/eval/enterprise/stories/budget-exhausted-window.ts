@@ -181,7 +181,7 @@ export default story(
         const refusedPrompt = `budget-exhausted refused ${seed}`
         await agents.codex.queueTurn(SMOKE_TURN)
         const pane = page.locator("[data-pane-key][data-pane-focused]")
-        const field = pane.locator("textarea").first()
+        const field = pane.locator("[data-composer-field]").first()
         await field.waitFor({ timeout: 15_000 })
         await field.fill(refusedPrompt)
         await pane.getByRole("button", { name: "Send", exact: true }).click({

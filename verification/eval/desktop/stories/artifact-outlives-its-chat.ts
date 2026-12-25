@@ -84,7 +84,7 @@ export default story(
     await page.getByRole("button", { name: "Show chat" }).click()
     const beside = chatBeside(page)
     await beside.getByText("Its first chat was deleted.").waitFor()
-    await beside.locator("textarea").fill("make it longer")
+    await beside.locator("[data-composer-field]").fill("make it longer")
     await beside.getByRole("button", { name: "Send", exact: true }).click()
     await beside.getByText("made version 3").waitFor()
     await tab.getByText("One, and two. Mine.").waitFor()

@@ -44,7 +44,7 @@ it("a failed creation cannot make an unattempted message admission uncertain", a
   })
   expect(tab.phase).toBe("idle")
   expect(tab.draft).toEqual(textContent("unsent"))
-  expect(tab.draftReset).toBe(1)
+  expect(tab.draftReset).toBe(2)
   expect(conversationNotice(tab)?.retry).toMatchObject({ kind: "draft" })
 })
 /**
@@ -272,7 +272,7 @@ it("late known-unsent failure preserves a newer draft instead of restoring over 
   await sending
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.draft).toEqual(textContent("newer draft"))
-  expect(tab.draftReset).toBeUndefined()
+  expect(tab.draftReset).toBe(1)
   expect(tab.turns[0]).toMatchObject({
     receipt: "failed",
     content: textContent("original"),
