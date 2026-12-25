@@ -221,6 +221,7 @@ function stage() {
       return {}
     },
     send: async (message: (typeof sent)[number]) => {
+      await holds
       sent.push(message)
       lost("send")
       return {}
@@ -589,6 +590,45 @@ describe("the desk", () => {
     await lab.pass(1_000)
     expect(lab.desk.state()).toMatchObject({ opened: undefined, items: [] })
     expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-026|test|ends] follows a new ask though the last words were still being read", async () => {
+    await lab.desk.ask("Ask me first")
+    lab.says({ status: "completed", text: "Done." })
+    lab.loseNext("chats")
+    await lab.pass(0)
+    const release = lab.hold()
+    const asked = lab.desk.ask("And then tell me")
+    await settle()
+    await lab.pass(1_000)
+    lab.says({ status: "running" })
+    release()
+    expect(await asked).toBe(true)
+    expect(lab.desk.state().writing?.standing).toBe("writing")
+    expect(lab.follows()).toContain("chat")
+  })
+
+  it("[WORKFLOW-019|test|delete] forgets that a run could not be shown", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.failLook()
+    await lab.desk.start("")
+    await lab.desk.remove()
+    await settle()
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] opens the next when the one after a delete is gone", async () => {
+    await lab.desk.create("Second")
+    await lab.desk.create("Third")
+    const release = lab.holdGet("id1")
+    const removed = lab.desk.remove()
+    await settle()
+    lab.kept.delete("id1")
+    await lab.pass(0)
+    release()
+    await removed
+    await settle()
+    expect(lab.desk.state().opened?.workflowId).toBe("id2")
   })
 
   it("[WORKFLOW-019|test|deleted-elsewhere] opens the next when the first is gone before it opens", async () => {

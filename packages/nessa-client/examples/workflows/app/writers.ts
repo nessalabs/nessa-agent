@@ -137,6 +137,7 @@ export function openWriters({ nessa, clock, newId, changed }: WritersParts) {
       }
       const turnId = before?.text === text ? before.turnId : newId()
       const asking: Writing = { standing: "asking" }
+      leave(workflowId)
       put(workflowId, asking)
       try {
         const sessionId = await begin(projectId, workflowId)

@@ -239,6 +239,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     show({ items })
     if (state.opened?.workflowId !== workflowId) return
     unwatch()
+    lookWorks("at a run")
     show({ opened: undefined, watched: undefined, runs: [] })
     if (items[0]) await open(items[0].workflowId)
   }
@@ -392,7 +393,11 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     }
   }
 
-  const open = (workflowId: string) => bring(workflowId).catch(refuse)
+  const open = (workflowId: string) =>
+    bring(workflowId).catch((cause: unknown) => {
+      refuse(cause)
+      if (!state.opened) followTheList()
+    })
 
   const changeRun = async (change: (runId: string) => Promise<unknown>) => {
     const { watched } = state
