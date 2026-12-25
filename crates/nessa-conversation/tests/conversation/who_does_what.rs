@@ -314,7 +314,7 @@ async fn spec_whodoes_004_recorded() {
             SettingsChange::StepAgents {
                 channel: setup.channel.id().clone(),
                 steps: vec![Step::Work],
-                before: StepPicks::default(),
+                before: Box::default(),
                 requested: Some(sol("high")),
             }
         );
@@ -323,7 +323,7 @@ async fn spec_whodoes_004_recorded() {
             SettingsChange::StepAgents {
                 channel: setup.channel.id().clone(),
                 steps: vec![Step::Work],
-                before: picked,
+                before: Box::new(picked),
                 requested: None,
             }
         );
@@ -461,7 +461,7 @@ async fn spec_whodoes_007_a_session_opened_anew() {
     setup.open(&lead).await;
     setup.set(&[Step::Work], Some(sol("high"))).await.unwrap();
     let changed = setup.told_now().await;
-    assert_eq!(setup.say(&lead, "changed").await, [changed.clone()]);
+    assert_eq!(setup.say(&lead, "changed").await, std::slice::from_ref(&changed));
 
     let service = &setup.fixture.service;
     let slot = service

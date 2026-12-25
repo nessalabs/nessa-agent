@@ -33,8 +33,10 @@ pub trait StartableAgents: Send + Sync {
     fn known(&self) -> Option<Vec<StartableAgent>>;
 }
 
+type Bound<'a> = (&'a Arc<dyn StepAgentStore>, &'a Arc<dyn StartableAgents>);
+
 impl StepAgentBinding {
-    fn bound(&self) -> Option<(&Arc<dyn StepAgentStore>, &Arc<dyn StartableAgents>)> {
+    fn bound(&self) -> Option<Bound<'_>> {
         Some((self.store.get()?, self.agents.get()?))
     }
 }
@@ -180,7 +182,7 @@ impl ConversationService {
             change: SettingsChange::StepAgents {
                 channel: channel.id().clone(),
                 steps: steps.clone(),
-                before: before.clone(),
+                before: Box::new(before.clone()),
                 requested: pick.clone(),
             },
             outcome,

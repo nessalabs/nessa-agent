@@ -122,7 +122,7 @@ async fn spec_whodoes_004_recorded() {
             change: SettingsChange::StepAgents {
                 channel: channel.clone(),
                 steps: vec![Step::Work, Step::Docs],
-                before: StepPicks::default().with(&[Step::Work], Some(&pick(None))),
+                before: Box::new(StepPicks::default().with(&[Step::Work], Some(&pick(None)))),
                 requested: Some(pick(Some("high"))),
             },
             outcome: SettingsOutcome::Requested,

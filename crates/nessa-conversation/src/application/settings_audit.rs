@@ -40,7 +40,7 @@ pub enum SettingsChange {
     StepAgents {
         channel: ChannelId,
         steps: Vec<Step>,
-        before: StepPicks,
+        before: Box<StepPicks>,
         requested: Option<StepPick>,
     },
     ChannelDefaults {

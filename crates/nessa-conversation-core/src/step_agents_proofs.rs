@@ -86,7 +86,7 @@ fn proof_whodoes_006() {
     let leave = must_leave(&current, told.as_ref(), waiting);
     let kept = waiting
         .iter()
-        .filter(|note| still_says(note, &current, told.as_ref()))
+        .filter(|note| still_says(*note, &current, told.as_ref()))
         .count();
     kani::cover!(leave);
     kani::cover!(!leave && kept > 0);
