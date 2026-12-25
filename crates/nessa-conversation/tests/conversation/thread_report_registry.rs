@@ -217,7 +217,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
     );
     drop(live);
     service.inner.conversations.lock().await.remove(&child);
-    let _nothing_resumes_by_itself = service.inner.thread_admission.lock().await;
+    let _nothing_resumes_by_itself = service.thread_admission(&child).await;
     let live = service.resolve(&child, &caller).await.unwrap();
     let owed = live
         .agent
