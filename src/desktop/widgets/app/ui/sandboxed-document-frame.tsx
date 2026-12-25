@@ -7,6 +7,8 @@ import {
   type PageHostContext,
 } from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
+import { framePressed, holdsItsPress, type FramePress } from "../../../adapters/titlebar"
+import { WINDOW_MOVES_AFTER } from "../../../model/titlebar-press"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
 import { openAsk } from "../model/open-ask"
@@ -21,6 +23,8 @@ export const pageOpenLink = "ui/open-link"
 export const pageOpen = pageMessages.open
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageTitlebar = "ui/titlebar"
+export const titlebarTaken = "nessa/titlebar-taken"
 export const pageActivated = "ui/activated"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
@@ -161,7 +165,9 @@ document.currentScript.remove();
 var host=parent,proof=${JSON.stringify(proof)},field=null;
 window.addEventListener("focusin",function(event){field=event.target},true);
 window.addEventListener("message",function(event){
-if(event.source!==host||!event.data||event.data.method!=="${keyboardReturned}")return;
+if(event.source!==host||!event.data)return;
+if(event.data.method==="${titlebarTaken}"){event.stopImmediatePropagation();getSelection().removeAllRanges();return}
+if(event.data.method!=="${keyboardReturned}")return;
 event.stopImmediatePropagation();
 window.focus();
 if(field&&field.isConnected)field.focus({preventScroll:true})
@@ -169,6 +175,20 @@ if(field&&field.isConnected)field.focus({preventScroll:true})
 window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+var from=null;
+function titlebar(act){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:{proof:proof,act:act,y:from.clientY}},"*");from=null}
+function strayed(event){return Math.hypot(event.clientX-from.clientX,event.clientY-from.clientY)>=${WINDOW_MOVES_AFTER}}
+window.addEventListener("mousedown",function(event){
+from=event.isTrusted&&event.button===0&&event.clientX<document.documentElement.clientWidth&&!event.composedPath().some(function(each){return each instanceof Element&&each.matches(${JSON.stringify(holdsItsPress)})})?event:null
+},true);
+window.addEventListener("mousemove",function(event){
+if(from&&!(event.buttons&1))from=null;
+if(from&&strayed(event))titlebar("move")
+},true);
+window.addEventListener("mouseup",function(event){
+if(from&&from.detail===2&&!strayed(event))titlebar("zoom");
+from=null
 },true);
 window.addEventListener("keydown",function(event){
 if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
@@ -255,6 +275,14 @@ function methodOf(data: unknown): { method: string; params: unknown } | undefine
   const message = data as { method?: unknown; params?: unknown }
   return typeof message.method === "string"
     ? { method: message.method, params: message.params }
+    : undefined
+}
+
+function titlebarPress(params: unknown): FramePress | undefined {
+  if (!params || typeof params !== "object") return undefined
+  const { act, y } = params as { act?: unknown; y?: unknown }
+  return (act === "move" || act === "zoom") && typeof y === "number" && y >= 0
+    ? { act, y }
     : undefined
 }
 
@@ -469,6 +497,15 @@ export function SandboxedDocumentFrame({
         if (!proven(message.params)) return
         guard.current?.pressed()
         callbacks.current.bridge?.pressed()
+      } else if (message.method === pageTitlebar) {
+        const press = titlebarPress(message.params)
+        if (
+          press &&
+          proven(message.params) &&
+          !underCover(element) &&
+          framePressed(element, press)
+        )
+          poster.current?.({ jsonrpc: "2.0", method: titlebarTaken, params: {} })
       } else if (message.method === pageActivated) {
         if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {

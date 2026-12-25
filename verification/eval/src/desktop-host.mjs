@@ -59,6 +59,7 @@ export function gatewayHost({
   window.__fakeHostReplays = 0
   window.__fakeHostNessaOpens = 0
   window.__fakeHostZooms = []
+  window.__fakeHostWindowActs = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = {
@@ -245,6 +246,14 @@ export function gatewayHost({
       }
       if (command === "call_pill_drag") {
         pillArgs(command, args, [])
+        return Promise.resolve(null)
+      }
+      if (command === "plugin:window|start_dragging") {
+        window.__fakeHostWindowActs.push("move")
+        return Promise.resolve(null)
+      }
+      if (command === "plugin:window|internal_toggle_maximize") {
+        window.__fakeHostWindowActs.push("zoom")
         return Promise.resolve(null)
       }
       if (command === "desktop_zoom") {

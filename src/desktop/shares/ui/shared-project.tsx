@@ -149,7 +149,7 @@ function SharedProjectPage({
             {place.away ? <SharedAway name={place.title} what="project" /> : null}
           </div>
         }
-        after={<span className="project-tabs-space" data-tauri-drag-region />}
+        after={<span className="project-tabs-space" />}
       >
         {tabs.map((tab) => {
           const label = placeTabLabel(tab)

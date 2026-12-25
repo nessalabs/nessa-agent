@@ -11,6 +11,8 @@ import {
   pageListening,
   pageActivated,
   pagePressed,
+  pageTitlebar,
+  titlebarTaken,
   pageFocused,
   pageKey,
   type FrameBridgeLink,
@@ -257,6 +259,30 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(presses).toBe(0)
     say(pressed)
     expect(presses).toBe(1)
+  })
+
+  it("[TITLEBAR-003|unit|plugin-page-moves-and-zooms] hands on a titlebar press only on Nessa's own proof, and says it was taken", () => {
+    render(recorder().link)
+    const params = { proof: proofGiven(), act: "zoom", y: 4 }
+    const heard: unknown[] = []
+    const take = (event: Event) => {
+      heard.push((event as CustomEvent).detail)
+      event.preventDefault()
+    }
+    window.addEventListener("nessa:frame-titlebar", take)
+    const view = container.querySelector("iframe")?.contentWindow as Window
+    const post = vi.spyOn(view, "postMessage").mockImplementation(() => {})
+    post.mockClear()
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, proof: "guessed" } })
+    say({ jsonrpc: "2.0", method: pageTitlebar, params }, window)
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, act: "close" } })
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, y: "4" } })
+    expect(heard).toEqual([])
+    expect(post).not.toHaveBeenCalled()
+    say({ jsonrpc: "2.0", method: pageTitlebar, params })
+    window.removeEventListener("nessa:frame-titlebar", take)
+    expect(heard).toEqual([{ act: "zoom", y: 4 }])
+    expect(JSON.stringify(post.mock.calls)).toContain(titlebarTaken)
   })
 
   it("[APPTAB-002|unit|one-ask-per-press] tells the bridge of a press or a key only on Nessa's own proof", () => {

@@ -54,7 +54,7 @@ export function workspaceDragOptions(): SplitPanesDragOptions {
     copySize: dragCardSize,
     previewPanes: false,
     covered: sideColumns,
-    stripped: ["data-tauri-drag-region", focusedPaneAttribute],
+    stripped: [focusedPaneAttribute],
     // A drop's outline starts below the titlebar row, where a pane's content does.
     clearOf: titlebarOf,
   }

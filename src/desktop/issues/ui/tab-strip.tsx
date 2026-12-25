@@ -130,7 +130,7 @@ export function TabStrip({
       onChoose={choose}
       after={
         <>
-          <span className="project-tabs-space" data-tauri-drag-region data-park-zone="" />
+          <span className="project-tabs-space" data-park-zone="" />
           <ParkedDock project={project} parking={parking} favicons={favicons} />
           {parking.parked.length > 0 ? (
             <span className="project-tabs-rule" aria-hidden />

@@ -218,6 +218,7 @@ export type HostAsks = {
   }[]
   readonly picked: readonly ("folder" | "folders" | "files" | "program" | "appFolder")[]
   readonly zooms: readonly number[]
+  readonly windowActs: readonly ("move" | "zoom")[]
   readonly replays: number
 }
 
