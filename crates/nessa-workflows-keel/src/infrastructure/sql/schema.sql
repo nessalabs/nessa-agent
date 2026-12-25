@@ -62,4 +62,5 @@ CREATE TABLE events (
     detail TEXT NOT NULL
 ) STRICT;
 
+CREATE INDEX events_of_a_run ON events (run) WHERE run IS NOT NULL;
 CREATE INDEX events_of_a_workflow ON events (organization, person, workflow, place);

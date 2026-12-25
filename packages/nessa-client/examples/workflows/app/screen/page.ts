@@ -49,6 +49,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)")
   const input = new Map<string, string>()
   let openStep: string | undefined
+  let readStep: string | undefined
+  let missingFor = ""
   let openedFor = ""
   let picks: { readonly at: Point; readonly from: Element | null } | undefined
   let cardMoved: Point | undefined
@@ -208,6 +210,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     if (openStep === undefined) return
     const was = openStep
     openStep = undefined
+    readStep = undefined
     stage.hide(undefined)
     if (card.contains(document.activeElement)) focusStep(was)
     shut(card)
@@ -225,6 +228,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   }
 
   function closeAll() {
+    readStep = undefined
     closeCard()
     closePick()
     showMissing(false)
@@ -238,13 +242,24 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const form = mode === "watch" && watched ? watched.form : opened?.form
     const step = form && stepOf(form, stepId)
     if (!step) return
+    readStep = stepId
+    showLine()
+    if (step.kind === "if" && mode === "watch") {
+      if (seenStep(watched?.run, stepId)?.standing !== "failed") {
+        stage.lookAt([stepId])
+        return
+      }
+    }
     if (step.kind === "if" && mode === "build") {
       stage.lookAt([stepId])
       stage.write(stepId, {
         text: step.text ?? "",
         typed: (text) =>
           change((now) => withStep(now, stepId, { text }), `${stepId} text`),
-        typedAll: () => desk.endEdit(),
+        typedAll: () => {
+          desk.endEdit()
+          if (openStep === undefined) readStep = undefined
+        },
         remove: () => {
           change((now) => withoutStep(now, stepId))
           focusStep(stepId)
@@ -335,6 +350,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         () => {
           closePick()
           change((form) => withoutLink(form, how.link))
+          focusStep(how.link.from)
         },
         "",
       )
@@ -462,12 +478,24 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const gaps = opened?.gaps ?? []
     missingOpen = on && gaps.length > 0
     if (!missingOpen || !opened) {
+      missingFor = ""
       if (missing.contains(document.activeElement))
         missingButton.focus({ preventScroll: true })
       return shut(missing)
     }
+    const now = JSON.stringify([
+      opened.workflowId,
+      gaps.map(({ stepId, missing: what }) => {
+        const step = stepOf(opened.form, stepId)
+        return [stepId, what, step && label(step)]
+      }),
+    ])
+    if (now === missingFor) return
+    const isNew = missingFor === ""
+    missingFor = now
     closeCard()
     closePick()
+    const hadFocus = missing.contains(document.activeElement)
     missing.replaceChildren(
       make("p", {}, "A few things are missing before this can run"),
       ...gaps.map(({ stepId, missing: what }) => {
@@ -491,6 +519,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     )
     missing.inert = false
     missing.classList.remove("off")
+    if (isNew || hadFocus) missing.querySelector("button")?.focus({ preventScroll: true })
   }
 
   function showTabs() {
@@ -505,6 +534,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     ])
     if (tabs.dataset.now === now) return
     tabs.dataset.now = now
+    const hadFocus = tabs.contains(document.activeElement)
     tabs.replaceChildren(
       ...names.map(({ workflowId, name }) => {
         const made = button(
@@ -521,9 +551,9 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       }),
       iconButton("plus", "Start a workflow from nothing", create),
     )
-    tabs
-      .querySelector('[aria-pressed="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    const shown = tabs.querySelector<HTMLElement>('[aria-pressed="true"]')
+    shown?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    if (hadFocus) shown?.focus({ preventScroll: true })
   }
 
   function showPrompt() {
@@ -573,6 +603,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const { watched, mode, opened } = desk.state()
     const seen = mode === "watch" ? watched?.run : undefined
     const now =
+      readStep ??
       openStep ??
       stepsNow(seen)[0] ??
       seen?.steps
@@ -587,10 +618,20 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       promptLines.style.transform = `translateY(${prompt.clientHeight / 2 - line.offsetTop - line.offsetHeight / 2}px)`
   }
 
+  const pressed = new WeakMap<
+    HTMLElement,
+    { readonly at: number; readonly text: string | undefined }
+  >()
+
   function press(made: HTMLButtonElement, text: string | undefined, act: () => void) {
     made.hidden = text === undefined
     if (made.textContent !== text) made.textContent = text ?? ""
-    made.onclick = act
+    made.onclick = (event) => {
+      const before = pressed.get(made)
+      const isSecond = event.detail > 1 || (before && event.timeStamp - before.at < 400)
+      pressed.set(made, { at: event.timeStamp, text })
+      if (!isSecond || before?.text === text) act()
+    }
     made.disabled = made === first && desk.state().starting
   }
 
@@ -673,7 +714,15 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       first.disabled = run.standing === "stopping"
       return
     }
-    if (!refused) tell(runWords(run))
+    const other = desk
+      .state()
+      .runs.find((each) => each.runId !== run.runId && isGoing(each))
+    if (!refused) tell(runWords(run), other ? "Another run is going" : "")
+    if (other) {
+      press(second, undefined, () => undefined)
+      press(first, "See it", () => void desk.lookAt(other.runId))
+      return
+    }
     if (run.standing === "failed") {
       press(second, "Run from the start", start)
       press(first, "Try again", () => void desk.retry())
@@ -762,6 +811,12 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       showScript(false)
       scriptButton.focus({ preventScroll: true })
     }
+  })
+  promptLines.addEventListener("focusin", (event) => {
+    const { of } = (event.target as HTMLElement).dataset
+    if (of === undefined || !(event.target as Element).matches(":focus-visible")) return
+    readStep = of
+    showLine()
   })
   new ResizeObserver(showLine).observe(prompt)
   nessa.onTheme(wearTheme)

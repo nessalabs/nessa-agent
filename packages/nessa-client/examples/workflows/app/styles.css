@@ -191,7 +191,7 @@ header {
 }
 .prompt ol {
   margin: 0;
-  padding: 0 clamp(20px, 3.4vw, 44px);
+  padding: 0 calc(clamp(12px, 3vw, 36px) + 92px) 0 clamp(20px, 3.4vw, 44px);
   list-style: none;
   transition: transform 280ms var(--ease-out);
 }
@@ -222,7 +222,7 @@ header {
   user-select: text;
 }
 .prompt .said.lit {
-  color: var(--c);
+  color: light-dark(color-mix(in oklab, var(--c), #000 24%), var(--c));
 }
 .prompt.whole {
   position: absolute;
@@ -299,7 +299,7 @@ header {
 }
 .node b {
   display: block;
-  max-width: 210px;
+  max-width: 160px;
   overflow: hidden;
   font-weight: 500;
   line-height: 1.3;
@@ -307,7 +307,7 @@ header {
 }
 .node small {
   display: block;
-  max-width: 170px;
+  max-width: 160px;
   overflow: hidden;
   color: var(--soft);
   font-size: 12.5px;
@@ -318,11 +318,17 @@ header {
   display: none;
 }
 .node.if b {
+  display: -webkit-box;
   width: max-content;
-  max-width: 172px;
+  max-width: 160px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
   overflow-wrap: anywhere;
   text-wrap: pretty;
   white-space: pre-wrap;
+}
+.downwards .node :is(b, small) {
+  max-width: 124px;
 }
 .words {
   position: relative;
@@ -430,7 +436,7 @@ header {
   transform: translate(-50%, -50%) scale(var(--node-scale, 1));
 }
 [data-mode="build"] .way {
-  color: var(--c);
+  color: light-dark(color-mix(in oklab, var(--c), #000 34%), var(--c));
 }
 .port {
   position: absolute;
@@ -526,7 +532,9 @@ header {
     inset 0 0 0 1.5px var(--c),
     0 12px 30px -14px var(--shade);
 }
-.writing .words b {
+.node.writing .words b {
+  display: block;
+  -webkit-line-clamp: none;
   min-width: 60px;
   text-wrap: wrap;
   visibility: hidden;
@@ -633,6 +641,45 @@ header {
   margin-top: 9px;
   color: var(--soft);
   overflow-wrap: anywhere;
+}
+.card p.bad {
+  color: var(--bad);
+  font-weight: 500;
+}
+.card dl {
+  max-height: 240px;
+  margin: 11px 0 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--fill);
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.card dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+}
+.card dl div + div {
+  border-top: 1px solid var(--line);
+}
+.card dt {
+  flex: none;
+  max-width: 45%;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.card dt::first-letter {
+  text-transform: uppercase;
+}
+.card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+  white-space: pre-wrap;
 }
 .card blockquote {
   max-height: 240px;
@@ -810,13 +857,13 @@ header {
 }
 .zoom {
   position: absolute;
-  right: clamp(10px, 2.4vw, 28px);
-  bottom: 18px;
+  right: clamp(12px, 3vw, 36px);
+  bottom: 20px;
   z-index: 5;
   display: flex;
   padding: 2px;
   border-radius: 13px;
-  background: var(--glass);
+  background: var(--solid);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .zoom .btn {
@@ -944,6 +991,14 @@ header {
   }
   .prompt li {
     padding: 5px 0;
+  }
+  .told small {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .prompt:not(.whole) {
+    display: none;
   }
 }
 @media (pointer: coarse) {

@@ -5,7 +5,7 @@ use crate::domain::{
     workflow::{Does, Link, Malformed, Place, Step, StepId, Workflow},
 };
 
-pub const MAX_FORM_BYTES: usize = 48 * 1024;
+pub const MAX_FORM_BYTES: usize = 40 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

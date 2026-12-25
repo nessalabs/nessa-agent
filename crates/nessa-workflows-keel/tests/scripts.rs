@@ -106,6 +106,28 @@ async fn a_script_that_goes_wrong_says_why() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_workflow_011_ended_from_outside_it_runs_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let (program, once) = (folder.path().join("script"), folder.path().join("once"));
+    let (once, real) = (once.display(), env!("CARGO_BIN_EXE_nessa-workflow-script"));
+    let ends_once = format!(
+        "#!/bin/sh\nif [ ! -e {once} ]; then : > {once}; kill -TERM $$; fi\nexec {real} \"$@\"\n"
+    );
+    std::fs::write(&program, ends_once).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let scripts = ProcessScripts::new(program, ScriptLimits::default());
+    let given = Given {
+        start: Value::Null,
+        steps: BTreeMap::new(),
+        now: 0,
+    };
+    let code = "() => 1".into();
+    assert_eq!(scripts.run(ScriptWork { code, given }).await, Ok(json!(1)));
+}
+
 #[tokio::test]
 async fn a_program_that_is_not_there_is_told() {
     let scripts = ProcessScripts::new("/nowhere/nessa".into(), ScriptLimits::default());

@@ -4,9 +4,9 @@ export type Point = readonly [x: number, y: number]
 export type Curve = readonly [Point, Point, Point, Point]
 export type Rgb = readonly [red: number, green: number, blue: number]
 
-const ACROSS = 275
+const ACROSS = 300
 const DOWN = 120
-const CROWDED = { x: 200, y: 90 }
+const CROWDED = { x: 240, y: 90 }
 
 export function inOrder(form: WorkflowForm): readonly string[] {
   const waits = new Map(form.steps.map(({ stepId }) => [stepId, 0]))

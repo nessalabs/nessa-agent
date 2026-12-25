@@ -17,6 +17,7 @@ use super::program::{Answer, Question, SCRIPT_COMMAND};
 use nessa_workflows::application::{ScriptWork, Scripts, StepProblem, MAX_GAVE_BYTES};
 
 const AT_ONCE: usize = 4;
+const ASK_AGAIN: Duration = Duration::from_millis(500);
 const ROOM_FOR_THE_ANSWER: u64 = 4 * MAX_GAVE_BYTES as u64;
 
 #[derive(Clone, Copy, Debug)]
@@ -58,9 +59,9 @@ impl ProcessScripts {
         }
     }
 
-    async fn answer(&self, work: ScriptWork) -> io::Result<Answer> {
+    async fn answer(&self, work: &ScriptWork) -> io::Result<Answer> {
         let question = Question {
-            code: work.code,
+            code: work.code.clone(),
             given: to_raw_value(&work.given)?,
             memory_bytes: self.limits.memory_bytes,
             gave_bytes: MAX_GAVE_BYTES,
@@ -86,6 +87,9 @@ impl ProcessScripts {
         });
         let answer = clock::timeout(self.limits.time, talk).await;
         let answer = answer.map_err(|_| io::ErrorKind::TimedOut)???;
+        if answer.is_empty() {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         Ok(serde_json::from_slice(&answer)?)
     }
 }
@@ -95,7 +99,12 @@ impl Scripts for ProcessScripts {
     async fn run(&self, work: ScriptWork) -> Result<Value, StepProblem> {
         let turn = self.at_once.acquire().await;
         let _turn = turn.map_err(|_| StepProblem::ScriptsUnavailable)?;
-        match self.answer(work).await {
+        let mut answer = self.answer(&work).await;
+        if matches!(&answer, Err(problem) if problem.kind() == io::ErrorKind::BrokenPipe) {
+            clock::sleep(ASK_AGAIN).await;
+            answer = self.answer(&work).await;
+        }
+        match answer {
             Ok(Answer::Gave(gave)) => {
                 serde_json::from_str(gave.get()).map_err(|_| StepProblem::NotJson)
             }

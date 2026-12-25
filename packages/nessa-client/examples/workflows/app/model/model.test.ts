@@ -106,6 +106,15 @@ describe("building a workflow", () => {
     expect(without.links.map(linkKey)).toContain("if1 script2 yes")
     expect(reaches(without, "start", "script2")).toBe(true)
     expect(withoutStep(meeting, "start")).toBe(meeting)
+    const forked = grown(
+      [{ from: "start" }, "agent"],
+      [{ from: "agent1" }, "script"],
+      [{ from: "agent1" }, "script"],
+    )
+    expect(withoutStep(forked, "agent1").links.map(linkKey)).toEqual([
+      "start script1 ",
+      "start script2 ",
+    ])
     const [first] = meeting.links
     if (!first) throw new Error("no link")
     expect(withoutLink(meeting, first).links).toHaveLength(meeting.links.length - 1)
@@ -115,6 +124,9 @@ describe("building a workflow", () => {
     const moved = withPlace(branching, "if1", { x: 40.6, y: -1e9 })
     expect(stepOf(moved, "if1")?.place).toEqual({ x: 41, y: -32_000 })
     expect(places(moved).get("if1")).toEqual({ x: 41, y: -32_000 })
+    const others = (at: ReturnType<typeof places>) =>
+      [...at].filter(([stepId]) => stepId !== "if1")
+    expect(others(places(moved))).toEqual(others(places(branching)))
   })
 })
 

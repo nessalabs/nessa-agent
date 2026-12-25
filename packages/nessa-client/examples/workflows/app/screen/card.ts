@@ -3,7 +3,7 @@ import type { WorkflowStep } from "@nessa/client"
 import type { Desk } from "../desk"
 import { START, stepOf, withStep, withoutStep } from "../model/form"
 import { askingStep, givenTo, seenStep } from "../model/run"
-import { failureWords, gaveWords, label, runWords } from "../model/words"
+import { failureWords, gaveRows, gaveWords, label, runWords } from "../model/words"
 import { button, icon, iconButton, make } from "./make"
 
 export interface CardParts {
@@ -22,6 +22,15 @@ const asks = {
   agent: "Say what it should do, in your own words",
   ask: "What do you want to be asked?",
 } as const
+
+function gaveNode(json: string | undefined): HTMLElement {
+  const rows = gaveRows(json)
+  if (!rows) return make("blockquote", {}, gaveWords(json))
+  const lines = rows.map(([name, value]) =>
+    make("div", {}, make("dt", {}, name), make("dd", {}, value)),
+  )
+  return make("dl", {}, ...lines)
+}
 
 function whenWords(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {
@@ -86,7 +95,8 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
   if (!opened || !step) return parts.close()
   const run = mode === "watch" ? watched?.run : undefined
   const seen = seenStep(run, stepId)
-  const heading = make("h2", { textContent: label(step) })
+  const asksThis = mode === "watch" && step.kind === "ask" ? step.text?.trim() : ""
+  const heading = make("h2", { textContent: asksThis || label(step) })
   const put: Node[] = [
     make(
       "div",
@@ -135,8 +145,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
       input.addEventListener("input", () => {
         parts.input.set(opened.workflowId, input.value)
       })
-      if (seen?.gave !== undefined && seen.gave !== "null")
-        put.push(make("blockquote", {}, gaveWords(seen.gave)))
+      if (seen?.gave !== undefined && seen.gave !== "null") put.push(gaveNode(seen.gave))
       says("What should the next run start with?")
       put.push(input)
       if (runs.length > 0) {
@@ -188,9 +197,8 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
   }
 
   if (askingStep(run) !== undefined && seen?.standing === "asking") {
-    says(step.text?.trim() || "It stopped here so you can choose which way it goes.")
-    for (const each of givenTo(form, run, stepId))
-      put.push(make("blockquote", {}, gaveWords(each.gave)))
+    if (!asksThis) says("It stopped here so you can choose which way it goes.")
+    for (const each of givenTo(form, run, stepId)) put.push(gaveNode(each.gave))
     const answer = (yes: boolean) => () => {
       parts.close()
       void desk.answer(stepId, yes)
@@ -207,13 +215,13 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
         says(`It checked, and went the “${seen.way ?? "yes"}” way.`)
       else if (step.kind === "stop") says("It ended here.")
       else {
-        const gave = make("blockquote", {}, gaveWords(seen.gave))
+        const gave = gaveNode(seen.gave)
         put.push(gave)
         if (run && gave.textContent?.endsWith("…")) {
           const more = button("Show all of it", () => {
             void desk.whole(run.runId, stepId).then((json) => {
               if (json === undefined) return
-              gave.textContent = gaveWords(json)
+              gave.replaceWith(gaveNode(json))
               more.remove()
             })
           })
@@ -226,7 +234,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
       says("Working on it now.")
       break
     case "failed":
-      says(failureWords(seen))
+      put.push(make("p", { className: "bad" }, failureWords(seen)))
       if (seen.reason && step.kind !== "agent")
         put.push(make("blockquote", {}, seen.reason))
       break
@@ -245,7 +253,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
             : "Its turn hasn't come yet.",
       )
   }
-  if (step.kind === "agent" && step.text) says(step.text)
+  if (step.kind === "agent" && step.text && seen?.standing !== "failed") says(step.text)
   if (step.kind === "agent" && isListed(seen)) says("Its chat is in your list of chats.")
   card.replaceChildren(...put)
 }

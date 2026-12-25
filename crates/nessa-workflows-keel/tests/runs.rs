@@ -536,6 +536,9 @@ async fn spec_workflow_013_a_run_is_going_and_nothing_left() {
         let left: u32 = raw.query_row(&count, [], |row| row.get(0)).unwrap();
         assert_eq!(left, 0, "{table}");
     }
+    let saved = desk.workflows.save(asker(), &id, &whole(), None).await;
+    let again = desk.workflows.start(new_run("run", saved.unwrap())).await;
+    assert_eq!(again.map(|run| run.id), Err(RunProblem::RunIdTaken));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -707,6 +710,7 @@ async fn spec_workflow_009_stopped_before_it_was_tried_again() {
     let look = before.ended(&run).await;
     assert_eq!(look.run.life.standing(), Standing::Ended(End::Stopped));
     assert_eq!(agents.seen().begun, ["read/1"]);
+    assert_eq!(look.steps[4].session.as_deref(), Some("read/1"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

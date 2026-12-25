@@ -7,6 +7,8 @@ import type {
   WorkflowWay,
 } from "@nessa/client"
 
+import { places } from "./map"
+
 export type AddedKind = Exclude<WorkflowStepKind, "start">
 
 export interface Exit {
@@ -139,11 +141,13 @@ export function withoutLink(form: WorkflowForm, link: WorkflowLink): WorkflowFor
 
 export function withoutStep(form: WorkflowForm, stepId: string): WorkflowForm {
   if (stepId === START) return form
-  const next = form.links.find((link) => link.from === stepId)?.to
+  const step = stepOf(form, stepId)
+  const after = form.links.filter((link) => link.from === stepId)
+  const next = step && chooses(step) ? after.slice(0, 1) : after
   const kept = form.links.filter((link) => link.from !== stepId && link.to !== stepId)
   const links = form.links
-    .filter((link) => link.to === stepId && next !== undefined)
-    .map((link) => ({ ...link, to: next ?? "" }))
+    .filter((link) => link.to === stepId)
+    .flatMap((link) => next.map(({ to }) => ({ ...link, to })))
     .filter((link) => !kept.some((each) => linkKey(each) === linkKey(link)))
   return {
     ...form,
@@ -172,9 +176,10 @@ export function withPlace(
 ): WorkflowForm {
   const near = (value: number) =>
     Math.round(Math.max(-farthest, Math.min(farthest, value)))
-  const place = { x: near(x), y: near(y) }
-  const steps = form.steps.map((step) =>
-    step.stepId === stepId ? { ...step, place } : step,
-  )
+  const at = new Map([...places(form), [stepId, { x, y }]])
+  const steps = form.steps.map((step) => {
+    const place = at.get(step.stepId)
+    return place ? { ...step, place: { x: near(place.x), y: near(place.y) } } : step
+  })
   return { ...form, steps }
 }

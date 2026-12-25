@@ -323,6 +323,16 @@ impl WorkflowStore for SqlWorkflows {
                     Err(StoreProblem::RunIdTaken)
                 };
             }
+            let deleted: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE run = ?1)",
+                    [new.id.as_str()],
+                    |row| row.get(0),
+                )
+                .map_err(unavailable)?;
+            if deleted {
+                return Err(StoreProblem::RunIdTaken);
+            }
             let now = revision(transaction, &new.owner, &new.workflow)?;
             let now = now.ok_or(StoreProblem::NotFound)?;
             if now != new.revision {

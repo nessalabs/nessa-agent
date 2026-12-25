@@ -49,8 +49,16 @@ function said(step: WorkflowStep): string {
 }
 
 function leadIn(form: WorkflowForm, step: WorkflowStep): string {
-  const link = form.links.find(({ to }) => to === step.stepId)
+  const [link, ...others] = form.links.filter(({ to }) => to === step.stepId)
   const from = link && stepOf(form, link.from)
+  if (link && others.length > 0) {
+    const reasons = [link, ...others].map(({ from, when }) => {
+      const before = stepOf(form, from)
+      if (before?.kind === "ask" && when) return `I say ${when}`
+      return before?.kind === "if" && when === "yes" ? said(before) : undefined
+    })
+    return reasons.includes(undefined) ? "Then " : `If ${reasons.join(" or ")}, `
+  }
   if (!from) return "Not connected yet: "
   if (link.when === undefined) return from.kind === "start" ? "First, " : "Then "
   if (from.kind === "ask") return `If I say ${link.when}, `
@@ -160,6 +168,34 @@ function cutWords(json: string): string {
     return "…"
   }
   return `${json}…`
+}
+
+export function gaveRows(
+  json: string | undefined,
+): readonly (readonly [string, string])[] | undefined {
+  try {
+    const value: unknown = JSON.parse(json ?? "null")
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+      return undefined
+    const rows = Object.entries(value).map(([name, each]) => [name, shown(each)] as const)
+    return rows.length > 0 ? rows : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const doing: Readonly<Record<WorkflowRunStep["standing"], string>> = {
+  next: "not yet",
+  now: "working",
+  asking: "your turn",
+  done: "done",
+  passed_by: "not needed",
+  failed: "didn't work",
+  cut_off: "stopped",
+}
+
+export function spoken(step: WorkflowStep, seen: WorkflowRunStep | undefined): string {
+  return seen ? `${label(step)}, ${doing[seen.standing]}` : label(step)
 }
 
 export function gaveWords(json: string | undefined): string {

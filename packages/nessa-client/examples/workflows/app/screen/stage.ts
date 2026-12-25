@@ -26,7 +26,7 @@ import {
   type Point,
 } from "../model/map"
 import { allLit, isFilling, isGoing, litAfter, seenStep, type Lit } from "../model/run"
-import { label, stepNote } from "../model/words"
+import { label, spoken, stepNote } from "../model/words"
 import { drag, icon, iconButton, make } from "./make"
 
 export interface StageView {
@@ -66,7 +66,8 @@ const GLOW: readonly (readonly [width: number, alpha: number])[] = [
   [6, 0.16],
 ]
 const NARROW = 700
-const SMALLEST = 0.24
+const SMALLEST = 0.1
+const FIRST_SMALLEST = { across: 0.3, downwards: 0.62 }
 const LARGEST = 1.8
 const ROOM_BELOW = 84
 
@@ -125,9 +126,9 @@ export function openStage(parts: StageParts) {
   const placeOf = (stepId: string): WorkflowPlace =>
     held?.stepId === stepId ? held.at : (placed.get(stepId) ?? { x: 0, y: 0 })
   const onWorld = ({ x, y }: WorkflowPlace): Point =>
-    downwards ? [y * 1.55, x * 0.5] : [x, y]
+    downwards ? [y * 1.75, x * 0.46] : [x, y]
   const offWorld = ([x, y]: Point): WorkflowPlace =>
-    downwards ? { x: y / 0.5, y: x / 1.55 } : { x, y }
+    downwards ? { x: y / 0.46, y: x / 1.75 } : { x, y }
   const colourAt = (x: number) => hue((x - span[0]) / (span[1] - span[0]), parts.theme())
   const paint = (x: number) => `rgb(${colourAt(x).join(" ")})`
   const halfOf = (stepId: string): Point => {
@@ -256,7 +257,7 @@ export function openStage(parts: StageParts) {
         aim = undefined
       }
     }
-    const scaled = within(0.72 / camera.scale, 1, 1.2)
+    const scaled = within(0.72 / camera.scale, 1, 1.1)
     if (scaled !== nodeScale) {
       nodeScale = scaled
       world.style.setProperty("--node-scale", String(scaled))
@@ -276,7 +277,7 @@ export function openStage(parts: StageParts) {
 
   const middle = (): Point => [width / 2 + left / 2, (height - ROOM_BELOW) / 2]
 
-  const seeAll = () => {
+  const seeAll = (smallest = SMALLEST) => {
     if (!view) return
     const points = view.form.steps.map(({ stepId }) => {
       const [x, y] = onWorld(placeOf(stepId))
@@ -289,7 +290,7 @@ export function openStage(parts: StageParts) {
     const wide = Math.max(80, width - left - 90)
     const high = Math.max(80, height - (downwards ? 190 : 130))
     const fits = Math.min(wide / (x1 - x0), high / (y1 - y0))
-    const scale = within(fits, SMALLEST, 1)
+    const scale = within(fits, smallest, 1)
     const [x, y] = middle()
     aim = {
       scale,
@@ -310,6 +311,17 @@ export function openStage(parts: StageParts) {
     const [x, y] = middle()
     aim = { scale, x: x - mean(0) * scale, y: y - mean(1) * scale }
     wake()
+  }
+
+  const bringIn = (stepId: string) => {
+    const { x, y, scale } = aim ?? camera
+    const at = onWorld(placeOf(stepId))
+    const [across, down] = [at[0] * scale + x, at[1] * scale + y]
+    const isSeen =
+      across > left + 40 && across < width - 40 && down > 30 && down < height - ROOM_BELOW
+    if (isSeen) return
+    follows = false
+    lookAt([stepId], 0)
   }
 
   const zoomBy = (times: number, at: Point = [width / 2, height / 2], now = false) => {
@@ -480,6 +492,10 @@ export function openStage(parts: StageParts) {
       event.preventDefault()
       parts.press(stepId)
     })
+    element.addEventListener("focusin", () => {
+      if (element.querySelector(":focus-visible") || element.matches(":focus-visible"))
+        bringIn(stepId)
+    })
     world.append(element)
     return { element, name, note, half: [80, 24], ports: "" }
   }
@@ -495,14 +511,15 @@ export function openStage(parts: StageParts) {
     const now = JSON.stringify([exits, turned])
     if (node.ports === now) return
     node.ports = now
-    for (const old of Array.from(node.element.querySelectorAll(".port"))) old.remove()
+    const before = Array.from(node.element.querySelectorAll<HTMLElement>(".port"))
+    const focused = before.find((old) => old === document.activeElement)?.dataset.exit
+    for (const old of before) old.remove()
     for (const { exit, free } of exits) {
       const side = exit.when && ((exit.when === "yes") !== turned ? "upper" : "lower")
       const words = exit.when === "yes" ? "Yes" : exit.when === "no" ? "No" : "Next"
       const port = make("button", {
         type: "button",
         className: `port ${side ?? ""}`,
-        label: `${words}: choose what happens`,
       })
       port.dataset.exit = exit.when ?? "next"
       if (exit.when && free) port.dataset.words = words
@@ -516,6 +533,7 @@ export function openStage(parts: StageParts) {
         parts.pulled(exit, at, true)
       })
       node.element.append(port)
+      if (port.dataset.exit === focused) port.focus({ preventScroll: true })
     }
   }
 
@@ -546,6 +564,17 @@ export function openStage(parts: StageParts) {
       element.style.setProperty("--c", paint(placeOf(step.stepId).x))
       setPlace(element, onWorld(placeOf(step.stepId)))
       setPorts(node, step)
+      element.setAttribute("aria-label", spoken(step, seen))
+      for (const port of Array.from(
+        element.querySelectorAll<HTMLElement>("[data-exit]"),
+      )) {
+        const { exit } = port.dataset
+        const after = exit === "next" ? "" : `, if ${exit ?? ""}`
+        port.setAttribute(
+          "aria-label",
+          `After ${label(step)}${after}: choose what happens`,
+        )
+      }
     }
     for (const node of drawn.values())
       node.half = [node.element.offsetWidth / 2, node.element.offsetHeight / 2]
@@ -568,6 +597,7 @@ export function openStage(parts: StageParts) {
           "plus",
           "Add a step on this line",
           () => {
+            if (panned) return
             const current = view?.form.links.find((each) => linkKey(each) === key)
             if (current) parts.insert(current, pointOn(lineOf(current), 0.5))
           },
@@ -580,6 +610,12 @@ export function openStage(parts: StageParts) {
         world.prepend(add)
         tied.set(key, { add, says: says || undefined })
       }
+      tied
+        .get(key)
+        ?.add.setAttribute(
+          "aria-label",
+          `Add a step between ${nameOf(link.from)} and ${nameOf(link.to)}`,
+        )
       tied.get(key)?.says?.style.setProperty("--c", paint(placeOf(link.from).x + 50))
     }
   }
@@ -594,14 +630,21 @@ export function openStage(parts: StageParts) {
     downwards = width < NARROW
     flow.classList.toggle("downwards", downwards)
     setNodes()
-    seeAll()
+    begin()
   }
 
+  const begin = () => seeAll(downwards ? FIRST_SMALLEST.downwards : FIRST_SMALLEST.across)
+
   const fingers = new Map<number, Point>()
+  let from: Point = [0, 0]
+  let panned = false
   let apart = 0
   flow.addEventListener("pointerdown", (event) => {
     if ((event.target as Element).closest(".pop, .script-panel, .zoom")) return
+    if (event.button !== 0) return
     parts.background()
+    from = [event.clientX, event.clientY]
+    panned = false
     fingers.set(event.pointerId, [event.clientX, event.clientY])
     apart = 0
     aim = undefined
@@ -611,6 +654,7 @@ export function openStage(parts: StageParts) {
     const was = fingers.get(event.pointerId)
     if (!was) return
     fingers.set(event.pointerId, [event.clientX, event.clientY])
+    if (Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) panned = true
     if (fingers.size === 1) {
       const by: Point = [event.clientX - was[0], event.clientY - was[1]]
       camera = { ...camera, x: camera.x + by[0], y: camera.y + by[1] }
@@ -628,7 +672,11 @@ export function openStage(parts: StageParts) {
   const lift = (event: PointerEvent) => {
     fingers.delete(event.pointerId)
     apart = 0
-    if (fingers.size === 0) flow.classList.remove("panning")
+    if (fingers.size > 0) return
+    flow.classList.remove("panning")
+    setTimeout(() => {
+      panned = false
+    })
   }
   window.addEventListener("pointerup", lift)
   window.addEventListener("pointercancel", lift)
@@ -667,7 +715,7 @@ export function openStage(parts: StageParts) {
       if (width === 0) measure()
       if (other || before?.mode !== next.mode) {
         follows = true
-        seeAll()
+        begin()
       }
       wake()
     },

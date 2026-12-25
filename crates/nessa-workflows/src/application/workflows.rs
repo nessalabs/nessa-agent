@@ -222,11 +222,12 @@ impl Workflows {
     pub async fn look(&self, owner: &Owner, id: &RunId) -> Result<RunLook, RunProblem> {
         let run = self.own(owner, id).await?;
         let seen = self.engine.look(id).await?;
+        let taken_up = seen.as_ref().map_or(run.life.tries(), |view| view.tries);
         let steps = run.workflow.steps().iter().map(|step| {
             let seen = seen.as_ref().and_then(|view| view.step(&step.id));
             let standing = seen.cloned().unwrap_or(StepStanding::Next);
             let is_agent = matches!(step.does, Does::Agent { .. });
-            let tries = is_agent.then(|| worked_in(&standing, run.life.tries()));
+            let tries = is_agent.then(|| worked_in(&standing, taken_up));
             let session = tries.flatten().map(|tries| {
                 let (run, step) = (run.id.clone(), step.id.clone());
                 self.agents.session(&WorkName { run, step, tries })

@@ -27,6 +27,13 @@ function stage() {
   let holds: Promise<void> | undefined
   let heldGet: { readonly id: string; readonly until: Promise<void> } | undefined
   let looksFail = 0
+  let isFull = false
+  let loses: string | undefined
+  const lost = (call: string) => {
+    if (!loses || !call.startsWith(loses)) return
+    loses = undefined
+    throw new Refused("unavailable")
+  }
   const told = async (call: string) => {
     calls.push(call)
     const code = refuses
@@ -60,6 +67,7 @@ function stage() {
     }: Omit<WorkflowsSaveParams, "requestId">) => {
       await holds
       await told("save")
+      if (isFull && !kept.has(workflowId)) throw new Refused("workflow_limit_reached")
       if ((kept.get(workflowId)?.revision ?? 0) !== ifRevision)
         throw new Refused("revision_moved")
       saves.push(form)
@@ -69,6 +77,7 @@ function stage() {
           ? [{ stepId: "start", missing: "nothing_after_start" as const }]
           : []
       kept.set(workflowId, { workflowId, form, revision, gaps })
+      lost("save")
       return { revision, gaps }
     },
     delete: async ({ workflowId }: { readonly workflowId: string }) => {
@@ -107,6 +116,7 @@ function stage() {
         startedAtMs: 1,
         steps: [{ stepId: "start", standing: "done" }],
       }
+      lost("start")
       return run
     },
     answerRun: ({ stepId, yes }: { readonly stepId: string; readonly yes: boolean }) =>
@@ -147,6 +157,12 @@ function stage() {
     },
     refuseNext: (code: string) => {
       refuses = code
+    },
+    fillUp: () => {
+      isFull = true
+    },
+    loseNext: (call: string) => {
+      loses = call
     },
     hold: () => {
       let release = () => {}
@@ -320,6 +336,58 @@ describe("the desk", () => {
   it("passes on JSON as it is and anything else as text", () => {
     expect(asJson(' {"a": 1}')).toBe('{"a":1}')
     expect(asJson("Maya, 84")).toBe('"Maya, 84"')
+    expect(asJson("84")).toBe("84")
+    expect(asJson("9400111899223197428490")).toBe('"9400111899223197428490"')
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] goes on from a save whose answer was lost", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("save")
+    expect(await lab.desk.save()).toBe(false)
+    const typed = withStep(form(), "agent1", { text: "a careful text" })
+    lab.desk.edit(typed)
+    expect(await lab.desk.save()).toBe(true)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: typed })
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] lets go of a new one there is no room for", async () => {
+    lab.fillUp()
+    await lab.desk.create("Other")
+    expect(lab.desk.state().opened?.workflowId).toBe("id2")
+    await lab.desk.open("id1")
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    await lab.desk.create("Another")
+    await lab.desk.remove()
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    expect([...lab.kept.keys()]).toEqual(["id1"])
+  })
+
+  it("[WORKFLOW-021|test|one-press-one-run] asks for the same run again when the answer was lost", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("start")
+    expect(await lab.desk.start("")).toBe(false)
+    const first = lab.run()?.runId
+    expect(await lab.desk.start("")).toBe(true)
+    expect(lab.run()?.runId).toBe(first)
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] finds a run that was started elsewhere", async () => {
+    await lab.desk.load()
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("start")
+    await lab.desk.start("")
+    await lab.pass(5_000)
+    expect(lab.desk.state().watched?.run.runId).toBe(lab.run()?.runId)
+  })
+
+  it("[WORKFLOW-021|test|answers] stops telling about a refused answer after a while", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    lab.refuseNext("workflow_answered")
+    await lab.desk.answer("ask1", false)
+    await lab.pass(5_000)
+    expect(lab.desk.state().refused).toBeUndefined()
   })
 
   it("[WORKFLOW-019|test|deleted-elsewhere] closes what another window deleted, and goes on saving", async () => {

@@ -163,10 +163,10 @@ sequenceDiagram
 - **WORKFLOW-010**: A step that fails ends the run with the reason. Trying again runs it and what follows, and nothing that had ended.
   Required scenarios: a-failure-says-why, tried-again, only-a-failed-run, only-so-many
 - **WORKFLOW-011**: A script sees only the start and what steps before it gave, always gives the same, and is ended when it takes too long or too much memory. What is not JSON, too large, or from an If not true or false, fails the step.
-  Required scenarios: the-same-every-time, nothing-outside, each-limit, not-yes-or-no, too-deep
+  Required scenarios: the-same-every-time, nothing-outside, each-limit, not-yes-or-no, too-deep, ended-from-outside
 - **WORKFLOW-012**: Every save, delete, start, answer, stop, try and end is on record with who asked, in the same write as the change. If it can't be recorded, it doesn't happen.
   Required scenarios: each-change, no-record-no-change
-- **WORKFLOW-013**: A workflow with a run that hasn't ended isn't deleted. Deleting one deletes its runs, the engine's state of them included.
+- **WORKFLOW-013**: A workflow with a run that hasn't ended isn't deleted. Deleting one deletes its runs, the engine's state of them included. A run id is never used again.
   Required scenarios: a-run-is-going, nothing-left
 - **WORKFLOW-014**: A workflow and its runs belong to the person who made it. For anybody else they are not there, and two people may use the same id.
   Required scenarios: another-person
@@ -184,12 +184,12 @@ sequenceDiagram
   Required scenarios: only-what-was-asked, on-a-line, no-circle, taken-out, moved, undo
 - **WORKFLOW-021**: The map shows the run as it is: a line fills with colour once the run took it, and no other does. The page follows a run until it ends, and shows a question with what led to it.
   Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers, one-press-one-run, the-last-press-wins
-- **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map.
+- **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map: it has no card, except to say why it failed.
   Required scenarios: reads-as-sentences, an-if-is-its-words, what-a-step-gave, refusals
 
 ## Limits
 
-64 steps and 192 links in a workflow, 48 KiB as it is sent; 80 characters in a name;
+64 steps and 192 links in a workflow, 40 KiB as it is sent; 80 characters in a name;
 16 KiB in what one step gives and in a start's input; 10 seconds and 64 MiB for a
 script; 8 KiB in what an agent is told; 20 runs of one person that haven't ended; 200 workflows of one person.
 

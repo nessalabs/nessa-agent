@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 const UNREADABLE_FOR: u32 = 60;
+const UNREADABLE: &str = "session_unreadable";
 const SURFACE: &str = "workflows";
 
 type OneAtATime = tokio::sync::Mutex<()>;
@@ -71,6 +72,15 @@ impl Session {
 
 fn refused(error: &ConversationError) -> StepProblem {
     StepProblem::AgentUnavailable(error_code(error).as_str().into())
+}
+
+fn may_still_work(problem: &StepProblem) -> bool {
+    let unresolved = SessionErrorCode::SubmissionUnresolved.as_str();
+    match problem {
+        StepProblem::AgentFailed(reason) => reason == UNREADABLE,
+        StepProblem::AgentUnavailable(reason) => reason == unresolved,
+        _ => false,
+    }
 }
 
 fn shortened(value: &Value, most: usize) -> Value {
@@ -131,6 +141,10 @@ async fn begin(
     };
     let opened = service.create(session.id.clone(), session.caller("open")?, asked);
     opened.await.map_err(|error| refused(&error))?;
+    let begun = service.execution_saved(&session.id, &session.turn).await;
+    if begun.map_err(|error| refused(&error))? {
+        return Ok(());
+    }
     let message = SubmittedMessage {
         text,
         ..SubmittedMessage::default()
@@ -143,15 +157,7 @@ async fn begin(
         message,
         SubmissionMode::Queue,
     );
-    let Err(error) = sent.await else {
-        return Ok(());
-    };
-    let unsure = error_code(&error) == SessionErrorCode::SubmissionUnresolved;
-    let saved = service.execution_saved(&session.id, &session.turn);
-    if unsure && saved.await.map_err(|error| refused(&error))? {
-        return Ok(());
-    }
-    Err(refused(&error))
+    sent.await.map(drop).map_err(|error| refused(&error))
 }
 
 impl ServiceAgents {
@@ -193,7 +199,7 @@ impl ServiceAgents {
                 ThreadTurn::Unreadable => unreadable += 1,
             }
             if unreadable >= UNREADABLE_FOR {
-                return Err(StepProblem::AgentFailed("session_unreadable".into()));
+                return Err(StepProblem::AgentFailed(UNREADABLE.into()));
             }
             clock::sleep(LOOK_AGAIN).await;
         }
@@ -243,8 +249,14 @@ impl Agents for ServiceAgents {
         if ended.is_err() && self.service.is_retiring() {
             return std::future::pending().await;
         }
-        if ended.is_ok() {
-            self.put_away(&session).await;
+        match &ended {
+            Ok(_) => self.put_away(&session).await,
+            Err(problem) if may_still_work(problem) => {
+                if let Err(problem) = self.stop(&work.owner, &work.name).await {
+                    tracing::warn!(?problem, "a failed workflow step's agent was not stopped");
+                }
+            }
+            Err(_) => {}
         }
         ended
     }

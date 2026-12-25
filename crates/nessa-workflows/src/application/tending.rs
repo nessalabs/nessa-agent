@@ -163,6 +163,7 @@ impl Workflows {
         };
         let kept = self.store.run(run).await?.ok_or(StoreProblem::NotFound)?;
         let mut left = Vec::new();
+        let tries = view.tries;
         for (id, standing) in view.steps {
             let agent = kept.workflow.step(&id).map(|step| &step.does);
             let is_agent = matches!(agent, Some(Does::Agent { .. }));
@@ -172,7 +173,7 @@ impl Workflows {
             let name = WorkName {
                 run: run.clone(),
                 step: id.clone(),
-                tries: kept.life.tries(),
+                tries,
             };
             if !self.agent_stopped(&kept.owner, &name).await {
                 left.push(id);
