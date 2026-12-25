@@ -231,6 +231,7 @@ export function BrowserSurface({
   }, [permission])
   const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
+  const answersFor = useRef<string | null>(null)
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
     favicon: null,
@@ -625,11 +626,15 @@ export function BrowserSurface({
     },
     [onFailure],
   )
-  const pageMoved = useCallback((key: string, from: string, to: string) => {
-    if (originOf(from) !== originOf(to)) {
-      setPermission(null)
-      setRemembered([])
-    }
+  const siteChanged = useCallback((from: string, to: string) => {
+    answersFor.current = null
+    if (originOf(from) === originOf(to)) return
+    setPermission(null)
+    setRemembered([])
+  }, [])
+  const readAnswers = useCallback((key: string, to: string) => {
+    if (answersFor.current === to) return
+    answersFor.current = to
     void loadPermissions(key).then((rows) => {
       if (owner.current === key && current.current === to) setRemembered(rows)
     })
@@ -676,7 +681,7 @@ export function BrowserSurface({
         native.current = true
         const from = current.current
         current.current = url
-        pageMoved(key, from, url)
+        siteChanged(from, url)
         favicon.current = browserFavicons.lookup(url)
         title.current = null
         audible.current = false
@@ -701,9 +706,9 @@ export function BrowserSurface({
       fail,
       followZoom,
       onAttach,
-      pageMoved,
       report,
       resolveAddress,
+      siteChanged,
       tabId,
     ],
   )
@@ -750,16 +755,15 @@ export function BrowserSurface({
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
         const key = owner.current
-        const from = current.current
-        current.current = observed.url
-        if (key) pageMoved(key, from, observed.url)
+        siteChanged(current.current, observed.url)
         if (key) void followZoom(key, observed.url)
       }
       current.current = observed.url
+      if (owner.current) readAnswers(owner.current, observed.url)
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, pageMoved, report, swipeMoved],
+    [coverStep, followZoom, readAnswers, report, siteChanged, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active

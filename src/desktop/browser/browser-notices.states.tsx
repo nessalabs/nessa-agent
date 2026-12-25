@@ -1,5 +1,6 @@
 import type { Feature } from "@nessalabs/lightbox"
 import type { ReactNode } from "react"
+import { ClockProvider } from "../../clock"
 import { BrowserNotices, NoticeShown } from "./browser-notices"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { noTint, stepTint } from "./model/page-tint"
@@ -16,25 +17,27 @@ const colors = [null, "#751a0c", "#ffffff", "#1a73e8", "#0d1117"]
 
 const shown = (notice: ReactNode) => ({
   render: () => (
-    <div style={{ display: "grid", gap: 12 }}>
-      {colors.map((color) => {
-        const tint = stepTint(noTint, {
-          kind: "read",
-          cause: "clock",
-          url: "https://a.test/",
-          color,
-        })
-        return (
-          <section key={color} className="workspace-browser" style={{ height: 120 }}>
-            <div className="workspace-browser-toolbar" {...pageTintProps(tint)}>
-              <span className="browser-address">a.test</span>
-            </div>
-            <BrowserNotices tint={tint}>{notice}</BrowserNotices>
-            <div className="workspace-browser-page" style={pageTintProps(tint).style} />
-          </section>
-        )
-      })}
-    </div>
+    <ClockProvider now={() => 1_700_000_000_000} elapsed={() => 0}>
+      <div style={{ display: "grid", gap: 12 }}>
+        {colors.map((color) => {
+          const tint = stepTint(noTint, {
+            kind: "read",
+            cause: "clock",
+            url: "https://a.test/",
+            color,
+          })
+          return (
+            <section key={color} className="workspace-browser" style={{ height: 120 }}>
+              <div className="workspace-browser-toolbar" {...pageTintProps(tint)}>
+                <span className="browser-address">a.test</span>
+              </div>
+              <BrowserNotices tint={tint}>{notice}</BrowserNotices>
+              <div className="workspace-browser-page" style={pageTintProps(tint).style} />
+            </section>
+          )
+        })}
+      </div>
+    </ClockProvider>
   ),
 })
 

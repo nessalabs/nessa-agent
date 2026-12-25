@@ -1,6 +1,7 @@
 import type { Feature, State } from "@nessalabs/lightbox"
 import { useEffect, useState, type ReactNode } from "react"
 import { Provider } from "react-redux"
+import { ClockProvider } from "../../../../clock"
 import { approve, loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
@@ -104,7 +105,11 @@ function WithStore({
     }
   }, [approvals, refused])
   if (!store) return null
-  return <Provider store={store}>{children}</Provider>
+  return (
+    <ClockProvider now={() => 1_700_000_000_000} elapsed={() => 0}>
+      <Provider store={store}>{children}</Provider>
+    </ClockProvider>
+  )
 }
 
 export default {

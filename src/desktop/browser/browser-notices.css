@@ -34,7 +34,7 @@
 }
 .workspace-browser-notice {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 34px;
   box-sizing: border-box;
@@ -51,15 +51,19 @@
   flex: none;
   width: 15px;
   height: 15px;
+  margin-block-start: calc((var(--desktop-control-size) - 15px) / 2);
 }
 .workspace-browser-notice-text {
   flex: 1;
   min-width: 0;
+  padding-block: calc((var(--desktop-control-size) - 1lh) / 2);
   overflow-wrap: anywhere;
 }
 .workspace-browser-notice-actions {
   display: flex;
   flex: none;
+  align-items: center;
+  min-height: var(--desktop-control-size);
   gap: 4px;
 }
 .workspace-browser-notices > .workspace-browser-ask {

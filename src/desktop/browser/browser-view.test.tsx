@@ -823,3 +823,64 @@ it("keeps a new page's early refusal, drops the last site's answers, and never t
   )
   answerOutsideApp(null)
 })
+
+it("shows a typed page only its own answers, though the view is still on the last page", async () => {
+  let at = "https://a.test/"
+  const asked: string[] = []
+  answerOutsideApp({
+    answer: (query) => {
+      if (query.kind !== "permissions") return null
+      asked.push(at)
+      const prompt = at === "https://a.test/" ? "microphone" : "camera"
+      return { kind: "permissions", rows: [{ prompt, answer: "deny" }] }
+    },
+    listen: () => () => undefined,
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read" || action.kind === "glance"
+      ? {
+          url: at,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        }
+      : null,
+  )
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(900))
+  const text = () => host.querySelector(".workspace-browser-notices")?.textContent
+  await act(async () => show(<BrowserView initialUrl={at} active />))
+  await wait()
+  await wait()
+  expect(text()).toContain("Microphone denied")
+
+  await act(async () =>
+    host.querySelector<HTMLElement>("button.browser-address")?.click(),
+  )
+  const field = host.querySelector<HTMLInputElement>(".browser-address input")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      "b.test",
+    )
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    field?.form?.requestSubmit()
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "navigate", url: "https://b.test/" }),
+  )
+  expect(text()).toBe("")
+  at = "https://b.test/"
+  await wait()
+  await wait()
+  expect(text()).toContain("Camera denied")
+  expect(asked.at(-1)).toBe("https://b.test/")
+  answerOutsideApp(null)
+})
