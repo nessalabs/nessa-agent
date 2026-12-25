@@ -156,6 +156,17 @@ chat is the coordinator, told its job), switches it off in settings (a new chat 
 is a thread, told no job), on again (the same chat still answers), and makes
 a second channel with it off.
 
+### Who does what
+
+A project keeps which agent, model and thinking level does each step of its
+work: planning, plan review, work, work review and docs. A step nobody picked
+gets a suggestion from the agents that can start here. The coordinator is told
+the list in its first instructions, and with its next turn whenever the list
+says something its present session was not told. The rules and what happens in
+which order are in [Who does what](../../design/features/agents/who-does-what.md);
+the picks are rows of `channel_step_agents`, and
+`application/service/creating/step_agents.rs` decides when to tell.
+
 ## Changing where a channel runs
 
 A channel says where its main agent runs and where its threads run

@@ -574,6 +574,33 @@ export const screens = [
     sources: ["src/desktop/workspace/ui/channel-settings/"],
   },
   {
+    name: "project-settings-who-does-what",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "nessa.desktop.app-mode",
+          JSON.stringify({ mode: "advanced", picks: {} }),
+        ),
+      )
+      await reloadedInTheme(page)
+      await page
+        .locator(".workspace-sidebar nav")
+        .getByText("desktop-app", { exact: true })
+        .first()
+        .hover()
+      await page.locator('[data-channel-settings-open="desktop-app"]').click()
+      await page.locator('[data-channel-settings-tab="steps"]').click()
+      await page.locator("[data-step-agent]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/",
+      "src/desktop/ui/catalogue-model-picker.tsx",
+    ],
+  },
+  {
     name: "chat-menu-plugin-commands",
     page: "/desktop.html",
     ready: css.workspace,

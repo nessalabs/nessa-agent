@@ -419,7 +419,7 @@ button.teams-item,
   font: inherit;
   transition:
     background-color var(--desktop-fast) var(--desktop-ease),
-    transform 140ms var(--desktop-ease);
+    transform var(--desktop-fast) var(--desktop-ease);
 }
 
 .teams-owner-button > svg {

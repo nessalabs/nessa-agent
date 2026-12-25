@@ -115,6 +115,9 @@ const levelWords: readonly { name: string; label: string; description: string }[
 
 export const defaultThinkingLevel = "medium"
 
+/** Whether a chat can be started at `level`; `none` can only be chosen in one. */
+export const startsAt = ({ value }: { readonly value: string }) => value !== "none"
+
 /**
  * The levels a model accepts, least first: exactly those its catalogue entry
  * lists, in its provider's order — none for a model that does not reason or

@@ -1920,6 +1920,8 @@ pub struct ProviderFactory {
     pub permission_answers: Mutex<Vec<PermissionAnswer>>,
     /// Whether the agent's own hooks may answer a review first.
     pub native_hooks: AtomicBool,
+    /// Whether this agent runs under its own instructions, not the host's.
+    pub uninstructed: AtomicBool,
     /// Offer "Reject once" beside "Allow once", so a refusal can be answered.
     pub offer_deny: AtomicBool,
     /// List a harness "Always allow" (kept past the request) before "Allow
@@ -2770,6 +2772,9 @@ impl AgentProvider for Provider {
     }
     fn approval_mode(&self) -> Option<ApprovalMode> {
         Some(self.approval_mode)
+    }
+    fn instructed(&self) -> bool {
+        !self.factory.uninstructed.load(Ordering::SeqCst)
     }
     fn identity(&self) -> ProviderIdentity {
         ProviderIdentity::new(&self.name, &self.model, &self.context).unwrap()

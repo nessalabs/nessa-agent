@@ -3483,7 +3483,9 @@ migrations preserve Local defaults and add the main replacement journal.
 
 The desktop composes a narrow Boat settings gateway into `BoatRow`; the shared
 `boat-runtime-control` edits the global default there and per-channel overrides
-from `workspace/ui/channel-settings`. Channel draft
+from `workspace/ui/channel-settings`, the project settings window: one file per
+page, with Where it runs inside General. Its Model and Who does what rows use
+the chat's own `ui/catalogue-model-picker.tsx`. Channel draft
 placement is a projection sent to the gateway, and navigation uses the gateway's
 current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) and
 [lifetime settings](adr/todo/1168-boat-vm-lifetime.md).

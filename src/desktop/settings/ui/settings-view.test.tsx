@@ -227,6 +227,7 @@ describe("Advanced", () => {
         ["terminal-settings", "true"],
         ["ssh-hosts", "true"],
         ["teams", "true"],
+        ["step-agents", "true"],
       ])
       expect(navItem("Terminal")).toBeDefined()
       const pick = panel()?.querySelector<HTMLButtonElement>(

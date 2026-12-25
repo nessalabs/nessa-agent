@@ -11,6 +11,7 @@ use nessa_gateway::product::shown_agents::{
 use nessa_gateway_follows::Woken;
 use nessa_gateway_machines::agent_programs::{self, describe, ListingChanges};
 use nessa_gateway_machines::agents::application::{AgentReadinessCache, ReadingFailure};
+use nessa_gateway_machines::agents::domain::Readiness;
 use nessa_product_values::shapes::ApprovalMode;
 use nessa_sdk::EffortLevel;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -62,29 +63,41 @@ impl ShownAgents for GatewayAgents {
     }
 }
 
+impl GatewayAgents {
+    fn startable_of(
+        &self,
+        readings: Vec<(AgentId, Readiness)>,
+    ) -> Result<Option<Vec<StartableAgent>>, ConversationError> {
+        let ready = self.shown.ready(readings);
+        let Ok(listed) = self.shown.now() else {
+            return Ok(None);
+        };
+        listed
+            .items
+            .iter()
+            .filter_map(|option| {
+                let agent = AgentId::parse(&option.agent)?;
+                ready
+                    .contains(&agent)
+                    .then(|| startable_agent(agent, option))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some)
+    }
+}
+
 impl StartableAgents for GatewayAgents {
     fn startable(&self) -> ConversationFuture<'_, Option<Vec<StartableAgent>>> {
         Box::pin(async move {
-            let readings = match self.shown.readings(&self.readiness).await {
-                Ok(readings) => readings,
-                Err(ReadingFailure::Undetermined | ReadingFailure::Lost) => return Ok(None),
-            };
-            let Ok(listed) = self.shown.now() else {
-                return Ok(None);
-            };
-            listed
-                .items
-                .iter()
-                .filter_map(|option| {
-                    let agent = AgentId::parse(&option.agent)?;
-                    readings
-                        .iter()
-                        .any(|(read, state)| *read == agent && *state == "ready")
-                        .then(|| startable_agent(agent, option))
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map(Some)
+            match self.readiness.kept().await {
+                Ok(readings) => self.startable_of(readings),
+                Err(ReadingFailure::Undetermined | ReadingFailure::Lost) => Ok(None),
+            }
         })
+    }
+
+    fn known(&self) -> Option<Vec<StartableAgent>> {
+        self.startable_of(self.readiness.last()?).ok().flatten()
     }
 }
 

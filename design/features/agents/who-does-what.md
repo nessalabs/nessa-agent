@@ -43,21 +43,23 @@ all five and uses them when it starts a thread.
 - **WHODOES-005**: A project's main agent is told who does what in its first instructions, after its job, with the exact agent, model and level to pass to create_thread, and access "ask" where a picked model can't start at the project's access level. No other chat is told.
   Required scenarios: the-main-agent-starts-with-it, the-text-names-what-create-thread-takes, told-after-the-job
 - **WHODOES-006** [provable]: Told and current are compared when a person's message starts a turn: the same leaves nothing to say and takes back a waiting note, a difference leaves exactly one waiting note with the current text, and a waiting note that says something else is taken back.
-- **WHODOES-007**: The main agent's next turn after a change carries the new list once, and the message is sent even when the list can't be read or the note can't be kept. A main agent made before this existed is told on its next turn. The window doesn't list these notes as messages.
-  Required scenarios: told-once-after-a-change, changed-back-says-nothing, a-list-that-cannot-be-read, an-older-main-agent, not-shown, picked-in-settings-told-to-the-main-agent
+- **WHODOES-007**: The main agent's next turn after a change carries the new list once, and the message is sent even when the list can't be read or the note can't be kept. So does its first turn when its agent takes no instructions, or when its agent was switched or opened a new session, which is given the first instructions again and none of the notes. A main agent made before this existed is told on its next turn. The window doesn't list these notes as messages.
+  Required scenarios: told-once-after-a-change, changed-back-says-nothing, a-list-that-cannot-be-read, an-older-main-agent, an-agent-that-takes-no-instructions, a-session-opened-anew, not-shown, picked-in-settings-told-to-the-main-agent
 - **WHODOES-008**: A thread made with a thinking level runs at that level from its first turn and after it is opened again. A level the model doesn't list makes no thread, and neither does `none`, which no agent offers when it opens.
   Required scenarios: starts-at-the-level
 - **WHODOES-009**: The stand-in and the conversation service answer the same: each step with its suggestion and its pick, and a project that isn't theirs is not found.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service, each-step-is-answered-as-it-is-kept, lost-answer, null-is-refused, the-window-reads-and-saves
 - **WHODOES-010**: The project's settings list the steps only while the feature "Who does what" is on, which it is in Advanced. A step shows the person's last pick at once; a refused pick goes back to what is saved and says why, and one press takes every pick back.
-  Required scenarios: advanced-only, the-last-pick-shows, pick-and-go-back, a-refusal-says-why, refused-pick, unread, the-note
+  Required scenarios: advanced-only, the-last-pick-shows, pick-and-go-back, a-refusal-says-why, refused-pick, another-page-while-saving, unread, the-note
 
 ## What happens in which order
 
 | At the same time | What is decided | What a person sees |
 | --- | --- | --- |
 | Two picks for one project | One after the other under one lock; the later one stays for its step, other steps keep theirs | Both answers list every step as kept |
-| A pick while a message is being sent | The message reads the list once. A pick kept after that read goes with the next message | The main agent is told on the next message at the latest |
+| A pick while a message is being sent | The message reads the list once. A pick kept after that read goes with the next message | The main agent is told on the next turn it starts: a message sent while it works waits its turn, and carries no note |
+| Another page of the settings, while a pick is being saved | The window keeps the pick and the order of saves until the settings close; a read waits for the save before it | The last pick, or why it was refused |
+| A waiting note is older than a day | It ran out, so it counts as not waiting and a new one is left | One note |
 | A message is retried | The turn that took the note has it; a retry leaves none | One note |
 | The gateway stops after the note is kept and before the turn starts | The waiting note has the current text and goes with the next message | One note |
 | Changed and changed back before the next message | Told equals current, so the waiting note is taken back | Nothing is said |

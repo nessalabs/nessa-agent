@@ -13,10 +13,11 @@ use crate::application::{
 use crate::domain::{
     startable, Channel, ChannelId, StartableAgent, StepAgents, StepPick, StepPicks,
 };
-use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiator};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{
-    HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState, NoteText,
+    HandoffKind, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState,
+    NoteText, SessionSnapshot,
 };
 use nessa_conversation_core::{
     step_agents::{must_leave, still_says, Step},
@@ -43,6 +44,11 @@ pub trait StartableAgents: Send + Sync {
     /// Each agent with the models it starts on; `None` while they are still
     /// being looked for.
     fn startable(&self) -> ConversationFuture<'_, Option<Vec<StartableAgent>>>;
+
+    /// The last answer to [`Self::startable`], without waiting for a look in
+    /// progress or starting one; `None` before the first. A message being
+    /// sent asks this one.
+    fn known(&self) -> Option<Vec<StartableAgent>>;
 }
 
 impl StepAgentBinding {
@@ -63,13 +69,39 @@ const KEY: &str = "who_does_what";
 const SURFACE: &str = "nessa";
 
 fn tells_steps(note: &NoteRecord) -> bool {
-    note.mark.as_ref().is_some_and(|mark| {
-        mark.kind() == HostMark::NESSA
-            && mark
-                .key()
+    note.from_nessa()
+        && note.mark.as_ref().is_some_and(|mark| {
+            mark.key()
                 .strip_prefix(KEY)
                 .is_some_and(|rest| rest.starts_with(':'))
-    })
+        })
+}
+
+/// The turns whose messages the agent's present session was given: those since
+/// it was last opened anew, less any that ended before reaching the agent. A
+/// session opened anew is carried what was said, but never the notes.
+fn turns_read(snapshot: &SessionSnapshot) -> Vec<&ExecutionId> {
+    let opened_after = snapshot
+        .handoffs
+        .iter()
+        .rev()
+        .find(|handoff| !matches!(handoff.kind, HandoffKind::Fork { .. }))
+        .and_then(|handoff| handoff.after_execution.as_ref());
+    let turns = &snapshot.invocations;
+    let first = opened_after
+        .and_then(|last| {
+            turns
+                .iter()
+                .position(|turn| turn.request.execution_id == *last)
+        })
+        .map_or(0, |at| at + 1);
+    turns[first..]
+        .iter()
+        .filter(|turn| {
+            turn.result.is_none() || turn.provider_report.is_some() || !turn.events.is_empty()
+        })
+        .map(|turn| &turn.request.execution_id)
+        .collect()
 }
 
 impl ConversationService {
@@ -88,18 +120,16 @@ impl ConversationService {
     async fn steps_of(
         &self,
         channel: &Channel,
-    ) -> Result<Option<(StepAgents, Vec<StartableAgent>)>, ConversationError> {
-        let Some((store, agents)) = self.inner.creating.step_agents.bound() else {
-            return Ok(None);
-        };
-        let Some(agents) = agents.startable().await? else {
-            return Ok(None);
-        };
+        agents: &[StartableAgent],
+    ) -> Result<StepAgents, ConversationError> {
+        let (store, _) = self
+            .inner
+            .creating
+            .step_agents
+            .bound()
+            .ok_or(ConversationError::Unavailable)?;
         let picks = store.picks(channel.id()).await?;
-        Ok(Some((
-            StepAgents::of(channel.defaults(), &picks, &agents),
-            agents,
-        )))
+        Ok(StepAgents::of(channel.defaults(), &picks, agents))
     }
 
     async fn settings_channel(
@@ -125,10 +155,18 @@ impl ConversationService {
         channel: &ChannelId,
     ) -> Result<StepAgents, ConversationError> {
         let channel = self.settings_channel(caller, channel).await?;
-        self.steps_of(&channel)
+        let (_, agents) = self
+            .inner
+            .creating
+            .step_agents
+            .bound()
+            .ok_or(ConversationError::Unavailable)?;
+        let agents = agents
+            .startable()
             .await?
-            .map(|(steps, _)| steps)
-            .ok_or(ConversationError::Unavailable)
+            .ok_or(ConversationError::Unavailable)?;
+        let _saved = self.inner.creating.step_agents.changes.lock().await;
+        self.steps_of(&channel, &agents).await
     }
 
     /// Save `pick` for each of `steps`, or take their picks back (`None`),
@@ -213,8 +251,10 @@ impl ConversationService {
         &self,
         channel: &Channel,
     ) -> Option<String> {
-        match self.steps_of(channel).await {
-            Ok(found) => found.and_then(|(steps, agents)| steps.told(channel.defaults(), &agents)),
+        let (_, agents) = self.inner.creating.step_agents.bound()?;
+        let agents = agents.known()?;
+        match self.steps_of(channel, &agents).await {
+            Ok(steps) => steps.told(channel.defaults(), &agents),
             Err(error) => {
                 tracing::warn!(channel_id = %channel.id(), %error, "who does what could not be read");
                 None
@@ -243,10 +283,10 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        notes: &[(NoteRecord, NoteState)],
+        snapshot: &SessionSnapshot,
         candidates: &mut NoteCandidates,
     ) {
-        if let Err(error) = self.try_tell_steps(id, live, notes, candidates).await {
+        if let Err(error) = self.try_tell_steps(id, live, snapshot, candidates).await {
             tracing::warn!(conversation_id = %id, %error, "the main agent was not told who does what");
         }
     }
@@ -255,7 +295,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        notes: &[(NoteRecord, NoteState)],
+        snapshot: &SessionSnapshot,
         candidates: &mut NoteCandidates,
     ) -> Result<(), ConversationError> {
         if self.inner.creating.step_agents.bound().is_none() {
@@ -267,17 +307,28 @@ impl ConversationService {
         let Some(current) = self.told_steps(&channel).await else {
             return Ok(());
         };
-        let mine = || notes.iter().filter(|(note, _)| tells_steps(note));
-        let told = match mine()
-            .rev()
-            .find(|(_, state)| matches!(state, NoteState::Assigned(_)))
-        {
-            Some((note, _)) => Some(note.text.as_str().to_owned()),
-            None => self.pinned_steps(id).await?,
-        };
+        let notes: Vec<_> = snapshot
+            .notes
+            .iter()
+            .zip(snapshot.note_states())
+            .filter(|(note, _)| tells_steps(note))
+            .collect();
+        let read = turns_read(snapshot);
+        let told =
+            match notes.iter().rev().find(
+                |(_, state)| matches!(state, NoteState::Assigned(turn) if read.contains(&turn)),
+            ) {
+                Some((note, _)) => Some(note.text.as_str().to_owned()),
+                None if live.agent.settings().instructed() => self.pinned_steps(id).await?,
+                None => None,
+            };
+        let now_ms = self.inner.clock.unix_milliseconds();
         let told = told.as_deref();
         let mut waiting = Vec::new();
-        for (note, _) in mine().filter(|(_, state)| *state == NoteState::Pending) {
+        for (note, _) in notes
+            .iter()
+            .filter(|(note, state)| *state == NoteState::Pending && !note.overdue(now_ms))
+        {
             let text = note.text.as_str();
             if still_says(&text, &current.as_str(), told.as_ref()) && !waiting.contains(&text) {
                 candidates.authorized.push(note.id.clone());

@@ -48,7 +48,10 @@ async fn no_agents_and_agents_that_can_not_be_listed_now_are_told_apart() {
     let mut agents = agents(Probe { breaks: false });
     let unset = agents.served().listed().err().unwrap();
     assert_eq!(unset, NotListed::NoneConfigured);
+    assert_eq!(agents.known(), agents.startable().await.unwrap());
+
     agents.shown.listing = Some(Arc::new(Broken));
+    assert_eq!(agents.known(), None);
     let broken = agents.served().listed().err().unwrap();
     assert_eq!(broken, NotListed::NotNow);
 }
@@ -62,6 +65,7 @@ async fn every_agent_of_the_catalog_is_known_described_and_read() {
     assert!(described.iter().any(|agent| agent.name == "claude"));
     let unasked = served.readings().await;
     assert_eq!(unasked, Err(NoReadings::Undetermined));
+    assert_eq!(agents.known(), None);
     agents.readiness.refresh();
     let claude = AgentReading {
         agent: AgentId::CLAUDE,

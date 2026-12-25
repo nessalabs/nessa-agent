@@ -12,6 +12,7 @@ import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
 import { ProjectAccessPage } from "./project-access-page"
 import { ChannelModelControl } from "./project-model"
+import { useStepAgents } from "./use-step-agents"
 import { WhereItRuns } from "./where-it-runs"
 import { WhoDoesWhatPage } from "./who-does-what-page"
 import "../../../settings/ui/settings.css"
@@ -60,6 +61,9 @@ export default function ChannelSettingsSheet({
   ]
   const [chosen, setPage] = useState<ChannelSettingsPage>(initialPage ?? "general")
   const page = pages.includes(chosen) ? chosen : "general"
+  const [visited, setVisited] = useState(page === "steps")
+  if (page === "steps" && !visited) setVisited(true)
+  const stepAgents = useStepAgents(channelId, visited)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const panelId = useId()
   const walk = (event: React.KeyboardEvent, at: number) => {
@@ -140,7 +144,7 @@ export default function ChannelSettingsSheet({
               </SettingsGroupSurface.Provider>
             </>
           ) : page === "steps" ? (
-            <WhoDoesWhatPage channelId={channelId} />
+            <WhoDoesWhatPage channelId={channelId} steps={stepAgents} />
           ) : page === "access" ? (
             <ProjectAccessPage channelId={channelId} />
           ) : replyStyle ? (

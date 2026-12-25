@@ -177,6 +177,33 @@ it("[WHODOES-010|component|refused-pick] says why a pick wasn't saved, and shows
   expect(trigger("docs").textContent).toBe(before)
 })
 
+it("[WHODOES-010|component|another-page-while-saving] keeps a pick and its refusal while another page is open", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  let refuse = (_error: Error) => {}
+  await sheetShown({
+    stepAgents: async () => steps,
+    setStepAgents: () => new Promise((_, reject) => (refuse = reject)),
+  })
+  await press(tab("steps"))
+  const before = trigger("work").textContent
+  await press(trigger("work"))
+  await press(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (each) => each.getAttribute("aria-selected") !== "true",
+    ),
+  )
+  const picked = trigger("work").textContent
+  expect(picked).not.toBe(before)
+  await press(tab("general"))
+  await press(tab("steps"))
+  expect(trigger("work").textContent).toBe(picked)
+  await press(tab("general"))
+  await act(async () => refuse(new ChannelCreationError("not_allowed")))
+  await press(tab("steps"))
+  expect(trigger("work").textContent).toBe(before)
+  expect(document.querySelector("[data-step-agents] [role=alert]")).not.toBeNull()
+})
+
 it("[WHODOES-010|component|unread] offers to read again when the agents can't be read", async () => {
   changeFeatures({ kind: "mode", mode: "advanced" })
   let answers = 0

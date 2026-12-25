@@ -13,12 +13,6 @@ use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
-fn from_nessa(note: &NoteRecord) -> bool {
-    note.mark
-        .as_ref()
-        .is_some_and(|mark| mark.kind() == HostMark::NESSA)
-}
-
 impl ConversationService {
     /// Bind the share grants a waiting note's author is checked against
     /// before a turn takes it (row J23). A second bind is ignored.
@@ -39,21 +33,18 @@ impl ConversationService {
         let Some(snapshot) = live.agent.session().snapshot().await else {
             return NoteCandidates::default();
         };
-        let (own, others): (Vec<_>, Vec<_>) = snapshot
+        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
             .notes
             .iter()
             .cloned()
             .zip(snapshot.note_states())
-            .partition(|(note, _)| from_nessa(note));
-        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = others
-            .into_iter()
-            .filter(|(_, state)| *state == NoteState::Pending)
+            .filter(|(note, state)| *state == NoteState::Pending && !note.from_nessa())
             .map(|(note, _)| note)
             .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)
             .await;
-        self.tell_steps(id, live, &own, &mut candidates).await;
+        self.tell_steps(id, live, &snapshot, &mut candidates).await;
         candidates
     }
 

@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::{
         PreToolPolicyCapability, ProviderIdentity,
     },
     sessions::{
-        CommittedViewState, HandoffKind, HandoffRecord, HostMark, NoteDelivery, NoteRecord,
+        CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
         NoteRetirementReason, NoteState, SessionSnapshot,
     },
 };
@@ -192,13 +192,6 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
             },
         }
     }
-}
-
-/// Whether Nessa itself left `note` for the agent, rather than a person.
-pub fn is_from_nessa(note: &NoteRecord) -> bool {
-    note.mark
-        .as_ref()
-        .is_some_and(|mark| mark.kind() == HostMark::NESSA)
 }
 
 pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {

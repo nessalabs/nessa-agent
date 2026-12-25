@@ -178,7 +178,7 @@
   cursor: default;
   transition:
     box-shadow var(--desktop-fast) ease,
-    transform 140ms var(--channel-settings-ease);
+    transform var(--desktop-fast) var(--channel-settings-ease);
 }
 
 .project-place[aria-checked="true"] {
@@ -450,23 +450,19 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .project-place,
-  .project-place-mark > * {
-    transition: opacity var(--desktop-fast) ease;
-  }
+:root[data-motion="reduced"] :is(.project-place, .project-place-mark > *) {
+  transition: opacity var(--desktop-fast) ease;
+}
 
-  .project-place:active,
-  .project-place-mark > .mark-tick {
-    transform: none;
-  }
+:root[data-motion="reduced"] .project-place:not([aria-disabled="true"]):active,
+:root[data-motion="reduced"] .project-place-mark > .mark-tick {
+  transform: none;
+}
 
-  .project-place-art *,
-  [data-mark="working"] .mark-arc {
-    animation: none;
-  }
+:root[data-motion="reduced"] .project-places :is(.project-place-art *, .mark-arc) {
+  animation: none;
+}
 
-  [data-step="twin"] .art-fill {
-    opacity: 1;
-  }
+:root[data-motion="reduced"] .project-place-art [data-step="twin"] .art-fill {
+  opacity: 1;
 }

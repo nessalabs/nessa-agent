@@ -1,10 +1,13 @@
 use super::*;
+use crate::application::environment::AgentEnd;
+use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::{
     SettingsChange, SettingsOutcome, StartableAgents, StepAgentStore, SubmissionMode,
     SubmittedMessage,
 };
 use crate::domain::{StartableAgent, StartableModel, StepAgents, StepPick, StepPicks};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::sessions::NoteState;
 use nessa_conversation_core::step_agents::Step;
@@ -18,6 +21,10 @@ impl StartableAgents for Found {
     fn startable(&self) -> ConversationFuture<'_, Option<Vec<StartableAgent>>> {
         let found = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(found) })
+    }
+
+    fn known(&self) -> Option<Vec<StartableAgent>> {
+        self.0.lock().unwrap().clone()
     }
 }
 
@@ -427,4 +434,51 @@ async fn spec_whodoes_007_an_older_main_agent() {
     let current = setup.told_now().await;
     assert_eq!(setup.say(&lead, "first").await, [current]);
     assert!(setup.say(&lead, "second").await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_whodoes_007_an_agent_that_takes_no_instructions() {
+    let setup = Setup::new(true).await;
+    let agent = &setup.fixture.source.factory;
+    agent.uninstructed.store(true, Ordering::SeqCst);
+    let lead = setup.lead();
+    setup.open(&lead).await;
+    let current = setup.told_now().await;
+    assert_eq!(setup.say(&lead, "first").await, [current]);
+    assert!(setup.say(&lead, "second").await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_whodoes_007_a_session_opened_anew() {
+    let setup = Setup::new(true).await;
+    let lead = setup.lead();
+    setup.open(&lead).await;
+    setup.set(&[Step::Work], Some(sol("high"))).await.unwrap();
+    let changed = setup.told_now().await;
+    assert_eq!(setup.say(&lead, "changed").await, [changed.clone()]);
+
+    let service = &setup.fixture.service;
+    let slot = service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .get(&lead)
+        .cloned()
+        .unwrap();
+    service
+        .stop_and_release(
+            &lead,
+            slot,
+            &caller("person", "stop").actor().unwrap(),
+            &McpAppInitiator::System,
+            LeaseEndCause::Stopped,
+            AgentEnd::Suspend,
+        )
+        .await
+        .unwrap();
+    *setup.fixture.source.factory.open_failure.lock().unwrap() =
+        Some(AgentError::ContextNotRestored { diagnostic: None });
+    assert_eq!(setup.say(&lead, "anew").await, [changed]);
+    assert!(setup.say(&lead, "later").await.is_empty());
 }

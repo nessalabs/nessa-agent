@@ -1,5 +1,6 @@
 import {
   channelRules,
+  WorkStep,
   type Project,
   type ReplyStyles,
   type StepAgents,
@@ -58,7 +59,7 @@ export function replyStyles(answer: ReplyStyles): void {
     throw new TypeError("Invalid reply styles")
 }
 
-const steps = ["planning", "plan_review", "work", "work_review", "docs"]
+const steps: readonly string[] = Object.values(WorkStep)
 
 export function stepAgents(answer: StepAgents): void {
   if (answer.steps.some(({ step }, place) => step !== steps[place]))

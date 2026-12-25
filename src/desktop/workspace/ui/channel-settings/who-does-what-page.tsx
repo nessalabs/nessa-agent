@@ -1,27 +1,22 @@
-import { useCallback, useEffect, useReducer, useRef } from "react"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import { useDescribedAgents } from "../../../../onboarding/ui/use-described-agents"
 import { agentForProvider } from "../../../model/composer-options"
 import { Group, ItemRow, RowAction } from "../../../settings/ui/settings-controls"
 import { ReadFailure } from "../../../teams"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
-import { channelFailure } from "../../application/ports"
 import { gatewayModels } from "../../application/workspace-state"
-import { readStepAgents, setStepAgents } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
   pickedSteps,
-  readingStepAgents,
   restingSteps,
   shownStepAgents,
-  stepAgentsReducer,
   suggestedProviders,
   type StepAgentsFailure,
-  type StepChange,
   type WorkStep,
 } from "../../model/step-agents"
+import type { StepAgentsInHand } from "./use-step-agents"
 
 const words: Record<WorkStep, { readonly label: string; readonly detail: string }> = {
   planning: { label: "Planning", detail: "Works out the steps first" },
@@ -39,8 +34,13 @@ const failureText: Record<StepAgentsFailure, string> = {
 
 const list = new Intl.ListFormat("en", { type: "conjunction" })
 
-export function WhoDoesWhatPage({ channelId }: { channelId: string }) {
-  const dispatch = useWorkspaceDispatch()
+export function WhoDoesWhatPage({
+  channelId,
+  steps: { state, read, save },
+}: {
+  channelId: string
+  steps: StepAgentsInHand
+}) {
   useDescribedAgents()
   const gatewayId = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.gatewayId ?? LOCAL_GATEWAY_ID,
@@ -48,37 +48,6 @@ export function WhoDoesWhatPage({ channelId }: { channelId: string }) {
   const models = useWorkspaceSelector((state) =>
     gatewayModels(state.workspace, gatewayId),
   )
-  const [state, step] = useReducer(stepAgentsReducer, readingStepAgents)
-  const saves = useRef({ seq: 0, last: Promise.resolve() })
-
-  const read = useCallback(async () => {
-    step({ type: "asked" })
-    try {
-      step({ type: "answered", agents: await dispatch(readStepAgents(channelId)) })
-    } catch (error) {
-      channelFailure(error)
-      step({ type: "unanswered" })
-    }
-  }, [dispatch, channelId])
-  useEffect(() => void read(), [read])
-
-  const save = (change: StepChange) => {
-    const seq = (saves.current.seq += 1)
-    step({ type: "pick", seq, change })
-    saves.current.last = saves.current.last.then(async () => {
-      try {
-        const agents = await dispatch(setStepAgents(channelId, change))
-        step({ type: "saved", seq, agents })
-      } catch (error) {
-        const reason = channelFailure(error)
-        const failure =
-          reason === "invalid" || reason === "not_allowed" ? reason : "unavailable"
-        step({ type: "refused", seq, failure })
-        await read()
-      }
-    })
-  }
-
   if (state.kind === "reading") return null
   if (state.kind === "unread")
     return (

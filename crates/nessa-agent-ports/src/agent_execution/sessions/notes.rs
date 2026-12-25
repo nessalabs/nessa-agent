@@ -355,6 +355,13 @@ impl NoteRecord {
             .saturating_add(Self::PENDING_LIFETIME_MS)
             <= now_ms
     }
+    /// Whether Nessa itself left it for the agent, rather than a person.
+    #[must_use]
+    pub fn from_nessa(&self) -> bool {
+        self.mark
+            .as_ref()
+            .is_some_and(|mark| mark.kind() == HostMark::NESSA)
+    }
     /// Whether `retirement` is one this note can have: expired only once
     /// past its lifetime, and permission lost only for a grant's or a shared
     /// person's note, since the owner never loses the right to leave one.

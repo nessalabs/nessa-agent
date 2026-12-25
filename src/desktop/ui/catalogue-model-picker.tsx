@@ -13,6 +13,7 @@ import {
   listedModel,
   offeredLevelIndex,
   shortModelName,
+  startsAt,
   thinkingLevelsFor,
   type ComposerModel,
 } from "../model/composer-options"
@@ -184,8 +185,6 @@ export function ComposerModelPicker({
     />
   )
 }
-
-const startsAt = ({ value }: { readonly value: string }) => value !== "none"
 
 function catalogueGroups(
   models: readonly ComposerModel[],

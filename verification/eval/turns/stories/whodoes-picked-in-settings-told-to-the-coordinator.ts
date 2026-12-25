@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { makeChannel, sendFromHome } from "../pages/channels.ts"
@@ -18,6 +20,30 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
+    const served = world.gateway
+    assert.ok(served !== undefined)
+    const codexHome = join(served.directory, "home", ".codex")
+    mkdirSync(codexHome, { recursive: true })
+    writeFileSync(
+      join(codexHome, "auth.json"),
+      JSON.stringify({ tokens: { token: "signed-in" } }),
+    )
+    const agentsRead = new URL("/onboarding/agents", served.url).href
+    await waitFor(
+      async () => {
+        const response = await fetch(agentsRead, {
+          headers: { accept: "application/json" },
+        })
+        if (response.status !== 200) return []
+        const { agents } = (await response.json()) as {
+          agents: readonly { readonly id: string; readonly readiness: string }[]
+        }
+        return agents.filter((each) => each.readiness === "ready").map((each) => each.id)
+      },
+      (ready) => ready.includes("codex") && ready.includes("claude"),
+      abort,
+      "both agents to be signed in",
+    )
     const client = await people.owner.app()
     const window = await people.owner.window("chromium")
     const { page } = window
