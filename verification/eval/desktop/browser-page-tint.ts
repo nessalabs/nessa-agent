@@ -2,12 +2,15 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { emit } from "./linked-pages.ts"
 
 type Engine = "chromium" | "webkit"
 
 const TOOLBAR =
   ".project-page[data-stripless] .project-browser .workspace-browser-toolbar"
 const PROBE = new URL("../../../src-tauri/src/browser-probe.js", import.meta.url)
+
+const PAGE = new URL("../../../src-tauri/src/browser-page.js", import.meta.url)
 
 const cover = (color: string) =>
   `<style>body{margin:0;background:${color}}i{display:block;height:99px;background:linear-gradient(red,blue)}</style><i></i>`
@@ -157,22 +160,30 @@ const paint = (page: Page) =>
     }
   }, TOOLBAR)
 
+async function openBrowser(
+  page: Page,
+  install: () => Promise<void>,
+  host: string,
+): Promise<void> {
+  await page.evaluate(() =>
+    window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+  )
+  await page.reload()
+  await install()
+  await page.locator(".issues-side .issues-side-new").click()
+  const field = page.locator(".project-new-tab-field input")
+  await field.waitFor()
+  await field.fill(host)
+  await page.keyboard.press("Enter")
+}
+
 export async function headerTakesPageColor(
   engine: Engine,
   { people, abort }: CheckContext,
 ): Promise<void> {
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
-  await page.evaluate(() =>
-    window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
-  )
-  await page.reload()
-  await installPaintedBrowser(page)
-  await page.locator(".issues-side .issues-side-new").click()
-  const field = page.locator(".project-new-tab-field input")
-  await field.waitFor()
-  await field.fill("dark.test")
-  await page.keyboard.press("Enter")
+  await openBrowser(page, () => installPaintedBrowser(page), "dark.test")
   const seen = (what: string, header: string, ink: string) =>
     waitFor(
       () => paint(page),
@@ -245,4 +256,159 @@ export async function headerTakesPageColor(
     abort,
     `${engine}: a page that names no colour gives the header back to the app`,
   )
+}
+
+const followedPage = `<!doctype html><title>Followed</title>
+<style>body{margin:0;background:#f0f2f5}header{height:60px;background:#fff}main{height:4000px}</style>
+<header>top</header><main>rest</main>`
+const FOLLOWS_WITHIN_MS = 400
+const SCROLLS = 8
+
+export async function headerFollowsPage(
+  engine: Engine,
+  { people, abort }: CheckContext,
+): Promise<void> {
+  const [probe, source] = await Promise.all([
+    readFile(PROBE, "utf8"),
+    readFile(PAGE, "utf8"),
+  ])
+  const script = source
+    .replace("__NESSA_CHANNEL__", '"followed"')
+    .replace("__NESSA_SETTLING__", '"settling"')
+    .replace("__NESSA_LONGEST__", "2048")
+  const opened = await people.owner.window(engine, { host: "desktop" })
+  const { page } = opened
+  const visited = await page.context().newPage()
+  try {
+    let key = ""
+    let reads = 0
+    await visited.route("**/*", (route) =>
+      new URL(route.request().url()).pathname === "/"
+        ? route.fulfill({ contentType: "text/html", body: followedPage })
+        : route.abort(),
+    )
+    await visited.exposeFunction("nessaPosted", (body: string) => {
+      const { kind } = JSON.parse(body) as { kind: string }
+      if (kind === "repainted" && key)
+        return emit(page, "nessa://browser-repainted", { key })
+    })
+    await visited.addInitScript(() => {
+      const host = window as unknown as {
+        nessaPosted: (body: string) => void
+        ipc: { postMessage: (body: string) => void }
+      }
+      host.ipc = { postMessage: (body) => host.nessaPosted(body) }
+    })
+    await visited.addInitScript(script)
+    await visited.goto("https://followed.test/")
+    await page.exposeFunction("nessaRead", async (asked: string) => {
+      key = asked
+      reads += 1
+      return (await visited.evaluate(probe)) as unknown
+    })
+    const install = () =>
+      page.evaluate(() => {
+        const host = window as unknown as {
+          nessaRead: (key: string) => Promise<readonly unknown[]>
+          __fakeBrowser: (key: string, action: { kind: string }) => Promise<unknown>
+        }
+        host.__fakeBrowser = async (key, action) => {
+          if (action.kind === "place" || action.kind === "close") return null
+          const answer = action.kind === "read" ? await host.nessaRead(key) : []
+          return {
+            url: "https://followed.test/",
+            favicon: null,
+            faviconSettled: true,
+            title: "Followed",
+            color: answer[4] ?? null,
+            audible: false,
+            snapshot: null,
+            canGoBack: false,
+            canGoForward: false,
+          }
+        }
+      })
+    await openBrowser(page, install, "followed.test")
+    const header = (color: string, what: string) =>
+      waitFor(
+        () => paint(page),
+        (each) => each.header === color,
+        abort,
+        `${engine}: ${what}`,
+      )
+    await header("rgb(255, 255, 255)", "the page's white top")
+    await page.evaluate((toolbar) => {
+      const bar = document.querySelector(toolbar)
+      const seen: { color: string; at: number }[] = []
+      Object.assign(window, { __headerColors: seen })
+      if (!bar) return
+      new MutationObserver(() =>
+        requestAnimationFrame((at) =>
+          seen.push({
+            color: getComputedStyle(bar).backgroundColor,
+            at: performance.timeOrigin + at,
+          }),
+        ),
+      ).observe(bar, { attributes: true, attributeFilter: ["style"] })
+    }, TOOLBAR)
+    const waits: { away: number[]; back: number[] } = { away: [], back: [] }
+    for (let turn = 0; turn < SCROLLS; turn += 1) {
+      const away = turn % 2 === 0
+      const color = away ? "rgb(240, 242, 245)" : "rgb(255, 255, 255)"
+      await new Promise((resolve) => setTimeout(resolve, 150 + turn * 90))
+      const began = await visited.evaluate(
+        (top) =>
+          new Promise<number>((resolve) => {
+            window.addEventListener(
+              "scroll",
+              (event) => resolve(performance.timeOrigin + event.timeStamp),
+              { once: true },
+            )
+            window.scrollTo(0, top)
+          }),
+        away ? 200 : 0,
+      )
+      await header(color, `the page's top after scroll ${turn + 1}`)
+      const shown = await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __headerColors: { color: string; at: number }[] })
+                .__headerColors,
+          ),
+        (each) => each.at(-1)?.color === color,
+        abort,
+        `${engine}: the frame that showed ${color}`,
+      )
+      const at = shown.at(-1)?.at ?? Infinity
+      waits[away ? "away" : "back"].push(at - began)
+    }
+    console.log(`${engine}: header follows, ms: ${JSON.stringify(waits)}`)
+    for (const wait of [...waits.away, ...waits.back])
+      assert.ok(
+        wait < FOLLOWS_WITHIN_MS,
+        `${engine}: the header took ${wait}ms to follow the page`,
+      )
+    const readsBefore = reads
+    const seconds = await visited.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let first = 0
+          let step = 0
+          const next = (at: number) => {
+            first ||= at
+            step += 1
+            window.scrollTo(0, 200 + step * 10)
+            if (step < 120) requestAnimationFrame(next)
+            else resolve((at - first) / 1000)
+          }
+          requestAnimationFrame(next)
+        }),
+    )
+    const perSecond = (reads - readsBefore) / seconds
+    console.log(`${engine}: reads while scrolling: ${perSecond.toFixed(1)} a second`)
+    assert.ok(perSecond <= 13, `${engine}: ${perSecond} reads a second while scrolling`)
+  } finally {
+    await visited.close()
+  }
 }

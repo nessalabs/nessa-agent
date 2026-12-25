@@ -144,6 +144,37 @@
     },
     true,
   )
+  const later = window.setTimeout.bind(window)
+  const repaintRest = 100
+  let resting = false
+  let repainted = false
+  const tellRepaint = () => {
+    if (resting) {
+      repainted = true
+      return
+    }
+    resting = true
+    post({ kind: "repainted" })
+    later(() => {
+      resting = false
+      if (!repainted) return
+      repainted = false
+      tellRepaint()
+    }, repaintRest)
+  }
+  const atTop = (node) =>
+    node === document || (node instanceof Element && node.getBoundingClientRect().top <= 1)
+  const onRepaint = (event) => {
+    if (event.isTrusted && (event.target === window || atTop(event.target))) tellRepaint()
+  }
+  if (window.top === window) {
+    const early = { capture: true, passive: true }
+    window.addEventListener("scroll", onRepaint, early)
+    window.addEventListener("transitionend", onRepaint, early)
+    window.addEventListener("DOMContentLoaded", onRepaint)
+    window.addEventListener("load", onRepaint)
+    window.addEventListener("pageshow", onRepaint)
+  }
   const every = window.setInterval.bind(window)
   const stop = window.clearInterval.bind(window)
   let watching = 0

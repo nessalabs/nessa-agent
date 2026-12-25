@@ -17,6 +17,7 @@ use super::store::{EverydayStores, SettleOrAsk, Travel};
 use super::view_trail;
 use crate::host::{
     BROWSER_DOWNLOADS, BROWSER_HISTORY, BROWSER_INPUT, BROWSER_OPEN_TAB, BROWSER_PERMISSION,
+    BROWSER_REPAINTED,
 };
 use crate::preview_pane::{download, website, Action, BrowserChild};
 
@@ -95,6 +96,12 @@ impl BrowserChild {
             PageEvent::OpenTab(link) => self.open_page(link.as_str(), false),
             PageEvent::OpenPreview(link) => self.open_page(link.as_str(), true),
             PageEvent::Pressed => self.emit_input(None),
+            PageEvent::Repainted => {
+                let _ = self.window.emit(
+                    BROWSER_REPAINTED,
+                    serde_json::json!({ "key": self.child_key() }),
+                );
+            }
             PageEvent::Key(key) => self.emit_input(Some(key)),
         }
     }
