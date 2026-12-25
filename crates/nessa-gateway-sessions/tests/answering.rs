@@ -10,6 +10,7 @@ use nessa_auth::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
     QuestionsAnswer, QuestionsRead, ReviewsAnswer, ReviewsCancel, ReviewsRead,
 };
+use nessa_conversation::application::ReviewError;
 use nessa_conversation::application::{
     error_code, AccessAction, ConversationCaller, ConversationError, ListedPermissionRule,
     RulePrincipal,
@@ -410,7 +411,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::DeferredSourceUnavailable,
         E::DeferredSourceChanged,
         E::RevisionChanged,
-        E::Agent(AgentError::StalePermission),
+        E::Review(ReviewError::NotWaiting),
         E::Agent(AgentError::Closed),
     ];
     let own = if METHODS[..COMMANDS].contains(&method) {

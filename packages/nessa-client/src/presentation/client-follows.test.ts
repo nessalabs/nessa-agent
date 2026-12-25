@@ -224,3 +224,26 @@ describe("following issues", () => {
     }
   })
 })
+
+it("[FOLLOW-042|test|records-in-every-client] follows a plugin's records, from any program that holds its key", async () => {
+  const { connection, follower } = followed()
+  const records = clientFollows(follower).records.follow(
+    { prefix: "todo/" },
+    { after: "4" },
+  )
+  const first = records.next()
+  expect(connection.sends).toMatchObject([
+    { method: "records.follow", params: { followId: "f1", prefix: "todo/", after: "4" } },
+  ])
+  const change = {
+    key: "todo/a",
+    json: "1",
+    revision: 5,
+    sessionId: "11111111-1111-4111-8111-111111111111",
+  }
+  connection.say("changed", { followId: "f1", change, place: "5" })
+  expect((await first).value).toMatchObject({ start: false, changes: [change] })
+  const next = records.next()
+  connection.say("changed", { followId: "f1", change: { key: "todo/a" }, place: "6" })
+  await expect(next).rejects.toThrow()
+})

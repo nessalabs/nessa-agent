@@ -201,6 +201,7 @@ export const methodErrorEnums = {
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
   FolderGrantErrorCode: ["folderGrants.set", "folderGrants.revoke", "folderGrants.list"],
   FollowErrorCode: [
+    "records.follow",
     "agents.follow",
     "artifacts.follow",
     "sessions.follow",

@@ -373,7 +373,7 @@
     },
     "nessa-product-codecs": {
       "layer": "use cases",
-      "beside": ["nessa-auth", "nessa-protocol"]
+      "beside": ["nessa-app-package", "nessa-auth", "nessa-protocol"]
     },
     "nessa-projection": {
       "layer": "use cases",

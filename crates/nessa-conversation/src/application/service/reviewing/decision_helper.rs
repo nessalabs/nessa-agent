@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Resumption};
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
@@ -1431,8 +1430,8 @@ impl ConversationService {
                 let (action_id, prompt) = owed_turn_prompt(turn)?;
                 let caller = helper_caller(&organization, &person, &action_id);
                 match self.submit_helper_turn(helper, caller, prompt).await {
-                    Ok(()) | Err(ConversationError::Agent(AgentError::SubmissionConflict)) => {}
-                    Err(ConversationError::Agent(AgentError::SubmissionUnresolved)) => {
+                    Ok(()) | Err(ConversationError::IdTaken) => {}
+                    Err(ConversationError::Unresolved) => {
                         tracing::warn!(conversation = %row.conversation_id, ask = %row.ask.ask_id, kind = ?turn.kind, "a helper turn was kept but never confirmed; its id cannot be sent again, so it is closed");
                     }
                     Err(error) => return Err(error),

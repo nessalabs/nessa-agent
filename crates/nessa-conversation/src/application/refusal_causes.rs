@@ -11,6 +11,10 @@
 //! agent ids — only names, typed reasons and numbers.
 
 use super::{ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure};
+use nessa_agent_engine::handles::{
+    EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError, SendError,
+    StartFault, StopError,
+};
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     hooks::{HookError, HookFailure},
@@ -184,16 +188,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::CatalogueIdentityChanged => "catalogue-identity-changed",
         E::CatalogueInvalidRequest => "catalogue-invalid-request",
         E::Audit => "audit",
-        E::AdmissionEvidence { audit, storage } => {
-            let mut group = Group::new(out, "admission-evidence");
-            if let Some(error) = audit {
-                agent(group.cause("audit"), error);
-            }
-            if let Some(error) = storage {
-                storage_cause(group.cause("storage"), error);
-            }
-            return group.end();
-        }
+        E::AdmissionEvidence(EvidenceFault::Audit) => "admission-evidence-audit",
+        E::AdmissionEvidence(_) => "admission-evidence-store",
         E::Retirement(failures) => {
             let mut group = Group::new(out, "retirement");
             for (_, error) in failures {
@@ -209,11 +205,63 @@ fn conversation(out: &mut String, error: &ConversationError) {
             return group.end();
         }
         E::Agent(error) => return agent(out, error),
-        E::PermissionAnswer { error, .. } => {
+        E::Closed => "closed",
+        E::IdTaken => "id-taken",
+        E::Unresolved => "unresolved",
+        E::Refused(why) => refused_input(why),
+        E::Start(why) => return not_started(out, why),
+        E::Send(error) => match &**error {
+            SendError::NotSaved { why, .. } => {
+                let mut group = Group::new(out, "send-not-saved");
+                storage_cause(group.cause(""), why);
+                return group.end();
+            }
+            SendError::Full => "send-full",
+            SendError::NotHandedOver(_) => "send-not-handed-over",
+            SendError::CutOff => "send-cut-off",
+            SendError::Unanswered => "send-unanswered",
+            _ => "send",
+        },
+        E::Queue(error) => match error {
+            QueueError::NotWaiting => "queue-not-waiting",
+            QueueError::Changed => "queue-changed",
+            QueueError::SteeredFirst => "queue-steered-first",
+            QueueError::Invalid(_) => "queue-invalid",
+            QueueError::Unrecorded(EvidenceFault::Audit) => "queue-unrecorded-audit",
+            QueueError::Unrecorded(_) => "queue-unrecorded-store",
+            _ => "queue",
+        },
+        E::Recovery(error) => match &**error {
+            RecoveryError::NotSaved(why) => {
+                let mut group = Group::new(out, "recovery-not-saved");
+                storage_cause(group.cause(""), why);
+                return group.end();
+            }
+            RecoveryError::NotOwed => "recovery-not-owed",
+            RecoveryError::HeldBack => "recovery-held-back",
+            RecoveryError::Full => "recovery-full",
+            RecoveryError::Exhausted => "recovery-exhausted",
+            RecoveryError::Unrecorded {
+                missing: EvidenceFault::Audit,
+                ..
+            } => "recovery-unrecorded-audit",
+            RecoveryError::Unrecorded { .. } => "recovery-unrecorded-store",
+            _ => "recovery",
+        },
+        E::Stop(error) => match error {
+            StopError::Ended => "stop-ended",
+            StopError::Unsupported => "stop-unsupported",
+            StopError::Undelivered(_) => "stop-undelivered",
+            StopError::Unrecorded(EvidenceFault::Audit) => "stop-unrecorded-audit",
+            StopError::Unrecorded(_) => "stop-unrecorded-store",
+            _ => "stop",
+        },
+        E::PermissionAnswer(error) => {
             let mut group = Group::new(out, "permission-answer");
-            agent(group.cause(""), error);
+            group.cause("").push_str(review(error));
             return group.end();
         }
+        E::Review(error) => review(error),
         E::Storage(error) => return storage_cause(out, error),
         E::McpApp(error) => {
             let mut group = Group::new(out, "mcp-app");
@@ -433,6 +481,53 @@ fn agent(out: &mut String, error: &AgentError) {
     out.push_str(name);
 }
 
+fn refused_input(why: &InputRefusal) -> &'static str {
+    match why {
+        InputRefusal::Invalid(_) => "input-invalid",
+        InputRefusal::TooLarge { .. } => "input-too-large",
+        InputRefusal::Image(_) => "input-image",
+        InputRefusal::ImageBytes(_) => "input-image-bytes",
+        InputRefusal::File(_) => "input-file",
+        InputRefusal::UnknownApp(_) => "input-unknown-app",
+        InputRefusal::AccessChanged => "input-access-changed",
+        _ => "input",
+    }
+}
+
+fn not_started(out: &mut String, why: &StartFault) {
+    let name = match why {
+        StartFault::Settings(_) => "start-settings",
+        StartFault::NotOffered => "start-not-offered",
+        StartFault::Unsupported(_) => "start-unsupported",
+        StartFault::Input(why) => refused_input(why),
+        StartFault::Store(why) => return storage_cause(out, why),
+        StartFault::Provider(why) => return provider(out, why),
+        StartFault::TookTooLong(step) => return typed(out, "start-took-too-long", step),
+        StartFault::ContextNotRestored { .. } => "start-context-not-restored",
+        StartFault::Unrecorded(EvidenceFault::Audit) => "start-unrecorded-audit",
+        StartFault::Unrecorded(_) => "start-unrecorded-store",
+        StartFault::Interrupted => "start-interrupted",
+        StartFault::Closed => "start-closed",
+        _ => "start",
+    };
+    out.push_str(name);
+}
+
+fn provider(out: &mut String, why: &ProviderFault) {
+    let name = match why {
+        ProviderFault::SignIn { .. } => "provider-sign-in",
+        ProviderFault::UsageLimit(_) => "provider-usage-limit",
+        ProviderFault::Refused { code, .. } => return typed(out, "provider-refused", code),
+        ProviderFault::Lost(_) => "provider-lost",
+        ProviderFault::BrokeProtocol(_) => "provider-broke-protocol",
+        ProviderFault::Silent => "provider-silent",
+        ProviderFault::Exited(exit) => return typed(out, "provider-exited", exit),
+        ProviderFault::Overran => "provider-overran",
+        _ => "provider",
+    };
+    out.push_str(name);
+}
+
 /// A cause whose payload is a typed reason with no free text — fieldless
 /// enums and sizes — written as its `Debug` form.
 fn typed(out: &mut String, name: &str, reason: &impl std::fmt::Debug) {
@@ -502,6 +597,17 @@ fn storage_cause(out: &mut String, error: &StorageError) {
     out.push_str(name);
 }
 
+fn review(error: &ReviewError) -> &'static str {
+    match error {
+        ReviewError::NotWaiting => "review-not-waiting",
+        ReviewError::Invalid(_) => "review-invalid",
+        ReviewError::Undelivered { .. } => "review-undelivered",
+        ReviewError::Unrecorded { .. } => "review-unrecorded",
+        ReviewError::Unreadable(_) => "review-unreadable",
+        _ => "review",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -534,15 +640,16 @@ mod tests {
     }
 
     #[test]
-    fn admission_evidence_keeps_both_channels() {
-        let error = ConversationError::AdmissionEvidence {
-            audit: Some(AgentError::AuditFailure),
-            storage: Some(StorageError::Busy),
-        };
-        assert_eq!(
-            refusal_causes(&error),
-            "admission-evidence(audit: audit, storage: storage-busy)"
-        );
+    fn missing_admission_evidence_names_its_channel() {
+        for (missing, cause) in [
+            (EvidenceFault::Audit, "admission-evidence-audit"),
+            (EvidenceFault::Store, "admission-evidence-store"),
+        ] {
+            assert_eq!(
+                refusal_causes(&ConversationError::AdmissionEvidence(missing)),
+                cause
+            );
+        }
     }
 
     #[test]

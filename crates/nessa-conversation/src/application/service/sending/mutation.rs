@@ -8,19 +8,18 @@ use super::super::{
 use crate::application::error_code;
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
+use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
-use nessa_agent_engine::agent_execution::agents::{Declined, QueueRemoval};
 use nessa_agent_engine::agent_execution::commands::MutationCoordinator;
-use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase};
+use nessa_agent_engine::handles::{Phase, RecoveryError, Stage, StopError, Stopped, Turn};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
     MutationBinding, MutationFailure, MutationOperation, MutationOutcome, MutationPlan,
     MutationReceipt, MutationStage, MutationTarget,
 };
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
-use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
@@ -836,57 +835,20 @@ impl MutationTarget for StopTarget {
                 return Err(ConversationError::RequestConflict);
             }
             let live = service.resolve(&id, &caller).await?;
-            // A turn leaving the queue is neither queued nor running for a
-            // moment: asked again until it is one or ends, as in `effect`.
-            let deadline = clock::now() + MOVING_TURN_WAIT;
-            loop {
-                if live
-                    .agent
-                    .owed_turns()
-                    .await
-                    .iter()
-                    .any(|owed| owed.execution_id() == &turn)
-                {
-                    return Ok(MutationPlan::Effect);
-                }
-                if live
-                    .agent
-                    .queued_ids()
-                    .await
-                    .iter()
-                    .any(|queued| queued == &turn)
-                {
-                    return Ok(MutationPlan::Effect);
-                }
-                if live.agent.active_execution_id().as_ref() == Some(&turn) {
-                    if live.agent.supports_turn_cancel() {
-                        return Ok(MutationPlan::Effect);
-                    }
-                    // Only a provider that cannot cancel one turn is refused
-                    // here. One whose attachment is ending (a close, or a
-                    // failure stopping it) with its turn still listed is
-                    // answered by how the turn ends, below
-                    // (`a_stop_that_meets_a_close_is_answered_by_the_turns_end`).
-                    if matches!(
-                        live.agent.attachment_status().phase(),
-                        AttachmentPhase::Attached
-                    ) {
-                        return Err(ConversationError::Agent(AgentError::Unsupported(
-                            "turn cancel".into(),
-                        )));
-                    }
-                }
-                match turn_is_final(&live, &turn).await {
-                    Some(true) => return Ok(MutationPlan::AlreadyFinal),
-                    Some(false) if clock::now() < deadline => {
-                        clock::sleep(std::time::Duration::from_millis(10)).await;
-                    }
-                    Some(false) => {
-                        return Err(ConversationError::Agent(AgentError::SubmissionUnresolved))
-                    }
-                    None => return Err(ConversationError::NotFound),
-                }
+            let agent = &live.handle;
+            let message = agent.turn(turn.as_str()).await;
+            let message = message.ok_or(ConversationError::NotFound)?;
+            if is_over(&message).now_or_never().unwrap_or(false) {
+                return Ok(MutationPlan::AlreadyFinal);
             }
+            let state = agent.state();
+            let runs = state.unfinished().iter().any(|unfinished| {
+                unfinished.id() == message.id() && unfinished.stage() == Stage::Runs
+            });
+            if runs && state.phase() == Phase::Ready && !agent.about().stops_turns() {
+                return Err(StopError::Unsupported.into());
+            }
+            Ok(MutationPlan::Effect)
         })
     }
     fn effect(
@@ -902,111 +864,40 @@ impl MutationTarget for StopTarget {
         // used to open the conversation.
         let actor = binding.actor().clone();
         Box::pin(async move {
-            let live = service
-                .resolve(&id, &caller)
-                .await
-                .map_err(CreationInitializationFailure::Target)?;
-            let _shared = service
-                .shared_effect(&id, &caller)
-                .await
-                .map_err(CreationInitializationFailure::Target)?;
-            // Checked queued or running, and still one or the other unless it
-            // ended: a turn leaving the queue is neither for a moment, between
-            // its selection and its start. It is asked again until it is one
-            // or ends, rather than answered as not found
-            // (`a_stop_that_meets_a_turn_leaving_the_queue_stops_it`).
-            let deadline = clock::now() + MOVING_TURN_WAIT;
-            // A cancel that met the agent's lifecycle ending (a close, or a
-            // failure stopping it) while its turn was still listed as running.
-            let mut ending: Option<AgentError> = None;
-            // A cancel the provider refused with its session still usable
-            // while the turn is listed running: the turn has not reached the
-            // provider yet, or has just left it. Asked again until it reaches
-            // the turn or the turn ends; at the deadline this refusal answers.
-            let mut refused: Option<AgentError> = None;
+            let failed = CreationInitializationFailure::Target;
+            let live = service.resolve(&id, &caller).await.map_err(failed)?;
+            let _shared = service.shared_effect(&id, &caller).await.map_err(failed)?;
+            let agent = live.handle.acting_as(actor.into());
+            let message = agent.turn(turn.as_str()).await;
+            let message = message.ok_or(failed(ConversationError::NotFound))?;
+            let deadline = clock::now() + STOP_WAIT;
             loop {
-                if let Some(owed) = live
-                    .agent
-                    .owed_turns()
-                    .await
-                    .into_iter()
-                    .find(|owed| owed.execution_id() == &turn)
-                {
-                    let declined = live
-                        .agent
-                        .decline_turn(&owed, actor.clone())
-                        .await
-                        .map_err(|error| {
-                            CreationInitializationFailure::Target(ConversationError::Agent(error))
-                        })?;
-                    let outcome = match declined {
-                        Declined::LeftUndone => MutationOutcome::Withdrawn,
-                        Declined::AlreadyFinished => MutationOutcome::AlreadyFinal,
-                        Declined::GoesOn => continue,
-                    };
-                    service.turns_ended(&id);
-                    return Ok(outcome);
+                let error = match message.stop().await {
+                    Ok(Stopped::Withdrawn) => {
+                        service.turns_ended(&id);
+                        return Ok(MutationOutcome::Withdrawn);
+                    }
+                    Ok(Stopped::Cut) => return Ok(MutationOutcome::Cancelled),
+                    Err(StopError::Ended) => return Ok(MutationOutcome::AlreadyFinal),
+                    Err(error) => error,
+                };
+                if !matches!(error, StopError::Closed | StopError::Undelivered(_)) {
+                    return Err(failed(error.into()));
                 }
-                if live
-                    .agent
-                    .queued_ids()
-                    .await
-                    .iter()
-                    .any(|queued| queued == &turn)
-                {
-                    match live
-                        .agent
-                        .remove_queued(turn.clone(), actor.clone())
-                        .await
-                        .map_err(|error| {
-                            CreationInitializationFailure::Target(ConversationError::Agent(error))
-                        })? {
-                        QueueRemoval::Removed => {
+                match clock::timeout(STOP_AGAIN, is_over(&message)).await {
+                    Ok(true) => return Ok(MutationOutcome::AlreadyFinal),
+                    Ok(false) => match agent.recovery().decline(message.id()).await {
+                        Ok(()) => {
                             service.turns_ended(&id);
                             return Ok(MutationOutcome::Withdrawn);
                         }
-                        QueueRemoval::NotPending => {}
-                    }
+                        Err(RecoveryError::NotOwed) => clock::sleep(STOP_AGAIN).await,
+                        Err(error) => return Err(failed(error.into())),
+                    },
+                    Err(_) => {}
                 }
-                if ending.is_none() && live.agent.active_execution_id().as_ref() == Some(&turn) {
-                    match live.agent.cancel_turn(turn.clone()).await {
-                        Ok(()) => return Ok(MutationOutcome::Cancelled),
-                        // The turn ended as the cancel reached it, its agent
-                        // stopping with it after a failure, say: the stop is
-                        // answered by how the turn ends, below.
-                        Err(_) if live.agent.active_execution_id().as_ref() != Some(&turn) => {}
-                        // The agent no longer takes control because it is
-                        // ending, and its turn ends with it: answered by how
-                        // the turn ends, below, not by the cancel's refusal
-                        // (`a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end`).
-                        Err(failure)
-                            if !matches!(failure.session_state(), ProviderSessionState::Usable) =>
-                        {
-                            ending = Some(failure.into_parts().0);
-                        }
-                        // (`a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it`)
-                        Err(failure) => refused = Some(failure.into_parts().0),
-                    }
-                }
-                match turn_is_final(&live, &turn).await {
-                    Some(true) => return Ok(MutationOutcome::AlreadyFinal),
-                    Some(false) if clock::now() < deadline => {
-                        clock::sleep(std::time::Duration::from_millis(10)).await;
-                    }
-                    Some(false) => {
-                        return Err(CreationInitializationFailure::Target(
-                            ConversationError::Agent(
-                                ending
-                                    .or(refused)
-                                    .unwrap_or(AgentError::SubmissionUnresolved),
-                            ),
-                        ))
-                    }
-                    None => {
-                        return Err(CreationInitializationFailure::Target(
-                            ConversationError::NotFound,
-                        ))
-                    }
+                if clock::now() >= deadline {
+                    return Err(failed(error.into()));
                 }
             }
         })
@@ -1074,24 +965,14 @@ pub(in crate::application::service) async fn ensure_live(
     Ok(())
 }
 
-/// How long a stop waits for a turn between leaving the queue and starting
-/// to be one or the other.
-const MOVING_TURN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const STOP_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
 
-async fn turn_is_final(live: &super::super::LiveConversation, turn: &ExecutionId) -> Option<bool> {
-    let snapshot = live.agent.session_manager().snapshot().await?;
-    let record = snapshot
-        .invocations
-        .iter()
-        .find(|record| &record.request.execution_id == turn)?;
-    let stage = record.scheduling.last().map(|event| event.stage);
-    Some(
-        record.result.is_some()
-            || matches!(
-                stage,
-                Some(InvocationStage::Settled | InvocationStage::Cancelled)
-            ),
-    )
+async fn is_over(message: &Turn) -> bool {
+    match message.result().await {
+        Ok(_) => true,
+        Err(error) => !error.owed(),
+    }
 }
 
 pub(in crate::application::service) fn submit_binding(

@@ -455,6 +455,7 @@ import type {
   PhonesGetAuthorizationParams,
   PhonesGetEndpointParams,
   PluginPackageResult,
+  PluginRecord,
   PluginReview,
   PluginsBeginTransferParams,
   PluginsBeginTransferResult,
@@ -524,6 +525,7 @@ import type {
   QuestionsReadResult,
   RecordsDeleteParams,
   RecordsDeleteResult,
+  RecordsFollowParams,
   RecordsGetParams,
   RecordsGetResult,
   RecordsListParams,
@@ -1652,6 +1654,12 @@ export interface ProductMethods {
     params: RecordsListParams
     result: RecordsListResult
     errors: "plugin_not_installed"
+  }
+  "records.follow": {
+    params: RecordsFollowParams
+    result: EmptyResult
+    change: PluginRecord
+    errors: "follow_limit_reached"
   }
   "records.get": { params: RecordsGetParams; result: RecordsGetResult; errors: never }
   "records.set": {

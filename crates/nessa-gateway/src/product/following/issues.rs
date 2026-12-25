@@ -1,6 +1,6 @@
-use super::access::request_turn;
+use super::{access::request_turn, asker::Asker};
 use crate::product::{
-    issue_access::{board_access, project_allowed, requested_owner, BoardAccess},
+    issue_access::{board_access, plugin_reads, project_allowed, requested_owner, BoardAccess},
     provider_probe,
     socket::admit_now,
     state::ProductRouteState,
@@ -10,8 +10,8 @@ use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
     shapes::{
-        IssueCard, IssueCounts, IssueGithubMark, IssueGithubReads, IssueProjectCount,
-        IssueSourceState, IssuesFollowParams, IssuesFollowed,
+        IssueCard, IssueCounts, IssueErrorCode, IssueGithubMark, IssueGithubReads,
+        IssueProjectCount, IssueSourceState, IssuesFollowParams, IssuesFollowed,
     },
 };
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
@@ -48,6 +48,7 @@ pub(super) struct Board {
     follow_id: String,
     owner: Owner,
     project: Option<ProjectId>,
+    plugin: bool,
 }
 
 pub(in crate::product) struct Issues {
@@ -81,6 +82,9 @@ impl Board {
         let Some(service) = &self.state.issues else {
             return Ok(None);
         };
+        if self.plugin {
+            return self.plugin_access().await.map(Some);
+        }
         let access = board_access(
             service,
             session,
@@ -94,6 +98,15 @@ impl Board {
             None => access == BoardAccess::Owner,
         };
         permitted.then_some(Some(access)).ok_or_else(not_permitted)
+    }
+
+    async fn plugin_access(&self) -> Result<BoardAccess, NotRead> {
+        let project = self.project.as_ref().ok_or_else(not_permitted)?;
+        match plugin_reads(&self.state, &self.owner, project).await {
+            Ok(()) => Ok(BoardAccess::Owner),
+            Err(IssueErrorCode::Unavailable) => Err(unavailable()),
+            Err(_) => Err(not_permitted()),
+        }
     }
 
     async fn may_read(
@@ -112,14 +125,14 @@ impl Board {
 impl Issues {
     pub(in crate::product) fn new(
         state: &ProductRouteState,
-        session: &AuthenticatedSession,
+        asker: &Asker,
         follow: &IssuesFollowParams,
     ) -> Option<Self> {
         let named = follow
             .owner
             .as_ref()
             .map(|owner| (owner.kind.clone(), owner.id.clone()));
-        let owner = requested_owner(session, named.as_ref())?;
+        let owner = requested_owner(asker.session(), named.as_ref())?;
         let project = follow.project_id.as_deref().map(ProjectId::new);
         let project = project.transpose().ok()?;
         let closed_since = follow.closed_since.map(i64::try_from);
@@ -133,6 +146,7 @@ impl Issues {
                 follow_id: follow.follow_id.clone(),
                 owner,
                 project,
+                plugin: matches!(asker, Asker::App(_)),
             },
             kept,
             closed_since: closed_since.transpose().ok()?,
@@ -403,6 +417,9 @@ impl Reader<'_> {
     }
 
     async fn also_may(&self, method: &str) -> Result<bool, NotRead> {
+        if self.board.plugin {
+            return Ok(false);
+        }
         let Board { state, owner, .. } = self.board;
         let access = board_access(self.service, self.session, owner, method);
         if access.map_err(|_| unavailable())? != Some(self.access) {

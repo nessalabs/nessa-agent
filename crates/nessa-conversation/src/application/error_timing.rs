@@ -1,5 +1,4 @@
 use super::{error_code, ConversationError};
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_product_values::shapes::SessionErrorCode;
 
 impl ConversationError {
@@ -34,7 +33,7 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
     use SessionErrorCode as Code;
     if matches!(
         error,
-        ConversationError::StaleVersion | ConversationError::Agent(AgentError::SubmissionConflict)
+        ConversationError::StaleVersion | ConversationError::IdTaken
     ) {
         return false;
     }

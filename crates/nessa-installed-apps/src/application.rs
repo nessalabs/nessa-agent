@@ -795,6 +795,7 @@ pub struct InstalledApps {
     versions: Arc<dyn AppVersionPolicyEvaluator>,
     listing_fits: ListingFits,
     catalogue_fits: CatalogueFits,
+    pub(super) record_changes: super::record_changes::RecordChanges,
 }
 
 /// A package and what the verifier found in it.
@@ -821,6 +822,7 @@ impl InstalledApps {
             versions,
             listing_fits,
             catalogue_fits,
+            record_changes: Default::default(),
         }
     }
 

@@ -76,6 +76,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifacts.create",
     "window.openTab",
     "records.list",
+    "records.follow",
     "records.get",
     "records.set",
     "records.delete",
@@ -557,6 +558,7 @@ pub enum ProductMethod {
     ArtifactsCreate,
     WindowOpenTab,
     RecordsList,
+    RecordsFollow,
     RecordsGet,
     RecordsSet,
     RecordsDelete,
@@ -1035,6 +1037,7 @@ impl ProductMethod {
         ProductMethod::ArtifactsCreate,
         ProductMethod::WindowOpenTab,
         ProductMethod::RecordsList,
+        ProductMethod::RecordsFollow,
         ProductMethod::RecordsGet,
         ProductMethod::RecordsSet,
         ProductMethod::RecordsDelete,
@@ -1515,6 +1518,7 @@ impl ProductMethod {
             "artifacts.create" => Some(ProductMethod::ArtifactsCreate),
             "window.openTab" => Some(ProductMethod::WindowOpenTab),
             "records.list" => Some(ProductMethod::RecordsList),
+            "records.follow" => Some(ProductMethod::RecordsFollow),
             "records.get" => Some(ProductMethod::RecordsGet),
             "records.set" => Some(ProductMethod::RecordsSet),
             "records.delete" => Some(ProductMethod::RecordsDelete),
@@ -1995,6 +1999,7 @@ impl ProductMethod {
             ProductMethod::ArtifactsCreate => "artifacts.create",
             ProductMethod::WindowOpenTab => "window.openTab",
             ProductMethod::RecordsList => "records.list",
+            ProductMethod::RecordsFollow => "records.follow",
             ProductMethod::RecordsGet => "records.get",
             ProductMethod::RecordsSet => "records.set",
             ProductMethod::RecordsDelete => "records.delete",
@@ -2474,6 +2479,7 @@ impl ProductMethod {
             ProductMethod::ArtifactsCreate => Some("artifacts.change"),
             ProductMethod::WindowOpenTab => Some("window.change"),
             ProductMethod::RecordsList => Some("records.read"),
+            ProductMethod::RecordsFollow => Some("records.read"),
             ProductMethod::RecordsGet => Some("records.read"),
             ProductMethod::RecordsSet => Some("records.change"),
             ProductMethod::RecordsDelete => Some("records.change"),
@@ -3037,6 +3043,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::RecordsFollow => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Records,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::RecordsGet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Records,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3136,7 +3147,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
-            ProductMethod::AgentsFollow => None,
+            ProductMethod::AgentsFollow => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::FollowsStop => None,
             ProductMethod::AgentsListRuntimes => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
@@ -3244,7 +3259,11 @@ impl ProductMethod {
             }),
             ProductMethod::RemoteGatewaysGetCredential => None,
             ProductMethod::GrantsFollow => None,
-            ProductMethod::SessionsFollowView => None,
+            ProductMethod::SessionsFollowView => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::SessionsFollowList => None,
             ProductMethod::GrantsSet => None,
             ProductMethod::GrantsRevoke => None,
@@ -3317,7 +3336,11 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => None,
             ProductMethod::ReplyStylesGet => None,
             ProductMethod::ReplyStylesSet => None,
-            ProductMethod::SessionsFollow => None,
+            ProductMethod::SessionsFollow => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::SessionsGetEarlier => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3510,7 +3533,11 @@ impl ProductMethod {
             ProductMethod::IssuesSetSource => None,
             ProductMethod::IssuesSyncSource => None,
             ProductMethod::IssuesGetGithub => None,
-            ProductMethod::IssuesFollow => None,
+            ProductMethod::IssuesFollow => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Issues,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::IssuesListChildren => None,
             ProductMethod::SharesSet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sharing,
@@ -3639,7 +3666,11 @@ impl ProductMethod {
             ProductMethod::ArtifactsListSessions => None,
             ProductMethod::ArtifactsLinkSession => None,
             ProductMethod::ArtifactsUnlinkSession => None,
-            ProductMethod::ArtifactsFollow => None,
+            ProductMethod::ArtifactsFollow => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::FoldersList => None,
             ProductMethod::FoldersCreate => None,
             ProductMethod::FoldersRename => None,
@@ -3904,6 +3935,7 @@ impl ProductMethod {
             ProductMethod::ArtifactsCreate => false,
             ProductMethod::WindowOpenTab => false,
             ProductMethod::RecordsList => false,
+            ProductMethod::RecordsFollow => false,
             ProductMethod::RecordsGet => false,
             ProductMethod::RecordsSet => false,
             ProductMethod::RecordsDelete => false,
@@ -4383,6 +4415,7 @@ impl ProductMethod {
             ProductMethod::ArtifactsCreate => true,
             ProductMethod::WindowOpenTab => true,
             ProductMethod::RecordsList => false,
+            ProductMethod::RecordsFollow => false,
             ProductMethod::RecordsGet => false,
             ProductMethod::RecordsSet => true,
             ProductMethod::RecordsDelete => true,
@@ -4862,6 +4895,7 @@ impl ProductMethod {
             ProductMethod::ArtifactsCreate => ProductLane::Controls,
             ProductMethod::WindowOpenTab => ProductLane::Controls,
             ProductMethod::RecordsList => ProductLane::Controls,
+            ProductMethod::RecordsFollow => ProductLane::Requests,
             ProductMethod::RecordsGet => ProductLane::Controls,
             ProductMethod::RecordsSet => ProductLane::Controls,
             ProductMethod::RecordsDelete => ProductLane::Controls,
@@ -5807,6 +5841,9 @@ impl ProductMethod {
             }
             ProductMethod::RecordsList => {
                 decodes::<nessa_contract_work::methods::RecordsList>(params)
+            }
+            ProductMethod::RecordsFollow => {
+                decodes::<nessa_contract_work::methods::RecordsFollow>(params)
             }
             ProductMethod::RecordsGet => {
                 decodes::<nessa_contract_work::methods::RecordsGet>(params)

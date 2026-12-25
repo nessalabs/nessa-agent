@@ -92,13 +92,18 @@ export function useFrameBridge(
         if (picked) pickedCommands.settled(page)
         return undefined
       },
+      undefined,
+      () => document.hasFocus(),
     )
+    const attended = () => made.attended()
+    window.addEventListener("focus", attended)
     const unwatch = inPane
       ? pickedCommands.watch(page, () => made.commandWaiting())
       : undefined
     setBridge(made)
     return () => {
       stopWaiting()
+      window.removeEventListener("focus", attended)
       unwatch?.()
       made.end()
     }

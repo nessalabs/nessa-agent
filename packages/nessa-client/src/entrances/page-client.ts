@@ -12,7 +12,9 @@ import { longestWait } from "../domain/method-waits.js"
 import { pluginGroups } from "../generated/product-groups.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
-import { groupsOf } from "../presentation/client-groups.js"
+import { gatewayFollows } from "../application/gateway-follows.js"
+import { pluginClientFollows } from "../presentation/client-follows.js"
+import { groupsOf, together } from "../presentation/client-groups.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
 
 export interface PageHost {
@@ -34,13 +36,14 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
   const link = new PageLink(port)
   const session = new PageSession(link)
   const newId = () => uuid(random)
+  const timeoutMs = new NessaClientConfig().requestTimeoutMs
   const calls = new Calls<ProductMethods>({
     connection: session,
     clock: systemClock,
     ids: { requestId: newId },
     rules: productMethodRules,
     sharedRefusals,
-    timeoutMs: new NessaClientConfig().requestTimeoutMs,
+    timeoutMs,
     longestWait,
     readAnswer: checkedAnswer,
   })
@@ -51,6 +54,15 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
     readRange: (range, options) => calls.request("artifacts.read", range, options),
     clock: systemClock,
   })
-  const client = Object.freeze({ ...groupsOf(pluginGroups, calls), files })
+  const follower = gatewayFollows({
+    connection: session,
+    clock: systemClock,
+    chance: Math.random,
+    answerWithinMs: timeoutMs,
+  })
+  const client = Object.freeze({
+    ...together(groupsOf(pluginGroups, calls), pluginClientFollows(follower)),
+    files,
+  })
   return createNessaPage(link, client, theme, wear)
 }

@@ -17,6 +17,7 @@ use crate::{
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_engine::agent_execution::executions::Submitter;
+use nessa_agent_engine::handles::{Applied, EvidenceFault, StopError};
 use nessa_agent_ports::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
@@ -465,11 +466,9 @@ async fn spec_sessarea_016_a_steer_that_fails_after_it_was_saved_may_have_happen
         )
         .await;
     match steered.err().expect("the agent is gone") {
-        MutationFailure::Target(ConversationError::AfterItBegan(cause)) => {
-            assert!(matches!(
-                *cause,
-                ConversationError::Agent(AgentError::AgentUnavailable)
-            ));
+        MutationFailure::Target(error) => {
+            assert!(matches!(&error, ConversationError::Send(send)
+                if send.applied() == Applied::Unknown));
         }
         other => panic!("{other:?}"),
     }
@@ -1510,8 +1509,8 @@ async fn stop_refuses_an_unsupported_active_turn_before_attempting() {
                 "active".into(),
             )
             .await,
-        Err(MutationFailure::Target(ConversationError::Agent(
-            AgentError::Unsupported(_)
+        Err(MutationFailure::Target(ConversationError::Stop(
+            StopError::Unsupported
         )))
     ));
     assert_eq!(command_rows(&root), 1);
@@ -2097,9 +2096,7 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
             Some(MutationOutcome::Cancelled | MutationOutcome::AlreadyFinal)
         ) || matches!(
             receipt,
-            Err(MutationFailure::Target(ConversationError::Agent(
-                AgentError::Closed
-            )))
+            Err(MutationFailure::Target(ConversationError::Closed))
         ),
         "{:?}",
         receipt.map(|receipt| receipt.outcome())
@@ -3054,10 +3051,7 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
     assert!(matches!(
         result,
         Err(MutationFailure::Target(
-            ConversationError::AdmissionEvidence {
-                audit: Some(AgentError::AuditFailure),
-                storage: None
-            }
+            ConversationError::AdmissionEvidence(EvidenceFault::Audit)
         ))
     ));
     audit.failing.store(false, Ordering::SeqCst);
@@ -3130,9 +3124,8 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
             SubmissionMode::Steer
         )
         .await,
-        Err(MutationFailure::Target(ConversationError::Agent(
-            AgentError::Unsupported(_)
-        )))
+        Err(MutationFailure::Target(ConversationError::Send(ref error)))
+            if error.applied() == Applied::Unknown
     ));
     finish.send(()).unwrap();
     retire(service, storage, metadata).await;

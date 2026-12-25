@@ -30,7 +30,7 @@ const start: World = {
   bridge: openBridge(
     "student-workspace",
     { view: "main", place: "sidebar" },
-    { calls: 2, bytes: 1_000 },
+    { calls: 2, bytes: 1_000, follows: 1 },
   ),
   press: false,
   paid: [],

@@ -8,8 +8,8 @@ use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ProviderExecutionReply, ProviderSessionState,
 };
 use nessa_agent_ports::agent_execution::sessions::{
-    CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
-    SessionSaveUnit, SessionStorageLease, StorageFuture,
+    CommittedSession, HostTurnOutcome, SessionChange, SessionLoad, SessionSaveGeneration,
+    SessionSaveReceipt, SessionSaveUnit, SessionStorageLease, StorageFuture,
 };
 
 /// Refuse only the exact parent's final decline, independently of whether
@@ -261,8 +261,6 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .resolve(&target, &caller("inspect-reopened"))
             .await
             .unwrap();
-        assert_eq!(live.agent.owed_turns().await.len(), 1);
-        assert!(service.resume_owed(&target, live.clone()).await);
         assert!(
             live.agent.owed_turns().await.is_empty(),
             "a confirmed Stop must not remain owed after a crash"
@@ -275,13 +273,14 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .unwrap();
         assert_eq!(
             parent.scheduling.last().unwrap().cause,
-            SchedulingCause::NotResumed
+            SchedulingCause::TurnStopped
         );
         assert_eq!(
             parent.scheduling.last().unwrap().actor.as_ref(),
             Some(&caller("confirmed-stop").actor().unwrap())
         );
         assert!(resumed_turn_id(&history.invocations, &parent.request.execution_id).is_none());
+        assert!(service.resume_owed(&target, live.clone()).await);
         assert!(
             !service.resume_owed(&target, live.clone()).await,
             "reconciled idle work clears its mark"
@@ -294,7 +293,8 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .resolve(&child_id, &caller("inspect-child"))
             .await
             .unwrap();
-        assert_eq!(child_live.agent.owed_turns().await.len(), 1);
+        let child_owed = child_live.agent.owed_turns().await.len();
+        assert_eq!(child_owed, usize::from(!cascade));
         service.mark_unfinished(&child_id).await.unwrap();
         // A non-cascading Stop never paid for the child's continuation.
         if cascade {
@@ -331,13 +331,11 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
                 .unwrap();
             assert_eq!(
                 child.scheduling.last().unwrap().cause,
-                SchedulingCause::NotResumed
+                SchedulingCause::TurnStopped
             );
-            assert_eq!(
-                child.scheduling.last().unwrap().actor.as_ref(),
-                Some(&caller("confirmed-stop").actor().unwrap()),
-                "a recovered descendant keeps the original root Stop actor"
-            );
+            let stopped_by = child.scheduling.last().unwrap().actor.as_ref().unwrap();
+            assert_eq!(stopped_by, receipts[child_receipt].binding().actor());
+            assert_eq!(stopped_by.principal_id(), "person");
             assert_eq!(
                 service
                     .captured_stop_actor(&child_id, "child", &caller("inspect-child"))
@@ -471,13 +469,13 @@ async fn an_unconfirmed_stop_remains_uncertain_after_process_loss() {
 }
 
 #[tokio::test]
-async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() {
+async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged() {
     for commit in [false, true] {
         for after_settle in [false, true] {
             let directory = tempfile::tempdir().unwrap();
             let root = directory.path().join("data");
             let target = id();
-            crash_after_stop(&root, &target, false, "settled").await;
+            crash_after_stop(&root, &target, false, "owed-root-close").await;
             let provider = Arc::new(ProviderFactory::default());
             let (mut service, storage, metadata) = fixture(&root, provider.clone());
             let fault = Arc::new(DeclineFault {
@@ -496,9 +494,15 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 .await
                 .unwrap();
             assert_eq!(live.agent.owed_turns().await.len(), 1);
+            let history = live.agent.session_manager();
+            let outcome = HostTurnOutcome::new(b"refused".to_vec()).unwrap();
+            history
+                .record_turn_outcome(ExecutionId::new("parent").unwrap(), outcome)
+                .await
+                .unwrap();
             service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
             service.mark_unfinished(&target).await.unwrap();
-            *fault.remaining.lock().unwrap() = 2;
+            *fault.remaining.lock().unwrap() = if after_settle { 2 } else { 3 };
             assert!(!service.resume_owed(&target, live.clone()).await);
             assert!(
                 live.agent.owed_turns().await.is_empty(),
@@ -567,10 +571,8 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 parent.scheduling.last().unwrap().cause,
                 SchedulingCause::NotResumed
             );
-            assert_eq!(
-                parent.scheduling.last().unwrap().actor.as_ref(),
-                Some(&caller("confirmed-stop").actor().unwrap())
-            );
+            let decliner = parent.scheduling.last().unwrap().actor.as_ref().unwrap();
+            assert_eq!(decliner.surface_id(), "resume_owed");
             assert!(resumed_turn_id(&saved.invocations, &parent.request.execution_id).is_none());
             assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
             assert!(provider.executions.lock().unwrap().is_empty());

@@ -4,6 +4,7 @@ import {
   NessaRequestTooLargeError,
   NessaRpcError,
   NessaSessionUnavailableError,
+  type AppFollowTold,
   type ConnectionState,
 } from "@nessa/client/internal"
 import {
@@ -14,7 +15,7 @@ import {
 } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
-import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
+import { frameBridge, isFollow, pressLastsMs, type After } from "./frame-bridge-driver"
 import { pickedCommands } from "./picked-commands"
 
 const shown = { view: "main", place: "pane" } as const
@@ -32,6 +33,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
     closed: boolean
     close: (error: Error) => void
     turn: (state: ConnectionState) => void
+    tell: (told: AppFollowTold) => void
     calls: [string, unknown][]
   }[] = []
   let issued = 0
@@ -45,6 +47,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
   const connect = vi.fn(async (credential: string): Promise<AppSessionClient> => {
     const handlers: ((error: Error) => void)[] = []
     const observers: ((state: ConnectionState) => void)[] = []
+    const followers: ((told: AppFollowTold) => void)[] = []
     let connectionState: ConnectionState = { status: "connected" }
     const record = {
       credential,
@@ -54,6 +57,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
         connectionState = state
         observers.forEach((observer) => observer(state))
       },
+      tell: (told: AppFollowTold) => followers.forEach((follower) => follower(told)),
       calls: [] as [string, unknown][],
     }
     clients.push(record)
@@ -66,6 +70,10 @@ function world(issue?: () => Promise<{ credential: string }>) {
         return () => {}
       },
       appRelay: {
+        onFollowTold: (follower) => {
+          followers.push(follower)
+          return () => {}
+        },
         call: async (method, params) => {
           record.calls.push([method, params])
           return { method, credentialSeen: false }
@@ -250,6 +258,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       gateway: { issueCredential: async () => ({ credential: "x" }) as never },
       connect: async () => ({
         appRelay: {
+          onFollowTold: () => () => {},
           call: async () => {
             throw new NessaRpcError("not_allowed", "no")
           },
@@ -303,6 +312,7 @@ describe("what a page's client needs of the bridge", () => {
       gateway: { issueCredential: async () => ({ credential: SECRET }) as never },
       connect: async () => ({
         appRelay: {
+          onFollowTold: () => () => {},
           call: async (_method, _params, deadline) => {
             deadlines.push(deadline)
             return {}
@@ -465,6 +475,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
           return () => {}
         },
         appRelay: {
+          onFollowTold: () => () => {},
           call: () => new Promise((resolve) => (settleCall = resolve)),
         },
         onClose: () => () => {},
@@ -541,6 +552,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         connected.push(record)
         return {
           appRelay: {
+            onFollowTold: () => () => {},
             call: async (method) => {
               record.calls += 1
               return { method }
@@ -804,4 +816,134 @@ describe("the app's own context", () => {
       told({ view: "aside", place: "pane", projectId: "ch_abcdefgh27" }),
     ])
   })
+})
+
+describe("following through the frame bridge (PAGECLIENT-011)", () => {
+  it("passes on as a follow only what a plugin may follow", () => {
+    expect(isFollow("records.follow")).toBe(true)
+    for (const method of ["records.list", "grants.follow", "sessions.followList", 7])
+      expect(isFollow(method)).toBe(false)
+  })
+
+  const revoked = new NessaConnectionClosedError(4002, "")
+  const lost = new NessaConnectionClosedError(1012, "restarting")
+  const reconnecting = { status: "reconnecting", attempt: 1, error: lost } as const
+  const follow = (id: string, followId: string) => ({
+    id,
+    method: "records.follow",
+    params: { followId, prefix: "todo/" },
+  })
+  const ended = (followId: string) => ({
+    jsonrpc: "2.0",
+    method: "nessa/follow",
+    params: { ended: true, payload: { followId, again: true } },
+  })
+
+  it("[PAGECLIENT-011|test|one-session-many-pages] gives each page its own changes under its own names", async () => {
+    const { sessions, clients } = world()
+    const one = frame(sessions, "one")
+    const two = frame(sessions, "two")
+    one.bridge.heard(follow("1", "f1"))
+    two.bridge.heard(follow("1", "f1"))
+    await settle()
+    const ids = clients[0]?.calls.map(
+      ([, params]) => (params as { followId: string }).followId,
+    )
+    expect(ids).toEqual(["one.0.f1", "two.0.f1"])
+    expect(clients[0]?.calls[0]?.[1]).toMatchObject({ prefix: "todo/" })
+    const payload = { followId: "two.0.f1", place: "7", change: { key: "todo/a" } }
+    clients[0]?.tell({ ended: false, payload })
+    clients[0]?.tell({ ended: false, payload: { followId: "gone.0.f1" } })
+    clients[0]?.tell({ ended: false, payload: { followId: "f1" } })
+    expect(one.posted).toHaveLength(1)
+    expect(two.posted.slice(1)).toEqual([
+      {
+        jsonrpc: "2.0",
+        method: "nessa/follow",
+        params: { ended: false, payload: { ...payload, followId: "f1" } },
+      },
+    ])
+  })
+
+  it("[PAGECLIENT-011|test|stops-when-it-goes] stops what a page followed when it is replaced or closed", async () => {
+    const { sessions, clients } = world()
+    const kept = frame(sessions, "kept")
+    const gone = frame(sessions, "gone")
+    kept.bridge.heard(follow("1", "f1"))
+    gone.bridge.heard(follow("1", "f1"))
+    await settle()
+    gone.bridge.left()
+    expect(clients[0]?.calls.at(-1)).toEqual(["follows.stop", { followId: "gone.0.f1" }])
+    gone.bridge.heard(follow("1", "f1"))
+    gone.bridge.end()
+    expect(clients[0]?.calls.slice(-2)).toEqual([
+      ["records.follow", { followId: "gone.1.f1", prefix: "todo/" }],
+      ["follows.stop", { followId: "gone.1.f1" }],
+    ])
+    expect(clients[0]?.closed).toBe(false)
+  })
+
+  it("[PAGECLIENT-011|test|ended-when-the-session-goes] tells a page its follow ended when the session drops", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(follow("1", "f1"))
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.close(lost)
+    expect(posted.slice(1)).toEqual([ended("f1")])
+  })
+
+  it("[PAGECLIENT-012|test|yields-while-it-reconnects] leaves the session to the window that took it while this one was away", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const nobody = () => false
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      sessions,
+      "a",
+      noTabs,
+      undefined,
+      undefined,
+      nobody,
+    )
+    bridge.opened(() => {})
+    bridge.heard(follow("1", "f1"))
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.close(new NessaRpcError("not_signed_in", "not_signed_in"))
+    bridge.heard(follow("2", "f2"))
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+    bridge.attended()
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([true, false])(
+    "[PAGECLIENT-012|test|yields-to-the-window-in-use] takes a revoked session back only where the person is (there: %s)",
+    async (there) => {
+      const { sessions, clients, issueCredential } = world()
+      const bridge = frameBridge(
+        "notes",
+        shown,
+        sessions,
+        "a",
+        noTabs,
+        undefined,
+        undefined,
+        () => there,
+      )
+      bridge.opened(() => {})
+      bridge.heard(follow("1", "f1"))
+      await settle()
+      clients[0]?.close(revoked)
+      bridge.heard(follow("2", "f2"))
+      await settle()
+      expect(issueCredential).toHaveBeenCalledTimes(there ? 2 : 1)
+      bridge.attended()
+      await settle()
+      expect(issueCredential).toHaveBeenCalledTimes(2)
+      expect(clients[1]?.calls).toHaveLength(1)
+    },
+  )
 })

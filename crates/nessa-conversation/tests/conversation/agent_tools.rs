@@ -1164,13 +1164,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     // The fallback steer is ordinary queued work. Let it settle before reusing
     // this fixture's shared provider gate for a different source conversation.
     let steering_turn = ExecutionId::new(steering_execution).unwrap();
-    tokio::time::timeout(TURN_HOLD_HANG, async {
-        while super::super::turn_is_final(&live, &steering_turn).await != Some(true) {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("queued steering settles before another source uses the provider gate");
+    let steered = live.handle.turn(steering_turn.as_str()).await.unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, super::super::is_over(&steered))
+        .await
+        .expect("queued steering settles before another source uses the provider gate");
     // The sends above report back into the source. Let those land, so the
     // refusal below meets no other command of the same person.
     tokio::time::timeout(TURN_HOLD_HANG, async {

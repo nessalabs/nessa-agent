@@ -5,7 +5,7 @@ use super::{
     Agent,
 };
 use crate::agent_execution::{
-    agents::Phase,
+    agents::{Agent as Engine, Phase},
     permissions::{
         once_option, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
         PermissionCancellationRequest, QuestionAnswer,
@@ -22,6 +22,8 @@ use nessa_agent_domain::agent_execution::{
     questions::{AcceptedAnswer, AgentQuestion, QuestionChoice, QuestionId},
 };
 use std::{fmt, sync::Arc};
+
+type Listed = Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError>;
 
 /// Something an agent waits on a person for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,7 +90,7 @@ pub struct Permission {
     tool: String,
     arguments: String,
     options: PermissionOptions,
-    key: Option<String>,
+    waits: Option<Arc<PendingReview>>,
 }
 
 impl Permission {
@@ -108,22 +110,33 @@ impl Permission {
             tool: input.name,
             arguments: input.arguments_json,
             options,
-            key: None,
+            waits: None,
         }
     }
 
     fn waiting(turn: ExecutionId, review: PendingReview) -> Self {
-        let content = review.content;
+        let content = &review.content;
         Self {
             turn,
-            run: review.execution_id,
-            id: review.id,
+            run: review.execution_id.clone(),
+            id: review.id.clone(),
             title: content.title().map(str::to_owned),
             tool: content.tool_name().to_owned(),
             arguments: content.arguments_json().to_owned(),
-            options: review.options,
-            key: Some(content.key()),
+            options: review.options.clone(),
+            waits: Some(Arc::new(review)),
         }
+    }
+
+    /// What the agent program waits with, for a host that draws the review itself.
+    /// `None` for one that came with a turn's events.
+    #[doc(hidden)]
+    pub fn waits(&self) -> Option<&PendingReview> {
+        self.waits.as_deref()
+    }
+
+    fn key(&self) -> Option<String> {
+        self.waits().map(|waits| waits.content.key())
     }
 
     /// Its name.
@@ -175,7 +188,7 @@ pub struct Question {
     run: ExecutionId,
     id: QuestionId,
     question: Arc<AgentQuestion>,
-    key: Option<String>,
+    waits: Option<Arc<PendingQuestion>>,
 }
 
 impl Question {
@@ -190,18 +203,28 @@ impl Question {
             run,
             id,
             question: Arc::new(question),
-            key: None,
+            waits: None,
         }
     }
 
     fn waiting(turn: ExecutionId, question: PendingQuestion) -> Self {
         Self {
-            key: Some(question.key()),
             turn,
-            run: question.execution_id,
-            id: question.id,
-            question: question.question,
+            run: question.execution_id.clone(),
+            id: question.id.clone(),
+            question: question.question.clone(),
+            waits: Some(Arc::new(question)),
         }
+    }
+
+    /// As [`Permission::waits`].
+    #[doc(hidden)]
+    pub fn waits(&self) -> Option<&PendingQuestion> {
+        self.waits.as_deref()
+    }
+
+    fn key(&self) -> Option<String> {
+        self.waits().map(PendingQuestion::key)
     }
 
     /// Its name.
@@ -241,10 +264,23 @@ impl Reviews {
     /// [`ReviewError::Unreadable`]: the list could not be read, so something may
     /// be waiting.
     pub fn list(&self) -> Result<Vec<Review>, ReviewError> {
+        self.read(Engine::pending)
+    }
+
+    /// As [`Reviews::list`], with those that nobody was told of yet: one is still being
+    /// saved, or a hook or a remembered rule decides about it. For a host that looks in the
+    /// saved session itself, because an answer to one that isn't there yet fails, and the
+    /// review is gone.
+    #[doc(hidden)]
+    pub fn opened(&self) -> Result<Vec<Review>, ReviewError> {
+        self.read(Engine::listed)
+    }
+
+    fn read(&self, listed: fn(&Engine) -> Listed) -> Result<Vec<Review>, ReviewError> {
         let engine = self.handle.engine();
         let unread =
             |error: PermissionAuthorityError| ReviewError::Unreadable(format!("{error:?}"));
-        let (permissions, questions) = engine.pending().map_err(unread)?;
+        let (permissions, questions) = listed(engine).map_err(unread)?;
         Ok(permissions
             .into_iter()
             .map(|review| {
@@ -287,6 +323,18 @@ impl Reviews {
         permission: &Permission,
         option: &PermissionOptionId,
     ) -> Result<(), ReviewError> {
+        self.choose_by(permission, option, ApprovalBasis::Explicit)
+            .await
+    }
+
+    /// As [`Reviews::choose`], recorded with why the host answers.
+    #[doc(hidden)]
+    pub async fn choose_by(
+        &self,
+        permission: &Permission,
+        option: &PermissionOptionId,
+        basis: ApprovalBasis,
+    ) -> Result<(), ReviewError> {
         if !permission
             .options()
             .iter()
@@ -295,11 +343,11 @@ impl Reviews {
             return Err(not_offered());
         }
         let answer = PermissionAnswer {
-            attribution: ApprovalAttribution::new(self.handle.acts(), ApprovalBasis::Explicit),
+            attribution: ApprovalAttribution::new(self.handle.acts(), basis),
             execution_id: permission.run.clone(),
             id: permission.id.clone(),
             option_id: option.clone(),
-            key: permission.key.clone(),
+            key: permission.key(),
         };
         match self.handle.engine().answer_permission(answer).await {
             Ok(_receipt) => Ok(()),
@@ -327,7 +375,7 @@ impl Reviews {
             id: permission.id.clone(),
             reason: PermissionCancellationReason::custom(reason),
             actor: self.handle.acts(),
-            key: permission.key.clone(),
+            key: permission.key(),
         };
         match self.handle.engine().cancel_permission(request).await {
             Ok(_receipt) => Ok(()),
@@ -368,7 +416,7 @@ impl Reviews {
             execution_id: question.run.clone(),
             id: question.id.clone(),
             choices,
-            key: question.key.clone(),
+            key: question.key(),
         };
         self.handle
             .engine()

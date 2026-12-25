@@ -6,7 +6,6 @@ use super::super::{
 use crate::application::metadata_target::load_conversation;
 use crate::application::ConversationError;
 use crate::domain::Conversation;
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{bound_view, earlier_turns, CommittedCursor, IntoView};
 use nessa_session_view::domain::ConversationSummary;
@@ -227,9 +226,9 @@ impl ConversationService {
         // event there, so only the owner knows it is settled.
         let view = super::super::tools::app_calls::with_reviews(
             view,
-            agent_review_entries(&live.agent, committed.snapshot()),
+            agent_review_entries(&live, committed.snapshot()),
             live.app_reviews.entries(),
-            agent_question_entries(&live.agent, committed.snapshot(), &|initiator| {
+            agent_question_entries(&live, committed.snapshot(), &|initiator| {
                 self.ask_is_for(&record, initiator, &caller)
             }),
         );
@@ -237,14 +236,14 @@ impl ConversationService {
         let slot = self
             .readable_slot(&id)
             .await?
-            .ok_or(ConversationError::Agent(AgentError::Closed))?;
+            .ok_or(ConversationError::Closed)?;
         let same_owner = slot
             .value
             .get()
             .and_then(|value| value.as_ref().ok())
             .is_some_and(|known| Arc::ptr_eq(known, &live));
         if !same_owner {
-            return Err(ConversationError::Agent(AgentError::Closed));
+            return Err(ConversationError::Closed);
         }
         let view = self.with_background_tasks(&id, view).await?;
         self.check_view_access(&id, &caller).await?;
@@ -286,7 +285,7 @@ impl ConversationService {
             .as_ref()
             .is_some_and(|slot| slot.stopping.load(Ordering::SeqCst))
         {
-            return Err(ConversationError::Agent(AgentError::Closed));
+            return Err(ConversationError::Closed);
         }
         Ok(slot)
     }

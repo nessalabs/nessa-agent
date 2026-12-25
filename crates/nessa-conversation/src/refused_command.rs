@@ -1,5 +1,4 @@
 use crate::application::{comes_before_the_work, error_code, ConversationError};
-use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
 
@@ -31,8 +30,8 @@ fn refused_before_acting(command: ChatCommand, error: &ConversationError) -> boo
         (ChatCommand::ChooseAgentOrModel, ConversationError::SelectionNotApplied { .. }) => {
             return true
         }
-        (ChatCommand::Answer, ConversationError::PermissionAnswer { selection, .. }) => {
-            return *selection == PermissionSelectionState::Pending
+        (ChatCommand::Answer, ConversationError::PermissionAnswer(error)) => {
+            return error.applied() == nessa_agent_engine::handles::Applied::No
         }
         (ChatCommand::Submit | ChatCommand::ShowAnyway, ConversationError::AskChanged) => {
             return true

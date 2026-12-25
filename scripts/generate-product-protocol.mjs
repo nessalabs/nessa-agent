@@ -618,6 +618,7 @@ for (const name of ["follows", "readsAtOnce", "askAgainMs", "writeMs"])
   if (!Number.isSafeInteger(followLimits?.[name]) || followLimits[name] <= 0)
     throw new Error(`Invalid follow limit: ${name}`)
 if (Object.keys(followLimits).length !== 4) throw new Error("Unknown follow limit")
+ts += `export const maxConnectionFollows = ${followLimits.follows} as const\n`
 rustPieces.limit(`pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`)
 rustPieces.limit(
   `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`,

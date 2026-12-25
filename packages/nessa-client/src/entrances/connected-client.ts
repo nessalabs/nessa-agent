@@ -6,7 +6,11 @@ import { docEvents, type DocEvents } from "../application/doc-events.js"
 import type { EventHandler, NessaClientEvents } from "../application/events.js"
 import { createAppRelayApi, type AppRelayApi } from "../presentation/app-relay-api.js"
 import { clientFollows, type ClientFollows } from "../presentation/client-follows.js"
-import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
+import {
+  clientGroups,
+  together,
+  type ClientGroups,
+} from "../presentation/client-groups.js"
 import type { ConnectionReady } from "../protocol/product-types.js"
 import { systemClock } from "../transport/system-clock.js"
 import { establishManagedSession } from "./session.js"
@@ -30,21 +34,6 @@ export type WindowClient = ConnectedClient & {
   readonly appRelay: AppRelayApi
   on<K extends keyof NessaClientEvents>(event: K, handler: EventHandler<K>): () => void
 }
-
-type Table = Readonly<Record<string, object>>
-
-const together = <Groups extends Table, Follows extends Table>(
-  groups: Groups,
-  follows: Follows,
-) =>
-  Object.fromEntries(
-    Object.entries(groups).map(([name, calls]) => [
-      name,
-      Object.hasOwn(follows, name)
-        ? Object.freeze({ ...calls, ...follows[name] })
-        : calls,
-    ]),
-  ) as Groups & Follows
 
 function parts({
   managed,

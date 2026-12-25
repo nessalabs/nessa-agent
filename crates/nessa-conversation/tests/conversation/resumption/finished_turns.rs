@@ -56,6 +56,7 @@ async fn died_after_the_report(durable: &Durable) -> ConversationId {
         )));
     release.send(()).unwrap();
     until(|| died.load(Ordering::SeqCst)).await;
+    until(|| durable.marks.failures(&id) == Some(1)).await;
     let _the_store_is_gone = tokio::time::timeout(BOUND, service.shutdown())
         .await
         .unwrap();
@@ -194,4 +195,85 @@ async fn spec_embed_018_a_finished_last_resume_is_not_told_as_interrupted() {
         in_record(&history, record, false),
         Found::Continuing
     ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_that_meets_a_reopening_ends_the_message_and_opens_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let durable = Durable::new();
+    let service = durable.start();
+    service.bind_commands(commands.clone());
+    let (id, release) = running_turn(&service, &durable).await;
+    let (closes, close_gate) = tokio::sync::oneshot::channel();
+    *durable.provider.close_gate.lock().unwrap() = Some(close_gate);
+    let slot = service.inner.conversations.lock().await.get(&id).cloned();
+    let reopening = {
+        let (service, id) = (service.clone(), id.clone());
+        tokio::spawn(async move {
+            let ended = crate::application::service::Reopen::Ended;
+            service.reopen_ended(&id, slot.unwrap(), ended).await
+        })
+    };
+    detaching(&service, &id).await;
+    release.send(()).unwrap();
+    let stopping = {
+        let (service, id) = (service.clone(), id.clone());
+        tokio::spawn(async move {
+            let stopped = service.stop_command(commands, id, caller("stop"), "work".into());
+            stopped.await
+        })
+    };
+    let receipt = tokio::time::timeout(BOUND, stopping).await.unwrap();
+    let outcome = receipt.unwrap().unwrap().outcome();
+    assert_eq!(outcome, Some(MutationOutcome::Withdrawn));
+    let _ = closes.send(());
+    reopening.await.unwrap();
+    assert!(!service.inner.conversations.lock().await.contains_key(&id));
+    let session = conversation_session(&id);
+    let saved = durable.storage.read_committed(session);
+    let saved = saved.await.unwrap().unwrap();
+    let record = saved.snapshot().unwrap().invocations[0].clone();
+    let declined = record.decline.expect("the stop is saved as a decline");
+    let by = declined.event().actor.as_ref().unwrap();
+    assert_eq!(
+        by.request_id(),
+        caller("stop").actor().unwrap().request_id()
+    );
+    assert_eq!(durable.texts().len(), 1);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_turn_that_ran_out_of_budget_is_stopped_by_the_gateway() {
+    use nessa_agent_ports::agent_execution::sessions::HostTurnOutcome;
+    let durable = Durable::new();
+    durable.provider.turn_cancel.store(true, Ordering::SeqCst);
+    let service = durable.start();
+    let (id, release) = running_turn(&service, &durable).await;
+    let outcome = HostTurnOutcome::new(b"budget refused".to_vec()).unwrap();
+    let chat = id.to_string();
+    let written = service.record_turn_outcome(&chat, "work", outcome);
+    assert_eq!(
+        written.await,
+        crate::application::TurnOutcomeWrite::Recorded
+    );
+    until(|| durable.provider.cancel_calls.load(Ordering::SeqCst) == 1).await;
+    let _ = release.send(());
+    until(|| !durable.marks.holds(&id)).await;
+    service.shutdown().await.unwrap();
+    let session = conversation_session(&id);
+    let saved = durable.storage.read_committed(session);
+    let saved = saved.await.unwrap().unwrap();
+    let record = saved.snapshot().unwrap().invocations[0].clone();
+    let by = record
+        .scheduling
+        .iter()
+        .rev()
+        .find_map(|event| event.actor.clone());
+    let by = by.expect("the saved ending names who stopped the turn");
+    assert_eq!(
+        (by.principal_id(), by.surface_id()),
+        ("gateway", "turn_outcome")
+    );
 }

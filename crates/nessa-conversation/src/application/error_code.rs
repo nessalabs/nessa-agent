@@ -4,6 +4,10 @@
 //! contract's, generated from the schema.
 use super::{ConversationError, DeletionFailures};
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
+use nessa_agent_engine::handles::{
+    EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError, SendError,
+    StartFault, StopError,
+};
 use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     providers::ImageInputRefusal,
@@ -23,6 +27,12 @@ pub fn agent_exit(error: &ConversationError) -> Option<ConversationAgentExit> {
             code: exit.code,
             signal: exit.signal,
         }),
+        ConversationError::Start(StartFault::Provider(ProviderFault::Exited(exit))) => {
+            Some(ConversationAgentExit {
+                code: exit.code,
+                signal: exit.signal,
+            })
+        }
         _ => None,
     }
 }
@@ -148,17 +158,10 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
             SessionErrorCode::SessionSetupChanged
         }
         ConversationError::Audit => SessionErrorCode::AuditUnavailable,
-        ConversationError::AdmissionEvidence { audit: Some(_), .. } => {
+        ConversationError::AdmissionEvidence(EvidenceFault::Audit) => {
             SessionErrorCode::AuditUnavailable
         }
-        ConversationError::AdmissionEvidence {
-            audit: None,
-            storage: Some(_),
-        } => SessionErrorCode::Unavailable,
-        ConversationError::AdmissionEvidence {
-            audit: None,
-            storage: None,
-        } => SessionErrorCode::AgentOperationFailed,
+        ConversationError::AdmissionEvidence(_) => SessionErrorCode::Unavailable,
         // A record this build cannot read will not become readable later.
         // `AnotherVersion` is that marker. `Corrupt` on this path is stored
         // data that does not decode. Opening that chat answers the permanent
@@ -241,11 +244,80 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
             AgentError::Storage(StorageError::Store(_)) => SessionErrorCode::AgentOperationFailed,
             _ => SessionErrorCode::AgentOperationFailed,
         },
-        ConversationError::PermissionAnswer { error, .. } => {
-            error_code(&ConversationError::Agent(error.clone()))
+        ConversationError::Closed => SessionErrorCode::SessionClosed,
+        ConversationError::IdTaken => SessionErrorCode::RequestReused,
+        ConversationError::Unresolved => SessionErrorCode::SubmissionUnresolved,
+        ConversationError::Refused(why) => refused_input(why),
+        ConversationError::Start(why) => not_started(why),
+        ConversationError::Send(error) => match &**error {
+            SendError::NotSaved { why, .. } => not_kept(why),
+            SendError::Unanswered => SessionErrorCode::SteeringUnconfirmed,
+            _ => SessionErrorCode::AgentOperationFailed,
+        },
+        ConversationError::Queue(error) => match error {
+            QueueError::Invalid(_) => SessionErrorCode::InvalidRequest,
+            QueueError::Unrecorded(EvidenceFault::Audit) => SessionErrorCode::AuditUnavailable,
+            _ => SessionErrorCode::AgentOperationFailed,
+        },
+        ConversationError::Recovery(error) => match &**error {
+            RecoveryError::NotSaved(why) => not_kept(why),
+            RecoveryError::Unrecorded {
+                missing: EvidenceFault::Audit,
+                ..
+            } => SessionErrorCode::AuditUnavailable,
+            _ => SessionErrorCode::AgentOperationFailed,
+        },
+        ConversationError::Stop(error) => match error {
+            StopError::Unrecorded(EvidenceFault::Audit) => SessionErrorCode::AuditUnavailable,
+            _ => SessionErrorCode::AgentOperationFailed,
+        },
+        ConversationError::PermissionAnswer(error) | ConversationError::Review(error) => {
+            match error {
+                ReviewError::NotWaiting => SessionErrorCode::StalePermission,
+                ReviewError::Invalid(_) => SessionErrorCode::InvalidRequest,
+                ReviewError::Unrecorded { .. } => SessionErrorCode::AuditUnavailable,
+                _ => SessionErrorCode::AgentOperationFailed,
+            }
         }
         // Audit already named this with the protocol's code.
         ConversationError::McpApp(error) => error.code(),
+    }
+}
+
+fn refused_input(why: &InputRefusal) -> SessionErrorCode {
+    match why {
+        InputRefusal::Image(
+            ImageInputRefusal::AgentDoesNotAccept | ImageInputRefusal::NotOffered,
+        ) => SessionErrorCode::ImageInputUnsupported,
+        InputRefusal::ImageBytes(_) | InputRefusal::File(_) => {
+            SessionErrorCode::AttachmentUnavailable
+        }
+        _ => SessionErrorCode::InvalidRequest,
+    }
+}
+
+fn not_kept(why: &StorageError) -> SessionErrorCode {
+    match why {
+        StorageError::IdentityMismatch => SessionErrorCode::SessionSetupChanged,
+        StorageError::Corrupt(_) | StorageError::AnotherVersion { .. } => {
+            SessionErrorCode::SessionUnreadable
+        }
+        _ => SessionErrorCode::AgentOperationFailed,
+    }
+}
+
+fn not_started(why: &StartFault) -> SessionErrorCode {
+    match why {
+        StartFault::NotOffered => SessionErrorCode::AgentUnavailable,
+        StartFault::Input(why) => refused_input(why),
+        StartFault::Store(why) => not_kept(why),
+        StartFault::Provider(ProviderFault::SignIn { .. }) => SessionErrorCode::AgentSignInRequired,
+        StartFault::Provider(ProviderFault::Exited(_)) => SessionErrorCode::AgentExited,
+        StartFault::TookTooLong(_) => SessionErrorCode::AgentStartupDeadline,
+        StartFault::ContextNotRestored { .. } => SessionErrorCode::ContextNotRestored,
+        StartFault::Unrecorded(EvidenceFault::Audit) => SessionErrorCode::AuditUnavailable,
+        StartFault::Closed => SessionErrorCode::SessionClosed,
+        _ => SessionErrorCode::AgentOperationFailed,
     }
 }
 

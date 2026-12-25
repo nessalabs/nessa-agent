@@ -1,7 +1,10 @@
 use super::super::ConversationService;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_engine::handles::StopError;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeError};
 use nessa_conversation_core::ConversationId;
+use uuid::Uuid;
 
 /// What became of a host's word on how a turn ended.
 #[derive(Debug, Eq, PartialEq)]
@@ -46,20 +49,25 @@ impl ConversationService {
                 return TurnOutcomeWrite::Unavailable
             }
         };
-        if live.agent.active_execution_id().as_ref() == Some(&turn)
-            && live.agent.supports_turn_cancel()
-        {
-            let service = self.clone();
-            tokio::spawn(async move {
-                if live.agent.active_execution_id().as_ref() != Some(&turn) {
-                    return;
+        let service = self.clone();
+        tokio::spawn(async move {
+            let request = Uuid::new_v4().to_string();
+            let Ok(actor) = ActionContext::new("gateway", "turn_outcome", request) else {
+                return;
+            };
+            let agent = live.handle.acting_as(actor.into());
+            let Some(turn) = agent.turn(turn.as_str()).await else {
+                return;
+            };
+            match turn.stop().await {
+                Ok(_) => {}
+                Err(StopError::Ended | StopError::Closed | StopError::Unsupported) => return,
+                Err(error) => {
+                    tracing::warn!(%id, %error, "a turn that ran out of budget could not be stopped");
                 }
-                if let Err(error) = live.agent.cancel_turn(turn).await {
-                    tracing::warn!(%id, error = ?error.into_parts().0, "a turn that ran out of budget could not be stopped");
-                }
-                service.inner.live_changes.publish(&id);
-            });
-        }
+            }
+            service.inner.live_changes.publish(&id);
+        });
         write
     }
 }

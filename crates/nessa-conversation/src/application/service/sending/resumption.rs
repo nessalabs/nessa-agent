@@ -15,12 +15,6 @@
 //!   ──▶ run_failure_retries, at the due time ──▶ opened ──▶ resume_owed
 //! a resume that cannot run now (not opened, its attachment failed)
 //!   ──▶ retried after the backoff; an agent stuck that way is closed first
-//! resume_owed, under the submission lock:
-//!   for each Agent::owed_turns
-//!     a share grant's turn whose grant no longer admits it
-//!       ──▶ Agent::decline_turn (NotResumed, audited Declined)
-//!     ──▶ Agent::resume_turn ──▶ the successor is watched like a submission
-//!   nothing left to do ──▶ clear the mark
 //! ```
 //!
 //! The mark only says where to look ([`UnfinishedTurns`]); the conversation's
@@ -35,7 +29,7 @@ use crate::application::{ConversationCaller, ConversationError, RevisionHold, Un
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_engine::agent_execution::agents::{OwedTurn, Resumed};
+use nessa_agent_engine::handles::{Owed, RecoveryError, Resume};
 use nessa_agent_ports::agent_execution::{
     agents::AttachmentPhase, permissions::ActionContext, providers::ApprovalMode,
 };
@@ -386,6 +380,20 @@ impl ConversationService {
         })
     }
 
+    pub(in crate::application::service) async fn save_known_endings(
+        &self,
+        id: &ConversationId,
+        live: &LiveConversation,
+    ) {
+        let _ = live.join_attachment_owner().await;
+        match live.handle.recovery().settle().await {
+            Ok(()) => self.turns_ended(id),
+            Err(error) => {
+                tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
+            }
+        }
+    }
+
     /// Carry on every turn `live`'s history says is owed, when `id` is
     /// marked. Each is resumed by the gateway, under the submission lock, so
     /// it is ordered with every person's message; a share grant's turn only
@@ -398,14 +406,7 @@ impl ConversationService {
         id: &ConversationId,
         live: Arc<LiveConversation>,
     ) -> bool {
-        let _ = live.join_attachment_owner().await;
-        match live.agent.settle_finished_turns().await {
-            Ok(0) => {}
-            Ok(_) => self.turns_ended(id),
-            Err(error) => {
-                tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
-            }
-        }
+        self.save_known_endings(id, &live).await;
         if self.inner.sending.unfinished_turns.get().is_none() || self.marked(id).is_none() {
             return false;
         }
@@ -497,33 +498,15 @@ impl ConversationService {
         let Ok(Some(owner)) = load_conversation(self.inner.metadata.as_ref(), id).await else {
             return false;
         };
-        for turn in live.agent.owed_turns().await {
-            let Ok(stop_caller) = ConversationCaller::owner_of(
-                &owner,
-                turn.submitted_by().surface_id(),
-                turn.submitted_by().request_id(),
-            ) else {
+        let recovery = live.handle.acting_as(actor.into()).recovery();
+        for owed in recovery.list().await {
+            let Ok(stop_caller) = ConversationCaller::owner_of(&owner, "gateway", "resume_owed")
+            else {
                 return false;
             };
-            match self
-                .captured_stop_actor(id, turn.execution_id().as_str(), &stop_caller)
-                .await
-            {
+            match self.captured_stop_actor(id, owed.run(), &stop_caller).await {
                 Ok(Some(_)) => {
-                    // A confirmed command can outlive its unfinished turn
-                    // history after process loss. The Stop owner records that
-                    // exact decision without another provider cancellation;
-                    // an unconfirmed command still waits on its receipt.
-                    match self
-                        .finish_confirmed_stop(id, &live, &turn, &stop_caller)
-                        .await
-                    {
-                        Ok(confirmed) => unsettled |= !confirmed,
-                        Err(error) => {
-                            unsettled = true;
-                            tracing::warn!(conversation_id = %id, %error, "confirmed Stop history could not be finished");
-                        }
-                    }
+                    unsettled = true;
                     continue;
                 }
                 Ok(None) => {}
@@ -534,14 +517,14 @@ impl ConversationService {
                 }
             }
             let held = match self
-                .resume_decision(&live, id, &turn, non_default_mode)
+                .resume_decision(&live, id, &owed, non_default_mode)
                 .await
             {
                 Decision::Resume(held) => held,
                 Decision::Decline => {
-                    if let Err(error) = live.agent.decline_turn(&turn, actor.clone()).await {
+                    if let Err(error) = recovery.decline(owed.id()).await {
                         unsettled = true;
-                        tracing::warn!(conversation_id = %id, execution_id = %turn.execution_id().as_str(), %error, "a declined turn could not be recorded; the next opening tries again");
+                        tracing::warn!(conversation_id = %id, execution_id = %owed.run(), %error, "a declined turn could not be recorded; the next opening tries again");
                     }
                     self.turns_ended(id);
                     continue;
@@ -551,27 +534,30 @@ impl ConversationService {
                     continue;
                 }
             };
-            match live
-                .agent
-                .resume_turn_at(&turn, actor.clone(), required_mode)
-                .await
-            {
-                Ok(Resumed::Continued(admission)) => resumed.push(admission),
-                Ok(Resumed::ContinuedUnaudited { admission, error }) => {
-                    tracing::error!(conversation_id = %id, execution_id = %turn.execution_id().as_str(), %error, "a resumed turn's audit record could not be saved");
-                    resumed.push(admission);
+            let mut resume = Resume::new(owed.id());
+            if let Some(mode) = required_mode {
+                resume = resume.approval_mode(mode);
+            }
+            match recovery.resume(resume).await {
+                Ok(turn) => resumed.push(turn),
+                Err(RecoveryError::Unrecorded {
+                    turn: Some(turn),
+                    missing,
+                }) => {
+                    tracing::error!(conversation_id = %id, execution_id = %owed.run(), %missing, "a resumed turn's record could not be saved");
+                    resumed.push(turn);
                 }
-                Ok(Resumed::Exhausted) => tracing::warn!(
+                Err(RecoveryError::Exhausted) => tracing::warn!(
                     conversation_id = %id,
-                    execution_id = %turn.execution_id().as_str(),
+                    execution_id = %owed.run(),
                     "a turn with no resumes left is left ended"
                 ),
-                Ok(Resumed::NotOwed) => self.turns_ended(id),
+                Err(RecoveryError::NotOwed) => self.turns_ended(id),
                 Err(error) => {
                     unsettled = true;
                     tracing::warn!(
                         conversation_id = %id,
-                        execution_id = %turn.execution_id().as_str(),
+                        execution_id = %owed.run(),
                         %error,
                         "an unfinished turn could not be resumed; the next opening tries again"
                     );
@@ -588,8 +574,8 @@ impl ConversationService {
         drop(_submissions);
         drop(_threads);
         self.turns_ended(id);
-        for admission in resumed {
-            self.watch_receipt(id, live.clone(), admission, true).await;
+        for turn in resumed {
+            self.watch_turn(id, live.clone(), turn, true).await;
         }
         // A turn left undecided is retried after a backoff.
         !unsettled
@@ -610,7 +596,7 @@ impl ConversationService {
         &self,
         live: &LiveConversation,
         id: &ConversationId,
-        turn: &OwedTurn,
+        owed: &Owed,
         non_default_mode: bool,
     ) -> Decision {
         let ended_by_host = live
@@ -622,12 +608,12 @@ impl ConversationService {
                 snapshot
                     .turn_outcomes
                     .iter()
-                    .any(|record| &record.turn == turn.execution_id())
+                    .any(|record| record.turn.as_str() == owed.run())
             });
         if ended_by_host {
             return Decision::Decline;
         }
-        let grant = match turn.initiation().initiator() {
+        let grant = match owed.started_by().initiator() {
             Initiator::Owner | Initiator::Agent(_) => return Decision::Resume(None),
             Initiator::Shared(person) => {
                 return match self
@@ -690,16 +676,13 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         if self.inner.retirement.get().is_some()
             || !live.agent.is_idle().await
-            || !live.agent.owed_turns().await.is_empty()
+            || !live.handle.recovery().list().await.is_empty()
         {
             return Ok(());
         }
         // Empty owed work is not an acknowledgement of an earlier decline.
         // Replay the original receipt before retiring its durable recovery mark.
-        live.agent
-            .retry_declined_turns()
-            .await
-            .map_err(ConversationError::Agent)?;
+        live.handle.recovery().settle().await?;
         live.agent
             .session_manager()
             .save_retained_lease_records()
@@ -769,7 +752,7 @@ impl ConversationService {
         // Anything still owed is retried after a backoff: a failure a retry
         // can fix, and a turn a resume could not decide (a grant's policy
         // unreadable).
-        if live.agent.owed_turns().await.is_empty() {
+        if live.handle.recovery().list().await.is_empty() {
             if let Err(error) = self.clear_if_nothing_owed(id, &live).await {
                 tracing::warn!(conversation_id = %id, %error, "settled conversation history could not be acknowledged");
                 self.schedule_retry(id, true).await;

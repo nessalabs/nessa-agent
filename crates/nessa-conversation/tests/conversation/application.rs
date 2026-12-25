@@ -25,6 +25,7 @@ use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, MessageChunk, MessageId},
     permissions::PermissionAuthorityError,
 };
+use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::executions::{
     ExecutionController, ExecutionEvent, ExecutionUpdate,
 };
@@ -442,7 +443,7 @@ async fn failed_session_retirement_keeps_mode_recovery_pending_without_a_second_
         service
             .read(conversation_id.clone(), caller("panel", "read-pending"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert!(records
@@ -1980,10 +1981,9 @@ async fn permission_consumption_case(
     );
     release.send(()).unwrap();
     match answer.await.unwrap() {
-        Err(ConversationError::PermissionAnswer {
-            error: AgentError::AuditFailure,
-            selection: actual,
-        }) => assert_eq!(actual, selection),
+        Err(ConversationError::PermissionAnswer(ReviewError::Unrecorded { selection: actual })) => {
+            assert_eq!(actual, selection)
+        }
         other => panic!("unexpected answer result: {other:?}"),
     }
     assert_eq!(
@@ -2100,10 +2100,11 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
         } else {
             assert!(matches!(
                 answer.await.unwrap(),
-                Err(ConversationError::PermissionAnswer {
-                    error: AgentError::AuditFailure,
-                    selection: PermissionSelectionState::Consumed,
-                })
+                Err(ConversationError::PermissionAnswer(
+                    ReviewError::Unrecorded {
+                        selection: PermissionSelectionState::Consumed
+                    }
+                ))
             ));
         }
         assert!(
@@ -2320,7 +2321,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
     // Once answered, it is no longer listed or served.
     assert!(matches!(
         read(0, "late").await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
@@ -2517,7 +2518,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
     for stale in [view.questions[1].question.clone(), "0".repeat(32)] {
         assert!(matches!(
             answer(stale).await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
     assert!(provider.question_answers.lock().unwrap().is_empty());
@@ -2544,7 +2545,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
                 1,
             )
             .await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
@@ -2569,7 +2570,6 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
     .await
     .unwrap();
     let other = key_of(&service, &id, "permission-1").await;
-    let other_key = other.clone();
     let execution = shown_reviews(&service, &id).await[0].execution_id.clone();
     for stale in [other, "0".repeat(32)] {
         assert!(matches!(
@@ -2584,10 +2584,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     PermissionCaller::Owner,
                 )
                 .await,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                selection: PermissionSelectionState::Pending,
-            })
+            Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
         ));
         assert!(matches!(
             service
@@ -2600,19 +2597,10 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     "no".into(),
                 )
                 .await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
-    // Each reached the agent naming its stale key, and the agent's own
-    // controller refused it there: both reviews still wait.
-    let stale_keys = provider
-        .permission_answers
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|answer| answer.key.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(stale_keys, [Some(other_key), Some("0".repeat(32))]);
+    assert!(provider.permission_answers.lock().unwrap().is_empty());
     assert_eq!(shown_reviews(&service, &id).await.len(), 2);
     service
         .answer(
@@ -2626,7 +2614,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
         )
         .await
         .unwrap();
-    assert_eq!(provider.permission_answers.lock().unwrap().len(), 3);
+    assert_eq!(provider.permission_answers.lock().unwrap().len(), 1);
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
 }

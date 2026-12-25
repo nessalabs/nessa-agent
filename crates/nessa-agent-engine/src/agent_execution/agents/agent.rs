@@ -666,7 +666,7 @@ impl Agent {
     }
     /// Both of the live invocation, read of one turn. A turn that begins or ends
     /// meanwhile is read again, and one that has ended waits on nothing.
-    fn listed(
+    pub(crate) fn listed(
         &self,
     ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
         let lifecycle = &self.inner.lifecycle;

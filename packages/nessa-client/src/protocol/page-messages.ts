@@ -3,6 +3,8 @@ import type { WindowShowParams } from "../generated/product.js"
 export const pageMessages = {
   call: "nessa/call",
   forget: "nessa/forget",
+  follow: "nessa/follow",
+  followHeard: "nessa/follow-heard",
   open: "nessa/open",
   ready: "nessa/ready",
   context: "nessa/app-context",
@@ -25,6 +27,11 @@ export interface PageContext {
 export interface PageCommand {
   readonly id: string
   readonly reference: PageReference
+}
+
+export interface PageFollowTold {
+  readonly ended: boolean
+  readonly payload: { readonly followId: string }
 }
 
 export type PageTheme = "light" | "dark"

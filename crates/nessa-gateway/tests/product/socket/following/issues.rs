@@ -3,7 +3,7 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use crate::product::following::Issues;
+use crate::product::following::{Asker, Issues};
 use async_trait::async_trait;
 use nessa_auth::application::{
     owner_moves::OwnerMoves,
@@ -79,7 +79,8 @@ impl SourceHarness for Log {
     type Source = Issues;
 
     async fn follow(&self) -> Issues {
-        Issues::new(&self.state(), &self.session, &ask(self.ask.clone())).unwrap()
+        let asker = Asker::Person(self.session.clone());
+        Issues::new(&self.state(), &asker, &ask(self.ask.clone())).unwrap()
     }
 
     fn caller(&self) -> AuthenticatedSession {
