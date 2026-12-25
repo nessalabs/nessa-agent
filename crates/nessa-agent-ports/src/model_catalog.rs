@@ -11,18 +11,28 @@ use nessa_types::agents::{AgentId, AgentRegistry};
 use std::collections::BTreeSet;
 use std::{error::Error, fmt, sync::Arc};
 
+/// Why a catalog was refused, or a model was not found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogError {
+    /// An entry, or the file as a whole, has a value it cannot have.
     Invalid {
+        /// Which entry, counted from zero, or none for the file as a whole.
         entry: Option<usize>,
+        /// What is wrong.
         source: MetadataError,
     },
+    /// Two entries name the same model.
     Duplicate {
+        /// Who offers it.
         provider: String,
+        /// Its id there.
         model_id: String,
     },
+    /// No entry names this model.
     ModelNotFound {
+        /// Who offers it.
         provider: String,
+        /// Its id there.
         model_id: String,
     },
 }
@@ -65,6 +75,7 @@ pub struct ModelCatalog {
     agents: Arc<AgentRegistry>,
 }
 impl ModelCatalog {
+    /// A catalog whose models `agents` can run.
     pub fn new(catalog: Catalog, agents: Arc<AgentRegistry>) -> Self {
         Self { catalog, agents }
     }
@@ -95,9 +106,11 @@ impl ModelCatalog {
             agents,
         ))
     }
+    /// The agents that run its models.
     pub fn agents(&self) -> &Arc<AgentRegistry> {
         &self.agents
     }
+    /// The day the entries were last checked.
     pub fn verified_on(&self) -> &str {
         self.catalog.verified_on().as_str()
     }
@@ -109,6 +122,7 @@ impl ModelCatalog {
             .map(ModelMetadataDto::from)
             .collect()
     }
+    /// The model `model_id` of `provider`.
     pub fn select(&self, provider: &str, model_id: &str) -> Result<ModelMetadataDto, CatalogError> {
         let key = ModelKey::new(
             ModelProvider::listed(&self.agents, provider).map_err(catalog_error)?,

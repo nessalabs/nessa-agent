@@ -8,11 +8,11 @@ pub(crate) use nessa_agent_domain::runner as made;
 pub use nessa_agent_engine::agent_execution::agents::Agent;
 /// nessa_agent_domain::runner is not here.
 pub mod sessions {
-    pub use nessa_agent_domain::agent_execution::sessions::*;
-    pub use nessa_agent_engine::agent_execution::sessions::*;
+    pub use nessa_agent_domain::agent_execution::sessions::SessionId;
+    pub use nessa_agent_engine::agent_execution::sessions::{SessionStorage, StorageError};
 }
 pub mod executions {
-    pub use nessa_agent_domain::agent_execution::{executions::*, ExecutionError};
+    pub use nessa_agent_domain::agent_execution::{executions::ExecutionId, ExecutionError};
 }
 #[cfg(feature = "acp")]
 pub mod acp {
@@ -31,7 +31,7 @@ test("[EMBED-020|test|offered] what our own crates use and the root offers is le
   for (const source of [
     "use nessa_agent_domain::agent_execution::sessions::SessionId;",
     "use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError as E};",
-    "use nessa_agent_engine::agent_execution::sessions::*;",
+    "use nessa_agent_engine::agent_execution::sessions::StorageError;",
     "use nessa_agent_domain::agent_execution::ExecutionError;",
     "fn f(agent: &nessa_agent_engine::agent_execution::agents::Agent) {}",
     "use nessa_acp::vendors::claude::Claude;",
@@ -48,6 +48,8 @@ test("[EMBED-020|test|not-offered] a name the root doesn't offer is refused", ()
     "use nessa_agent_engine::agent_execution::agents::AttachmentWait;",
     "use nessa_agent_ports::agent_execution::sessions::notes::admit;",
     "use nessa_agent_ports::agent_execution::sessions::*;",
+    "use nessa_agent_engine::agent_execution::sessions::*;",
+    "use nessa_agent_domain::agent_execution::sessions::SessionName;",
     "use nessa_agent_ports::agent_execution;",
     "use nessa_agent_domain as domain;",
     "use nessa_agent_domain::agent_execution::sessions_of::Other;",
@@ -78,4 +80,14 @@ test("[EMBED-012|test|server-names] nessa-server names nessa-sdk and none of the
     failures("use nessa_agent_domain::runner;", "crates/nessa-server/tests/runner.rs"),
     [],
   )
+})
+
+test("[EMBED-011|test|written-out] the root writes out every name it offers", () => {
+  for (const use of [
+    "pub use nessa_agent_domain::agent_execution::prompts::*;",
+    "pub use nessa_agent_domain::agent_execution::{\n    prompts::*, ExecutionError,\n};",
+    "pub use adapters::*;",
+  ])
+    assert.match(sdkRootFailures([[SDK_ROOT, use]])[0], /write each name out/, use)
+  assert.deepEqual(sdkRootFailures([[SDK_ROOT, `${ROOT}use adapters::*;`]]), [])
 })

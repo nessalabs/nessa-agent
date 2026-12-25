@@ -87,6 +87,7 @@ pub(crate) use submissions::Settlement;
 
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../../../tests/application/agent_execution/agents/calls.rs"]
+#[allow(missing_docs)]
 mod calls;
 mod models;
 #[cfg(feature = "test-support")]

@@ -38,6 +38,7 @@ pub struct ConfigurationControl {
     request: ConfigurationControlRequest,
 }
 impl ConfigurationControl {
+    /// A setting that is about to be asked of the agent.
     pub fn new(
         session_id: SessionId,
         attachment_generation: String,
@@ -55,6 +56,7 @@ impl ConfigurationControl {
             request,
         }
     }
+    /// The record that this control reached `stage`.
     pub fn record(
         &self,
         stage: ConfigurationControlStage,

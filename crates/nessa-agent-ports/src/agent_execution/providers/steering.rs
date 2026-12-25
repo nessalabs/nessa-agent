@@ -3,6 +3,8 @@
 /// the message was not consumed; only the host may schedule a separate invocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SteeringOutcome {
+    /// It joined the running turn.
     Injected,
+    /// The agent takes it only as a message of its own.
     PromptRequired,
 }

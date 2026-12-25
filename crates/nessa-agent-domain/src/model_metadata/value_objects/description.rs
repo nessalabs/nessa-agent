@@ -1,6 +1,7 @@
 use super::super::{error::invalid, MetadataError};
 use crate::common::value_objects::{Date, Url};
 
+/// What a model is called and where to read about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelDescription {
     display_name: String,
@@ -30,6 +31,7 @@ impl ModelDescription {
             documentation_url,
         })
     }
+    /// Its name for people.
     pub fn display_name(&self) -> &str {
         &self.display_name
     }
@@ -37,6 +39,7 @@ impl ModelDescription {
     pub fn knowledge_cutoff(&self) -> Option<&Date> {
         self.knowledge_cutoff.as_ref()
     }
+    /// Its page at its provider.
     pub fn documentation_url(&self) -> &Url {
         &self.documentation_url
     }

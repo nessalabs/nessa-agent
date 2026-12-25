@@ -1171,7 +1171,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         ));
         assert_eq!(
             &invocation.acknowledgement,
-            &SubmissionAcknowledgement::Pending
+            &SubmissionAcknowledgement::Acknowledged
         );
     }
     assert_eq!(

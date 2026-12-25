@@ -16,45 +16,51 @@ const publicUses = (text) =>
   )
 
 const FRONT_USER = "nessa-server"
-const ENGINE = /^nessa_agent_engine::(.+)::\*$/
+const ENGINE = /^nessa_agent_engine::(.+)::(\w+)$/
 
 function offeredBy(root, files) {
   const offered = publicUses(root)
   const passedOn = offered.flatMap((offer) => {
-    const module = ENGINE.exec(offer)?.[1].replaceAll("::", "/")
-    const place = `crates/nessa-agent-engine/src/${module}`
+    const [, module, name] = ENGINE.exec(offer) ?? []
+    if (!module) return []
+    const place = `crates/nessa-agent-engine/src/${module.replaceAll("::", "/")}`
     const found = files.find(([path]) =>
       [`${place}/mod.rs`, `${place}.rs`].includes(path),
     )
-    return module && found ? publicUses(found[1]) : []
+    return publicUses(found?.[1] ?? "")
+      .map((use) => (use.endsWith("::*") ? `${use.slice(0, -1)}${name}` : use))
+      .filter((use) => use.endsWith(`::${name}`))
   })
   return [...offered, ...passedOn]
 }
 
-function isOffered(path, offered) {
-  return offered.some((offer) => {
-    const whole = offer.endsWith("::*") ? offer.slice(0, -3) : offer
-    return path === whole || path === offer || path.startsWith(`${whole}::`)
-  })
-}
+const isOffered = (path, offered) =>
+  offered.some((offer) => path === offer || path.startsWith(`${offer}::`))
+
+const openEnded = (root) =>
+  (withoutRustCommentsAndStrings(root).match(/\bpub\s+use\s[^;]*\*[^;]*;/g) ?? []).map(
+    (use) =>
+      `${SDK_ROOT}: \`${use.replaceAll(/\s+/g, " ")}\` offers whatever is there; write each name out`,
+  )
 
 export function sdkRootFailures(files) {
   const root = files.find(([path]) => path === SDK_ROOT)
   if (!root) return [`${SDK_ROOT}: missing, so nothing says what nessa-sdk offers`]
   const offered = offeredBy(root[1], files)
-  return files.flatMap(([path, text]) => {
+  const named = files.flatMap(([path, text]) => {
     const crate = path.split("/")[1]
     if (!isRustProduct(path) || SDK_CRATES.includes(crate)) return []
-    const named = new Set(rustPaths(withoutRustCommentsAndStrings(text), BEHIND))
+    const used = new Set(rustPaths(withoutRustCommentsAndStrings(text), BEHIND))
     if (crate === FRONT_USER)
-      return [...named].map(
+      return [...used].map(
         (name) => `${path}: uses ${name}; ${FRONT_USER} names it through nessa_sdk`,
       )
-    return [...named]
+    return [...used]
       .filter((name) => !isOffered(name, offered))
       .map(
         (name) =>
           `${path}: uses ${name}, which nessa-sdk's root doesn't offer; add it to its topic in ${SDK_ROOT}, or name less`,
       )
   })
+  return [...openEnded(root[1]), ...named]
 }

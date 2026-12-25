@@ -20,6 +20,7 @@
 //!
 //! `runner` holds what states that the engine did something. nessa-sdk leaves it
 //! out, so a host cannot reach it.
+#![deny(missing_docs)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(test)]
 extern crate self as nessa_agent_ports;

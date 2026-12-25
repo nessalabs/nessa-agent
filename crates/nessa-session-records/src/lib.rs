@@ -22,6 +22,7 @@
 //! The modules marked hidden are for `nessa-session-store`, which writes what
 //! this crate reads. Unmarked record fixtures compile with the `test-support`
 //! feature, or with this crate's own tests.
+#![deny(missing_docs)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(test)]
 extern crate self as nessa_session_records;

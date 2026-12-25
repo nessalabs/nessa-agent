@@ -1085,14 +1085,14 @@ mod tests {
     use conversation_support::{MemoryRepository, RecordStorage};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
     use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
-    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
     use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
         ReviewNotices,
     };
     use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_agent_ports::agent_execution::sessions::{
-        ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
+        SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
     };
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
