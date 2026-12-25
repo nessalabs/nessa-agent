@@ -316,8 +316,15 @@ fn build(
     };
     #[cfg(target_os = "macos")]
     let builder = {
+        use objc2::MainThreadMarker;
+        use objc2_web_kit::WKUserContentController;
         use wry::WebViewBuilderExtMacos;
-        builder.with_webview_configuration(features.opener.target_configuration)
+        let main = MainThreadMarker::new().ok_or("Not on the main thread")?;
+        let configuration = features.opener.target_configuration;
+        unsafe {
+            configuration.setUserContentController(&WKUserContentController::new(main));
+        }
+        builder.with_webview_configuration(configuration)
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
@@ -452,6 +459,20 @@ mod tests {
         drop(tab);
         assert!(sheet.upgrade().is_none());
         assert_eq!(drops.get(), 1);
+    }
+
+    #[test]
+    fn a_macos_popup_gets_its_own_scripts_before_its_view_is_made() {
+        let (built, _) = include_str!("popup.rs")
+            .split_once("mod tests")
+            .expect("the code above the tests");
+        let fresh = built
+            .find("setUserContentController(&WKUserContentController::new(main))")
+            .expect("a controller of its own");
+        let used = built
+            .find("with_webview_configuration(configuration)")
+            .expect("the opener's configuration");
+        assert!(fresh < used);
     }
 
     #[test]

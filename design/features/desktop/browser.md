@@ -188,7 +188,11 @@ Linux the same is true of the microphone and the camera. Nessa's question is
 answered in a tab or the link pop-up; a frame or a site pop-up records only
 for a site already allowed there. Resetting a site's answers applies to its next
 request; the web engine may not ask again for a page it already let record
-until that page is left. Nessa's own windows are not browser views and keep
+until that page is left. On macOS WebKit hands a site pop-up its opener's
+configuration, scripts included. `preview_pane/popup.rs` gives the pop-up a
+script controller of its own, because in a shared one the opener's script would
+ask in the pop-up and be answered in the opener, and closing the pop-up would
+take the opener's message handler with it. Nessa's own windows are not browser views and keep
 the microphone for Talk.
 
 The state chart still checks one saved download, one answer per site, and a

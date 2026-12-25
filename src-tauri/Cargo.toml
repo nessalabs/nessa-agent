@@ -170,6 +170,9 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
   "WKBackForwardList",
   "WKBackForwardListItem",
   "WKNavigation",
+  # A site's pop-up gets its own scripts instead of its opener's.
+  "WKUserContentController",
+  "WKWebViewConfiguration",
 ] }
 # The vault's Touch ID unlock (`vault/infrastructure/biometrics`) asks
 # `LAContext` whether this Mac can check a fingerprint, shows its prompt, and
