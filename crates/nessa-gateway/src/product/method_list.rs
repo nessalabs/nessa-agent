@@ -4396,6 +4396,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => false,
             ProductMethod::WorkflowsSave => false,
             ProductMethod::WorkflowsDelete => false,
+            ProductMethod::WorkflowsRunScript => false,
             ProductMethod::WorkflowRunsList => false,
             ProductMethod::WorkflowRunsGet => false,
             ProductMethod::WorkflowRunsGetStep => false,
