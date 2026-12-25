@@ -3497,6 +3497,20 @@ export const screens = [
     ],
   },
   {
+    name: "browser-site-window-sign-in",
+    page: "/__lightbox/?state=browser-site-window--sign-in",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
+  },
+  {
+    name: "browser-site-window-long-address",
+    page: "/__lightbox/?state=browser-site-window--long-address",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
+  },
+  {
     name: "browser-swipe-back",
     page: "/__lightbox/?state=browser-swipe-between-pages--back",
     ready: '[data-page-swipe="pull"]',

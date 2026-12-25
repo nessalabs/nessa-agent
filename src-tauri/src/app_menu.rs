@@ -1,14 +1,4 @@
 //! The native macOS application menu.
-//!
-//! Tauri's default macOS menu binds `⌘W` to `PredefinedMenuItem::close_window`,
-//! which AppKit handles before any webview sees a keydown event and therefore
-//! dismisses the whole desktop window instead of closing the active tab. In
-//! addition, when an embedded browser's native child `WKWebView` holds
-//! keyboard focus, `⌘T`, `⌘L`, and `⌘W` never reach the parent shell webview.
-//! Owning those shortcuts in the app menu solves both: AppKit routes them here
-//! regardless of which child webview is first responder, we return first
-//! responder to the shell webview, and we forward the shortcut to the focused
-//! window's single key-binding owner.
 
 #[cfg(target_os = "macos")]
 use crate::host;
@@ -38,6 +28,31 @@ const CLOSE_TAB_SHORTCUT: MenuShortcut = MenuShortcut {
     key: "w",
 };
 
+const fn go_to_tab(
+    id: &'static str,
+    code: &'static str,
+    key: &'static str,
+) -> (&'static str, MenuShortcut) {
+    (id, MenuShortcut { code, key })
+}
+
+const GO_TO_TAB: [(&str, MenuShortcut); 9] = [
+    go_to_tab("menu.go-to-tab-1", "Digit1", "1"),
+    go_to_tab("menu.go-to-tab-2", "Digit2", "2"),
+    go_to_tab("menu.go-to-tab-3", "Digit3", "3"),
+    go_to_tab("menu.go-to-tab-4", "Digit4", "4"),
+    go_to_tab("menu.go-to-tab-5", "Digit5", "5"),
+    go_to_tab("menu.go-to-tab-6", "Digit6", "6"),
+    go_to_tab("menu.go-to-tab-7", "Digit7", "7"),
+    go_to_tab("menu.go-to-tab-8", "Digit8", "8"),
+    go_to_tab("menu.go-to-tab-9", "Digit9", "9"),
+];
+
+#[cfg(any(target_os = "macos", test))]
+fn takes_keyboard(shortcut: MenuShortcut) -> bool {
+    !GO_TO_TAB.iter().any(|(_, tab)| *tab == shortcut)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     Shortcut(MenuShortcut),
@@ -51,7 +66,10 @@ impl MenuAction {
             FOCUS_ADDRESS => Some(Self::Shortcut(FOCUS_ADDRESS_SHORTCUT)),
             CLOSE_TAB => Some(Self::Shortcut(CLOSE_TAB_SHORTCUT)),
             CLOSE_WINDOW => Some(Self::CloseWindow),
-            _ => None,
+            _ => GO_TO_TAB
+                .iter()
+                .find(|(tab, _)| *tab == id)
+                .map(|(_, shortcut)| Self::Shortcut(*shortcut)),
         }
     }
 }
@@ -152,6 +170,17 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         &[&PredefinedMenuItem::fullscreen(app, None)?],
     )?;
 
+    let go_to_tab = Submenu::new(app, "Go to Tab", true)?;
+    for (id, shortcut) in GO_TO_TAB {
+        go_to_tab.append(&MenuItem::with_id(
+            app,
+            id,
+            format!("Tab {}", shortcut.key),
+            true,
+            Some(format!("CmdOrCtrl+{}", shortcut.key)),
+        )?)?;
+    }
+
     let window_menu = Submenu::with_items(
         app,
         "Window",
@@ -159,6 +188,8 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &go_to_tab,
         ],
     )?;
 
@@ -198,7 +229,9 @@ pub fn handle(app: &AppHandle<Wry>, event: MenuEvent) {
     };
     match route(window.label(), action) {
         Dispatch::Forward(shortcut) => {
-            focus_shell_webview(&window);
+            if takes_keyboard(shortcut) {
+                focus_shell_webview(&window);
+            }
             let _ = app.emit_to(window.label(), host::MENU_SHORTCUT, shortcut);
         }
         Dispatch::CloseWindow => {
@@ -231,6 +264,32 @@ mod tests {
             Some(MenuAction::CloseWindow)
         );
         assert_eq!(MenuAction::from_id("tray.quit"), None);
+    }
+
+    #[test]
+    fn the_nine_tab_items_forward_their_own_digit_to_the_windows_with_tabs() {
+        for number in 1..=9 {
+            let action = MenuAction::from_id(&format!("menu.go-to-tab-{number}"))
+                .unwrap_or_else(|| panic!("Tab {number} has no action"));
+            let MenuAction::Shortcut(shortcut) = action else {
+                panic!("Tab {number} closes a window");
+            };
+            assert_eq!(shortcut.code, format!("Digit{number}"));
+            assert_eq!(shortcut.key, number.to_string());
+            assert!(!takes_keyboard(shortcut));
+            for label in [
+                crate::desktop_window::DESKTOP_WINDOW,
+                crate::panel::MAIN_WINDOW,
+            ] {
+                assert_eq!(route(label, action), Dispatch::Forward(shortcut));
+            }
+            assert_eq!(route(crate::panel::SETUP_WINDOW, action), Dispatch::Ignore);
+        }
+        for shortcut in [NEW_TAB_SHORTCUT, FOCUS_ADDRESS_SHORTCUT, CLOSE_TAB_SHORTCUT] {
+            assert!(takes_keyboard(shortcut));
+        }
+        assert_eq!(MenuAction::from_id("menu.go-to-tab-0"), None);
+        assert_eq!(MenuAction::from_id("menu.go-to-tab-10"), None);
     }
 
     #[test]

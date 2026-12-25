@@ -74,6 +74,7 @@ type HostGlobals = {
   __fakeHostAppGrantChanges: HostAsks["appGrantChanges"]
   __fakeHostPicked: HostAsks["picked"]
   __fakeHostZooms: HostAsks["zooms"]
+  __fakeHostWindowActs: HostAsks["windowActs"]
   __fakeHostReplays: number
   __fakeHostAppAnswers: boolean[]
   __fakeHostPicks: {
@@ -100,6 +101,7 @@ export function desktopHost(page: Page): DesktopHost {
           appGrantChanges: host.__fakeHostAppGrantChanges,
           picked: host.__fakeHostPicked,
           zooms: host.__fakeHostZooms,
+          windowActs: host.__fakeHostWindowActs,
           replays: host.__fakeHostReplays,
         })
       }),

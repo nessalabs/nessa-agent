@@ -80,6 +80,7 @@ export type CoverWork =
 export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
   switch (event.kind) {
     case "reset":
+      if (cover.kind === "covered") return cover
       return { kind: "live", ask: cover.ask + 1, ready: null }
     case "moved":
       if (cover.kind === "live")

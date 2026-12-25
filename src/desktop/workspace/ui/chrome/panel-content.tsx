@@ -114,7 +114,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
   return (
     <>
       {(panel || hasNativeHost()) && (
-        <div className="workspace-panel-tabs" data-tauri-drag-region>
+        <div className="workspace-panel-tabs">
           <WithTitles widgets={tabs}>
             {(labels) => (
               <ChatTabs

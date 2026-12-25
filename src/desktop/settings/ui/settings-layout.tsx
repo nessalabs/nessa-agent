@@ -194,8 +194,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       >
         <DesktopAmbient />
 
-        {/* The drag strip and its stationary controls, where the app keeps its own. */}
-        <div className="settings-titlebar" data-tauri-drag-region>
+        <div className="settings-titlebar">
           <button
             ref={toggleRef}
             type="button"
@@ -373,8 +372,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           className="settings-content"
           aria-labelledby={settingsHeadingId}
         >
-          {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
-          <div className="settings-bar" data-tauri-drag-region>
+          <div className="settings-bar">
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>

@@ -7,7 +7,14 @@ import { TabButton } from "../../issues/ui/tab-button"
 import { placeTabLabel } from "../../issues/ui/tab-label"
 import { ProjectTabList, useTabWidth } from "../../issues/ui/tab-list"
 import "../../issues/ui/project-page.css"
+import { takeKeyboardFromPages } from "../../browser/page-keyboard"
+import { useKeyBindings } from "../../adapters/key-bindings"
+import { keepFocusIn } from "../../issues/ui/keep-focus"
+import { numberKeys, tabNumberOf } from "../../issues/ui/tab-keys"
 import { useWorkspaceSelector } from "../../workspace"
+import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
+import { selectWindowWidget } from "../../workspace/adapters/store/selectors"
+import { keysReach } from "../../workspace/ui/keys-in-front"
 import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { OwnerMark, ReadFailure } from "../../teams"
@@ -114,6 +121,23 @@ function SharedProjectPage({
     if (tab === "tasks" && front === "tasks") setPage(null)
     setFront(tab)
   }
+  const root = useRef<HTMLDivElement>(null)
+  const store = useWorkspaceStore()
+  useKeyBindings(
+    numberKeys,
+    (command) => {
+      const now = store.getState()
+      if (!root.current || !keysReach(root.current, now) || selectWindowWidget(now))
+        return false
+      const tab = tabs[(tabNumberOf(command) ?? 0) - 1]
+      if (tab === undefined || tab === front) return
+      const keep = keepFocusIn(root.current)
+      choose(tab)
+      takeKeyboardFromPages()
+      keep()
+    },
+    { over: true },
+  )
   const board = sharedBoard(owner, gatewayId, channelId)
   const name = share.title ?? "Untitled project"
   const names = placeNames(place, owner, known)
@@ -121,6 +145,7 @@ function SharedProjectPage({
   const tabId = (tab: SharedTab) => `project-tab-${channelId}-${tab}`
   return (
     <div
+      ref={root}
       className="project-page"
       data-shared-project={channelId}
       data-access={viewer}
@@ -149,7 +174,7 @@ function SharedProjectPage({
             {place.away ? <SharedAway name={place.title} what="project" /> : null}
           </div>
         }
-        after={<span className="project-tabs-space" data-tauri-drag-region />}
+        after={<span className="project-tabs-space" />}
       >
         {tabs.map((tab) => {
           const label = placeTabLabel(tab)

@@ -59,6 +59,7 @@ export function gatewayHost({
   window.__fakeHostReplays = 0
   window.__fakeHostNessaOpens = 0
   window.__fakeHostZooms = []
+  window.__fakeHostWindowActs = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = {
@@ -247,6 +248,14 @@ export function gatewayHost({
         pillArgs(command, args, [])
         return Promise.resolve(null)
       }
+      if (command === "plugin:window|start_dragging") {
+        window.__fakeHostWindowActs.push("move")
+        return Promise.resolve(null)
+      }
+      if (command === "plugin:window|internal_toggle_maximize") {
+        window.__fakeHostWindowActs.push("zoom")
+        return Promise.resolve(null)
+      }
       if (command === "desktop_zoom") {
         const zoom = args?.zoom
         if (
@@ -385,8 +394,10 @@ export function gatewayHost({
         args?.event === "nessa://browser-history" ||
         args?.event === "nessa://browser-open-tab" ||
         args?.event === "nessa://browser-input" ||
+        args?.event === "nessa://browser-popup" ||
         args?.event === "nessa://browser-repainted" ||
-        args?.event === "nessa://browser-swipe"
+        args?.event === "nessa://browser-swipe" ||
+        args?.event === "nessa://menu-shortcut"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })
