@@ -136,14 +136,9 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub role_job: Option<String>,
-    /// Who does each step of the project's work (a coordinator's), as pinned
-    /// when its conversation was started, told after its job. Never
-    /// configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub who_does_what: Option<String>,
-    /// The thinking level its conversation was started at, sent when its
-    /// model lists it. Never configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub effort: Option<EffortLevel>,

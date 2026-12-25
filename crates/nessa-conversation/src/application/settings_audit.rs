@@ -37,8 +37,6 @@ pub enum SettingsChange {
         before: Option<ReplyStyle>,
         requested: Option<ReplyStyle>,
     },
-    /// Who does `steps` of `channel`'s work, from the picks `before` to
-    /// `requested`; `None` takes their picks back.
     StepAgents {
         channel: ChannelId,
         steps: Vec<Step>,

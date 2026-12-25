@@ -6,8 +6,8 @@ use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_engine::agent_execution::sessions::NoteRecordError;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{
-    CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState,
-    NoteText, StorageError,
+    CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState, NoteText,
+    StorageError,
 };
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;

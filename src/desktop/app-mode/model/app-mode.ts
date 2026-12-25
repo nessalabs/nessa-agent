@@ -81,17 +81,10 @@ export type AppFeatureId = AppFeature["id"]
 
 interface AppPresetShape {
   id: string
-  /** Its name in Settings. */
   label: string
-  /** The features it shows; every other one is hidden. */
   features: readonly AppFeatureId[]
 }
 
-/**
- * Named lists of features to start from in Advanced, in the order Settings
- * lists them. Choosing one sets each feature's switch; none is stored as in
- * force, so a surface asks for a feature and never for a preset.
- */
 export const appPresets = [
   {
     id: "everything",
@@ -181,7 +174,6 @@ function shows(preset: AppPresetId, id: AppFeatureId): boolean {
   return features?.includes(id) === true
 }
 
-/** The preset whose features are exactly those Advanced shows, if one is. */
 export function presetShown(settings: FeatureSettings): AppPresetId | undefined {
   const advanced: FeatureSettings = { ...settings, mode: "advanced" }
   return appPresets.find((preset) =>

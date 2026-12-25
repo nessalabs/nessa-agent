@@ -340,7 +340,6 @@ pub struct RequestedConversation {
     pub agent: Option<RequestedAgent>,
     pub model: Option<String>,
     pub approval_mode: Option<ConversationApprovalMode>,
-    /// The thinking level its agent starts at; `None` leaves the agent's own.
     pub effort: Option<EffortLevel>,
     /// Where it runs, as asked: `None` or `here`. Kept as asked: any other
     /// name is refused, since every conversation runs on this gateway

@@ -27,7 +27,6 @@ const stepText = {
   twin: "Getting the project ready there…",
 } as const
 
-/** What the card says while its place is being made ready. */
 const shortStep = {
   signIn: "Waiting for Boat sign-in…",
   box: "Setting up…",
@@ -47,7 +46,6 @@ const failedText: Record<PlaceFailure, string> = {
   lost: "Nessa didn’t answer.",
 }
 
-/** Where a folder's own name begins, its separator included. */
 function folderNameAt(folder: string): number {
   return Math.max(0, folder.search(/[/\\][^/\\]+[/\\]?$/))
 }

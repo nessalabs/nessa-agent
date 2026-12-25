@@ -1920,7 +1920,6 @@ pub struct ProviderFactory {
     pub permission_answers: Mutex<Vec<PermissionAnswer>>,
     /// Whether the agent's own hooks may answer a review first.
     pub native_hooks: AtomicBool,
-    /// Whether this agent runs under its own instructions, not the host's.
     pub uninstructed: AtomicBool,
     /// Offer "Reject once" beside "Allow once", so a refusal can be answered.
     pub offer_deny: AtomicBool,
@@ -3454,7 +3453,6 @@ impl ProviderSessionBackend for Backend {
 pub fn capabilities(image_input: bool) -> EffectiveCapabilities {
     capabilities_for_model(image_input, "test")
 }
-/// The one test model that lists thinking levels: none, low, medium and high.
 pub const LEVELLED_MODEL: &str = "levelled-model";
 fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabilities {
     let text = ModalitiesDto {

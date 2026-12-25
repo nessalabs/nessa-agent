@@ -1,13 +1,3 @@
-/**
- * Who does each step of a project's work, as its settings show it: what the
- * gateway last answered, with the picks still on their way to it on top. Picks
- * are saved one after the other, in the order they were made.
- *
- * ```text
- *   reading ──answered──▶ read ──pick──▶ + pending ──saved────▶ the answer
- *      └────unanswered──▶ unread                    └─refused──▶ without it, and why
- * ```
- */
 import type { ModelRef } from "./workspace-index"
 
 export const workSteps = [
@@ -19,7 +9,6 @@ export const workSteps = [
 ] as const
 export type WorkStep = (typeof workSteps)[number]
 
-/** A model and the thinking level it works at; no level leaves the agent's own. */
 export interface StepPick {
   readonly model: ModelRef
   readonly level?: string
@@ -27,14 +16,11 @@ export interface StepPick {
 
 export interface StepAgent {
   readonly step: WorkStep
-  /** Absent when no agent can start. */
   readonly suggested?: StepPick
   readonly picked?: StepPick
-  /** Who does it: the pick while it can start, else the suggestion. */
   readonly used?: StepPick
 }
 
-/** One save: `pick` for each of `steps`, or, with none, back to the suggestion. */
 export interface StepChange {
   readonly steps: readonly WorkStep[]
   readonly pick?: StepPick
@@ -104,7 +90,6 @@ export function stepAgentsReducer(
   }
 }
 
-/** Every step as the person last chose it, saved or on its way. O(pending × steps). */
 export function shownStepAgents(state: StepAgentsState): readonly StepAgent[] {
   if (state.kind !== "read") return []
   return state.pending.reduce<readonly StepAgent[]>(
@@ -119,12 +104,10 @@ export function shownStepAgents(state: StepAgentsState): readonly StepAgent[] {
   )
 }
 
-/** The steps a person picked for, which can go back to the suggestion. */
 export function pickedSteps(agents: readonly StepAgent[]): readonly WorkStep[] {
   return agents.filter(({ picked }) => picked !== undefined).map(({ step }) => step)
 }
 
-/** The providers suggested, each once, in the order the work goes. */
 export function suggestedProviders(agents: readonly StepAgent[]): readonly string[] {
   return [
     ...new Set(
@@ -133,7 +116,6 @@ export function suggestedProviders(agents: readonly StepAgent[]): readonly strin
   ]
 }
 
-/** The picks that can't start now, so the suggestion does their step. */
 export function restingSteps(agents: readonly StepAgent[]): readonly WorkStep[] {
   return agents
     .filter(({ picked, used }) => picked !== undefined && !samePick(picked, used))

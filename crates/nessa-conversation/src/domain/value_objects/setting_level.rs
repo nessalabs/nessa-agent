@@ -56,7 +56,6 @@ impl SettingLevel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Setting {
     ReplyStyle,
-    /// Who does each step of a project's work (`stepAgents.set`).
     StepAgents,
     Model,
     UsageLimitAutoContinue,

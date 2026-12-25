@@ -1,11 +1,3 @@
-//! Who does each step of a project's work, and telling the project's main
-//! agent.
-//!
-//! ```text
-//! creation ──▶ the list goes in the first instructions, and is kept with them
-//! a person's message ──▶ current list ≠ last told ──▶ one note with that turn
-//! ```
-
 use super::super::{ConversationCaller, ConversationError, ConversationService, LiveConversation};
 use crate::application::{
     AccessAction, ConversationFuture, SettingsAuditRecord, SettingsChange, SettingsOutcome,
@@ -25,12 +17,8 @@ use nessa_conversation_core::{
 };
 use std::sync::{Arc, OnceLock};
 
-/// Where a project's picks are kept.
 pub trait StepAgentStore: Send + Sync {
-    /// `channel`'s picks. A step nobody picked is left out.
     fn picks(&self, channel: &ChannelId) -> ConversationFuture<'_, StepPicks>;
-    /// Keep `pick` for each of `steps`, or take theirs back (`None`), all of
-    /// them or none.
     fn set_picks(
         &self,
         channel: &ChannelId,
@@ -39,15 +27,9 @@ pub trait StepAgentStore: Send + Sync {
     ) -> ConversationFuture<'_, ()>;
 }
 
-/// The agents that are installed and signed in on this gateway now.
 pub trait StartableAgents: Send + Sync {
-    /// Each agent with the models it starts on; `None` while they are still
-    /// being looked for.
     fn startable(&self) -> ConversationFuture<'_, Option<Vec<StartableAgent>>>;
 
-    /// The last answer to [`Self::startable`], without waiting for a look in
-    /// progress or starting one; `None` before the first. A message being
-    /// sent asks this one.
     fn known(&self) -> Option<Vec<StartableAgent>>;
 }
 
@@ -57,7 +39,6 @@ impl StepAgentBinding {
     }
 }
 
-/// The picks and the agents, each bound once at startup.
 #[derive(Default)]
 pub struct StepAgentBinding {
     store: OnceLock<Arc<dyn StepAgentStore>>,
@@ -77,9 +58,6 @@ fn tells_steps(note: &NoteRecord) -> bool {
         })
 }
 
-/// The turns whose messages the agent's present session was given: those since
-/// it was last opened anew, less any that ended before reaching the agent. A
-/// session opened anew is carried what was said, but never the notes.
 fn turns_read(snapshot: &SessionSnapshot) -> Vec<&ExecutionId> {
     let opened_after = snapshot
         .handoffs
@@ -105,14 +83,10 @@ fn turns_read(snapshot: &SessionSnapshot) -> Vec<&ExecutionId> {
 }
 
 impl ConversationService {
-    /// Keep who does what in `store`. Until this and
-    /// [`Self::bind_startable_agents`] are bound, no agent is told and nothing
-    /// can be read or changed.
     pub fn bind_step_agents(&self, store: Arc<dyn StepAgentStore>) {
         let _ = self.inner.creating.step_agents.store.set(store);
     }
 
-    /// Suggest who does what from `agents`.
     pub fn bind_startable_agents(&self, agents: Arc<dyn StartableAgents>) {
         let _ = self.inner.creating.step_agents.agents.set(agents);
     }
@@ -144,11 +118,6 @@ impl ConversationService {
             .await
     }
 
-    /// Who does each step of `channel`'s work.
-    ///
-    /// # Errors
-    /// `ChannelNotFound` for a channel the caller may not change;
-    /// `Unavailable` while the agents are still being looked for.
     pub async fn step_agents(
         &self,
         caller: &ConversationCaller,
@@ -169,14 +138,6 @@ impl ConversationService {
         self.steps_of(&channel, &agents).await
     }
 
-    /// Save `pick` for each of `steps`, or take their picks back (`None`),
-    /// answering who does what now. Recorded in the settings audit before and
-    /// after.
-    ///
-    /// # Errors
-    /// As [`Self::step_agents`]; `InvalidInput` for no steps, or a pick whose
-    /// agent, model or level can't start here; `Audit` when the change could
-    /// not be recorded.
     pub async fn set_step_agents(
         &self,
         caller: &ConversationCaller,
@@ -244,9 +205,6 @@ impl ConversationService {
         Ok(answer)
     }
 
-    /// What `channel`'s main agent is told now. Nothing while the agents are
-    /// still being looked for, or when the list can't be read: it is told
-    /// with a later message.
     pub(in crate::application::service) async fn told_steps(
         &self,
         channel: &Channel,
@@ -262,7 +220,6 @@ impl ConversationService {
         }
     }
 
-    /// The project whose main agent `id` is.
     async fn led_by(&self, id: &ConversationId) -> Result<Option<Channel>, ConversationError> {
         let Some(store) = self.channel_store() else {
             return Ok(None);
@@ -276,9 +233,6 @@ impl ConversationService {
             .filter(|channel| *id == channel.coordinator_id()))
     }
 
-    /// Give the turn about to start who does what, when it changed since the
-    /// main agent was last told. Never refuses the message: what can't be
-    /// read or kept now is told with a later one.
     pub(in crate::application::service) async fn tell_steps(
         &self,
         id: &ConversationId,

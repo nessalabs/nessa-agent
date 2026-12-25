@@ -15,11 +15,6 @@ export interface StepAgentsInHand {
   readonly save: (change: StepChange) => void
 }
 
-/**
- * Who does each step of `channelId`, and the picks still being saved. The
- * settings window holds it, so a pick made on one page is still there after a
- * look at another. It is read once `wanted`.
- */
 export function useStepAgents(channelId: string, wanted: boolean): StepAgentsInHand {
   const dispatch = useWorkspaceDispatch()
   const [state, step] = useReducer(stepAgentsReducer, readingStepAgents)

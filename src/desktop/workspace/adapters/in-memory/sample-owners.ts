@@ -1,4 +1,3 @@
-/** Who can own a project in the sample workspace, and the people its team holds. */
 import type { OwnerPeople } from "../../application/ports"
 import type { OwnerOption } from "../../model/channel-draft"
 

@@ -47,10 +47,7 @@ pub struct PinnedStart {
     pub role: StyleRole,
     pub style: ReplyStyle,
     pub job: Option<String>,
-    /// Who does each step of its project's work, as it was told (a
-    /// coordinator's).
     pub steps: Option<String>,
-    /// The thinking level it was started at; `None` leaves the agent's own.
     pub effort: Option<EffortLevel>,
 }
 
@@ -231,7 +228,6 @@ impl ConversationService {
         store.pin(id, start).await
     }
 
-    /// Who does what, as `id`'s first instructions say it.
     pub(in crate::application::service) async fn pinned_steps(
         &self,
         id: &ConversationId,
@@ -239,10 +235,6 @@ impl ConversationService {
         Ok(self.pinned_start(id).await?.and_then(|start| start.steps))
     }
 
-    /// What `id` was started with: its job, who does what, how to write and
-    /// its thinking level. With no store bound, or for a conversation from
-    /// before these were kept, nothing: nothing was pinned, and telling it now
-    /// would change its saved prompt.
     pub(in crate::application::service) async fn pinned_start(
         &self,
         id: &ConversationId,

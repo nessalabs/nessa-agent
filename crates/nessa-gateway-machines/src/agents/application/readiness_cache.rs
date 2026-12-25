@@ -128,8 +128,6 @@ impl AgentReadinessCache {
         }
     }
 
-    /// The last answer, without waiting for a probe or starting one: `None`
-    /// before the first, and when it came apart.
     pub fn last(&self) -> Option<Vec<(AgentId, Readiness)>> {
         match &lock(&self.kept).latest {
             Some(Reading::Answered(answers)) => Some(answers.as_ref().clone()),

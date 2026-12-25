@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** A project's settings: its pages, and who does what in it. */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"

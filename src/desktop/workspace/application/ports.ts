@@ -541,9 +541,7 @@ export interface ChannelSource {
   /** Whether `create` takes the draft's issue source (a gateway that mirrors GitHub). */
   readonly issueSources?: boolean
   setDefaults?(channelId: string, model: ModelRef, requestId: string): Promise<Channel>
-  /** Who does each step of a project's work, in the order the work goes. */
   stepAgents?(channelId: string): Promise<readonly StepAgent[]>
-  /** Saves one change of them, answering every step as it is now. */
   setStepAgents?(
     channelId: string,
     change: StepChange,

@@ -115,7 +115,6 @@ const levelWords: readonly { name: string; label: string; description: string }[
 
 export const defaultThinkingLevel = "medium"
 
-/** Whether a chat can be started at `level`; `none` can only be chosen in one. */
 export const startsAt = ({ value }: { readonly value: string }) => value !== "none"
 
 /**

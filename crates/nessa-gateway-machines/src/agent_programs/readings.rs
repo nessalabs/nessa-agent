@@ -19,7 +19,6 @@ impl ShownAgents {
             .collect())
     }
 
-    /// Which of `readings`' agents are listed and ready to start.
     pub fn ready(&self, readings: Vec<(AgentId, Readiness)>) -> Vec<AgentId> {
         let snapshot = self.gateway_catalog.current();
         readings

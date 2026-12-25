@@ -16,9 +16,8 @@
  * them and hands them to React. A kit component in nessa_ui never reads a
  * mode: the window passes it what to show.
  *
- * To add a feature, add a row to `appFeatures` and wrap what it shows in
- * `<Feature id>`, or read `useFeature` where a list is built; Settings lists
- * it on its own. A preset is a named list of features (`appPresets`).
+ * To add a feature, add a row to `appFeatures` and read it with
+ * `useFeature` where it is drawn; Settings lists it on its own.
  */
 export {
   appFeatures,

@@ -26,7 +26,6 @@ const suggested: Record<WorkStep, StepPick> = {
   docs: opus,
 }
 
-/** What a gateway with Claude, Codex and Antigravity suggests for each step. */
 export const sampleStepAgents: readonly StepAgent[] = workSteps.map((step) => ({
   step,
   suggested: suggested[step],

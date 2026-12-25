@@ -1,10 +1,3 @@
-//! Who does each step of a project's work: what a person picked, what is
-//! suggested for the rest, and how the project's main agent is told.
-//!
-//! ```text
-//! picks + agents that can start + the project's defaults ──of()──▶ StepAgents ──told()──▶ text
-//! ```
-
 use super::ChannelDefaults;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_conversation_core::step_agents::{suggest, Candidate, Step};
@@ -12,8 +5,6 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::{vendors, AgentId, UsualModel};
 use std::fmt::Write as _;
 
-/// An agent, one of its models, and the thinking level it works at; `None`
-/// leaves the agent's own level.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepPick {
     pub agent: AgentId,
@@ -21,7 +12,6 @@ pub struct StepPick {
     pub effort: Option<EffortLevel>,
 }
 
-/// What a person picked for a project's steps. A step left out is suggested.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StepPicks([Option<StepPick>; Step::ALL.len()]);
 
@@ -36,12 +26,10 @@ fn place(step: Step) -> usize {
 }
 
 impl StepPicks {
-    /// The pick for `step`.
     pub fn get(&self, step: Step) -> Option<&StepPick> {
         self.0[place(step)].as_ref()
     }
 
-    /// These picks with `pick` for each of `steps`; `None` takes theirs back.
     pub fn with(&self, steps: &[Step], pick: Option<&StepPick>) -> Self {
         let mut picks = self.0.clone();
         for step in steps {
@@ -51,7 +39,6 @@ impl StepPicks {
     }
 }
 
-/// A model an agent can start a conversation on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartableModel {
     pub model: ConversationModelId,
@@ -60,11 +47,9 @@ pub struct StartableModel {
     pub efforts: Vec<EffortLevel>,
 }
 
-/// An agent that is installed and signed in, and what it can start on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartableAgent {
     pub agent: AgentId,
-    /// The model it starts on when nothing names one.
     pub default_model: ConversationModelId,
     pub models: Vec<StartableModel>,
 }
@@ -82,14 +67,10 @@ impl StartableAgent {
         vendors::compiled(self.agent)?.composer_default_model
     }
 
-    /// Whether `model` is only what the agent starts on when nobody chose.
     fn is_standard(&self, model: &str) -> bool {
         self.composer_default() == Some(model) || self.default_model.as_str() == model
     }
 
-    /// The model it is suggested with in a project: the project's own when it
-    /// runs on this agent with a model somebody chose, else the usual one,
-    /// else any that can start at the project's access level.
     fn suggested_model(&self, project: &ChannelDefaults) -> Option<&StartableModel> {
         let starts = |model: &&StartableModel| model.modes.contains(&project.mode);
         let own = project.model.as_str();
@@ -109,26 +90,20 @@ impl StartableAgent {
     }
 }
 
-/// The step, what is suggested for it and what was picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepAgent {
     pub step: Step,
-    /// `None` when no agent can start.
     pub suggested: Option<StepPick>,
     pub picked: Option<StepPick>,
-    /// Who does it: the pick while its agent can start on it, else the
-    /// suggestion.
     pub used: Option<StepPick>,
 }
 
-/// Who does each step of one project's work, in the order the work goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepAgents(Vec<StepAgent>);
 
 const WORKING_LEVEL: &str = "medium";
 const PLANNING_LEVEL: &str = "high";
 
-/// Whether `pick` names something in `agents` that can start.
 pub fn startable<'a>(pick: &StepPick, agents: &'a [StartableAgent]) -> Option<&'a StartableModel> {
     let agent = agents.iter().find(|agent| agent.agent == pick.agent)?;
     let model = agent.model(pick.model.as_str())?;
@@ -139,8 +114,6 @@ pub fn startable<'a>(pick: &StepPick, agents: &'a [StartableAgent]) -> Option<&'
 }
 
 impl StepAgents {
-    /// Who does what, from what was picked and the agents that can start.
-    /// O(steps × agents).
     pub fn of(project: &ChannelDefaults, picks: &StepPicks, agents: &[StartableAgent]) -> Self {
         let mut offered: Vec<(&StartableAgent, &StartableModel)> = agents
             .iter()
@@ -199,13 +172,10 @@ impl StepAgents {
         Self(vec![planning, plan_review, work, work_review, docs])
     }
 
-    /// Each step, in the order the work goes.
     pub fn steps(&self) -> &[StepAgent] {
         &self.0
     }
 
-    /// What the project's main agent is told, first and after a change alike;
-    /// `None` when no agent can start.
     pub fn told(&self, project: &ChannelDefaults, agents: &[StartableAgent]) -> Option<String> {
         let mut lines = String::new();
         for step in &self.0 {

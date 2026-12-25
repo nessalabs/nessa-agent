@@ -266,11 +266,8 @@ pub struct AgentBrief {
     pub place: Option<AgentPlace>,
     /// Its role's job (a coordinator's), fixed when it was made.
     pub job: Option<String>,
-    /// Who does each step of its project's work (a coordinator's), fixed
-    /// when it was made.
     pub steps: Option<String>,
     pub style: Option<String>,
-    /// The thinking level it was started at.
     pub effort: Option<EffortLevel>,
     /// The account it runs on (`None`: the agent's `default`). Whether the
     /// conversation may run on it is decided before the brief is made.
@@ -281,8 +278,6 @@ pub struct AgentBrief {
 }
 
 impl AgentBrief {
-    /// Whether an agent built without this conversation's own words and level
-    /// would be told and run the same.
     pub fn tells_nothing(&self) -> bool {
         self.job.is_none() && self.steps.is_none() && self.style.is_none() && self.effort.is_none()
     }
