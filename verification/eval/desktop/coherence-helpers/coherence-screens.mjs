@@ -5,6 +5,7 @@ import { seededSearch } from "./seeded-load.mjs"
 import {
   costLimits,
   css,
+  githubIssuesPreview,
   keys,
   names,
   selectorFor,
@@ -92,6 +93,29 @@ const libraryActions = (name, act) => ({
   },
   sources: librarySources,
 })
+
+const githubIssues = (name, open) => ({
+  name: `github-issues-${name}`,
+  page: githubIssuesPreview.page,
+  ready: githubIssuesPreview.ready,
+  size: { width: 1200, height: 900 },
+  sources: [
+    "github-issues-preview.html",
+    "src/desktop/github-issues/fixture/",
+    "src/desktop/github-issues/ui/",
+    "nessa-ui-revision",
+  ],
+  open,
+})
+
+async function openGithubIssue(page) {
+  await page.locator(githubIssuesPreview.ready).first().click()
+  await page.locator(githubIssuesPreview.diagram).waitFor()
+  await page
+    .getByRole("button", { name: /expand/i })
+    .first()
+    .waitFor()
+}
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -2777,6 +2801,16 @@ export const screens = [
     size: { width: 760, height: 480 },
     sources: ["building-preview.html", "src/desktop/publish/ui/"],
   })),
+  githubIssues("list"),
+  githubIssues("opened", openGithubIssue),
+  githubIssues("diagram", async (page) => {
+    await openGithubIssue(page)
+    await page
+      .getByRole("button", { name: /expand/i })
+      .first()
+      .click()
+    await page.locator("dialog[open]").waitFor()
+  }),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,

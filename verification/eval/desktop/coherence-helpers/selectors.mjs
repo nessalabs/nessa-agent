@@ -740,6 +740,12 @@ export const costLimits = {
   stop: "[data-usage-stop]",
 }
 
+export const githubIssuesPreview = {
+  page: "/github-issues-preview.html",
+  ready: ".gh-row",
+  diagram: ".gh-md svg[aria-roledescription]",
+}
+
 export const sharesPreview = {
   page: "/shares-preview.html",
   scenario: "/shares-preview.html?scenario=shared-work",

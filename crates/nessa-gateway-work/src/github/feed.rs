@@ -5,15 +5,17 @@ use std::sync::Arc;
 use futures_util::stream::{self, StreamExt};
 use nessa_contract_work::methods::GithubGetFeedError;
 use nessa_contract_work::shapes::{
-    GithubFeedIssue, GithubFeedPull, GithubGetFeedParams, GithubGetFeedResult,
+    GithubFeedCheckRun, GithubFeedIssue, GithubFeedPull, GithubGetFeedParams, GithubGetFeedResult,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::domain::{
-    parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
+    parse_rfc3339, CommitSha, GithubListedState, GithubReadKind, GithubRepository, GithubStatus,
+    GithubUserRead,
 };
 use nessa_github_access::{GithubConnections, GithubReadError};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
+use serde::Serialize;
 use serde_json::Value;
 
 use super::refusals::is_auth_error;
@@ -23,7 +25,8 @@ use super::rows::{
 };
 
 const MAX_REPOSITORIES: usize = 64;
-const PER_REPO_ITEMS: u32 = 30;
+const OPEN_PER_REPOSITORY: u32 = GithubReadKind::ISSUES_PER_PAGE;
+const CLOSED_PER_REPOSITORY: u32 = 30;
 const MAX_ENRICHED_PULLS: usize = 15;
 const FETCH_CONCURRENCY: usize = 6;
 const MAX_FEED_ITEMS: usize = 300;
@@ -58,23 +61,29 @@ pub(super) async fn feed(
         let connections = connections.clone();
         let stop = stop.clone();
         async move {
-            let (issues_res, pulls_res) = tokio::join!(
-                connections.read_repository(
-                    &repo,
-                    GithubReadKind::RecentIssues {
-                        per_page: PER_REPO_ITEMS,
-                    },
-                    stop.clone(),
-                ),
-                connections.read_repository(
-                    &repo,
-                    GithubReadKind::RecentPulls {
-                        per_page: PER_REPO_ITEMS,
-                    },
-                    stop,
-                ),
+            let issues = |state, per_page| {
+                let kind = GithubReadKind::Issues {
+                    state,
+                    page: 1,
+                    per_page,
+                };
+                connections.read_repository(&repo, kind, stop.clone())
+            };
+            let pulls = |state, per_page| {
+                let kind = GithubReadKind::Pulls { state, per_page };
+                connections.read_repository(&repo, kind, stop.clone())
+            };
+            let (open_issues, closed_issues, open_pulls, closed_pulls) = tokio::join!(
+                issues(GithubListedState::Open, OPEN_PER_REPOSITORY),
+                issues(GithubListedState::Closed, CLOSED_PER_REPOSITORY),
+                pulls(GithubListedState::Open, OPEN_PER_REPOSITORY),
+                pulls(GithubListedState::Closed, CLOSED_PER_REPOSITORY),
             );
-            (full_name, issues_res, pulls_res)
+            (
+                full_name,
+                [open_issues, closed_issues],
+                [open_pulls, closed_pulls],
+            )
         }
     }))
     .buffer_unordered(FETCH_CONCURRENCY)
@@ -86,40 +95,56 @@ pub(super) async fn feed(
     let mut any_repo_succeeded = repo_names.is_empty();
     let mut any_auth_error = false;
 
-    for (full_name, issues_res, pulls_res) in repo_results {
-        match issues_res {
-            Ok(Value::Array(items)) => {
-                any_repo_succeeded = true;
-                for item in &items {
-                    if let Some(issue) = parse_issue(&full_name, item) {
-                        issues.push(issue);
+    let mut more_issues_in: BTreeSet<String> = BTreeSet::new();
+    let mut more_pulls_in: BTreeSet<String> = BTreeSet::new();
+    let mut failed = |full_name: &str, what: &str, error: GithubReadError| {
+        tracing::warn!(repo = %full_name, what, ?error, "github.getFeed read failed");
+        any_auth_error |= is_auth_error(&error);
+    };
+    for (full_name, issue_answers, pull_answers) in repo_results {
+        for (answer, open) in issue_answers.into_iter().zip([true, false]) {
+            match answer {
+                Ok(Value::Array(items)) => {
+                    any_repo_succeeded = true;
+                    if open && items.len() >= OPEN_PER_REPOSITORY as usize {
+                        more_issues_in.insert(full_name.clone());
+                    }
+                    issues.extend(
+                        items
+                            .iter()
+                            .filter_map(|item| parse_issue(&full_name, item)),
+                    );
+                }
+                unread => {
+                    truncated = true;
+                    if open {
+                        more_issues_in.insert(full_name.clone());
+                    }
+                    if let Err(error) = unread {
+                        failed(&full_name, "issues", error);
                     }
                 }
             }
-            Err(error) => {
-                tracing::warn!(repo = %full_name, ?error, "github.getFeed issues read failed");
-                if is_auth_error(&error) {
-                    any_auth_error = true;
-                }
-            }
-            _ => {}
         }
-        match pulls_res {
-            Ok(Value::Array(items)) => {
-                any_repo_succeeded = true;
-                for item in &items {
-                    if let Some(pull) = parse_pull(&full_name, item) {
-                        pulls.push(pull);
+        for (answer, open) in pull_answers.into_iter().zip([true, false]) {
+            match answer {
+                Ok(Value::Array(items)) => {
+                    any_repo_succeeded = true;
+                    if open && items.len() >= OPEN_PER_REPOSITORY as usize {
+                        more_pulls_in.insert(full_name.clone());
+                    }
+                    pulls.extend(items.iter().filter_map(|item| parse_pull(&full_name, item)));
+                }
+                unread => {
+                    truncated = true;
+                    if open {
+                        more_pulls_in.insert(full_name.clone());
+                    }
+                    if let Err(error) = unread {
+                        failed(&full_name, "pulls", error);
                     }
                 }
             }
-            Err(error) => {
-                tracing::warn!(repo = %full_name, ?error, "github.getFeed pulls read failed");
-                if is_auth_error(&error) {
-                    any_auth_error = true;
-                }
-            }
-            _ => {}
         }
     }
 
@@ -231,7 +256,7 @@ pub(super) async fn feed(
         }
     }
 
-    let mut pull_requests: Vec<GithubFeedPull> = pulls.into_iter().map(|(pull, _)| pull).collect();
+    let pull_requests: Vec<GithubFeedPull> = pulls.into_iter().map(|(pull, _)| pull).collect();
 
     let mut pr_by_issue: HashMap<(String, u64), (u8, String)> = HashMap::new();
     for pull in &pull_requests {
@@ -259,29 +284,28 @@ pub(super) async fn feed(
         }
     }
 
-    if issues.len() > MAX_FEED_ITEMS {
-        issues.truncate(MAX_FEED_ITEMS);
-        truncated = true;
-    }
-    if pull_requests.len() > MAX_FEED_ITEMS {
-        pull_requests.truncate(MAX_FEED_ITEMS);
-        truncated = true;
-    }
-
-    tracing::info!(
-        repos = repo_names.len(),
-        issues = issues.len(),
-        pulls = pull_requests.len(),
-        "github.getFeed served"
-    );
-    Ok(within_room(GithubGetFeedResult {
-        viewer_login,
-        repositories: repo_names,
+    let told = within_room(
+        GithubGetFeedResult {
+            viewer_login,
+            repositories: repo_names,
+            issues: Vec::new(),
+            pull_requests: Vec::new(),
+            more_issues_in: more_issues_in.into_iter().collect(),
+            more_pull_requests_in: more_pulls_in.into_iter().collect(),
+            truncated,
+            fetched_at_ms,
+        },
         issues,
         pull_requests,
-        truncated,
-        fetched_at_ms,
-    }))
+    );
+    tracing::info!(
+        repos = told.repositories.len(),
+        issues = told.issues.len(),
+        pulls = told.pull_requests.len(),
+        more = told.more_issues_in.len(),
+        "github.getFeed served"
+    );
+    Ok(told)
 }
 
 async fn resolve_repositories(
@@ -420,52 +444,92 @@ async fn resolve_repositories(
     Ok((resolved, truncated))
 }
 
-fn within_room(mut answer: GithubGetFeedResult) -> GithubGetFeedResult {
-    let limit = LISTED_ROOM_BYTES;
-    let issues = std::mem::take(&mut answer.issues);
-    let pulls = std::mem::take(&mut answer.pull_requests);
-    let empty_len = serde_json::to_string(&answer).map_or(limit, |text| text.len());
-    let mut size = empty_len;
-    let mut i_iter = issues.into_iter();
-    let mut p_iter = pulls.into_iter();
-    let mut issues_done = false;
-    let mut pulls_done = false;
+fn is_open(state: &str) -> bool {
+    matches!(state, "open" | "draft")
+}
 
-    while !issues_done || !pulls_done {
-        if !issues_done {
-            match i_iter.next() {
-                Some(issue) => {
-                    let row_len = serde_json::to_string(&issue).map_or(usize::MAX, |s| {
-                        s.len() + usize::from(!answer.issues.is_empty())
-                    });
-                    if size.saturating_add(row_len) <= limit {
-                        size = size.saturating_add(row_len);
-                        answer.issues.push(issue);
-                    } else {
-                        answer.truncated = true;
-                        issues_done = true;
-                    }
-                }
-                None => issues_done = true,
-            }
+struct Room(usize);
+
+impl Room {
+    fn takes<T: Serialize>(&mut self, row: &T) -> bool {
+        let needs = serde_json::to_vec(row).map_or(usize::MAX, |text| text.len().saturating_add(1));
+        let fits = needs <= self.0;
+        if fits {
+            self.0 -= needs;
         }
-        if !pulls_done {
-            match p_iter.next() {
-                Some(pull) => {
-                    let row_len = serde_json::to_string(&pull).map_or(usize::MAX, |s| {
-                        s.len() + usize::from(!answer.pull_requests.is_empty())
-                    });
-                    if size.saturating_add(row_len) <= limit {
-                        size = size.saturating_add(row_len);
-                        answer.pull_requests.push(pull);
-                    } else {
-                        answer.truncated = true;
-                        pulls_done = true;
+        fits
+    }
+}
+
+fn within_room(
+    mut answer: GithubGetFeedResult,
+    issues: Vec<GithubFeedIssue>,
+    mut pulls: Vec<GithubFeedPull>,
+) -> GithubGetFeedResult {
+    let mut more_issues: BTreeSet<String> = answer.more_issues_in.drain(..).collect();
+    let mut more_pulls: BTreeSet<String> = answer.more_pull_requests_in.drain(..).collect();
+    let mut room = Room(LISTED_ROOM_BYTES);
+    for names in [&answer.repositories; 2] {
+        room.takes(names);
+    }
+    room.takes(&answer);
+    let runs: Vec<Vec<GithubFeedCheckRun>> = pulls
+        .iter_mut()
+        .map(|pull| std::mem::take(&mut pull.check_runs))
+        .collect();
+    let (open_issues, closed_issues): (Vec<_>, Vec<_>) =
+        issues.into_iter().partition(|issue| is_open(&issue.state));
+    let (open_pulls, closed_pulls): (Vec<_>, Vec<_>) =
+        pulls.into_iter().partition(|pull| is_open(&pull.state));
+    let (mut issues_fit, mut pulls_fit) = (true, true);
+    for (issues, pulls) in [(open_issues, open_pulls), (closed_issues, closed_pulls)] {
+        let (mut issues, mut pulls) = (issues.into_iter(), pulls.into_iter());
+        loop {
+            let (issue, pull) = (issues.next(), pulls.next());
+            if issue.is_none() && pull.is_none() {
+                break;
+            }
+            if let Some(issue) = issue {
+                issues_fit =
+                    issues_fit && answer.issues.len() < MAX_FEED_ITEMS && room.takes(&issue);
+                if issues_fit {
+                    answer.issues.push(issue);
+                } else {
+                    answer.truncated = true;
+                    if is_open(&issue.state) {
+                        more_issues.insert(issue.repository);
                     }
                 }
-                None => pulls_done = true,
+            }
+            if let Some(pull) = pull {
+                pulls_fit =
+                    pulls_fit && answer.pull_requests.len() < MAX_FEED_ITEMS && room.takes(&pull);
+                if pulls_fit {
+                    answer.pull_requests.push(pull);
+                } else {
+                    answer.truncated = true;
+                    if is_open(&pull.state) {
+                        more_pulls.insert(pull.repository);
+                    }
+                }
             }
         }
     }
+    for (pull, runs) in answer.pull_requests.iter_mut().zip(runs) {
+        if room.takes(&runs) {
+            pull.check_runs = runs;
+            continue;
+        }
+        let failing: Vec<_> = runs
+            .into_iter()
+            .filter(|run| run.status == "fail")
+            .collect();
+        if room.takes(&failing) {
+            pull.check_runs = failing;
+        }
+    }
+    answer.truncated |= !more_issues.is_empty() || !more_pulls.is_empty();
+    answer.more_issues_in = more_issues.into_iter().collect();
+    answer.more_pull_requests_in = more_pulls.into_iter().collect();
     answer
 }

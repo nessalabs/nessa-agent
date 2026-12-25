@@ -312,7 +312,7 @@ describe("non-owner windows (people.window)", () => {
         loginLink: async () => "",
         timer: realTimer(),
       })
-      await assert.rejects(broken.issue(), /connection lookup failed/)
+      await assert.rejects(broken.issue(), /session lookup failed/)
       assert.throws(() => broken.people.ada.principalId, /no principal yet/)
     } finally {
       rmSync(dir, { recursive: true, force: true })

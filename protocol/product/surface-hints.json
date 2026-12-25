@@ -751,6 +751,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "github.listIssues": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.getDescription": {
+    "readOnly": true,
+    "destructive": false
+  },
   "github.listComments": {
     "readOnly": true,
     "destructive": false

@@ -15,7 +15,8 @@
     "withGlobalTauri": false,
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; img-src 'self' asset: http://asset.localhost blob: data: https:; connect-src 'self' blob: ipc: http://ipc.localhost ws://127.0.0.1:* http://127.0.0.1:* https:; object-src 'none'; base-uri 'self'; frame-src nessa-sandbox: http://nessa-sandbox.localhost; form-action 'none'",
-      "devCsp": null
+      "devCsp": null,
+      "dangerousDisableAssetCspModification": ["style-src"]
     },
     "windows": [
       {

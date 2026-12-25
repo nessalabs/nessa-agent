@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_contract_work::methods::{
     GithubAddComment, GithubAddReaction, GithubCancelConnect, GithubConnect, GithubDisconnect,
-    GithubGetFeed, GithubGetStatus, GithubListComments, GithubListRepositories,
-    GithubRemoveReaction, GithubSetLiveEvents,
+    GithubGetDescription, GithubGetFeed, GithubGetStatus, GithubListComments, GithubListIssues,
+    GithubListRepositories, GithubRemoveReaction, GithubSetLiveEvents,
 };
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_github_access::{GithubAccess, GithubConnections};
@@ -91,6 +91,8 @@ impl GithubArea {
             .on::<GithubDisconnect, _>(&desk)
             .on::<GithubListRepositories, _>(&desk)
             .on::<GithubGetFeed, _>(&desk)
+            .on::<GithubListIssues, _>(&desk)
+            .on::<GithubGetDescription, _>(&desk)
             .on::<GithubListComments, _>(&desk)
             .on::<GithubAddComment, _>(&desk)
             .on::<GithubAddReaction, _>(&desk)

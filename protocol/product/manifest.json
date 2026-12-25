@@ -1169,6 +1169,18 @@
       "lane": "requests",
       "result": "GithubGetFeedResult"
     },
+    "github.listIssues": {
+      "params": "GithubListIssuesParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubListIssuesResult"
+    },
+    "github.getDescription": {
+      "params": "GithubGetDescriptionParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubGetDescriptionResult"
+    },
     "github.listComments": {
       "params": "GithubListCommentsParams",
       "grant": "issues.manage",
