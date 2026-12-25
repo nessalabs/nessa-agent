@@ -1,6 +1,6 @@
 [package]
 name = "nessa-app"
-version = "0.2.2"
+version = "0.2.3"
 description = "Nessa — a floating agent composer"
 authors = ["Nessa Labs"]
 edition = "2021"
@@ -182,21 +182,6 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
   "block2",
   "LAContext",
   "LAError",
-] }
-# Already in the tree under the same objc2 crates. `review_notices` posts and
-# takes back the notice for a waiting permission review through it: WKWebView
-# has no web notifications to do it from the page.
-objc2-user-notifications = { version = "0.3", default-features = false, features = [
-  "std",
-  "block2",
-  "UNNotification",
-  "UNNotificationContent",
-  "UNNotificationRequest",
-  "UNNotificationResponse",
-  "UNNotificationSettings",
-  "UNNotificationSound",
-  "UNNotificationTrigger",
-  "UNUserNotificationCenter",
 ] }
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about

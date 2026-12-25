@@ -27,24 +27,6 @@ impl LocalCredentialStore {
     }
 }
 impl LocalCredentialStore {
-    /// Every key that holds some active (unrevoked) device credential for
-    /// `audience` now: the binding rule [`DeviceCredentialVerifier`] applies
-    /// to one proved key, asked of every credential. It authenticates
-    /// nothing; it says which paired devices are still paired.
-    pub fn paired_device_keys(&self, audience: &AudienceId) -> Result<Vec<DeviceKey>, AccessError> {
-        self.with_published_registry(|registry| {
-            let mut keys = Vec::new();
-            for credential in &registry.credentials {
-                match bound_key(registry, credential, audience) {
-                    Ok(key) if !keys.contains(&key) => keys.push(key),
-                    Ok(_) | Err(AccessError::InvalidCredential) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-            Ok(keys)
-        })
-    }
-
     /// Every active device credential id for `audience`. The tunnel secret
     /// store admits a secret only while its credential is in this list.
     pub fn active_device_credential_ids(

@@ -25,13 +25,6 @@ export const OPENING_BEATS: readonly { beat: OpeningBeat; at: number }[] = Objec
   Object.freeze({ beat: "open" as const, at: 2900 }),
 ])
 
-/** The beat the opening is on `elapsed` ms after it started. */
-export function openingBeat(elapsed: number): OpeningBeat {
-  let current: OpeningBeat = "glow"
-  for (const { beat, at } of OPENING_BEATS) if (elapsed >= at) current = beat
-  return current
-}
-
 /** The beat after this one, or the same beat when it is the last. */
 export function nextBeat(beat: OpeningBeat): OpeningBeat {
   const index = OPENING_BEATS.findIndex((entry) => entry.beat === beat)

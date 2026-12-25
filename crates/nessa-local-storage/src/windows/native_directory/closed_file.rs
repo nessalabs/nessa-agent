@@ -89,12 +89,6 @@ pub fn open_verified_file_at(
     Ok(file)
 }
 
-/// Restore read-only user file permissions through retained WRITE_DAC authority.
-pub fn seal_file_writes(file: &File) -> io::Result<()> {
-    verify_file(file)?;
-    set_descriptor(file, User::current()?.descriptor_with_access(false, "FR")?)
-}
-
 /// Reacquire exact writable cleanup authority, then immediately restore FR.
 ///
 /// The same-object reopen excludes existing writable descriptors. A competing

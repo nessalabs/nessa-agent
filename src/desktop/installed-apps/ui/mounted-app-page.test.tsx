@@ -387,7 +387,6 @@ describe("MountedAppPage (MNTAPP-003)", () => {
                 ? listing.apps.filter((a) => a.mountedSidebar)
                 : [],
             refresh: vi.fn(),
-            markChanged: vi.fn(),
             setMounted: vi.fn(),
             setUp: vi.fn(),
             update: vi.fn(),

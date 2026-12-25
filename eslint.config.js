@@ -254,7 +254,6 @@ export default tseslint.config(
     // Not yet routed through a clock. This list only shrinks: take a file off
     // it by handing that code a clock; never add one to get past the rule.
     files: [
-      "packages/nessa-client/src/application/product-connect-flow.ts",
       "src/desktop/adapters/use-window-tooltips.ts",
       "src/desktop/voice/adapters/webrtc-transport.ts",
       "src/desktop/voice/ui/voice-glow.tsx",

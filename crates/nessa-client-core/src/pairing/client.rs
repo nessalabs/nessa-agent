@@ -413,7 +413,7 @@ impl NativeEnrollmentClient {
         .await
     }
 
-    #[cfg(feature = "test-support")]
+    #[cfg(all(test, feature = "test-support"))]
     pub(crate) async fn status_joined_completed<T: Send + 'static>(
         &self,
         route: crate::retained::joined_status::JoinedStatusRoute,

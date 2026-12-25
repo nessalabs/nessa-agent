@@ -762,16 +762,6 @@ impl ReceiverSnapshot {
     }
 }
 
-/// Read `path` without opening it through [`LocalReceiverAuthority::open`],
-/// which would advance the policy row. A row that cannot be named is omitted
-/// from the returned list and counted in the `Err` only when the file itself
-/// cannot be read. Skipped rows are the second value.
-pub fn export_receivers(
-    path: &std::path::Path,
-) -> Result<(String, Vec<ExportedReceiver>, Vec<String>), ReceiverSnapshotError> {
-    ReceiverSnapshot::open(path)?.read()
-}
-
 fn unavailable(_error: Error) -> ReceiverSnapshotError {
     ReceiverSnapshotError::Unavailable
 }

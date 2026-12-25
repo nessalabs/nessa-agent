@@ -640,20 +640,6 @@ impl PeerRecords {
         }))
     }
 
-    /// The replica reset for `key`'s stored rule finished. No file, or a file
-    /// that is already finished, is success. A file this build cannot read
-    /// is `Corrupt`.
-    pub fn mark_follow_reset(&self, key: &DeviceKey) -> Result<(), PrivateStateError> {
-        let _guard = self.lock();
-        let Some(loaded) = self.load_follow_locked(key)? else {
-            return Ok(());
-        };
-        if !loaded.reset_pending {
-            return Ok(());
-        }
-        self.write_follow_locked(key, &loaded.rule, true)
-    }
-
     /// Whether `key` has a retained cache.
     pub fn has_cache(&self, key: &DeviceKey) -> Result<bool, PrivateStateError> {
         let _guard = self.lock();

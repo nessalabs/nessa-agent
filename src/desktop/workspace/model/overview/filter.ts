@@ -126,16 +126,6 @@ export function passes(
   return tagged(session, filter, tags)
 }
 
-/** The sessions a filter lets through, in the order given. */
-export function filtered(
-  sessions: readonly SessionSummary[],
-  filter: AgentsFilter,
-  now: number,
-  tags: TagsOf = tagsOf,
-): SessionSummary[] {
-  return sessions.filter((session) => passes(session, filter, now, tags))
-}
-
 /** What the filter button says: the scope, and the span when one is chosen. */
 export function filterLabel(filter: AgentsFilter): string {
   const scope = scopeLabels[filter.scope]

@@ -60,7 +60,7 @@ and no failure on `/connection` falls back to the spike.
 
 | Area | Plan |
 | --- | --- |
-| [Existing AppState](../../../crates/nessa-gateway/src/app/state.rs) | Keep legacy shared-token state unchanged; no registry added to it |
+| Original `AppState` (removed) | Keep legacy shared-token state unchanged; no registry added to it |
 | Original `connect/middleware/auth.rs` (removed) | Leave the spike's token comparison and hello flow unchanged |
 | Original `server/entrypoint/session.rs` (removed) | Keep spike state; introduce separate product connection state |
 | [Existing hello encoder](../../../crates/nessa-protocol/src/protocol/encode.rs) | Leave `HelloOk`, its scopes, and challenge semantics unchanged |

@@ -72,7 +72,6 @@ export interface InstalledAppsContextValue {
   readonly listing: InstalledAppsListing
   readonly mountedApps: readonly InstalledPlugin[]
   readonly refresh: () => void
-  readonly markChanged: () => void
   readonly setMounted: (
     appId: string,
     sidebar: boolean,
@@ -103,7 +102,6 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   listing: noApps,
   mountedApps: [],
   refresh: () => {},
-  markChanged: () => {},
   setMounted: async () => undefined,
   setUp: async () => false,
   update: async () => false,
@@ -444,7 +442,6 @@ export function InstalledAppsProvider({
       listing,
       mountedApps,
       refresh,
-      markChanged,
       setMounted,
       setUp,
       update,
@@ -463,7 +460,6 @@ export function InstalledAppsProvider({
       listing,
       mountedApps,
       refresh,
-      markChanged,
       setMounted,
       setUp,
       update,

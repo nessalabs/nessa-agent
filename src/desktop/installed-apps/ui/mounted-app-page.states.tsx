@@ -134,7 +134,6 @@ function frame(
                 },
               ],
               refresh: () => {},
-              markChanged: () => {},
               setMounted: async () => undefined,
               setUp: async () => false,
               update: async () => false,

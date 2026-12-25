@@ -159,17 +159,6 @@ impl ConversationService {
         Err(VoiceReadFailure::NotWaiting)
     }
 
-    pub async fn voice_read_ask(
-        &self,
-        caller: &ConversationCaller,
-        ask_id: &str,
-        read: VoiceRead,
-    ) -> Result<(ConversationId, VoiceReadAnswer), VoiceReadFailure> {
-        let id = self.ask_conversation(caller, ask_id).await?;
-        let answer = self.voice_read(caller, &id, ask_id, read).await?;
-        Ok((id, answer))
-    }
-
     pub async fn voice_read(
         &self,
         caller: &ConversationCaller,

@@ -4,7 +4,7 @@
 //! The DNS-SD name is not derived from a gateway id, and the TXT record is
 //! only the chunked payload (`p0`, `p1`, …). The pinned key, its fingerprint,
 //! and the owner are not registered.
-use crate::application::{announcement_txt, payload_from_txt};
+
 use std::net::{IpAddr, SocketAddr};
 
 /// The DNS-SD host this announcement names. It is not derived from a gateway id.
@@ -63,17 +63,6 @@ pub trait LanAnnouncer: Send + Sync {
         payload: &[u8],
         instance: &str,
     ) -> Result<Box<dyn LanRegistration>, String>;
-}
-
-/// The properties a registration may carry. Anything else is not this announcement.
-pub fn registration_properties(payload: &[u8]) -> Vec<(String, String)> {
-    announcement_txt(payload)
-}
-
-pub fn payload_from_registration(
-    properties: &[(impl AsRef<str>, impl AsRef<str>)],
-) -> Option<Vec<u8>> {
-    payload_from_txt(properties)
 }
 
 #[cfg(not(target_os = "macos"))]

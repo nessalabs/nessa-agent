@@ -57,15 +57,6 @@ export function agreementCount(guessed: number, predicted: number): string {
   return `${guessed} of ${predicted} decision${predicted === 1 ? "" : "s"}`
 }
 
-export const helperOff: HelperSettings = {
-  screen: false,
-  sendBack: false,
-  easyChoices: "wait",
-  easyAfterSeconds: 300,
-  askWhy: false,
-  ruleQuestions: false,
-}
-
 export const helperDefault: HelperSettings = {
   screen: true,
   sendBack: false,
@@ -395,15 +386,6 @@ export function chartTop(days: readonly DecisionDay[]): number {
   if (most <= 4) return 4
   const step = most <= 20 ? 5 : 10
   return Math.ceil(most / step) * step
-}
-
-export function findProjects(
-  projects: readonly ProjectRow[],
-  query: string,
-): readonly ProjectRow[] {
-  const words = query.trim().toLowerCase().replace(/^#/, "")
-  if (!words) return projects
-  return projects.filter((project) => project.name.toLowerCase().includes(words))
 }
 
 export type RuleBasisState = "current" | "changed" | "retired" | "unknown"

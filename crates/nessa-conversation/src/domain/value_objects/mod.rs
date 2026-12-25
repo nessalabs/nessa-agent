@@ -41,4 +41,4 @@ pub use settings_scope::SettingsScope;
 pub use step_agents::{
     startable, StartableAgent, StartableModel, StepAgent, StepAgents, StepPick, StepPicks,
 };
-pub use vm_lifetime::{RestCause, VmLifetime, VmLifetimeSettings};
+pub use vm_lifetime::{VmLifetime, VmLifetimeSettings};

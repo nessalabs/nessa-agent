@@ -5,7 +5,6 @@ import {
   applyFeatureChange,
   defaultFeatureSettings,
   featureOn,
-  isAppFeature,
   parseFeatureSettings,
   presetShown,
   serializeFeatureSettings,
@@ -113,11 +112,5 @@ describe("app modes", () => {
     })
     expect(picked.picks).toEqual({ "simplified-composer": true })
     expect(featureOn(picked, "simplified-composer")).toBe(true)
-  })
-
-  it("names only the features in its table", () => {
-    expect(isAppFeature("terminal-settings")).toBe(true)
-    expect(isAppFeature("toString")).toBe(false)
-    expect(isAppFeature(1)).toBe(false)
   })
 })

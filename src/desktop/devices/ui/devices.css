@@ -35,8 +35,7 @@
 
 /* The window's button reset (`chrome.css`) is unlayered, so it outranks the
    kit's ink; the filled action takes its ink back, as New channel's does. */
-.devices-page .devices-primary,
-.devices-page .devices-pill-connect {
+.devices-page .devices-primary {
   color: var(--nessa-button-inverse-ink, var(--background));
 }
 
@@ -289,32 +288,6 @@ button.devices-tile:focus-visible,
   font-size: var(--desktop-text-body);
 }
 
-.devices-detail-stats {
-  /* In the page's column its basis would be a height: it is its rows. */
-  flex: none;
-  padding: 20px 24px;
-  border-radius: var(--desktop-radius-lg);
-  background: var(--desktop-pane-fill);
-  box-shadow: var(--desktop-card-rim);
-}
-
-.devices-disks {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 14px;
-  padding: 20px 24px;
-  border-radius: var(--desktop-radius-lg);
-  background: var(--desktop-pane-fill);
-  box-shadow: var(--desktop-card-rim);
-}
-
-.devices-disks h2 {
-  margin: 0;
-  font-size: var(--desktop-text-read);
-  font-weight: 600;
-}
-
 .devices-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -376,26 +349,6 @@ button.devices-tile:focus-visible,
   font-weight: 600;
 }
 
-.devices-command {
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 8px 8px 12px;
-  border-radius: var(--desktop-radius-sm);
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
-}
-
-.devices-command code {
-  min-width: 0;
-  overflow-x: auto;
-  font-family: var(--nessa-font-mono);
-  font-size: var(--desktop-text-footnote);
-  white-space: nowrap;
-}
-
 .devices-actions {
   display: flex;
   flex-wrap: wrap;
@@ -422,199 +375,6 @@ button.devices-tile:focus-visible,
 .devices-settings {
   width: 100%;
   max-width: 720px;
-}
-
-/* A tile with a star: the star sits over the tile's stage, beside its
-   button rather than inside it. */
-.devices-tile-holder {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
-.devices-tile-holder > .devices-tile {
-  flex: 1;
-}
-
-.devices-star-slot {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-}
-
-/* At rest only the chosen star shows; any star shows while its device is
-   hovered or the star has focus. */
-.devices-star {
-  color: var(--desktop-ink-2);
-  opacity: 0;
-  transition: opacity var(--desktop-fast) var(--desktop-ease);
-}
-
-.devices-star[data-chosen] {
-  color: var(--foreground);
-  opacity: 1;
-}
-
-.devices-tile-holder:hover .devices-star,
-.devices-hub:hover .devices-star,
-.devices-star:focus-visible {
-  opacity: 1;
-}
-
-.devices-suggestions-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.devices-suggestions-head h2 {
-  margin: 0;
-  font-size: var(--desktop-text-read);
-  font-weight: 600;
-}
-
-.devices-suggestions-head p {
-  margin: 0;
-}
-
-.devices-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.devices-pill {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 4px 4px 14px;
-  border-radius: var(--desktop-radius-pill);
-  background: var(--desktop-pane-fill);
-  box-shadow: var(--desktop-card-rim);
-  font-size: var(--desktop-text-body);
-  transition: background-color var(--desktop-fast) var(--desktop-ease);
-}
-
-.devices-pill:hover,
-.devices-pill:focus-within {
-  background: var(--desktop-hover-strong);
-}
-
-.devices-pill-name {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.devices-pill-note {
-  overflow: hidden;
-  min-width: 0;
-  font-size: var(--desktop-text-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Connect waits behind the hover: kept in the layout, so the pill does
-   not move, and reachable by keyboard all along. */
-.devices-pill-connect {
-  opacity: 0;
-  transition: opacity var(--desktop-fast) var(--desktop-ease);
-}
-
-.devices-pill:hover .devices-pill-connect,
-.devices-pill:focus-within .devices-pill-connect,
-.devices-pill[data-state="failed"] .devices-pill-connect {
-  opacity: 1;
-}
-
-.devices-pill:not(:has(.devices-pill-connect)) {
-  padding-right: 14px;
-}
-
-/* No hover on touch: every action shows. */
-@media (hover: none) {
-  .devices-star,
-  .devices-pill-connect {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .devices-star,
-  .devices-pill,
-  .devices-pill-connect {
-    transition: none;
-  }
-}
-
-/* Thread order: a quiet row under the list opens it. */
-.devices-pool-link {
-  display: flex;
-  align-self: flex-start;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 16px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: var(--desktop-radius-lg);
-  background: var(--desktop-pane-fill);
-  box-shadow: var(--desktop-card-rim);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  transition: background var(--desktop-fast) var(--desktop-ease);
-}
-
-.devices-pool-link:hover {
-  background: var(--desktop-hover-strong);
-}
-
-.devices-pool-link:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 2px;
-}
-
-.devices-pool {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* A channel's order: which order it follows, chosen at the row's end. */
-.devices-pool-mode {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 28px;
-}
-
-.devices-pool-mode-label {
-  color: var(--foreground);
-  font-size: var(--desktop-text-body);
-}
-
-.devices-pool-place {
-  display: inline-flex;
-  min-width: 1.5em;
-  justify-content: center;
-  color: var(--desktop-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.devices-pool-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .devices-gateway-field {
@@ -654,23 +414,4 @@ button.devices-tile:focus-visible,
 .devices-page .devices-ssh-remove {
   align-self: flex-start;
   gap: 6px;
-}
-
-.devices-add-embedded {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: var(--foreground);
-  font-size: var(--desktop-text-body);
-}
-
-.devices-card-embedded {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.devices-add-embedded .devices-gateway-field {
-  margin-block: 0 12px;
 }

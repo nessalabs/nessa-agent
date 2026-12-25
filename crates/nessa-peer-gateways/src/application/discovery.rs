@@ -761,12 +761,6 @@ pub struct PinnedMac<'a> {
     pub mac: &'a [u8; 32],
 }
 
-/// The pinned session still has to present a current credential. An
-/// announcement does not enroll, and a wrong credential is refused.
-pub fn connection_allowed(credential_current: bool) -> bool {
-    credential_current
-}
-
 fn window_ms() -> Option<u64> {
     let window = u64::try_from(DISCOVERY_WINDOW.as_millis()).ok()?;
     (window > 0).then_some(window)

@@ -57,14 +57,6 @@ export type AdminChange =
 
 export type AdminAnswer = { readonly invite?: SentInvite }
 
-export type JoinCode =
-  | "invite_token_invalid"
-  | "enterprise_refused"
-  | "unavailable"
-  | "invite_expired"
-  | "identity_source_mismatch"
-  | "org_already_in_enterprise"
-
 export const PEOPLE_PAGE = 32
 
 export const addAdmin = (admins: readonly string[], person: string): readonly string[] =>

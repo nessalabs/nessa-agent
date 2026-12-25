@@ -34,8 +34,8 @@ pub use native_directory::{
     open_relative_directory, open_relative_file, open_session_directory_at,
     open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file,
     relative_entry_kind, relative_names, release_directory_writes, release_file_writes,
-    remove_handle, rename_handle_at, rename_relative_entry_at, seal_directory_writes,
-    seal_file_writes, DirectoryAcl, NativeObjectId, RelativeEntryKind,
+    remove_handle, rename_handle_at, seal_directory_writes, DirectoryAcl, NativeObjectId,
+    RelativeEntryKind,
 };
 pub(crate) use retained_directory::{
     validate_native_name, RetainedDirectory, RetainedDirectoryEntries,
@@ -387,30 +387,6 @@ pub fn verify_file(file: &File) -> io::Result<()> {
 }
 pub fn open(path: &Path, mode: OpenMode) -> io::Result<File> {
     open_with_additional_access(path, mode, 0)
-}
-
-/// Create `path` and hold it so a second write open fails until this handle closes.
-///
-/// The descriptor is the private one `open` trusts. Share mode is read only, so
-/// a descriptor opened on the name cannot change the bytes this handle wrote.
-pub fn create_no_writers(path: &Path) -> io::Result<File> {
-    check_parents(path)?;
-    let user = User::current()?;
-    let descriptor = user.descriptor(false)?;
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: descriptor.0,
-        bInheritHandle: 0,
-    };
-    let file = raw_open_sharing(
-        path,
-        GENERIC_READ | GENERIC_WRITE,
-        CREATE_NEW,
-        &attributes,
-        FILE_SHARE_READ,
-    )?;
-    verify_file(&file)?;
-    Ok(file)
 }
 fn open_with_additional_access(
     path: &Path,

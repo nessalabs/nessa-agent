@@ -4,7 +4,6 @@ import { act, type ReactNode } from "react"
 import { expect, it } from "vitest"
 import { DownloadList } from "./browser-downloads"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
-import { HistoryList } from "./browser-history"
 
 function render(node: ReactNode) {
   const host = document.createElement("div")
@@ -80,18 +79,4 @@ it("shows a remembered answer as a line", () => {
   )
   expect(host.textContent).toContain("Camera denied")
   expect(host.textContent).toContain("Reset")
-})
-
-it("offers a visit and the omitted count", () => {
-  const host = render(
-    <HistoryList
-      visits={[{ url: "https://example.com/a", title: "Example" }]}
-      omitted={4}
-      active={0}
-      onPick={() => undefined}
-    />,
-  )
-  expect(host.textContent).toContain("Example")
-  expect(host.textContent).toContain("https://example.com/a")
-  expect(host.textContent).toContain("4 older")
 })

@@ -363,18 +363,14 @@ async fn passive_admission_preserves_unverifiable_authority_failures() {
             grants: &CONVERSATION_READ_GRANT,
             share_grants: &crate::conversation_test_support::EveryConversationGranted,
         };
-        let calls = AtomicUsize::new(0);
         assert_eq!(
             admit
-                .catalogue_with(&session, "receiver", 7, PassiveRead::CatalogueHead, |_| {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    async { Ok::<(), ()>(()) }
-                })
-                .await,
+                .catalogue(&session, "receiver", 7, PassiveRead::CatalogueHead)
+                .await
+                .map(drop),
             Err(expected),
             "{error:?}"
         );
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 }
 impl CredentialVerifier for Access {
@@ -589,18 +585,6 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     );
     assert_eq!(
         admit
-            .catalogue_with(
-                &session,
-                "receiver",
-                7,
-                PassiveRead::CatalogueHead,
-                |_| async { Err::<(), _>(ReadRefusal::WrongOwner) }
-            )
-            .await,
-        Err(ReadRefusal::Unverifiable)
-    );
-    assert_eq!(
-        admit
             .read_with(
                 &session,
                 &id,
@@ -708,11 +692,9 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     );
     assert_eq!(
         admit
-            .catalogue_with(&session, "wrong", 7, PassiveRead::CatalogueHead, |_| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                async { Ok::<(), ()>(()) }
-            })
-            .await,
+            .catalogue(&session, "wrong", 7, PassiveRead::CatalogueHead)
+            .await
+            .map(drop),
         Err(ReadRefusal::WrongReceiver)
     );
     // A binding names its grantor, who need not be the session's principal

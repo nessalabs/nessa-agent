@@ -252,13 +252,6 @@
   height: 16px;
 }
 
-.artifact-text-button .artifact-chevron {
-  width: 13px;
-  height: 13px;
-  margin-inline-start: -2px;
-  opacity: 0.7;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .artifact-icon-button:hover,
   .artifact-text-button:hover {
@@ -331,33 +324,6 @@
 
 .artifact-menu {
   min-width: 220px;
-}
-
-.artifact-menu-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.artifact-menu-detail {
-  color: var(--muted-foreground);
-  font-size: var(--desktop-text-footnote);
-}
-
-.artifact-menu-check,
-.artifact-menu-trailing {
-  margin-inline-start: auto;
-}
-
-.artifact-menu-trailing {
-  color: var(--muted-foreground);
-  font-size: var(--desktop-text-footnote);
-}
-
-.artifact-count {
-  min-width: 16px;
-  font-size: var(--desktop-text-footnote);
-  font-variant-numeric: tabular-nums;
 }
 
 .artifact-rail {
@@ -1010,10 +976,6 @@
   .artifact-rail {
     width: min(300px, calc(100% - 16px));
   }
-}
-
-.artifact-markdown[data-link-command] .nessa-document-content a[href] {
-  cursor: pointer;
 }
 
 .artifact-toolbar-note {

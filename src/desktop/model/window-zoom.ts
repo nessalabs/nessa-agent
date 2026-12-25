@@ -40,8 +40,3 @@ export function zoomedIn(zoom: WindowZoom): WindowZoom {
 export function zoomedOut(zoom: WindowZoom): WindowZoom {
   return zoomSteps[Math.max(at(zoom) - 1, 0)]
 }
-
-/** The zoom as a person reads it: "110%". */
-export function zoomPercent(zoom: WindowZoom): string {
-  return `${Math.round(zoom * 100)}%`
-}

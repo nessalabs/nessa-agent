@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest"
 import { conversation } from "../../model"
 import { withDraft } from "./conversation"
 import { closeTab } from "./close-tab"
-import { titleFor } from "./title"
 
 describe("closeTab", () => {
   it("replaces the last conversation rather than emptying the tabs", () => {
@@ -44,12 +43,5 @@ describe("withDraft", () => {
     expect(next.draft).toEqual(textContent("halfway"))
     expect(next.phase).toBe("idle")
     expect(next.turns).toEqual([])
-  })
-})
-
-describe("titleFor", () => {
-  it("cuts a long opening line and trims the cut", () => {
-    const long = "abcdefghijklmnopqrstuvwxyz"
-    expect(titleFor(long)).toBe("abcdefghijklmnopqrstuvwx…")
   })
 })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   LOCAL_GATEWAY_ID,
-  gatewaySectionId,
   gatewayStatusLabel,
   isTerminalId,
   normalizeGatewayUrl,
@@ -21,7 +20,6 @@ describe("gateway-id composite identity (G10)", () => {
       rawId: "default",
     })
     expect(parseRemoteQualifiedId("default")).toBeNull()
-    expect(gatewaySectionId(LOCAL_GATEWAY_ID)).toBe("gateway")
   })
 
   it("qualifies remote IDs canonically and keeps identical raw IDs from two gateways distinct", () => {

@@ -140,7 +140,7 @@ The waiting decision names the attempted execution and caller. Enqueue
 keeps the lock through the summary write. Native steering releases it
 after the SDK saves the input so the provider can ask a new question
 before acknowledging the steer. If the decision write fails, the gateway
-[checks the saved answer](../../../../design/agent-thread-tools.md)
+[checks the saved answer](../../../design/agent-thread-tools.md)
 before accepting another. Both checks compare the expected ID before
 repairing any pending answer. A fresh request can answer after complete
 history shows no saved input or the SDK proves non-delivery. Uncertain

@@ -124,11 +124,6 @@ function feature(id: AppFeatureId): AppFeature {
   return found
 }
 
-/** Whether `id` names a feature in this build. */
-export function isAppFeature(value: unknown): value is AppFeatureId {
-  return typeof value === "string" && appFeatures.some((each) => each.id === value)
-}
-
 /** Whether the feature shows: Simple's fixed answer, or the person's pick in Advanced. */
 export function featureOn(settings: FeatureSettings, id: AppFeatureId): boolean {
   const { simple, advanced } = feature(id)

@@ -45,15 +45,6 @@ pub struct InlinePackage {
     pub assets: Vec<InlineAsset>,
 }
 
-/// Validation facts about the supplied package, not evidence of provenance.
-#[derive(Debug, Eq, PartialEq)]
-pub struct ValidationReceipt {
-    pub app_id: String,
-    pub package_version: String,
-    pub entrypoint: String,
-    pub asset_count: usize,
-}
-
 /// Stable authoring input refusals; none retain caller-provided bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InlineRefusal {
@@ -161,21 +152,6 @@ pub fn admit_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, In
         return Err(InlineRefusal::ManifestInvalid);
     }
     Ok(package)
-}
-
-/// Validate the exact held bytes and return only the verification facts.
-///
-/// # Errors
-/// Rejects invalid encoding, oversize input, and nonverifying packages.
-pub fn validate_inline_package(input: &InlinePackage) -> Result<ValidationReceipt, InlineRefusal> {
-    let package = verify_inline(input)?;
-    let manifest = package.manifest();
-    Ok(ValidationReceipt {
-        app_id: manifest.app_id().as_str().to_owned(),
-        package_version: manifest.package_version().to_owned(),
-        entrypoint: manifest.entrypoint().to_owned(),
-        asset_count: package.assets().count(),
-    })
 }
 
 fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
@@ -353,15 +329,10 @@ mod tests {
         assert_eq!(checked.manifest().icon(), Some("icon.png"));
         assert!(checked.asset("icon.png").unwrap().starts_with(b"\x89PNG"));
         assert!(checked.manifest().requested_capabilities().is_empty());
-        assert_eq!(
-            validate_inline_package(&input),
-            Ok(ValidationReceipt {
-                app_id: "sample-app".to_owned(),
-                package_version: "preview + 1".to_owned(),
-                entrypoint: "index.html".to_owned(),
-                asset_count: 2,
-            })
-        );
+        assert_eq!(checked.manifest().app_id().as_str(), "sample-app");
+        assert_eq!(checked.manifest().package_version(), "preview + 1");
+        assert_eq!(checked.manifest().entrypoint(), "index.html");
+        assert_eq!(checked.assets().count(), 2);
 
         assert_eq!(
             scaffold_inline_package("nessa".to_owned(), "preview".to_owned(), None),
@@ -383,22 +354,22 @@ mod tests {
         assert_eq!(verify_inline(&input).unwrap().manifest().json(), json);
         input.assets[0].bytes_base64 = STANDARD.encode(vec![0; asset.len()]);
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetDigest)
         );
         input.assets[0].bytes_base64.clear();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetLength)
         );
         input.assets[0].path = "other.html".to_owned();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
         input.assets.clear();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
     }
@@ -411,7 +382,7 @@ mod tests {
             bytes_base64: String::new(),
         });
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
     }
@@ -421,7 +392,7 @@ mod tests {
         let mut input = starter();
         input.manifest_base64 = STANDARD.encode(vec![0; MAX_PACKAGE_BYTES]);
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::InlineLimit)
         );
         input.manifest_base64.clear();
@@ -432,7 +403,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::InlineLimit)
         );
         assert_eq!(
@@ -447,13 +418,13 @@ mod tests {
         for encoded in ["Zh==", "Zg", "Zg=_"] {
             input.manifest_base64 = encoded.to_owned();
             assert_eq!(
-                validate_inline_package(&input),
+                verify_inline_package(&input).map(drop),
                 Err(InlineRefusal::InvalidEncoding)
             );
         }
         input.manifest_base64 = STANDARD.encode(b"not a manifest");
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::ManifestInvalid)
         );
     }

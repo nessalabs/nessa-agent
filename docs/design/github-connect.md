@@ -199,7 +199,7 @@ GitHub's Settings › Applications for that.
 taking `{}`. Each answers a `GithubConnection` (`protocol/product/v1.json`).
 `not_supported` when the gateway runs without agents or could not
 read its app. The handlers are in `crates/nessa-gateway-work/src/github`, under
-[WORKAREA-013 to 019](../features/gateway/work-area.md). See the [protocol table](../../protocol/README.md).
+[WORKAREA-013 to 019](../../design/features/gateway/work-area.md). See the [protocol table](../../protocol/README.md).
 
 ## Checks
 

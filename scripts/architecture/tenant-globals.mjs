@@ -63,12 +63,6 @@ export const TENANT_GLOBALS = {
     ),
     RELEASED: capacity("Condvar", "wakes the waiters of HELD"),
   },
-  "crates/nessa-client-core/src/retained.rs": {
-    INSTALLED_TUNNEL_SECRET: cache(
-      "Mutex<Option<TunnelSecret>>",
-      "an environment process's own tunnel secret; nothing in a gateway or a cell calls install_tunnel_secret",
-    ),
-  },
   "crates/nessa-conversation/src/application/service/moving/handoffs.rs": {
     NEXT_SEED: numbers(
       "AtomicU64",

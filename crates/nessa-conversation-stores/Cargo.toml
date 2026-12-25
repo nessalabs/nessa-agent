@@ -84,7 +84,6 @@ nessa-docs = { path = "../nessa-docs" }
 nessa-projection = { path = "../nessa-projection" }
 zeroize = "=1.9.0"
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
-image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
@@ -95,7 +94,6 @@ nessa-session-records = { path = "../nessa-session-records", features = ["test-s
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
-axum = { version = "0.8", features = ["ws"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [lints]

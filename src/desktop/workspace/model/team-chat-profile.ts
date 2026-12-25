@@ -72,7 +72,3 @@ export function readByChannel(
     ? answer
     : { ...answer, bound: prior.bound }
 }
-
-export function boundBySend(read: ChatProfiles, profileId: string): ChatProfiles {
-  return { ...read, bound: profileId }
-}

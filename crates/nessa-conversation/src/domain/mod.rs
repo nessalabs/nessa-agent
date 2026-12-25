@@ -5,13 +5,8 @@
 //! `ConversationDeletion`, by which the access policy refuses everyone but
 //! the owner from then on. The tombstone also carries how far the deletion got, and
 //! the domain decides which progress is possible and which request decided it.
-//! The gateway's command configuration, the facts the command policy reads,
-//! is [`CommandPolicy`]. What a share of it lets a paired party do is its
-//! [`ShareAccess`], whose Drive policy names the hosts its turns may run
-//! commands on.
 mod background_task;
 mod browser_bridge;
-mod command_policy;
 pub use background_task::{
     BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskInitiator, TaskInputError,
     TaskLifecycle, TaskOutcome, TaskPlace, TaskStop, TaskTransitionError,
@@ -26,7 +21,6 @@ pub use browser_bridge::{
     AgentAccess, AnswerRefusal, BrowserBridgeGrant, BrowserBridgeRecord, BrowserTool, ChatAccess,
     GrantBasis, GrantInitiator, Site,
 };
-pub use command_policy::{program_name, CommandPolicy};
 pub use entities::{Conversation, ConversationRefusal, ConversationRole, Creation};
 pub use profile_id::ProfileId;
 pub use receiver::{
@@ -42,16 +36,15 @@ pub use value_objects::{
     Capability, Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
     ChannelParts, ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest, ChannelResources,
     ChannelTwin, Cloud, ConversationDeletion, DeletionContradiction, IconCandidate, PlaceBox,
-    ProviderSessionErasure, ProviderSessionLink, ReplyStyle, ReplyStyleSettings, RestCause,
-    RoleStyles, Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError,
-    StartableAgent, StartableModel, StepAgent, StepAgents, StepPick, StepPicks, StyleRole,
-    StyleText, ToolCall, ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules,
-    ToolSource, TwinOf, VmLifetime, VmLifetimeSettings, COPY_CHUNK_BYTES, MAX_CHANNELS_PER_OWNER,
-    MAX_CHANNEL_NAME_CHARS, MAX_CHANNEL_NOTES_BYTES, MAX_CHANNEL_PATH_BYTES,
-    MAX_CHANNEL_REQUEST_ID_BYTES, MAX_CHANNEL_RESOURCES, MAX_CHANNEL_RESOURCE_BYTES,
-    MAX_CHANNEL_TWINS, MAX_COPY_BYTES, MAX_ICON_DEPTH, MAX_ICON_ENTRIES, MAX_ICON_FILE_BYTES,
-    MAX_ICON_ROOTS, MAX_ICON_TRIES, MAX_PLACE_VERSION, MAX_REPLY_STYLE_BYTES,
-    MAX_TWIN_GATEWAY_BYTES,
+    ProviderSessionErasure, ProviderSessionLink, ReplyStyle, ReplyStyleSettings, RoleStyles,
+    Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError, StartableAgent,
+    StartableModel, StepAgent, StepAgents, StepPick, StepPicks, StyleRole, StyleText, ToolCall,
+    ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules, ToolSource, TwinOf, VmLifetime,
+    VmLifetimeSettings, COPY_CHUNK_BYTES, MAX_CHANNELS_PER_OWNER, MAX_CHANNEL_NAME_CHARS,
+    MAX_CHANNEL_NOTES_BYTES, MAX_CHANNEL_PATH_BYTES, MAX_CHANNEL_REQUEST_ID_BYTES,
+    MAX_CHANNEL_RESOURCES, MAX_CHANNEL_RESOURCE_BYTES, MAX_CHANNEL_TWINS, MAX_COPY_BYTES,
+    MAX_ICON_DEPTH, MAX_ICON_ENTRIES, MAX_ICON_FILE_BYTES, MAX_ICON_ROOTS, MAX_ICON_TRIES,
+    MAX_PLACE_VERSION, MAX_REPLY_STYLE_BYTES, MAX_TWIN_GATEWAY_BYTES,
 };
 
 #[cfg(test)]
