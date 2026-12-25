@@ -37,6 +37,7 @@ Each row names the rule to pass to `pnpm eval --only <rule>`.
 | a file an agent published, its card, a held picture and saving it | `PUBFILES-001` |
 | a session row's own actions (`session-list.tsx`, `session-row-actions.tsx`) | `SESSROW-001` |
 | widths: approval card, composer, column titles, Settings sidebar | `RESP-001` |
+| the header picture, its Customize button | `RESP-002` |
 | a Settings page: masthead, tabs, title on scroll, search landing, focus ring (`src/desktop/settings/ui/`) | `SETPAGE-001` |
 | `index.html`'s load fallback, the panel's stage and window size | `LOADFALL-001` |
 | where the window's workspace comes from, the gateway source's connect and reconnect wait, the index's failure sentences, the empty workspace | `GWSTATE-001` |

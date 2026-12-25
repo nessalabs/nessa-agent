@@ -801,6 +801,7 @@ pub enum Action {
     },
     Yield,
     Read,
+    Glance,
     Snapshot {
         #[serde(default)]
         full: bool,
@@ -1112,9 +1113,9 @@ pub async fn preview_pane(
     if window.label() != crate::desktop_window::DESKTOP_WINDOW || key.len() > 64 {
         return Err("Browser pane requires the desktop window".into());
     }
+    let noted = (!matches!(action, Action::Glance)).then(|| key.clone());
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
-    let noted = key.clone();
     let parent = window.clone();
     // The scheduled event wakes an idle desktop. Processing at the end of
     // this event-loop turn keeps all Wry handles on their creating thread.
@@ -1169,7 +1170,7 @@ pub async fn preview_pane(
         }
         _ => {}
     }
-    if let Some(page) = page.as_ref() {
+    if let (Some(noted), Some(page)) = (noted, page.as_ref()) {
         if let Some(title) = page.title.clone() {
             deps.browser_commands.note(noted, page.url.clone(), title);
         }
@@ -1797,7 +1798,7 @@ impl NativeBrowser for WryBrowser {
                 self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }
-            Action::Read => {
+            Action::Read | Action::Glance => {
                 let mut page = Page::at(
                     current_url(view)?,
                     child.ways(),
