@@ -690,6 +690,7 @@ pub(super) async fn product_state(
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
+    let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -808,6 +809,7 @@ pub(super) async fn product_state(
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
                         machine_tools: machine_tools.clone(),
+                        workflow_tools: workflow_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -1670,6 +1672,10 @@ pub(super) async fn product_state(
     );
     product = product.with_areas(programs);
     let workflows = super::workflows::compose(namespace, product.conversation.service.clone());
+    if let Some((service, workflows)) = product.conversation.service.clone().zip(workflows.clone())
+    {
+        workflow_tools.attach(service, workflows);
+    }
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),
@@ -1938,6 +1944,7 @@ struct ConversationSettings {
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
+    workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2302,6 +2309,7 @@ async fn conversations(
         issues,
         record_tools,
         machine_tools,
+        workflow_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2331,6 +2339,7 @@ async fn conversations(
         background_tools.clone(),
         record_tools,
         machine_tools,
+        workflow_tools,
     ];
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())

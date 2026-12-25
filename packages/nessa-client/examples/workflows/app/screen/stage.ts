@@ -121,6 +121,8 @@ export function openStage(parts: StageParts) {
   let writing: string | undefined
   let endWriting: (() => void) | undefined
   const drawn = new Map<string, Drawn>()
+  let home: (() => void) | undefined
+  let top = 0
   const tied = new Map<string, Tied>()
 
   const placeOf = (stepId: string): WorkflowPlace =>
@@ -236,6 +238,14 @@ export function openStage(parts: StageParts) {
     }
   }
 
+  const showNow = (now: number) => {
+    const { x, y, scale } = camera
+    world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+    setLines()
+    draw(now / 1000)
+    parts.moved()
+  }
+
   const frame = (now: number) => {
     awaits = 0
     const seconds = last === 0 ? 0 : Math.min(0.05, (now - last) / 1000)
@@ -262,11 +272,7 @@ export function openStage(parts: StageParts) {
       nodeScale = scaled
       world.style.setProperty("--node-scale", String(scaled))
     }
-    const { x, y, scale } = camera
-    world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-    setLines()
-    draw(now / 1000)
-    parts.moved()
+    showNow(now)
     if (aim || isFilling(lit) || breathes()) wake()
     else last = 0
   }
@@ -295,12 +301,13 @@ export function openStage(parts: StageParts) {
     aim = {
       scale,
       x: Math.max(x - ((x0 + x1) / 2) * scale, left + 45 - x0 * scale),
-      y: Math.max(y - ((y0 + y1) / 2) * scale, 45 - y0 * scale),
+      y: Math.max(y - ((y0 + y1) / 2) * scale, (downwards ? 90 : 45) - y0 * scale),
     }
     wake()
   }
 
   const lookAt = (stepIds: readonly string[], least = 0.85) => {
+    home = undefined
     const points = stepIds
       .filter((id) => placed.has(id))
       .map((id) => onWorld(placeOf(id)))
@@ -325,6 +332,7 @@ export function openStage(parts: StageParts) {
   }
 
   const zoomBy = (times: number, at: Point = [width / 2, height / 2], now = false) => {
+    home = undefined
     const from = now ? camera : (aim ?? camera)
     const scale = within(from.scale * times, SMALLEST, LARGEST)
     const by = scale / from.scale
@@ -622,6 +630,10 @@ export function openStage(parts: StageParts) {
 
   const measure = () => {
     if (flow.clientWidth === width && flow.clientHeight === height) return
+    const isNew = width === 0 || width < NARROW !== flow.clientWidth < NARROW
+    const isWider = width !== flow.clientWidth
+    const down = flow.offsetTop - top
+    top = flow.offsetTop
     width = flow.clientWidth
     height = flow.clientHeight
     const dense = Math.min(window.devicePixelRatio || 1, 2)
@@ -630,10 +642,24 @@ export function openStage(parts: StageParts) {
     downwards = width < NARROW
     flow.classList.toggle("downwards", downwards)
     setNodes()
-    begin()
+    if (isNew) begin()
+    else if (isWider) home?.()
+    else {
+      camera = { ...camera, y: camera.y - down }
+      if (aim) aim = { ...aim, y: aim.y - down }
+    }
+    showNow(last)
   }
 
-  const begin = () => seeAll(FIRST_SMALLEST)
+  const begin = () => {
+    seeAll(FIRST_SMALLEST)
+    home = begin
+  }
+
+  const seeWhole = () => {
+    seeAll()
+    home = seeWhole
+  }
 
   const fingers = new Map<number, Point>()
   let from: Point = [0, 0]
@@ -658,7 +684,10 @@ export function openStage(parts: StageParts) {
     if (fingers.size === 1) {
       const by: Point = [event.clientX - was[0], event.clientY - was[1]]
       camera = { ...camera, x: camera.x + by[0], y: camera.y + by[1] }
-      if (by[0] !== 0 || by[1] !== 0) follows = false
+      if (by[0] !== 0 || by[1] !== 0) {
+        follows = false
+        home = undefined
+      }
       wake()
       return
     }
@@ -690,6 +719,7 @@ export function openStage(parts: StageParts) {
         return
       }
       follows = false
+      home = undefined
       aim = undefined
       camera = { ...camera, x: camera.x - event.deltaX, y: camera.y - event.deltaY }
       wake()
@@ -712,7 +742,7 @@ export function openStage(parts: StageParts) {
       if (other) endWriting?.()
       setNodes()
       setTies()
-      if (width === 0) measure()
+      measure()
       if (other || before?.mode !== next.mode) {
         follows = true
         begin()
@@ -721,7 +751,7 @@ export function openStage(parts: StageParts) {
     },
     seeAll() {
       follows = false
-      seeAll()
+      seeWhole()
     },
     isFollowing: () => follows,
     startFollowing() {
@@ -742,7 +772,7 @@ export function openStage(parts: StageParts) {
     zoomBy,
     makeRoom(on: number) {
       left = on
-      seeAll()
+      seeWhole()
     },
     letGo() {
       pulling = undefined

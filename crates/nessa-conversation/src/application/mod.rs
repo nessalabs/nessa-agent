@@ -160,8 +160,8 @@ mod app_call_policy;
 mod app_tools;
 pub(crate) use app_tools::is_app_tool;
 pub use app_tools::{
-    AppHoldings, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, USE_MACHINES_TOOL,
-    WRITE_RECORD_TOOL,
+    AppHoldings, CHANGE_WORKFLOWS_TOOL, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL,
+    READ_WORKFLOWS_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
 mod browser_policy;
 mod browser_reads;

@@ -302,6 +302,7 @@ answered_by_areas! {
     WorkflowsGet
     WorkflowsSave
     WorkflowsDelete
+    WorkflowsRunScript
     WorkflowRunsList
     WorkflowRunsGet
     WorkflowRunsGetStep
