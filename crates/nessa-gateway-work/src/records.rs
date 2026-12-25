@@ -1,21 +1,20 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_app_package::{
-    read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
-};
+use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsDelete, RecordsGet, RecordsList, RecordsSet};
 use nessa_contract_work::methods::{
     RecordsDeleteError, RecordsGetError, RecordsListError, RecordsSetError,
 };
 use nessa_contract_work::shapes::{
-    PluginRecord, PluginRecordCursor, RecordsDeleteParams, RecordsDeleteResult, RecordsGetParams,
+    PluginRecordCursor, RecordsDeleteParams, RecordsDeleteResult, RecordsGetParams,
     RecordsGetResult, RecordsListParams, RecordsListResult, RecordsSetParams, RecordsSetResult,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_installed_apps::application::{caller_of, AppsError, InstalledApps};
 use nessa_installed_apps::record::{Cursor, Expected};
 use nessa_installed_apps::records::RecordsError;
+use nessa_product_codecs::plugin_records::shown;
 use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 
@@ -209,17 +208,5 @@ impl Handle<RecordsDelete> for RecordsArea {
                 }
             })?;
         Ok(RecordsDeleteResult { deleted })
-    }
-}
-
-fn shown(record: HeldRecord) -> PluginRecord {
-    PluginRecord {
-        key: record.key,
-        json: record.json,
-        revision: record.revision,
-        session_id: match record.writer {
-            RecordWriter::App => None,
-            RecordWriter::Agent { chat } => Some(chat),
-        },
     }
 }

@@ -44,6 +44,8 @@ function recorder() {
     pressed: () => said.push("pressed"),
     heard: (call) => heard.push(call),
     forgotten: (id) => heard.push({ forgotten: id }),
+    followHeard: () => heard.push({ followHeard: true }),
+    attended: () => {},
     open: () => said.push("open"),
     left: () => said.push("left"),
   }

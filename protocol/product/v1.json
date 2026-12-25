@@ -11473,6 +11473,25 @@
       },
       "required": ["key", "json", "revision"]
     },
+    "RecordsFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the app's records: each one there now, in the order they were last written, then each one as it is written. A deletion begins afresh. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. From an installed app's own connection only, as records.list.",
+      "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
+        "prefix": {
+          "type": "string",
+          "maxLength": 257,
+          "pattern": "^([A-Za-z0-9._-]+/)*$",
+          "description": "Only records whose key begins with this, whole segments ending in `/`. Absent or empty follows every record."
+        },
+        "after": {
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start."
+        }
+      },
+      "required": ["followId"]
+    },
     "RecordsListParams": {
       "type": "object",
       "additionalProperties": false,
@@ -32484,7 +32503,12 @@
           "maximum": 32767,
           "description": "To the right."
         },
-        "y": { "type": "integer", "minimum": -32768, "maximum": 32767, "description": "Down." }
+        "y": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "Down."
+        }
       },
       "required": ["x", "y"]
     },

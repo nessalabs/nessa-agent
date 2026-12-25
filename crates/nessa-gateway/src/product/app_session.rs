@@ -1,10 +1,6 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::product::method_list::ProductMethod;
-use axum::extract::ws::Message;
-use axum::Error;
-use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
@@ -16,27 +12,27 @@ use nessa_contract_people::shapes::ShareErrorCode;
 use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
 use nessa_contract_work::shapes::{PluginErrorCode, WorkflowErrorCode};
 use nessa_product_values::shapes::{ApprovalMode, ProjectErrorCode};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
-use nessa_timer::clock::{interval, timeout};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_timer::clock::timeout;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};
 use serde_json::Value;
-use tokio::time::MissedTickBehavior;
 
 use super::app_tabs;
 use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refusal;
 use super::session_journal::SocketJournal;
-use super::socket::{bounded, bounded_success, close_reason, close_session, send};
+use super::socket::bounded;
 use super::state::ProductRouteState;
-use super::wire::ready_frame;
 use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
-use nessa_product_values::shapes::ConnectionCloseReason;
 
+mod following;
+mod serving;
 mod way_in;
 
+pub(super) use self::following::AppAsk;
+pub(super) use self::serving::serve;
 pub(super) use self::way_in::AppCall;
-use self::way_in::{Asking, Stopped};
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
@@ -239,138 +235,24 @@ async fn offered(
     Ok(methods)
 }
 
-/// Serve one app session, one request at a time, until the app goes, its
-/// credential is revoked or expires, or the gateway closes.
-pub(super) async fn serve<S>(
-    mut socket: S,
-    state: ProductRouteState,
-    session: ScopedAppSession,
-    request_id: String,
-    client: String,
-    journal: Arc<SocketJournal>,
-) where
-    S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
-{
-    let write_timeout = state.settings.write_timeout();
-    // The methods it is offered are the ones policy admits now.
-    let methods = match offered(&state, &session).await {
-        Ok(methods) => methods,
-        Err(error) => {
-            refused(&journal, &session, "connection.authenticate", error);
-            close_session(write_timeout, &mut socket, close_reason(error)).await;
-            return;
-        }
-    };
-    let ready = ready_frame(
-        state.gateway_id().as_str(),
-        session.app_identity(),
-        Vec::new(),
-        methods,
-    );
-    let response = bounded_success(&request_id, &ready);
-    let accepted = response.is_success();
-    if send(write_timeout, &mut socket, response).await.is_err() || !accepted {
-        return;
-    }
-    tracing::info!(
-        app = session.binding().app().as_str(),
-        client = client.as_str(),
-        "authenticated app session"
-    );
-    let mut recheck = interval(state.settings.current_state_interval());
-    recheck.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    recheck.tick().await;
-    let expiry = async {
-        match session.expires_at() {
-            Some(at) => loop {
-                let remaining = at.saturating_sub(state.clock.unix_seconds());
-                if remaining == 0 {
-                    break;
-                }
-                crate::timer::clock::sleep(Duration::from_secs(remaining.min(3600))).await;
-            },
-            None => std::future::pending::<()>().await,
-        }
-    };
-    tokio::pin!(expiry);
-    let close = loop {
-        let text = tokio::select! {
-            _ = state.closed() => break Some(ConnectionCloseReason::TemporaryUnavailable),
-            _ = &mut expiry => break Some(ConnectionCloseReason::CredentialExpired),
-            _ = recheck.tick() => {
-                if let Err(error) = current(&state, &session).await {
-                    refused(&journal, &session, "session.recheck", error);
-                    break Some(close_reason(error));
-                }
-                continue;
-            }
-            message = socket.next() => match message {
-                Some(Ok(Message::Text(text))) => text,
-                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break None,
-                Some(Ok(_)) => continue,
-            },
-        };
-        if text.len() > MAX_PAYLOAD_BYTES as usize {
-            break None;
-        }
-        let Ok(mut frame) = RequestFrame::decode(&text) else {
-            continue;
-        };
-        // Every request asks the credential store and policy again: a
-        // revoked app is closed here, before anything it asked is done.
-        if frame.kind != "req" || frame.id.is_empty() || frame.id.len() > 256 {
-            let response = nothing_done(&frame.id, "invalid_request");
-            if send(write_timeout, &mut socket, response).await.is_err() {
-                break None;
-            }
-            continue;
-        }
-        let response = if let Some(right) = right_of(&frame.method) {
-            let asking = Asking::read(&state, &session, &mut frame, right).await;
-            let method = frame.method.clone();
-            let answered = if state.areas.routes().answers(&method) {
-                way_in::answer(&state, &session, &journal, frame, &client, &asking).await
-            } else {
-                match asking.admit(&state, &session, &method).await {
-                    Ok(()) => Ok(answer(&state, &session, &journal, frame).await),
-                    Err(Stopped::Refused(code)) => Ok(nothing_done(&frame.id, code)),
-                    Err(Stopped::Denied(code)) => {
-                        journal.denied_to_app(&session, &method, target(&frame));
-                        Ok(nothing_done(&frame.id, code))
-                    }
-                    Err(Stopped::SessionEnds(error)) => Err(error),
-                }
-            };
-            match answered {
-                Ok(response) => response,
-                Err(error) => {
-                    refused(&journal, &session, &method, error);
-                    break Some(close_reason(error));
-                }
-            }
-        } else {
-            journal.denied_to_app(&session, &frame.method, target(&frame));
-            nothing_done(&frame.id, "not_allowed")
-        };
-        if send(write_timeout, &mut socket, response).await.is_err() {
-            break None;
-        }
-    };
-    if let Some(reason) = close {
-        close_session(write_timeout, &mut socket, reason).await;
-    }
-}
-
 fn refused(journal: &SocketJournal, session: &ScopedAppSession, asked: &str, error: AccessError) {
     if error == AccessError::Denied {
         journal.denied_to_app(session, asked, None);
     }
 }
 
-async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
-    let apps = state.accounts.apps.as_ref()?;
-    let app = session.binding().app().clone();
-    apps.read_setup(&app).await.ok()?.project_id
+async fn own_project(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<Option<String>, AccessError> {
+    let Some(apps) = state.accounts.apps.as_ref() else {
+        return Ok(None);
+    };
+    match apps.read_setup(session.binding().app()).await {
+        Ok(setup) => Ok(setup.project_id),
+        Err(AppsError::NotInstalled) => Ok(None),
+        Err(_) => Err(AccessError::Unavailable),
+    }
 }
 
 /// One admitted request's answer, as the app's own principal.
@@ -690,7 +572,7 @@ fn asked(
                 }
             }
         }
-        "issues.create" | "issues.list" | "issues.get" | "artifacts.create" => {
+        "issues.create" | "issues.list" | "issues.get" | "issues.follow" | "artifacts.create" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
             asked.reach = match own_project {
                 Some(own) => reach_of(named.or(Some(own))),

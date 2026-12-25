@@ -1,6 +1,6 @@
-use super::{artifact::reach_through, issues::Board, trying::retry_after};
+use super::{artifact::reach_through, asker::Asker, issues::Board, trying::retry_after};
 use crate::conversation::application::ConversationError;
-use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
+use crate::product::{artifacts::own_session, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};
@@ -17,7 +17,7 @@ pub(super) enum Also {
 
 pub(super) struct SessionAccess {
     pub state: ProductRouteState,
-    pub session: AuthenticatedSession,
+    pub asker: Asker,
     pub method: &'static str,
     pub also: Also,
 }
@@ -28,9 +28,7 @@ impl Access for SessionAccess {
 
     async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = admit_now(&self.state, &self.session, self.method)
-            .await
-            .map_err(not_admitted)?;
+        let session = self.asker.admit(&self.state, self.method).await?;
         match &self.also {
             Also::Nothing => {}
             Also::OwnSession => own_session(&self.state, &session)

@@ -11,7 +11,9 @@ import {
   type SessionViewFollowed,
   type IssuesFollowed,
   type IssuesFollowParams,
+  type PluginRecord,
 } from "../generated/product.js"
+import type { pluginFollows } from "../generated/product-groups.js"
 import { agentsList } from "../protocol/agents-validate.js"
 import {
   conversationListFollowed,
@@ -46,6 +48,12 @@ export type ClientFollows = {
   readonly issues: {
     follow(what?: IssuesToFollow, options?: FollowOptions): Following<IssuesFollowed>
   }
+  readonly records: {
+    follow(
+      what?: { readonly prefix?: string },
+      options?: FollowOptions,
+    ): Following<PluginRecord>
+  }
   readonly sessions: {
     follow(
       conversationId: string,
@@ -60,6 +68,21 @@ export type ClientFollows = {
       options?: FollowOptions,
     ): Following<SessionsListFollowed>
   }
+}
+
+type Allowed = typeof pluginFollows
+
+export type PluginFollows = {
+  readonly [Group in keyof Allowed]: Pick<
+    ClientFollows[Group],
+    keyof Allowed[Group] & keyof ClientFollows[Group]
+  >
+}
+
+export const pluginClientFollows = (follower: Follower): PluginFollows => {
+  const { agents, artifacts, issues, records, sessions } = clientFollows(follower)
+  const { follow, followView } = sessions
+  return { agents, artifacts, issues, records, sessions: { follow, followView } }
 }
 
 export const clientFollows = (follower: Follower): ClientFollows => ({
@@ -93,6 +116,17 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           method: ProductMethod.IssuesFollow,
           params: what,
           read: issueFollowed,
+        },
+        options,
+      ),
+  },
+  records: {
+    follow: ({ prefix } = {}, options) =>
+      follower.follow(
+        {
+          method: ProductMethod.RecordsFollow,
+          params: prefix === undefined ? {} : { prefix },
+          read: (change) => checkedChange("records.follow", change) as PluginRecord,
         },
         options,
       ),

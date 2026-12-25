@@ -23,7 +23,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 113);
+    assert_eq!(open.len(), 119);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -39,7 +39,8 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "sessions.delete",
         "reviews.answer",
         "sessions.setApprovalMode",
-        "sessions.followView",
+        "sessions.followList",
+        "grants.follow",
         "issues.update",
         "issues.addComment",
         "terminals.setResumeSettings",
@@ -50,7 +51,6 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "projects.setHome",
         "projects.writeFolderPack",
         "projects.changeRule",
-        "agents.follow",
         "agentAccounts.list",
         "agentAccounts.setKey",
         "awayKeys.list",
@@ -88,7 +88,6 @@ fn spec_appright_001_the_persons_nessa_cloud_and_folders_are_open_to_no_app() {
                     "artifacts.linkSession",
                     "artifacts.unlinkSession",
                     "artifacts.listSessions",
-                    "artifacts.follow",
                 ]
                 .contains(method)
         })

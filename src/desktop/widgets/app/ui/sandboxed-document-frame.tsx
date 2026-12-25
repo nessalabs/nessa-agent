@@ -29,6 +29,7 @@ export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
 export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
+export const pageFollowHeard = pageMessages.followHeard
 
 export interface HeardCall {
   readonly id: unknown
@@ -53,6 +54,8 @@ export interface FrameBridgeLink {
   pressed(): void
   heard(call: HeardCall): void
   forgotten(id: unknown): void
+  followHeard(): void
+  attended(): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
@@ -470,6 +473,7 @@ export function SandboxedDocumentFrame({
         if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
+        callbacks.current.bridge?.attended()
       } else if (message.method === pageKey) {
         if (hasKeyboard() && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
@@ -477,6 +481,8 @@ export function SandboxedDocumentFrame({
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         callbacks.current.bridge?.heard(heardCall(event.data))
+      } else if (message.method === pageFollowHeard && poster.current) {
+        callbacks.current.bridge?.followHeard()
       } else if (message.method === pageForget && poster.current) {
         callbacks.current.bridge?.forgotten(
           (message.params as { id?: unknown } | undefined)?.id,

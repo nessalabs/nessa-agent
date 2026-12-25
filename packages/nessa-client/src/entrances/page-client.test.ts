@@ -3,10 +3,11 @@ import manifest from "../../../../protocol/product/manifest.json"
 import type { NessaPage } from "../presentation/nessa-page.js"
 import { PageLink } from "../application/page-link.js"
 import { PageSession } from "../application/page-session.js"
-import { internalMethods, type pluginGroups } from "../generated/product-groups.js"
+import type { pluginGroups } from "../generated/product-groups.js"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { lastingConnectionContract } from "../ports/testing/connection-contract.js"
 import { conversationWorkspaceTimeoutMs } from "../domain/method-waits.js"
+import type { Following } from "../application/following.js"
 import { Refusal } from "../application/call-errors.js"
 import { openNessaPage } from "./page-client.js"
 
@@ -335,11 +336,11 @@ describe("the calls a plugin's page has by topic", () => {
     const { nessa, said } = page()
     Object.values(nessa.client)
       .flatMap((actions) => Object.values(actions) as AnyCall[])
-      .forEach((call) => void failed(call({})))
+      .map((call) => call({}) as Promise<unknown> | Following<unknown>)
+      .forEach((asked) => void failed("next" in asked ? asked.next() : asked))
     const open = Object.entries(manifest.methods)
       .filter(([, facts]) => "right" in facts)
       .map(([method]) => method)
-      .filter((method) => !Object.hasOwn(internalMethods, method))
     expect(open.length).toBeGreaterThan(50)
     expect(said.map(({ params }) => params?.method).sort()).toEqual(open.sort())
   })
@@ -635,5 +636,68 @@ describe("what the window tells a plugin's page", () => {
     expect(wear.mock.calls).toEqual([[light], [dark]])
     expect(themes.mock.calls).toEqual([["dark"]])
     expect(nessa.theme).toBe("dark")
+  })
+})
+
+describe("what a plugin's page follows (PAGECLIENT-011)", () => {
+  const record = { key: "todo/a", json: "1", revision: 3 }
+  const told = (ended: boolean, payload: object) => ({
+    jsonrpc: "2.0",
+    method: "nessa/follow",
+    params: { ended, payload },
+  })
+  const calls = (said: readonly { method?: string; params?: unknown }[]) =>
+    said.filter(({ method }) => method === "nessa/call").map(({ params }) => params)
+
+  it("[PAGECLIENT-011|test|same-follow-in-a-page] follows over its window as any client follows its gateway", async () => {
+    const { nessa, said, answer, hear } = page()
+    const states: string[] = []
+    const following = nessa.client.records.follow(
+      { prefix: "todo/" },
+      { onState: (state) => states.push(state) },
+    )
+    const first = following.next()
+    expect(calls(said)).toEqual([
+      { method: "records.follow", params: { prefix: "todo/", followId: "f1" } },
+    ])
+    answer(0, {})
+    hear(told(false, { followId: "f1", whole: true, place: "3", change: record }))
+    await expect(first).resolves.toEqual({
+      done: false,
+      value: { start: true, changes: [record], more: false, place: "3" },
+    })
+    const nothingNew = following.next()
+    hear(told(false, { followId: "other", change: record }))
+    expect(said.filter(({ method }) => method === "nessa/follow-heard")).toHaveLength(2)
+    await vi.waitFor(() => expect(states).toContain("live"))
+    await following.return()
+    await expect(nothingNew).resolves.toMatchObject({ done: true })
+    expect(calls(said).at(-1)).toEqual({
+      method: "follows.stop",
+      params: { followId: "f1" },
+    })
+  })
+
+  it("[PAGECLIENT-011|test|asks-again-from-its-place] asks again from the last place after its window ended it", async () => {
+    vi.useFakeTimers()
+    try {
+      const { nessa, said, answer, hear } = page()
+      const following = nessa.client.records.follow()
+      const first = following.next()
+      answer(0, {})
+      hear(told(false, { followId: "f1", whole: true, place: "3", change: record }))
+      await first
+      hear(told(true, { followId: "f1", again: true }))
+      const next = following.next()
+      await vi.waitFor(() => expect(calls(said)).toHaveLength(2))
+      expect(calls(said)[1]).toEqual({
+        method: "records.follow",
+        params: { followId: "f2", after: "3" },
+      })
+      hear(told(true, { followId: "f2", again: false, refusal: { code: "not_allowed" } }))
+      await expect(next).rejects.toMatchObject({ code: "not_allowed", applied: "no" })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -4,6 +4,7 @@ use nessa_app_package::{
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::application::{
@@ -107,6 +108,10 @@ impl InstalledApps {
         Ok(self.with_store(work).await??)
     }
 
+    pub fn record_changes(&self, app: &ExtensionAppId) -> watch::Receiver<u64> {
+        self.record_changes.watch(app)
+    }
+
     pub async fn records(
         &self,
         app: ExtensionAppId,
@@ -134,8 +139,13 @@ impl InstalledApps {
         expected: Expected,
         writer: RecordWriter,
     ) -> Result<u64, RecordsError> {
-        self.with_records(move |store| store.write_record(&app, &key, &value, expected, &writer))
-            .await
+        let changes = self.record_changes.clone();
+        self.with_records(move |store| {
+            let revision = store.write_record(&app, &key, &value, expected, &writer)?;
+            changes.changed(&app);
+            Ok(revision)
+        })
+        .await
     }
 
     pub async fn delete_record(
@@ -166,8 +176,13 @@ impl InstalledApps {
         )?;
         let deleted = {
             let app = app.clone();
-            self.with_records(move |store| store.delete_record(&app, &key, expected))
-                .await
+            let changes = self.record_changes.clone();
+            self.with_records(move |store| {
+                let deleted = store.delete_record(&app, &key, expected)?;
+                changes.changed(&app);
+                Ok(deleted)
+            })
+            .await
         };
         let event = match deleted {
             Ok(deleted) => AppsEvent::RecordDeleted {

@@ -113,7 +113,7 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
 - `terminals` is a person's terminals, everywhere only: a shell runs as the person and
   can go to any folder, so one that starts in the plugin's own project is no smaller
   a thing to allow. The plugin works in the person's own list, where the person sees
-  each terminal it opens and what it types. Nothing is pushed to a plugin, so
+  each terminal it opens and what it types. A terminal's screen is not pushed to a plugin, so
   `terminals.getText` answers a terminal's lines as text, and showing one in a view
   (`terminals.attach` and what goes with it) has no right. Reading is through a view
   that never takes the size, so a terminal the person looks at does not change.
@@ -162,8 +162,8 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
   one run its own hooks, looks for the programs again, and restarts the gateway so
   a pick takes effect. The card says that the program may be any on this computer,
   and that an agent's own hooks can approve actions without asking.
-  An agent's accounts and keys (`agentAccounts.*`, `modelKeys.*`) have no right,
-  and neither has `agents.follow`, since nothing is pushed to a plugin.
+  An agent's accounts and keys (`agentAccounts.*`, `modelKeys.*`) have no right.
+- Following a thing needs the right that reading it needs ([FOLLOW-041](following.md)).
 - `agents.read` answers what the person's window sees: the paths of the agents'
   programs, and the names of credential variables set in the shell, never a
   value. Reading the status can start the sign-in checks it starts for the

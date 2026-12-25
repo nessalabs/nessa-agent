@@ -108,7 +108,8 @@ fn proof_plugrec_002_a_cursor_continues_only_when_nothing_was_deleted() {
     let resumed = shelf.resume(Some(cursor));
     kani::cover!(resumed == Resume::Restart);
     kani::cover!(matches!(resumed, Resume::After(_)));
-    let sound = cursor.deletions == shelf.deletions && cursor.revision <= shelf.revision;
+    let sound = cursor.revision == 0
+        || cursor.deletions == shelf.deletions && cursor.revision <= shelf.revision;
     assert!((resumed == Resume::After(cursor.revision)) == sound);
     assert!((resumed == Resume::Restart) == !sound);
     assert!(shelf.resume(None) == Resume::After(0));
@@ -118,11 +119,27 @@ fn proof_plugrec_002_a_cursor_continues_only_when_nothing_was_deleted() {
 }
 
 #[kani::proof]
+fn proof_plugrec_002_a_shelf_begun_again_ends_the_cursors_of_the_one_before() {
+    let before = any_shelf();
+    let deletions: u64 = kani::any();
+    let reached: u64 = kani::any();
+    kani::assume(reached >= 1 && reached <= before.revision);
+    let cursor = before.cursor_at(reached);
+    let again = Shelf {
+        revision: kani::any(),
+        ..Shelf::begun(deletions)
+    };
+    let resumed = again.resume(Some(cursor));
+    kani::cover!(resumed == Resume::Restart);
+    assert!(resumed == Resume::Restart || deletions == before.deletions);
+}
+
+#[kani::proof]
 fn proof_plugrec_002_a_deletion_ends_every_cursor_given_before_it() {
     let shelf = any_shelf();
     let held = any_held(shelf);
     let reached: u64 = kani::any();
-    kani::assume(reached <= shelf.revision);
+    kani::assume(reached >= 1 && reached <= shelf.revision);
     let cursor = shelf.cursor_at(reached);
     if let Ok(Some(after)) = shelf.delete(held, Expected::Anything) {
         kani::cover!(true);

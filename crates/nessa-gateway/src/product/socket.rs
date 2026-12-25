@@ -1,6 +1,6 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::event_sequence::EventSequence;
-use super::following::{ConnectionFollows, NoRoom};
+use super::following::{Asker, ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
 use super::provider_board::Delivers;
 use super::provider_connection::ProviderConnection;
@@ -40,6 +40,7 @@ use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 mod app_mounts;
+mod app_writer;
 pub(in crate::product) mod connection_work;
 mod forwarding;
 mod passive_reads;
@@ -48,6 +49,7 @@ mod standing;
 mod writer;
 
 use self::app_mounts::{reserve_app_mount, MountCap};
+pub(super) use self::app_writer::{AnswerRoom, AppWriter};
 use self::forwarding::{
     forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
@@ -579,7 +581,7 @@ async fn serve_authenticated<S>(
             continue;
         };
         if ConnectionFollows::method(&frame.method) {
-            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
+            if let Err(NoRoom) = follows.answer(&state, &Asker::Person(session.clone()), &frame) {
                 break;
             }
             continue;
@@ -935,7 +937,8 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
         | ProductMethod::IssuesFollow
-        | ProductMethod::ArtifactsFollow => nothing_done(&frame.id, "not_supported"),
+        | ProductMethod::ArtifactsFollow
+        | ProductMethod::RecordsFollow => nothing_done(&frame.id, "not_supported"),
     }
 }
 

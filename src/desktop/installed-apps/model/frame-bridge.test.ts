@@ -29,7 +29,7 @@ interface World {
   readonly lost: boolean
 }
 
-const limits: BridgeLimits = { calls: 2, bytes: 48 }
+const limits: BridgeLimits = { calls: 2, bytes: 48, follows: 2 }
 const shown: BridgeShown = { view: "main", place: "pane" }
 const large = { note: "01234567" }
 

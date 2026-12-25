@@ -3,7 +3,8 @@ import { NessaSessionUnavailableError } from "./managed-session.js"
 import type { Connection, Link, Peer, SendNews, Sent } from "../ports/connection.js"
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import { requestParams } from "../protocol/encode.js"
-import { pageMessages } from "../protocol/page-messages.js"
+import { ProductEvent } from "../generated/product.js"
+import { pageMessages, type PageFollowTold } from "../protocol/page-messages.js"
 import type { PageLink } from "./page-link.js"
 
 const windowPeer: Peer = { gatewayId: "", organizationId: "", principalId: "" }
@@ -16,7 +17,14 @@ export class PageSession implements RpcRequester, Connection {
   private readonly owed = new Set<(news: SendNews) => void>()
   private readonly observers = new Set<() => void>()
 
-  constructor(private readonly link: PageLink) {}
+  private readonly listeners = new Set<{
+    readonly event: string
+    readonly handler: (payload: unknown) => void
+  }>()
+
+  constructor(private readonly link: PageLink) {
+    link.hear(pageMessages.follow, (params) => this.told(params))
+  }
 
   request(method: string, params: unknown, deadline?: RequestDeadline): Promise<unknown> {
     if (this.closed) return Promise.reject(new NessaSessionUnavailableError())
@@ -70,8 +78,18 @@ export class PageSession implements RpcRequester, Connection {
     return () => this.observers.delete(seat)
   }
 
-  onEvent(): () => void {
-    return () => {}
+  onEvent(event: string, handler: (payload: unknown) => void): () => void {
+    const seat = { event, handler }
+    this.listeners.add(seat)
+    return () => this.listeners.delete(seat)
+  }
+
+  private told(params: unknown): void {
+    this.link.tell(pageMessages.followHeard)
+    const { ended, payload } = (params ?? {}) as Partial<PageFollowTold>
+    const event = ended ? ProductEvent.FollowsEnded : ProductEvent.FollowsChanged
+    for (const seat of [...this.listeners])
+      if (seat.event === event) seat.handler(payload)
   }
 
   close(): void {

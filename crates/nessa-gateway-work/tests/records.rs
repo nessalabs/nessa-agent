@@ -186,7 +186,7 @@ async fn spec_plugrec_003_page_writes_and_lists() {
         listed,
         json!({
             "items": [{"key": "experiments/a", "json": "{\"name\":\"A\"}", "revision": 1}],
-            "place": {"revision": 1, "deletions": 0},
+            "place": {"revision": 1, "deletions": listed["place"]["deletions"]},
             "more": false,
             "restarted": false,
         })

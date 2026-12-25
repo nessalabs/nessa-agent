@@ -42,12 +42,12 @@ test("[GROUPS-001|test|every-method-once] only signing in and following are inte
 })
 
 test("a plugin's calls are the methods that name a right", () => {
-  const { groups, plugins } = groupsOf()
+  const { groups, plugins, pluginFollows } = groupsOf()
   const open = Object.keys(manifest.methods).filter(
     (method) => manifest.methods[method].right !== undefined,
   )
   assert.ok(open.length > 0)
-  assert.deepEqual(callsOf(plugins).sort(), open.sort())
+  assert.deepEqual([...callsOf(plugins), ...callsOf(pluginFollows)].sort(), open.sort())
   for (const [group, actions] of Object.entries(plugins))
     for (const [action, method] of Object.entries(actions))
       assert.equal(groups[group][action], method)
@@ -68,7 +68,7 @@ test("[GROUPS-001|test|clash-refused] two methods cannot be one call", () => {
 })
 
 test("[GROUPS-001|test|right-needs-a-group] a right on an internal method is refused", () => {
-  for (const method of [handshakeMethod, "issues.follow"])
+  for (const method of [handshakeMethod, "follows.stop"])
     assert.throws(
       () => groupsOf(({ methods }) => (methods[method].right = "issues.read")),
       /no group has it/,
