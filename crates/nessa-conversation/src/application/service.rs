@@ -106,12 +106,11 @@ pub use reviewing::decision_helper::{
     HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
 };
 pub use reviewing::decision_log::{
-    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
-    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
-    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
-    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
-    OVERVIEW_DAYS,
+    cut_decision_reason, fold_overview, is_against_recommendation, DecisionAgentGuess,
+    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
+    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES,
+    MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
 };
 #[cfg(test)]
 pub(crate) use reviewing::decision_log::{

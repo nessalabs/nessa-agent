@@ -546,38 +546,6 @@ impl RetainedEnrollmentClient {
             .await
     }
 
-    /// Test-only selected relay; no direct fallback and no status replay.
-    /// `expires_ms` belongs to this client's injected monotonic clock.
-    #[cfg(feature = "test-support")]
-    #[doc(hidden)]
-    pub async fn status_joined_for_test(
-        &self,
-        relay: std::net::SocketAddr,
-        pin: [u8; 44],
-        stop: Arc<super::ReadStop>,
-        expires_ms: u64,
-        received: Option<DisclosedConsent>,
-    ) -> Result<RetainedEnrollmentStatus, NativeClientError> {
-        let route = super::joined_status::JoinedStatusRoute::new(
-            relay,
-            pin,
-            Arc::new(super::TokioJoinedDial),
-        )
-        .map_err(|error| NativeClientError::Io(error.kind()))?;
-        let begin = self.store.clone();
-        let finish = self.store.clone();
-        self.client
-            .status_joined_completed(
-                route,
-                stop,
-                expires_ms,
-                received,
-                move || begin.begin_status(),
-                move |enrollment| complete_status(&finish, enrollment),
-            )
-            .await
-    }
-
     /// Fixture-only: one enrolled Status and one read-only relayed record Page
     /// share the original physical admission and absolute time budget.
     /// Verifies wire bytes without opening or publishing to a record cache.

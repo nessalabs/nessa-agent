@@ -1,7 +1,7 @@
 use super::GithubIssueRef;
 pub use nessa_issues_core::linked_work::{
     check_state, review_of, Check, CheckState, CheckSummary, PullState, ReviewState, Roll,
-    MAX_CHECKS, MAX_LINKED_ISSUES, MAX_PULLS,
+    MAX_CHECKS, MAX_PULLS,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

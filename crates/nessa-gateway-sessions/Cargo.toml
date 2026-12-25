@@ -21,7 +21,6 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core", optional = true }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
-nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-images = { path = "../nessa-images" }
 nessa-issues = { path = "../nessa-issues" }
 nessa-local-storage = { path = "../nessa-local-storage" }

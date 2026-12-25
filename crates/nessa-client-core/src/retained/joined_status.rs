@@ -144,7 +144,7 @@ pub(crate) struct JoinedStatusRoute {
 }
 
 impl JoinedStatusRoute {
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(crate) fn new(
         address: SocketAddr,
         pin: [u8; 44],

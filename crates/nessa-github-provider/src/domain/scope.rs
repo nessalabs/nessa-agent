@@ -15,10 +15,6 @@ impl Scope {
         digits.parse().ok().map(Self)
     }
 
-    pub fn from_repository(id: u64) -> Option<Self> {
-        (id > 0).then_some(Self(id))
-    }
-
     pub fn repository(self) -> u64 {
         self.0
     }
@@ -52,6 +48,5 @@ mod tests {
         ] {
             assert!(Scope::parse(text).is_none(), "{text}");
         }
-        assert!(Scope::from_repository(0).is_none());
     }
 }

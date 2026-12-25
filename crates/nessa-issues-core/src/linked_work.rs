@@ -1,8 +1,5 @@
-use crate::lifecycle::MAX_EXTERNAL;
-
 pub const MAX_PULLS: usize = 10;
 pub const MAX_CHECKS: usize = 50;
-pub const MAX_LINKED_ISSUES: usize = MAX_EXTERNAL;
 
 pub const FRESH_WHILE_RUNNING_MS: u64 = 30_000;
 pub const FRESH_MS: u64 = 300_000;

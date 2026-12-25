@@ -41,8 +41,6 @@ renames or removes an existing field.
   and `LaunchIdentity::default_of(agent)`.
 - `AccountRef::{Default, Registered(String)}`. Every launch in this refactor
   uses `Default`.
-- `LaunchSource::{Bundled, Installed, Managed, Mock}`. `Mock` starts the
-  descriptor's `mock_command`, with no account and no credential.
 - `OpeningPurpose::{Turn, WarmUp, StatusProbe, Delete}`,
   `trait OpeningGate { fn admit(&self, &LaunchIdentity, OpeningPurpose) -> Result<(), OpeningRefusal> }`
   and `AdmitAll`. Seam B calls the gate before every process start. Here the
@@ -129,7 +127,6 @@ sign-in.
 - A credential wrapper for any `Credential::Kept` agent, replacing
   `CredentialedClaudeProvider`.
 - Status probes through the builder.
-- `LaunchSource::Mock`.
 - Changes these to read the descriptor:
   - the launch pieces the plan names: `inherited_environment`,
     `credential_names`, `catalog_provider`, `validate_keyed_policy`,
