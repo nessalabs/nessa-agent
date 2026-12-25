@@ -377,13 +377,6 @@
   padding-left: var(--desktop-control-inset);
 }
 
-.project-page .project-chat .desktop-header-controls {
-  top: calc(
-    var(--workspace-pane-top) + var(--desktop-control-size) + 2 *
-      var(--desktop-control-inset) + 6px
-  );
-}
-
 .project-page .project-chat .desktop-header[data-sliver],
 .project-page
   .project-chat
