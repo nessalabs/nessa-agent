@@ -299,8 +299,10 @@ describe("a press in the page (APPPANE-003)", () => {
     container.removeAttribute("data-under-cover")
     expect(heard).toEqual([])
     say({ jsonrpc: "2.0", method: pageTitlebar, params })
+    const up = { type: "move", at: { x: 1, y: -4 }, held: true }
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, said: up } })
     window.removeEventListener("nessa:frame-titlebar", take)
-    expect(heard).toEqual([press])
+    expect(heard).toEqual([press, up])
     expect(JSON.stringify(post.mock.calls)).toContain(titlebarTaken)
   })
 

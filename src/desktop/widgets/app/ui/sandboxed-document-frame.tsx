@@ -286,11 +286,12 @@ function titlebarPress(params: unknown): FramePress | undefined {
     Record<string, unknown> | undefined
   if (!said || typeof said !== "object") return undefined
   const { x, y } = (said.at ?? {}) as { x?: unknown; y?: unknown }
-  if (typeof x !== "number" || typeof y !== "number" || y < 0) return undefined
+  if (typeof x !== "number" || typeof y !== "number") return undefined
   const at = { x, y }
   switch (said.type) {
     case "press":
-      return typeof said.clicks === "number" &&
+      return y >= 0 &&
+        typeof said.clicks === "number" &&
         typeof said.control === "boolean" &&
         Array.isArray(said.scrollEnds) &&
         said.scrollEnds.every((end) => typeof end === "number")
