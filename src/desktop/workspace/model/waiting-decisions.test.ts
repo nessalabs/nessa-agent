@@ -3,7 +3,6 @@ import { summary } from "../testing"
 import {
   acceptedByDefault,
   answerText,
-  decisionsByAgent,
   optionFacts,
   queueGroups,
   questionsWaitingIn,
@@ -36,22 +35,6 @@ it("queues every asked chat, longest waiting first, and leaves out access reques
   expect(decisions.map((each) => each.sessionId)).toEqual(["early", "late"])
   expect(decisions[0]).toMatchObject({ doing: "Migrating", askedAtMs: 200 })
   expect(decisions[1]).not.toHaveProperty("doing")
-})
-
-it("groups the queue under each agent in the order they first wait", () => {
-  const decisions = waitingDecisions([
-    summary("a", "c", 1, "needs-you", { ask: ask("a") }),
-    summary("b", "c", 2, "needs-you", {
-      ask: ask("b"),
-      model: { provider: "openai", modelId: "gpt-5" },
-    }),
-    summary("c", "c", 3, "needs-you", { ask: ask("c") }),
-  ])
-  const groups = decisionsByAgent(decisions)
-  expect(groups.map((group) => group.decisions.map((each) => each.sessionId))).toEqual([
-    ["a", "c"],
-    ["b"],
-  ])
 })
 
 it("sends a choice's label, with a note after it, or the person's own words", () => {

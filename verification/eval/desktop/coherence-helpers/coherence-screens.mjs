@@ -1155,7 +1155,6 @@ export const screens = [
     },
     sources: [
       "src/desktop/settings/ui/appearance-tab.tsx",
-      "src/desktop/settings/ui/choice-check.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-masthead.tsx",

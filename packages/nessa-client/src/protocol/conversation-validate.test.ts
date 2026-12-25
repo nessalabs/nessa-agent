@@ -5,7 +5,6 @@ import {
   conversationDecisions,
   conversationId as readConversationId,
   conversationView as readConversationView,
-  decisionExplain,
   decisionLog,
   decisionOverview,
   decisionShowAnyway,
@@ -2407,7 +2406,7 @@ describe("decision schema string validation", () => {
     ).toThrow()
   })
 
-  it("applies schema bounds and patterns across decision overview, log, and explain", () => {
+  it("applies schema bounds and patterns across decision overview and log", () => {
     expect(() =>
       decisionOverview(
         overview({
@@ -2423,9 +2422,6 @@ describe("decision schema string validation", () => {
           ],
         }),
       ),
-    ).toThrow("Invalid conversation askId")
-    expect(() =>
-      decisionExplain({ askId: "not-a-hex-ask-id", reason: "Because", explainedAtMs: 1 }),
     ).toThrow("Invalid conversation askId")
     expect(
       decisionLog({

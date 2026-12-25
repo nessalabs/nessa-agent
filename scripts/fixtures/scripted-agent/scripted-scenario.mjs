@@ -589,33 +589,6 @@ function fileHead(uri) {
   }
 }
 
-export function scenarioScript(scenario) {
-  const turn = (kind) =>
-    scenario.turns.find((each) => each.steps.some((step) => step.do === kind))
-  const permission = turn("permission")
-  const failure = turn("fail")
-  const cancel = turn("wait-cancel")
-  if (!permission?.when || !failure?.when || !cancel?.when)
-    throw new Error("the scenario has no permission, failure and cancel turns")
-  const ask = permission.steps.find((step) => step.do === "permission")
-  const asked = permission.steps.find((step) => step.do === "text")
-  const allowed = ask.on[ALLOW_ONCE]?.find((step) => step.do === "text")
-  const beforeFailure = failure.steps.find((step) => step.do === "text")
-  const beforeCancel = cancel.steps.find((step) => step.do === "text")
-  if (!ask || !asked || !allowed || !beforeFailure || !beforeCancel)
-    throw new Error("the scenario's turns do not say what the window should show")
-  return {
-    permission: permission.when,
-    asking: asked.chunks.join(""),
-    title: ask.title,
-    allowed: allowed.chunks.join(""),
-    fail: failure.when,
-    beforeFailure: beforeFailure.chunks.join(""),
-    cancel: cancel.when,
-    beforeCancel: beforeCancel.chunks.join(""),
-  }
-}
-
 export function turnFor(scenario, text, blocks = []) {
   return (
     scenario.turns.find(({ when, whenFile }) =>

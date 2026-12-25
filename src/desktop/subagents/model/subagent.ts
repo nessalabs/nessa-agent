@@ -4,7 +4,6 @@
  * (`starting`, `open`, `closing`, `closed`): a closed child is not shown as
  * idle (`rowStatus`). The list's order is `byActivity` (`subagent.test.ts`).
  */
-import { counted } from "../../model/counts"
 import type { Activity, Message } from "../../workspace/model/transcript"
 
 /** What a subagent is doing, in the order the list reads them. */
@@ -89,13 +88,6 @@ export function progressFraction(progress: SubagentProgress | undefined): number
   return progress.done / progress.total
 }
 
-/**
- * Subagents in the order the list shows them: the index in
- * `subagentActivities` (working, then planning, stuck, and idle), and among
- * working children the furthest along first. A tie keeps the order they were
- * given. Lifetime does not reorder them; `rowStatus` says it. `summaryLine`
- * walks the same list.
- */
 export function byActivity(subagents: readonly Subagent[]): readonly Subagent[] {
   return subagents
     .map((subagent, index) => ({ subagent, index }))
@@ -112,51 +104,6 @@ export function byActivity(subagents: readonly Subagent[]): readonly Subagent[] 
       return a.index - b.index
     })
     .map(({ subagent }) => subagent)
-}
-
-/** How many open children are in each activity. A child that is not open is not counted here. */
-export function activityCounts(
-  subagents: readonly Subagent[],
-): Record<SubagentActivity, number> {
-  const counts: Record<SubagentActivity, number> = {
-    working: 0,
-    planning: 0,
-    stuck: 0,
-    idle: 0,
-  }
-  for (const subagent of subagents) {
-    if (subagent.lifecycle === "open") counts[subagent.activity] += 1
-  }
-  return counts
-}
-
-/** How many children are starting, closing, or closed. */
-export function lifecycleCounts(
-  subagents: readonly Subagent[],
-): Record<Exclude<SubagentLifecycle, "open">, number> {
-  const counts = { starting: 0, closing: 0, closed: 0 }
-  for (const subagent of subagents) {
-    if (subagent.lifecycle !== "open") counts[subagent.lifecycle] += 1
-  }
-  return counts
-}
-
-/**
- * The list's summary: open children by activity, then those starting,
- * closing, or closed, so a closed child is not called idle.
- */
-export function summaryLine(subagents: readonly Subagent[]): string {
-  const activity = activityCounts(subagents)
-  const lifetime = lifecycleCounts(subagents)
-  const parts: string[] = []
-  for (const state of subagentActivities) {
-    if (activity[state] > 0)
-      parts.push(counted(activity[state], activityLabels[state].toLowerCase()))
-  }
-  if (lifetime.starting > 0) parts.push(counted(lifetime.starting, "starting"))
-  if (lifetime.closing > 0) parts.push(counted(lifetime.closing, "closing"))
-  if (lifetime.closed > 0) parts.push(counted(lifetime.closed, "closed"))
-  return parts.join(" · ")
 }
 
 /** What a row says of a child: its lifetime when that is not open, otherwise its activity. */

@@ -12,12 +12,6 @@ export interface CloudUsage {
   readonly readAt: number
 }
 
-export function meterShare(meter: Meter): number | null {
-  if (meter.most === null) return null
-  if (meter.most <= 0) return 1
-  return Math.min(1, Math.max(0, meter.used / meter.most))
-}
-
 export function meterFull(meter: Meter): boolean {
   return meter.most !== null && meter.used >= meter.most
 }

@@ -1135,26 +1135,6 @@ a.gh-run:hover {
   color: var(--gh-red);
 }
 
-.gh-slot {
-  flex: 1;
-  min-height: 220px;
-  border: 1px dashed var(--gh-line);
-  border-radius: var(--gh-r-md);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--gh-faint);
-  text-align: center;
-  padding: 20px;
-}
-
-.gh-slot b {
-  color: var(--gh-muted);
-  font-weight: 500;
-}
-
 .gh-act {
   display: flex;
   flex-direction: column;
@@ -1375,11 +1355,6 @@ a.gh-run:hover {
   max-height: 18px;
 }
 
-.gh-mention {
-  color: var(--gh-text);
-  font-weight: 500;
-}
-
 .gh-md-details {
   border: 1px solid var(--gh-line-subtle);
   border-radius: 10px;
@@ -1418,15 +1393,6 @@ a.gh-run:hover {
   overflow-x: auto;
 }
 
-.gh-act-reply {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--gh-line-subtle);
-  background: var(--gh-panel);
-}
-
 .gh-act-composer {
   display: flex;
   align-items: center;
@@ -1437,7 +1403,6 @@ a.gh-run:hover {
   border-radius: 12px;
 }
 
-.gh-act-reply input,
 .gh-act-composer input {
   all: unset;
   flex: 1;
@@ -1446,7 +1411,6 @@ a.gh-run:hover {
   color: var(--gh-text);
 }
 
-.gh-act-reply input::placeholder,
 .gh-act-composer input::placeholder {
   color: var(--gh-faint);
 }
@@ -1660,13 +1624,6 @@ a.gh-run:hover {
     gap: 16px;
     padding: 18px 22px;
     overflow: visible;
-  }
-  .gh-slot {
-    min-height: 200px;
-  }
-  .gh-mhead .gh-kbd,
-  .gh-mpos {
-    display: none;
   }
 }
 

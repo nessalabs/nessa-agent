@@ -13,13 +13,7 @@ import {
   type HostEnvironment,
   postgresUrl,
 } from "./gateway-env.ts"
-import {
-  bridgePresent,
-  CLOCK_CLEAN,
-  LEGACY_JUNIT,
-  LEGACY_KINDS,
-  type LegacyKind,
-} from "./layout.ts"
+import { CLOCK_CLEAN } from "./layout.ts"
 import { NATIVE_BUILD_COMMAND, nativeAppDirectory, nativePackages } from "./native-app.ts"
 import { systemProcesses, type ProcessPort } from "./process.ts"
 import { sandboxRunnerExecutable } from "./sandbox.ts"
@@ -583,25 +577,6 @@ const nativeWindow = (env: CapabilityEnv) => {
     : `no built app at ${absent} (build it with ${NATIVE_BUILD_COMMAND})`
 }
 
-const legacyBridge = (env: CapabilityEnv) =>
-  bridgePresent(env.repoRoot, env.exists, env.listEntries)
-    ? undefined
-    : "the legacy bridge folder is missing or empty"
-
-const LEGACY_MEANS: Readonly<Record<LegacyKind, string>> = {
-  stress: "the bridge to the stress runner",
-  pair: "the bridge to the pair runner",
-  chaos: "the bridge to the chaos runner",
-  checks: "the bridge to the old check scripts",
-}
-
-const legacyEntries = Object.fromEntries(
-  LEGACY_KINDS.map((kind) => [
-    `legacy.${kind}`,
-    { phase: "E0", means: LEGACY_MEANS[kind], absence: legacyBridge },
-  ]),
-) as Readonly<Record<`legacy.${LegacyKind}`, CapabilityEntry>>
-
 export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.local": {
     phase: "E0",
@@ -865,15 +840,6 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "views signed by the authority's key, and a rotation of that key mid-run",
     absence: notShipped,
   },
-  ...legacyEntries,
-  "legacy.junit": {
-    phase: "S1",
-    means: "rule tags on stress results",
-    absence: (env) =>
-      env.exists(join(env.repoRoot, LEGACY_JUNIT))
-        ? undefined
-        : `${LEGACY_JUNIT} does not exist`,
-  },
 }
 
 export const capabilityNames = Object.keys(registry) as readonly Capability[]
@@ -909,8 +875,4 @@ export function missing(
   present: Presence,
 ): readonly Capability[] {
   return [...new Set(needs)].filter((need) => !present(need))
-}
-
-export function marksShipped(entry: CapabilityEntry): boolean {
-  return entry.absence !== notShipped
 }

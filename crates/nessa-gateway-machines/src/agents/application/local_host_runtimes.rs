@@ -50,14 +50,6 @@ pub trait RuntimeNotes: Send + Sync {
     fn notes(&self, agent: AgentId, capture: &Capture) -> Vec<RuntimeNote>;
 }
 
-pub struct NoRuntimeNotes;
-
-impl RuntimeNotes for NoRuntimeNotes {
-    fn notes(&self, _: AgentId, _: &Capture) -> Vec<RuntimeNote> {
-        Vec::new()
-    }
-}
-
 pub struct NoRuntimePins;
 
 impl RuntimePins for NoRuntimePins {

@@ -68,14 +68,6 @@ const frameShapes = rustWireShapes(
 
 const SCHEMA_FILES = ["common.json", "shortcuts.json"]
 
-function tsKey(wireName) {
-  return wireName
-    .split(/[.\-/]/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("")
-}
-
 function toPascal(name) {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }

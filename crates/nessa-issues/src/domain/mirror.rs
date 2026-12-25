@@ -27,21 +27,6 @@ impl Seen {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LinkRole {
-    Mirror,
-    Reference,
-}
-
-impl LinkRole {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Mirror => "mirror",
-            Self::Reference => "reference",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackerText {
     pub description: Description,
@@ -173,10 +158,6 @@ pub fn tracker_title(raw: &str) -> Title {
         .unwrap_or_else(|_| Title::new("Untitled").expect("a fixed title is valid"))
 }
 
-pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
-    cut_text(raw, &format!("on GitHub: {whole_at}"))
-}
-
 pub fn provider_text(raw: &str, whole_at: Option<&str>) -> TrackerText {
     cut_text(
         raw,
@@ -216,11 +197,11 @@ mod tests {
     #[test]
     fn a_long_crlf_text_is_cleaned_cut_and_points_at_the_whole() {
         let raw = format!("Steps\r\n1. open\r2. \u{7}close\t{}", "x".repeat(40 * 1024));
-        let text = tracker_text(&raw, "https://github.com/a/b/issues/1");
+        let text = provider_text(&raw, Some("https://github.com/a/b/issues/1"));
         let description = text.description.as_str();
         assert!(description.len() <= Description::MAX_BYTES);
         assert!(description.starts_with("Steps\n1. open\n2. close\t"));
-        assert!(description.ends_with("on GitHub: https://github.com/a/b/issues/1"));
+        assert!(description.ends_with("at https://github.com/a/b/issues/1"));
         assert!(!description.contains('\r') && !description.contains('\u{7}'));
         assert_eq!(text.cut_from, Some(raw.len() as u64));
         assert_eq!(text.hash, text_hash(&raw));
@@ -229,10 +210,10 @@ mod tests {
 
     #[test]
     fn a_short_text_is_kept_whole_and_a_multibyte_cut_stays_on_a_boundary() {
-        let short = tracker_text(" Safari only \r\n", "u");
+        let short = provider_text(" Safari only \r\n", Some("u"));
         assert_eq!(short.description.as_str(), "Safari only");
         assert_eq!(short.cut_from, None);
-        let wide = tracker_text(&"é".repeat(20 * 1024), "u");
+        let wide = provider_text(&"é".repeat(20 * 1024), Some("u"));
         assert!(wide.description.as_str().len() <= Description::MAX_BYTES);
         assert!(wide.cut_from.is_some());
     }

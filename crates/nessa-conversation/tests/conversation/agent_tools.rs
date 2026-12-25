@@ -2758,7 +2758,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
 #[cfg(unix)]
 #[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
-    use crate::application::{VoiceLeaseAuthority, VoiceRead, VoiceReadFailure};
+    use crate::application::{VoiceLeaseAuthority, VoiceReadFailure};
     use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     use std::sync::atomic::{AtomicBool, Ordering};
     let directory = tempfile::tempdir().unwrap();
@@ -2915,7 +2915,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     );
     assert_eq!(
         service
-            .voice_read_ask(&caller("call"), "f".repeat(32).as_str(), VoiceRead::Changes,)
+            .ask_conversation(&caller("call"), "f".repeat(32).as_str())
             .await,
         Err(VoiceReadFailure::NotWaiting)
     );

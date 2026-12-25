@@ -1,9 +1,8 @@
 use super::{
-    announcement_bytes, announcement_txt, connection_allowed, decode_announcement, decode_message,
-    discovery_from_json, discovery_to_json, encode_message, exchange, instance_label, mac_key,
-    match_announcement, payload_from_txt, public_half, shared_secret, Announcement, Commit,
-    Discovery, DiscoveryPipe, Inbound, Outbound, Phase, PinnedMac, Role, Session, TokenPeer,
-    DISCOVERY_WINDOW,
+    announcement_bytes, announcement_txt, decode_announcement, decode_message, discovery_from_json,
+    discovery_to_json, encode_message, exchange, instance_label, mac_key, match_announcement,
+    payload_from_txt, public_half, shared_secret, Announcement, Commit, Discovery, DiscoveryPipe,
+    Inbound, Outbound, Phase, PinnedMac, Role, Session, TokenPeer, DISCOVERY_WINDOW,
 };
 use std::net::SocketAddr;
 
@@ -75,7 +74,6 @@ fn a_revoked_or_expired_credential_is_not_announced_and_the_phase_stays_active()
     let session = Session::new(Role::Dialer, Phase::Active, installed.clone());
     assert_eq!(session.phase, Phase::Active);
     assert_eq!(session.discovery.installed_mac(), Some(&mac));
-    assert!(!connection_allowed(false));
 }
 
 #[test]
@@ -542,8 +540,6 @@ fn the_announcement_has_no_fingerprint_or_stable_id_and_cannot_enroll() {
     assert!(decode_announcement(&smuggled).is_none());
     let matched = match_announcement(&bytes, &[PinnedMac { mac: &mac }], 10 * window_ms());
     assert_eq!(matched, Some((0, address())));
-    assert!(!connection_allowed(false));
-    assert!(connection_allowed(true));
     let properties = announcement_txt(&bytes);
     assert!(properties.iter().all(|(key, _)| key.starts_with('p')));
     assert!(!properties

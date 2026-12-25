@@ -133,24 +133,6 @@ impl AdmitPassiveRead<'_> {
         })
     }
 
-    pub async fn catalogue_with<T, E, F, Fut>(
-        &self,
-        session: &AuthenticatedSession,
-        receiver_id: &str,
-        access_epoch: u64,
-        read: PassiveRead,
-        source: F,
-    ) -> Result<T, ReadRefusal>
-    where
-        F: FnOnce(CatalogueReadScope) -> Fut,
-        Fut: Future<Output = Result<T, E>>,
-    {
-        let scope = self
-            .catalogue(session, receiver_id, access_epoch, read)
-            .await?;
-        source(scope).await.map_err(|_| ReadRefusal::Unverifiable)
-    }
-
     /// Invoke a source only after exact admission. A source error is an
     /// unverifiable read, never an authorization decision.
     pub async fn read_with<T, E, F, Fut>(

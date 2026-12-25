@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  boundBySend,
   isProfileRefusal,
   pickAfterRead,
   profileToBind,
@@ -127,7 +126,7 @@ function step(world: World, next: () => number): void {
       if (world.sentWith !== undefined && world.usable.has(world.sentWith)) {
         world.reverted ||= revert()
         world.bound = world.sentWith
-        if (world.read) world.read = boundBySend(world.read, world.sentWith)
+        if (world.read) world.read = { ...world.read, bound: world.sentWith }
         world.asked = undefined
         if (world.picked === world.sentWith) world.picked = undefined
         world.phase = "submitting"

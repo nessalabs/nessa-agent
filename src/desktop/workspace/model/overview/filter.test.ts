@@ -4,12 +4,13 @@ import {
   choiceKey,
   defaultFilter,
   filterLabel,
-  filtered,
   parseFilter,
+  passes,
   rangeStart,
   serializeFilter,
   sessionTags,
   type AgentsFilter,
+  type TagsOf,
 } from "./filter"
 
 const day = 24 * 60 * 60 * 1000
@@ -39,7 +40,14 @@ function session(
 const noTags = () => []
 const ids = (sessions: readonly SessionSummary[]) => sessions.map((each) => each.id)
 
-describe("filtered", () => {
+const filtered = (
+  sessions: readonly SessionSummary[],
+  filter: AgentsFilter,
+  at: number,
+  tags: TagsOf,
+) => sessions.filter((each) => passes(each, filter, at, tags))
+
+describe("passes", () => {
   const sessions = [
     session("ask-old", 40 * day, "needs-you"),
     session("run-today", 1000, "running"),

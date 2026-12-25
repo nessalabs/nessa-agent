@@ -194,7 +194,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             surface_credential::load_surface_credential,
             gateway_endpoint::entrypoint::command::load_gateway_endpoint,
             shortcuts::load_shortcuts,
-            shortcuts::apply_shortcuts,
             roles::available_update,
             roles::install_update,
             gateway::infrastructure::gateway_startup,

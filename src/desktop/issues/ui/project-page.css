@@ -195,11 +195,6 @@
   height: 15px;
 }
 
-.project-tab-icon .project-tab-avatar {
-  width: 18px;
-  height: 18px;
-}
-
 .project-tab-label {
   flex: 1;
   min-width: 0;
@@ -716,11 +711,6 @@
   font-weight: 600;
 }
 
-.project-park-menu-hint {
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-caption);
-}
-
 .project-park-search {
   margin: 0;
 }
@@ -794,28 +784,6 @@
   background: inherit;
   transform: rotate(45deg);
   content: "";
-}
-
-.project-coordinator {
-  position: relative;
-  display: block;
-}
-
-.project-coordinator[data-working]::after {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--nessa-chat-accent-ink);
-  box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
-  content: "";
-}
-
-.project-coordinator-mark {
-  display: block;
-  border-radius: 4px;
 }
 
 .project-park-empty {

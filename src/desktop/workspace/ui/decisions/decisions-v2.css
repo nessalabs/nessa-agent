@@ -888,12 +888,6 @@ p.decisions-overview-faint {
   min-width: 0;
 }
 
-.decisions-overview-actions {
-  display: flex;
-  flex: none;
-  gap: 2px;
-}
-
 .decisions-overview-tag {
   flex: none;
   padding: 1px 8px;

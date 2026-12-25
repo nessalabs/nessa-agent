@@ -5,8 +5,7 @@ one API. This page is the contract every later piece of work builds on: the
 folder layout, the API, the capability names, the receipt format, the control
 interfaces for the clock, the mock agents and faults, the census of what the
 suite must own, and how the old test places were replaced. Every area has moved
-in: the old places are deleted, and every `old-places.json` and `legacy.json` is
-empty.
+in: the old places are deleted, and every `old-places.json` is empty.
 
 The plan and its review log are in the project's eval-suite plan. The models
 behind the world and the clock are the state pages
@@ -29,9 +28,8 @@ PR tier cannot place reaches every area ([`reach.json`](#reachjson)); an old
 place leaves only with a receipt naming what replaces it
 ([deletion receipts](#deletion-receipts)).
 
-The transition is over. The repository ships `agent.mock` and
-`world.window.chromium`, so `scripts/architecture/eval-old-places.mjs` refuses
-new stress steps and chaos actions.
+The transition is over: `scripts/architecture/eval-old-places.mjs` refuses a
+new file in any old place.
 
 ## Layout
 
@@ -47,9 +45,8 @@ verification/eval/
   clock-clean/      one empty file per crate whose time goes only through nessa_timer, named after the crate (a test holds it to the scanner)
 ```
 
-`src/layout.ts` owns the area, phase, tier and legacy-field names, the legacy
-kinds and suites, the old runner paths, `CLOCK_CLEAN`, `LEGACY_JUNIT` and
-`bridgePresent`; everything else imports them.
+`src/layout.ts` owns the area, phase and tier names and `CLOCK_CLEAN`;
+everything else imports them.
 
 Each area folder holds:
 
@@ -60,7 +57,6 @@ Each area folder holds:
 | `invariants/*.ts` | invariants and their oracle controls, one per file |
 | `reach.json` | what a diff must touch for this area's PR checks to run |
 | `ci.json` | which checks run in which tier, with a minutes budget |
-| `legacy.json` | the old steps and checks still run for this area: none, and it must stay empty |
 | `old-places.json` | the old files this area deletes when it moves them in |
 
 An area thread edits only its own folder. The core in `src/` changes only
@@ -187,13 +183,6 @@ budget and leaving every check after it over budget. `junit.xml` and
 `results.json` are rewritten after every check, so a step stopped by its
 timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
-
-### `legacy.json`
-
-While areas were moving in, this file named the old steps and checks that still
-ran. The old runners and the bridge that started them are deleted, so every
-list in it must be empty; `scripts/architecture/eval-old-places.mjs` fails
-otherwise.
 
 ## API
 
@@ -471,7 +460,7 @@ while the area has no checks yet.
 ## Capabilities
 
 The registry in `src/capabilities.ts` names every capability with the phase
-that ships it. An engine phase (E0 to E4, S1) ships the harness; a feature
+that ships it. An engine phase (E0 to E4) ships the harness; a feature
 phase (`FEATURE_PHASES` in `src/layout.ts`, such as `artifacts-A`) ships a
 product feature, and its pull request turns its capability present, so the
 feature's stories, written before it, run from then on. A capability is present when its provider says so at run time
@@ -533,8 +522,6 @@ alone leaves them absent.
 | `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.get` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
-| `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |
-| `legacy.junit` | S1 | rule tags on stress results |
 
 `clock.warp.*` is present only when every workspace crate `nessa-server`
 links (its normal dependencies, read from `cargo metadata`) is marked in
@@ -796,8 +783,6 @@ that compares the window's dates with the gateway's uses wall warps.
 - A pass that needed a retry is a passed case with
   `<flakyFailure message="passed on retry"/>`, which spec-test reads as
   "passed only after a retry".
-- Legacy cases carry no tag; their suite is `LEGACY-stress`, `LEGACY-pair`,
-  `LEGACY-chaos` or `LEGACY-checks`.
 - **Authoritative tier.** A rule's feature file names the tier whose result
   counts (`Tier: pr`, `full` or `nightly`). Until spec-test accepts evidence
   from an ancestor revision, a nightly rule is verified only on nightly runs.
@@ -910,11 +895,7 @@ Code that names a folder only to walk what is in it, to copy it, or to match
 paths by prefix, and copes with files disappearing, is listed in
 `FOLDER_POINTERS`: that folder name is a pointer, failing only once the folder
 is gone. A workflow may name only old scripts that exist and
-are listed, `--only` stress kinds that some `legacy.json` lists, and stress
-numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
-as that script's command; and every old check it runs, every check the scripted
-runner runs, and every chaos runner it starts must be in some `legacy.json`
-(the stress and pair runners are named in `src/layout.ts`).
+are listed.
 
 ### Deletion receipts
 

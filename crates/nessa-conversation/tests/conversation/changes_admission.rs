@@ -122,6 +122,10 @@ async fn dvoice_001_a_call_and_its_reads_need_the_ask_to_be_waiting() {
         .await
         .unwrap()
         .is_empty());
+    assert_eq!(
+        service.ask_conversation(&caller("person"), &ask).await,
+        Err(VoiceReadFailure::NotWaiting)
+    );
     for read in [
         VoiceRead::Chat { skip: 0 },
         VoiceRead::Files {
@@ -140,7 +144,7 @@ async fn dvoice_001_a_call_and_its_reads_need_the_ask_to_be_waiting() {
     ] {
         assert_eq!(
             service
-                .voice_read_ask(&caller("person"), &ask, read.clone())
+                .voice_read(&caller("person"), &id, &ask, read.clone())
                 .await,
             Err(VoiceReadFailure::NotWaiting),
             "{read:?}"

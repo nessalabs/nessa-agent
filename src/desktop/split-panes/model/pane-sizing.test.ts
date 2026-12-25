@@ -10,7 +10,6 @@ import {
   arrange,
   columnsFit,
   edgeSides,
-  fits,
   fitted,
   paneBox,
   placements,
@@ -180,7 +179,6 @@ describe("fitting the panes to their room", () => {
   it("leaves a layout that fits as it is", () => {
     const two = splitPane(singlePane("a"), 1, "right", "b")
     expect(fitted(two, { width: 1000, height: 800 })).toBe(two)
-    expect(fits(two, { width: 1000, height: 800 })).toBe(true)
   })
 
   it("raises a pane below the minimum to it, the room coming from the others", () => {

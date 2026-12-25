@@ -95,7 +95,7 @@ the feed pages on `next`, never on how many rows came.
 
 The window never works out a Recents place itself: the gateway orders a
 Recents page by `max(recent_ms, the person's mark)` and gives each row that
-key as `recentAtMs` ([artifact-recents.md](../gateway/artifact-recents.md)).
+key as `recentAtMs` ([artifact-recents.md](../../gateway/artifact-recents.md)).
 A merge by `recordedAtMs` would draw an older row that was opened lately after
 newer ones another computer had already drawn, and a later page would have
 to slot it above them.

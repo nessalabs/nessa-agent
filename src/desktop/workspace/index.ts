@@ -175,7 +175,6 @@ export { elapsed, sessionTime } from "./model/time-labels"
 export { ReadOnlyTranscript } from "./ui/transcript/read-only-transcript"
 export {
   LOCAL_GATEWAY_ID,
-  gatewaySectionId,
   gatewayStatusLabel,
   normalizeGatewayUrl,
   parseQualifiedId,
@@ -246,7 +245,6 @@ export {
   selectGateway,
   selectGatewayRuntimes,
   selectGateways,
-  selectHasMultipleGateways,
 } from "./adapters/store/selectors"
 export {
   belongsToActiveWorkspace,

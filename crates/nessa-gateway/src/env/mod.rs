@@ -15,7 +15,6 @@
 //!   Environment::load(source)
 //!        │
 //!        ├──► composition (bind addr, stage log)
-//!        └──► app::AppState (stage, version, uptime)
 //! ```
 
 mod cell;

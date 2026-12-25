@@ -176,19 +176,6 @@ function pageAsk(page: QuestionPage): OwnerAsk {
   }
 }
 
-/** The waiting decisions under their agent, agents in the order they first wait. */
-export function decisionsByAgent(
-  decisions: readonly WaitingDecision[],
-): readonly { readonly agent: string; readonly decisions: readonly WaitingDecision[] }[] {
-  const groups = new Map<string, WaitingDecision[]>()
-  for (const decision of decisions) {
-    const group = groups.get(decision.agent)
-    if (group) group.push(decision)
-    else groups.set(decision.agent, [decision])
-  }
-  return [...groups].map(([agent, held]) => ({ agent, decisions: held }))
-}
-
 /** The choice the agent suggests, when its index names one. */
 export function suggested(ask: OwnerAsk): OwnerAskChoice | undefined {
   return ask.choices[ask.recommended]

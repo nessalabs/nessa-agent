@@ -5,7 +5,7 @@
  * agents work in, and notes and files every agent in it is told.
  */
 import type { AccessMode } from "./access"
-import type { Channel, ChannelOwner, ModelRef } from "./workspace-index"
+import type { ChannelOwner, ModelRef } from "./workspace-index"
 
 export interface OwnerOption {
   readonly owner: ChannelOwner
@@ -132,27 +132,10 @@ export function canCreate(draft: ChannelDraft): boolean {
   return channelName(draft.name) !== null && notesFit(draft.notes)
 }
 
-/** The channels already working in `folder`, besides any being made. */
-export function channelsIn(
-  channels: readonly Channel[],
-  folder: string | null,
-): readonly Channel[] {
-  return folder === null ? [] : channels.filter((channel) => channel.folder === folder)
-}
-
 /** The last part of a path, as a row names a file or folder. */
 export function pathName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "")
   return trimmed.split(/[\\/]/).pop() || path
-}
-
-/** A path under the person's home, written from `~`. */
-export function homeShort(path: string, home: string | null): string {
-  if (!home) return path
-  const base = home.replace(/[\\/]+$/, "")
-  return path === base || path.startsWith(`${base}/`) || path.startsWith(`${base}\\`)
-    ? `~${path.slice(base.length)}`
-    : path
 }
 
 /**

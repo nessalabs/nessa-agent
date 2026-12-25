@@ -42,7 +42,6 @@ function qualifyTerminal(
     return {
       ...entry,
       gatewayId: LOCAL_GATEWAY_ID,
-      gatewayLabel: gateway.label,
     }
   }
   return {
@@ -54,7 +53,6 @@ function qualifyTerminal(
         ? qualifyEntityId(gateway.gatewayId, entry.conversationId)
         : undefined,
     gatewayId: gateway.gatewayId,
-    gatewayLabel: gateway.label,
     runsOn: entry.runsOn === "here" ? gateway.label : entry.runsOn,
   }
 }

@@ -24,12 +24,6 @@ export interface SourceSync {
   readonly lastSyncedAt?: number
 }
 
-export const nessaSource: SourceSeen = {
-  kind: "nessa",
-  version: 0,
-  sync: { state: "off" },
-}
-
 export function sourceSeen(answer: {
   availableProvider?: string
   boardRevision?: number

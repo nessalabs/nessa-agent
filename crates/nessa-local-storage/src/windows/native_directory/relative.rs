@@ -94,27 +94,6 @@ pub fn open_relative_file(parent: &File, name: &OsStr, mode: OpenMode) -> io::Re
     Ok(file)
 }
 
-/// Rename an ordinary existing entry using native relative source authority.
-/// Protected publication roots must instead use their initial retained DELETE handle.
-pub fn rename_relative_entry_at(
-    from_parent: &File,
-    from: &OsStr,
-    to_parent: &File,
-    to: &OsStr,
-) -> io::Result<()> {
-    let source = relative(
-        from_parent,
-        from,
-        DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-        FILE_OPEN,
-        FILE_OPEN_REPARSE_POINT,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        None,
-    )?;
-    super::super::information(&source)?;
-    super::rename_handle_at(&source, to_parent, to)
-}
-
 /// Observe an entry without following its reparse point; absent entries are None.
 pub fn relative_entry_kind(parent: &File, name: &OsStr) -> io::Result<Option<RelativeEntryKind>> {
     let file = match relative(

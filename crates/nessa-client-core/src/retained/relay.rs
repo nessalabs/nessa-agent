@@ -234,7 +234,7 @@ pub(crate) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpSt
 /// resolves to that answers before `deadline`, trying each in turn, as a
 /// TCP connect by name does. The lookup itself waits as long as the system
 /// resolver does.
-pub(super) fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStream> {
+fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStream> {
     let mut refused = None;
     for address in address.to_socket_addrs()? {
         let left = deadline
