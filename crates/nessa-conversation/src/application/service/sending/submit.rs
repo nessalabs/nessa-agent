@@ -77,7 +77,9 @@ fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Optio
         .invocations
         .iter()
         .find(|record| record.request.execution_id.as_str() == execution)?;
-    if !matches!(record.result, Some(Ok(ExecutionOutcome::Completed))) {
+    if !matches!(record.result, Some(Ok(ExecutionOutcome::Completed)))
+        || !nessa_projection::reply_shows(snapshot?, execution)
+    {
         return None;
     }
     let mut reply = String::new();
@@ -1369,8 +1371,11 @@ impl ConversationService {
             // turn's watcher can record its reply, which must land after it. A
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
-            // the list never shows the message and the question still up.
-            if !known && !writer.is_internal() {
+            // the list never shows the message and the question still up. A
+            // message its chat does not show changes nothing in the list.
+            let shows = nessa_projection::message_shows(&message)
+                || !live.agent.session().shows_only_posts().await;
+            if !known && !writer.is_internal() && shows {
                 service
                     .summarize_message(
                         &id,

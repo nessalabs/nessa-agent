@@ -1648,6 +1648,15 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         (StyleRole::Coordinator.job().map(str::to_owned), None)
     );
     assert!(StyleRole::Coordinator.job().is_some());
+    // Told that job, its chat shows only what it posts; a thread shows all.
+    for (chat, posts_only) in [(&coordinator, Some(true)), (&id, None)] {
+        let view = fixture
+            .service
+            .read(chat.clone(), caller("person", "read"))
+            .await
+            .unwrap();
+        assert_eq!(view.posts_only, posts_only);
+    }
     // Somebody else may not read or change this channel's style.
     let other = caller("someone-else", "style");
     assert!(matches!(

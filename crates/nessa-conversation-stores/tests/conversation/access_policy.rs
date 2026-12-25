@@ -353,6 +353,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
+            | AccessAction::Post
             | AccessAction::AppRecordsRead
             | AccessAction::AppRecordsChange
             | AccessAction::AppMachinesRead
@@ -1101,6 +1102,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         (AccessAction::CloseCreated, "app.close_created", true),
         (AccessAction::ReadTurns, "app.agent_reads_and_plans", false),
         (AccessAction::PlanWrite, "app.agent_reads_and_plans", false),
+        (AccessAction::Post, "app.agent_reads_and_plans", false),
     ] {
         assert_eq!(
             allowed_by(&ask(action, &made(false), &org, &app, true, auto)),
@@ -3000,13 +3002,21 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
     }
 }
 
-/// The plan is written by any turn of the owner's agent in the owner's live
+/// The plan and posts are written by any turn of the owner's agent in the owner's live
 /// conversation, and by nobody else: not a person, not a paired reader, not
 /// another owner's turn, not in a deleted conversation.
 #[test]
 fn only_the_owners_agent_writes_the_plan() {
+    only_the_owners_agent_may(AccessAction::PlanWrite);
+}
+
+#[test]
+fn only_the_owners_agent_posts() {
+    only_the_owners_agent_may(AccessAction::Post);
+}
+
+fn only_the_owners_agent_may(action: AccessAction) {
     let policy = policy();
-    let action = AccessAction::PlanWrite;
     let live = conversation("org", "owner", false);
     let deleted = conversation("org", "owner", true);
     let (org, owner, someone) = (
@@ -3033,7 +3043,7 @@ fn only_the_owners_agent_writes_the_plan() {
     for owner_initiated in [true, false] {
         assert_eq!(
             allowed_by(&turn(&owner, &live, owner_initiated)),
-            Some(&["agent.plan_write".to_owned()][..])
+            Some(&["agent.plan_and_post".to_owned()][..])
         );
         assert!(!allowed(&turn(&owner, &deleted, owner_initiated)));
         assert!(!allowed(&turn(&someone, &live, owner_initiated)));
@@ -3941,6 +3951,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::ChangesRead,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::Post,
         AccessAction::ProjectRulesRead,
     ] {
         assert!(
@@ -4718,6 +4729,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         AccessAction::StartThread,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::Post,
         AccessAction::AgentTools,
         AccessAction::CloseCreated,
     ] {

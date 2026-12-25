@@ -1,3 +1,4 @@
+use crate::posts::PostedTurns;
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
@@ -327,6 +328,8 @@ pub struct Projection {
     /// The turns folded here that the person started ([`starts_turn`]), read
     /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
+    /// What a conversation that shows only posts shows of its turns.
+    posted: Option<PostedTurns>,
 }
 
 #[derive(Clone, Debug)]
@@ -445,7 +448,7 @@ fn steering_point(record: &InvocationRecord) -> Option<(&str, usize)> {
 /// saved at admission. Admission saves the offset with every target, so an
 /// injected record without one is not written; were one read, its reply is
 /// placed from the start of the turn it joined.
-fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, usize)> {
+pub(crate) fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, usize)> {
     if record_status(record, restarted) != ConversationMessageStatus::Injected {
         return None;
     }
@@ -1044,6 +1047,7 @@ impl Projection {
             turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
+            posted: snapshot.and_then(PostedTurns::of),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -1072,6 +1076,7 @@ impl Projection {
                 // Not the projection's: the service fills it from the summary.
                 title: None,
                 sandbox: None,
+                posts_only: None,
                 side_of: snapshot.and_then(records::side_of).map(str::to_owned),
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
@@ -2435,6 +2440,9 @@ impl Projection {
         let mut view = self.view.clone();
         view.plan = self.plan_view(&view.messages);
         plans_running(&mut view.messages);
+        if let Some(posted) = &self.posted {
+            posted.cut_view(&mut view);
+        }
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2895,6 +2903,7 @@ pub fn earlier_turns(
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
     let plans = turn_plans(snapshot);
+    let posted = PostedTurns::of(snapshot);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -2943,6 +2952,7 @@ pub fn earlier_turns(
             projection.turn_plans.insert(id.to_owned(), plan.clone());
         }
         projection.record(record, restarted.contains(id));
+        projection.posted.clone_from(&posted);
         let view = projection.read();
         let mut message = view
             .messages
@@ -3230,3 +3240,7 @@ pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }
+
+#[cfg(test)]
+#[path = "../tests/posts.rs"]
+mod post_tests;

@@ -135,6 +135,7 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     let receipt = lease

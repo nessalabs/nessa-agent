@@ -962,12 +962,15 @@ when {
 };
 
 // Any turn of the owner's agent records the plan it keeps for its own
-// conversation (`update_plan`): it shows the person the work, and changes
-// nothing else.
-@id("agent.plan_write")
+// conversation (`update_plan`) and posts to the person in it
+// (`post_message`): each shows the person the work, and changes nothing else.
+@id("agent.plan_and_post")
 permit (
     principal is NessaConversation::AgentTurn,
-    action == NessaConversation::Action::"plan.write",
+    action in [
+        NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"conversation.post"
+    ],
     resource is NessaConversation::Conversation
 )
 when {
@@ -1029,7 +1032,8 @@ permit (
     principal is NessaConversation::AgentTurn,
     action in [
         NessaConversation::Action::"conversation.read_turns",
-        NessaConversation::Action::"plan.write"
+        NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"conversation.post"
     ],
     resource is NessaConversation::Conversation
 )

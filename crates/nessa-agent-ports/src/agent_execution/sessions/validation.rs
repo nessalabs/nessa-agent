@@ -234,6 +234,7 @@ pub(super) fn continuation(
     super::handoffs::validate_saved(snapshot)?;
     super::plans::validate_saved(snapshot)?;
     super::turn_outcomes::validate_saved(snapshot)?;
+    super::posts::validate_saved(snapshot)?;
     let _ = super::queue_validation::replay(snapshot)?;
     snapshot
         .provider_context

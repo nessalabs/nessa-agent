@@ -4857,6 +4857,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     lease

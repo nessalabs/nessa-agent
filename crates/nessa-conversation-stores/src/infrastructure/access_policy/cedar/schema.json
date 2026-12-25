@@ -1302,6 +1302,15 @@
           }
         }
       },
+      "conversation.post": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "app.records.read": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],

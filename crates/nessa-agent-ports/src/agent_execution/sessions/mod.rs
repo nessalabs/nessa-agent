@@ -92,6 +92,8 @@ pub mod notes;
 #[doc(hidden)]
 pub mod plans;
 #[doc(hidden)]
+pub mod posts;
+#[doc(hidden)]
 pub mod turn_outcomes;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};
 #[doc(hidden)]
@@ -129,6 +131,7 @@ pub use notes::{
     NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
 };
 pub use plans::{PlanRecord, PlanRecordError, PlanSteps, PlanValueError};
+pub use posts::{PostRecord, PostRecordError, PostText, PostValueError};
 pub use runtime_commit_clock::RuntimeMessageCommitClock;
 pub use storage::{
     CancellationDecision, CommittedSession, DeclineDecision, InvocationCancellationEvent,

@@ -125,6 +125,10 @@ pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 /// [`AccessAction::PlanWrite`] in any turn of the owner's.
 pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 
+/// The agent tool that posts to the person in a chat that shows only that,
+/// admitted under [`AccessAction::Post`] in any turn of the owner's.
+pub const POST_MESSAGE_TOOL: &str = "post_message";
+
 pub(in crate::application::service) enum AnswerState {
     Waiting,
     Unconfirmed,
@@ -755,6 +759,7 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
+                POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
                 READ_MACHINES_TOOL => AccessAction::AppMachinesRead,

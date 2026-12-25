@@ -213,6 +213,20 @@ impl ConversationService {
         store.pin(id, PinnedStart { role, style, job }).await
     }
 
+    /// Whether `id` was made to show only what its agent posts: the job it
+    /// was given at its start is the one that tells its agent so.
+    pub(in crate::application::service) async fn shows_only_posts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        let Some(store) = self.reply_style_store() else {
+            return Ok(false);
+        };
+        Ok(store.pinned(id).await?.is_some_and(|start| {
+            start.role == StyleRole::Coordinator && start.job.as_deref() == start.role.job()
+        }))
+    }
+
     /// What `id`'s agent is told of its job and how to write, from the role
     /// and style it was started with. With no store bound, or for a
     /// conversation from before styles were kept, nothing: nothing was

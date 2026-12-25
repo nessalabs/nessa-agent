@@ -24,6 +24,7 @@ mod leases;
 mod notes;
 mod permissions;
 mod plans;
+mod posts;
 mod queue_order;
 mod records;
 mod scheduling;

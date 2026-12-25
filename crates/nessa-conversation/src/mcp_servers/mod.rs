@@ -18,6 +18,7 @@ pub mod owner_ask;
 mod page_tools;
 #[cfg(unix)]
 mod plan_tool;
+mod post_tool;
 #[cfg(unix)]
 mod transcript_tools;
 

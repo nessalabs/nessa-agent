@@ -2376,6 +2376,8 @@ export interface SessionView {
   model: string
   /** The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session. */
   sideOf?: string
+  /** The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when the person wrote to it and no post came after. `tools` lists no other call. sessions.getTranscript reads all of it. Absent for a session that shows everything. */
+  postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
   sandbox?: SessionSandbox
 }
