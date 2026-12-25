@@ -20,18 +20,13 @@ use serde_json::{json, Value};
 
 use super::area::{Desk, Github};
 use super::feed::feed;
-use super::refusals::{malformed, unread, unwritten, FromGithub};
+use super::refusals::{malformed, repository_named, unread, unwritten, FromGithub};
 use super::rows::{parse_comment, MAX_COMMENT_BODY_CHARS};
 
 const MAX_COMMENTS: usize = 100;
 const REACTIONS: [&str; 8] = [
     "+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes",
 ];
-
-fn repository<E>(full_name: &str) -> Result<GithubRepository, Refused<E>> {
-    let (owner, name) = full_name.split_once('/').ok_or_else(malformed)?;
-    GithubRepository::new(owner, name).map_err(|_| malformed())
-}
 
 fn some_id<E>(ids: &[u64]) -> Result<(), Refused<E>> {
     if ids.contains(&0) {
@@ -87,7 +82,7 @@ async fn comments(
     params: GithubListCommentsParams,
 ) -> Result<GithubListCommentsResult, Refused<GithubListCommentsError>> {
     some_id(&[params.number])?;
-    let on = repository(&params.repository)?;
+    let on = repository_named(&params.repository)?;
     let (_stop, stop) = tokio::sync::watch::channel(false);
     let kind = GithubReadKind::IssueComments {
         number: params.number,
@@ -126,7 +121,7 @@ impl Handle<GithubAddComment> for Desk {
         if body.is_empty() || params.body.chars().count() > MAX_COMMENT_BODY_CHARS {
             return Err(malformed());
         }
-        let on = repository(&params.repository)?;
+        let on = repository_named(&params.repository)?;
         let kind = GithubWriteKind::IssueComment {
             number: params.number,
         };
@@ -147,7 +142,7 @@ impl Handle<GithubAddReaction> for Desk {
     ) -> Result<GithubAddReactionResult, Refused<GithubAddReactionError>> {
         let (github, unlock) = self.open()?;
         some_id(&[params.comment_id])?;
-        let on = repository(&params.repository)?;
+        let on = repository_named(&params.repository)?;
         let content = params.content;
         if !REACTIONS.contains(&content.as_str()) {
             return Err(malformed());
@@ -178,7 +173,7 @@ impl Handle<GithubRemoveReaction> for Desk {
     ) -> Result<GithubRemoveReactionResult, Refused<GithubRemoveReactionError>> {
         let (github, unlock) = self.open()?;
         some_id(&[params.comment_id, params.reaction_id])?;
-        let on = repository(&params.repository)?;
+        let on = repository_named(&params.repository)?;
         let kind = GithubWriteKind::DeleteCommentReaction {
             comment_id: params.comment_id,
             reaction_id: params.reaction_id,

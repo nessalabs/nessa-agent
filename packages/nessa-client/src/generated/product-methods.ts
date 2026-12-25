@@ -259,10 +259,14 @@ import type {
   GithubAppRegisterParams,
   GithubAppRegisterResult,
   GithubConnection,
+  GithubGetDescriptionParams,
+  GithubGetDescriptionResult,
   GithubGetFeedParams,
   GithubGetFeedResult,
   GithubListCommentsParams,
   GithubListCommentsResult,
+  GithubListIssuesParams,
+  GithubListIssuesResult,
   GithubListRepositoriesResult,
   GithubRemoveReactionParams,
   GithubRemoveReactionResult,
@@ -2482,6 +2486,16 @@ export interface ProductMethods {
   "github.getFeed": {
     params: GithubGetFeedParams
     result: GithubGetFeedResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
+  }
+  "github.listIssues": {
+    params: GithubListIssuesParams
+    result: GithubListIssuesResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
+  }
+  "github.getDescription": {
+    params: GithubGetDescriptionParams
+    result: GithubGetDescriptionResult
     errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
   "github.listComments": {

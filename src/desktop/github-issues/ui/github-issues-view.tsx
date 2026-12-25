@@ -290,6 +290,7 @@ export default function GithubIssuesView({
   const issues = useMemo(() => data?.issues ?? [], [data])
   const pulls = useMemo(() => data?.pulls ?? [], [data])
   const viewerLogin = data?.viewerLogin ?? ""
+  const leftOutIn = (kind === "issue" ? data?.moreIssuesIn : data?.morePullsIn) ?? []
 
   const iFields = useMemo(() => issueFilterFields(issues), [issues])
   const pFields = useMemo(
@@ -1021,6 +1022,26 @@ export default function GithubIssuesView({
               ) : null}
             </div>
           )}
+
+          {leftOutIn.length > 0 ? (
+            <div className="gh-md-note center">
+              More open {kind === "issue" ? "issues" : "pull requests"} are on GitHub:
+              {leftOutIn.map((repository) => (
+                <button
+                  key={repository}
+                  type="button"
+                  className="gh-inline"
+                  onClick={() =>
+                    openUrl(
+                      `https://github.com/${repository}/${kind === "issue" ? "issues" : "pulls"}`,
+                    )
+                  }
+                >
+                  {repository}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           {loadState.phase === "ready" && closedItems.length > 0 ? (
             <>

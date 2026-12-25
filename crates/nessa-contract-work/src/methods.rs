@@ -66,6 +66,8 @@ pub mod names {
     pub const GITHUB_DISCONNECT: &str = "github.disconnect";
     pub const GITHUB_LIST_REPOSITORIES: &str = "github.listRepositories";
     pub const GITHUB_GET_FEED: &str = "github.getFeed";
+    pub const GITHUB_LIST_ISSUES: &str = "github.listIssues";
+    pub const GITHUB_GET_DESCRIPTION: &str = "github.getDescription";
     pub const GITHUB_LIST_COMMENTS: &str = "github.listComments";
     pub const GITHUB_ADD_COMMENT: &str = "github.addComment";
     pub const GITHUB_ADD_REACTION: &str = "github.addReaction";
@@ -177,6 +179,8 @@ pub mod names {
         GITHUB_DISCONNECT,
         GITHUB_LIST_REPOSITORIES,
         GITHUB_GET_FEED,
+        GITHUB_LIST_ISSUES,
+        GITHUB_GET_DESCRIPTION,
         GITHUB_LIST_COMMENTS,
         GITHUB_ADD_COMMENT,
         GITHUB_ADD_REACTION,
@@ -1813,6 +1817,38 @@ impl ErrorCode for GithubGetFeedError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubListIssuesError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubListIssuesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubGetDescriptionError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubGetDescriptionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubListCommentsError {
     VaultLocked,
     GithubNotConnected,
@@ -3219,6 +3255,28 @@ impl Method for GithubGetFeed {
     type Params = shapes::GithubGetFeedParams;
     type Answer = shapes::GithubGetFeedResult;
     type Error = GithubGetFeedError;
+}
+pub struct GithubListIssues;
+impl Method for GithubListIssues {
+    const NAME: &'static str = names::GITHUB_LIST_ISSUES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubListIssuesParams;
+    type Answer = shapes::GithubListIssuesResult;
+    type Error = GithubListIssuesError;
+}
+pub struct GithubGetDescription;
+impl Method for GithubGetDescription {
+    const NAME: &'static str = names::GITHUB_GET_DESCRIPTION;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubGetDescriptionParams;
+    type Answer = shapes::GithubGetDescriptionResult;
+    type Error = GithubGetDescriptionError;
 }
 pub struct GithubListComments;
 impl Method for GithubListComments {
