@@ -461,7 +461,10 @@ async fn spec_whodoes_007_a_session_opened_anew() {
     setup.open(&lead).await;
     setup.set(&[Step::Work], Some(sol("high"))).await.unwrap();
     let changed = setup.told_now().await;
-    assert_eq!(setup.say(&lead, "changed").await, std::slice::from_ref(&changed));
+    assert_eq!(
+        setup.say(&lead, "changed").await,
+        std::slice::from_ref(&changed)
+    );
 
     let service = &setup.fixture.service;
     let slot = service
