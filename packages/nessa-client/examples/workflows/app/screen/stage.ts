@@ -301,7 +301,7 @@ export function openStage(parts: StageParts) {
     aim = {
       scale,
       x: Math.max(x - ((x0 + x1) / 2) * scale, left + 45 - x0 * scale),
-      y: Math.max(y - ((y0 + y1) / 2) * scale, 45 - y0 * scale),
+      y: Math.max(y - ((y0 + y1) / 2) * scale, (downwards ? 90 : 45) - y0 * scale),
     }
     wake()
   }
