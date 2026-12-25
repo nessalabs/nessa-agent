@@ -4,12 +4,11 @@ import type {
   WorkflowGap,
   WorkflowRun,
   WorkflowRunSummary,
-  WorkflowRunsListResult,
   WorkflowSummary,
   WorkflowsListResult,
 } from "@nessa/client"
 
-import { keepUp } from "./follows"
+import { openFollows, type Clock } from "./follows"
 import { emptyForm } from "./model/form"
 import { isGoing } from "./model/run"
 import { isTooLong, isWriting, messageOf, type Writing } from "./model/writing"
@@ -54,10 +53,6 @@ interface Attempt {
 export interface Refused {
   readonly code: string | undefined
   readonly whileLooking?: boolean
-}
-
-export interface Clock {
-  readonly after: (ms: number, run: () => void) => () => void
 }
 
 export type DeskClient = Pick<NessaPage["client"], "workflows" | "sessions">
@@ -107,7 +102,8 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   let arrivals = 0
   let unsure: readonly WorkflowForm[] = []
   let asking = false
-  let removing: string | undefined
+  const removing = new Set<string>()
+  let knownRuns = new Set<string>()
   const drafts = new Map<string, Opened>()
   let attempt: Attempt | undefined
 
@@ -117,8 +113,10 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     for (const hear of [...hearers]) hear()
     followRuns()
   }
+  const keepUp = openFollows({ nessa, clock })
   const writers = openWriters({
     nessa,
+    clock,
     newId,
     changed: () => show({}),
   })
@@ -135,8 +133,10 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     show({ items: [...kept, ...others.map(draftItem)] })
   }
 
-  const lookFailed = (code: string | undefined) =>
-    show({ refused: { code, whileLooking: true } })
+  const lookFailed = (code: string | undefined) => {
+    const { refused } = state
+    if (!refused || refused.whileLooking) show({ refused: { code, whileLooking: true } })
+  }
   const lookWorks = () => {
     if (state.refused?.whileLooking) show({ refused: undefined })
   }
@@ -162,7 +162,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       }
       const leave = keepUp((options) => workflows.followRunView(runId, options), {
         told,
-        waits: missed,
+        waits: (code) => (code === undefined ? resolve() : missed(code)),
         ended: (cause) => missed(nessa.refusal(cause)),
       })
       leaveRun = () => {
@@ -185,7 +185,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       showOpened(workflowId, { ...answer, saved })
       const isNewer = ({ workflowId: id, revision }: DeskState["items"][number]) =>
         id === workflowId && revision > answer.revision
-      if (saved && state.items.some(isNewer)) void follow()
+      if (saved && state.items.some(isNewer)) followTheList()
       return saved || saveOnce()
     } catch (cause) {
       const code = nessa.refusal(cause)
@@ -246,10 +246,9 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     show({ refused: { code } })
   }
 
-  const toldRuns = async ({ items: runs }: WorkflowRunsListResult) => {
+  const toldRuns = async ({ items: runs }: { readonly items: DeskState["runs"] }) => {
     const { opened } = state
     if (!opened) return
-    const known = new Set(state.runs.map(({ runId }) => runId))
     const isMine = runs.some(({ runId }) => runId === attempt?.runId)
     show({ runs })
     if (state.starting) return
@@ -258,7 +257,9 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       show({ refused: undefined })
     }
     const [newest] = runs
-    if (newest && !known.has(newest.runId) && !isGoing(state.watched?.run))
+    const isNew = newest && !knownRuns.has(newest.runId)
+    for (const { runId } of runs) knownRuns.add(runId)
+    if (isNew && !isGoing(state.watched?.run))
       await watch(opened.workflowId, newest.runId)
   }
 
@@ -269,6 +270,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     runsOf?.leave()
     runsOf = undefined
     if (workflowId === undefined) return
+    knownRuns = new Set(state.runs.map(({ runId }) => runId))
     const leave = keepUp((options) => workflows.followRunList(workflowId, options), {
       told: (runs, isLeft) => (isLeft() ? undefined : toldRuns(runs)),
       ended: () => undefined,
@@ -276,21 +278,49 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     runsOf = { workflowId, leave }
   }
 
-  const follow = async () => {
-    const { opened, items } = state
-    if (!opened) {
-      if (items[0]) await open(items[0].workflowId)
-      return
-    }
+  const showNewest = async (opened: Opened) => {
+    const { items } = state
     const { workflowId, revision } = opened
-    if (workflowId === removing) return
+    if (removing.has(workflowId)) return
     const kept = items.find((item) => item.workflowId === workflowId)
     if (!opened.saved || (kept && kept.revision <= revision)) return
     try {
       await arrive(workflowId, opened)
     } catch (cause) {
-      if (state.opened === opened) await lose(workflowId, cause)
+      if (state.opened !== opened) return
+      if (nessa.refusal(cause) !== "workflow_not_found") throw cause
+      await lose(workflowId, cause)
     }
+  }
+
+  const follow = async () => {
+    if (state.opened) await showNewest(state.opened)
+    const [first] = state.items
+    if (state.opened || !first) return
+    await open(first.workflowId)
+    if (!state.opened) throw new Error("nothing could be opened")
+  }
+
+  const followTheList = (heard: () => void = () => {}) => {
+    leaveList()
+    const missed = (code: string | undefined) => {
+      lookFailed(code)
+      show({ ready: true })
+      heard()
+    }
+    leaveList = keepUp((options) => workflows.followList(options), {
+      async told({ items }: WorkflowsListResult) {
+        showItems(items)
+        lookWorks()
+        await follow()
+        if (!state.ready) show({ ready: true })
+        heard()
+      },
+      waits: (code) => {
+        if (!state.ready) missed(code)
+      },
+      ended: (cause) => missed(nessa.refusal(cause)),
+    })
   }
 
   const changeForm = (form: WorkflowForm, past: readonly WorkflowForm[]) => {
@@ -392,6 +422,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       })
       attempt = undefined
       if (!isOpen()) return true
+      knownRuns.add(runId)
       const others = state.runs.filter((each) => each.runId !== runId)
       show({ mode: "watch", watched: undefined, runs: [run, ...others] })
     } catch (cause) {
@@ -445,25 +476,13 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     },
     load: () =>
       new Promise<void>((resolve) => {
-        leaveList()
         show({ refused: undefined })
-        const missed = (code: string | undefined) => {
-          show({ ready: true, refused: { code, whileLooking: true } })
-          resolve()
-        }
-        leaveList = keepUp((options) => workflows.followList(options), {
-          async told({ items }: WorkflowsListResult) {
-            showItems(items)
-            lookWorks()
-            await follow()
-            if (!state.ready) show({ ready: true })
-            resolve()
-          },
-          waits: (code) => {
-            if (!state.ready) missed(code)
-          },
-          ended: (cause) => missed(nessa.refusal(cause)),
-        })
+        runsOf?.leave()
+        runsOf = undefined
+        followRuns()
+        const { opened, watched } = state
+        if (opened && watched) void watch(opened.workflowId, watched.run.runId)
+        followTheList(resolve)
       }),
     open,
     create,
@@ -525,15 +544,15 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
         await close(workflowId)
         return
       }
-      removing = workflowId
+      removing.add(workflowId)
       try {
         await workflows.delete({ workflowId })
-        removing = undefined
+        removing.delete(workflowId)
         await close(workflowId)
       } catch (cause) {
-        removing = undefined
+        removing.delete(workflowId)
         refuse(cause)
-        void follow()
+        followTheList()
       }
     },
     async start(input: string): Promise<boolean> {
@@ -543,6 +562,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
         return await startOnce(input)
       } finally {
         show({ starting: false })
+        if (runsOf) void toldRuns({ items: state.runs })
       }
     },
     lookAt(runId: string) {

@@ -23,6 +23,9 @@ interface FollowOptions {
 function openFeed() {
   const waiting = new Set<() => void>()
   let told = 0
+  const following = new Map<string, number>()
+  const count = (what: string, by: number) =>
+    following.set(what, (following.get(what) ?? 0) + by)
   const next = (seen: number, signal?: AbortSignal) =>
     new Promise<void>((resolve) => {
       if (seen !== told || signal?.aborted) return resolve()
@@ -35,8 +38,16 @@ function openFeed() {
       for (const wake of waiting) wake()
       waiting.clear()
     },
-    async *of<Told>(read: () => Promise<Told>, options: FollowOptions = {}) {
+    open: () =>
+      [...following].flatMap(([what, times]) => Array<string>(times).fill(what)).sort(),
+    async *of<Told>(
+      what: string,
+      read: () => Promise<Told>,
+      options: FollowOptions = {},
+    ) {
       const { signal, onState } = options
+      count(what, 1)
+      signal?.addEventListener("abort", () => count(what, -1), { once: true })
       let last: string | undefined
       while (!signal?.aborted) {
         const seen = told
@@ -99,22 +110,28 @@ function stage() {
       }))
       return { items, complete: true }
     },
-    runs: async () => ({ items: run ? [run] : [], complete: true }),
-    run: async () => {
+    runs: async ({ workflowId }: { readonly workflowId: string }) => ({
+      items: run?.workflowId === workflowId ? [run] : [],
+      complete: true,
+    }),
+    run: async (runId: string) => {
       if (looksFail > 0) {
         looksFail -= 1
         throw new Refused("unavailable")
       }
-      if (!run) throw new Refused("workflow_run_not_found")
+      if (run?.runId !== runId) throw new Refused("workflow_run_not_found")
       return run
     },
   }
   const workflows = {
-    followList: (options?: FollowOptions) => feed.of(read.list, options),
-    followRunList: (_: string, options?: FollowOptions) => feed.of(read.runs, options),
-    followRunView: (_: string, options?: FollowOptions) => feed.of(read.run, options),
+    followList: (options?: FollowOptions) => feed.of("list", read.list, options),
+    followRunList: (id: string, options?: FollowOptions) =>
+      feed.of(`runs of ${id}`, () => read.runs({ workflowId: id }), options),
+    followRunView: (id: string, options?: FollowOptions) =>
+      feed.of(`run ${id}`, () => read.run(id), options),
     get: async ({ workflowId }: { readonly workflowId: string }) => {
       if (heldGet?.id === workflowId) await heldGet.until
+      lost("get")
       return workflow(workflowId)
     },
     save: async ({
@@ -187,13 +204,16 @@ function stage() {
   const gone = new Set<string>()
   const sent: { readonly sessionId: string; readonly turnId: string; text: string }[] = []
   const sessions = {
-    list: async ({ archived = false }) => ({
-      items: (archived ? [] : [...chats]).map((sessionId) => ({
-        sessionId,
-        running: chat.status === "running",
-        preview: chat.text ?? null,
-      })),
-    }),
+    list: async ({ archived = false }) => {
+      lost("chats")
+      return {
+        items: (archived ? [] : [...chats]).map((sessionId) => ({
+          sessionId,
+          running: chat.status === "running",
+          preview: chat.text ?? null,
+        })),
+      }
+    },
     create: async (made: { readonly projectId: string; readonly sessionId: string }) => {
       await told(`chat in ${made.projectId}`)
       if (gone.has(made.sessionId)) throw new Refused("session_deleted")
@@ -206,7 +226,7 @@ function stage() {
       return {}
     },
     followView: (sessionId: string, options?: FollowOptions) =>
-      feed.of(async () => ({ view: await sessions.get({ sessionId }) }), options),
+      feed.of("chat", async () => ({ view: await sessions.get({ sessionId }) }), options),
     get: async ({ sessionId }: { readonly sessionId: string }) => {
       await told("look at the chat")
       if (gone.has(sessionId)) throw new Refused("session_deleted")
@@ -247,6 +267,7 @@ function stage() {
       for (const id of chats) gone.add(id)
       chats.clear()
     },
+    follows: feed.open,
     kept,
     saves,
     calls,
@@ -530,6 +551,73 @@ describe("the desk", () => {
       mode: "watch",
       watched: { run: { runId: lab.run()?.runId } },
     })
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] shows a run whose workflow could not be read at first", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.save()
+    lab.loseNext("get")
+    await lab.desk.start("")
+    expect(lab.desk.state().refused).toEqual({ code: "unavailable", whileLooking: true })
+    await lab.pass(1_000)
+    expect(lab.desk.state().refused).toBeUndefined()
+    expect(lab.desk.state().watched?.run.runId).toBe(lab.run()?.runId)
+  })
+
+  it("[WORKFLOW-019|test|changed-elsewhere] shows the newest though it could not be read at first", async () => {
+    const kept = lab.kept.get("id1")
+    if (!kept) throw new Error("not saved")
+    lab.loseNext("get")
+    lab.kept.set("id1", { ...kept, form: withAgent(kept.form), revision: 2 })
+    await lab.pass(0)
+    expect(lab.desk.state().opened?.revision).toBe(1)
+    await lab.pass(1_000)
+    expect(lab.desk.state().opened?.revision).toBe(2)
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] opens a run of another window after its own was refused", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.save()
+    const { workflowId } = lab.desk.state().opened ?? { workflowId: "" }
+    const theirs = { runId: "theirs", workflowId, revision: 2, tries: 1, startedAtMs: 1 }
+    const release = lab.hold()
+    lab.desk.edit(withStep(form(), "agent1", { text: "x" }))
+    const started = lab.desk.start("")
+    lab.setRun({ ...theirs, standing: "running", steps: [] })
+    await lab.pass(0)
+    lab.refuseNext("not_allowed")
+    release()
+    expect(await started).toBe(false)
+    await settle()
+    expect(lab.desk.state().watched?.run.runId).toBe("theirs")
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] follows what it shows and nothing else", async () => {
+    expect(lab.follows()).toEqual(["list", "runs of id1"])
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    const run = `run ${lab.run()?.runId}`
+    expect(lab.follows()).toEqual(["list", run, "runs of id1"])
+    await lab.desk.load()
+    expect(lab.follows()).toEqual(["list", run, "runs of id1"])
+    const other = await lab.desk.create("Other")
+    expect(lab.follows()).toEqual(["list", `runs of ${other}`])
+    await lab.desk.open("id1")
+    expect(lab.follows()).toEqual(["list", run, "runs of id1"])
+    await lab.desk.remove()
+    await lab.desk.remove()
+    expect(lab.follows()).toEqual(["list"])
+  })
+
+  it("[WORKFLOW-026|test|ends] says that the agent is done though its words could not be read at first", async () => {
+    await lab.desk.ask("Ask me first")
+    lab.says({ status: "completed", text: "Done." })
+    lab.loseNext("chats")
+    await lab.pass(0)
+    expect(lab.desk.state().writing?.standing).toBe("writing")
+    await lab.pass(1_000)
+    expect(lab.desk.state().writing).toMatchObject({ standing: "done", said: "Done." })
+    expect(lab.follows()).not.toContain("chat")
   })
 
   it("[WORKFLOW-019|test|delete] lets go of one when only the answer was lost", async () => {

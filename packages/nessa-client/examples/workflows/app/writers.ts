@@ -1,6 +1,6 @@
 import type { NessaPage } from "@nessa/client"
 
-import { keepUp, type FollowOptions } from "./follows"
+import { openFollows, type FollowOptions, type FollowParts } from "./follows"
 import {
   chatOf,
   hasArrived,
@@ -10,7 +10,7 @@ import {
   type Writing,
 } from "./model/writing"
 
-export interface WritersParts {
+export interface WritersParts extends FollowParts {
   readonly nessa: {
     readonly client: Pick<NessaPage["client"], "sessions">
     readonly context: { readonly projectId?: string } | undefined
@@ -27,11 +27,12 @@ interface Unsure {
 
 const MOST_CHATS = 20
 
-export function openWriters({ nessa, newId, changed }: WritersParts) {
+export function openWriters({ nessa, clock, newId, changed }: WritersParts) {
   const { sessions } = nessa.client
   const writings = new Map<string, Writing>()
   const deleted = new Map<string, number>()
   const unsure = new Map<string, Unsure>()
+  const keepUp = openFollows({ nessa, clock })
   const leaves = new Map<string, () => void>()
 
   const put = (workflowId: string, writing: Writing) => {

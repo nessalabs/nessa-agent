@@ -189,7 +189,8 @@ sequenceDiagram
     A->>N: try_script, until it gives what it should
     A->>N: save_workflow over the revision it read
     N-->>A: the new revision, and what is still missing
-    G->>N: anything new?
+    N-->>G: the list has a newer revision
+    G->>N: read it
     N-->>G: the new steps, on the same map
     P->>G: Run
 ```
