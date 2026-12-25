@@ -177,7 +177,8 @@ impl TimeLimit {
             | "changes.readFile"
             | "changes.getGuide"
             | "changes.setGuide"
-            | "modelKeys.set" => Self::Always(Duration::from_millis(60000)),
+            | "modelKeys.set"
+            | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
             "attachments.writeUpload" => Self::Always(Duration::from_millis(180000)),
             "mcpApps.callTool"
             | "mcpApps.getResource"
