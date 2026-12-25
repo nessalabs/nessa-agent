@@ -72,7 +72,7 @@ export default story(
           steps: [{ do: "text", chunks: [`telemetry reply ${seed}`] }, { do: "end" }],
         })
         const field = page
-          .locator("[data-pane-key][data-pane-focused] textarea[aria-label='Message']")
+          .locator("[data-pane-key][data-pane-focused] [data-composer-field]")
           .first()
         await field.waitFor({ timeout: 15_000 })
         await field.fill(promptText)

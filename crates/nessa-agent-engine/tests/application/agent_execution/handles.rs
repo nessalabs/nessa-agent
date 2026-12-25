@@ -48,22 +48,35 @@ impl Host {
         }
     }
 
-    fn parts(&self, provider: Arc<dyn AgentProvider>) -> AgentParts {
-        AgentParts {
+    async fn try_parts(&self, provider: Arc<dyn AgentProvider>) -> Result<AgentParts, StartError> {
+        let session = SessionManager::open(
+            Some(SessionId::new("conversation").unwrap()),
+            self.storage.clone() as Arc<dyn SessionStorage>,
+            Arc::new(RuntimeMessageCommitClock::new()),
+        );
+        Ok(AgentParts {
             provider,
-            storage: self.storage.clone() as Arc<dyn SessionStorage>,
-            session: Some(SessionId::new("conversation").unwrap()),
-            commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
+            session: session.await?,
             audit: self.audit.clone(),
             actor: Actor::new("owner", "test").unwrap(),
             models: None,
             hooks: Vec::new(),
-            host_context: None,
-        }
+            lifetime: None,
+        })
+    }
+
+    async fn parts(&self, provider: Arc<dyn AgentProvider>) -> AgentParts {
+        self.try_parts(provider).await.unwrap()
+    }
+
+    async fn try_open(&self, provider: Arc<dyn AgentProvider>) -> Result<Agent, StartError> {
+        Agent::open(self.try_parts(provider).await?).await
     }
 
     async fn open(&self, provider: impl AgentProvider + 'static) -> Agent {
-        Agent::open(self.parts(Arc::new(provider))).await.unwrap()
+        Agent::open(self.parts(Arc::new(provider)).await)
+            .await
+            .unwrap()
     }
 
     async fn start(&self, provider: impl AgentProvider + 'static) -> Agent {
@@ -86,9 +99,8 @@ impl Host {
 
     /// Resume the one turn the session owes, as a host does, and wait for its end.
     async fn resume_owed(&self) {
-        let parts = self.parts(Arc::new(stand_in([])));
-        let manager = SessionManager::open(parts.session, parts.storage, parts.commit_clock);
-        let agent = super::support::attached_agent(parts.provider, manager.await.unwrap());
+        let parts = self.parts(Arc::new(stand_in([]))).await;
+        let agent = super::support::attached_agent(parts.provider, parts.session);
         let agent = agent.await.unwrap();
         let owed = agent.owed_turns().await;
         let [owed] = owed.as_slice() else {
@@ -154,7 +166,9 @@ async fn spec_embed_009_turns_are_read_apart() {
 async fn spec_embed_009_a_message_sent_again_joins_its_turn() {
     let program = Arc::new(stand_in([Conduct::Stalls]));
     let host = Host::new();
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let message = || NewTurn::new("hello").id("once");
     let mut turn = agent.send(message()).await.unwrap();
@@ -185,7 +199,9 @@ async fn spec_embed_009_a_message_sent_again_joins_under_other_limits() {
     drop((agent, turn));
     let limits = TokenLimits::new(500, 50).unwrap();
     let smaller = Arc::new(StandInAgent::new(capabilities_within(limits)));
-    let agent = Agent::open(host.parts(smaller.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(smaller.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let again = agent.send(message()).await.unwrap();
     assert_eq!(
@@ -226,7 +242,9 @@ async fn spec_embed_009_a_dropped_turn_goes_on() {
 async fn spec_embed_021_messages_wait_for_a_start_and_starts_join() {
     let program = Arc::new(stand_in([]));
     let host = Host::new();
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     let mut turn = agent.send("early").await.unwrap();
     assert!(program.received().is_empty());
     let (one, other) = within(async { tokio::join!(agent.start(), agent.start()) }).await;
@@ -248,6 +266,7 @@ async fn spec_embed_021_a_failed_start_is_told_and_a_new_agent_tries_again() {
         assert!(matches!(&error, StartError::Failed { .. }), "{error:?}");
         assert_eq!(error.why(), &signed_out);
         assert_eq!(error.applied(), Applied::No);
+        assert!(error.left().is_none() && error.also().is_empty());
     }
     let refused = agent.send("hello").await.unwrap_err();
     assert!(
@@ -267,9 +286,8 @@ async fn spec_embed_021_a_start_that_leaves_a_program_gives_the_agent_back() {
     let agent = Host::new().open(Broken::new(Some(ended.clone()))).await;
     let error = within(agent.start()).await.unwrap_err();
     assert_eq!(error.applied(), Applied::Unknown);
-    let StartError::Left { agent, .. } = error else {
-        panic!("{error:?}");
-    };
+    assert!(!error.also().is_empty(), "{error:?}");
+    let agent = error.left().unwrap();
     let kept = within(agent.close(Close::Now)).await.unwrap_err();
     assert!(
         matches!(&kept, CloseError::Kept { left: Leftover::Program, report } if !report.released()),
@@ -284,7 +302,7 @@ async fn spec_embed_021_a_start_that_leaves_a_program_gives_the_agent_back() {
 async fn spec_embed_021_a_session_has_one_agent() {
     let host = Host::new();
     let first = host.start(stand_in([])).await;
-    let second = Agent::open(host.parts(Arc::new(stand_in([])))).await;
+    let second = host.try_open(Arc::new(stand_in([]))).await;
     let error = second.unwrap_err();
     assert_eq!(error.why(), &StartFault::Store(StorageError::Busy));
     within(first.close(Close::Now)).await.unwrap();
@@ -296,7 +314,9 @@ async fn spec_embed_021_a_session_has_one_agent() {
 async fn spec_embed_010_a_closed_agent_stays_closed() {
     let program = Arc::new(stand_in([Conduct::Stalls]));
     let host = Host::new();
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let mut turn = agent.send("hello").await.unwrap();
     working(&mut turn).await;
@@ -334,7 +354,7 @@ async fn spec_embed_010_a_start_after_a_close_says_closed() {
 #[tokio::test]
 async fn spec_embed_005_a_message_sent_during_a_recovery_is_told_to_wait() {
     let program = Arc::new(Asking::new());
-    let agent = Agent::open(Host::new().parts(program.clone()))
+    let agent = Agent::open(Host::new().parts(program.clone()).await)
         .await
         .unwrap();
     within(agent.start()).await.unwrap();
@@ -368,7 +388,7 @@ async fn spec_embed_005_a_message_sent_during_a_recovery_is_told_to_wait() {
 #[tokio::test]
 async fn spec_embed_005_an_agent_that_cannot_recover_asks_for_a_close() {
     let program = Arc::new(Asking::new());
-    let agent = Agent::open(Host::new().parts(program.clone()))
+    let agent = Agent::open(Host::new().parts(program.clone()).await)
         .await
         .unwrap();
     within(agent.start()).await.unwrap();
@@ -462,7 +482,9 @@ async fn spec_embed_005_a_broken_turn_says_what_broke() {
 async fn spec_embed_006_what_cannot_be_sent_is_refused_unsent() {
     let program = Arc::new(stand_in([]));
     let host = Host::new();
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     for message in [NewTurn::new(""), NewTurn::new("hello").id("")] {
         let refused = agent.send(message).await.unwrap_err();
@@ -479,7 +501,9 @@ async fn spec_embed_006_what_cannot_be_sent_is_refused_unsent() {
 async fn spec_embed_006_an_unsaved_message_is_not_sent() {
     let program = Arc::new(stand_in([]));
     let host = Host::new();
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     host.storage.refusing.store(true, Ordering::SeqCst);
     let error = within(agent.send("hello")).await.unwrap_err();

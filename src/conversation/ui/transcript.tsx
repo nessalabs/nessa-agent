@@ -26,7 +26,7 @@ import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "./agent-markdown"
 import { ProviderSignInCard } from "../../provider-authentication/ui/provider-sign-in"
 import { UsageLimitCard } from "./usage-limit-card"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
@@ -361,7 +361,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
   return (
     <ChatMessage tone="received" animateIn={animateMount}>
       <ChatBubble>
-        <ReplyMarkdown streaming={streaming}>{text}</ReplyMarkdown>
+        <AgentMarkdown streaming={streaming}>{text}</AgentMarkdown>
       </ChatBubble>
     </ChatMessage>
   )
@@ -407,7 +407,7 @@ const TurnRow = React.memo(function TurnRow({
             />
           </>
         ) : (
-          <ReplyMarkdown streaming={streaming}>{turn.text}</ReplyMarkdown>
+          <AgentMarkdown streaming={streaming}>{turn.text}</AgentMarkdown>
         )}
       </ChatBubble>
       {turn.from !== "user" ? null : turn.notSent ? (

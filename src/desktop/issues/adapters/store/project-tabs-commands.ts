@@ -1,10 +1,9 @@
 import {
   newSession,
-  sendMessage,
+  sendOrKeep,
   showContent,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
-import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
   sessionOf,
   type WorkspaceState,
@@ -281,7 +280,7 @@ export function askInNewChat(
     if (!mayOpenChat(getState(), project)) return
     if (!isProject(project)) {
       const sessionId = dispatch(chatInPlace(project, closing))
-      if (sessionId) dispatch(askOrKeep(sessionId, text))
+      if (sessionId) dispatch(sendOrKeep(sessionId, text))
       return
     }
     const channelId = channelOfPlace(getState().workspace, project)
@@ -289,16 +288,6 @@ export function askInNewChat(
     if (!sessionId) return
     if (closing)
       dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
-    dispatch(askOrKeep(sessionId, text))
+    dispatch(sendOrKeep(sessionId, text))
   }
-}
-
-function askOrKeep(sessionId: string, text: string): WorkspaceCommand {
-  return (dispatch) =>
-    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
-      (outcome) => {
-        if (outcome === "not-asked")
-          dispatch(workspaceActions.setComposerText({ sessionId, text }))
-      },
-    )
 }

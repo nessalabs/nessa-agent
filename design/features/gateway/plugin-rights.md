@@ -43,7 +43,10 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
   work the call names with the rights held. One forbid, `app_call.shape`, holds
   what a request may never carry, or only with more: full access needs
   `sessions.change.everywhere`, an issue lead needs `sessions.change` and the
-  plugin's own project. Whose chat it is stays the conversation policy's.
+  plugin's own project, and naming a chat for an issue needs a right to change
+  chats. Whose chat it is stays the conversation policy's.
+- A plugin looks after what it made, issues and chats alike, and is told which right a
+  refused call lacks: [managed work](managed-work.md).
 - Creating, sending and stopping are one right, `sessions.change`. A plugin that
   asked for one of them before the upgrade can do all three after it, start its
   chats in its own project, put an issue's agent lead there, and read what it

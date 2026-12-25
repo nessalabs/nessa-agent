@@ -10,6 +10,7 @@ use std::sync::mpsc;
 mod agent;
 #[cfg(unix)]
 mod bridge;
+mod capture;
 mod content_process;
 mod cookie_helper;
 mod download;
@@ -22,6 +23,7 @@ mod page_color;
 mod popup;
 mod profile;
 mod snapshot;
+mod swipe;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
@@ -68,6 +70,7 @@ enum Request {
         url: String,
         title: String,
     },
+    PageCame(String),
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
@@ -85,6 +88,11 @@ enum Request {
     #[cfg_attr(not(unix), allow(dead_code))]
     AgentAck {
         line: String,
+    },
+    SwipeAsk(nessa_browser_contracts::everyday::Ask),
+    SwipeAnswer {
+        gesture: u64,
+        raw: String,
     },
     HelperDone {
         run: nessa_browser_policy::RunId,
@@ -274,7 +282,14 @@ impl BrowserLoop {
                 }
                 Request::Page { key, page, body } => self.page(&key, &page, &body),
                 Request::Menu(id) => self.menu(&id),
-                Request::Note { key, url, title } => self.note(&key, &url, &title),
+                Request::Note { key, url, title } => {
+                    if let Some(child) = self.children.child_mut(&key) {
+                        child.note_visit(&url, &title);
+                    }
+                }
+                Request::PageCame(key) => {
+                    self.children.with_view(&key, BrowserChild::page_came);
+                }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
                 Request::AgentScript { ticket, raw } => {
                     let current = self
@@ -297,6 +312,10 @@ impl BrowserLoop {
                 Request::Described { run, raw, reply } => {
                     let _ = reply.send(self.agent.described(&run, &raw));
                 }
+                Request::SwipeAsk(ask) => self.ask_page(&ask),
+                Request::SwipeAnswer { gesture, raw } => {
+                    self.children.backend().swipes.answered(gesture, &raw);
+                }
                 Request::AgentAck { line } => self.agent.ack(&line),
                 Request::HelperDone { run, output } => self.helper_done(run, output),
                 Request::AgentCancel { line } => self.agent.abandon(&line),
@@ -317,6 +336,27 @@ impl BrowserLoop {
                     self.deliver(ticket, line);
                 }
             }
+        }
+    }
+
+    fn ask_page(&self, ask: &nessa_browser_contracts::everyday::Ask) {
+        let commands = self.commands.clone();
+        let gesture = ask.gesture;
+        let started = self.children.with_view(&ask.key, |child| {
+            let app = tauri::Manager::app_handle(&child.window).clone();
+            child.view.evaluate_script_in_world_with_callback(
+                agent::read_world(),
+                &swipe::ask_script(ask),
+                move |raw| {
+                    let commands = commands.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        commands.enqueue(Request::SwipeAnswer { gesture, raw });
+                    });
+                },
+            )
+        });
+        if started.and_then(Result::ok).is_none() {
+            self.children.backend().swipes.answered(gesture, "");
         }
     }
 
@@ -629,12 +669,30 @@ impl BrowserLoop {
 
     fn everyday(&mut self, query: everyday::EverydayQuery) -> everyday::EverydayAnswer {
         let Some(key) = query.key().map(str::to_owned) else {
+            if matches!(query, everyday::EverydayQuery::ClearHistory) {
+                for key in self.children.keys() {
+                    self.children.with_view(&key, BrowserChild::forget_trail);
+                }
+            }
             return everyday::answer_history(&self.children.backend().everyday, query);
         };
         let Some(child) = self.children.child_mut(&key) else {
             return everyday::EverydayAnswer::refused("Browser pane closed");
         };
-        child.answer(query)
+        match child.answer(query) {
+            everyday::EverydayAnswer::Load { url } => {
+                self.load(key, url);
+                everyday::EverydayAnswer::Ok
+            }
+            answer => answer,
+        }
+    }
+
+    fn load(&mut self, key: String, url: String) {
+        let Some(window) = self.children.with_view(&key, |child| child.window.clone()) else {
+            return;
+        };
+        let _ = self.children.apply(&window, key, Action::Navigate { url });
     }
 
     fn page(&mut self, key: &str, page: &str, body: &str) {
@@ -648,8 +706,12 @@ impl BrowserLoop {
             return;
         };
         let key = armed.key.clone();
-        if let Some(child) = self.children.child_mut(&key) {
-            child.run(armed.command);
+        let url = self
+            .children
+            .child_mut(&key)
+            .and_then(|child| child.run(armed.command));
+        if let Some(url) = url {
+            self.load(key, url);
         }
     }
 
@@ -747,7 +809,9 @@ pub enum Action {
         factor: f64,
     },
     Print,
+    #[serde(skip_deserializing)]
     Back,
+    #[serde(skip_deserializing)]
     Forward,
     Reload,
     OpenInBrowser,
@@ -807,8 +871,6 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
-    store_back: bool,
-    store_forward: bool,
     passkey_fallback: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
@@ -830,8 +892,6 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
-            store_back: false,
-            store_forward: false,
             passkey_fallback,
             blocked: None,
         }
@@ -1151,6 +1211,7 @@ struct PageRules<'a> {
     key: &'a str,
     private: bool,
     channel: &'a str,
+    settling: &'a str,
     gate: &'a Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
@@ -1160,10 +1221,20 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let window_started = rules.window.clone();
     let stores_finished = Rc::clone(rules.stores);
     let window_finished = rules.window.clone();
+    let builder = if everyday::LISTS {
+        let (commands, key) = (rules.commands.clone(), rules.key.to_owned());
+        builder.with_on_page_load_handler(move |event, _| {
+            if matches!(event, wry::PageLoadEvent::Started) {
+                commands.enqueue(Request::PageCame(key.clone()));
+            }
+        })
+    } else {
+        builder
+    };
     let commands = rules.commands.clone();
     let key = rules.key.to_owned();
     let private = rules.private;
-    let script = everyday::page_script(rules.channel);
+    let script = everyday::page_script(rules.channel, rules.settling);
     let gate = Rc::clone(rules.gate);
     let download_notice = rules.popups.notifier();
     let builder = rules.popups.secure_page(builder, move |request| {
@@ -1183,7 +1254,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world("void 0", agent::read_world())
+    .with_initialization_script_in_world(swipe::page_script(), agent::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
@@ -1330,12 +1401,14 @@ struct WryBrowser {
     commands: BrowserCommands,
     gate: Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
     enterprise: enterprise::EnterpriseSession,
+    swipes: swipe::Swipes,
 }
 
 impl WryBrowser {
     fn new(host: &'static dyn Host, commands: BrowserCommands) -> Self {
         Self {
             host,
+            swipes: swipe::Swipes::new(commands.clone()),
             everyday: Rc::new(std::cell::RefCell::new(everyday::EverydayStores::new())),
             commands,
             gate: enforce::gate(),
@@ -1417,12 +1490,17 @@ struct BrowserChild {
     everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
     host: &'static dyn Host,
     channel: String,
+    settling: String,
     blocked: std::cell::Cell<Option<&'static str>>,
+    swipes: swipe::Swipes,
+    trail: std::cell::RefCell<nessa_browser_contracts::everyday::Trail>,
+    seen: std::cell::RefCell<everyday::Seen>,
 }
 
 impl Drop for BrowserChild {
     fn drop(&mut self) {
         self.popups.release();
+        self.swipes.closed(&self.key);
         if self.private {
             if let Ok(mut stores) = self.everyday.try_borrow_mut() {
                 stores.private_closed();
@@ -1482,7 +1560,8 @@ impl NativeBrowser for WryBrowser {
             .unwrap_or_default();
         #[cfg(not(target_os = "linux"))]
         let visible = bounds.is_some();
-        let channel = everyday::page_channel();
+        let channel = everyday::page_secret();
+        let settling = everyday::page_secret();
         let view = {
             let rules = PageRules {
                 popups: &popups,
@@ -1492,6 +1571,7 @@ impl NativeBrowser for WryBrowser {
                 key,
                 private,
                 channel: &channel,
+                settling: &settling,
                 gate: &self.gate,
             };
             #[cfg(target_os = "linux")]
@@ -1610,7 +1690,17 @@ impl NativeBrowser for WryBrowser {
             profile.known_empty = false;
         }
         drop(profile);
+        self.swipes.opened(key, window, &view);
+        let trail = nessa_browser_contracts::everyday::Trail::open(
+            &self.everyday.borrow().kept(tab, private),
+            nessa_browser_contracts::page::PageUrl::parse(url.as_str())
+                .ok()
+                .as_ref(),
+        );
         Ok(BrowserChild {
+            trail: std::cell::RefCell::new(trail),
+            seen: std::cell::RefCell::default(),
+            swipes: self.swipes.clone(),
             key: key.to_owned(),
             popups,
             view,
@@ -1621,6 +1711,7 @@ impl NativeBrowser for WryBrowser {
             everyday: Rc::clone(&self.everyday),
             host: self.host,
             channel,
+            settling,
             blocked: std::cell::Cell::new(blocked),
         })
     }
@@ -1706,35 +1797,26 @@ impl NativeBrowser for WryBrowser {
                 self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }
-            Action::Read | Action::Back | Action::Forward => {
-                let (store_back, store_forward) = child.travel_flags();
+            Action::Read => {
                 let mut page = Page::at(
                     current_url(view)?,
-                    history(view, &action),
+                    child.ways(),
                     child.popups.passkey_fallback(),
                 );
-                page.store_back = store_back;
-                page.store_forward = store_forward;
-                let pending = if matches!(action, Action::Read) {
-                    page.audible = snapshot::playing_audio(view);
-                    probe(view)
-                } else {
-                    None
-                };
-                return Ok((Some(page), pending));
+                page.audible = snapshot::playing_audio(view);
+                return Ok((Some(page), probe(view)));
             }
             Action::Snapshot { full } => {
-                let (store_back, store_forward) = child.travel_flags();
-                let mut page = Page::at(
+                let page = Page::at(
                     current_url(view)?,
-                    history(view, &action),
+                    child.ways(),
                     child.popups.passkey_fallback(),
                 );
-                page.store_back = store_back;
-                page.store_forward = store_forward;
                 return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
             }
-            Action::Navigate { .. }
+            Action::Back
+            | Action::Forward
+            | Action::Navigate { .. }
             | Action::Show { .. }
             | Action::Publish { .. }
             | Action::Adopt { .. }

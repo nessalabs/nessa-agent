@@ -800,7 +800,7 @@ async fn serve_authenticated<S>(
     }
 }
 
-const FULL: &str = "busy";
+pub(super) const FULL: &str = "busy";
 
 pub(super) fn valid_product_request(frame: &RequestFrame) -> bool {
     frame.kind == "req" && !frame.id.is_empty() && frame.id.len() <= 256

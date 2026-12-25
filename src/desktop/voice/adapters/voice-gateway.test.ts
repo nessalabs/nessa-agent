@@ -1,5 +1,6 @@
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
+import { VoiceCallUnknown } from "../application/ports"
 import { voiceGateway, voiceKeyGateway } from "./voice-gateway"
 
 const refuses = (code: string) => () => {
@@ -88,4 +89,13 @@ it("starts a call about a chat or about decisions, and names a refusal's fix", a
     { grantId: "g" },
     { grantId: "g" },
   ])
+})
+
+it("DVOICE-006: only a call the gateway no longer knows is told apart from a failed renewal", async () => {
+  const renewing = (code: string) =>
+    voiceOver({ "voice.renewCall": refuses(code) }).voice.renewCall("g")
+  await expect(renewing("voice_grant_unknown")).rejects.toBeInstanceOf(VoiceCallUnknown)
+  await expect(renewing("temporarily_unavailable")).rejects.not.toBeInstanceOf(
+    VoiceCallUnknown,
+  )
 })

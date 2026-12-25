@@ -5,11 +5,14 @@ use nessa_agent_domain::agent_execution::{
     prompts::{PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder},
     sessions::SessionId,
 };
-use nessa_agent_engine::handles::{Actor, Aftermath, Agent, AgentParts, StartError, StartFault};
+use nessa_agent_engine::agent_execution::sessions::SessionManager;
+use nessa_agent_engine::handles::{
+    Actor, Aftermath, Agent, AgentParts, Models, StartError, StartFault,
+};
 use nessa_agent_ports::agent_execution::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
-    providers::ApprovalMode,
+    providers::{AgentProvider, ApprovalMode},
     sessions::SessionStorage,
 };
 use std::{fmt, path::PathBuf, sync::Arc};
@@ -133,11 +136,25 @@ impl AgentBuilder {
     /// [`StartError::Failed`]: a setting is wrong, or the session could not be
     /// opened.
     pub async fn open(self) -> Result<Agent, StartError> {
-        let parts = self.parts().map_err(|why| StartError::Failed {
+        let failed = |why| StartError::Failed {
             why,
             also: Aftermath::default(),
-        })?;
-        Agent::open(parts).await
+        };
+        let wanted = self.wanted().map_err(failed)?;
+        let (provider, models) = program(self.agent, wanted).map_err(failed)?;
+        let session = self.session.map(SessionId::new).transpose();
+        let session = session.map_err(|error| failed(setting(error)))?;
+        let storage = self.sessions.unwrap_or_else(adapters::sessions_in_memory);
+        Agent::open(AgentParts {
+            provider,
+            session: SessionManager::open(session, storage, adapters::commit_clock()).await?,
+            audit: self.audit,
+            actor: self.actor,
+            models: Some(models),
+            hooks: Vec::new(),
+            lifetime: None,
+        })
+        .await
     }
 
     /// [`Self::open`], then [`Agent::start`].
@@ -150,36 +167,30 @@ impl AgentBuilder {
         Ok(agent)
     }
 
-    fn parts(self) -> Result<AgentParts, StartFault> {
-        let session = self.session.map(SessionId::new).transpose();
-        let wanted = Wanted {
-            workspace: self.workspace,
-            model: self.model,
+    fn wanted(&self) -> Result<Wanted, StartFault> {
+        Ok(Wanted {
+            workspace: self.workspace.clone(),
+            model: self.model.clone(),
             approval_mode: self.approval_mode,
-            instructions: self.instructions.map(prompt).transpose()?,
+            instructions: self.instructions.clone().map(prompt).transpose()?,
             audit: self.audit.clone(),
-        };
-        let agent = self.agent;
-        let provider = agent.provider(wanted.clone())?;
-        let models = move |id: &str| {
-            agent.provider(Wanted {
-                model: Some(id.to_owned()),
-                approval_mode: ApprovalMode::Ask,
-                ..wanted.clone()
-            })
-        };
-        Ok(AgentParts {
-            provider,
-            storage: self.sessions.unwrap_or_else(adapters::sessions_in_memory),
-            session: session.map_err(setting)?,
-            commit_clock: adapters::commit_clock(),
-            audit: self.audit,
-            actor: self.actor,
-            models: Some(Arc::new(models)),
-            hooks: Vec::new(),
-            host_context: None,
         })
     }
+}
+
+fn program(
+    agent: Box<dyn AgentProgram>,
+    wanted: Wanted,
+) -> Result<(Arc<dyn AgentProvider>, Models), StartFault> {
+    let provider = agent.provider(wanted.clone())?;
+    let models = move |id: &str| {
+        agent.provider(Wanted {
+            model: Some(id.to_owned()),
+            approval_mode: ApprovalMode::Ask,
+            ..wanted.clone()
+        })
+    };
+    Ok((provider, Arc::new(models)))
 }
 
 fn prompt(text: String) -> Result<SystemPrompt, StartFault> {

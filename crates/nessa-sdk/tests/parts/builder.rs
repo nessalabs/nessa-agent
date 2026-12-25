@@ -102,7 +102,8 @@ async fn spec_embed_028_the_mode_of_the_builder_stands_in_no_models_way() {
     let auto = session()
         .model("claude-sonnet-5")
         .approval_mode(ApprovalMode::Auto);
-    let models = auto.parts().unwrap().models.unwrap();
+    let wanted = auto.wanted().unwrap();
+    let (_, models) = program(auto.agent, wanted).unwrap();
     for id in ["claude-haiku-4-5-20251001", "claude-opus-5"] {
         assert_eq!(models(id).err(), None, "{id}");
     }

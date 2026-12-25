@@ -10,19 +10,17 @@
 //! and protocol text, provider diagnostics, hook messages, paths, policy and
 //! agent ids — only names, typed reasons and numbers.
 
-use super::{ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure};
+use super::{
+    ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopCause, StopFailure,
+    StopFault,
+};
 use nessa_agent_engine::handles::{
-    EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError, SendError,
-    StartFault, StopError,
+    CloseError, EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError,
+    SendError, StartFault, StopError,
 };
-use nessa_agent_ports::agent_execution::{
-    agents::AgentError,
-    hooks::{HookError, HookFailure},
-    sessions::StorageError,
-};
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use std::fmt::Write as _;
 
-/// `close-incomplete(agent: closed, release: attachment-release(storage-io))`.
 pub fn refusal_causes(error: &ConversationError) -> String {
     let mut out = String::new();
     conversation(&mut out, error);
@@ -193,7 +191,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::Retirement(failures) => {
             let mut group = Group::new(out, "retirement");
             for (_, error) in failures {
-                agent(group.cause(""), error);
+                stop_fault(group.cause(""), error);
             }
             return group.end();
         }
@@ -204,7 +202,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
             }
             return group.end();
         }
-        E::Agent(error) => return agent(out, error),
+        E::AgentKept(fault) => return stop_fault(out, fault),
         E::Closed => "closed",
         E::IdTaken => "id-taken",
         E::Unresolved => "unresolved",
@@ -299,7 +297,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
     }
     match stop {
         Some(StopFailure::OverBudget) => group.cause("stop").push_str("over-budget"),
-        Some(StopFailure::Failed(error)) => agent(group.cause("stop"), error),
+        Some(StopFailure::Failed(error)) => stop_fault(group.cause("stop"), error),
         None => {}
     }
     for (label, failure) in [
@@ -329,154 +327,40 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
     group.end();
 }
 
-/// The failure a nested `Result` carries, if it failed.
-fn failed<T>(result: &Result<T, AgentError>) -> Option<&AgentError> {
-    result.as_ref().err()
+fn stop_fault(out: &mut String, fault: &StopFault) {
+    let mut group = Group::new(out, "agent-kept");
+    for cause in fault.causes() {
+        stop_cause(group.cause(""), cause);
+    }
+    group.end();
 }
 
-fn agent(out: &mut String, error: &AgentError) {
-    use AgentError as A;
-    let name = match error {
-        A::AttachmentUnavailable(phase) => return typed(out, "attachment", phase),
-        A::AttachmentAuthorizationStale => "attachment-authorization-stale",
-        A::OutputRetentionLimit => "output-retention-limit",
-        A::DiagnosticLimit => "diagnostic-limit",
-        A::Configuration(_) => "configuration",
-        A::SubmissionConflict => "submission-conflict",
-        A::SubmissionUnresolved => "submission-unresolved",
-        A::ExecutionObservation {
-            error,
-            execution_result,
-        } => {
-            let mut group = Group::new(out, "execution-observation");
-            agent(group.cause(""), error);
-            if let Some(execution) = execution_result.as_deref().and_then(failed) {
-                agent(group.cause("execution"), execution);
-            }
+fn stop_cause(out: &mut String, cause: &StopCause) {
+    let name = match cause {
+        StopCause::Close(CloseError::Kept { left, .. }) => return typed(out, "close-kept", left),
+        StopCause::Close(CloseError::Unrecorded { missing, .. }) => {
+            return typed(out, "close-unrecorded", missing)
+        }
+        StopCause::Close(CloseError::Interrupted { .. }) => "close-interrupted",
+        StopCause::Close(_) => "close",
+        StopCause::Unreleased => "unreleased",
+        StopCause::LeaseUnsaved(error) => {
+            let mut group = Group::new(out, "lease-unsaved");
+            storage_cause(group.cause(""), error);
             return group.end();
         }
-        A::MultipleOperationFailures {
-            first_error,
-            subsequent_error,
-        } => {
-            let mut group = Group::new(out, "multiple-operation-failures");
-            agent(group.cause("first"), first_error);
-            agent(group.cause("then"), subsequent_error);
+        StopCause::Decline {
+            missing: Some(missing),
+            ..
+        } => return typed(out, "decline-unrecorded", missing),
+        StopCause::Decline { missing: None, .. } => "decline",
+        StopCause::MarkKept(error) => {
+            let mut group = Group::new(out, "mark-kept");
+            storage_cause(group.cause(""), error);
             return group.end();
         }
-        A::OperationAndCleanupFailure {
-            operation_error,
-            cleanup_error,
-        } => {
-            let mut group = Group::new(out, "operation-and-cleanup");
-            agent(group.cause("operation"), operation_error);
-            agent(group.cause("cleanup"), cleanup_error);
-            return group.end();
-        }
-        A::Scheduling(error) => return typed(out, "scheduling", error),
-        A::StorageDuringClose {
-            error,
-            cleanup_result,
-        } => {
-            let then = failed(cleanup_result);
-            return storage_then(out, "storage-during-close", error, "cleanup", then);
-        }
-        A::Storage(error) => return storage_cause(out, error),
-        A::StorageInitialization {
-            error,
-            cleanup_result,
-        } => {
-            let then = failed(cleanup_result);
-            return storage_then(out, "storage-initialization", error, "cleanup", then);
-        }
-        A::StorageAfterExecution {
-            error,
-            execution_result,
-        } => {
-            let then = failed(execution_result);
-            return storage_then(out, "storage-after-execution", error, "execution", then);
-        }
-        A::Unsupported(_) => "unsupported",
-        A::InvalidInput(_) => "invalid-input",
-        A::RefusedAfterSave => "refused-after-save",
-        A::AfterSaveUnavailable => "after-save-unavailable",
-        A::UnknownApp(error) => return typed(out, "unknown-app", error),
-        A::UserFile(error) => return typed(out, "user-file", error),
-        A::UserImage(error) => return typed(out, "user-image", error),
-        A::ImageInputRefused(refusal) => return typed(out, "image-input-refused", refusal),
-        A::MessageTooLarge {
-            encoded_bytes,
-            max_bytes,
-        } => {
-            let mut group = Group::new(out, "message-too-large");
-            let _ = write!(group.cause("bytes"), "{encoded_bytes}");
-            let _ = write!(group.cause("max"), "{max_bytes}");
-            return group.end();
-        }
-        A::Busy => "busy",
-        A::ApprovalModeChanged => "approval-mode-changed",
-        A::Closed => "closed",
-        A::AgentUnavailable => "agent-unavailable",
-        A::SteeringUnconfirmed => "steering-unconfirmed",
-        A::StalePermission => "stale-permission",
-        A::Protocol(_) => "protocol",
-        A::AuthenticationRequired { .. } => "authentication-required",
-        A::ContextNotRestored { .. } => "context-not-restored",
-        A::UsageLimitReached(limit) => {
-            let mut group = Group::new(out, "usage-limit");
-            let _ = write!(group.cause("provider"), "{:?}", limit.provider());
-            let _ = write!(group.cause("recovery"), "{:?}", limit.recovery());
-            if let Some(resets_at_ms) = limit.resets_at_ms() {
-                let _ = write!(group.cause("resets-at-ms"), "{resets_at_ms}");
-            }
-            return group.end();
-        }
-        A::Provider { code, .. } => {
-            let mut group = Group::new(out, "provider");
-            let _ = write!(group.cause("code"), "{code}");
-            return group.end();
-        }
-        A::Transport(_) => "socket",
-        A::AgentExited(_) => "agent-exited",
-        A::Deadline => "deadline",
-        A::StartupDeadline(step) => {
-            let mut group = Group::new(out, "startup-deadline");
-            group.cause("").push_str(step.as_str());
-            return group.end();
-        }
-        A::Backpressure => "backpressure",
-        A::CleanupUncertain => "cleanup-uncertain",
-        A::AuditFailure => "audit",
-        A::AuditAndCleanupFailure => "audit-and-cleanup",
-        A::PermissionAnswerDeliveryAndAuditFailure {
-            delivery_error,
-            cleanup_error,
-        } => {
-            let mut group = Group::new(out, "permission-answer-delivery-and-audit");
-            agent(group.cause("delivery"), delivery_error);
-            if let Some(cleanup) = cleanup_error {
-                agent(group.cause("cleanup"), cleanup);
-            }
-            return group.end();
-        }
-        A::BeforeInvocationHook(failure) => {
-            let mut group = Group::new(out, "before-invocation-hook");
-            hook(group.cause(""), failure);
-            return group.end();
-        }
-        A::AfterInvocationHooks {
-            failures,
-            execution_result,
-        } => {
-            let mut group = Group::new(out, "after-invocation-hooks");
-            for failure in failures {
-                hook(group.cause(""), failure);
-            }
-            if let Some(execution) = failed(execution_result) {
-                agent(group.cause("execution"), execution);
-            }
-            return group.end();
-        }
+        StopCause::GatewayStopping => "gateway-stopping",
+        StopCause::OutOfTime => "out-of-time",
     };
     out.push_str(name);
 }
@@ -533,31 +417,6 @@ fn provider(out: &mut String, why: &ProviderFault) {
 fn typed(out: &mut String, name: &str, reason: &impl std::fmt::Debug) {
     let mut group = Group::new(out, name);
     let _ = write!(group.cause(""), "{reason:?}");
-    group.end();
-}
-
-/// A hook by its registration index, never its failure text.
-fn hook(out: &mut String, failure: &HookFailure) {
-    let kind = match failure.error {
-        HookError::Failed(_) => "failed",
-        HookError::Panicked => "panicked",
-    };
-    let _ = write!(out, "hook-{}-{kind}", failure.index);
-}
-
-/// A storage failure, then what the operation it interrupted ended in.
-fn storage_then(
-    out: &mut String,
-    name: &str,
-    error: &StorageError,
-    label: &str,
-    then: Option<&AgentError>,
-) {
-    let mut group = Group::new(out, name);
-    storage_cause(group.cause(""), error);
-    if let Some(then) = then {
-        agent(group.cause(label), then);
-    }
     group.end();
 }
 
@@ -628,14 +487,16 @@ mod tests {
     #[test]
     fn a_close_keeps_the_release_failure_its_code_drops() {
         let error = ConversationError::CloseIncomplete {
-            agent: Box::new(ConversationError::Agent(AgentError::Closed)),
+            agent: Box::new(ConversationError::AgentKept(
+                StopCause::GatewayStopping.into(),
+            )),
             release: Box::new(ConversationError::AttachmentRelease(Box::new(
                 ConversationError::Storage(StorageError::Busy),
             ))),
         };
         assert_eq!(
             refusal_causes(&error),
-            "close-incomplete(agent: closed, release: attachment-release(storage-busy))"
+            "close-incomplete(agent: agent-kept(gateway-stopping), release: attachment-release(storage-busy))"
         );
     }
 
@@ -663,10 +524,13 @@ mod tests {
             refusal_causes(&error),
             "child-creation-refused(child-creation-refused(storage-busy))"
         );
-        let error = ConversationError::ChildCreationRefused(Box::new(ConversationError::Agent(
-            AgentError::Transport("/home/someone/private-socket".into()),
+        let error = ConversationError::ChildCreationRefused(Box::new(ConversationError::Start(
+            StartFault::Provider(ProviderFault::Lost("/home/someone/private-socket".into())),
         )));
-        assert_eq!(refusal_causes(&error), "child-creation-refused(socket)");
+        assert_eq!(
+            refusal_causes(&error),
+            "child-creation-refused(provider-lost)"
+        );
     }
 
     #[test]
@@ -690,24 +554,24 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_reason_is_kept_and_hook_text_is_not() {
-        let error = ConversationError::Agent(AgentError::AfterInvocationHooks {
-            failures: vec![
-                HookFailure {
-                    index: 0,
-                    error: HookError::Failed("/home/someone/secret".into()),
-                },
-                HookFailure {
-                    index: 2,
-                    error: HookError::Panicked,
-                },
-            ],
-            execution_result: Box::new(Err(AgentError::Busy)),
-        });
+    fn a_kept_agent_names_every_cause_and_never_its_text() {
+        let decline = StopCause::Decline {
+            missing: None,
+            said: "/home/someone/secret".into(),
+        };
+        let fault = StopFault::check([
+            StopCause::Unreleased,
+            StopCause::LeaseUnsaved(StorageError::Io("/home/someone/secret".into())),
+            decline,
+        ]);
         assert_eq!(
-            refusal_causes(&error),
-            "after-invocation-hooks(hook-0-failed, hook-2-panicked, execution: busy)"
+            refusal_causes(&ConversationError::AgentKept(fault.unwrap_err())),
+            "agent-kept(unreleased, lease-unsaved(storage-io), decline)"
         );
+    }
+
+    #[test]
+    fn a_typed_reason_is_kept() {
         let lease = ConversationError::LeaseRefused(
             nessa_agent_domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy,
         );
@@ -716,7 +580,9 @@ mod tests {
 
     #[test]
     fn a_leaf_is_its_name_and_never_its_text() {
-        let error = ConversationError::Agent(AgentError::Transport("/home/someone/socket".into()));
-        assert_eq!(refusal_causes(&error), "socket");
+        let error = ConversationError::Start(StartFault::Provider(ProviderFault::Lost(
+            "/home/someone/socket".into(),
+        )));
+        assert_eq!(refusal_causes(&error), "provider-lost");
     }
 }

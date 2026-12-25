@@ -2,6 +2,7 @@ import type { SessionView } from "@nessa/client/internal"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.ts"
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"
+import { listedModels, otherModel } from "../pages/listed-models.ts"
 import { newChat, preparedMessage, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
@@ -202,6 +203,39 @@ const answerReview: Action = {
       }
       return
     }
+  },
+}
+
+const changeModel: Action = {
+  name: "change-model",
+  async run(context, random) {
+    const ids = chatsOf(context.world)
+    if (ids.length === 0) return
+    const client = await context.people.owner.app()
+    const conversationId = random.pick(ids)
+    const view = await client.sessions
+      .get({ sessionId: conversationId })
+      .catch(() => null)
+    const models = await listedModels(client).catch(() => [])
+    const now = models.find(
+      (each) =>
+        each.agent === view?.runtime?.agent && each.modelId === view.runtime.model,
+    )
+    const other = otherModel(models, now)
+    if (!other) return
+    await client.sessions
+      .setModel({ sessionId: conversationId, model: other.modelId })
+      .catch(() => undefined)
+  },
+}
+
+const closeChat: Action = {
+  name: "close-chat",
+  async run(context, random) {
+    const ids = chatsOf(context.world)
+    if (ids.length === 0) return
+    const client = await context.people.owner.app()
+    await client.sessions.close({ sessionId: random.pick(ids) }).catch(() => undefined)
   },
 }
 
@@ -415,7 +449,7 @@ export default modelRun({
     agents: { codex: mock.codex() },
     records: [conversationRecords],
   },
-  actions: [sendTurn, steerTurn, stopTurn, answerReview],
+  actions: [sendTurn, steerTurn, stopTurn, answerReview, changeModel, closeChat],
   invariants: [],
   settle: settleAtRest,
   atEnd: [noChatLeftAtWork, everyMessageEndedOnce, transcriptCompleteAtRest],

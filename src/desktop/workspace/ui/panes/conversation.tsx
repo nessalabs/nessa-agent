@@ -38,14 +38,14 @@ import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
+import { useUnsendable } from "./composer-unsendable"
 import { useComposerProfile } from "./composer-profile"
 import { useSendWaits } from "../use-send-waits"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
 import "./conversation.css"
 
-/** The docked composer is always a card; only a home opens into a page. */
-const stayCard = () => {}
+const nothing = () => {}
 
 /** A session's unsent text, held in the workspace so it outlives a change of layout. */
 function useComposerText(sessionId: string) {
@@ -132,6 +132,7 @@ export const PaneHome = memo(function PaneHome({
   const voice = useComposerVoice(sessionId)
   const quotes = useComposerQuotes(sessionId)
   const sendHeld = useSendWaits(sessionId)
+  const unsendable = useUnsendable(draft, quotes.quotes)
   const sendHome = () =>
     onSend(sessionId, {
       draft,
@@ -147,6 +148,7 @@ export const PaneHome = memo(function PaneHome({
       models={models}
       profile={profile}
       onSend={sendHeld ? undefined : sendHome}
+      unsendable={unsendable}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -172,7 +174,7 @@ export const Conversation = memo(function Conversation({
   sessionId,
   onHeadingVisible,
   arrival = null,
-  onArrivalDone = stayCard,
+  onArrivalDone = nothing,
 }: {
   sessionId: string
   onHeadingVisible: (visible: boolean) => void
@@ -273,6 +275,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendHeld = useSendWaits(sessionId)
+  const unsendable = useUnsendable(draft, quotes.quotes)
   const sendDraft = () =>
     send({
       draft,
@@ -287,13 +290,13 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         text={draft?.text ?? ""}
         onTextChange={onTextChange}
         page={false}
-        onPageChange={stayCard}
         model={model}
         models={models}
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
         onSend={sendHeld ? undefined : sendDraft}
+        unsendable={unsendable}
         profile={profile}
         onStop={stop}
         voice={voice}
@@ -324,6 +327,7 @@ function GuestFoot({
   const given = offers("conversation", viewer)
   const { send } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
+  const unsendable = useUnsendable(draft)
   const [refused, setRefused] = useState(false)
   const sendHeld = useSendWaits(sessionId)
   const away = useAway(sessionId)
@@ -360,7 +364,6 @@ function GuestFoot({
         text={text}
         onTextChange={onTextChange}
         page={false}
-        onPageChange={stayCard}
         model={undefined}
         models={noModels}
         settings={false}
@@ -376,6 +379,7 @@ function GuestFoot({
                   )
               }
         }
+        unsendable={unsendable}
         placeholder={given.comment ? "Comment…" : "Reply…"}
       />
     </>

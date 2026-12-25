@@ -323,7 +323,7 @@ impl ConversationService {
         let invocations = match self.live_now(thread, caller).await {
             Ok(Some(live)) => live
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .map(|snapshot| snapshot.invocations),

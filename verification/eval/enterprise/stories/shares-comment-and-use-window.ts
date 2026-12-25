@@ -103,7 +103,7 @@ export default story(
         const home = ownerPage.locator(
           "[data-pane-key][data-pane-focused] .workspace-pane-home",
         )
-        const field = home.locator("textarea")
+        const field = home.locator("[data-composer-field]")
         await field.waitFor({ timeout: 15_000 })
         await field.fill(opening)
         await home.getByRole("button", { name: "Send", exact: true }).click({
@@ -163,7 +163,7 @@ export default story(
 
         const reading = await openSharedChat(otherPage, conversationId, "read", abort)
         assert.equal(await reading.locator("[data-shared-read-only]").isVisible(), true)
-        assert.equal(await reading.locator("textarea").count(), 0)
+        assert.equal(await reading.locator("[data-composer-field]").count(), 0)
         await assertNoOwnerControls(otherPage, reading, "read")
         await waitFor(
           async () => ((await otherPage.textContent("body")) ?? "").includes(opening),
@@ -185,7 +185,7 @@ export default story(
         await assertNoOwnerControls(otherPage, commenting, "comment")
 
         const remark = `shared comment ${seed}`
-        await commenting.locator("textarea").fill(remark)
+        await commenting.locator("[data-composer-field]").fill(remark)
         await commenting.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })

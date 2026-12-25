@@ -19,6 +19,7 @@ import {
 } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
+import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
@@ -61,7 +62,7 @@ const preloadAfterMs = 1500
 function usePreloadedSurfaces() {
   useEffect(() => {
     const timer = window.setTimeout(
-      () => void preloadInTurn(everySurface()),
+      () => void preloadInTurn([composerEditorSurface, ...everySurface()]),
       preloadAfterMs,
     )
     return () => window.clearTimeout(timer)

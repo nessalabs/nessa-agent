@@ -614,7 +614,7 @@ impl ConversationService {
             .ok_or(ConversationError::Unavailable)?;
         let snapshot = live
             .agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .ok_or(ConversationError::Unavailable)?;

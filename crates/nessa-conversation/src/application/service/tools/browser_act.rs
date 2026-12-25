@@ -1276,7 +1276,7 @@ impl ConversationService {
             .ok_or_else(|| "browser_unavailable".to_owned())?;
         let snapshot = live
             .agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .ok_or_else(|| "browser_unavailable".to_owned())?;

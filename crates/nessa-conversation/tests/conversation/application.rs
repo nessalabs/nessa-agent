@@ -1,12 +1,13 @@
 //! Shared conversation ownership and admission tests use real SDK scheduling.
 use super::{
-    service::attachment_failure_message, ConversationAgent, ConversationAgents, ConversationCaller,
+    service::startup_failure, ConversationAgent, ConversationAgents, ConversationCaller,
     ConversationCreation, ConversationCreationAudit, ConversationCreationAuditRecord,
     ConversationDependencies, ConversationError, ConversationFuture, ConversationLimits,
     ConversationOwnershipState, ConversationRepository, ConversationService,
     ProviderSessionErasers, RequestedAgent, RequestedConversation, RuntimeReadiness,
     SubmissionMode, SubmittedMessage, UnfinishedDeletions,
 };
+use crate::application::StopCause;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord,
@@ -25,6 +26,7 @@ use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, MessageChunk, MessageId},
     permissions::PermissionAuthorityError,
 };
+use nessa_agent_engine::handles::CloseError;
 use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::executions::{
     ExecutionController, ExecutionEvent, ExecutionUpdate,
@@ -1054,10 +1056,7 @@ use nessa_agent_domain::{
     effective_capabilities::value_objects::EffectiveCapabilities,
 };
 use nessa_agent_ports::agent_execution::{
-    agents::{
-        AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-        AttachmentFailureCode,
-    },
+    agents::{AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep},
     permissions::PermissionSelectionState,
     providers::{
         AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
@@ -1096,51 +1095,82 @@ fn caller(surface: &str, action: &str) -> ConversationCaller {
 }
 
 #[test]
-fn attachment_failure_messages_follow_only_their_typed_category() {
-    for (code, expected) in [
+fn a_failed_start_is_shown_by_its_kind() {
+    use nessa_agent_engine::handles::{EvidenceFault, ProviderFault, StartFault};
+    use nessa_session_view::view::ConversationStartupFailureCode as Code;
+    let exited =
+        |code, signal| StartFault::Provider(ProviderFault::Exited(AgentExit { code, signal }));
+    for (fault, held, code, expected) in [
         (
-            AttachmentFailureCode::Audit,
+            StartFault::Unrecorded(EvidenceFault::Audit),
+            false,
+            Code::Audit,
             "Required attachment audit was not acknowledged.",
         ),
         (
-            AttachmentFailureCode::Provider,
+            StartFault::Provider(ProviderFault::Silent),
+            false,
+            Code::Provider,
             "The agent provider could not attach.",
         ),
         (
-            AttachmentFailureCode::Storage,
+            StartFault::Interrupted,
+            false,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Store(StorageError::Busy),
+            false,
+            Code::Storage,
             "Attachment state could not be saved.",
         ),
         (
-            AttachmentFailureCode::Cleanup,
+            StartFault::Provider(ProviderFault::BrokeProtocol("torn".into())),
+            true,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Interrupted,
+            true,
+            Code::Cleanup,
             "Attachment cleanup could not be confirmed.",
         ),
         (
-            AttachmentFailureCode::AgentUnavailable,
+            StartFault::NotOffered,
+            false,
+            Code::AgentUnavailable,
             "This gateway does not offer the conversation's agent right now.",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: Some(3),
-                signal: None,
-            }),
+            StartFault::ContextNotRestored { said: None },
+            false,
+            Code::ContextNotRestored,
+            "The agent could not reopen this chat's saved session.",
+        ),
+        (
+            exited(Some(3), None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (exit code 3)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: None,
-                signal: Some(9),
-            }),
+            exited(None, Some(9)),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (signal 9)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit::default()),
+            exited(None, None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start",
         ),
     ] {
-        let message = attachment_failure_message(code);
-        assert_eq!(message, expected);
-        assert!(!message.is_empty());
-        assert!(message.len() <= 2048);
+        let shown = startup_failure(&fault, held);
+        assert_eq!((shown.code, shown.message.as_str()), (code, expected));
+        assert_eq!(shown.exit.is_some(), code == Code::AgentExited);
     }
 }
 async fn completed(service: &ConversationService, id: &ConversationId, count: usize) {
@@ -4505,9 +4535,11 @@ async fn delete_after_a_held_opening(
     assert!(
         matches!(
             failures.stop,
-            Some(crate::application::StopFailure::Failed(
-                AgentError::CleanupUncertain
-            ))
+            Some(crate::application::StopFailure::Failed(ref fault))
+                if matches!(
+                    fault.first(),
+                    StopCause::Unreleased | StopCause::Close(CloseError::Kept { .. })
+                )
         ),
         "{failures:?}"
     );

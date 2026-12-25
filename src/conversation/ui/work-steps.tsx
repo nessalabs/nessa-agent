@@ -1,6 +1,6 @@
 import { ToolPayload } from "./tool-payload"
 import { ToolCall, ToolCallTrigger, ToolCallContent } from "@nessa-ui/react/tool-call"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "./agent-markdown"
 import type { AgentToolView, WorkStep } from "./agent-transcript-view"
 
 /**
@@ -14,7 +14,7 @@ export default function WorkSteps({ work }: { work: WorkStep[] }) {
       {work.map((step) => (
         <div key={step.key}>
           {/* What the agent said on the way is prose it wrote, not a thought. */}
-          {step.text !== undefined && <ReplyMarkdown>{step.text}</ReplyMarkdown>}
+          {step.text !== undefined && <AgentMarkdown>{step.text}</AgentMarkdown>}
           {step.thought !== undefined && (
             <p className="text-sm whitespace-pre-wrap text-muted-foreground">
               {step.thought}

@@ -9,6 +9,7 @@ import {
   sendFromDock,
   waitForTurn,
 } from "../turns.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 
 export default story(
   {
@@ -74,7 +75,7 @@ export default story(
       const staged = await client.sessions.get({ sessionId: conversationId })
       assert.equal(staged.runtime?.model, current.modelId)
       assert.equal(staged.modelChange, undefined)
-      assert.equal(await box.inputValue(), draft)
+      assert.equal(await messageText(box), draft)
       assert.equal(
         await dock.getByRole("button", { name: "Stop", exact: true }).count(),
         1,
@@ -96,7 +97,7 @@ export default story(
         abort,
         "original review turn to complete",
       )
-      assert.equal(await box.inputValue(), draft)
+      assert.equal(await messageText(box), draft)
 
       await codex.queueTurn({
         steps: [

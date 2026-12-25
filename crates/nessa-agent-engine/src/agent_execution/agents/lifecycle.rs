@@ -117,9 +117,9 @@ struct OwnedWork {
 /// A message under the id it was sent with, and its run that this agent holds. They
 /// differ when the message goes on after a restart.
 #[derive(Clone)]
-pub(super) struct Named {
-    pub(super) message: ExecutionId,
-    pub(super) run: ExecutionId,
+pub(crate) struct Named {
+    pub(crate) message: ExecutionId,
+    pub(crate) run: ExecutionId,
 }
 /// Who asked the agent program to stop one turn. An ask counts from the moment it is
 /// made, until the program refuses it: an answer that got lost may have stopped the turn.
@@ -762,7 +762,7 @@ impl SessionLifecycle {
         let mut unfinished: Vec<_> = state
             .work
             .iter()
-            .filter_map(|(id, work)| Some((*id, (work.message.clone()?.message, work.stage()))))
+            .filter_map(|(id, work)| Some((*id, (work.message.clone()?, work.stage()))))
             .collect();
         unfinished.sort_unstable_by_key(|(id, _)| *id);
         Reading {
@@ -770,6 +770,8 @@ impl SessionLifecycle {
             unfinished: unfinished.into_iter().map(|(_, found)| found).collect(),
             may_hold_program: starts || self.attachment.may_hold_resources(),
             program_group,
+            attachment: Self::status(&state),
+            running: state.active.as_ref().map(|active| active.id.clone()),
         }
     }
     pub(super) fn close_for_good(&self) {
@@ -811,8 +813,10 @@ impl SessionLifecycle {
         (closer, self.start_stop_locked(&mut state, request, false))
     }
     pub(super) fn attachment_status(&self) -> AttachmentStatus {
-        let state = self.state.lock().expect("session lifecycle");
-        let phase = Self::phase(&state);
+        Self::status(&self.state.lock().expect("session lifecycle"))
+    }
+    fn status(state: &State) -> AttachmentStatus {
+        let phase = Self::phase(state);
         let failure = match &state.attachment {
             AttachmentState::Failed { failure, .. } => Some(failure.clone()),
             _ => None,

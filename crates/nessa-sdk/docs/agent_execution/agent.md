@@ -31,7 +31,7 @@ turn's `Initiation`: `Submitter::owner` for the conversation's owner. Every turn
 tools run unchecked for now; the record says so. The SDK does not guess token counts
 or treat a caller-supplied principal string as authenticated identity. See the
 [complete queued interaction](../../../nessa-agent-engine/src/agent_execution/agents/agent.rs)
-and the [executable provider composition example](../../examples/claude_acp.rs) for composition.
+and the [outside example](../../examples/outside) for a program of its own.
 
 Omit the local key with `SessionManager::open(None, storage, clock)` to create a fresh
 UUID v4 session. For a named or existing session, pass `Some(SessionId::new("test-session")?)`.

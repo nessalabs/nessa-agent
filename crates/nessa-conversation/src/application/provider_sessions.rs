@@ -17,10 +17,6 @@ use std::{
 /// an answer means is the agent's binding's to say, so an implementation
 /// reports it as that binding reports it and claims nothing more: an agent
 /// that archives is not reported as having erased.
-///
-/// # Errors
-/// [`ConversationError::Agent`] with the typed reason the agent could not be
-/// asked or refused; the deletion stays unfinished and is asked again.
 pub trait ProviderSessionEraser: Send + Sync {
     fn erase(&self, session: ExecutionSessionId) -> ConversationFuture<'_, ProviderSessionErasure>;
     /// As [`Self::erase`], for a session an agent kept while it worked in a

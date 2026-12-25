@@ -305,7 +305,7 @@ async fn spec_provider_012_source_selection() {
     client.send(
         "create",
         "issues.create",
-        json!({"projectId":"default","title":"local"}),
+        json!({"requestId":"create","projectId":"default","title":"local"}),
     );
     assert_eq!(
         client.reply("create").await.0["error"]["code"],

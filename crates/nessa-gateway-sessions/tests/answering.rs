@@ -412,10 +412,10 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::DeferredSourceChanged,
         E::RevisionChanged,
         E::Review(ReviewError::NotWaiting),
-        E::Agent(AgentError::Closed),
+        E::Closed,
     ];
     let own = if METHODS[..COMMANDS].contains(&method) {
-        vec![E::Audit, E::Agent(AgentError::AgentUnavailable)]
+        vec![E::Audit, E::not_started(&AgentError::AgentUnavailable)]
     } else {
         Vec::new()
     };

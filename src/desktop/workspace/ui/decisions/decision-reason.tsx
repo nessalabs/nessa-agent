@@ -8,6 +8,7 @@ import {
   reasonAsksPerWindow,
 } from "../../model/decision-insights"
 import { useCallSource, useInsights, useInsightsSource } from "./decision-ports"
+import { composing } from "../../../ui/composing"
 
 export function useDictation(onText: (text: string) => void) {
   const source = useCallSource()
@@ -249,7 +250,7 @@ export function ReasonDock({
                 onDone()
                 return
               }
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (event.key === "Enter" && !composing(event)) {
                 event.preventDefault()
                 save()
               }

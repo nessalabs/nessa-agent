@@ -1,4 +1,5 @@
 /** First-send motion: read the origin before send, observe the destination after layout. */
+import { composerFieldSelector } from "../../../model/composer-field"
 import { durationToken, motionToken } from "../../../adapters/motion"
 
 /** Owned by the arrival adapter while its destinations await their first layout. */
@@ -17,7 +18,7 @@ export interface Arrival {
 /** Read the still-mounted home, before the command changes its DOM. */
 export function captureArrival(home: HTMLElement | null): Arrival | null {
   const composer = home?.querySelector<HTMLElement>(".desktop-composer")
-  const text = composer?.querySelector("textarea")
+  const text = composer?.querySelector(composerFieldSelector)
   if (!composer || !text) return null
   const duration = durationToken(composer, "--desktop-arrival")
   if (duration === 0) return null

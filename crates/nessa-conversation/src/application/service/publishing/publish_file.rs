@@ -217,7 +217,7 @@ impl ConversationService {
                 .await
                 .map_err(PublishFileError::of_service)?;
             live.agent
-                .session_manager()
+                .session()
                 .while_lease_writes(&lease, placed.record(write(owner)))
                 .await
                 .map_err(|_| PublishFileError::LeaseEnded)?
@@ -255,7 +255,7 @@ impl ConversationService {
             let taking = service.take_live(&conversation, &listed, &save);
             let taken = live
                 .agent
-                .session_manager()
+                .session()
                 .while_lease_writes(&lease, taking)
                 .await
                 .map_err(|_| PublishFileError::LeaseEnded)?

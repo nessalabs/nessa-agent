@@ -31,8 +31,7 @@ use crate::timer::clock;
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
 };
-use nessa_agent_engine::handles::StopError;
-use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
+use nessa_agent_engine::handles::{Phase, StopError};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
@@ -526,8 +525,8 @@ impl ConversationService {
             return Err(ConversationError::DrivePolicyUnenforceable);
         }
         let _ = live.join_attachment_owner().await;
-        if live.agent.attachment_status().phase() != AttachmentPhase::Attached
-            || live.agent.approval_mode() != Some(ProviderApprovalMode::Ask)
+        if live.agent.state().phase() != Phase::Ready
+            || live.agent.settings().approval_mode() != Some(ProviderApprovalMode::Ask)
         {
             return Err(ConversationError::DrivePolicyUnenforceable);
         }
@@ -558,7 +557,7 @@ impl ConversationService {
     ) -> Result<bool, ConversationError> {
         let shared_turn = live
             .agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .is_some_and(|snapshot| {
@@ -593,7 +592,7 @@ impl ConversationService {
             let Some(live) = self.live(&id).await else {
                 continue;
             };
-            let Some(snapshot) = live.agent.session_manager().snapshot().await else {
+            let Some(snapshot) = live.agent.session().snapshot().await else {
                 continue;
             };
             let turns: Vec<(ExecutionId, String)> = snapshot
@@ -730,12 +729,7 @@ impl ConversationService {
         ) else {
             return;
         };
-        if let Some(turn) = live
-            .handle
-            .acting_as(actor.into())
-            .turn(turn.as_str())
-            .await
-        {
+        if let Some(turn) = live.agent.acting_as(actor.into()).turn(turn.as_str()).await {
             match turn.stop().await {
                 Ok(_) | Err(StopError::Ended) => {}
                 Err(error) => tracing::warn!(%id, %error, "a shared turn could not be stopped"),
@@ -805,7 +799,7 @@ impl ConversationService {
             let Some(live) = self.live(&id).await else {
                 continue;
             };
-            let Some(snapshot) = live.agent.session_manager().snapshot().await else {
+            let Some(snapshot) = live.agent.session().snapshot().await else {
                 continue;
             };
             let shared = snapshot.invocations.iter().any(|invocation| {

@@ -398,12 +398,12 @@ rl.on("line", (line) => {
           await browserPage.keyboard.press("ControlOrMeta+KeyN")
           const browserHome = browserPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
           await waitFor(
-            () => browserHome.locator("textarea").count(),
+            () => browserHome.locator("[data-composer-field]").count(),
             (count) => count > 0,
             abort,
             "new session composer in host open browser",
           )
-          await browserHome.locator("textarea").fill(browserPrompt)
+          await browserHome.locator("[data-composer-field]").fill(browserPrompt)
           await browserHome.getByRole("button", { name: "Send" }).click()
 
           const browserChatId = await waitFor(
@@ -505,12 +505,12 @@ rl.on("line", (line) => {
           await desktopPage.keyboard.press("ControlOrMeta+KeyN")
           const desktopHome = desktopPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
           await waitFor(
-            () => desktopHome.locator("textarea").count(),
+            () => desktopHome.locator("[data-composer-field]").count(),
             (count) => count > 0,
             abort,
             "new session composer in desktop host Conversations",
           )
-          await desktopHome.locator("textarea").fill(desktopPrompt)
+          await desktopHome.locator("[data-composer-field]").fill(desktopPrompt)
           await desktopHome.getByRole("button", { name: "Send" }).click()
 
           const desktopChatId = await waitFor(

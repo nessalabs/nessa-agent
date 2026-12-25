@@ -30,7 +30,7 @@ impl ConversationService {
         id: &ConversationId,
         live: &LiveConversation,
     ) -> NoteCandidates {
-        let Some(snapshot) = live.agent.session_manager().snapshot().await else {
+        let Some(snapshot) = live.agent.session().snapshot().await else {
             return NoteCandidates::default();
         };
         let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
@@ -122,7 +122,7 @@ impl ConversationService {
         let text = NoteText::new(text).map_err(|_| ConversationError::InvalidInput)?;
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
-        let manager = live.agent.session_manager();
+        let manager = live.agent.session();
         let first = manager.snapshot().await.and_then(|snapshot| {
             snapshot
                 .note(actor.principal_id(), actor.request_id())

@@ -79,7 +79,7 @@ export default story(
       const unsentRows = pane.locator(".workspace-unsent[data-unsent]")
 
       refuseCount = 2
-      const field = dock.locator('textarea[aria-label="Message"]')
+      const field = dock.locator("[data-composer-field]")
       const sendButton = dock.getByRole("button", { name: "Send", exact: true })
 
       await field.fill("first")

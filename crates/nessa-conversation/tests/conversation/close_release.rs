@@ -11,6 +11,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::{ExecutionSessionId, ProviderContext},
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,

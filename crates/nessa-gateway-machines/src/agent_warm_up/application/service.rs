@@ -1,17 +1,18 @@
 use super::{
-    ports::{ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpRecords},
+    ports::{
+        ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFault, WarmUpRecords,
+    },
     terminal::{
         WarmUpAuditDelivery, WarmUpCompletionRecordDelivery, WarmUpEffect, WarmUpLaunchOwnership,
         WarmUpTerminal,
     },
 };
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
-use nessa_agent_engine::agent_execution::{
-    agents::{Agent, AgentInitializationError, AttachmentRequest},
-    sessions::SessionManager,
+use nessa_agent_engine::{
+    agent_execution::sessions::SessionManager,
+    handles::{Agent, AgentParts, Close, StartError},
 };
 use nessa_agent_ports::agent_execution::{
-    agents::AgentError,
     executions::ExecutionAudit,
     permissions::ActionContext,
     providers::AgentProvider,
@@ -71,8 +72,7 @@ struct PublishedTerminal {
 }
 
 enum RetainedWarmUpOwnership {
-    Initialization { _owner: AgentInitializationError },
-    Attachment { _owner: Agent },
+    Agent { _owner: Agent },
     Unknown,
 }
 
@@ -244,7 +244,8 @@ impl AgentWarmUp {
             WarmUpCompletionRecordDelivery::Unknown,
             Some(RetainedWarmUpOwnership::Unknown),
             Some(WarmUpError::Provider(ProviderFailure {
-                error: AgentError::Protocol("warm-up task did not finish".into()),
+                cause: WarmUpFault::Unfinished,
+                also: Vec::new(),
                 cleanup_unconfirmed: true,
             })),
         )
@@ -286,7 +287,8 @@ impl AgentWarmUp {
                     WarmUpCompletionRecordDelivery::NotAttempted,
                     None,
                     Some(WarmUpError::Provider(ProviderFailure {
-                        error: AgentError::InvalidInput(error.to_string()),
+                        cause: WarmUpFault::Initiator(error.to_string()),
+                        also: Vec::new(),
                         cleanup_unconfirmed: false,
                     })),
                 )
@@ -381,130 +383,98 @@ impl AgentWarmUp {
     /// session, and closed again. Resource-owning failures remain owned here
     /// until the terminal projection has captured their release meaning.
     async fn open_and_close(&self, actor: &ActionContext) -> PreparationAttempt {
-        let manager = match SessionManager::open(
+        let agent = match self.open(actor).await {
+            Ok(agent) => agent,
+            Err(error) => return failed_start(error, None).await,
+        };
+        let started = agent.start().await;
+        let session_id = recorded_session_id(&agent).await;
+        if let Err(error) = started {
+            return failed_start(error, session_id).await;
+        }
+        let Err(error) = agent.close(Close::Now).await else {
+            return PreparationAttempt {
+                session_id,
+                failure: None,
+                retained: None,
+            };
+        };
+        let mut also = Vec::new();
+        if agent.state().may_hold_program() {
+            close_again(&agent, &mut also).await;
+        }
+        failed_attempt(agent, session_id, WarmUpFault::Close(error), also)
+    }
+
+    async fn open(&self, actor: &ActionContext) -> Result<Agent, StartError> {
+        let session = SessionManager::open(
             None,
             self.inner.storage.clone(),
             self.inner.message_commit_clock.clone(),
         )
+        .await?;
+        Agent::open(AgentParts {
+            provider: self.inner.provider.clone(),
+            session,
+            audit: self.inner.execution_audit.clone(),
+            actor: actor.clone().into(),
+            models: None,
+            hooks: Vec::new(),
+            lifetime: None,
+        })
         .await
-        {
-            Ok(manager) => manager,
-            Err(error) => {
-                return PreparationAttempt {
-                    session_id: None,
-                    failure: Some(ProviderFailure {
-                        error: AgentError::Storage(error),
-                        cleanup_unconfirmed: false,
-                    }),
-                    retained: None,
-                }
-            }
-        };
-        let agent = match Agent::prepare(
-            self.inner.provider.clone(),
-            manager,
-            self.inner.execution_audit.clone(),
-        )
-        .await
-        {
-            Ok(agent) => agent,
-            Err(error) => {
-                let cause = error.cause().clone();
-                let retry = if error.needs_cleanup() {
-                    error.retry_cleanup().await.err()
-                } else {
-                    None
-                };
-                let pending = error.needs_cleanup();
-                return PreparationAttempt {
-                    session_id: None,
-                    failure: Some(ProviderFailure {
-                        error: combine(cause, retry),
-                        cleanup_unconfirmed: pending,
-                    }),
-                    retained: pending
-                        .then_some(RetainedWarmUpOwnership::Initialization { _owner: error }),
-                };
-            }
-        };
-        let authorization =
-            match agent.authorize_attachment(AttachmentRequest::CallerRequested(actor.clone())) {
-                Ok(authorization) => authorization,
-                Err(error) => {
-                    let close = agent.close(actor.clone()).await.err();
-                    return failed_agent_attempt(agent, None, error, close);
-                }
-            };
-        let attachment = match agent.start_attachment(authorization) {
-            Ok(attachment) => attachment,
-            Err(error) => {
-                let close = agent.close(actor.clone()).await.err();
-                return failed_agent_attempt(agent, None, error, close);
-            }
-        };
-        if let Err(error) = attachment.wait().await {
-            let session_id = recorded_session_id(&agent).await;
-            let close = agent.close(actor.clone()).await.err();
-            return failed_agent_attempt(agent, session_id, error, close);
-        }
-        let session_id = recorded_session_id(&agent).await;
-        if let Err(error) = agent.close(actor.clone()).await {
-            let retry = if agent.attachment_cleanup_pending() {
-                agent.close(actor.clone()).await.err()
-            } else {
-                None
-            };
-            return failed_agent_attempt(agent, session_id, error, retry);
-        }
-        PreparationAttempt {
-            session_id,
-            failure: None,
-            retained: None,
-        }
     }
 }
 
 async fn recorded_session_id(agent: &Agent) -> Option<String> {
-    agent
-        .session_manager()
-        .snapshot()
-        .await
-        .and_then(|snapshot| {
-            snapshot
-                .provider_context
-                .recorded()
-                .map(|id| id.as_str().to_owned())
-        })
+    agent.session().snapshot().await.and_then(|snapshot| {
+        snapshot
+            .provider_context
+            .recorded()
+            .map(|id| id.as_str().to_owned())
+    })
 }
 
-fn failed_agent_attempt(
-    agent: Agent,
-    session_id: Option<String>,
-    failure: AgentError,
-    cleanup_failure: Option<AgentError>,
-) -> PreparationAttempt {
-    let pending = agent.attachment_cleanup_pending();
-    PreparationAttempt {
-        session_id,
-        failure: Some(ProviderFailure {
-            error: combine(failure, cleanup_failure),
-            cleanup_unconfirmed: pending,
-        }),
-        retained: pending.then_some(RetainedWarmUpOwnership::Attachment { _owner: agent }),
+async fn close_again(agent: &Agent, also: &mut Vec<String>) {
+    if let Err(error) = agent.close(Close::Now).await {
+        also.push(error.to_string());
     }
 }
 
-fn combine(first: AgentError, second: Option<AgentError>) -> AgentError {
-    second.map_or(first.clone(), |second| {
-        if first == second {
-            first
-        } else {
-            AgentError::MultipleOperationFailures {
-                first_error: Box::new(first),
-                subsequent_error: Box::new(second),
-            }
-        }
-    })
+async fn failed_start(error: StartError, session_id: Option<String>) -> PreparationAttempt {
+    let cause = WarmUpFault::Start(error.why().clone());
+    let mut also = error.also().iter().map(str::to_owned).collect();
+    if let Some(agent) = error.left().cloned() {
+        close_again(&agent, &mut also).await;
+        return failed_attempt(agent, session_id, cause, also);
+    }
+    PreparationAttempt {
+        session_id,
+        failure: Some(ProviderFailure {
+            cause,
+            also,
+            cleanup_unconfirmed: false,
+        }),
+        retained: None,
+    }
+}
+
+fn failed_attempt(
+    agent: Agent,
+    session_id: Option<String>,
+    cause: WarmUpFault,
+    also: Vec<String>,
+) -> PreparationAttempt {
+    let pending = agent.state().may_hold_program();
+    PreparationAttempt {
+        session_id,
+        failure: Some(ProviderFailure {
+            cause,
+            also,
+            cleanup_unconfirmed: pending,
+        }),
+        retained: pending.then_some(RetainedWarmUpOwnership::Agent { _owner: agent }),
+    }
 }
 
 #[cfg(test)]

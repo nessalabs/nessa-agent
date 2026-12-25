@@ -254,7 +254,7 @@ export default story(
               `the window to open ${conversationId}`,
             )
             const composer = page
-              .locator("[data-pane-key][data-pane-focused] textarea")
+              .locator("[data-pane-key][data-pane-focused] [data-composer-field]")
               .first()
             await composer.waitFor({ timeout: 15_000 })
             await composer.fill(prompt)

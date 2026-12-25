@@ -3,13 +3,16 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AppCallFacts, AuthenticatedSession, ScopedAppSession};
+use nessa_auth::application::session::{
+    AppCallAsk, AppCallFacts, AuthenticatedSession, ScopedAppSession,
+};
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_frame::{AdmittedAs, Allowed, AskAgain, Gate, NotAdmitted};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 use serde_json::Value;
 
+use super::missing::told;
 use super::{admit, asked, keep_call, keep_opened, own_project, target, Asked};
 use crate::product::app_tabs::{self, TAB_OPEN};
 use crate::product::areas::{self, Journaled};
@@ -60,6 +63,19 @@ impl Asking {
         }
     }
 
+    pub(super) fn reach(&self) -> AppRightReach {
+        self.asked
+            .as_ref()
+            .map_or(self.right.reach, |asked| asked.reach)
+    }
+
+    pub(super) fn asks(&self) -> Vec<AppCallAsk> {
+        self.asked
+            .as_ref()
+            .map(|asked| asked.asks.clone())
+            .unwrap_or_default()
+    }
+
     pub(super) async fn admit(
         &self,
         state: &ProductRouteState,
@@ -96,6 +112,8 @@ pub(super) async fn answer(
         state: state.clone(),
         project: asking.project.clone(),
         out_of_reach: AtomicBool::new(false),
+        method: frame.method.clone(),
+        asks: asking.asks(),
         session: session.clone(),
         journal: journal.clone(),
         target: target(&frame),
@@ -123,7 +141,12 @@ pub(super) async fn answer(
         Some(Stopped::SessionEnds(error)) => Err(*error),
         _ => {
             keep_opened(session, journal, &method, &answer).await;
-            Ok(answer)
+            let reach = if call.out_of_reach.load(Ordering::Acquire) {
+                AppRightReach::Everywhere
+            } else {
+                asking.reach()
+            };
+            Ok(told(state, session, &method, reach, &call.asks, answer).await)
         }
     }
 }
@@ -132,6 +155,8 @@ pub(in crate::product) struct AppCall {
     state: ProductRouteState,
     project: Option<String>,
     out_of_reach: AtomicBool,
+    method: String,
+    asks: Vec<AppCallAsk>,
     session: ScopedAppSession,
     journal: Arc<SocketJournal>,
     target: Option<String>,
@@ -172,7 +197,12 @@ impl AskAgain for AppCall {
         } else {
             AppRightReach::Everywhere
         };
-        let reaches = super::still_reaches(&self.state, &self.session, method, reach).await?;
+        let asks = if self.method == method {
+            &self.asks
+        } else {
+            super::always_asks(method)
+        };
+        let reaches = super::still_admits(&self.state, &self.session, method, reach, asks).await?;
         if !reaches {
             self.out_of_reach.store(true, Ordering::Release);
         }

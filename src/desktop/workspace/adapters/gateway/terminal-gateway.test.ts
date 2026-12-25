@@ -216,6 +216,30 @@ describe("the gateway's terminals", () => {
     second.release()
   })
 
+  it("TERM-006: drops a key typed while the gateway cannot be reached, and sends the keys typed once it is back", async () => {
+    const before = fakeGateway()
+    const after = fakeGateway()
+    const connected = vi
+      .fn<() => Promise<TerminalClient>>()
+      .mockResolvedValueOnce(before.client)
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue(after.client)
+    const input = vi.spyOn(after.client.window, "writeTerminal").mockResolvedValue({})
+    const source = terminalGateway({ connected, newId: () => "view-1" })
+    const type = async (text: string) => {
+      source.input("t1", new TextEncoder().encode(text))
+      await drained()
+    }
+    vi.spyOn(before.client.window, "writeTerminal").mockResolvedValue({})
+    await type("a")
+    await type("x")
+    await type("l")
+    await type("s")
+    expect(
+      input.mock.calls.map(([{ data }]) => new TextDecoder().decode(fromBase64(data))),
+    ).toEqual(["l", "s"])
+  })
+
   it("attaches a first fit once when that fit also needs to bind the client", async () => {
     const { gateway, source } = setup()
     const fit = { cols: 80, rows: 24 }

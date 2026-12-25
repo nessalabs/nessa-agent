@@ -3115,6 +3115,17 @@ mod admission {
         }
     }
 
+    struct HoldsNothing;
+
+    impl crate::conversation::application::AppHoldings for HoldsNothing {
+        fn holds<'a>(
+            &'a self,
+            _: &'a PrincipalId,
+        ) -> crate::conversation::application::ConversationFuture<'a, Vec<PluginRight>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
     struct Board {
         state: ProductRouteState,
         own: String,
@@ -3161,6 +3172,7 @@ mod admission {
             crate::conversation_test_support::RecordingSettingsAudit::default(),
         ));
         conversations.bind_app_reaches(reaches);
+        conversations.bind_app_holdings(Arc::new(HoldsNothing));
         conversations.bind_commands(Arc::new(
             nessa_session_store::RecordStorage::new(root.join("records")).unwrap(),
         ));
@@ -3215,6 +3227,7 @@ mod admission {
                     person.owner(),
                     Actor::Person(person.principal_id.clone()),
                     CreateIssue {
+                        named: None,
                         project: ProjectId::new(&project).unwrap(),
                         title: Title::new(name).unwrap(),
                         description: Description::default(),
@@ -3357,7 +3370,7 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["window.openTab", "window.show"])
+            json!(["connection.get", "window.openTab", "window.show"])
         );
         let chat = |id: &str| json!({ "kind": "session", "sessionId": id });
         let own = asked_of(&mut peer, "own", "window.show", chat(OWN_CHAT)).await;
@@ -3399,6 +3412,7 @@ mod admission {
             let state = crate::product::usage::summing(state, None);
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = vec![
+                "connection.get",
                 "usage.getSummary",
                 "budgets.list",
                 "usage.listModelRequests",
@@ -3663,6 +3677,7 @@ mod admission {
                 .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
+            offered.push("connection.get");
             if changing {
                 offered.extend(changes);
             }
@@ -3858,7 +3873,7 @@ mod admission {
         methods.sort();
         assert_eq!(
             methods,
-            ["terminals.close", "terminals.rename", "terminals.write"]
+            ["connection.get", "terminals.close", "terminals.rename", "terminals.write"]
         );
         let changes = |id: &str| {
             [
@@ -4165,7 +4180,7 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["agents.list", "agents.listDetails",
+            json!(["connection.get", "agents.list", "agents.listDetails",
                 "agents.follow", "agents.listRuntimes"])
         );
         for method in ["agents.listDetails", "agents.listRuntimes"] {
@@ -4333,7 +4348,7 @@ mod admission {
         let waiting = served.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
-            .filter(|method| method.right().is_some())
+            .filter(|method| method.right().is_some() || method.every_caller())
             .map(|method| method.as_str())
             .filter(|method| !waiting.contains(method))
             .collect();
@@ -4746,5 +4761,9 @@ mod admission {
 
     mod following {
         include!("installed_apps/following.rs");
+    }
+
+    mod managed_work {
+        include!("installed_apps/managed_work.rs");
     }
 }

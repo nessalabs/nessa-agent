@@ -1329,7 +1329,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
         .resolve(&fixture.source, &caller("read"))
         .await
         .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let saved = snapshot
         .invocations
         .iter()
@@ -1677,7 +1677,7 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
         ConversationService::agent_actor(&source).unwrap(),
     );
     let live = service.live(&fixture.source).await.unwrap();
-    let manager = live.agent.session_manager();
+    let manager = live.agent.session();
     let moments = std::time::Duration::from_millis(100);
 
     let (placing, writing) = (Gate::default(), Gate::default());

@@ -9,10 +9,11 @@ import {
 } from "../pages/frame-budget.ts"
 import { chatRow } from "../pages/rows.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
+import { messageText } from "../pages/composer.ts"
 
 const PANE = "[data-pane-key]"
 const TRANSCRIPT = ".workspace-transcript"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const INITIAL_TURNS = 8
 const STREAM_CHUNKS = 40
 const TYPED_FOLLOW_UP = "follow up while streaming stays responsive"
@@ -216,7 +217,7 @@ export default story(
       frameStats = await measureFrames(page, async () => {
         await page.keyboard.type(TYPED_FOLLOW_UP, { delay: 10 })
         await waitFor(
-          async () => ((await field.count()) > 0 ? field.inputValue() : ""),
+          async () => ((await field.count()) > 0 ? messageText(field) : ""),
           (val) => val === TYPED_FOLLOW_UP,
           abort,
           "all typed characters to reach composer without drops",

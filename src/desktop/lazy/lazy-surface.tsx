@@ -18,9 +18,11 @@ import "./lazy-surface.css"
 export type SurfaceModule<P> = Promise<{ readonly default: ComponentType<P> }>
 
 export interface LazySurface<P> {
+  readonly name: string
   readonly Surface: ComponentType<P>
   readonly preload: () => Promise<void>
   readonly load: () => SurfaceLoad
+  readonly subscribe: (changed: () => void) => () => void
 }
 
 export function lazySurface<P extends object>(
@@ -34,7 +36,13 @@ export function lazySurface<P extends object>(
     return <Drawn {...props} />
   }
   Surface.displayName = `LazySurface(${name})`
-  return { Surface, preload: code.preload, load: code.load }
+  return {
+    name,
+    Surface,
+    preload: code.preload,
+    load: code.load,
+    subscribe: code.subscribe,
+  }
 }
 
 export { SurfaceLoadFailure }

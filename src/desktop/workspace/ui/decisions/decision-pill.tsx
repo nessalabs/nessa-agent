@@ -4,6 +4,7 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import type { WaitingDecision } from "../../model/waiting-decisions"
 import { MicButton } from "./decision-reason"
+import { composing } from "../../../ui/composing"
 
 export function optionLetter(index: number): string {
   return String.fromCharCode(65 + index)
@@ -189,7 +190,7 @@ export function DecisionPill({
                   event.key === "Enter" &&
                   !event.metaKey &&
                   !event.ctrlKey &&
-                  !event.nativeEvent.isComposing
+                  !composing(event)
                 ) {
                   event.preventDefault()
                   onGo()

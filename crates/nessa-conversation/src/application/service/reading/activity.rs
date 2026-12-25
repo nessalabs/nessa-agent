@@ -55,7 +55,8 @@ impl ConversationService {
                 // An opening that failed holds nothing that runs.
                 Some(Err(_)) => false,
                 Some(Ok(live)) => {
-                    !live.app_reviews.entries().is_empty() || !live.agent.is_idle().await
+                    !live.app_reviews.entries().is_empty()
+                        || !live.agent.state().unfinished().is_empty()
                 }
             };
             if busy {

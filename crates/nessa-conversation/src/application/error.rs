@@ -1,10 +1,11 @@
+use super::StopFault;
 use crate::domain::ConversationRefusal;
 use nessa_agent_engine::handles::{
     EvidenceFault, InputRefusal, QueueError, RecoveryError, ReviewError, SendError, StartFault,
     StopError,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::{
-    agents::AgentError,
     commands::{CreationFailure, CreationStorageError},
     sessions::StorageError,
 };
@@ -217,12 +218,12 @@ pub enum ConversationError {
     /// stores did not acknowledge admission.
     AdmissionEvidence(EvidenceFault),
     /// Every failed owner is retained; successful cleanup of another owner never erases it.
-    Retirement(Vec<(String, AgentError)>),
+    Retirement(Vec<(String, StopFault)>),
     /// Retirement attempted cleanup despite an unsettled admitted command.
     RetirementAdmission {
         cleanup_error: Option<Box<ConversationError>>,
     },
-    Agent(AgentError),
+    AgentKept(StopFault),
     Closed,
     IdTaken,
     Unresolved,
@@ -240,6 +241,10 @@ pub enum ConversationError {
     AfterItBegan(Box<ConversationError>),
 }
 impl ConversationError {
+    pub fn not_started(error: &AgentError) -> Self {
+        Self::Start(StartFault::from(error))
+    }
+
     pub(crate) fn refuses_selection_here(&self) -> bool {
         matches!(
             self,
@@ -265,11 +270,6 @@ impl From<ConversationRefusal> for ConversationError {
             ConversationRefusal::Deleted => Self::Deleted,
             ConversationRefusal::Unavailable => Self::Metadata,
         }
-    }
-}
-impl From<AgentError> for ConversationError {
-    fn from(error: AgentError) -> Self {
-        Self::Agent(error)
     }
 }
 impl From<SendError> for ConversationError {
@@ -338,9 +338,7 @@ pub enum StopFailure {
     /// The stop budget ran out while the stop was still under way: it may yet
     /// be confirmed, so a deletion waiting on it is carried on.
     OverBudget,
-    /// The stop itself failed, whatever the error — a close that answered
-    /// [`AgentError::Deadline`] of its own included.
-    Failed(AgentError),
+    Failed(StopFault),
 }
 
 /// What a delete that happened could not finish, each part kept apart.
@@ -373,8 +371,6 @@ pub struct DeletionFailures {
     /// it is what a deletion is carried on for until the lease is let go
     /// (`a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go`).
     pub history_leased_elsewhere: bool,
-    /// The agent could not be asked to delete its own record of the provider
-    /// session, or refused: `ConversationError::Agent` with the typed cause.
     pub provider: Option<ConversationError>,
     /// Every agent slot on this gateway was taken, so the agent was not asked.
     /// Only the gateway's own slot bound sets this — no agent's answer can —

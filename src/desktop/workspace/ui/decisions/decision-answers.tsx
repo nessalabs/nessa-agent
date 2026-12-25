@@ -90,6 +90,7 @@ const outcomeWords: Record<AnswerDelivery, SendOutcomeWord | "awaiting-transcrip
   sent: "sent",
   stale: "not-asked",
   "not-asked": "failed",
+  "too-long": "failed",
   unknown: "unknown",
   "awaiting-transcript": "awaiting-transcript",
   refused: "failed",

@@ -97,7 +97,8 @@ issue's title, so the new thread takes its name from it by the rule every
 conversation follows (a conversation is named by its first message); nothing
 renames it separately. A thread that already had a name keeps it.
 A creation the agent refuses is `session_not_started` and nothing
-changes. When the issue write itself is refused after the thread started (a
+changes. [Open an issue once](issue-request.md) says what a repeat finds after
+a start or a save that did not tell its end. When the issue write itself is refused after the thread started (a
 parent that does not exist, a stale version), the gateway deletes the thread
 it started. Handing the lead to a thread already there sends that thread the
 brief the same way.
