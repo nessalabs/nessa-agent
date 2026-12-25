@@ -11,10 +11,12 @@ import {
 import { DesktopIcon } from "../ui/icons/icon-provider"
 import { addressRows, shownAddress, type AddressRow } from "./address-rows"
 import type { Visit } from "./browser-everyday"
-import { browserFavicons } from "./favicon-cache"
+import { hostPath } from "./browser-address"
+import { SiteIcon } from "./site-icon"
 import { useBrowserOverlay } from "./overlay-hold"
 import { Kbd } from "@nessa-ui/react/kbd"
 import "./address-bar.css"
+import { composing } from "../ui/composing"
 
 export type AddressControls = { edit(): void }
 
@@ -147,7 +149,7 @@ export function AddressBar({
             }}
             onBlur={stop}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (composing(event)) return
               if (event.key === "Escape") {
                 event.preventDefault()
                 refocus.current = true
@@ -268,20 +270,4 @@ function rowParts(row: AddressRow, engine: string): [string, string, ReactNode] 
         <SiteIcon url={row.url} />,
       ]
   }
-}
-
-function SiteIcon({ url }: { url: string }) {
-  const favicon = browserFavicons.peek(url)
-  return favicon ? (
-    <img className="browser-address-favicon" src={favicon} alt="" />
-  ) : (
-    <DesktopIcon name="site" size={14} />
-  )
-}
-
-function hostPath(url: string): string {
-  if (!URL.canParse(url)) return url
-  const at = new URL(url)
-  const path = at.pathname === "/" ? "" : at.pathname
-  return `${at.host.replace(/^www\./, "")}${path}`
 }

@@ -892,6 +892,13 @@ export interface GroupChangeResult {
   /** The group the change was about; for groups.create, the new group's id. */
   groupId: string
 }
+/** What an app is told beside not_allowed. It is read from the method, what the call asks for and the rights held, never from what the call named, so it doesn't tell whether that exists. Neither field is there when the app holds every right the call can need. */
+export interface NotAllowedDetails {
+  /** A right this call can need that the app's credential doesn't hold, as a package asks for it. */
+  missing?: string
+  /** The method is open to no app, whatever its rights. */
+  closed?: true
+}
 /** Attached to a refusal coded revision_moved. */
 export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
@@ -5716,11 +5723,13 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
   IssueNotPermitted: "issue_not_permitted",
+  WorkflowNotFound: "workflow_not_found",
+  WorkflowRunNotFound: "workflow_run_not_found",
   EventsUnsupported: "events_unsupported",
   EventHistoryPruned: "event_history_pruned",
   EventHistoryGap: "event_history_gap",
@@ -9035,7 +9044,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). revision_moved: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. already_linked / not_linked: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_link_limit_reached: at most 16 outside issues. session_not_found: no session by that id that this caller can see. project_issues_external: the project takes its issues from an outside tracker, where they are opened. project_issues_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. not_allowed: policy refused this thread's write, or the caller may not use this project. unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_helper_limit_reached: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. revision_moved: the ifSourceRevision named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. session_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_limit_reached: this connection already holds 16 open slot pages; end one with issues.closeSlot. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). revision_moved: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. already_linked / not_linked: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_link_limit_reached: at most 16 outside issues. session_not_found: no session by that id that this caller can see. project_issues_external: the project takes its issues from an outside tracker, where they are opened. project_issues_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. not_allowed: policy refused this thread's write, or the caller may not use this project. unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_helper_limit_reached: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. revision_moved: the ifSourceRevision named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. session_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_limit_reached: this connection already holds 16 open slot pages; end one with issues.closeSlot. request_reused: the requestId already asked for something else; nothing was made. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -9066,10 +9075,13 @@ export const IssueErrorCode = {
   SessionNotStarted: "session_not_started",
   IssueSlotClosed: "issue_slot_closed",
   IssueSlotLimitReached: "issue_slot_limit_reached",
+  RequestReused: "request_reused",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
-/** Open an issue (issues.create). */
+/** Open an issue (issues.create). The same requestId with the same params, from the same person or app, is answered with the issue it opened before, however long after, and starts no second lead; other params under it are refused request_reused. */
 export interface IssuesCreateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (project) the issue is in: default for the default project. */
@@ -9384,8 +9396,10 @@ export interface IssuesCallSlotResult {
   /** For an applied comment: the provider's key for it. */
   comment?: string
 }
-/** Comment on an issue as its owner (issues.addComment). A comment does not move the version. */
+/** Comment on an issue as its owner (issues.addComment). A comment does not move the version. The same requestId with the same params, from the same person or app, is answered with the comment it wrote before; other params under it are refused request_reused. */
 export interface IssuesAddCommentParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
@@ -13154,6 +13168,22 @@ export interface WorkflowRunStep {
   /** What the script or the agent said about the failure. */
   reason?: string
 }
+/** Follow the person's workflows: what workflows.list answers, told whole at once and each time it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowsFollowListParams {
+  followId: FollowId
+}
+/** Follow a workflow's last runs: what workflowRuns.list answers, told whole at once and each time it differs. Ends when the workflow is deleted. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowRunsFollowListParams {
+  followId: FollowId
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+}
+/** Follow one run: what workflowRuns.get answers, told whole at once and each time it differs. Goes on after the run has ended, because trying again changes it. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowRunsFollowViewParams {
+  followId: FollowId
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+}
 /** Name one run. */
 export interface WorkflowRunParams {
   /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
@@ -13383,6 +13413,7 @@ export const bounds = {
   maxSharePage: 8,
   maxImageBytes: 5242880,
   imageMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+  maxMessageTextBytes: 8192,
   maxMessageImages: 10,
   maxMessageImageBytes: 10485760,
   maxUploadBytes: 67108864,
@@ -14047,12 +14078,15 @@ export const ProductMethod = {
   ComputeJobsGet: "computeJobs.get",
   ComputeJobsStop: "computeJobs.stop",
   WorkflowsList: "workflows.list",
+  WorkflowsFollowList: "workflows.followList",
   WorkflowsGet: "workflows.get",
   WorkflowsSave: "workflows.save",
   WorkflowsDelete: "workflows.delete",
   WorkflowsRunScript: "workflows.runScript",
   WorkflowRunsList: "workflowRuns.list",
+  WorkflowRunsFollowList: "workflowRuns.followList",
   WorkflowRunsGet: "workflowRuns.get",
+  WorkflowRunsFollowView: "workflowRuns.followView",
   WorkflowRunsGetStep: "workflowRuns.getStep",
   WorkflowRunsStart: "workflowRuns.start",
   WorkflowRunsAnswer: "workflowRuns.answer",
@@ -14768,12 +14802,15 @@ export const productReadyMethods = [
   "computeJobs.get",
   "computeJobs.stop",
   "workflows.list",
+  "workflows.followList",
   "workflows.get",
   "workflows.save",
   "workflows.delete",
   "workflows.runScript",
   "workflowRuns.list",
+  "workflowRuns.followList",
   "workflowRuns.get",
+  "workflowRuns.followView",
   "workflowRuns.getStep",
   "workflowRuns.start",
   "workflowRuns.answer",
@@ -15247,12 +15284,15 @@ export const productMethodGrants = {
   "computeJobs.get": "compute.manage",
   "computeJobs.stop": "compute.manage",
   "workflows.list": "workflows.read",
+  "workflows.followList": "workflows.read",
   "workflows.get": "workflows.read",
   "workflows.save": "workflows.change",
   "workflows.delete": "workflows.change",
   "workflows.runScript": "workflows.change",
   "workflowRuns.list": "workflows.read",
+  "workflowRuns.followList": "workflows.read",
   "workflowRuns.get": "workflows.read",
+  "workflowRuns.followView": "workflows.read",
   "workflowRuns.getStep": "workflows.read",
   "workflowRuns.start": "workflows.change",
   "workflowRuns.answer": "workflows.change",

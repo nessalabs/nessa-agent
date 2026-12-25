@@ -189,7 +189,7 @@ async fn spec_workarea_041_a_source_waits_for_a_project_that_is_moving() {
     assert!(early.is_err());
     drop(moving);
     change.await.unwrap();
-    assert!(!fixture.door.held.load(Ordering::SeqCst));
+    assert_eq!(fixture.door.held.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

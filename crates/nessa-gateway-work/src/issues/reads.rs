@@ -48,7 +48,7 @@ impl Handle<IssuesGetText> for IssuesArea {
             .transpose()
             .map_err(malformed)?;
         let (opened, _held) = self
-            .open(IssuesGetText::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesGetText::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = opened.issue(&params.issue_id).await?;
         let text = opened
@@ -80,7 +80,7 @@ impl Handle<IssuesListChildren> for IssuesArea {
             .map_or(Ok(0), |cursor| u32::try_from(cursor.number))
             .map_err(|_| malformed(Malformed))?;
         let (opened, _held) = self
-            .open(IssuesListChildren::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesListChildren::NAME, caller, params.owner.as_ref())
             .await?;
         let parent = opened.issue(&params.parent_issue_id).await?;
         opened.project(&parent.project).await.map_err(refused)?;

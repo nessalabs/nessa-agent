@@ -36,11 +36,12 @@ const frames = (count: number) =>
 function composerLater() {
   const pane = document.createElement("div")
   pane.setAttribute(focusedPaneAttribute, "")
-  pane.innerHTML = '<div class="desktop-composer"><textarea></textarea></div>'
+  pane.innerHTML =
+    '<div class="desktop-composer"><textarea data-composer-field></textarea></div>'
   return pane
 }
 
-async function pickAndClose() {
+async function openSwitcher() {
   const store = testStore()
   await store.dispatch(loadWorkspace())
   await settle()
@@ -65,10 +66,21 @@ async function pickAndClose() {
       </Provider>,
     ),
   )
-  const field = host.querySelector("input")
-  await act(async () => {
-    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  return root
+}
+
+const pressEnter = (init: KeyboardEventInit = {}) =>
+  act(async () => {
+    host
+      .querySelector("input")
+      ?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }),
+      )
   })
+
+async function pickAndClose() {
+  const root = await openSwitcher()
+  await pressEnter()
   return root
 }
 
@@ -130,5 +142,14 @@ it("calls the hand-off off when the person presses somewhere else first", async 
   host.append(pane)
   await frames(3)
   expect(document.activeElement).toBe(elsewhere)
+  await act(async () => root.unmount())
+})
+
+it("COMPPILL-003: the Return that confirms an input method's word picks nothing", async () => {
+  const root = await openSwitcher()
+  await pressEnter({ keyCode: 229 })
+  expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+  await pressEnter()
+  expect(host.querySelector('[role="dialog"]')).toBeNull()
   await act(async () => root.unmount())
 })

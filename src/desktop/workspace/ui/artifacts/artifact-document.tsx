@@ -36,6 +36,7 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
 import { useSaveShown, type SavingFile } from "./use-save-shown"
+import { agentDocumentImage } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -999,6 +1000,7 @@ function MarkdownArtifact({
         {session ? (
           <LiveDocumentEditor
             {...shared}
+            renderImage={agentDocumentImage}
             ref={editor as RefObject<LiveDocumentEditorHandle | null>}
             session={session}
             markdown={initial}
@@ -1007,6 +1009,7 @@ function MarkdownArtifact({
         ) : (
           <DocumentEditor
             {...shared}
+            renderImage={agentDocumentImage}
             ref={editor as RefObject<DocumentEditorHandle | null>}
             defaultMarkdown={initial}
           />

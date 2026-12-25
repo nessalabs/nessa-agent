@@ -29,6 +29,9 @@ const undescribed = {
   },
 }
 const describedCalls = answeringClient(undescribed).calls
+const noWorkflows = () => {
+  throw new Error("No workflow is followed here")
+}
 const settingsParts = {
   ...describedCalls,
   files: {} as ClientFiles,
@@ -54,6 +57,12 @@ const settingsParts = {
   agents: {
     ...describedCalls.agents,
     ...fakeGateway().client.agents,
+  },
+  workflows: {
+    ...describedCalls.workflows,
+    followList: noWorkflows,
+    followRunList: noWorkflows,
+    followRunView: noWorkflows,
   },
 }
 
@@ -395,6 +404,7 @@ function fixtureCalls(
     ...client,
     artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
     records: settingsParts.records,
+    workflows: { ...settingsParts.workflows, ...calls.workflows },
     issues: { ...calls.issues, follow: settingsParts.issues.follow },
     files: { ...settingsParts.files, ...client.files },
     agents: { ...calls.agents, ...client.agents },

@@ -81,6 +81,22 @@ pub struct ProductGrant {
     pub action: String,
     pub resource: ProductResource,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotAllowedDetails {
+    #[serde(
+        default,
+        deserialize_with = "crate::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub missing: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "crate::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed: Option<bool>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConnectionCloseReason {
     #[serde(rename = "authentication_failed")]
@@ -838,6 +854,10 @@ pub enum FollowErrorCode {
     ArtifactNotFound,
     #[serde(rename = "issue_not_permitted")]
     IssueNotPermitted,
+    #[serde(rename = "workflow_not_found")]
+    WorkflowNotFound,
+    #[serde(rename = "workflow_run_not_found")]
+    WorkflowRunNotFound,
     #[serde(rename = "events_unsupported")]
     EventsUnsupported,
     #[serde(rename = "event_history_pruned")]
@@ -853,6 +873,8 @@ impl FollowErrorCode {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::IssueNotPermitted => "issue_not_permitted",
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
             Self::EventsUnsupported => "events_unsupported",
             Self::EventHistoryPruned => "event_history_pruned",
             Self::EventHistoryGap => "event_history_gap",

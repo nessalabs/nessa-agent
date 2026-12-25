@@ -7,7 +7,7 @@ export function methodGroups({ methods, handshakeMethod, names }) {
   const internal = {}
   const plugins = {}
   const pluginFollows = {}
-  for (const [method, { right }] of Object.entries(methods)) {
+  for (const [method, { right, everyCaller }] of Object.entries(methods)) {
     if (method === handshakeMethod || following.test(method)) {
       if (right !== undefined) {
         const call = method === handshakeMethod ? undefined : clientCall(method, names)
@@ -26,7 +26,7 @@ export function methodGroups({ methods, handshakeMethod, names }) {
     if (Object.hasOwn(calls, action))
       throw new Error(`${calls[action]} and ${method} would both be ${call}`)
     calls[action] = method
-    if (right !== undefined) (plugins[group] ??= {})[action] = method
+    if (right !== undefined || everyCaller) (plugins[group] ??= {})[action] = method
   }
   return { groups, plugins, pluginFollows, internal }
 }
@@ -40,7 +40,7 @@ export function typescriptGroups({ groups, plugins, pluginFollows, internal }) {
   return `/** Every call of the client by its group, with the method it sends. */
 export const productGroups = ${table(groups)}
 
-/** The calls a plugin may make: the methods that name a right. */
+/** The calls a plugin may make: the methods that name a right, or that are every caller's. */
 export const pluginGroups = ${table(plugins)}
 
 /** What a plugin may follow: the follows that name a right. */

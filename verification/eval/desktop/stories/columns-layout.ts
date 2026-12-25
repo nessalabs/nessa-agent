@@ -12,7 +12,7 @@ const PANE_HEADER = ".workspace-pane-header"
 const TITLEBAR = ".workspace-titlebar"
 const WORKSPACE_WINDOW = ".workspace-window"
 const WORKSPACE = "[data-workspace]"
-const COMPOSER = "[data-pane-key] textarea"
+const COMPOSER = "[data-pane-key] [data-composer-field]"
 const STUDIO = '[aria-label="nessa Studio Settings"]'
 
 const COLUMN_SELECTORS = [

@@ -15,6 +15,7 @@ mod records;
 mod trying;
 mod view;
 mod visible_route;
+mod workflows;
 mod writing;
 
 #[cfg(test)]
@@ -40,3 +41,5 @@ pub(in crate::product) use list::{ConversationList, LIST_GATHERS};
 pub(in crate::product) use records::Records;
 #[cfg(test)]
 pub(in crate::product) use view::{ChatView, Viewer};
+#[cfg(test)]
+pub(in crate::product) use workflows::Workflows;

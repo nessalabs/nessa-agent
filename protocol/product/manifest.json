@@ -99,7 +99,8 @@
       "params": null,
       "grant": null,
       "lane": "requests",
-      "result": "ConnectionReady"
+      "result": "ConnectionReady",
+      "everyCaller": true
     },
     "connection.refresh": {
       "params": "ConnectionRefreshParams",
@@ -416,18 +417,21 @@
     "sessions.archive": {
       "params": "SessionsArchiveParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "controls",
       "result": "SessionMutationResult"
     },
     "sessions.unarchive": {
       "params": "SessionsArchiveParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "controls",
       "result": "SessionMutationResult"
     },
     "sessions.rename": {
       "params": "SessionsRenameParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "controls",
       "result": "SessionMutationResult"
     },
@@ -1466,12 +1470,14 @@
     "sessions.getTranscript": {
       "params": "SessionsGetTranscriptParams",
       "grant": "sessions.history",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "TranscriptPage"
     },
     "sessions.searchTranscript": {
       "params": "SessionsSearchTranscriptParams",
       "grant": "sessions.history",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "TranscriptPage"
     },
@@ -1485,6 +1491,7 @@
       "guest": true,
       "params": "SessionsGetParams",
       "grant": "sessions.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionsGetActiveTurnResult"
     },
@@ -1940,30 +1947,35 @@
       "guest": true,
       "params": "IssuesGetTextParams",
       "grant": "issues.read",
+      "right": "issues.read",
       "lane": "requests",
       "result": "IssuesGetTextResult"
     },
     "issues.update": {
       "params": "IssuesUpdateParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesUpdateResult"
     },
     "issues.setStatus": {
       "params": "IssuesSetStatusParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesSetStatusResult"
     },
     "issues.setLead": {
       "params": "IssuesSetLeadParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesSetLeadResult"
     },
     "issues.setHelper": {
       "params": "IssuesSetHelperParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesSetHelperResult"
     },
@@ -1971,12 +1983,14 @@
       "guest": true,
       "params": "IssuesAddCommentParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesAddCommentResult"
     },
     "issues.setExternalLink": {
       "params": "IssuesSetExternalLinkParams",
       "grant": "issues.change",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssuesSetExternalLinkResult"
     },
@@ -2045,6 +2059,7 @@
       "guest": true,
       "params": "IssuesListChildrenParams",
       "grant": "issues.read",
+      "right": "issues.read",
       "lane": "requests",
       "result": "IssuesListChildrenResult"
     },
@@ -3032,6 +3047,14 @@
       "lane": "requests",
       "result": "WorkflowsListResult"
     },
+    "workflows.followList": {
+      "params": "WorkflowsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowsListResult"
+    },
     "workflows.get": {
       "params": "WorkflowsGetParams",
       "grant": "workflows.read",
@@ -3067,12 +3090,28 @@
       "lane": "requests",
       "result": "WorkflowRunsListResult"
     },
+    "workflowRuns.followList": {
+      "params": "WorkflowRunsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRunsListResult"
+    },
     "workflowRuns.get": {
       "params": "WorkflowRunParams",
       "grant": "workflows.read",
       "right": "workflows.read.everywhere",
       "lane": "requests",
       "result": "WorkflowRun"
+    },
+    "workflowRuns.followView": {
+      "params": "WorkflowRunsFollowViewParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRun"
     },
     "workflowRuns.getStep": {
       "params": "WorkflowRunsGetStepParams",

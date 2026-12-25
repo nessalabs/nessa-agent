@@ -115,6 +115,7 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
         params: {
           method: "issues.create",
           params: {
+            requestId: expect.any(String),
             projectId: PROJECT,
             title: "Help with Systems & Algorithms",
             startLead: {},

@@ -414,6 +414,7 @@ export type ProductShapeName =
   | "NessaCloudSignInState"
   | "NessaCloudStatus"
   | "NessaCloudTier"
+  | "NotAllowedDetails"
   | "OfferSubject"
   | "OrganizationDirectoryListing"
   | "OrganizationGetMembershipSourceResult"
@@ -1322,12 +1323,15 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "computeJobs.get": ["ComputeJobRead"],
   "computeJobs.stop": ["EmptyResult"],
   "workflows.list": ["WorkflowsListResult"],
+  "workflows.followList": ["EmptyResult"],
   "workflows.get": ["WorkflowsGetResult"],
   "workflows.save": ["WorkflowsSaveResult"],
   "workflows.delete": ["EmptyResult"],
   "workflows.runScript": ["WorkflowsRunScriptResult"],
   "workflowRuns.list": ["WorkflowRunsListResult"],
+  "workflowRuns.followList": ["EmptyResult"],
   "workflowRuns.get": ["WorkflowRun"],
+  "workflowRuns.followView": ["EmptyResult"],
   "workflowRuns.getStep": ["WorkflowRunsGetStepResult"],
   "workflowRuns.start": ["WorkflowRunSummary"],
   "workflowRuns.answer": ["EmptyResult"],
@@ -1344,6 +1348,9 @@ export const productMethodChanges = {
   "sessions.follow": "SessionEvent",
   "issues.follow": "IssuesFollowed",
   "artifacts.follow": "ArtifactsFollowed",
+  "workflows.followList": "WorkflowsListResult",
+  "workflowRuns.followList": "WorkflowRunsListResult",
+  "workflowRuns.followView": "WorkflowRun",
 } as const
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
@@ -2151,6 +2158,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudStatus:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"},"directory":{"$ref":"NessaCloudDirectoryState"}}}',
   NessaCloudTier: '{"type":["string"],"enum":["free","pro","max","custom"]}',
+  NotAllowedDetails:
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"missing":{"type":["string"],"minLength":1,"maxLength":64},"closed":{"type":["boolean"],"const":true}}}',
   OfferSubject:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","id"]}',
   OrganizationDirectoryListing: '{"type":["string"],"enum":["listed","hidden"]}',

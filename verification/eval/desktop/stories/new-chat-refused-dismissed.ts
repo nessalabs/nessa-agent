@@ -66,7 +66,7 @@ export default story(
     await page.reload()
     const home = page.locator(".workspace-pane-home")
     await home.waitFor({ state: "visible", timeout: STEP_MS })
-    const field = home.locator("textarea")
+    const field = home.locator("[data-composer-field]")
     await field.fill(WORDS)
     await field.press("Enter")
     const dismiss = page.locator("[data-unsent-dismiss]")

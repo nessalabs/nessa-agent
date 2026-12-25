@@ -1,3 +1,4 @@
+import { composerFieldSelector } from "../../model/composer-field"
 import type { PublishSource } from "../application/ports"
 import { ReturnFocus } from "./return-focus"
 import { ShareBoxSurface } from "./share-box-surface"
@@ -5,7 +6,9 @@ import type { ShareAsk } from "./share-host"
 import { useSharing } from "./use-sharing"
 
 function focusComposer() {
-  document.querySelector<HTMLElement>(".desktop-composer textarea")?.focus()
+  const field = `.desktop-composer ${composerFieldSelector}`
+  const focused = document.querySelector<HTMLElement>(`[data-pane-focused] ${field}`)
+  ;(focused ?? document.querySelector<HTMLElement>(field))?.focus()
 }
 
 export default function AskedShareBox({

@@ -47,7 +47,7 @@ export default story(
     assert.equal(await sums(), 1)
 
     const turn = async (from: boolean) => {
-      await page.locator(".desktop-composer textarea").first().click()
+      await page.locator(".desktop-composer [data-composer-field]").first().click()
       await openSettings(page, abort, "Plugins")
       await page
         .locator(`[data-plugin="app:${WEEK_HELPER}"] [data-slot="plugin-tile"]`)

@@ -80,6 +80,7 @@ fn service() -> (tempfile::TempDir, IssuesService) {
 
 fn create(lead: Option<&str>) -> CreateIssue {
     CreateIssue {
+        named: None,
         project: ProjectId::new("ch_gateway").unwrap(),
         title: Title::new("Stable Boat address").unwrap(),
         description: Description::new("It keeps one address across restarts.").unwrap(),
@@ -435,8 +436,11 @@ async fn a_comment_by_the_person_is_appended() {
             owner(),
             person(),
             IssueRef::Id(issue.id.clone()),
-            body("Use the pinned host"),
-            Intent::Note,
+            crate::application::NewComment {
+                named: None,
+                body: body("Use the pinned host"),
+                intent: Intent::Note,
+            },
             CommentFrom::Owner {
                 surface: "surface".to_owned(),
             },
@@ -618,6 +622,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             kind: EntryKind::Event(IssueEvent::Opened(Box::new(parent.opened()))),
         },
         only_if: guard,
+        asked: None,
     };
     let fresh = |draft: NewIssue| {
         let id = IssueId::mint();
@@ -631,6 +636,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 ..draft.opened
             },
             only_if: draft.only_if,
+            asked: None,
         }
     };
     for guard in [
@@ -794,8 +800,11 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
                 owner(),
                 person(),
                 IssueRef::Id(issue.id.clone()),
-                body(&text),
-                Intent::Note,
+                crate::application::NewComment {
+                    named: None,
+                    body: body(&text),
+                    intent: Intent::Note,
+                },
                 CommentFrom::Owner {
                     surface: "surface".to_owned(),
                 },
@@ -848,6 +857,7 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
 
 fn under(parent: &Issue, title: &str) -> CreateIssue {
     CreateIssue {
+        named: None,
         title: Title::new(title).unwrap(),
         parent: Some(IssueRef::Id(parent.id.clone())),
         ..create(None)
@@ -937,6 +947,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
             owner(),
             person(),
             CreateIssue {
+                named: None,
                 project: ProjectId::new("ch_other").unwrap(),
                 ..create(None)
             },
@@ -956,6 +967,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                 owner(),
                 person(),
                 CreateIssue {
+                    named: None,
                     project: ProjectId::new("ch_other").unwrap(),
                     ..under(&levels[0], "across")
                 },
@@ -1084,8 +1096,11 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
             owner(),
             person(),
             IssueRef::Id(b.id.clone()),
-            body("hello"),
-            Intent::Note,
+            crate::application::NewComment {
+                named: None,
+                body: body("hello"),
+                intent: Intent::Note,
+            },
             CommentFrom::Owner {
                 surface: "surface".to_owned(),
             },
@@ -1538,8 +1553,17 @@ impl IssueStore for NoAudit {
         owner: Owner,
         entry: Entry,
         by: crate::application::Appender,
-    ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
-        self.0.append(owner, entry, by)
+        asked: Option<crate::domain::AskedFor>,
+    ) -> IssueFuture<'_, Result<Entry, CommitRefusal>> {
+        self.0.append(owner, entry, by, asked)
+    }
+    fn made_before(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        asked: crate::domain::AskedFor,
+    ) -> IssueFuture<'_, Option<Result<Issue, CommitRefusal>>> {
+        self.0.made_before(owner, id, asked)
     }
     fn record_decisions(&self, _: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
         Box::pin(async { Err(StoreError::Unavailable) })

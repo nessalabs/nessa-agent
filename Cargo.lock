@@ -11675,7 +11675,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 [[package]]
 name = "wry"
 version = "0.55.1"
-source = "git+https://github.com/nessalabs/wry?rev=a97b5a9f0e30ff47db7cde302f2ef5add43b713d#a97b5a9f0e30ff47db7cde302f2ef5add43b713d"
+source = "git+https://github.com/nessalabs/wry?rev=8faabdaaec000325a996403f5e677e11236912fe#8faabdaaec000325a996403f5e677e11236912fe"
 dependencies = [
  "base64 0.22.1",
  "block2",

@@ -11,7 +11,7 @@ use nessa_browser_contracts::page::PageUrl;
 
 use super::journal::{Journal, MAX_VISITS, PAGE};
 use super::menu::{menu_lines, MenuTarget};
-use super::message::{page_script, parse_page_message, PageEvent, Settle};
+use super::message::{page_script, parse_page_message, settle_script, PageEvent, Settle};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
 
 fn scratch() -> std::path::PathBuf {
@@ -461,8 +461,13 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
         r#"{"kind":"permission","request":"1","prompt":"camera"}"#
     )
     .is_none());
-    let script = page_script(channel);
+    let script = page_script(channel, "key");
     assert!(script.contains("\"abc\""));
+    assert!(script.contains("\"key\""));
+    assert_eq!(
+        settle_script("key", "1", Settle::Allow).as_deref(),
+        Some("window.nessaBrowserSettle?.(\"key\",\"1\",true)")
+    );
     assert!(!script.contains("__NESSA_"));
     match ask(
         "https://example.com/",
@@ -667,4 +672,59 @@ fn signing_out_forgets_history_and_the_open_pages_do_not_come_back() {
     assert_eq!(stores.stack(tab).entries().len(), 1);
     assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 3));
     assert!(stores.history("", None).rows.is_empty());
+}
+
+fn pages(names: &[&str]) -> Vec<PageUrl> {
+    names
+        .iter()
+        .map(|name| page(&format!("https://{name}.test/")))
+        .collect()
+}
+
+#[test]
+fn spec_pageswipe_007_a_tabs_pages_are_kept_as_its_view_has_them() {
+    let mut stores = EverydayStores::new();
+    let tab = Some(TabId::from_number(1));
+    assert!(stores.arrived(tab, false, (pages(&["a"]), 0), "a", Some(1)));
+    assert!(stores.arrived(tab, false, (pages(&["a", "b"]), 1), "b", Some(2)));
+    assert!(!stores.arrived(tab, false, (pages(&["a", "b"]), 0), "", None));
+    let kept = stores.kept(tab, false);
+    assert_eq!(
+        (kept.entries(), kept.index()),
+        (&pages(&["a", "b"])[..], Some(0))
+    );
+    assert_eq!(
+        stores.history("", None).rows.len(),
+        2,
+        "going back is no visit"
+    );
+    assert!(stores.arrived(tab, false, (pages(&["login", "b"]), 0), "Log in", Some(4)));
+    assert_eq!(stores.title(&pages(&["login"])[0], false), "Log in");
+    assert_eq!(
+        stores.kept(Some(TabId::from_number(2)), false).index(),
+        None
+    );
+}
+
+#[test]
+fn spec_pageswipe_007_the_newest_pages_and_the_one_shown_are_kept() {
+    let mut stores = EverydayStores::new();
+    let tab = Some(TabId::from_number(1));
+    let names: Vec<String> = (0..60).map(|at| format!("p{at}")).collect();
+    let all = pages(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    stores.arrived(tab, false, (all.clone(), 59), "", Some(1));
+    let newest = stores.kept(tab, false);
+    assert_eq!((newest.entries(), newest.omitted()), (&all[10..], 10));
+    for shown in [58, 10] {
+        stores.arrived(tab, false, (all.clone(), shown), "", None);
+        assert_eq!(stores.kept(tab, false).entries(), &all[10..]);
+    }
+    for shown in [55, 3] {
+        stores.arrived(tab, false, (all.clone(), shown), "", None);
+        let kept = stores.kept(tab, false);
+        assert_eq!(kept.omitted(), 10);
+        assert_eq!(kept.entries().len(), 50);
+        let at = kept.index().expect("shown") as usize;
+        assert_eq!(kept.entries()[at], all[shown]);
+    }
 }

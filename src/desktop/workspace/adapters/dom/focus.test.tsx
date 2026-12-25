@@ -116,7 +116,7 @@ function Page() {
               <button type="button">Approve</button>
             ) : null}
             <form className="desktop-composer">
-              <textarea aria-label={`Message ${pane.key}`} />
+              <textarea data-composer-field aria-label={`Message ${pane.key}`} />
             </form>
           </article>
         ))}
@@ -150,6 +150,7 @@ const caretIn = () => document.activeElement?.getAttribute("aria-label")
 it("retires a home's field synchronously, with no pending focus frames", () => {
   const home = document.createElement("section")
   const field = document.createElement("textarea")
+  field.setAttribute("data-composer-field", "")
   home.append(field)
   host.append(home)
   field.focus()
@@ -164,6 +165,7 @@ it("retires a home's field synchronously, with no pending focus frames", () => {
 it.each(["outside", "modal", "stale"])("does not retire %s focus for a home", (cause) => {
   const home = document.createElement("section")
   const field = document.createElement("textarea")
+  field.setAttribute("data-composer-field", "")
   host.append(home)
   if (cause === "modal") home.setAttribute("role", "dialog")
   ;(cause === "outside" ? host : home).append(field)
@@ -179,6 +181,7 @@ it.each(["session", "home", "field", "other-focus", "inert", "modal"])(
   (cause) => {
     const home = document.createElement("section")
     const field = document.createElement("textarea")
+    field.setAttribute("data-composer-field", "")
     home.append(field)
     host.append(home)
     field.focus()
@@ -315,7 +318,7 @@ it("puts the caret in the focused pane's composer when the panes come back from 
 
 it("lets a newly found composer paint before focus and cancels the pending landing", async () => {
   host.innerHTML =
-    '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="New" /></form></div>'
+    '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="New" /></form></div>'
   const stop = focusInFront(host)
   await act(async () => animation.runFrame())
   expect(caretIn()).not.toBe("New")
@@ -331,12 +334,12 @@ it("lets a newly found composer paint before focus and cancels the pending landi
 
 it("rechecks a replaced composer before landing the caret", async () => {
   host.innerHTML =
-    '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="Old" /></form></div>'
+    '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="Old" /></form></div>'
   const old = host.querySelector("textarea")
   const stop = focusInFront(host)
   await act(async () => animation.runFrame())
   host.innerHTML =
-    '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="Replacement" /></form></div>'
+    '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="Replacement" /></form></div>'
   await act(async () => animation.runFrame())
   expect(document.activeElement).not.toBe(old)
   expect(caretIn()).not.toBe("Replacement")
@@ -349,7 +352,7 @@ it.each(["dialog", "list"])(
   "keeps %s focus taken during a pending composer landing",
   async (kind) => {
     host.innerHTML =
-      '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="Composer" /></form></div>'
+      '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="Composer" /></form></div>'
     const stop = focusInFront(host)
     await act(async () => animation.runFrame())
     const destination = document.createElement("button")
@@ -373,7 +376,7 @@ it("keeps deliberate focus taken before the first target search", async () => {
       <>
         <div data-pane-focused>
           <form className="desktop-composer">
-            <textarea aria-label="Composer" />
+            <textarea data-composer-field aria-label="Composer" />
           </form>
         </div>
         <button>List</button>
@@ -396,11 +399,11 @@ it("skips inert composers when choosing the target", async () => {
       <div data-pane-focused>
         <div inert>
           <form className="desktop-composer">
-            <textarea aria-label="Leaving" />
+            <textarea data-composer-field aria-label="Leaving" />
           </form>
         </div>
         <form className="desktop-composer">
-          <textarea aria-label="Current" />
+          <textarea data-composer-field aria-label="Current" />
         </form>
       </div>,
     ),
@@ -416,7 +419,7 @@ it("skips inert composers when choosing the target", async () => {
 
 it("keeps looking through a flight longer than thirty frames", async () => {
   host.innerHTML =
-    '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="Ready" /></form></div>'
+    '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="Ready" /></form></div>'
   const pane = host.firstElementChild as HTMLElement
   pane.setAttribute(marks.flying, "")
   const clock = manualClock()
@@ -443,12 +446,13 @@ it("keeps looking through a flight longer than thirty frames", async () => {
 
 it("stops when the target keeps changing past the budget", async () => {
   host.innerHTML =
-    '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="A" /></form></div>'
+    '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="A" /></form></div>'
   const form = host.querySelector("form")
   const clock = manualClock()
   let made = 0
   const stop = focusAfterPaint(() => {
     const next = document.createElement("textarea")
+    next.setAttribute("data-composer-field", "")
     next.setAttribute("aria-label", `T${made++}`)
     form?.replaceChildren(next)
     return next
@@ -475,6 +479,7 @@ it("stops looking once the budget passes with no composer", async () => {
     await act(async () => animation.runFrame())
     expect(animation.pending()).toBe(0)
     const late = document.createElement("textarea")
+    late.setAttribute("data-composer-field", "")
     late.setAttribute("aria-label", "Late")
     host.querySelector("form")?.append(late)
     await act(async () => animation.runFrame())
@@ -489,7 +494,7 @@ it.each([marks.flying, marks.measuring, arrivalWaitingAttribute])(
   "waits for %s to release before finding its field",
   async (attribute) => {
     host.innerHTML =
-      '<div data-pane-focused><form class="desktop-composer"><textarea aria-label="Ready" /></form></div>'
+      '<div data-pane-focused><form class="desktop-composer"><textarea data-composer-field aria-label="Ready" /></form></div>'
     const pane = host.firstElementChild as HTMLElement
     pane.setAttribute(attribute, "")
     const stop = focusInFront(host)
@@ -513,7 +518,7 @@ it("waits for a window widget's body rather than focusing the pane beneath it", 
       <>
         <div data-pane-focused>
           <form className="desktop-composer">
-            <textarea aria-label="Covered" />
+            <textarea data-composer-field aria-label="Covered" />
           </form>
         </div>
         <section data-widget-window />

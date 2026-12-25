@@ -103,12 +103,15 @@ pub mod names {
     pub const FOLDERS_MOVE: &str = "folders.move";
     pub const FOLDERS_DELETE: &str = "folders.delete";
     pub const WORKFLOWS_LIST: &str = "workflows.list";
+    pub const WORKFLOWS_FOLLOW_LIST: &str = "workflows.followList";
     pub const WORKFLOWS_GET: &str = "workflows.get";
     pub const WORKFLOWS_SAVE: &str = "workflows.save";
     pub const WORKFLOWS_DELETE: &str = "workflows.delete";
     pub const WORKFLOWS_RUN_SCRIPT: &str = "workflows.runScript";
     pub const WORKFLOW_RUNS_LIST: &str = "workflowRuns.list";
+    pub const WORKFLOW_RUNS_FOLLOW_LIST: &str = "workflowRuns.followList";
     pub const WORKFLOW_RUNS_GET: &str = "workflowRuns.get";
+    pub const WORKFLOW_RUNS_FOLLOW_VIEW: &str = "workflowRuns.followView";
     pub const WORKFLOW_RUNS_GET_STEP: &str = "workflowRuns.getStep";
     pub const WORKFLOW_RUNS_START: &str = "workflowRuns.start";
     pub const WORKFLOW_RUNS_ANSWER: &str = "workflowRuns.answer";
@@ -211,12 +214,15 @@ pub mod names {
         FOLDERS_MOVE,
         FOLDERS_DELETE,
         WORKFLOWS_LIST,
+        WORKFLOWS_FOLLOW_LIST,
         WORKFLOWS_GET,
         WORKFLOWS_SAVE,
         WORKFLOWS_DELETE,
         WORKFLOWS_RUN_SCRIPT,
         WORKFLOW_RUNS_LIST,
+        WORKFLOW_RUNS_FOLLOW_LIST,
         WORKFLOW_RUNS_GET,
+        WORKFLOW_RUNS_FOLLOW_VIEW,
         WORKFLOW_RUNS_GET_STEP,
         WORKFLOW_RUNS_START,
         WORKFLOW_RUNS_ANSWER,
@@ -2369,6 +2375,18 @@ impl ErrorCode for WorkflowsListError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowsFollowListError {
+    FollowLimitReached,
+}
+impl ErrorCode for WorkflowsFollowListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowsGetError {
     WorkflowNotFound,
     WorkflowRunNotFound,
@@ -2437,12 +2455,40 @@ impl ErrorCode for WorkflowRunsListError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsFollowListError {
+    FollowLimitReached,
+    WorkflowNotFound,
+}
+impl ErrorCode for WorkflowRunsFollowListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::WorkflowNotFound => "workflow_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowRunsGetError {
     WorkflowRunNotFound,
 }
 impl ErrorCode for WorkflowRunsGetError {
     fn code(&self) -> &'static str {
         match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsFollowViewError {
+    FollowLimitReached,
+    WorkflowRunNotFound,
+}
+impl ErrorCode for WorkflowRunsFollowViewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
             Self::WorkflowRunNotFound => "workflow_run_not_found",
         }
     }
@@ -3579,6 +3625,17 @@ impl Method for WorkflowsList {
     type Answer = shapes::WorkflowsListResult;
     type Error = WorkflowsListError;
 }
+pub struct WorkflowsFollowList;
+impl Method for WorkflowsFollowList {
+    const NAME: &'static str = names::WORKFLOWS_FOLLOW_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowsFollowListParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowsFollowListError;
+}
 pub struct WorkflowsGet;
 impl Method for WorkflowsGet {
     const NAME: &'static str = names::WORKFLOWS_GET;
@@ -3634,6 +3691,17 @@ impl Method for WorkflowRunsList {
     type Answer = shapes::WorkflowRunsListResult;
     type Error = WorkflowRunsListError;
 }
+pub struct WorkflowRunsFollowList;
+impl Method for WorkflowRunsFollowList {
+    const NAME: &'static str = names::WORKFLOW_RUNS_FOLLOW_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsFollowListParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowRunsFollowListError;
+}
 pub struct WorkflowRunsGet;
 impl Method for WorkflowRunsGet {
     const NAME: &'static str = names::WORKFLOW_RUNS_GET;
@@ -3644,6 +3712,17 @@ impl Method for WorkflowRunsGet {
     type Params = shapes::WorkflowRunParams;
     type Answer = shapes::WorkflowRun;
     type Error = WorkflowRunsGetError;
+}
+pub struct WorkflowRunsFollowView;
+impl Method for WorkflowRunsFollowView {
+    const NAME: &'static str = names::WORKFLOW_RUNS_FOLLOW_VIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsFollowViewParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowRunsFollowViewError;
 }
 pub struct WorkflowRunsGetStep;
 impl Method for WorkflowRunsGetStep {

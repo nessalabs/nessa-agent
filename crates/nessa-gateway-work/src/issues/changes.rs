@@ -12,17 +12,16 @@ use nessa_contract_work::shapes::{
     IssuesSetStatusResult, IssuesUpdateParams, IssuesUpdateResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_issues::application::{CommentFrom, IssueRef, PersonChange};
+use nessa_issues::application::{CommentFrom, IssueRef, NewComment, PersonChange};
 use nessa_issues::domain::{
-    Actor, CommentBody, Description, IssueEdit, PersonMove, ThreadId, Title,
+    CommentBody, Description, IssueEdit, PersonMove, Request, ThreadId, Title,
 };
-use nessa_issues_wire::{
-    external, intent, issue_ref, labels, millis, priority, wire_issue, Malformed,
-};
+use nessa_issues_wire::{external, intent, labels, millis, priority, wire_issue, Malformed};
 use nessa_product_values::Method;
 
 use super::leads::not_started;
-use super::refusals::{malformed, refused, unchanged, unread, Told};
+use super::naming::{asked_for, author};
+use super::refusals::{malformed, refused, unchanged, Told};
 use super::{IssuesArea, Opened};
 
 fn wrong<E, T>(_: T) -> Refused<E> {
@@ -37,13 +36,18 @@ impl IssuesArea {
         version: u64,
         change: PersonChange,
     ) -> Result<ToldIssue, Refused<E>> {
+        let _unstopped = opened
+            .door
+            .unstopped(opened.caller)
+            .await
+            .map_err(refused)?;
         let steady = self.moves.steady().await;
         let id = opened.issue(issue).await?.id;
         let issue = opened
             .issues
             .person_change(
                 opened.board.owner.clone(),
-                Actor::Person(opened.caller.principal().clone()),
+                author(opened.caller),
                 IssueRef::Id(id),
                 version,
                 change,
@@ -70,7 +74,7 @@ impl IssuesArea {
         }
         let thread = opened
             .door
-            .start_lead(opened.caller, &found.project, start)
+            .start_lead(opened.caller, &found.project, start, None)
             .await
             .map_err(not_started)?;
         let handed = PersonChange::HandTo(thread.clone());
@@ -101,23 +105,13 @@ impl Handle<IssuesUpdate> for IssuesArea {
             labels: params.labels.map(labels).transpose().map_err(malformed)?,
             parent: None,
         };
-        let parent = params
-            .parent_issue_id
-            .map(|parent| parent.as_deref().map(issue_ref).transpose())
-            .transpose()
-            .map_err(malformed)?;
         let (opened, _held) = self
-            .open(IssuesUpdate::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesUpdate::NAME, caller, params.owner.as_ref())
             .await?;
-        edit.parent = match parent {
+        edit.parent = match &params.parent_issue_id {
             None => None,
             Some(None) => Some(None),
-            Some(Some(IssueRef::Id(id))) => Some(Some(id)),
-            Some(Some(number)) => {
-                let owner = opened.board.owner.clone();
-                let parent = opened.issues.issue(owner, number).await.map_err(unread)?;
-                Some(Some(parent.id))
-            }
+            Some(Some(parent)) => Some(Some(opened.issue(parent).await?.id)),
         };
         let change = PersonChange::Edit(edit);
         let issue = self
@@ -143,7 +137,7 @@ impl Handle<IssuesSetStatus> for IssuesArea {
             _ => return Err(malformed(Malformed)),
         };
         let (opened, _held) = self
-            .open(IssuesSetStatus::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesSetStatus::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = self
             .change(
@@ -168,7 +162,7 @@ impl Handle<IssuesSetLead> for IssuesArea {
             return Err(malformed(Malformed));
         }
         let (opened, _held) = self
-            .open(IssuesSetLead::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesSetLead::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = if let Some(start) = &params.start_lead {
             self.hand_to_a_new_thread(&opened, &params.issue_id, params.if_revision, start)
@@ -196,7 +190,7 @@ impl Handle<IssuesSetHelper> for IssuesArea {
         params: IssuesSetHelperParams,
     ) -> Result<IssuesSetHelperResult, Refused<IssuesSetHelperError>> {
         let (opened, _held) = self
-            .open(IssuesSetHelper::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesSetHelper::NAME, caller, params.owner.as_ref())
             .await?;
         let change = if params.helping {
             let thread = opened.door.thread(caller, &params.session_id).await;
@@ -220,9 +214,26 @@ impl Handle<IssuesAddComment> for IssuesArea {
     ) -> Result<IssuesAddCommentResult, Refused<IssuesAddCommentError>> {
         let body = CommentBody::new(&params.body).map_err(wrong)?;
         let (opened, _held) = self
-            .open(IssuesAddComment::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesAddComment::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = opened.issue(&params.issue_id).await?;
+        let author = author(caller);
+        let asked = asked_for(&(
+            issue.id.as_str(),
+            body.as_str(),
+            params.intent.map(intent).unwrap_or_default().as_str(),
+        ))?;
+        let request = Request {
+            owner: &opened.board.owner,
+            author: &author,
+            id: &params.request_id,
+        };
+        let comment = NewComment {
+            named: Some(request.comment(asked)),
+            body,
+            intent: params.intent.map(intent).unwrap_or_default(),
+        };
+        let _unstopped = opened.door.unstopped(caller).await.map_err(refused)?;
         let from = if opened.board.shared {
             CommentFrom::Share
         } else {
@@ -234,10 +245,9 @@ impl Handle<IssuesAddComment> for IssuesArea {
             .issues
             .comment(
                 opened.board.owner.clone(),
-                Actor::Person(caller.principal().clone()),
+                author.clone(),
                 IssueRef::Id(issue.id),
-                body,
-                params.intent.map(intent).unwrap_or_default(),
+                comment,
                 from,
             )
             .await
@@ -264,7 +274,7 @@ impl Handle<IssuesSetExternalLink> for IssuesArea {
             PersonChange::Unlink(link)
         };
         let (opened, _held) = self
-            .open(IssuesSetExternalLink::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesSetExternalLink::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = self
             .change(&opened, &params.issue_id, params.if_revision, change)

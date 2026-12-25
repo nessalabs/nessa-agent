@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { shareWindow, type ShareWindow } from "../../../publish/testing/share-window"
 import { ShareBoxHost } from "../../../publish"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
@@ -156,7 +156,13 @@ describe("an agent's question before it publishes", () => {
     await press("Change…")
     expect(answers()).toEqual([["deny", sessionId, "review-1", "person", "deny"]])
     expect(document.body.textContent).toContain("Publish Trip planner")
-    expect(document.querySelector('[aria-label="Address"]')).not.toBeNull()
+    await vi.waitFor(
+      async () => {
+        await act(async () => settle(20))
+        expect(document.querySelector('[aria-label="Address"]')).not.toBeNull()
+      },
+      { timeout: 5_000 },
+    )
     expect(cloud.sent).toEqual([])
   })
 

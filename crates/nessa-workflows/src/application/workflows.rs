@@ -6,7 +6,7 @@ use std::{
 };
 
 use serde_json::Value;
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 
 use super::view::{EngineView, StepProblem, StepStanding};
 use super::{
@@ -151,6 +151,10 @@ impl Workflows {
             in_background: parts.in_background,
             tended: Mutex::default(),
         })
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.store.changes()
     }
 
     pub async fn go_on_with_all(self: &Arc<Self>) -> Result<usize, RunProblem> {

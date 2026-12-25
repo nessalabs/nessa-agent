@@ -800,7 +800,7 @@ async fn serve_authenticated<S>(
     }
 }
 
-const FULL: &str = "busy";
+pub(super) const FULL: &str = "busy";
 
 pub(super) fn valid_product_request(frame: &RequestFrame) -> bool {
     frame.kind == "req" && !frame.id.is_empty() && frame.id.len() <= 256
@@ -938,7 +938,10 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::GrantsFollow
         | ProductMethod::IssuesFollow
         | ProductMethod::ArtifactsFollow
-        | ProductMethod::RecordsFollow => nothing_done(&frame.id, "not_supported"),
+        | ProductMethod::RecordsFollow
+        | ProductMethod::WorkflowsFollowList
+        | ProductMethod::WorkflowRunsFollowList
+        | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),
     }
 }
 

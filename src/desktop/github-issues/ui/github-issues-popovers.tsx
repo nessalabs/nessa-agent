@@ -49,6 +49,7 @@ import {
   type PrShowFlags,
   type SortKey,
 } from "../model/github-issues-model"
+import { composing } from "../../ui/composing"
 
 export interface PopoverPos {
   readonly top: number
@@ -173,6 +174,7 @@ export function FilterPopover<T extends FeedItem>({
           placeholder={activeField ? `${activeField.label}…` : "Filter by…"}
           onChange={(e) => setTerm(e.target.value)}
           onKeyDown={(e) => {
+            if (composing(e)) return
             if (e.key === "Backspace" && activeField && !term) {
               setSelectedFieldId(null)
             } else if (e.key === "Enter") {

@@ -32,7 +32,7 @@ use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_gateway_work::workflows::WorkflowsArea;
 use nessa_issues::application::SourceView;
-use nessa_issues::domain::{Issue, ProjectId, ThreadId};
+use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
@@ -317,8 +317,9 @@ impl IssueDoor for ToIssues {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, NoLead> {
-        let started = self.0.start_lead(caller, project, start).await;
+        let started = self.0.start_lead(caller, project, start, issue).await;
         started.map_err(|refused| NoLead {
             code: refused.code,
             may_have_started: refused.may_have_started,

@@ -47,6 +47,12 @@ impl ProductMethod {
         }
     }
 
+    pub const fn every_caller(self) -> bool {
+        match self {
+            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.everyCaller},`).join("\n            ")}
+        }
+    }
+
     pub const fn guest(self) -> bool {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.guest},`).join("\n            ")}

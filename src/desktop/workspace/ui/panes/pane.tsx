@@ -18,7 +18,12 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { selectChatDetailsCard, selectPaneSession } from "../../adapters/store/selectors"
+import {
+  selectChatDetailsCard,
+  selectFocusedPaneKey,
+  selectPaneSession,
+} from "../../adapters/store/selectors"
+import { FrontPaneContext } from "../../../ui/composer-field"
 import type { ComposerSelection } from "../../application/workspace-state"
 import { usePaneRecord } from "../../adapters/store/remembered-session"
 import { settleOnReshape } from "../../adapters/dom/home-shape"
@@ -67,6 +72,10 @@ export const Pane = memo(function Pane({
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
   const focusHandlers = usePaneFocus(key)
+  const inFront = useCallback(
+    () => selectFocusedPaneKey(store.getState()) === key,
+    [store, key],
+  )
   const liveSession = useWorkspaceSelector((state) => selectPaneSession(state, key)) ?? ""
   const sessionId = liveSession || heldSession || ""
   // The layout selector waits a frame when the column count changes, so this
@@ -128,7 +137,7 @@ export const Pane = memo(function Pane({
           selection,
         }),
       ).then((outcome) => {
-        if (outcome === "not-asked") {
+        if (outcome === "not-asked" || outcome === "too-long") {
           restoreFocus()
           setArriving((current) => (current?.from === from ? null : current))
         }
@@ -167,25 +176,27 @@ export const Pane = memo(function Pane({
         data-split-through
         data-details={contextShown || undefined}
       >
-        {!filled ? null : showHome ? (
-          <div
-            key={`home-${id}`}
-            ref={homeRef}
-            className="workspace-pane-home"
-            data-split-keeps="middle"
-          >
-            <PaneHome sessionId={id} onSend={sendFromHome} greets={!multi} />
-          </div>
-        ) : null}
-        {filled && listed ? (
-          <Conversation
-            key={id}
-            sessionId={id}
-            onHeadingVisible={setHeadingVisible}
-            arrival={arrival}
-            onArrivalDone={finishArrival}
-          />
-        ) : null}
+        <FrontPaneContext value={inFront}>
+          {!filled ? null : showHome ? (
+            <div
+              key={`home-${id}`}
+              ref={homeRef}
+              className="workspace-pane-home"
+              data-split-keeps="middle"
+            >
+              <PaneHome sessionId={id} onSend={sendFromHome} greets={!multi} />
+            </div>
+          ) : null}
+          {filled && listed ? (
+            <Conversation
+              key={id}
+              sessionId={id}
+              onHeadingVisible={setHeadingVisible}
+              arrival={arrival}
+              onArrivalDone={finishArrival}
+            />
+          ) : null}
+        </FrontPaneContext>
         {filled && contextAvailable ? (
           <ChatDetailsHost id={contextId} sessionId={id} card={card} />
         ) : null}

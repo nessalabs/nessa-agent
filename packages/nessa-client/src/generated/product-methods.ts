@@ -682,12 +682,15 @@ import type {
   WorkflowRunParams,
   WorkflowRunSummary,
   WorkflowRunsAnswerParams,
+  WorkflowRunsFollowListParams,
+  WorkflowRunsFollowViewParams,
   WorkflowRunsGetStepParams,
   WorkflowRunsGetStepResult,
   WorkflowRunsListParams,
   WorkflowRunsListResult,
   WorkflowRunsStartParams,
   WorkflowsDeleteParams,
+  WorkflowsFollowListParams,
   WorkflowsGetParams,
   WorkflowsGetResult,
   WorkflowsListResult,
@@ -3545,8 +3548,9 @@ export interface ProductMethods {
     errors: "terminal_not_found" | "terminal_resume_unavailable"
   }
   "issues.create": {
-    params: IssuesCreateParams
+    params: Omit<IssuesCreateParams, "requestId">
     result: IssuesCreateResult
+    requestId: true
     errors:
       | "issue_not_found"
       | "issue_parent_too_deep"
@@ -3627,8 +3631,9 @@ export interface ProductMethods {
       | "session_not_found"
   }
   "issues.addComment": {
-    params: IssuesAddCommentParams
+    params: Omit<IssuesAddCommentParams, "requestId">
     result: IssuesAddCommentResult
+    requestId: true
     errors: "issue_not_found"
   }
   "issues.setExternalLink": {
@@ -5367,6 +5372,12 @@ export interface ProductMethods {
     result: WorkflowsListResult
     errors: never
   }
+  "workflows.followList": {
+    params: WorkflowsFollowListParams
+    result: EmptyResult
+    change: WorkflowsListResult
+    errors: "follow_limit_reached"
+  }
   "workflows.get": {
     params: WorkflowsGetParams
     result: WorkflowsGetResult
@@ -5394,10 +5405,22 @@ export interface ProductMethods {
     result: WorkflowRunsListResult
     errors: "workflow_not_found"
   }
+  "workflowRuns.followList": {
+    params: WorkflowRunsFollowListParams
+    result: EmptyResult
+    change: WorkflowRunsListResult
+    errors: "follow_limit_reached" | "workflow_not_found"
+  }
   "workflowRuns.get": {
     params: WorkflowRunParams
     result: WorkflowRun
     errors: "workflow_run_not_found"
+  }
+  "workflowRuns.followView": {
+    params: WorkflowRunsFollowViewParams
+    result: EmptyResult
+    change: WorkflowRun
+    errors: "follow_limit_reached" | "workflow_run_not_found"
   }
   "workflowRuns.getStep": {
     params: WorkflowRunsGetStepParams

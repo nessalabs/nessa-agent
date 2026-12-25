@@ -2812,7 +2812,7 @@
     },
     "issues.create": {
       "changes": true,
-      "repeat": "once",
+      "repeat": "remembered",
       "answeredWithin": {
         "limit": "workspaceStart",
         "with": ["startLead"]
@@ -2825,6 +2825,9 @@
         "issue_link_limit_reached",
         "session_not_found",
         "session_not_started"
+      ],
+      "proofs": [
+        "crates/nessa-gateway-work/tests/issues/repeats.rs::spec_manage_001_the_same_request_opens_one_issue"
       ]
     },
     "issues.list": {
@@ -2917,8 +2920,11 @@
     },
     "issues.addComment": {
       "changes": true,
-      "repeat": "once",
-      "errors": ["issue_not_found"]
+      "repeat": "remembered",
+      "errors": ["issue_not_found"],
+      "proofs": [
+        "crates/nessa-gateway-work/tests/issues/repeats.rs::spec_manage_002_the_same_request_writes_one_comment"
+      ]
     },
     "issues.setExternalLink": {
       "changes": true,
@@ -4716,6 +4722,11 @@
       "repeat": "safe",
       "errors": []
     },
+    "workflows.followList": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "workflows.get": {
       "changes": false,
       "repeat": "safe",
@@ -4744,10 +4755,20 @@
       "repeat": "safe",
       "errors": ["workflow_not_found"]
     },
+    "workflowRuns.followList": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "workflow_not_found"]
+    },
     "workflowRuns.get": {
       "changes": false,
       "repeat": "safe",
       "errors": ["workflow_run_not_found"]
+    },
+    "workflowRuns.followView": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "workflow_run_not_found"]
     },
     "workflowRuns.getStep": {
       "changes": false,

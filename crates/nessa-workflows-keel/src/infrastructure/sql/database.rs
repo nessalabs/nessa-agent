@@ -10,6 +10,7 @@ use nessa_local_database::{
     OpenError, Schema,
 };
 use nessa_timer::clock;
+use tokio::sync::watch;
 
 use nessa_workflows::application::StoreProblem;
 
@@ -19,6 +20,7 @@ const SCHEMA: &str = include_str!("schema.sql");
 pub struct WorkflowDatabase {
     connection: Arc<Mutex<Connection>>,
     after_each_write: Arc<dyn Fn() + Send + Sync>,
+    writes: watch::Sender<u64>,
 }
 
 pub fn unavailable(problem: impl std::fmt::Display) -> StoreProblem {
@@ -45,7 +47,12 @@ impl WorkflowDatabase {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             after_each_write,
+            writes: watch::Sender::new(0),
         })
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.writes.subscribe()
     }
 
     pub async fn write<Out: Send + 'static>(
@@ -53,12 +60,14 @@ impl WorkflowDatabase {
         work: impl FnOnce(&Transaction<'_>) -> Result<Out, StoreProblem> + Send + 'static,
     ) -> Result<Out, StoreProblem> {
         let (connection, written_once) = (self.connection.clone(), self.after_each_write.clone());
+        let writes = self.writes.clone();
         let written = nessa_telemetry::blocking(move || {
             let mut connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
             let begun = connection.transaction_with_behavior(TransactionBehavior::Immediate);
             let transaction = begun.map_err(unavailable)?;
             let out = work(&transaction)?;
             transaction.commit().map_err(unavailable)?;
+            writes.send_modify(|count| *count = count.wrapping_add(1));
             written_once();
             Ok(out)
         });

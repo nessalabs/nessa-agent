@@ -1,5 +1,6 @@
 mod agents;
 mod form;
+mod shown;
 mod told;
 mod tools;
 
@@ -35,6 +36,7 @@ use nessa_workflows::{
 use serde_json::Value;
 
 pub use agents::ServiceAgents;
+pub use shown::ShownWorkflows;
 pub use tools::WorkflowTools;
 
 pub struct WorkflowsArea {
@@ -125,10 +127,7 @@ impl Handle<WorkflowsList> for WorkflowsArea {
         _: NoParams,
     ) -> Result<WorkflowsListResult, Refused<WorkflowsListError>> {
         let (workflows, owner) = self.open(caller).map_err(Refused::Shared)?;
-        let kept = workflows.list(&owner).await;
-        let kept = kept.map_err(|problem| unavailable(&problem))?;
-        let (items, complete) = told::fitting(kept.into_iter().map(told::summary));
-        Ok(WorkflowsListResult { items, complete })
+        shown::list(workflows, &owner).await
     }
 }
 
@@ -252,16 +251,7 @@ impl Handle<WorkflowRunsList> for WorkflowsArea {
         params: WorkflowRunsListParams,
     ) -> Result<WorkflowRunsListResult, Refused<WorkflowRunsListError>> {
         let (workflows, owner) = self.open(caller).map_err(Refused::Shared)?;
-        let of = workflow_id(params.workflow_id)?;
-        let runs = workflows.runs(&owner, &of).await;
-        let runs = runs.map_err(|problem| match problem {
-            RunProblem::NotFound => Refused::Because(WorkflowRunsListError::WorkflowNotFound),
-            other => unavailable(&other),
-        })?;
-        Ok(WorkflowRunsListResult {
-            items: runs.newest.into_iter().map(told::run_summary).collect(),
-            complete: runs.complete,
-        })
+        shown::runs(workflows, &owner, params.workflow_id).await
     }
 }
 
@@ -273,11 +263,7 @@ impl Handle<WorkflowRunsGet> for WorkflowsArea {
         params: WorkflowRunParams,
     ) -> Result<WorkflowRun, Refused<WorkflowRunsGetError>> {
         let (workflows, owner) = self.open(caller).map_err(Refused::Shared)?;
-        let look = workflows.look(&owner, &run_id(params.run_id)?).await;
-        look.map(told::run).map_err(|problem| match problem {
-            RunProblem::NotFound => Refused::Because(WorkflowRunsGetError::WorkflowRunNotFound),
-            other => unavailable(&other),
-        })
+        shown::run(workflows, &owner, params.run_id).await
     }
 }
 

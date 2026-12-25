@@ -118,9 +118,14 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const filesProblem = linkedFilesProblem(files)
   if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
   if (images.length === 0 && files.length === 0 && uploads.length === 0)
-    boundedText(text, "Message", 8192)
-  else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
-    throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
+    boundedText(text, "Message", bounds.maxMessageTextBytes)
+  else if (
+    typeof text !== "string" ||
+    utf8.encode(text).byteLength > bounds.maxMessageTextBytes
+  )
+    throw new TypeError(
+      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes`,
+    )
   const ifAskId = input.ifAskId
   if (ifAskId !== undefined && !validOwnerAskId(ifAskId))
     throw new TypeError("Invalid expected ask ID")

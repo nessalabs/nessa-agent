@@ -4,6 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { FilePreview, FilePreviewContent } from "@nessa-ui/react/file-preview"
 import {
+  agentFileRenderers,
   heldFileFailureText,
   useHeldFile,
   useRetryHeldFile,
@@ -127,7 +128,11 @@ function Preview({
   size: number
 }) {
   return (
-    <FilePreview file={{ src, name, mimeType, size }} className="chat-image-preview">
+    <FilePreview
+      file={{ src, name, mimeType, size }}
+      renderers={agentFileRenderers}
+      className="chat-image-preview"
+    >
       <FilePreviewContent />
     </FilePreview>
   )

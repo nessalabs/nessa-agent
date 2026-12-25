@@ -23,7 +23,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 120);
+    assert_eq!(open.len(), 137);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -41,8 +41,9 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "sessions.setApprovalMode",
         "sessions.followList",
         "grants.follow",
-        "issues.update",
-        "issues.addComment",
+        "issues.getGithub",
+        "issues.setSource",
+        "sessions.addNote",
         "terminals.setResumeSettings",
         "voice.setKey",
         "voice.deleteKey",
@@ -410,6 +411,37 @@ fn spec_plugin_003_an_issue_asking_for_a_lead_says_so() {
         json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help" }),
     );
     assert_eq!(asked(&mut plain, Some("ch_aaaaaaaaaa")), own(&[]));
+}
+
+#[test]
+fn spec_manage_006_a_call_that_names_a_chat_for_an_issue_says_so() {
+    let named = &[AppCallAsk::NamedChat][..];
+    for (method, params, asks) in [
+        ("issues.create", json!({ "leadSessionId": "c" }), named),
+        ("issues.setLead", json!({ "sessionId": "c" }), named),
+        ("issues.setLead", json!({ "sessionId": null }), &[]),
+        (
+            "issues.setLead",
+            json!({ "startLead": {} }),
+            &[AppCallAsk::StartLead],
+        ),
+        (
+            "issues.setHelper",
+            json!({ "sessionId": "c", "helping": true }),
+            named,
+        ),
+        (
+            "issues.setHelper",
+            json!({ "sessionId": "c", "helping": false }),
+            &[],
+        ),
+    ] {
+        assert_eq!(
+            asked(&mut frame(method, params.clone()), Some("ch_aaaaaaaaaa")),
+            own(asks),
+            "{method} {params}"
+        );
+    }
 }
 
 #[test]

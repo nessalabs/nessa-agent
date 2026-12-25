@@ -5,6 +5,7 @@ import {
   messageImages,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
+  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   type CommandFailure,
   type Conversation,
@@ -78,6 +79,7 @@ export function beginSend(
       ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
       : [...conv.turns, userTurn],
     draft: input.besideDraft ? conv.draft : [],
+    draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     phase: "thinking",
     pending: "",
     draftTurn: undefined,
@@ -388,11 +390,10 @@ export function declineReason(
   // with none of the three is empty.
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
-  if (new TextEncoder().encode(text).length > 8192)
+  if (new TextEncoder().encode(text).length > MAX_SEND_TEXT_BYTES)
     return {
       kind: "message-too-large",
-      message:
-        "This gateway accepts up to 8 KiB of text per message. Your draft has been kept.",
+      message: `This gateway accepts up to ${MAX_SEND_TEXT_BYTES / 1024} KiB of text per message. Your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
   // Whether the agent takes images is the gateway's fact, reported in a view,

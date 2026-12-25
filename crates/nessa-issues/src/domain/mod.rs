@@ -1,3 +1,4 @@
+mod asked;
 mod entry;
 mod external;
 mod ids;
@@ -6,6 +7,7 @@ mod linked_work;
 mod mirror;
 mod values;
 
+pub use asked::{AskedFor, Named, Request};
 pub use entry::{DecisionRef, Entry, EntryKind};
 pub use external::{
     ExternalIssue, ExternalProject, ExternalSource, GithubIssueRef, GithubRepo, ProviderItemRef,

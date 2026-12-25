@@ -58,6 +58,10 @@ client.close()
 - A refusal is a `Refusal` with the gateway's code. A call that got no answer is a
   `CallFailed` with a reason. Both say in `applied` whether the change may have
   happened: `"no"` or `"unknown"`.
+- `notAllowedDetails(error)` says why a program with a plugin's key was turned down:
+  `{ missing: "issues.change" }` names the right to ask the person for, and
+  `{ closed: true }` means that no key opens the call. `connection.get` answers with the
+  methods the connection may call now.
 - When the connection is lost, a call that is safe to repeat is repeated by
   itself, with the same request ID. A change that is not fails with `"unknown"`.
 - A call waits for the connection's `requestTimeoutMs`, or longer when its method
@@ -79,7 +83,8 @@ client.close()
   `sessionId`.
 
 - `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
-  `client.artifacts.follow`, `client.issues.follow` and, with a plugin's key,
+  `client.artifacts.follow`, `client.issues.follow`, `client.workflows.followList`,
+  `followRunList` and `followRunView` and, with a plugin's key,
   `client.records.follow` follow what changes. Each is a
   loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
   connection, throws only a refusal, and ends when it is left or its `signal` aborts.
@@ -364,7 +369,8 @@ A call no plugin may make is not there, and does not compile.
 
 A plugin follows with the same loops as any program, each with the permission that
 reading needs: `sessions.follow`, `sessions.followView`, `artifacts.follow`,
-`issues.follow` (its own project's), `agents.follow` and `records.follow`.
+`issues.follow` (its own project's), `agents.follow`, `records.follow`,
+`workflows.followList`, `workflows.followRunList` and `workflows.followRunView`.
 
 ```ts
 const held = new Map()
@@ -380,6 +386,29 @@ its chats all arrive here. A deleted record is not told: the follow starts again
 
 A command that arrives while only context is subscribed is kept, the latest one, for
 the first command subscriber (`src/entrances/page-client.test.ts`).
+
+## Manage what a program made
+
+The same calls serve Nessa's own apps, other programs and a plugin's page. Give a call
+that makes something your own `requestId` when you may have to send it again: the second
+one answers with what the first one made.
+
+```ts
+const { issue } = await client.issues.create(
+  { projectId, title: "Experiment 4", startLead: {} },
+  { requestId: "experiment-4" },
+)
+await client.issues.addComment(
+  { issueId: issue.issueId, body: "Loss is flat after step 400." },
+  { requestId: "experiment-4/flat" },
+)
+```
+
+The same `requestId` with anything else in it is refused `request_reused`. When a create
+with `startLead` ends in `session_not_started`, its chat is gone for good: ask again
+under a new `requestId`. Read the revision with `issues.get` before a change, because
+each change names the one it was made on. A program's comment stays on the issue's
+timeline. To make an agent act, send its chat a message.
 
 ## Configure retries and lifecycle
 
