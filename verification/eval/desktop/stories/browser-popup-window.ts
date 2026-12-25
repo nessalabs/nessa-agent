@@ -78,12 +78,6 @@ export default story(
     )
     assert.ok(window_.width < room.width && window_.height < room.height)
 
-    await page.getByRole("button", { name: "Web address" }).last().click()
-    await page.getByRole("listbox", { name: "Go to" }).waitFor()
-    await placed(signIn, false, "the address list to be seen over the sign-in window")
-    await page.keyboard.press("Escape")
-    await placed(signIn, true, "the sign-in window to come back")
-
     await close.click()
     await frame.waitFor({ state: "detached" })
     await placed(shop.key, true, "the page under it to come back")
@@ -95,7 +89,7 @@ export default story(
 
     const long = await openWindowInPage(page, shop.key, LONG, [5_000, 5_000])
     await placed(long, true, "the large window to be drawn")
-    await frame.getByText("real-site.test").waitFor()
+    await frame.locator("bdi", { hasText: "real-site.test" }).waitFor()
     const ends = await frame.locator(".browser-popup-host").evaluate((host) => {
       const name = host.querySelector("bdi")
       if (!name) return null
@@ -117,6 +111,13 @@ export default story(
         large.top + large.height < around.top + around.height,
       "a large window stays inside its page",
     )
+    await page.getByRole("button", { name: "Web address" }).last().click()
+    await page.getByRole("combobox", { name: "Web address" }).fill("other.test")
+    await page.getByRole("listbox", { name: "Go to" }).waitFor()
+    await placed(long, false, "the address list to be seen over the large window")
+    await page.keyboard.press("Escape")
+    await placed(long, true, "the large window to come back")
+
     await close.click()
     await placed(shop.key, true, "the page to come back again")
     assert.deepEqual(window.errors(), [])
