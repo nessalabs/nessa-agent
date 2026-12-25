@@ -2,31 +2,18 @@
 //! mapping, read by the wire when it answers and by the audit when it records
 //! what an app's message was answered with (#390). The codes are the product
 //! contract's, generated from the schema.
-use super::{ConversationError, DeletionFailures};
+use super::{ConversationError, DeletionFailures, StopCause};
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_engine::handles::{
-    EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError, SendError,
-    StartFault, StopError,
+    CloseError, EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError,
+    SendError, StartFault, StopError,
 };
-use nessa_agent_ports::agent_execution::{
-    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
-    providers::ImageInputRefusal,
-    sessions::StorageError,
-};
+use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::view::ConversationAgentExit;
 
 pub fn agent_exit(error: &ConversationError) -> Option<ConversationAgentExit> {
     match error.cause() {
-        ConversationError::Agent(
-            AgentError::AgentExited(exit)
-            | AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-                AttachmentFailureCode::AgentExited(exit),
-            )),
-        ) => Some(ConversationAgentExit {
-            code: exit.code,
-            signal: exit.signal,
-        }),
         ConversationError::Start(StartFault::Provider(ProviderFault::Exited(exit))) => {
             Some(ConversationAgentExit {
                 code: exit.code,
@@ -153,8 +140,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         | ConversationError::RetirementAdmission { .. } => SessionErrorCode::Busy,
         ConversationError::CatalogueIdentityChanged
         | ConversationError::RevisionChanged
-        | ConversationError::Storage(StorageError::IdentityMismatch)
-        | ConversationError::Agent(AgentError::Storage(StorageError::IdentityMismatch)) => {
+        | ConversationError::Storage(StorageError::IdentityMismatch) => {
             SessionErrorCode::SessionSetupChanged
         }
         ConversationError::Audit => SessionErrorCode::AuditUnavailable,
@@ -175,73 +161,16 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::Metadata | ConversationError::Storage(_) => {
             SessionErrorCode::Unavailable
         }
-        ConversationError::Agent(error) => match error {
-            AgentError::AttachmentUnavailable(
-                AttachmentPhase::Waiting | AttachmentPhase::Starting | AttachmentPhase::Attached,
-            ) => SessionErrorCode::Busy,
-            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-                AttachmentFailureCode::AgentUnavailable,
-            )) => SessionErrorCode::AgentUnavailable,
-            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-                AttachmentFailureCode::ContextNotRestored,
-            )) => SessionErrorCode::ContextNotRestored,
-            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-                AttachmentFailureCode::AgentExited(_),
-            )) => SessionErrorCode::AgentExited,
-            AgentError::AttachmentUnavailable(
-                AttachmentPhase::Absent | AttachmentPhase::Failed(_),
-            )
-            | AgentError::AttachmentAuthorizationStale => SessionErrorCode::AgentOperationFailed,
-            AgentError::SubmissionConflict => SessionErrorCode::RequestReused,
-            AgentError::SubmissionUnresolved => SessionErrorCode::SubmissionUnresolved,
-            AgentError::SteeringUnconfirmed => SessionErrorCode::SteeringUnconfirmed,
-            AgentError::Closed => SessionErrorCode::SessionClosed,
-            AgentError::StalePermission => SessionErrorCode::StalePermission,
-            // A message naming an app no earlier MCP tool call drew is a
-            // request no conversation could take as it stands.
-            AgentError::InvalidInput(_) | AgentError::UnknownApp(_) => {
-                SessionErrorCode::InvalidRequest
-            }
-            // Refused before the message was accepted, so the caller still has it.
-            // An agent that takes no images is the same fact whether this service
-            // or the SDK's admission noticed it. An image outside the model's
-            // limits, or a message too large for one frame, is a request this
-            // gateway could never have delivered as it stands.
-            // No images here, whichever layer noticed: the agent declined them,
-            // or this model or binding offers none. One fact, one code.
-            AgentError::ImageInputRefused(
-                ImageInputRefusal::AgentDoesNotAccept | ImageInputRefusal::NotOffered,
-            ) => SessionErrorCode::ImageInputUnsupported,
-            AgentError::ImageInputRefused(
-                ImageInputRefusal::MediaType(_) | ImageInputRefusal::ImageTooLarge { .. },
-            )
-            | AgentError::MessageTooLarge { .. } => SessionErrorCode::InvalidRequest,
-            AgentError::UserImage(_) | AgentError::UserFile(_) => {
-                SessionErrorCode::AttachmentUnavailable
-            }
-            AgentError::AuditFailure => SessionErrorCode::AuditUnavailable,
-            // Startup never reaches the provider with input. This code carries
-            // no claim that a later attachment attempt will succeed.
-            AgentError::StartupDeadline(_) => SessionErrorCode::AgentStartupDeadline,
-            // The provider answered that it needs signing in where the
-            // conversation runs: no retry differs until someone signs it in.
-            AgentError::AuthenticationRequired { .. } => SessionErrorCode::AgentSignInRequired,
-            AgentError::AgentUnavailable => SessionErrorCode::AgentUnavailable,
-            AgentError::ContextNotRestored { .. } => SessionErrorCode::ContextNotRestored,
-            AgentError::AgentExited(_) => SessionErrorCode::AgentExited,
-            // Saved state this gateway cannot read, which it will not be able
-            // to read later either: the failure is cached and every later
-            // command is answered from it without touching the provider again.
-            // Its own code, because `agent_operation_failed` says nothing about
-            // whether trying again could differ, and a panel that assumes it
-            // could offers a retry that can only ever return this.
-            // `IdentityMismatch` is answered above as a changed configuration,
-            // which is what it means and already says "start a new one".
-            AgentError::Storage(StorageError::Corrupt(_) | StorageError::AnotherVersion { .. }) => {
-                SessionErrorCode::SessionUnreadable
-            }
-            // The records database, not this conversation's saved bytes.
-            AgentError::Storage(StorageError::Store(_)) => SessionErrorCode::AgentOperationFailed,
+        ConversationError::AgentKept(fault) => match fault.first() {
+            StopCause::Close(CloseError::Unrecorded {
+                missing: EvidenceFault::Audit,
+                ..
+            })
+            | StopCause::Decline {
+                missing: Some(EvidenceFault::Audit),
+                ..
+            } => SessionErrorCode::AuditUnavailable,
+            StopCause::GatewayStopping => SessionErrorCode::SessionClosed,
             _ => SessionErrorCode::AgentOperationFailed,
         },
         ConversationError::Closed => SessionErrorCode::SessionClosed,

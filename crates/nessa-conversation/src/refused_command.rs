@@ -39,7 +39,9 @@ fn refused_before_acting(command: ChatCommand, error: &ConversationError) -> boo
         (ChatCommand::ResetSandbox, ConversationError::RevisionChanged) => return true,
         (
             ChatCommand::Close,
-            ConversationError::Agent(_) | ConversationError::CloseIncomplete { .. },
+            ConversationError::AgentKept(_)
+            | ConversationError::Start(_)
+            | ConversationError::CloseIncomplete { .. },
         ) => return false,
         _ => {}
     }

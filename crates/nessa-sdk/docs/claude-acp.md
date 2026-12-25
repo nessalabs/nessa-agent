@@ -172,37 +172,16 @@ adapter **0.76.0**. Install from the repository root:
 npm ci --prefix crates/nessa-sdk/harnesses/claude-acp --ignore-scripts --no-audit --no-fund
 ```
 
-[The Rust example](../examples/claude_acp.rs) performs explicit composition using
-normal local Claude authentication. It does not extract or copy credentials. It
-uses a 100,000-token admission window and a 1,000-token output reservation, and no
-prompt timeout. `TokenLimits::new(context_window, max_output)` validates those
-positive budgets and requires output to fit within context. In this example,
-input plus 1,000 reserved output tokens must fit within 100,000. The output ceiling
-is per model response, not a lifetime token budget for the agent; the context
-value is local admission configuration, not a measurement or an instruction to
-resize the harness's context. These small values are smoke-test settings, not
-production defaults. Both examples emit structured `tracing` events, with the
-subscriber installed by example composition:
-
+[The outside example](../examples/outside) runs one with the login that Claude already
+has on the computer. It does not read or copy credentials:
 
 ```sh
-cargo run -p nessa-sdk --example claude_acp -- \
-  catalog/models.json \
-  /absolute/path/to/node \
-  /absolute/repo/crates/nessa-sdk/harnesses/claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js \
-  /absolute/existing/workspace \
-  claude-haiku-4-5-20251001 100 'Reply with hello.' text
+cargo run --manifest-path crates/nessa-sdk/examples/outside/Cargo.toml -- claude-agent-acp ./records
 ```
 
-Supply the prompt's input count explicitly; the example does not tokenize it.
-Other smoke modes are `close` (after first text), `deny-write`, `close-write`
-(while permission is pending), and `verify-write`. The last mode allows only one
-Write to `nessa-binding-smoke.txt` in the selected workspace with exact content
-`Nessa binding smoke test\n`; every other request is denied. Use a scratch workspace
-for these file tests. Authentication/provider failures retain their numeric code
-as the typed decision fact and, when supplied, at most 4 KiB of provider text as
-diagnostic context. The diagnostic does not decide admission, settlement, or
-cleanup.
+Authentication and provider failures keep their numeric code as the typed fact a caller
+decides on and, when supplied, at most 4 KiB of provider text to show a person. That text
+does not decide admission, settlement, or cleanup.
 
 ## Verification
 

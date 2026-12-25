@@ -117,7 +117,7 @@ impl ConversationService {
                     && pending.id == question_id
             };
             let question = live.question(shown).ok_or_else(stale)?;
-            let reviews = live.handle.acting_as(actor.into()).reviews();
+            let reviews = live.agent.acting_as(actor.into()).reviews();
             let answered = match choices {
                 Some(choices) => reviews.answer(&question, choices).await,
                 None => reviews.decline(&question).await,
@@ -221,7 +221,7 @@ impl ConversationService {
             };
             let answer = match live.permission(shown) {
                 Some(asked) => {
-                    let reviews = live.handle.acting_as(actor.into()).reviews();
+                    let reviews = live.agent.acting_as(actor.into()).reviews();
                     reviews.choose(&asked, &option_id).await
                 }
                 None => Err(ReviewError::NotWaiting),
@@ -361,7 +361,7 @@ impl ConversationService {
                     && pending.id == permission_id
             };
             let asked = live.permission(shown).ok_or_else(stale)?;
-            let reviews = live.handle.acting_as(actor.into()).reviews();
+            let reviews = live.agent.acting_as(actor.into()).reviews();
             let withdrawn = reviews.withdraw(&asked, reason).await;
             withdrawn.map_err(ConversationError::Review)
         })

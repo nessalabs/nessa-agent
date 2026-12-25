@@ -651,7 +651,7 @@ impl ConversationService {
     ) -> Option<nessa_agent_launch::protocol::TurnFactsRecord> {
         let id = ConversationId::new(conversation).ok()?;
         let live = self.live(&id).await?;
-        let snapshot = live.agent.session_manager().snapshot().await?;
+        let snapshot = live.agent.session().snapshot().await?;
         let record = super::super::sending::running::running_invocation(&snapshot)
             .filter(|record| record.request.execution_id.as_str() == execution)?;
         nessa_agent_launch::protocol::TurnFactsRecord::decode(

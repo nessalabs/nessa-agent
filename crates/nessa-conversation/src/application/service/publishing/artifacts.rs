@@ -721,7 +721,7 @@ impl ConversationService {
         .await;
         let released = live
             .agent
-            .session_manager()
+            .session()
             .release_unnamed(&file, |file| {
                 let attachments = attachments.clone();
                 let release = AttachmentRelease {
@@ -856,7 +856,7 @@ impl ConversationService {
             .map_err(store_error)?;
         drop(admitted);
         live.agent
-            .session_manager()
+            .session()
             .save_retained_lease_records()
             .await
             .map_err(ConversationError::Storage)?;

@@ -408,7 +408,7 @@ impl Fixture {
         let slot = self.slot().await.expect("a live conversation");
         let live = self.service.wait_for_slot(&self.id, slot).await.unwrap();
         tokio::time::timeout(BOUND, async {
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 if let Some(gate) = &self.save_gate {
                     if let Some(waiting) = gate.idle_waiting.lock().unwrap().take() {
                         waiting.send(()).expect("the test observes the idle wait");
@@ -886,7 +886,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         .await
         .unwrap();
     assert!(
-        !live.agent.is_idle().await,
+        !live.agent.state().unfinished().is_empty(),
         "the save acknowledgement is held"
     );
     let before = fixture.clock.now();
@@ -904,7 +904,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
             .unwrap();
     }
     fixture.wait_until_idle().await;
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     assert_eq!(fixture.clock.now(), before + (LIMIT * 2).as_millis() as u64);
     drop(live);
     fixture.wait(LIMIT * 2);

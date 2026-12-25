@@ -28,7 +28,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
 };
-use nessa_agent_engine::agent_execution::agents::Resumed;
+use nessa_agent_engine::handles::Resume;
 use nessa_agent_ports::agent_execution::{
     agents::resumed_turn_id,
     commands::{
@@ -226,7 +226,7 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         opened(&service, &provider, &source).await;
         let release_turn = hold_turn(&service, &provider, &source, "source-turn").await;
         let live = service.resolve(&source, &caller("capture")).await.unwrap();
-        let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+        let snapshot = live.agent.session().snapshot().await.unwrap();
         let lease = snapshot
             .lease
             .as_ref()
@@ -290,7 +290,7 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
                     .deletion()
                     .is_some());
                 assert_eq!(
-                    live.agent.active_execution_id().unwrap().as_str(),
+                    live.agent.state().running().cloned().unwrap().as_str(),
                     "source-turn"
                 );
                 Some(fence)
@@ -538,7 +538,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
                 )
                 .await
                 .unwrap();
-            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            let snapshot = live.agent.session().snapshot().await.unwrap();
             snapshot
                 .invocations
                 .iter()
@@ -691,17 +691,12 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     let live_source = service.resolve(&source, &caller("idle")).await.unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
-            let snapshot = live_source
-                .agent
-                .session_manager()
-                .snapshot()
-                .await
-                .unwrap();
+            let snapshot = live_source.agent.session().snapshot().await.unwrap();
             if snapshot
                 .invocations
                 .iter()
                 .all(|record| record.result.is_some())
-                && live_source.agent.active_execution_id().is_none()
+                && live_source.agent.state().running().is_none()
             {
                 break;
             }
@@ -714,7 +709,9 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while live_source
             .agent
-            .active_execution_id()
+            .state()
+            .running()
+            .cloned()
             .is_none_or(|running| running.as_str() != "source-next-turn")
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -858,12 +855,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .resolve(&worker_id, &caller("author-check"))
         .await
         .unwrap();
-    let worker_snapshot = worker_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
     let note = worker_snapshot
         .notes
         .iter()
@@ -889,12 +881,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     })
     .await
     .unwrap();
-    let worker_snapshot = worker_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
     let sent_record = worker_snapshot
         .invocations
         .iter()
@@ -1101,7 +1088,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .resolve(&worker_id, &caller("verify-steer"))
         .await
         .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let recorded_steer = snapshot
         .invocations
         .iter()
@@ -1113,7 +1100,8 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     );
     assert!(
         live.agent
-            .queued_ids()
+            .queue()
+            .list()
             .await
             .iter()
             .any(|queued| queued.as_str() == steering_execution),
@@ -1164,7 +1152,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     // The fallback steer is ordinary queued work. Let it settle before reusing
     // this fixture's shared provider gate for a different source conversation.
     let steering_turn = ExecutionId::new(steering_execution).unwrap();
-    let steered = live.handle.turn(steering_turn.as_str()).await.unwrap();
+    let steered = live.agent.turn(steering_turn.as_str()).await.unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, super::super::is_over(&steered))
         .await
         .expect("queued steering settles before another source uses the provider gate");
@@ -1260,11 +1248,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .await
         .unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while other_live
-            .agent
-            .active_execution_id()
-            .as_ref()
-            .map(ExecutionId::as_str)
+        while other_live.agent.state().running().map(ExecutionId::as_str)
             != Some("other-source-turn")
         {
             tokio::task::yield_now().await;
@@ -1412,7 +1396,7 @@ async fn reports_until(
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
             let live = service.resolve(source, &caller("reports")).await.unwrap();
-            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            let snapshot = live.agent.session().snapshot().await.unwrap();
             let reports: Vec<_> = snapshot
                 .invocations
                 .iter()
@@ -1503,7 +1487,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .resolve(&source, &caller("report-author"))
         .await
         .unwrap();
-    let parent_snapshot = parent.agent.session_manager().snapshot().await.unwrap();
+    let parent_snapshot = parent.agent.session().snapshot().await.unwrap();
     let report_turn = parent_snapshot
         .invocations
         .iter()
@@ -1583,7 +1567,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .await
         .unwrap()
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap();
@@ -1650,10 +1634,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !live_worker
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == dropped)
+            .any(|turn| turn.run() == dropped)
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1664,12 +1649,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .resolve(&source, &caller("inspect-pending-report"))
         .await
         .unwrap();
-    let pending_history = report_source
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let pending_history = report_source.agent.session().snapshot().await.unwrap();
     assert_eq!(
         pending_history
             .invocations
@@ -1699,10 +1679,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert!(
         !live_worker
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == dropped),
+            .any(|turn| turn.run() == dropped),
         "{declined}"
     );
     let reports = reports_after(&service, &source, 1, 3).await;
@@ -2053,7 +2034,7 @@ async fn settled_send(
             let live = service.resolve(target, &caller("create")).await.unwrap();
             let settled = live
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .is_some_and(|snapshot| {
@@ -2632,13 +2613,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
 
     record_ask(&service, metadata.as_ref(), &source, &ask("d")).await;
     let live = service.resolve(&source, &caller("create")).await.unwrap();
-    let actor = live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap()
-        .invocations[0]
+    let actor = live.agent.session().snapshot().await.unwrap().invocations[0]
         .actor
         .clone();
     service
@@ -3948,39 +3923,33 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         let original = ExecutionId::new(source.execution()).unwrap();
         let owed = live
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .into_iter()
-            .find(|turn| turn.execution_id() == &original)
+            .find(|turn| turn.run() == original.as_str())
             .unwrap();
         let (release, gate) = oneshot::channel();
-        let before_resume = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations;
+        let before_resume = live.agent.session().snapshot().await.unwrap().invocations;
         *provider.execution_gate.lock().unwrap() = Some(gate);
         let started = provider.execution_started.notified();
-        let Resumed::Continued(resumed) = live
+        let resumed = live
             .agent
-            .resume_turn(&owed, caller("canonical-resume").actor().unwrap())
+            .acting_as(caller("canonical-resume").actor().unwrap().into())
+            .recovery()
+            .resume(Resume::new(owed.id()))
             .await
-            .unwrap()
-        else {
-            panic!("the suspended original source must actually resume")
-        };
+            .unwrap();
         tokio::time::timeout(Duration::from_secs(10), started)
             .await
             .unwrap();
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         assert_eq!(
             resumed_turn_id(&history.invocations, &original),
-            Some(resumed.id().clone())
+            Some(ExecutionId::new(resumed.run()).unwrap())
         );
-        assert_ne!(resumed.id(), &original);
-        let successor = resumed.id().as_str().to_owned();
+        assert_ne!(resumed.run(), original.as_str());
+        let successor = resumed.run().to_owned();
         drop((admission, resumed, live));
         (release, successor, Some(before_resume))
     } else {
@@ -4081,10 +4050,10 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         .resolve(&parent, &caller("view-parent"))
         .await
         .unwrap();
-    assert!(parent_live.agent.owed_turns().await.is_empty());
+    assert!(parent_live.agent.recovery().list().await.is_empty());
     let before_later_source = parent_live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -4147,12 +4116,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         .await
         .unwrap();
     assert_eq!(fresh.execution(), "later-source-turn");
-    let history = parent_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let history = parent_live.agent.session().snapshot().await.unwrap();
     let missing_source_denied =
         !source_chain_is_unstopped(fresh.execution(), Some(&before_later_source), &stopped);
     let fresh_source_allowed =

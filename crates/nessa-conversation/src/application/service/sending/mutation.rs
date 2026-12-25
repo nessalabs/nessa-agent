@@ -835,7 +835,7 @@ impl MutationTarget for StopTarget {
                 return Err(ConversationError::RequestConflict);
             }
             let live = service.resolve(&id, &caller).await?;
-            let agent = &live.handle;
+            let agent = &live.agent;
             let message = agent.turn(turn.as_str()).await;
             let message = message.ok_or(ConversationError::NotFound)?;
             if is_over(&message).now_or_never().unwrap_or(false) {
@@ -867,7 +867,7 @@ impl MutationTarget for StopTarget {
             let failed = CreationInitializationFailure::Target;
             let live = service.resolve(&id, &caller).await.map_err(failed)?;
             let _shared = service.shared_effect(&id, &caller).await.map_err(failed)?;
-            let agent = live.handle.acting_as(actor.into());
+            let agent = live.agent.acting_as(actor.into());
             let message = agent.turn(turn.as_str()).await;
             let message = message.ok_or(failed(ConversationError::NotFound))?;
             let deadline = clock::now() + STOP_WAIT;

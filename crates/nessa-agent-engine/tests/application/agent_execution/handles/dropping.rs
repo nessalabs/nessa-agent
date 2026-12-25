@@ -22,7 +22,7 @@ async fn open_again(host: &Host, program: impl AgentProvider + 'static) -> Agent
     let program: Arc<dyn AgentProvider> = Arc::new(program);
     within(async {
         loop {
-            match Agent::open(host.parts(program.clone())).await {
+            match host.try_open(program.clone()).await {
                 Ok(agent) => return agent,
                 Err(error) => {
                     assert_eq!(error.why(), &StartFault::Store(StorageError::Busy));
@@ -117,7 +117,9 @@ async fn spec_embed_008_an_agent_that_is_dropped_idle_is_closed() {
 async fn spec_embed_008_a_message_to_an_agent_that_is_dropped_unstarted_stays_owed() {
     let host = Host::new();
     let program = Arc::new(stand_in([]));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     let turn = agent.send("hello").await.unwrap();
     drop(agent);
     let error = within(turn.result()).await.unwrap_err();
@@ -147,7 +149,7 @@ async fn spec_embed_008_a_program_that_is_not_released_keeps_the_session() {
     program.release(Release::Waits);
     drop(agent);
     within(program.releasing()).await;
-    let again = Agent::open(host.parts(Arc::new(stand_in([])))).await;
+    let again = host.try_open(Arc::new(stand_in([]))).await;
     let error = again.unwrap_err();
     assert_eq!(error.why(), &StartFault::Store(StorageError::Busy));
     program.release(Release::Works);
@@ -167,7 +169,7 @@ async fn spec_embed_008_a_view_holds_the_agent_and_a_turn_does_not() {
     drop(theirs);
     let (reviews, queue, settings) = views;
     drop((reviews, queue));
-    let busy = Agent::open(host.parts(Arc::new(stand_in([])))).await;
+    let busy = host.try_open(Arc::new(stand_in([]))).await;
     assert!(busy.is_err());
     assert_eq!(settings.model(), "stand-in");
     drop(settings);
@@ -215,7 +217,7 @@ async fn spec_embed_031_an_open_can_be_dropped_at_every_step() {
         within(before.close(super::Close::Now)).await.unwrap();
         drop(before);
         host.storage.pausing.store(true, Ordering::SeqCst);
-        let mut opening = Box::pin(Agent::open(host.parts(Arc::new(stand_in([])))));
+        let mut opening = Box::pin(host.try_open(Arc::new(stand_in([]))));
         let mut opened = false;
         for _ in 0..cut {
             opened = poll_fn(|cx| Poll::Ready(opening.as_mut().poll(cx).is_ready())).await;

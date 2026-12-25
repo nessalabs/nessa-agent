@@ -135,14 +135,14 @@ async fn allow_reviews(
 ) -> Result<usize, ConversationError> {
     let mode = ApprovalModeSnapshot::new(FULL_ACCESS, request_id)
         .map_err(|_| ConversationError::InvalidInput)?;
-    let reviews = live.handle.acting_as(actor.clone().into()).reviews();
+    let reviews = live.agent.acting_as(actor.clone().into()).reviews();
     let deadline = clock::now() + SAVED_WAIT;
     let mut allowed = 0;
     let mut failed = None;
     let mut unsettled = Vec::new();
     let mut tried = HashSet::new();
     loop {
-        let snapshot = live.agent.session_manager().snapshot().await;
+        let snapshot = live.agent.session().snapshot().await;
         for asked in recorded_reviews(live, snapshot.as_ref()) {
             let Some(review) = asked.waits() else {
                 continue;

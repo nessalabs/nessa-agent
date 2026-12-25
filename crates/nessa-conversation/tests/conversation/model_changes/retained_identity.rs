@@ -128,19 +128,13 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             .unwrap();
         let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
         tokio::time::timeout(Duration::from_secs(5), async {
-            while !live.agent.idle_for_approval_change().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::task::yield_now().await;
             }
         })
         .await
         .unwrap();
-        let before = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations[0]
+        let before = live.agent.session().snapshot().await.unwrap().invocations[0]
             .request
             .clone();
         service
@@ -163,13 +157,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             .await
             .unwrap();
         assert_eq!(retried.execution_id, first.execution_id);
-        let after = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations[0]
+        let after = live.agent.session().snapshot().await.unwrap().invocations[0]
             .request
             .clone();
         assert_eq!(after, before);
@@ -223,7 +211,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             *provider.output_reservations.lock().unwrap(),
             vec![4096, 2048]
         );
-        let fresh_snapshot = live.agent.session_manager().snapshot().await.unwrap();
+        let fresh_snapshot = live.agent.session().snapshot().await.unwrap();
         let fresh = &fresh_snapshot
             .invocations
             .iter()
@@ -233,7 +221,15 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
         assert_eq!(fresh.reserved_output_tokens, 2048);
         assert_eq!(
             fresh.estimated_input_tokens,
-            u64::from(live.agent.capabilities().limits().max_context_window() - 2048)
+            u64::from(
+                live.agent
+                    .about()
+                    .model_limits()
+                    .clone()
+                    .limits()
+                    .max_context_window()
+                    - 2048
+            )
         );
         service.shutdown().await.unwrap();
     }

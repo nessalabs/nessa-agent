@@ -317,7 +317,7 @@ impl ConversationService {
             }
         }
         let snapshot = match self.live(conversation).await {
-            Some(live) => live.agent.session_manager().snapshot().await,
+            Some(live) => live.agent.session().snapshot().await,
             None => None,
         };
         let Some(snapshot) = snapshot else {

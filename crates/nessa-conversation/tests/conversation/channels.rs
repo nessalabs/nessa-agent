@@ -1230,10 +1230,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
                 .await
                 .unwrap();
             assert_eq!(
-                live.agent
-                    .active_execution_id()
-                    .as_ref()
-                    .map(|id| id.as_str()),
+                live.agent.state().running().map(|id| id.as_str()),
                 Some("active"),
                 "the original source execution remains active across the in-place mode change"
             );

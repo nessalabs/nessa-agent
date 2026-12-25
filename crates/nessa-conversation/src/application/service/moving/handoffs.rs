@@ -15,8 +15,8 @@ use crate::application::{
 };
 use crate::domain::Conversation;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
+use nessa_agent_engine::handles::StartFault;
 use nessa_agent_ports::agent_execution::{
-    agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
     providers::ProviderIdentity,
     sessions::{HandoffIntent, HandoffKind, StorageError},
@@ -425,8 +425,10 @@ impl ConversationService {
             .wait_for_slot(id, slot.clone())
             .await
             .map_err(|_| ConversationError::InvalidInput)?;
-        let refused = live.agent.attachment_status().phase()
-            == AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored);
+        let refused = matches!(
+            live.agent.state().start_fault(),
+            Some(StartFault::ContextNotRestored { .. })
+        );
         drop(live);
         if !refused
             || self
@@ -506,7 +508,8 @@ impl ConversationService {
         let slot = self.inner.conversations.lock().await.get(id).cloned();
         if let Some(slot) = slot {
             if let Ok(live) = self.wait_for_slot(id, slot).await {
-                return Ok(!live.agent.is_idle().await || !live.app_reviews.entries().is_empty());
+                return Ok(!live.agent.state().unfinished().is_empty()
+                    || !live.app_reviews.entries().is_empty());
             }
         }
         Ok(false)

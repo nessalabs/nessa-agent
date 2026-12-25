@@ -4,6 +4,7 @@ use super::super::super::{records::SelectionHeld, sending::mutation::SubmissionP
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
+use nessa_agent_engine::handles::Phase;
 use nessa_conversation_core::selection::Cause;
 use nessa_types::agents::AgentId;
 use tokio::sync::Notify;
@@ -4589,11 +4590,9 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         .await
         .unwrap()
         .unwrap();
-    assert!(!live.agent.awaits_close());
     assert!(matches!(
-        live.agent.attachment_status().phase(),
-        nessa_agent_ports::agent_execution::agents::AttachmentPhase::Attached
-            | nessa_agent_ports::agent_execution::agents::AttachmentPhase::Absent
+        live.agent.state().phase(),
+        Phase::Ready | Phase::NotStarted | Phase::Recovering
     ));
     // Observe the same full slot precondition without widening the private
     // resumption helper's production visibility for this test.
@@ -4604,7 +4603,7 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
                 && matches!(slot.value.get(), Some(Ok(open)) if Arc::ptr_eq(open, &live))
         }));
     }
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     let marks = Arc::new(AdmissionOrderMarks::default());
     service.bind_unfinished_turns(marks.clone(), crate::application::FailureBackoff::default());
     service.mark_unfinished(&id).await.unwrap();

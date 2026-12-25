@@ -12,6 +12,7 @@ use crate::conversation_test_support::{
 use nessa_agent_domain::agent_execution::prompts::ImageReference;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, LeaseRecord, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
@@ -629,8 +630,7 @@ async fn a_pending_mode_close_whose_cleanup_record_cannot_be_saved_lets_the_uplo
     assert!(
         matches!(
             &stopped,
-            Err(ConversationError::Agent(AgentError::StorageDuringClose { cleanup_result, .. }))
-                if cleanup_result.is_ok()
+            Err(ConversationError::AgentKept(fault)) if fault.is_only_unsaved_records()
         ),
         "{stopped:?}"
     );

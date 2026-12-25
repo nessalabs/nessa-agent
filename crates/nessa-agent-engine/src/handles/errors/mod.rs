@@ -18,7 +18,7 @@ pub use nessa_agent_core::fate::Applied;
 pub use operations::{CloseError, ReviewError, SendError, StartError, TurnError, TurnFault};
 
 pub use recovery::RecoveryError;
-pub use settings::SettingsError;
+pub use settings::{ProviderNotUsed, SettingsError};
 pub use waiting::{QueueError, StopError};
 
 pub(super) use operations::{

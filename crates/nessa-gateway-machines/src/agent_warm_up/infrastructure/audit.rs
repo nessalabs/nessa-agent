@@ -1,11 +1,9 @@
 //! Durable warm-up evidence, committed before a completion record is written.
 use crate::agent_warm_up::application::{
-    ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFuture,
+    ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFault, WarmUpFuture,
 };
-use nessa_agent_ports::agent_execution::{
-    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
-    permissions::ActionContext,
-};
+use nessa_agent_engine::handles::{CloseError, EvidenceFault, Leftover, ProviderFault, StartFault};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;
@@ -42,127 +40,90 @@ fn actor(actor: &ActionContext) -> Value {
 /// startup step is the part a failed warm-up is usually read for, so it is a
 /// field rather than prose.
 fn failure(failure: &ProviderFailure) -> Value {
-    json!({"error": error(&failure.error), "cleanupUnconfirmed": failure.cleanup_unconfirmed})
+    json!({
+        "error": cause(&failure.cause),
+        "also": failure.also,
+        "cleanupUnconfirmed": failure.cleanup_unconfirmed,
+    })
 }
 
-fn error(failure: &AgentError) -> Value {
+fn cause(failure: &WarmUpFault) -> Value {
     match failure {
-        AgentError::AttachmentUnavailable(AttachmentPhase::Failed(code)) => json!({
-            "kind":"attachment_unavailable",
-            "phase":"failed",
-            "failureCode":match code {
-                AttachmentFailureCode::Audit => "audit",
-                AttachmentFailureCode::Provider => "provider",
-                AttachmentFailureCode::Storage => "storage",
-                AttachmentFailureCode::Cleanup => "cleanup",
-                AttachmentFailureCode::AgentUnavailable => "agent_unavailable",
-                AttachmentFailureCode::ContextNotRestored => "context_not_restored",
-                AttachmentFailureCode::AgentExited(_) => "agent_exited",
-            },
-        }),
-        AgentError::AttachmentUnavailable(phase) => json!({
-            "kind":"attachment_unavailable",
-            "phase":match phase {
-                AttachmentPhase::Absent => "absent",
-                AttachmentPhase::Waiting => "waiting",
-                AttachmentPhase::Starting => "starting",
-                AttachmentPhase::Attached => "attached",
-                AttachmentPhase::Failed(_) => unreachable!("failed phase handled above"),
-            },
-        }),
-        AgentError::AttachmentAuthorizationStale => {
-            json!({"kind":"attachment_authorization_stale"})
-        }
-        AgentError::StartupDeadline(step) => json!({
+        WarmUpFault::Start(why) => not_started(why),
+        WarmUpFault::Close(why) => not_closed(why),
+        WarmUpFault::Initiator(detail) => json!({"kind": "invalid_input", "diagnostic": detail}),
+        WarmUpFault::Unfinished => json!({"kind": "unfinished"}),
+    }
+}
+
+fn not_started(why: &StartFault) -> Value {
+    match why {
+        StartFault::Settings(detail) => json!({"kind": "configuration", "diagnostic": detail}),
+        StartFault::NotOffered => json!({"kind": "agent_unavailable"}),
+        StartFault::Unsupported(detail) => json!({"kind": "unsupported", "diagnostic": detail}),
+        StartFault::Input(why) => json!({"kind": "invalid_input", "diagnostic": why.to_string()}),
+        StartFault::Store(why) => json!({"kind": "storage", "diagnostic": why.to_string()}),
+        StartFault::Provider(why) => provider(why),
+        StartFault::TookTooLong(step) => json!({
             "kind": "startup_deadline",
             "step": step.as_str(),
             "context": step.context().as_str(),
         }),
-        AgentError::Deadline => json!({"kind": "deadline"}),
-        AgentError::Closed => json!({"kind": "closed"}),
-        AgentError::AgentUnavailable => json!({"kind": "agent_unavailable"}),
-        AgentError::SteeringUnconfirmed => json!({"kind": "steering_unconfirmed"}),
-        AgentError::CleanupUncertain => json!({"kind": "cleanup_uncertain"}),
-        AgentError::AuditFailure => json!({"kind": "audit_failure"}),
-        AgentError::ContextNotRestored { diagnostic } => json!({
-            "kind": "context_not_restored",
-            "diagnostic": diagnostic.as_ref().map(|value| value.as_str()),
-        }),
-        AgentError::AuthenticationRequired { diagnostic } => json!({
-            "kind": "authentication_required",
-            "diagnostic": diagnostic.as_ref().map(|diagnostic| diagnostic.as_str()),
-        }),
-        AgentError::MultipleOperationFailures {
-            first_error,
-            subsequent_error,
-        } => json!({
-            "kind": "multiple_operation_failures",
-            "firstError": error(first_error),
-            "subsequentError": error(subsequent_error),
-        }),
-        AgentError::OperationAndCleanupFailure {
-            operation_error,
-            cleanup_error,
-        } => json!({
-            "kind": "operation_and_cleanup_failure",
-            "operationError": error(operation_error),
-            "cleanupError": error(cleanup_error),
-        }),
-        AgentError::Provider { code, .. } => json!({"kind": "provider", "code": code}),
-        AgentError::UsageLimitReached(limit) => json!({
+        StartFault::ContextNotRestored { said } => {
+            json!({"kind": "context_not_restored", "diagnostic": said})
+        }
+        StartFault::Unrecorded(missing) => unrecorded(*missing),
+        StartFault::Interrupted => json!({"kind": "interrupted"}),
+        StartFault::Closed => json!({"kind": "closed"}),
+        other => json!({"kind": "other", "diagnostic": other.to_string()}),
+    }
+}
+
+fn unrecorded(missing: EvidenceFault) -> Value {
+    json!({"kind": match missing {
+        EvidenceFault::Audit => "audit_failure",
+        EvidenceFault::Store => "record_not_saved",
+        _ => "other",
+    }})
+}
+
+fn provider(why: &ProviderFault) -> Value {
+    match why {
+        ProviderFault::SignIn { said } => {
+            json!({"kind": "authentication_required", "diagnostic": said})
+        }
+        ProviderFault::UsageLimit(limit) => json!({
             "kind": "usage_limit",
-            "provider": limit.provider().agent().name(),
-            "recovery": match limit.recovery() {
-                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
-                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",
-                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::Unknown => "unknown",
-            },
+            "needsAPerson": limit.needs_a_person(),
             "resetsAtMs": limit.resets_at_ms(),
         }),
-        AgentError::Storage(error) => {
-            json!({"kind": "storage", "diagnostic": error.to_string()})
-        }
-        AgentError::Transport(detail) => json!({"kind": "transport", "diagnostic": detail}),
-        AgentError::AgentExited(exit) => {
+        ProviderFault::Refused { code, .. } => json!({"kind": "provider", "code": code}),
+        ProviderFault::Lost(detail) => json!({"kind": "transport", "diagnostic": detail}),
+        ProviderFault::BrokeProtocol(detail) => json!({"kind": "protocol", "diagnostic": detail}),
+        ProviderFault::Silent => json!({"kind": "deadline"}),
+        ProviderFault::Exited(exit) => {
             json!({"kind": "agent_exited", "exitCode": exit.code, "signal": exit.signal})
         }
-        AgentError::Protocol(detail) => json!({"kind": "protocol", "diagnostic": detail}),
-        AgentError::Configuration(detail) => {
-            json!({"kind": "configuration", "diagnostic": detail})
-        }
-        AgentError::Unsupported(detail) => json!({"kind": "unsupported", "diagnostic": detail}),
-        AgentError::InvalidInput(detail) => {
-            json!({"kind": "invalid_input", "diagnostic": detail})
-        }
-        // Explicit dispositions keep new SDK variants from silently losing their
-        // classification. These categories have no warm-up-specific representation.
-        other @ (AgentError::OutputRetentionLimit
-        | AgentError::DiagnosticLimit
-        | AgentError::SubmissionConflict
-        | AgentError::SubmissionUnresolved
-        | AgentError::ExecutionObservation { .. }
-        | AgentError::Scheduling(_)
-        | AgentError::StorageDuringClose { .. }
-        | AgentError::StorageInitialization { .. }
-        | AgentError::StorageAfterExecution { .. }
-        | AgentError::UnknownApp(_)
-        | AgentError::UserImage(_)
-        | AgentError::UserFile(_)
-        | AgentError::ImageInputRefused(_)
-        | AgentError::MessageTooLarge { .. }
-        | AgentError::Busy
-        | AgentError::ApprovalModeChanged
-        | AgentError::StalePermission
-        | AgentError::Backpressure
-        | AgentError::AuditAndCleanupFailure
-        | AgentError::PermissionAnswerDeliveryAndAuditFailure { .. }
-        | AgentError::BeforeInvocationHook(_)
-        | AgentError::AfterInvocationHooks { .. }
-        | AgentError::RefusedAfterSave
-        | AgentError::AfterSaveUnavailable) => {
-            json!({"kind": "other", "diagnostic": other.to_string()})
-        }
+        other => json!({"kind": "other", "diagnostic": other.to_string()}),
     }
+}
+
+fn not_closed(why: &CloseError) -> Value {
+    let mut told = match why {
+        CloseError::Kept { left, .. } => json!({
+            "kind": "close_kept",
+            "left": match left {
+                Leftover::Program => "program",
+                Leftover::ExecutableUse => "executable_use",
+                _ => "other",
+            },
+        }),
+        CloseError::Unrecorded { missing, .. } => unrecorded(*missing),
+        CloseError::Interrupted { .. } => json!({"kind": "close_interrupted"}),
+        _ => json!({"kind": "other"}),
+    };
+    told["diagnostic"] = why.to_string().into();
+    told
 }
 
 fn fact(record: &WarmUpAuditRecord) -> Fact {
@@ -174,7 +135,7 @@ fn fact(record: &WarmUpAuditRecord) -> Fact {
     match &record.failure {
         None => named("agent.warmed_up"),
         Some(failure) => {
-            let failure = error(&failure.error);
+            let failure = cause(&failure.cause);
             named("agent.warm_up_failed").id_some("failure", failure["kind"].as_str())
         }
     }

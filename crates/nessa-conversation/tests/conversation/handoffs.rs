@@ -16,6 +16,7 @@ use crate::conversation_test_support::{
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
 use nessa_agent_engine::handles::StartFault;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationStorage, MutationOutcome,
@@ -264,7 +265,7 @@ impl Fixture {
                 .cloned()
                 .unwrap();
             let live = self.service.wait_for_slot(id, slot).await.unwrap();
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(POLL).await;
             }
         })
@@ -433,7 +434,7 @@ impl Fixture {
             }
             seen.note("limit saved; waiting for the agent to be idle".into());
             let live = self.service.resolve(id, &caller("read")).await.unwrap();
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(POLL).await;
             }
         })
@@ -1622,7 +1623,7 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     tokio::time::timeout(BOUND, async {
         loop {
             let live = fixture.service.resolve(&id, &caller("read")).await.unwrap();
-            if live.agent.is_idle().await {
+            if live.agent.state().unfinished().is_empty() {
                 break;
             }
             tokio::time::sleep(POLL).await;
@@ -2978,7 +2979,7 @@ async fn spec_model_040_one_invalidation_per_selection() {
                     .live_now(&id, &caller("status"))
                     .await
                     .unwrap();
-                let phase = live.map(|session| session.agent.attachment_status().phase());
+                let phase = live.map(|session| session.agent.state().phase());
                 panic!("direct={direct} fallback={fallback} attempt={attempt} {phase:?} {error:?} {saved:?}");
             }
             assert_eq!(fixture.invalidations("invalidation"), [kind]);

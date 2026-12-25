@@ -22,9 +22,8 @@ use nessa_agent_domain::agent_execution::prompts::{
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
-    HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
+    HostTurn, InputRefusal, NewTurn, Phase, QueueError, SendError, StartFault, Steered, Turn,
 };
-use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
 use nessa_agent_ports::agent_execution::executions::{
     AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionUpdate,
@@ -51,13 +50,7 @@ use tokio::sync::OwnedMutexGuard;
 /// opened again is checked against that, not refused for being early.
 async fn mode_holds(live: &LiveConversation) -> bool {
     let _ = live.join_attachment_owner().await;
-    if !matches!(
-        live.agent.attachment_status().phase(),
-        AttachmentPhase::Attached
-            | AttachmentPhase::Absent
-            | AttachmentPhase::Waiting
-            | AttachmentPhase::Starting
-    ) {
+    if live.agent.state().start_fault().is_some() {
         return false;
     }
     let committed = live
@@ -68,7 +61,14 @@ async fn mode_holds(live: &LiveConversation) -> bool {
         .selection
         .as_ref()
         .map(|selection| selection.approval_mode);
-    committed.is_some_and(|mode| live.agent.approval_mode() == Some(provider_approval_mode(mode)))
+    committed.is_some_and(|mode| {
+        live.agent.settings().approval_mode() == Some(provider_approval_mode(mode))
+    })
+}
+
+fn needs_close_after_running(live: &LiveConversation) -> bool {
+    let state = live.agent.state();
+    state.phase() == Phase::NeedsClose && state.start_fault().is_none()
 }
 
 /// What a turn that completed said last, as the saved session records it.
@@ -313,7 +313,7 @@ impl ConversationService {
                 .collect::<Result<Vec<_>, _>>()?;
             let actor = caller.actor()?;
             let live = service.resolve(&id, &caller).await?;
-            let queue = live.handle.acting_as(actor.into()).queue();
+            let queue = live.agent.acting_as(actor.into()).queue();
             match queue.reorder(order.iter().map(ExecutionId::as_str)).await {
                 Ok(true) => Ok(ConversationReorderOutcome::Applied),
                 Ok(false) => Ok(ConversationReorderOutcome::Unchanged),
@@ -634,15 +634,17 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
-                let refused = live.agent.attachment_status().phase()
-                    == AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored);
+                let refused = matches!(
+                    live.agent.state().start_fault(),
+                    Some(StartFault::ContextNotRestored { .. })
+                );
                 let reopen = if reopened
                     || refused
                     || writer.opens_nothing()
                     || owner.stopping.load(Ordering::SeqCst)
                 {
                     None
-                } else if live.agent.awaits_close()
+                } else if needs_close_after_running(&live)
                     || (super::resumption::stuck(&live).await && service.settles(&live).await)
                 {
                     Some(Reopen::Ended)
@@ -671,23 +673,18 @@ impl ConversationService {
                 // holds, never what is held now: the agent compares it with
                 // the message it has
                 // (`c12_a_retry_of_a_message_the_agent_has_carries_what_its_record_holds`).
-                let original = live
-                    .agent
-                    .session_manager()
-                    .snapshot()
-                    .await
-                    .and_then(|snapshot| {
-                        snapshot
-                            .invocations
-                            .iter()
-                            .find(|record| record.request.execution_id == execution)
-                            .map(|record| {
-                                (
-                                    record.request.user_message.clone(),
-                                    (record.initiation.clone(), record.host_facts.clone()),
-                                )
-                            })
-                    });
+                let original = live.agent.session().snapshot().await.and_then(|snapshot| {
+                    snapshot
+                        .invocations
+                        .iter()
+                        .find(|record| record.request.execution_id == execution)
+                        .map(|record| {
+                            (
+                                record.request.user_message.clone(),
+                                (record.initiation.clone(), record.host_facts.clone()),
+                            )
+                        })
+                });
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {
                         if !matches!(
@@ -712,7 +709,13 @@ impl ConversationService {
                 if known {
                     hand_off.taken_over();
                 } else if !owner.stopping.load(Ordering::SeqCst) {
-                    let model = live.agent.capabilities().model().model_id().to_owned();
+                    let model = live
+                        .agent
+                        .about()
+                        .model_limits()
+                        .model()
+                        .model_id()
+                        .to_owned();
                     let brief = AgentBrief {
                         initiator: Some(actor.clone()),
                         conversation: Some(id.clone()),
@@ -854,7 +857,7 @@ impl ConversationService {
             if !message.images().is_empty() && !known {
                 // Refuse before acceptance what the agent would refuse at dispatch,
                 // and any digest this conversation did not upload itself.
-                let operation_capabilities = live.agent.operation_capabilities();
+                let operation_capabilities = *live.agent.about().operations();
                 let attachments = service
                     .inner
                     .attachments
@@ -864,7 +867,7 @@ impl ConversationService {
                             != Some(false)
                     })
                     .ok_or(ConversationError::ImagesUnsupported)?;
-                let limits = live.agent.capabilities().image_input().cloned();
+                let limits = live.agent.about().model_limits().image_input().cloned();
                 for image in message.images() {
                     if !attachments
                         .holds(&caller.organization_id, &id, image)
@@ -1109,7 +1112,7 @@ impl ConversationService {
             } else {
                 // ACP owns hidden context/tokenization. Fresh submissions
                 // conservatively reserve the verified effective context budget.
-                let capabilities = live.agent.capabilities();
+                let capabilities = live.agent.about().model_limits().clone();
                 let limits = capabilities.limits();
                 let reserved = service.reserved_for_submission(&id, &live).await?;
                 limits
@@ -1158,7 +1161,7 @@ impl ConversationService {
             // and an app's own message is only ever admitted so
             // (`m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs`).
             // A retry is the agent's to settle, whatever runs now.
-            let idle = !known && live.agent.idle_for_approval_change().await;
+            let idle = !known && live.agent.state().unfinished().is_empty();
             if writer.is_app() && !known && !idle {
                 return Err(ConversationError::TurnRunning.into());
             }
@@ -1288,7 +1291,7 @@ impl ConversationService {
                 ..HostTurn::new(initiation)
             };
             if matches!(mode, SubmissionMode::Steer)
-                && live.agent.operation_capabilities().native_steering()
+                && live.agent.about().operations().native_steering()
             {
                 if let (Some(hold), Some((grants, receiver, revision))) =
                     (revision_hold.take(), saved_grant)
@@ -1310,7 +1313,7 @@ impl ConversationService {
             if let Some(mode) = required_mode {
                 sent = sent.approval_mode(mode);
             }
-            let agent = live.handle.acting_as(actor.into());
+            let agent = live.agent.acting_as(actor.into());
             let given = match mode {
                 SubmissionMode::Queue => agent.send(sent).await.map(Steered::Waits),
                 SubmissionMode::Steer => agent.steer(sent).await,
@@ -1438,7 +1441,7 @@ impl ConversationService {
         let id = turn.run().to_owned();
         if turn.result().now_or_never().is_some() {
             self.turns_ended(conversation);
-            let snapshot = live.agent.session_manager().snapshot().await;
+            let snapshot = live.agent.session().snapshot().await;
             if new_submission {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             }
@@ -1467,7 +1470,7 @@ impl ConversationService {
         tokio::spawn(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
-            let snapshot = live.agent.session_manager().snapshot().await;
+            let snapshot = live.agent.session().snapshot().await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);

@@ -94,7 +94,7 @@ impl ConversationService {
             now if now == offered => return false,
             _ => {}
         }
-        let idle = match live.agent.session_manager().snapshot().await {
+        let idle = match live.agent.session().snapshot().await {
             Some(snapshot) => {
                 running_invocation(&snapshot).is_none()
                     && !snapshot
@@ -104,7 +104,7 @@ impl ConversationService {
             }
             None => true,
         };
-        idle && live.handle.recovery().list().await.is_empty()
+        idle && live.agent.recovery().list().await.is_empty()
     }
 
     pub async fn team_session(&self, id: &ConversationId) -> TeamSession {
@@ -329,7 +329,7 @@ impl ConversationService {
         let organization = record.organization();
         evidence.organization = organization.as_str().to_owned();
         let snapshot = match self.live(id).await {
-            Some(live) => live.agent.session_manager().snapshot().await,
+            Some(live) => live.agent.session().snapshot().await,
             None => None,
         };
         let running = snapshot.as_ref().and_then(running_invocation);

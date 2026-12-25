@@ -2,11 +2,13 @@
 
 use super::{
     agent::with_settings,
-    errors::{settings_failure, SettingsError},
+    errors::{settings_failure, ProviderNotUsed, SettingsError},
     Agent,
 };
 use crate::agent_execution::agents::Stopped;
-use crate::agent_execution::providers::{AgentProvider, ApprovalMode, ModelChangeTiming};
+use crate::agent_execution::providers::{
+    AgentProvider, ApprovalMode, ModelChangeCause, ModelChangeTiming,
+};
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use std::sync::Arc;
 
@@ -68,25 +70,31 @@ impl Settings {
             engine.effort_level(),
         )
         .map_err(|error| SettingsError::Refused(error.to_string()))?;
-        self.use_provider(provider).await
+        let used = self.use_provider(provider).await;
+        used.map_err(|refused| refused.why)
     }
 
     /// [`Self::set_model`] for a host that makes its own provider. It has to run the
     /// same agent program on the same context.
     ///
     /// # Errors
-    /// As [`Self::set_model`].
+    /// As [`Self::set_model`], with the step that refused it.
     pub async fn use_provider(
         &self,
         provider: Arc<dyn AgentProvider>,
-    ) -> Result<Holds, SettingsError> {
+    ) -> Result<Holds, ProviderNotUsed> {
         let engine = self.handle.engine();
         match engine.set_model(provider, self.handle.acts()).await {
             Ok(effect) => Ok(match effect.timing() {
                 ModelChangeTiming::SubsequentResponses => Holds::FromNow,
                 ModelChangeTiming::NextTurn => Holds::NextTurn,
             }),
-            Err(failure) => Err(settings_failure(&failure, engine.stopped())),
+            Err(failure) => Err(ProviderNotUsed {
+                cause: failure
+                    .model_change_cause()
+                    .unwrap_or(ModelChangeCause::Interrupted),
+                why: settings_failure(&failure, engine.stopped()),
+            }),
         }
     }
 

@@ -2,13 +2,13 @@
 //! says about cause, initiator and failure is the behaviour, not a detail of
 //! the writer.
 use super::{DurableWarmUpAudit, ProviderFailure, WarmUpAudit, WarmUpAuditRecord};
+use crate::agent_warm_up::application::WarmUpFault;
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
+use nessa_agent_engine::handles::{EvidenceFault, ProviderFault, StartFault};
 use nessa_agent_ports::agent_execution::{
-    agents::{
-        AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-        AttachmentFailureCode, AttachmentPhase, ProviderDiagnostic,
-    },
+    agents::{AgentStartupContext, AgentStartupPhase, AgentStartupStep},
     permissions::ActionContext,
+    sessions::StorageError,
 };
 use std::path::Path;
 
@@ -83,10 +83,11 @@ async fn a_failed_warm_up_records_the_startup_step_as_data() {
     let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
     audit
         .record(record(Some(ProviderFailure {
-            error: AgentError::StartupDeadline(AgentStartupStep::new(
+            cause: WarmUpFault::Start(StartFault::TookTooLong(AgentStartupStep::new(
                 AgentStartupPhase::Session,
                 AgentStartupContext::Restored,
-            )),
+            ))),
+            also: Vec::new(),
             cleanup_unconfirmed: true,
         })))
         .await
@@ -109,7 +110,8 @@ async fn spec_devrun_010_a_warm_up_is_told_with_the_kind_of_its_failure() {
     let audit = DurableWarmUpAudit::new(root.path().join("warm-up")).unwrap();
     let failed = || {
         record(Some(ProviderFailure {
-            error: AgentError::Transport("a private path".into()),
+            cause: provider(ProviderFault::Lost("a private path".into())),
+            also: Vec::new(),
             cleanup_unconfirmed: false,
         }))
     };
@@ -131,42 +133,55 @@ async fn spec_devrun_010_a_warm_up_is_told_with_the_kind_of_its_failure() {
 #[tokio::test]
 async fn every_failure_a_warm_up_can_reach_is_discriminated() {
     let root = tempfile::tempdir().unwrap();
-    for (index, (error, kind)) in [
+    let start = WarmUpFault::Start;
+    for (index, (cause, kind)) in [
+        (start(StartFault::NotOffered), "agent_unavailable"),
+        (start(StartFault::Interrupted), "interrupted"),
+        (start(StartFault::Closed), "closed"),
         (
-            AgentError::AttachmentUnavailable(AttachmentPhase::Starting),
-            "attachment_unavailable",
+            start(StartFault::ContextNotRestored { said: None }),
+            "context_not_restored",
         ),
         (
-            AgentError::AttachmentAuthorizationStale,
-            "attachment_authorization_stale",
+            start(StartFault::Unrecorded(EvidenceFault::Audit)),
+            "audit_failure",
         ),
         (
-            AgentError::AuthenticationRequired { diagnostic: None },
-            "authentication_required",
+            start(StartFault::Unrecorded(EvidenceFault::Store)),
+            "record_not_saved",
         ),
-        (AgentError::Deadline, "deadline"),
-        (AgentError::Closed, "closed"),
-        (AgentError::CleanupUncertain, "cleanup_uncertain"),
-        (AgentError::AuditFailure, "audit_failure"),
+        (start(StartFault::Store(StorageError::Busy)), "storage"),
         (
-            AgentError::Provider {
-                code: -32000,
-                diagnostic: None,
-            },
-            "provider",
-        ),
-        (AgentError::Transport("pipe closed".into()), "transport"),
-        (AgentError::Protocol("bad frame".into()), "protocol"),
-        (
-            AgentError::Configuration("bad path".into()),
+            start(StartFault::Settings("bad path".into())),
             "configuration",
         ),
-        (AgentError::Unsupported("no resume".into()), "unsupported"),
         (
-            AgentError::InvalidInput("bad actor".into()),
-            "invalid_input",
+            start(StartFault::Unsupported("no resume".into())),
+            "unsupported",
         ),
-        (AgentError::Backpressure, "other"),
+        (
+            provider(ProviderFault::SignIn { said: None }),
+            "authentication_required",
+        ),
+        (
+            provider(ProviderFault::Refused {
+                code: -32000,
+                said: None,
+            }),
+            "provider",
+        ),
+        (provider(ProviderFault::Silent), "deadline"),
+        (
+            provider(ProviderFault::Lost("pipe closed".into())),
+            "transport",
+        ),
+        (
+            provider(ProviderFault::BrokeProtocol("bad frame".into())),
+            "protocol",
+        ),
+        (provider(ProviderFault::Overran), "other"),
+        (WarmUpFault::Initiator("bad actor".into()), "invalid_input"),
+        (WarmUpFault::Unfinished, "unfinished"),
     ]
     .into_iter()
     .enumerate()
@@ -175,7 +190,8 @@ async fn every_failure_a_warm_up_can_reach_is_discriminated() {
         let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
         audit
             .record(record(Some(ProviderFailure {
-                error,
+                cause,
+                also: Vec::new(),
                 cleanup_unconfirmed: false,
             })))
             .await
@@ -184,26 +200,6 @@ async fn every_failure_a_warm_up_can_reach_is_discriminated() {
         assert_eq!(value["failure"]["error"]["kind"], kind);
         assert_eq!(value["failure"]["cleanupUnconfirmed"], false);
     }
-}
-
-#[tokio::test]
-async fn attachment_unavailable_retains_phase_and_failure_category() {
-    let root = tempfile::tempdir().unwrap();
-    let directory = root.path().join("warm-up-attachment");
-    let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
-    audit
-        .record(record(Some(ProviderFailure {
-            error: AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-                AttachmentFailureCode::Storage,
-            )),
-            cleanup_unconfirmed: false,
-        })))
-        .await
-        .unwrap();
-    let value = written(&directory);
-    assert_eq!(value["failure"]["error"]["kind"], "attachment_unavailable");
-    assert_eq!(value["failure"]["error"]["phase"], "failed");
-    assert_eq!(value["failure"]["error"]["failureCode"], "storage");
 }
 
 /// A sink that cannot accept evidence has to say so: the service refuses to
@@ -224,37 +220,29 @@ async fn a_directory_that_cannot_be_written_reports_an_audit_failure() {
 }
 
 #[tokio::test]
-async fn authentication_refusal_retains_bounded_context_and_independent_failure() {
+async fn a_refused_sign_in_and_what_failed_after_it_are_both_kept() {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("authentication");
-    let diagnostic = ProviderDiagnostic::new("expired ".repeat(1000));
     let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
     audit
         .record(record(Some(ProviderFailure {
-            error: AgentError::MultipleOperationFailures {
-                first_error: Box::new(AgentError::AuthenticationRequired {
-                    diagnostic: Some(diagnostic.clone()),
-                }),
-                subsequent_error: Box::new(AgentError::AuditFailure),
-            },
+            cause: provider(ProviderFault::SignIn {
+                said: Some("expired".into()),
+            }),
+            also: vec!["the agent program may still run".into()],
             cleanup_unconfirmed: true,
         })))
         .await
         .unwrap();
     let value = written(&directory);
     assert_eq!(
-        value["failure"]["error"]["kind"],
-        "multiple_operation_failures"
+        value["failure"],
+        serde_json::json!({
+            "error": {"kind": "authentication_required", "diagnostic": "expired"},
+            "also": ["the agent program may still run"],
+            "cleanupUnconfirmed": true,
+        })
     );
-    assert_eq!(
-        value["failure"]["error"]["firstError"],
-        serde_json::json!({"kind": "authentication_required", "diagnostic": diagnostic.as_str()})
-    );
-    assert_eq!(
-        value["failure"]["error"]["subsequentError"],
-        serde_json::json!({"kind": "audit_failure"})
-    );
-    assert_eq!(value["failure"]["cleanupUnconfirmed"], true);
     assert_eq!(value["transition"]["before"], "cold");
     assert_eq!(value["transition"]["after"], "cold");
     assert_eq!(value["cause"], "automatic_runtime_warm_up");
@@ -264,29 +252,6 @@ async fn authentication_refusal_retains_bounded_context_and_independent_failure(
     assert_eq!(value["observedAtMs"], 2000);
 }
 
-#[tokio::test]
-async fn authentication_and_cleanup_keep_their_separate_audit_causes() {
-    let root = tempfile::tempdir().unwrap();
-    let directory = root.path().join("authentication-cleanup");
-    let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
-    audit
-        .record(record(Some(ProviderFailure {
-            error: AgentError::OperationAndCleanupFailure {
-                operation_error: Box::new(AgentError::AuthenticationRequired { diagnostic: None }),
-                cleanup_error: Box::new(AgentError::CleanupUncertain),
-            },
-            cleanup_unconfirmed: true,
-        })))
-        .await
-        .unwrap();
-    let value = written(&directory);
-    assert_eq!(
-        value["failure"]["error"],
-        serde_json::json!({
-            "kind": "operation_and_cleanup_failure",
-            "operationError": {"kind": "authentication_required", "diagnostic": null},
-            "cleanupError": {"kind": "cleanup_uncertain"},
-        })
-    );
-    assert_eq!(value["failure"]["cleanupUnconfirmed"], true);
+fn provider(why: ProviderFault) -> WarmUpFault {
+    WarmUpFault::Start(StartFault::Provider(why))
 }

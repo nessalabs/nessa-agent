@@ -1,8 +1,9 @@
 use super::{applied, ChatCommand};
 use crate::application::ConversationError;
 use nessa_agent_engine::handles::ReviewError;
+use nessa_agent_engine::handles::StartFault;
 use nessa_agent_ports::agent_execution::{
-    agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
+    permissions::PermissionSelectionState, sessions::StorageError,
 };
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
@@ -94,7 +95,7 @@ fn spec_sessarea_016_same_words_after_the_work() {
         let late = ConversationError::AfterItBegan(Box::new(error));
         assert_eq!(certain(&late), [], "{late:?}");
     }
-    let gone = ConversationError::Agent(AgentError::AgentUnavailable);
+    let gone = ConversationError::Start(StartFault::NotOffered);
     for (command, expected) in [
         (ChatCommand::Submit, Applied::No),
         (ChatCommand::Close, Applied::Unknown),

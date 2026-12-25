@@ -29,10 +29,8 @@ use crate::application::{ConversationCaller, ConversationError, RevisionHold, Un
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_engine::handles::{Owed, RecoveryError, Resume};
-use nessa_agent_ports::agent_execution::{
-    agents::AttachmentPhase, permissions::ActionContext, providers::ApprovalMode,
-};
+use nessa_agent_engine::handles::{Owed, Phase, RecoveryError, Resume};
+use nessa_agent_ports::agent_execution::{permissions::ActionContext, providers::ApprovalMode};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
 use std::sync::Arc;
@@ -156,12 +154,7 @@ async fn model_change_left_pending(service: &ConversationService, id: &Conversat
 }
 
 pub(in crate::application::service) async fn stuck(live: &LiveConversation) -> bool {
-    live.agent.awaits_close()
-        || matches!(
-            live.agent.attachment_status().phase(),
-            AttachmentPhase::Failed(_)
-        )
-        || mode_lost(live).await
+    live.agent.state().phase() == Phase::NeedsClose || mode_lost(live).await
 }
 
 /// Whether `live`'s agent would open its next attachment at an approval
@@ -179,7 +172,7 @@ pub(in crate::application::service) async fn stuck(live: &LiveConversation) -> b
 pub(in crate::application::service) async fn mode_lost(live: &LiveConversation) -> bool {
     committed_mode(live)
         .await
-        .is_some_and(|mode| live.agent.approval_mode() != Some(mode))
+        .is_some_and(|mode| live.agent.settings().approval_mode() != Some(mode))
 }
 
 /// The conversation's committed approval mode, as the agent names it.
@@ -338,16 +331,13 @@ impl ConversationService {
                 if stuck(&live).await {
                     // Released before the retry is due, so the retry never
                     // meets the closing agent.
-                    if live.agent.is_idle().await {
+                    if live.agent.state().unfinished().is_empty() {
                         self.release_for_reopen(id, live).await;
                     }
                 } else {
                     // Still connecting is not a failure: it waits as long
                     // again, and does not count toward `attempts`.
-                    failed = !matches!(
-                        live.agent.attachment_status().phase(),
-                        AttachmentPhase::Waiting | AttachmentPhase::Starting
-                    );
+                    failed = live.agent.state().phase() != Phase::Starting;
                 }
             }
         }
@@ -386,7 +376,7 @@ impl ConversationService {
         live: &LiveConversation,
     ) {
         let _ = live.join_attachment_owner().await;
-        match live.handle.recovery().settle().await {
+        match live.agent.recovery().settle().await {
             Ok(()) => self.turns_ended(id),
             Err(error) => {
                 tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
@@ -413,12 +403,10 @@ impl ConversationService {
         // An agent that is stuck takes no turn: its retry closes it and
         // opens a new one (`resume_or_retry`, `after_settle`). Its mode is
         // asked under the lock below, where no mode change is half done.
-        if live.agent.awaits_close()
-            || !matches!(
-                live.agent.attachment_status().phase(),
-                AttachmentPhase::Attached | AttachmentPhase::Absent
-            )
-        {
+        if matches!(
+            live.agent.state().phase(),
+            Phase::NeedsClose | Phase::Starting
+        ) {
             return false;
         }
         // Not held across the wait for the lock: a delete holds it while it
@@ -470,12 +458,7 @@ impl ConversationService {
         }
         // The live owed view includes retained decisions. A failed terminal
         // save must be acknowledged before that view can complete recovery.
-        if let Err(error) = live
-            .agent
-            .session_manager()
-            .save_retained_lease_records()
-            .await
-        {
+        if let Err(error) = live.agent.session().save_retained_lease_records().await {
             tracing::warn!(conversation_id = %id, %error, "retained recovery history could not be saved");
             return false;
         }
@@ -498,7 +481,7 @@ impl ConversationService {
         let Ok(Some(owner)) = load_conversation(self.inner.metadata.as_ref(), id).await else {
             return false;
         };
-        let recovery = live.handle.acting_as(actor.into()).recovery();
+        let recovery = live.agent.acting_as(actor.into()).recovery();
         for owed in recovery.list().await {
             let Ok(stop_caller) = ConversationCaller::owner_of(&owner, "gateway", "resume_owed")
             else {
@@ -601,7 +584,7 @@ impl ConversationService {
     ) -> Decision {
         let ended_by_host = live
             .agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .is_some_and(|snapshot| {
@@ -675,18 +658,15 @@ impl ConversationService {
         live: &LiveConversation,
     ) -> Result<(), ConversationError> {
         if self.inner.retirement.get().is_some()
-            || !live.agent.is_idle().await
-            || !live.handle.recovery().list().await.is_empty()
+            || !live.agent.state().unfinished().is_empty()
+            || !live.agent.recovery().list().await.is_empty()
         {
             return Ok(());
         }
         // Empty owed work is not an acknowledgement of an earlier decline.
         // Replay the original receipt before retiring its durable recovery mark.
-        live.handle.recovery().settle().await?;
-        live.agent
-            .session_manager()
-            .save_retained_lease_records()
-            .await?;
+        live.agent.recovery().settle().await?;
+        live.agent.session().save_retained_lease_records().await?;
         self.clear_mark(id).await
     }
 
@@ -746,13 +726,13 @@ impl ConversationService {
         let Some(live) = waiting.upgrade() else {
             return;
         };
-        if self.inner.retirement.get().is_some() || !live.agent.is_idle().await {
+        if self.inner.retirement.get().is_some() || !live.agent.state().unfinished().is_empty() {
             return;
         }
         // Anything still owed is retried after a backoff: a failure a retry
         // can fix, and a turn a resume could not decide (a grant's policy
         // unreadable).
-        if live.handle.recovery().list().await.is_empty() {
+        if live.agent.recovery().list().await.is_empty() {
             if let Err(error) = self.clear_if_nothing_owed(id, &live).await {
                 tracing::warn!(conversation_id = %id, %error, "settled conversation history could not be acknowledged");
                 self.schedule_retry(id, true).await;
@@ -776,12 +756,11 @@ impl ConversationService {
     pub(in crate::application::service) async fn settles(&self, live: &LiveConversation) -> bool {
         let deadline = clock::now() + self.inner.deletion_budgets.stop;
         loop {
-            if live.agent.is_idle().await
-                || (live.agent.active_execution_id().is_none()
-                    && matches!(
-                        live.agent.attachment_status().phase(),
-                        AttachmentPhase::Absent | AttachmentPhase::Failed(_)
-                    ))
+            let state = live.agent.state();
+            if state.unfinished().is_empty()
+                || (state.running().is_none()
+                    && !matches!(state.phase(), Phase::Ready | Phase::Starting)
+                    && !state.may_hold_program())
             {
                 return true;
             }

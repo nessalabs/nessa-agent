@@ -5,10 +5,10 @@ use crate::application::{ConversationLimits, RequestedConversation};
 use crate::conversation_test_support::{fixture, TestClock};
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
-use nessa_agent_engine::agent_execution::{
-    agents::{AttachmentRequest, Resumed},
-    subagents::{LiveCapacity, MemoryOwnershipStore, OwnershipCoordinator, OwnershipDependencies},
+use nessa_agent_engine::agent_execution::subagents::{
+    LiveCapacity, MemoryOwnershipStore, OwnershipCoordinator, OwnershipDependencies,
 };
+use nessa_agent_engine::handles::{Close, Resume};
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     commands::{
@@ -164,7 +164,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         .await
         .unwrap();
     let live = service.resolve(&child, &caller).await.unwrap();
-    let before = live.agent.session_manager().snapshot().await.unwrap();
+    let before = live.agent.session().snapshot().await.unwrap();
     let injected = invocation(&before.invocations, "steer").unwrap();
     assert_eq!(
         injected.scheduling.last().unwrap().stage,
@@ -174,7 +174,12 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         let agent = live.agent.clone();
         tokio::spawn(async move {
             agent
-                .suspend(ActionContext::new("person", "gateway", "shutdown").unwrap())
+                .acting_as(
+                    ActionContext::new("person", "gateway", "shutdown")
+                        .unwrap()
+                        .into(),
+                )
+                .close(Close::ForRestart)
                 .await
         })
     };
@@ -196,7 +201,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         .unwrap()
         .unwrap()
         .unwrap();
-    let saved = live.agent.session_manager().snapshot().await.unwrap();
+    let saved = live.agent.session().snapshot().await.unwrap();
     assert!(matches!(
         in_record(
             &SettledHistory::of(&saved),
@@ -210,24 +215,19 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         ThreadTurn::Unfinished,
         "subscribe and the report await the same exact successor"
     );
+    drop(live);
+    service.inner.conversations.lock().await.remove(&child);
+    let _nothing_resumes_by_itself = service.inner.thread_admission.lock().await;
+    let live = service.resolve(&child, &caller).await.unwrap();
     let owed = live
         .agent
-        .owed_turns()
+        .recovery()
+        .list()
         .await
         .into_iter()
-        .find(|owed| owed.execution_id().as_str() == "host")
+        .find(|owed| owed.run() == "host")
         .unwrap();
     let actor = caller.actor().unwrap();
-    let authorization = live
-        .agent
-        .authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
-        .unwrap();
-    live.agent
-        .start_attachment(authorization)
-        .unwrap()
-        .wait()
-        .await
-        .unwrap();
     provider.execution_updates.lock().unwrap().extend([
         ExecutionUpdate::Message(MessageChunk::text("Successor answer.")),
         ExecutionUpdate::Finished(ExecutionOutcome::Completed),
@@ -238,11 +238,18 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
             None,
             ProviderSessionState::Usable,
         )));
-    let Resumed::Continued(admission) = live.agent.resume_turn(&owed, actor).await.unwrap() else {
-        panic!("host continues")
-    };
-    assert_eq!(admission.wait().await.unwrap(), ExecutionOutcome::Completed);
-    let saved = live.agent.session_manager().snapshot().await.unwrap();
+    let admission = live
+        .agent
+        .acting_as(actor.into())
+        .recovery()
+        .resume(Resume::new(owed.id()))
+        .await
+        .unwrap();
+    assert_eq!(
+        admission.result().await.unwrap(),
+        ExecutionOutcome::Completed
+    );
+    let saved = live.agent.session().snapshot().await.unwrap();
     match in_record(
         &SettledHistory::of(&saved),
         invocation(&saved.invocations, "steer").unwrap(),
@@ -383,7 +390,7 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     let child_live = service.resolve(&child, &caller).await.unwrap();
     tokio::time::timeout(Duration::from_secs(60), async {
         loop {
-            let saved = child_live.agent.session_manager().snapshot().await.unwrap();
+            let saved = child_live.agent.session().snapshot().await.unwrap();
             if invocation(&saved.invocations, "child-work").is_some_and(settled) {
                 break;
             }
@@ -418,10 +425,11 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
         loop {
             if let Some(owed) = live
                 .agent
-                .owed_turns()
+                .recovery()
+                .list()
                 .await
                 .into_iter()
-                .find(|turn| turn.execution_id().as_str() == "failed-report")
+                .find(|turn| turn.run() == "failed-report")
             {
                 break owed;
             }
@@ -431,7 +439,9 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     .await
     .unwrap();
     live.agent
-        .decline_turn(&owed, caller.actor().unwrap())
+        .acting_as(caller.actor().unwrap().into())
+        .recovery()
+        .decline(owed.id())
         .await
         .unwrap();
     let commands = Arc::new(UnavailableReportCommands {
@@ -569,7 +579,7 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
     let live = service.resolve(&parent, &caller).await.unwrap();
     assert!(live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()

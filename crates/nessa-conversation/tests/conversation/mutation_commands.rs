@@ -15,20 +15,20 @@ use crate::{
     infrastructure::LocalConversationStore,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
-use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_agent_engine::agent_execution::executions::Submitter;
 use nessa_agent_engine::handles::{Applied, EvidenceFault, StopError};
+use nessa_agent_engine::handles::{HostTurn, NewTurn, SendError};
 use nessa_agent_ports::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_agent_ports::agent_execution::{
-    agents::{AgentError, AttachmentPhase},
+    agents::AgentError,
     commands::CreationFailure,
-    executions::{AfterSaveCheck, AfterSaveRefusal, ExecutionRequest},
+    executions::{AfterSaveCheck, AfterSaveRefusal},
     sessions::{
         CommittedCompleteness, CommittedFreshness, MessageCommitClock, MessageCommitSleep,
-        SessionSnapshot, SessionStorage, SubmissionEffect,
+        SessionSnapshot, SubmissionEffect,
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -144,6 +144,28 @@ fn fixture_with_sessions(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_saving_through(
+        root,
+        provider,
+        environment,
+        policy,
+        provider_sessions,
+        |storage| storage,
+    )
+}
+
+fn fixture_saving_through(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    provider_sessions: ProviderSessionErasers,
+    sessions: impl FnOnce(Arc<RecordStorage>) -> Arc<dyn SessionStorage>,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -156,7 +178,7 @@ fn fixture_with_sessions(
             input_files: None,
             access_policy: policy,
             agents: only(Arc::new(Provider::new(provider))),
-            storage: storage.clone(),
+            storage: sessions(storage.clone()),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
@@ -220,7 +242,7 @@ async fn opened(
         loop {
             if provider.open_calls.load(Ordering::SeqCst) >= 1 {
                 let live = service.resolve(target, &caller("create")).await.unwrap();
-                if live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+                if live.agent.state().phase() == Phase::Ready {
                     break;
                 }
             }
@@ -254,7 +276,7 @@ async fn finish_turn(
                 // of the look armed when the result was saved.
                 let settled = live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .and_then(|snapshot| {
@@ -1206,7 +1228,8 @@ async fn stop_withdraws_only_the_named_queued_turn() {
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .any(|queued| queued.as_str() == "queued"));
@@ -1222,15 +1245,13 @@ async fn stop_withdraws_only_the_named_queued_turn() {
     assert_eq!(receipt.outcome(), Some(MutationOutcome::Withdrawn));
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .all(|queued| queued.as_str() != "queued"));
     assert_eq!(
-        live.agent
-            .active_execution_id()
-            .as_ref()
-            .map(|id| id.as_str()),
+        live.agent.state().running().map(|id| id.as_str()),
         Some("active")
     );
     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
@@ -1910,7 +1931,8 @@ async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .all(|queued| queued.as_str() != "moving"));
@@ -2047,7 +2069,6 @@ async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
 /// Found by the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
-    use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -2063,11 +2084,7 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
         tokio::spawn(async move { service.close(target, caller("close")).await })
     };
     tokio::time::timeout(Duration::from_secs(5), async {
-        while matches!(
-            live.agent.attachment_status().phase(),
-            AttachmentPhase::Attached
-        ) || live.agent.active_execution_id().is_none()
-        {
+        while live.agent.state().phase() == Phase::Ready || live.agent.state().running().is_none() {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
@@ -2144,7 +2161,7 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
     release.send(()).unwrap();
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -2924,18 +2941,17 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
             let live = service.resolve(&target, &caller("original")).await.unwrap();
             let steer = live
                 .agent
+                .acting_as(attempt.actor.clone().into())
                 .steer(
-                    ExecutionRequest {
-                        execution_id: attempt.execution.clone(),
-                        user_message: UserMessage::text_only(PromptText::new("Wait").unwrap()),
-                        estimated_input_tokens: 1,
-                        reserved_output_tokens: 100,
-                    },
-                    Submitter::owner(attempt.actor.clone())
-                        .with_after_save(Arc::new(RefuseBoundAnswer)),
+                    NewTurn::new("Wait")
+                        .id(attempt.execution.as_str())
+                        .host(HostTurn {
+                            check: Some(Arc::new(RefuseBoundAnswer)),
+                            ..HostTurn::new(Initiation::owner())
+                        }),
                 )
                 .await;
-            assert!(matches!(steer, Err(AgentError::RefusedAfterSave)));
+            assert!(matches!(steer, Err(SendError::HostRefused)));
         }
         retire(service, storage, metadata).await;
         let (service, storage, metadata) = fixture(&root, provider.clone());

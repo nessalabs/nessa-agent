@@ -13,6 +13,7 @@ use crate::conversation_test_support::{
 use crate::infrastructure::LocalThreadReports;
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
@@ -237,7 +238,7 @@ async fn detaching(service: &ConversationService, id: &ConversationId) {
         },
         None => panic!("the conversation is open"),
     };
-    until(|| live.agent.attachment_status().phase() != AttachmentPhase::Attached).await;
+    until(|| live.agent.state().phase() != Phase::Ready).await;
 }
 
 async fn until(mut done: impl FnMut() -> bool) {
@@ -298,9 +299,14 @@ async fn spec_ttoken_012_a_turn_refused_for_budget_before_a_restart_is_not_resum
         },
         None => panic!("the conversation is open"),
     };
-    let turn = live.agent.active_execution_id().expect("the turn runs");
+    let turn = live
+        .agent
+        .state()
+        .running()
+        .cloned()
+        .expect("the turn runs");
     live.agent
-        .session_manager()
+        .session()
         .record_turn_outcome(
             turn,
             HostTurnOutcome::new(b"budget refused".to_vec()).unwrap(),

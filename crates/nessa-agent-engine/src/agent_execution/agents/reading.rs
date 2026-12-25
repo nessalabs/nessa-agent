@@ -4,7 +4,9 @@
 //! lifecycle state, one lock -> phase, every message taken and not ended
 //! ```
 
+use super::lifecycle::Named;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_ports::agent_execution::agents::AttachmentStatus;
 use tokio::sync::watch;
 
 /// What an agent can do now.
@@ -45,7 +47,10 @@ pub enum Stage {
 pub(crate) struct Reading {
     pub phase: Phase,
     /// In the order they were taken.
-    pub unfinished: Vec<(ExecutionId, Stage)>,
+    pub unfinished: Vec<(Named, Stage)>,
     pub may_hold_program: bool,
     pub program_group: Option<watch::Receiver<u32>>,
+    pub attachment: AttachmentStatus,
+    /// The run whose turn it is.
+    pub running: Option<ExecutionId>,
 }

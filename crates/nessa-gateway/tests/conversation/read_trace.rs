@@ -1,7 +1,6 @@
-use super::{
-    trace_conversation_index, trace_conversation_read, AgentError, ConversationError,
-    ConversationId,
-};
+use super::{trace_conversation_index, trace_conversation_read, ConversationError, ConversationId};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use std::sync::{Arc, Mutex, PoisonError};
 
 #[test]
@@ -9,10 +8,15 @@ fn a_refused_conversation_read_is_traced_with_the_conversation_and_why() {
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let text = captured(|| {
         trace_conversation_read(&id, Some(&ConversationError::Unavailable));
-        trace_conversation_read(&id, Some(&ConversationError::Agent(AgentError::Busy)));
         trace_conversation_read(
             &id,
-            Some(&ConversationError::Agent(AgentError::Transport(
+            Some(&ConversationError::not_started(&AgentError::Storage(
+                StorageError::Busy,
+            ))),
+        );
+        trace_conversation_read(
+            &id,
+            Some(&ConversationError::not_started(&AgentError::Transport(
                 "pipe closed".into(),
             ))),
         );
@@ -27,12 +31,10 @@ fn a_refused_conversation_read_is_traced_with_the_conversation_and_why() {
     assert!(text.contains("method=\"sessions.get\""), "{text}");
     assert!(text.contains("subject=\"conversation\""), "{text}");
     assert!(text.contains("code=\"busy\""), "{text}");
-    assert!(text.contains("hint=\"unavailable\""), "{text}");
-    // Busy and a socket share `agent_operation_failed` on the wire. The hint
-    // is what tells them apart, and it is not the transport's own text.
+    assert!(text.contains("causes=unavailable"), "{text}");
     assert!(text.contains("code=\"agent_operation_failed\""), "{text}");
-    assert!(text.contains("hint=\"busy\""), "{text}");
-    assert!(text.contains("hint=\"socket\""), "{text}");
+    assert!(text.contains("causes=storage-busy"), "{text}");
+    assert!(text.contains("causes=provider-lost"), "{text}");
     assert!(!text.contains("pipe closed"), "{text}");
     // The index is the list, not a conversation.
     assert!(text.contains("conversation index asked"), "{text}");

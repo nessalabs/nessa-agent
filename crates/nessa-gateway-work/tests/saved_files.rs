@@ -260,7 +260,7 @@ async fn spec_workarea_037_an_agent_that_did_not_start_and_a_project_that_is_gon
         code: Some(3),
         signal: None,
     };
-    let agent = ConversationError::Agent;
+    let agent = |error| ConversationError::not_started(&error);
     let exited = AttachmentPhase::Failed(AttachmentFailureCode::AgentExited(AgentExit {
         code: None,
         signal: Some(9),

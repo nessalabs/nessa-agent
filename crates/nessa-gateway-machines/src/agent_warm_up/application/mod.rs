@@ -9,7 +9,8 @@ mod ports;
 mod service;
 mod terminal;
 pub use ports::{
-    ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFuture, WarmUpRecords,
+    ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFault, WarmUpFuture,
+    WarmUpRecords,
 };
 pub use service::{AgentWarmUp, WarmUpSessionPorts};
 #[cfg(any(unix, test))]

@@ -44,9 +44,5 @@ tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "sync
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
-[[example]]
-name = "claude_acp"
-required-features = ["acp", "sessions"]
-
 [lints]
 workspace = true

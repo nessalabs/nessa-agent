@@ -203,7 +203,7 @@ impl ConversationService {
         self.admit_terminal(caller, AccessResource::of(&record))?;
         self.live_now(id, caller)
             .await?
-            .and_then(|live| live.agent.preview_group())
+            .and_then(|live| live.agent.state().program_group())
             .ok_or(ConversationError::Unavailable)
     }
 
