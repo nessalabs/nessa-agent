@@ -41,8 +41,6 @@ fn defaults() -> ShortcutsDocument {
 }
 
 /// Where the host-owned shortcut cache is kept.
-///
-/// The real implementation is [`ShortcutsFile`], built once in composition.
 pub trait ShortcutStore: Send + Sync {
     /// The current cache, seeded from the bundled defaults when it is missing
     /// or unusable.

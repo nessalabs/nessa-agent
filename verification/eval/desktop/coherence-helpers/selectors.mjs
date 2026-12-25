@@ -14,6 +14,7 @@ export const css = {
     ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]:not([aria-label='Projects'])",
   projectPage: ".project-page",
   peekConversation: ".agents-peek",
+  homeCustomize: ".workspace-pane-home .desktop-header-customize",
 
   settings: ".settings",
   settingsCategory: ".settings-nav-item",

@@ -14,7 +14,7 @@
 //!        ▼
 //!   Environment::load(source)
 //!        │
-//!        └──► composition (bind addr, stage log)
+//!        ├──► composition (bind addr, stage log)
 //! ```
 
 mod cell;

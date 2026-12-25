@@ -88,12 +88,6 @@ export function progressFraction(progress: SubagentProgress | undefined): number
   return progress.done / progress.total
 }
 
-/**
- * Subagents in the order the list shows them: the index in
- * `subagentActivities` (working, then planning, stuck, and idle), and among
- * working children the furthest along first. A tie keeps the order they were
- * given. Lifetime does not reorder them; `rowStatus` says it.
- */
 export function byActivity(subagents: readonly Subagent[]): readonly Subagent[] {
   return subagents
     .map((subagent, index) => ({ subagent, index }))

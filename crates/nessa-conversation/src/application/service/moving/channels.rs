@@ -778,10 +778,6 @@ impl ConversationService {
 
     /// Who owns the channel `caller` may use, read now: `None` for the
     /// default channel, which every person has their own of.
-    ///
-    /// # Errors
-    /// `ChannelNotFound` when the caller has no such channel or may not use
-    /// it; `Unavailable` when that could not be decided.
     pub async fn channel_use_owner(
         &self,
         caller: &ConversationCaller,
