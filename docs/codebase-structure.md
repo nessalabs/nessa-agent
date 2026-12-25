@@ -1533,6 +1533,8 @@ raise the list bound, and it does not open a provider. `LocalConversationStore`
 tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
 once in `infrastructure/schema.sql` and opened by `crates/nessa-data`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
+Its `export_facts` reads that file with the access-grants file attached: live
+grants, and grants whose latest journal row is a revoke.
 A waiting decision in `owner_decisions` links an attempted answer to its
 execution and caller. `application/service/tools/agent_tools.rs` reconciles that
 link with committed SDK history under the summary lock. The command
