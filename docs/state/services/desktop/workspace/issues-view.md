@@ -4,20 +4,16 @@ title: Follow a project's issues on the board
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: The Issues layout holds one copy of each project's issues, built
-  from snapshot pages bound to a subscription and an ordered change feed;
-  each issue's change number decides what is newest, and a refused feed
-  takes the copy off screen.
+summary: The Issues layout holds one copy of each project's issues, filled by
+  one follow; each issue's change number decides what is newest, a new start
+  replaces the copy whole, and a refused follow takes it off screen.
 sources:
-  - docs/state/tla/services/desktop/workspace/IssuesView.tla
   - src/desktop/issues/model/issue-copy.ts
   - src/desktop/issues/model/issue-source.ts
   - src/desktop/issues/application/usecases/follow-project.ts
   - src/desktop/issues/adapters/store/issues-slice.ts
+  - src/desktop/issues/ui/issues-sidebar.tsx
 diagramLinks: {}
-model:
-  spec: tla/services/desktop/workspace/IssuesView.tla
-  config: tla/services/desktop/workspace/IssuesView.cfg
 ---
 # Follow a project's issues on the board
 
@@ -37,37 +33,17 @@ lead thread is running or waiting is the conversation's own fact: the board
 reads it for the cards on screen from the conversation side, never from the
 issue and never from the 500-row conversation list.
 
-Issue #1540 tracks the build. The person's moves and the open peek are in
-[Move a card and keep the peek current](issues-board-moves.md). What happens
-when the store is recreated or restored is in
-[Replace the copy when the store's history changes](issues-store-history.md).
+The person's moves and the open peek are in
+[Move a card and keep the peek current](issues-board-moves.md).
 
 ## Where the copy comes from
 
-The store gives every issue a **change number** (`changeSeq`). One counter
-per owner, taken inside the write transaction, gives a new number to each
-issue a write changes. Every change a reader can see moves it: fields,
-status, who works on it, and a comment or any other entry. A later commit
-always gets a higher number. Issues are never deleted, so the store keeps no
-log and nothing is ever trimmed. The store also has an **incarnation**, new
-whenever it is recreated or restored.
-
-`issue.subscribe` opens the change feed for one project. Its reply carries
-the **head**, `{incarnation, changeSeq}` as it stood. After the reply, each
-`issue.changed` frame says the cursor it follows and the cursor it brings
-the feed to, and carries the project's issues whose change number is above
-the one it follows, lowest first, each as it now stands. Other projects of
-the same owner use numbers too, so the numbers in one project's frames have
-gaps. The window never assumes `+1`: it checks that a frame follows the
-cursor it holds.
-
-The first time, the window subscribes and only then pages the snapshot with
-`issue.page`, which is bound to the subscription, in issue-number order.
-Subscribing first is what makes the pair complete: any change after the head
-comes on the feed, and any issue that did not change since the head is on a
-page. An issue that changed while the pages were read can come twice, once
-on a page and once in a frame, and in either order: the page is read, then
-its answer travels while a frame is written. The change number settles it.
+The board writes one loop over `client.issues.follow`. The client and the
+gateway own places, fresh starts, lost connections and trying again:
+[Following changes](../../../../../design/features/gateway/following.md) has
+those rules, their models and what the gateway tells. The board owns what a
+person sees meanwhile:
+[Issues: following a project's issues](../../../../../design/features/issues/issue-feed.md).
 
 ```mermaid
 sequenceDiagram
@@ -75,138 +51,94 @@ sequenceDiagram
     participant S as Issues slice
     participant C as nessa-client
     participant G as Gateway
-    participant I as Issues store
     B->>S: open project
-    S->>C: subscriptions.issues(project)
-    C->>G: issue.subscribe(project)
-    G->>I: read head
-    G-->>C: subscriptionId, head H, resumed false
-    C-->>S: head H, state Loading
-    loop until complete
-        S->>C: issues.page(subscription, page cursor)
-        C->>G: issue.page(subscriptionId, cursor)
-        G->>I: check access, next issues by number
-        G-->>C: issues, next cursor
-        C-->>S: page / keep each issue only if its change number is higher
+    S->>C: issues.follow(project, closedSince)
+    C->>G: issues.follow
+    G-)C: the open tasks and the ones closed lately, in parts
+    C-->>S: start, tasks / a first copy shows as it comes
+    C-->>S: live
+    S-->>B: complete, cards can be dragged
+    G-)C: one changed task
+    C-->>S: changes / keep only higher change numbers
+    Note over C,G: connection lost
+    C-->>S: waiting
+    S-->>B: the copy it has, no drags
+    C->>G: issues.follow after the last place
+    alt the place counts
+        G-)C: what changed since
+    else the store was restored, or the person may read more or less
+        G-)C: a fresh start
+        C-->>S: start, every task in one piece / swap
     end
-    S-->>B: Live
-    I-)G: an issue changes, number above H
-    G-)C: issue.changed after H
-    C-)S: frame / keep only higher change numbers, move cursor
+    C-->>S: live
 ```
 
 ## The rules the slice keeps
 
-1. **A higher change number wins, whatever brought it.** An issue is
-   replaced only by the same issue with a higher change number. That covers
-   a page answered after a frame that already carried something newer, an
-   `issue.read` answered late, and the answer to the person's own move. The
-   copy never goes back.
-2. **Frames apply in order and once.** A frame is applied only when the
-   cursor it follows is the one the slice holds. One that follows an older
-   cursor is already applied and is dropped. One that follows a cursor the
-   slice does not hold means a frame is missing: the slice closes the feed
-   and opens it again from its own cursor.
-3. **Live means complete.** The board says Live only when every snapshot
-   page has been read after the head. While it pages, it shows what it has
-   and says it is still loading.
-4. **A resumed feed keeps its pages.** After a dropped connection, or a feed
-   that ended `lagging`, the slice keeps what it holds and subscribes again
-   with its cursor as `after`. When the answer is `resumed: true`, the feed
-   is continuous from the head the pages were read after, so the pages
-   already read stay valid: paging carries on where it stopped, and a board
-   that was Live is Live again. Throwing the pages away would livelock under
-   a long burst of changes.
-5. **Any other answer is a reload.** `resumed: false` comes whenever the
-   feed cannot resume: another incarnation, or a cursor ahead of the store.
-   The window never handles these as errors. It pages a new copy beside the
-   old one and swaps it in when complete
-   ([store history](issues-store-history.md)).
-6. **A refused feed takes the copy off screen.** The gateway checks access
-   on every page and frame. When the person loses access to the project, or
-   the project is deleted, the feed ends `refused` with the code. The slice
-   drops that project's copy, says why once, and does not open the feed
-   again by itself. A page answer still on its way is dropped. A board shared
-   with the person is the one exception: when a page that shows it starts a
-   new follower (after the share is given back, or the person opens Tasks
-   again), that follower's first open makes the ended copy empty again and
-   subscribes once more. The feed number moves on, so nothing from the
-   refused feed is applied. A follower never reopens a second time, and the
-   owner's own boards never reopen.
-7. **The source is the feed's too.** Where the project's issues come from
-   (Nessa, or a GitHub repository and how its syncs stand) is held in the
-   copy, stamped with the feed it was learnt on
-   (`src/desktop/issues/model/issue-source.ts`). Each feed that opens reads
-   it once, and every later change reaches the window as an
-   `issue.sourceChanged` frame on that feed, in order. A frame is always the
-   latest word. A read's answer counts only when no frame came after the
-   read went out, whatever the versions say. Anything stamped with another
-   feed is dropped, and a new subscribe makes the source unknown until the
-   new feed says it. So a source seen on an earlier connection is never
-   taken as current, and nothing orders two separate requests by version.
-   The project settings row holds the feed and shows this source; it reads
-   nothing of its own.
-8. **The board shows what the feed brought.** Cards read only for an open
+1. **A higher change number wins, whatever brought it.** Every change a
+   reader can see gives an issue a higher `changeSeq`. An `issues.get`
+   answered late, or the answer to the person's own move, never puts an
+   issue back.
+2. **A new start replaces every card in one step.** Numbers of two store
+   histories cannot be compared, so nothing of the old copy is merged. The
+   old copy stays on screen until the new one is whole, so the board never
+   paints empty.
+3. **Live means complete, and only a live board takes moves.** A move sent
+   from an old copy would carry an old history's version.
+4. **A refused follow takes the copy off screen.** The slice drops that
+   project's copy, says why once, and does not follow again by itself. A board
+   shared with the person is the one exception: when a page that shows it
+   starts a new follower, after the share is given back or the person opens
+   Tasks again, it follows once more.
+5. **The source is the follow's too.** Where the project's issues come from,
+   which provider can be chosen and how its syncs stand is told by the
+   follow, stamped with the feed it was learnt on, and the window reads it
+   nowhere else. When the gateway can't read it, the follow says so and
+   what was known no longer counts; the gateway looks again each minute. The
+   same word told twice changes nothing on the screen.
+6. **The board shows what the follow brought.** Cards read only for an open
    issue's sub-issue rows or its own page are held off the board
-   (`offBoard`) until the project page or a frame brings them
+   (`offBoard`) until the follow brings them
    ([sub-issues](issues-sub-issues.md)).
+7. **Counts come whole.** Each gateway has one follow of every project, for
+   the sidebar and All tasks. It tells the open count of every project the
+   person may read as one list that replaces the last. A project missing from
+   it is not shown, and All tasks hides its cards too. While the follow
+   catches up, the last list stays; a refusal clears it.
 
-## States of one project's feed
+## States of one project's copy
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Idle
-    Idle --> Loading: open / subscribe, then page from the head
-    Loading --> Loading: page answer or frame / keep higher numbers
-    Loading --> Live: last page applied
-    Live --> Live: frame in order / keep higher numbers
-    Live --> Live: frame out of order / reopen from own cursor
-    Loading --> Down: connection lost or lagging
-    Live --> Down: connection lost or lagging
-    Down --> Loading: resumed, snapshot unfinished / carry on paging
-    Down --> Live: resumed, snapshot finished
-    Down --> Replacing: not resumed / page a new copy beside
-    Replacing --> Live: new copy complete / swap
-    Loading --> Ended: refused
-    Live --> Ended: refused
-    Ended --> Idle: a shared board's new follower opens it again
-    Ended --> [*]
+    [*] --> idle
+    idle --> loading: follow
+    loading --> loading: part of a first start / show it
+    loading --> live: live
+    live --> live: changes / keep higher numbers
+    live --> catchingUp: catching up
+    live --> down: waiting, for the connection or for the gateway
+    loading --> down: waiting
+    catchingUp --> down: waiting
+    down --> catchingUp: catching up
+    catchingUp --> live: live / swap when a new start came
+    down --> live: live
+    loading --> ended: refused
+    live --> ended: refused
+    catchingUp --> ended: refused
+    down --> ended: refused
+    ended --> idle: a shared board's new follower
 ```
 
-## Bounded rule model
-
-The model follows two issues of one project, up to two more changes counted
-on the owner's counter, one of which may belong to another project, and
-one outage: a dropped connection, or an access end followed by the shared
-board opening again with a page answer from the refused feed still on its
-way. A page is read, and its answer
-applied in a later step, so frames and changes can come in between. A frame
-carries the project's issue with the lowest change number past the cursor,
-as it stands. It checks four rules: the copy never goes back
-(`NeverBackwards`), never holds a change the store does not have
-(`HeldIsReal`), holds every issue at its latest change whenever it says Live
-and that change is at or below the cursor (`LiveIsComplete`), and holds
-nothing once the feed was refused (`EndedHoldsNothing`). The negative
-control that reopens without moving the feed number on lets the refused
-feed's page land on the new copy, and breaks `LiveIsComplete`.
-
-It leaves out the incarnation and the reload (in the
-[store history](issues-store-history.md) model), moves and the peek (in the
-[moves](issues-board-moves.md) model), frames that skip a cursor (rule 2),
-several gateways (the qualified key keeps them apart), closed-issue filters,
-and how the board draws. The change numbers' order is the core phase's
-contract. The model checks design safety on a finite state space, not the
-TypeScript. The negative controls are in
-[issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).
+`src/desktop/issues/model/issue-copy.property.test.ts` runs the real
+transitions in seeded orders of changes, starts, cuts, moves and reads.
 
 ## Model coverage
 
-Disposition: direct model. The bounded rule model section names the modeled
-owner slice and finite abstraction.
+Disposition: shared model. What a follow gives the slice, in which order and
+whole or in parts, is checked in [Follow](../../gateway/follow.md)
+([FollowChanges.tla](../../../tla/services/gateway/FollowChanges.tla)) and
+[its fresh start](../../gateway/follow-start.md). The moves are checked in
+[IssuesMoves](issues-board-moves.md).
 
-Excluded: All exclusions stated in the owning Bounded rule model section
-remain outside verification.
-
-Source review scope: proposed design at `fac804e9`; no source implements it
-yet. A model result establishes bounded design safety only. Browser
-appearance and interaction were not checked.
+Excluded: the slice's own transitions are not a TLA+ model. The property test
+above runs them.

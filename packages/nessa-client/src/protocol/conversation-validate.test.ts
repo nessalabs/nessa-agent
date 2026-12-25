@@ -4,29 +4,19 @@ import { describe, expect, it } from "vitest"
 import {
   conversationDecisions,
   conversationId as readConversationId,
-  conversationMutation as readConversationMutation,
-  conversationReceipt as readConversationReceipt,
-  conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   decisionExplain,
-  decisionForgetNote,
-  decisionHelperQueue,
   decisionLog,
   decisionOverview,
-  decisionSetHelper,
   decisionShowAnyway,
   decisionWordsKept,
-  maxPolicyRevision,
-  minExpectedPolicyRevision,
   minPolicyRevision,
   projectRules,
-  ruleChange,
-  ruleChanged,
   conversationPermission as readConversationPermission,
   conversationQuestion as readConversationQuestion,
   permissionReviewRange as readPermissionReviewRange,
 } from "./conversation-validate.js"
-import { checkedShape } from "./product-shape.js"
+import { checkedShape, fittingAnswer } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 
 const CONVERSATION = "c0000000-0000-4000-8000-000000000000"
@@ -46,32 +36,20 @@ const shaped =
   ) =>
   (value: unknown, ...rest: A): R =>
     read(checkedShape(shape, value, shape), ...rest)
-const conversationId = shaped("ConversationCreateResult", readConversationId)
-const conversationMutation = shaped(
-  "ConversationMutationResult",
-  readConversationMutation,
-)
-const conversationReceipt = shaped("ConversationReceipt", readConversationReceipt)
-const conversationReorder = shaped("ConversationReorderResult", readConversationReorder)
-const conversationView = shaped("ConversationView", readConversationView)
-const conversationPermission = shaped(
-  "ConversationPermission",
-  readConversationPermission,
-)
-const conversationQuestion = shaped("ConversationQuestion", readConversationQuestion)
-const permissionReviewRange = shaped(
-  "ConversationPermissionReviewResult",
-  readPermissionReviewRange,
-)
+const sessionId = shaped("SessionCreateResult", readConversationId)
+const conversationView = shaped("SessionView", readConversationView)
+const conversationPermission = shaped("SessionPermission", readConversationPermission)
+const conversationQuestion = shaped("SessionQuestion", readConversationQuestion)
+const permissionReviewRange = shaped("ReviewsReadResult", readPermissionReviewRange)
 import { bounds } from "../generated/product.js"
 import upgradeUrls from "../../../../protocol/product/samples/upgrade-urls.json"
 
 const DIGEST = `sha256:${"0".repeat(64)}`
 function entry(index = 0, origin = "harness", toolName = "write_file") {
-  return { review: index.toString(16).padStart(32, "0"), origin, toolName }
+  return { reviewId: index.toString(16).padStart(32, "0"), origin, toolName }
 }
 function image(change: { size?: number } = {}) {
-  return { digest: DIGEST, mimeType: "image/png", size: 3, ...change }
+  return { digest: DIGEST, mediaType: "image/png", size: 3, ...change }
 }
 
 function messageParts(value: ReturnType<typeof view>) {
@@ -87,11 +65,12 @@ function messageParts(value: ReturnType<typeof view>) {
 
 function view() {
   return {
-    conversationId: CONVERSATION,
+    sessionId: CONVERSATION,
     title: null,
     revision: "1",
     serverNowMs: 1_700_000_000_000,
     approvalMode: "ask",
+    agent: "claude",
     model: "claude-sonnet-5",
     approvalModes: [
       {
@@ -112,7 +91,7 @@ function view() {
     handoffs: [],
     messages: [
       {
-        executionId: "queued",
+        turnId: "queued",
         turn: 0,
         userText: "hello",
         attachments: [],
@@ -121,7 +100,7 @@ function view() {
         parts: [],
       },
       {
-        executionId: "running",
+        turnId: "running",
         turn: 0,
         userText: "run",
         attachments: [],
@@ -132,7 +111,7 @@ function view() {
     ],
     pending: [
       {
-        executionId: "queued",
+        turnId: "queued",
         text: "hello",
         attachments: [],
         files: [],
@@ -143,7 +122,7 @@ function view() {
     questions: [],
     tools: [
       {
-        executionId: "running",
+        turnId: "running",
         toolId: "tool",
         title: "Tool",
         kind: "execute",
@@ -169,7 +148,7 @@ function view() {
         elicitationForwarding: "unknown",
         preToolPolicy: "unsupported_not_implemented",
         policyEndTurn: "unsupported",
-        policyCloseSession: "unsupported",
+        policyCloseAgentSession: "unsupported",
         incomingElicitation: "unsupported",
       },
     },
@@ -178,6 +157,23 @@ function view() {
 }
 
 describe("conversation view agreement", () => {
+  it("reads a message that was never sent, and refuses one also owed a retry", () => {
+    const base = view() as { messages: Record<string, unknown>[] }
+    const read = (marks: Record<string, unknown>) =>
+      conversationView(
+        {
+          ...base,
+          messages: [{ ...base.messages[0], ...marks }, base.messages[1]],
+        },
+        CONVERSATION,
+      )
+    expect(read({ notSent: true }).messages[0]?.notSent).toBe(true)
+    expect(() => read({ notSent: false })).toThrow()
+    expect(() => read({ notSent: true, retryOwed: true })).toThrow(
+      "Conversation notSent mark is invalid",
+    )
+  })
+
   it("keeps a message's retried mark, and refuses one that is not true", () => {
     const base = view() as { messages: Record<string, unknown>[] }
     const retried = { ...base.messages[0], retried: true }
@@ -276,7 +272,7 @@ describe("conversation view agreement", () => {
       handoffId: "h-switch",
       kind: "switch",
       atMs: 10,
-      afterExecutionId: "run-1",
+      afterTurnId: "run-1",
       from: { agent: "claude", model: "opus" },
       to: { agent: "codex", model: "gpt" },
     }
@@ -289,8 +285,8 @@ describe("conversation view agreement", () => {
           said: "Plan a trip",
           reply: "Lisbon",
           agent: {
-            conversationId: "8b547a4b-6974-49a4-b878-d13a9c031f16",
-            executionId: "source-turn",
+            sessionId: "8b547a4b-6974-49a4-b878-d13a9c031f16",
+            turnId: "source-turn",
           },
         },
         { said: "Sum it up", plugin: "notes" },
@@ -328,16 +324,14 @@ describe("conversation view agreement", () => {
       { ...forked, turns: [{ ...forked.turns[0], plugin: "notes" }] },
       {
         ...forked,
-        turns: [
-          { said: "agent", agent: { conversationId: "not-a-uuid", executionId: "e" } },
-        ],
+        turns: [{ said: "agent", agent: { sessionId: "not-a-uuid", turnId: "e" } }],
       },
       {
         ...forked,
         turns: [
           {
             said: "agent",
-            agent: { conversationId: "8b547a4b-6974-49a4-b878-d13a9c031f16" },
+            agent: { sessionId: "8b547a4b-6974-49a4-b878-d13a9c031f16" },
           },
         ],
       },
@@ -362,11 +356,11 @@ describe("conversation view agreement", () => {
       pending: [],
       tools: [],
       transcriptState: "complete_empty",
-      unreadable: [{ id: "4" }, { id: "12", afterExecutionId: "run-1" }],
+      unreadable: [{ id: "4" }, { id: "12", afterTurnId: "run-1" }],
     }
     expect(conversationView(empty, CONVERSATION).unreadable).toEqual([
       { id: "4" },
-      { id: "12", afterExecutionId: "run-1" },
+      { id: "12", afterTurnId: "run-1" },
     ])
     expect(conversationView(empty, CONVERSATION).unreadableTruncated).toBe(false)
     expect(
@@ -404,9 +398,9 @@ describe("conversation view agreement", () => {
         "utf8",
       ),
     )
-    const sample = fixtures.ConversationView
-    const parsed = conversationView(sample, sample.conversationId)
-    expect(parsed.questions[0]?.question).toMatch(/^[0-9a-f]{32}$/)
+    const sample = fixtures.SessionView
+    const parsed = conversationView(sample, sample.sessionId)
+    expect(parsed.questions[0]?.questionSetId).toMatch(/^[0-9a-f]{32}$/)
     expect(parsed.capabilities.agentFeatures.incomingElicitation).toBe(
       "supported_with_correlated_round_trip",
     )
@@ -769,7 +763,7 @@ describe("conversation view agreement", () => {
 
   it("K10: reads who wrote a turn, and holds the waiting input to the same author", () => {
     const written = {
-      executionId: "running",
+      turnId: "running",
       toolId: "tool",
       server: "charts",
       tool: "show",
@@ -778,25 +772,25 @@ describe("conversation view agreement", () => {
       messages: Record<string, unknown>[]
       pending: Record<string, unknown>[]
     }
-    value.messages[0]!.app = written
-    value.pending[0]!.app = written
-    expect(conversationView(value, CONVERSATION).messages[0]!.app).toEqual(written)
+    value.messages[0]!.mcpApp = written
+    value.pending[0]!.mcpApp = written
+    expect(conversationView(value, CONVERSATION).messages[0]!.mcpApp).toEqual(written)
 
     // One submission seen twice: an app's turn waiting as the person's is
     // as contradictory as different text.
     const person = structuredClone(value)
-    delete person.pending[0]!.app
+    delete person.pending[0]!.mcpApp
     expect(() => conversationView(person, CONVERSATION)).toThrow(
       refusedFor("Pending execution contradicts"),
     )
     const other = structuredClone(value)
-    other.pending[0]!.app = { ...written, toolId: "other" }
+    other.pending[0]!.mcpApp = { ...written, toolId: "other" }
     expect(() => conversationView(other, CONVERSATION)).toThrow(
       refusedFor("Pending execution contradicts"),
     )
     for (const app of [
       { ...written, extra: 1 },
-      { ...written, executionId: "" },
+      { ...written, turnId: "" },
       { ...written, toolId: "x".repeat(257) },
       { ...written, server: "x".repeat(bounds.maxMcpNameBytes + 1) },
       { ...written, tool: "" },
@@ -804,15 +798,15 @@ describe("conversation view agreement", () => {
       null,
     ]) {
       const invalid = structuredClone(value)
-      invalid.messages[0]!.app = app
+      invalid.messages[0]!.mcpApp = app
       expect(() => conversationView(invalid, CONVERSATION), JSON.stringify(app)).toThrow()
     }
   })
 
   it("correlates an agent's waiting input with its saved turn and note origin", () => {
     const origin = {
-      conversationId: "00000000-0000-4000-8000-000000000001",
-      executionId: "source-turn",
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      turnId: "source-turn",
     }
     const value = view() as Omit<
       ReturnType<typeof view>,
@@ -835,14 +829,14 @@ describe("conversation view agreement", () => {
     expect(conversationView(value, CONVERSATION).messages[0]!.agent).toEqual(origin)
     for (const change of [
       (copy: typeof value) => {
-        copy.pending[0]!.agent = { ...origin, executionId: "other" }
+        copy.pending[0]!.agent = { ...origin, turnId: "other" }
       },
       (copy: typeof value) => {
         delete copy.pending[0]!.agent
       },
       (copy: typeof value) => {
-        copy.messages[0]!.app = {
-          executionId: "running",
+        copy.messages[0]!.mcpApp = {
+          turnId: "running",
           toolId: "tool",
           server: "s",
           tool: "t",
@@ -874,7 +868,7 @@ describe("conversation view agreement", () => {
     expect(() => conversationView(orphan, CONVERSATION)).toThrow(refusedFor("orphaned"))
 
     const mismatch = view()
-    mismatch.tools[0]!.executionId = "queued"
+    mismatch.tools[0]!.turnId = "queued"
     expect(() => conversationView(mismatch, CONVERSATION)).toThrow()
   })
 
@@ -888,8 +882,8 @@ describe("conversation view agreement", () => {
   it("reads who asked for a review: the agent, or an app naming the tool it asked for", () => {
     const withOrigin = (origin: unknown) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -902,28 +896,28 @@ describe("conversation view agreement", () => {
     }
     for (const origin of [
       { kind: "harness" },
-      { kind: "app", server: "charts", tool: "delete_rows" },
+      { kind: "mcpApp", server: "charts", tool: "delete_rows" },
     ])
       expect(() => conversationPermission(withOrigin(origin))).not.toThrow()
     for (const origin of [
       undefined,
       {},
       { kind: "plugin" },
-      { kind: "app" },
-      { kind: "app", server: "charts" },
-      { kind: "app", tool: "delete_rows" },
-      { kind: "app", server: "", tool: "delete_rows" },
-      { kind: "app", server: "charts", tool: "" },
+      { kind: "mcpApp" },
+      { kind: "mcpApp", server: "charts" },
+      { kind: "mcpApp", tool: "delete_rows" },
+      { kind: "mcpApp", server: "", tool: "delete_rows" },
+      { kind: "mcpApp", server: "charts", tool: "" },
       { kind: "harness", tool: "delete_rows" },
-      { kind: "app", server: "charts", tool: "delete_rows", extra: true },
+      { kind: "mcpApp", server: "charts", tool: "delete_rows", extra: true },
     ])
       expect(() => conversationPermission(withOrigin(origin))).toThrow()
   })
 
   it("reads a review's whole input, whatever its size, as the agent gave it", () => {
     const withInput = (argumentsJson: string) => ({
-      review: "0".repeat(32),
-      executionId: "running",
+      reviewId: "0".repeat(32),
+      turnId: "running",
       permissionId: "permission",
       toolId: "tool",
       title: "Write",
@@ -955,7 +949,7 @@ describe("conversation view agreement", () => {
       return () => conversationView(value, CONVERSATION)
     }
     const entry = (index: number) => ({
-      question: index.toString(16).padStart(32, "0"),
+      questionSetId: index.toString(16).padStart(32, "0"),
       message: "é".repeat(bounds.maxQuestionEntryMessageBytes / 2),
     })
     const most = Array.from({ length: bounds.maxOpenQuestions }, (_, index) =>
@@ -964,16 +958,16 @@ describe("conversation view agreement", () => {
     expect(listing(most)()).toMatchObject({ questions: most })
     expect(listing([...most, entry(most.length)])).toThrow()
     expect(listing([entry(1), entry(1)])).toThrow(refusedFor("repeats a question"))
-    expect(listing([{ ...entry(1), question: "Q".repeat(32) }])).toThrow(
+    expect(listing([{ ...entry(1), questionSetId: "Q".repeat(32) }])).toThrow(
       refusedFor("question key"),
     )
     expect(listing([{ ...entry(1), message: "x".repeat(49) }])).toThrow()
-    expect(listing([{ ...entry(1), executionId: "running" }])).toThrow(
+    expect(listing([{ ...entry(1), turnId: "running" }])).toThrow(
       refusedFor("unknown fields"),
     )
     const asked = {
-      question: "0".repeat(32),
-      executionId: "running",
+      questionSetId: "0".repeat(32),
+      turnId: "running",
       questionId: "ask",
       message: "Which?",
       questions: [
@@ -989,20 +983,20 @@ describe("conversation view agreement", () => {
       ],
     }
     expect(conversationQuestion(asked)).toEqual(asked)
-    expect(() => conversationQuestion({ ...asked, question: "ask" })).toThrow(
+    expect(() => conversationQuestion({ ...asked, questionSetId: "ask" })).toThrow(
       refusedFor("question key"),
     )
     expect(() => conversationQuestion({ ...asked, questions: [] })).toThrow(
       refusedFor("asks nothing"),
     )
-    const { question: _key, ...unkeyed } = asked
+    const { questionSetId: _key, ...unkeyed } = asked
     expect(() => conversationQuestion(unkeyed)).toThrow()
   })
 
   it("refuses a review shown without the key it is listed under", () => {
     const shown = {
-      review: "0".repeat(32),
-      executionId: "running",
+      reviewId: "0".repeat(32),
+      turnId: "running",
       permissionId: "permission",
       toolId: "tool",
       title: "Write",
@@ -1012,10 +1006,10 @@ describe("conversation view agreement", () => {
       ask: "tool",
       options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
     }
-    expect(conversationPermission(shown).review).toBe(shown.review)
-    const { review: _key, ...unkeyed } = shown
+    expect(conversationPermission(shown).reviewId).toBe(shown.reviewId)
+    const { reviewId: _key, ...unkeyed } = shown
     expect(() => conversationPermission(unkeyed)).toThrow()
-    expect(() => conversationPermission({ ...shown, review: "permission" })).toThrow(
+    expect(() => conversationPermission({ ...shown, reviewId: "permission" })).toThrow(
       refusedFor("review key"),
     )
   })
@@ -1048,8 +1042,8 @@ describe("conversation view agreement", () => {
   it("reads a review's deadline and refuses one it cannot show", () => {
     const withDeadline = (deadline: unknown) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1140,14 +1134,14 @@ describe("conversation view agreement", () => {
   it("refuses an app's review that names a tool other than the one it reviews", () => {
     const withTools = (tool: string, toolName: string) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
         toolName,
         argumentsJson: "{}",
-        origin: { kind: "app", server: "charts", tool },
+        origin: { kind: "mcpApp", server: "charts", tool },
         ask: "tool",
         options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
@@ -1167,14 +1161,14 @@ describe("conversation view agreement", () => {
   it("D19 (#390): reads what a review asks as a closed set, and refuses a view whose review asks nothing it knows", () => {
     const withAsk = (ask: unknown, keep = true) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "The show app on charts asks to send a message as you",
         toolName: "show",
         argumentsJson: '{"text":"Plot May"}',
-        origin: { kind: "app", server: "charts", tool: "show" },
+        origin: { kind: "mcpApp", server: "charts", tool: "show" },
         ...(keep ? { ask } : {}),
         options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
@@ -1189,8 +1183,8 @@ describe("conversation view agreement", () => {
   it("D19 (#390): refuses a review the agent asked for that asks to send a message, a contradiction", () => {
     const withOrigin = (ask: string) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Run write_file",
@@ -1210,8 +1204,8 @@ describe("conversation view agreement", () => {
   it("reads what each permission option decides, and refuses an option that does not say", () => {
     const withOptions = (options: unknown[]) => {
       return {
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1266,8 +1260,8 @@ describe("conversation view agreement", () => {
     )
     expect(() =>
       conversationPermission({
-        review: "0".repeat(32),
-        executionId: "running",
+        reviewId: "0".repeat(32),
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1297,7 +1291,7 @@ describe("conversation view agreement", () => {
     }
     // The most a view lists, each at its largest, in any transcript state.
     const most = Array.from({ length: bounds.maxListedReviews }, (_, index) =>
-      entry(index, index % 9 === 0 ? "app" : "harness", "\u{1F600}".repeat(16)),
+      entry(index, index % 9 === 0 ? "mcpApp" : "harness", "\u{1F600}".repeat(16)),
     )
     expect(conversationView(listing(most), CONVERSATION).permissions).toEqual(most)
     expect(() =>
@@ -1306,11 +1300,11 @@ describe("conversation view agreement", () => {
     for (const broken of [
       [...most, entry(bounds.maxListedReviews)],
       [entry(1), entry(1)],
-      [{ ...entry(), review: "0123456789ABCDEF0123456789ABCDEF" }],
-      [{ ...entry(), review: "0123456789abcdef" }],
+      [{ ...entry(), reviewId: "0123456789ABCDEF0123456789ABCDEF" }],
+      [{ ...entry(), reviewId: "0123456789abcdef" }],
       [{ ...entry(), origin: "plugin" }],
       [{ ...entry(), toolName: "x".repeat(bounds.maxReviewEntryToolNameBytes + 1) }],
-      [{ review: entry().review, origin: "harness" }],
+      [{ review: entry().reviewId, origin: "harness" }],
     ])
       expect(() => conversationView(listing(broken), CONVERSATION)).toThrow()
   })
@@ -1322,7 +1316,7 @@ describe("conversation view agreement", () => {
     Object.assign(value.messages[0]!, { attachments: [image()] })
     // Field order belongs to the serializer; the same image is the same image.
     Object.assign(value.pending[0]!, {
-      attachments: [{ size: 3, mimeType: "image/png", digest: DIGEST }],
+      attachments: [{ size: 3, mediaType: "image/png", digest: DIGEST }],
       files: [],
     })
     const checked = conversationView(value, CONVERSATION)
@@ -1346,8 +1340,8 @@ describe("conversation view agreement", () => {
     ["an uppercase digest", { digest: `sha256:${"A".repeat(64)}` }],
     ["a bare hex digest", { digest: "0".repeat(64) }],
     ["a short digest", { digest: "sha256:00" }],
-    ["a media type no message may carry", { mimeType: "image/svg+xml" }],
-    ["a non-image media type", { mimeType: "application/pdf" }],
+    ["a media type no message may carry", { mediaType: "image/svg+xml" }],
+    ["a non-image media type", { mediaType: "application/pdf" }],
     ["an empty image", { size: 0 }],
     ["a fractional size", { size: 1.5 }],
     ["an image one byte over the schema's maximum", { size: 5_242_881 }],
@@ -1440,15 +1434,27 @@ describe("conversation view agreement", () => {
   })
 
   it("rejects unknown fields in receipts and control results", () => {
-    expect(() => conversationId({ conversationId: "c", extra: true }, "c")).toThrow()
+    expect(() => sessionId({ sessionId: "c", extra: true }, "c")).toThrow()
     expect(() =>
-      conversationReceipt({ executionId: "e", disposition: "queued", extra: true }, "e"),
+      fittingAnswer("sessions.send", {
+        turnId: "e",
+        disposition: "queued",
+        extra: true,
+      }),
     ).toThrow()
     expect(() =>
-      conversationMutation({ requestId: "r", applied: true, extra: true }, "r"),
+      fittingAnswer("sessions.archive", {
+        requestId: "r",
+        applied: true,
+        extra: true,
+      }),
     ).toThrow()
     expect(() =>
-      conversationReorder({ requestId: "r", outcome: "applied", extra: true }, "r"),
+      fittingAnswer("sessions.reorderTurns", {
+        requestId: "r",
+        outcome: "applied",
+        extra: true,
+      }),
     ).toThrow()
   })
 })
@@ -1867,7 +1873,7 @@ describe("the view's lease", () => {
     const defs = protocolFile("v1.json").$defs
     // A field the schema adds to the view is one the validator must know, or
     // every view that carries it is refused as unknown.
-    for (const key of Object.keys(defs.ConversationView.properties)) {
+    for (const key of Object.keys(defs.SessionView.properties)) {
       let error: unknown
       try {
         conversationView({ ...view(), [key]: undefined }, CONVERSATION)
@@ -1881,10 +1887,7 @@ describe("the view's lease", () => {
     expect(() => conversationView(withoutModel, CONVERSATION)).toThrow(
       refusedFor(/Invalid conversation model/),
     )
-    const properties = defs.ConversationLease.properties as Record<
-      string,
-      { enum?: string[] }
-    >
+    const properties = defs.SessionLease.properties as Record<string, { enum?: string[] }>
     // Each value on a lease whose state carries that field.
     const carriers: Record<string, Record<string, unknown>> = {
       cause: ended,
@@ -1940,10 +1943,8 @@ describe("the view's lease", () => {
   })
 
   it("accepts the view a real gateway serves for a leased conversation", () => {
-    // The gateway's own conversation.read answer, written by its test
-    // (`read_joins_the_fixed_selection_to_the_authenticated_catalog`), never by hand.
     const served = protocolFile("samples/conversation-read.json")
-    const parsed = conversationView(served, served.conversationId)
+    const parsed = conversationView(served, served.sessionId)
     expect(parsed.lease?.state).toBe("live")
   })
 })
@@ -1953,13 +1954,13 @@ describe("the view's artifacts", () => {
     artifactId: "0f".repeat(16),
     version: 1,
     source: { kind: "lease", lease: "lease-1" },
-    actor: { kind: "agent", person: "owner", surface: "panel", executionId: "running" },
-    recordedAt: 1_700_000_000_000,
-    executionId: "running",
+    actor: { kind: "agent", person: "owner", surface: "panel", turnId: "running" },
+    recordedAtMs: 1_700_000_000_000,
+    turnId: "running",
     name: "report.pdf",
     title: "The report",
     digest: `sha256:${"0f".repeat(32)}`,
-    mimeType: "application/pdf",
+    mediaType: "application/pdf",
     size: 2048,
     commentId: "0e".repeat(16),
   }
@@ -1992,7 +1993,7 @@ describe("the view's artifacts", () => {
       artifact,
       {
         ...artifact,
-        executionId: undefined,
+        turnId: undefined,
         actor: { kind: "agent", person: "owner", surface: "panel" },
       },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
@@ -2001,13 +2002,13 @@ describe("the view's artifacts", () => {
         version: 2,
         source: { kind: "person" },
         actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
-        executionId: undefined,
+        turnId: undefined,
       },
       {
         ...artifact,
-        source: { kind: "app", app: "student-workspace" },
+        source: { kind: "plugin", plugin: "student-workspace" },
         actor: { kind: "person", person: "owner", surface: "app" },
-        executionId: undefined,
+        turnId: undefined,
       },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
@@ -2031,12 +2032,12 @@ describe("the view's artifacts", () => {
     const refused: [unknown, RegExp][] = [
       ["report.pdf", /Invalid conversation response/],
       [{ ...artifact, path: "/outbox/1" }, /unknown fields/],
-      [{ ...artifact, executionId: "" }, /executionId/],
+      [{ ...artifact, turnId: "" }, /turnId/],
       [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
       [{ ...artifact, artifactId: undefined }, /artifactId/],
       [{ ...artifact, version: 0 }, /version/],
       [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
-      [{ ...artifact, executionId: "other" }, /actor/],
+      [{ ...artifact, turnId: "other" }, /actor/],
       [
         {
           ...artifact,
@@ -2045,7 +2046,7 @@ describe("the view's artifacts", () => {
             kind: "person",
             person: "owner",
             surface: "panel",
-            executionId: "running",
+            turnId: "running",
           },
         },
         /actor/,
@@ -2062,33 +2063,33 @@ describe("the view's artifacts", () => {
       [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
       [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
       [
-        { ...artifact, source: { kind: "lease", lease: "lease-1", app: "notes" } },
+        { ...artifact, source: { kind: "lease", lease: "lease-1", plugin: "notes" } },
         /source/,
       ],
       [
         {
           ...artifact,
-          source: { kind: "app" },
+          source: { kind: "plugin" },
           actor: { kind: "person", person: "owner", surface: "app" },
-          executionId: undefined,
+          turnId: undefined,
         },
-        /app/,
+        /plugin/,
       ],
       [
         {
           ...artifact,
-          source: { kind: "app", app: "a".repeat(65) },
+          source: { kind: "plugin", plugin: "a".repeat(65) },
           actor: { kind: "person", person: "owner", surface: "app" },
-          executionId: undefined,
+          turnId: undefined,
         },
-        /app/,
+        /plugin/,
       ],
       [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
-      [{ ...artifact, recordedAt: -1 }, /recordedAt/],
+      [{ ...artifact, recordedAtMs: -1 }, /recordedAtMs/],
       [{ ...artifact, name: "" }, /name/],
       [{ ...artifact, name: "😀".repeat(63) + "abcd" }, /name/],
       [{ ...artifact, digest: `sha256:${"0F".repeat(32)}` }, /artifact digest/],
-      [{ ...artifact, mimeType: "Application/PDF" }, /artifact mimeType/],
+      [{ ...artifact, mediaType: "Application/PDF" }, /artifact mediaType/],
       [{ ...artifact, size: 0 }, /artifact size/],
       [{ ...artifact, size: 64 * 1024 * 1024 + 1 }, /artifact size/],
       [{ ...artifact, size: 1.5 }, /artifact size/],
@@ -2104,39 +2105,24 @@ describe("the view's artifacts", () => {
 
   it("knows every field the schema gives an artifact", () => {
     const defs = protocolFile("v1.json").$defs
-    const keys = Object.keys(defs.ConversationArtifact.properties).sort()
+    const keys = Object.keys(defs.SessionArtifact.properties).sort()
     expect(keys).toEqual(Object.keys(artifact).sort())
   })
 })
 
 describe("a share's policy revision", () => {
-  it("is bounded as the schema states, for what a change names and what a share answers", () => {
+  it("starts where the schema says", () => {
     const defs = protocolFile("v1.json").$defs
-    for (const params of ["ConversationShareParams", "ConversationUnshareParams"])
-      expect(defs[params].properties.expectedPolicyRevision.maximum, params).toBe(
-        maxPolicyRevision,
-      )
-    expect(defs.ConversationShareResult.properties.policyRevision.maximum).toBe(
-      maxPolicyRevision,
-    )
-    for (const params of ["ConversationShareParams", "ConversationUnshareParams"])
-      expect(defs[params].properties.expectedPolicyRevision.minimum, params).toBe(
-        minExpectedPolicyRevision,
-      )
     // A share answers, and a grant is listed at, a revision the journal gave, never 0.
-    expect(defs.ConversationShareResult.properties.policyRevision.minimum).toBe(
-      minPolicyRevision,
-    )
-    expect(defs.ConversationShare.properties.policyRevision.minimum).toBe(
-      minPolicyRevision,
-    )
+    expect(defs.GrantsSetResult.properties.revision.minimum).toBe(minPolicyRevision)
+    expect(defs.SessionShare.properties.revision.minimum).toBe(minPolicyRevision)
   })
 })
 
 it("correlates pending uploaded input across every original fact and ignores JSON key order", () => {
   const file = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "application/pdf",
+    mediaType: "application/pdf",
     size: 12,
     name: "report.pdf",
   }
@@ -2145,14 +2131,19 @@ it("correlates pending uploaded input across every original fact and ignores JSO
   Object.assign(value.pending[0]!, {
     text: "",
     uploads: [
-      { name: file.name, size: file.size, mimeType: file.mimeType, digest: file.digest },
+      {
+        name: file.name,
+        size: file.size,
+        mediaType: file.mediaType,
+        digest: file.digest,
+      },
     ],
   })
   expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   for (const replacement of [
     { name: "other.pdf" },
     { size: 13 },
-    { mimeType: "text/plain" },
+    { mediaType: "text/plain" },
     { digest: `sha256:${"b".repeat(64)}` },
   ]) {
     const changed = structuredClone(value)
@@ -2169,10 +2160,10 @@ it("correlates pending uploaded input across every original fact and ignores JSO
 it("keeps a non-whitespace Unicode filename accepted by phone and SDK", () => {
   const value = view()
   Object.assign(value.messages[0]!, {
-    uploads: [{ digest: DIGEST, mimeType: "text/plain", size: 1, name: "\uFEFF" }],
+    uploads: [{ digest: DIGEST, mediaType: "text/plain", size: 1, name: "\uFEFF" }],
   })
   Object.assign(value.pending[0]!, {
-    uploads: [{ digest: DIGEST, mimeType: "text/plain", size: 1, name: "\uFEFF" }],
+    uploads: [{ digest: DIGEST, mediaType: "text/plain", size: 1, name: "\uFEFF" }],
   })
   expect(conversationView(value, CONVERSATION).messages[0]?.uploads?.[0]?.name).toBe(
     "\uFEFF",
@@ -2183,7 +2174,7 @@ describe("the view's machine setup", () => {
   const withSetup = (setup: unknown) => ({ ...view(), setup })
   const running = {
     state: "running",
-    executionId: "turn-1",
+    turnId: "turn-1",
     steps: [
       { step: "waking", startedAtMs: 1, endedAtMs: 2 },
       { step: "connecting", startedAtMs: 2 },
@@ -2320,7 +2311,7 @@ describe("decision schema string validation", () => {
         askWhy: true,
         ruleQuestions: true,
       },
-      rev: 1,
+      revision: 1,
     },
     notes: [],
     truncated: false,
@@ -2438,16 +2429,16 @@ describe("decision schema string validation", () => {
     ).toThrow("Invalid conversation askId")
     expect(
       decisionLog({
-        rows: [],
-        cursor: "語".repeat(80),
-      }).cursor,
+        items: [],
+        next: "語".repeat(80),
+      }).next,
     ).toBe("語".repeat(80))
     expect(() =>
       decisionLog({
-        rows: [],
-        cursor: "語".repeat(129),
+        items: [],
+        next: "語".repeat(129),
       }),
-    ).toThrow("Invalid conversation cursor")
+    ).toThrow("Invalid conversation next")
   })
 
   it("validates OwnerAsk kind=rule and basis=rule assumptions with schema bounds", () => {
@@ -2463,27 +2454,27 @@ describe("decision schema string validation", () => {
       askedAtMs: 1_700_000_000_000,
     }
     const ruleQuestion = conversationDecisions({
-      decisions: [{ ask: { ...baseAsk, kind: "rule", autoPick: "never" } }],
+      items: [{ ask: { ...baseAsk, kind: "rule", autoPick: "never" } }],
       complete: true,
     })
-    expect(ruleQuestion.decisions[0]?.ask.kind).toBe("rule")
+    expect(ruleQuestion.items[0]?.ask.kind).toBe("rule")
 
     expect(() =>
       conversationDecisions({
-        decisions: [{ ask: { ...baseAsk, kind: "rule", autoPick: "allowed" } }],
+        items: [{ ask: { ...baseAsk, kind: "rule", autoPick: "allowed" } }],
         complete: true,
       }),
     ).toThrow("Invalid conversation rule ask")
 
     expect(() =>
       conversationDecisions({
-        decisions: [{ ask: { ...baseAsk, kind: "other" } }],
+        items: [{ ask: { ...baseAsk, kind: "other" } }],
         complete: true,
       }),
     ).toThrow("Invalid conversation kind")
 
     const withRuleBasis = conversationDecisions({
-      decisions: [
+      items: [
         {
           ask: {
             ...baseAsk,
@@ -2491,7 +2482,7 @@ describe("decision schema string validation", () => {
               {
                 text: "語".repeat(66),
                 basis: "rule",
-                rule: { id: "rul_payments_order", rev: 2 },
+                rule: { id: "rul_payments_order", revision: 2 },
               },
               { text: "A guess", basis: "guess" },
             ],
@@ -2500,15 +2491,15 @@ describe("decision schema string validation", () => {
       ],
       complete: true,
     })
-    expect(withRuleBasis.decisions[0]?.ask.assumptions?.[0]).toEqual({
+    expect(withRuleBasis.items[0]?.ask.assumptions?.[0]).toEqual({
       text: "語".repeat(66),
       basis: "rule",
-      rule: { id: "rul_payments_order", rev: 2 },
+      rule: { id: "rul_payments_order", revision: 2 },
     })
 
     expect(() =>
       conversationDecisions({
-        decisions: [
+        items: [
           {
             ask: {
               ...baseAsk,
@@ -2527,7 +2518,7 @@ describe("decision schema string validation", () => {
 
     expect(() =>
       conversationDecisions({
-        decisions: [
+        items: [
           {
             ask: {
               ...baseAsk,
@@ -2535,7 +2526,7 @@ describe("decision schema string validation", () => {
                 {
                   text: "Missing rev",
                   basis: "rule",
-                  rule: { id: "rul_payments_order", rev: 0 },
+                  rule: { id: "rul_payments_order", revision: 0 },
                 },
               ],
             },
@@ -2547,7 +2538,7 @@ describe("decision schema string validation", () => {
 
     expect(() =>
       conversationDecisions({
-        decisions: [
+        items: [
           {
             ask: {
               ...baseAsk,
@@ -2555,7 +2546,7 @@ describe("decision schema string validation", () => {
                 {
                   text: "Unexpected ref",
                   basis: "guess",
-                  rule: { id: "rul_payments_order", rev: 1 },
+                  rule: { id: "rul_payments_order", revision: 1 },
                 },
               ],
             },
@@ -2566,23 +2557,23 @@ describe("decision schema string validation", () => {
     ).toThrow("Unexpected rule reference on non-rule assumption")
   })
 
-  it("validates projectRules, ruleChange, decisionSetHelper, extended decisionOverview, and ruleChanged", () => {
+  it("validates projectRules, ruleChange and the extended decisionOverview", () => {
     const source = {
       kind: "decision_ask" as const,
       label: "From decision",
       askId,
     }
     const rule = {
-      id: "rul_order",
+      ruleId: "rul_order",
       projectId: "payments",
       text: "語".repeat(80),
       state: "confirmed" as const,
-      rev: 2,
+      revision: 2,
       source,
       updatedAtMs: 1_700_000_000_000,
       history: [
         {
-          rev: 1,
+          revision: 1,
           action: "confirm" as const,
           actor: "pe_owner",
           atMs: 1_700_000_000_000,
@@ -2591,31 +2582,31 @@ describe("decision schema string validation", () => {
       ],
     }
     const proposal = {
-      id: "prp_1",
+      proposalId: "prp_1",
       projectId: "payments",
       text: "Retry before alerting.",
       proposer: "helper",
       source,
       ruleId: "rul_order",
-      baseRev: 1,
+      baseRevision: 1,
       stale: true,
       createdAtMs: 1_700_000_000_000,
     }
 
     const rulesRes = projectRules({
       projectId: "payments",
-      rules: [rule],
+      items: [rule],
       proposals: [proposal],
       truncated: true,
     })
-    expect(rulesRes.rules).toHaveLength(1)
+    expect(rulesRes.items).toHaveLength(1)
     expect(rulesRes.proposals[0]?.stale).toBe(true)
     expect(rulesRes.truncated).toBe(true)
 
     expect(() =>
       projectRules({
         projectId: "payments",
-        rules: [rule],
+        items: [rule],
         proposals: [proposal],
       }),
     ).toThrow()
@@ -2623,7 +2614,7 @@ describe("decision schema string validation", () => {
     expect(() =>
       projectRules({
         projectId: "payments",
-        rules: [{ ...rule, text: "語".repeat(81) }],
+        items: [{ ...rule, text: "語".repeat(81) }],
         proposals: [],
         truncated: false,
       }),
@@ -2632,7 +2623,7 @@ describe("decision schema string validation", () => {
     expect(() =>
       projectRules({
         projectId: "payments",
-        rules: [rule, rule],
+        items: [rule, rule],
         proposals: [],
         truncated: false,
       }),
@@ -2641,14 +2632,14 @@ describe("decision schema string validation", () => {
     expect(() =>
       projectRules({
         projectId: "payments",
-        rules: [{ ...rule, rev: 0 }],
+        items: [{ ...rule, revision: 0 }],
         proposals: [],
         truncated: false,
       }),
     ).toThrow("Invalid project rule rev")
 
     expect(
-      ruleChange({
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
         proposal,
@@ -2664,7 +2655,7 @@ describe("decision schema string validation", () => {
     })
 
     expect(
-      ruleChange({
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
         truncated: true,
@@ -2676,26 +2667,26 @@ describe("decision schema string validation", () => {
     })
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
       }),
     ).toThrow()
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         truncated: "true",
       }),
     ).toThrow()
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         askId: "bad-ask-id",
         truncated: false,
       }),
-    ).toThrow("Invalid conversation askId")
+    ).toThrow("Invalid projects.changeRule answer")
 
     const baseFlags = {
       screen: true,
@@ -2705,55 +2696,23 @@ describe("decision schema string validation", () => {
       askWhy: true,
       ruleQuestions: true,
     }
-    const ownFlags = {
-      screen: true,
-      sendBack: true,
-      easyChoices: "wait" as const,
-      easyAfterSeconds: 300,
-      askWhy: false,
-      ruleQuestions: true,
-      agent: "claude",
-      model: "claude-sonnet-4",
-    }
-    expect(
-      decisionSetHelper({
-        helper: {
-          defaults: baseFlags,
-          own: ownFlags,
-          rev: 2,
-        },
-      }),
-    ).toEqual({
-      helper: {
-        defaults: baseFlags,
-        own: ownFlags,
-        rev: 2,
-      },
-    })
-
-    expect(() =>
-      decisionSetHelper({
-        helper: { defaults: baseFlags, rev: 0 },
-      }),
-    ).toThrow("Invalid decision helper rev")
-
     const extended = decisionOverview(
       overview({
         proposals: [proposal],
         guesses: [{ text: "Refund delay", count: 3 }],
         nextQuestion: {
-          conversationId: CONVERSATION,
+          sessionId: CONVERSATION,
           askId,
           question: "Make refund delay a rule?",
         },
         helper: {
           defaults: baseFlags,
           own: { ...baseFlags, ruleQuestions: false },
-          rev: 3,
+          revision: 3,
         },
         notes: [
           {
-            id: "note_1",
+            noteId: "note_1",
             text: "Prefers reversible changes.",
             source: "Learned from your decisions",
             projectId: "payments",
@@ -2768,11 +2727,11 @@ describe("decision schema string validation", () => {
     expect(extended.notes).toHaveLength(1)
 
     expect(
-      decisionHelperQueue({
+      fittingAnswer("decisions.getHelperQueue", {
         screening: 1,
         returned: [
           {
-            conversationId: CONVERSATION,
+            sessionId: CONVERSATION,
             askId,
             question: "Use Redis?",
             why: "Already answered in rules.",
@@ -2803,8 +2762,6 @@ describe("decision schema string validation", () => {
       }).ask.whyYou,
     ).toBe("Affects deployment footprint.")
 
-    expect(decisionForgetNote({ deleted: true })).toEqual({ deleted: true })
-
     expect(() =>
       decisionOverview(
         overview({
@@ -2812,24 +2769,5 @@ describe("decision schema string validation", () => {
         }),
       ),
     ).toThrow("Repeated project rule proposal id")
-
-    expect(
-      ruleChanged({
-        projectId: "payments",
-        ruleId: "rul_order",
-        rev: 2,
-      }),
-    ).toEqual({
-      projectId: "payments",
-      ruleId: "rul_order",
-      rev: 2,
-    })
-
-    expect(() =>
-      ruleChanged({
-        projectId: "",
-        rev: 1,
-      }),
-    ).toThrow()
   })
 })

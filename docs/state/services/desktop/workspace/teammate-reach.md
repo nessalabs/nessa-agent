@@ -65,9 +65,9 @@ through the teammate's own Mac, and opens the chat
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`share.offers`) | read when the window opens, is focused, and every half minute, only when the gateway advertises `share.offers` and `org.attestSession` in `ProductSessionReady.methods` |
-| Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client`) | told on each change |
-| What a gateway shares with the teammate | that gateway (`share.received` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
+| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`shareOffers.list`) | read when the window opens, is focused, and every half minute, only when the gateway advertises `shareOffers.list` and `organization.attestGuest` in `ConnectionReady.methods` |
+| Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client/internal`) | told on each change |
+| What a gateway shares with the teammate | that gateway (`shares.listReceived` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
 | Which chats of a gateway the window holds, and whether they are away | the window (`reachedGateways`) | derived from the two above |
 
 The organization the window reaches through is the one the teammate's Mac is
@@ -103,7 +103,7 @@ no guest route and lists only what the Mac itself shares.
 stateDiagram-v2
     [*] --> Opening: an offers read names it (new generation)
     Opening --> Live: the bridge opens
-    Live --> Live: share.received answered (newest of this generation)
+    Live --> Live: shares.listReceived answered (newest of this generation)
     Live --> Away: P left the relay
     Live --> Opening: the bridge closed
     Away --> Opening: after a pause
@@ -154,7 +154,7 @@ share gives. Reads, comments and sends go over the bridge; a refusal reads the
 gateway's shares again. Everything else a chat asks of its gateway (held
 files, outputs, changes, issues) finds the gateway's client through one
 lookup: a reached gateway first, then the registry. Pictures are read back
-over the bridge this way; the guest methods allow `artifact.read`, which the
+over the bridge this way; the guest methods allow `artifacts.read`, which the
 colleague's gateway decides by the share like any shared read, and refuses
 for a chat not shared.
 

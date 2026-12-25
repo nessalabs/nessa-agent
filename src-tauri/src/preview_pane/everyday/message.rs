@@ -20,6 +20,7 @@ pub(in crate::preview_pane) enum PageEvent {
     OpenTab(PageUrl),
     OpenPreview(PageUrl),
     Pressed,
+    Repainted,
     Key(PageKey),
 }
 
@@ -45,7 +46,7 @@ pub(in crate::preview_pane) enum Settle {
     Deny,
 }
 
-pub(in crate::preview_pane) fn page_channel() -> String {
+pub(in crate::preview_pane) fn page_secret() -> String {
     let mut bytes = [0u8; 16];
     if getrandom::fill(&mut bytes).is_err() {
         static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -65,10 +66,11 @@ fn hex(bytes: &[u8]) -> String {
     text
 }
 
-pub(in crate::preview_pane) fn page_script(channel: &str) -> String {
-    let literal = serde_json::to_string(channel).unwrap_or_else(|_| "\"\"".to_owned());
+pub(in crate::preview_pane) fn page_script(channel: &str, settling: &str) -> String {
+    let literal = |text: &str| serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_owned());
     include_str!("../../browser-page.js")
-        .replace("__NESSA_CHANNEL__", &literal)
+        .replace("__NESSA_CHANNEL__", &literal(channel))
+        .replace("__NESSA_SETTLING__", &literal(settling))
         .replace("__NESSA_LONGEST__", &MAX_BODY.to_string())
 }
 
@@ -98,17 +100,23 @@ pub(in crate::preview_pane) fn parse_page_message(
         "openTab" => http_field(&value, "href").map(PageEvent::OpenTab),
         "openPreview" => http_field(&value, "href").map(PageEvent::OpenPreview),
         "pressed" => Some(PageEvent::Pressed),
+        "repainted" => Some(PageEvent::Repainted),
         "key" => PageKey::deserialize(&value).ok().map(PageEvent::Key),
         _ => None,
     }
 }
 
-pub(in crate::preview_pane) fn settle_script(request: &str, settle: Settle) -> Option<String> {
+pub(in crate::preview_pane) fn settle_script(
+    settling: &str,
+    request: &str,
+    settle: Settle,
+) -> Option<String> {
     let request = request_id(request)?;
     let allow = matches!(settle, Settle::Allow);
     Some(format!(
-        "window[Symbol.for('nessa.browser.settle')]?.({},{})",
-        serde_json::to_string(&request).unwrap_or_else(|_| "\"\"".to_owned()),
+        "window.nessaBrowserSettle?.({},{},{})",
+        serde_json::to_string(settling).ok()?,
+        serde_json::to_string(&request).ok()?,
         allow,
     ))
 }

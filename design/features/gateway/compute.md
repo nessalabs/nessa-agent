@@ -59,7 +59,7 @@ private protocol that Modal may change at any time.
   no such thing, so the gateway's leader ends them with `stop_expired`, once a
   minute. The sweep takes no turn: it names exact machines, so a long start
   cannot hold it up. It needs a gateway that runs with its vault unlocked, and
-  `compute.accounts` says so (`endsMachinesItself` is false for Lambda).
+  `computeAccounts.list` says so (`endsMachinesItself` is false for Lambda).
 - **A group starts whole or not at all.** A failure stops what this start
   started. Machines that ran before it are kept.
 - **The record comes before the money, and never keeps a machine running.** A
@@ -67,7 +67,7 @@ private protocol that Modal may change at any time.
   record fails, and then says so.
 
 - **Renting is the gateway manager's.** Every `compute.*` method asks Cedar for
-  `credential.manage`, as cloud boxes do: it is that person's key and money. A
+  `machines.manage`, as cloud boxes do: it is that person's key and money. A
   plugin can call them with the `compute` rights the person gave it
   ([APPRIGHT-019](plugin-rights.md#requirements)), all but the two that take a key
   or let an account go.
@@ -89,11 +89,11 @@ private protocol that Modal may change at any time.
   the account, Nessa can neither list nor end them, so the caller has to say
   `leaveMachines`. A new key of the same account finds them again by their tags,
   and is swept at once.
-- **A sweep that fails is told.** `compute.accounts` carries the last problem, and
+- **A sweep that fails is told.** `computeAccounts.list` carries the last problem, and
   the evidence has when it began and when it was over.
 - **A call goes on when its caller goes away.** The gateway runs each one to its
   end, so a closed window leaves no half-started group. Asking again answers the
-  same group or job; only `compute.run` runs twice.
+  same group or job; only `computeGroups.runScript` runs twice.
 
 ## Order
 
@@ -163,14 +163,14 @@ Lambda the next start or a stop finds both.
 - **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. A detail nobody needs, missing or odd, never hides a machine. An ID that could change the address of a call is not sent.
   Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, a-clear-no-is-a-no-whatever-the-status, what-nessa-can-do-without-never-hides-a-machine, an-odd-id-is-not-sent
 
-- **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client names each call and keeps why it was refused.
-  Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, every-call-carries-its-params, a-refusal-keeps-its-code-and-reason
+- **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client keeps why a call was refused.
+  Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, a-refusal-keeps-its-code-and-reason
 - **COMPUTE-018**: An account is disconnected only when it has no machines and nothing is starting there, or when the provider refuses its key and the caller says to leave what may run there.
   Required scenarios: an-account-with-machines-is-not-disconnected, a-key-the-provider-refuses-can-be-replaced, an-account-is-not-taken-from-a-start
 - **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is told and tried again.
   Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept, a-connected-account-is-swept-at-once
-- **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else can, and a plugin only as APPRIGHT-019 says. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
-  Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-job-is-started-read-and-stopped, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
+- **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else can, and a plugin only as APPRIGHT-019 says. A key is never answered or recorded, a refusal says why and whether it may have happened, and a call outlives its caller, as every method of an area does (GWCALL-008).
+  Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-refusal-says-why-and-whether-it-may-have-happened, an-unrecorded-change-may-have-happened, an-account-whose-vault-fails-may-have-changed, an-account-that-changed-but-cannot-be-read-may-have-changed, what-a-provider-was-asked-to-do-may-have-happened, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
 - **COMPUTE-021**: Settings › Accounts says for each provider where it stands: loading, locked, not connected, connected, or not readable and why. A read that failed is never shown as not connected. Only the newest read is shown, and an action is followed by a new read.
   Required scenarios: each-state-has-its-words-and-one-button, a-failed-read-is-never-not-connected, unlock-reads-again, only-the-newest-read-is-shown, a-refusal-says-why-in-words
 - **COMPUTE-022**: A key is typed in a dialog that names its parts, and is gone when the dialog closes. Why it was refused is said in the dialog, or on the row when the dialog was closed first. Before someone connects a provider that does not end machines itself, and all the while it is connected, Settings says that machines run past their time and cost money while Nessa is off, asleep or locked.
@@ -227,13 +227,13 @@ live run, which costs money and needs Saurav's keys, has to check:
 - [x] `modal` The bundled client (`packages/modal-client`) and its adapter.
 - [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
 - [x] `gateway` The keys in the vault, the `compute.*` methods, the record of an
-  account being connected, and the sweep (`crates/nessa-gateway/src/compute`).
+  account being connected, and the sweep (`crates/nessa-gateway-machines/src/compute`).
 - [x] `settings` Rows in Settings › Accounts to connect the two accounts, and to
   see and stop what runs (`src/desktop/settings/ui/rented-machines-rows.tsx`).
   Nothing there starts a machine; a screen that does has to show the same
   overrun warning (`overrunWarning`).
 - [x] `boat` Boat as a provider (`crates/nessa-compute/src/infrastructure/boat.rs`).
-- [x] `prices` The price list and `compute.prices`.
+- [x] `prices` The price list and `computePrices.list`.
 - [x] `plugins` The `compute` rights, the agents' tools, and Experiments, which
   suggests a place, rents once its plan is approved, and gives it back.
 - [ ] `live` The first run on real accounts, with Saurav's go-ahead.
@@ -248,16 +248,21 @@ live run, which costs money and needs Saurav's keys, has to check:
   the Modal client say to each other; both sides are tested against it.
 - COMPUTE-024 and 025: `spec_compute_024_*` and `spec_compute_025_*` in
   `crates/nessa-compute/tests/boat.rs`, against an HTTP stand-in for Boat, and
-  in `crates/nessa-gateway/tests/compute/mod.rs`.
+  in `crates/nessa-gateway-machines/tests/compute/mod.rs`.
 - COMPUTE-026: `spec_compute_026_*` in
   `crates/nessa-server/tests/composition/machine_tools.rs`, and eval story
   `verification/eval/desktop/stories/app-right-machines.ts`, where a plugin rents
   from the Lambda stand-in at the listed price and its agent looks at the machine.
-- `cargo test -p nessa-gateway --lib compute`: accounts, the sweep and every
+- `cargo test -p nessa-gateway -p nessa-gateway-machines --lib compute`: accounts, the sweep and every
   method over a provider in memory.
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
   gateway with an encrypted vault, against an HTTP stand-in for Lambda named by
   `NESSA_COMPUTE_LAMBDA_API`.
+- `verification/eval/desktop/stories/gateway-uses-the-outside-world.ts`: a
+  running gateway renting at Boat, Modal and Lambda from
+  [the outside world on one computer](../tooling/outside-world.md).
+  `NESSA_COMPUTE_MODAL_NODE` names the program that runs Modal's client there,
+  and `NESSA_SSH_PROGRAM` the one that reaches a Lambda machine.
 - `vitest run src/desktop/settings/ui/rented-machines-rows.test.tsx
   src/desktop/settings/model/rented-machines.test.ts`: the rows in Settings.
 - `verification/eval/desktop/stories/compute-settings.ts`: the same rows in a

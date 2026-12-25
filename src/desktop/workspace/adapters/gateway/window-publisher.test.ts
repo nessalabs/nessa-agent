@@ -1,4 +1,8 @@
-import { NessaRpcError, type ConnectionState, type WorkspaceWindow } from "@nessa/client"
+import {
+  NessaRpcError,
+  type ConnectionState,
+  type ClientGroups,
+} from "@nessa/client/internal"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import {
@@ -39,15 +43,18 @@ const window = (sessionId: string): ShownWindow => ({
 
 /** A gateway client whose publications wait until the test lets them go. */
 function fakeClient() {
-  const sent: { windowId: string; revision: number; window?: WorkspaceWindow }[] = []
+  const sent: Parameters<ClientGroups["window"]["publish"]>[0][] = []
   const pending: { resolve: () => void; reject: (error: unknown) => void }[] = []
   let handler: ((state: ConnectionState) => void) | undefined
   const client: WindowPublishClient = {
-    workspace: {
-      publish: (windowId, revision, window) => {
-        sent.push({ windowId, revision, window })
+    window: {
+      publish: (published) => {
+        sent.push(published)
         return new Promise((resolve, reject) =>
-          pending.push({ resolve: () => resolve({ revision, applied: true }), reject }),
+          pending.push({
+            resolve: () => resolve({ revision: published.revision, applied: true }),
+            reject,
+          }),
         )
       },
     },
@@ -110,7 +117,7 @@ describe("publishing what the window shows", () => {
                 {
                   heightPercent: 100,
                   focused: true,
-                  item: { kind: "conversation", conversationId: id },
+                  item: { kind: "session", sessionId: id },
                 },
               ],
             },
@@ -134,7 +141,19 @@ describe("publishing what the window shows", () => {
     })
     await settle()
     expect(fake.sent).toMatchObject([
-      { window: { columns: [{ panes: [{ item: { kind: "app", app } }] }] } },
+      {
+        window: {
+          columns: [
+            {
+              panes: [
+                {
+                  item: { kind: "plugin", plugin: { pluginId: "notes", view: "aside" } },
+                },
+              ],
+            },
+          ],
+        },
+      },
     ])
   })
 
@@ -228,8 +247,8 @@ describe("publishing what the window shows", () => {
     await fake.answer()
     expect(fake.sent.map((s) => s.revision)).toEqual([1, 2])
     expect(fake.sent[1].window?.columns[0].panes[0].item).toEqual({
-      kind: "conversation",
-      conversationId: id,
+      kind: "session",
+      sessionId: id,
     })
   })
 
@@ -254,7 +273,7 @@ describe("publishing what the window shows", () => {
     expect(retries).toHaveLength(1)
     retries[0]()
     await settle()
-    await fake.fail(new NessaRpcError("temporarily_unavailable", "Busy"))
+    await fake.fail(new NessaRpcError("busy", "Busy"))
     expect(retries).toHaveLength(2)
     retries[1]()
     await settle()
@@ -263,7 +282,7 @@ describe("publishing what the window shows", () => {
     // Refused for good: what the gateway held before is withdrawn, and that is all.
     expect(fake.sent[3]).toEqual({ windowId: WINDOW, revision: 4, window: undefined })
     // The withdrawal fails for now, and is sent again, also on reconnecting.
-    await fake.fail(new NessaRpcError("temporarily_unavailable", "Busy"))
+    await fake.fail(new NessaRpcError("busy", "Busy"))
     expect(retries).toHaveLength(3)
     fake.connection("connected")
     await settle()
@@ -287,7 +306,7 @@ describe("publishing what the window shows", () => {
       fake.sent.map((s) => [s.revision, s.window?.columns[0].panes[0].item]),
     ).toEqual([
       [1, { kind: "draft" }],
-      [2, { kind: "conversation", conversationId: id }],
+      [2, { kind: "session", sessionId: id }],
     ])
   })
 })

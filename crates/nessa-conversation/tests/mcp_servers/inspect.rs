@@ -12,8 +12,9 @@ use crate::mcp_servers::application::{
 use crate::mcp_servers::domain::{ConfiguredMcpServer, StdioServer, StoredMcpServer};
 use crate::mcp_servers::infrastructure::settings_test_support::ManualClock;
 use crate::mcp_servers::infrastructure::LaunchSettings;
-use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_sdk::infrastructure::{clock::RuntimeClock, mcp::McpServers};
+use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_mcp_client::McpServers;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 const BOUNDS: InspectBounds = InspectBounds {
@@ -26,7 +27,7 @@ const BOUNDS: InspectBounds = InspectBounds {
 /// inspection does not ask.
 fn fixture(args: &[&str]) -> StoredMcpServer {
     let mut arguments = vec![format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     )];
     arguments.extend(args.iter().map(|arg| (*arg).to_owned()));
@@ -65,10 +66,10 @@ async fn written(file: &std::path::Path) {
 }
 
 /// An inspector on an empty live set, on `clock`.
-fn inspector(clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>) -> McpServerInspector {
+fn inspector(clock: Arc<dyn nessa_agent_ports::clock::Clock>) -> McpServerInspector {
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let launches = LaunchSettings::new(&[], false, std::env::temp_dir(), BTreeMap::new());
-    McpServerInspector::new(servers, launches, clock)
+    McpServerInspector::new(Arc::new(servers), launches, clock)
 }
 
 /// Whether `pid` is still running: a zombie is not.
@@ -186,8 +187,11 @@ async fn an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_n
     let pid_file = directory.path().join("pid");
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let launches = LaunchSettings::new(&[], false, std::env::temp_dir(), BTreeMap::new());
-    let inspector =
-        McpServerInspector::new(servers.clone(), launches, Arc::new(RuntimeClock::new()));
+    let inspector = McpServerInspector::new(
+        Arc::new(servers.clone()),
+        launches,
+        Arc::new(RuntimeClock::new()),
+    );
     servers.stop().await;
     let failure = inspector
         .inspect(
@@ -533,20 +537,20 @@ async fn i_invalid_a_stored_server_that_breaks_a_rule_is_invalid_and_not_started
 /// A clock that gives shutdown's stop the first time it is read: after the
 /// inspector has seen the stop not given, before it opens the session.
 struct StopOnRead(std::sync::Mutex<Option<tokio::sync::watch::Sender<bool>>>);
-impl nessa_sdk::infrastructure::clock::Clock for StopOnRead {
-    fn now(&self) -> nessa_sdk::infrastructure::clock::ClockInstant {
+impl nessa_agent_ports::clock::Clock for StopOnRead {
+    fn now(&self) -> nessa_agent_ports::clock::ClockInstant {
         if let Some(give) = self.0.lock().unwrap().take() {
             give.send_replace(true);
         }
-        nessa_sdk::infrastructure::clock::ClockInstant::from_origin(Duration::ZERO)
+        nessa_agent_ports::clock::ClockInstant::from_origin(Duration::ZERO)
     }
-    fn unix_ms_at(&self, _: nessa_sdk::infrastructure::clock::ClockInstant) -> u64 {
+    fn unix_ms_at(&self, _: nessa_agent_ports::clock::ClockInstant) -> u64 {
         0
     }
     fn sleep_until(
         &self,
-        _: nessa_sdk::infrastructure::clock::ClockInstant,
-    ) -> nessa_sdk::infrastructure::clock::ClockSleep {
+        _: nessa_agent_ports::clock::ClockInstant,
+    ) -> nessa_agent_ports::clock::ClockSleep {
         Box::pin(std::future::pending())
     }
 }

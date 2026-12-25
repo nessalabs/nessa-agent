@@ -40,7 +40,7 @@ function wireView(
   change: Partial<ConversationView>,
 ): ConversationView {
   return {
-    conversationId,
+    sessionId: conversationId,
     revision: "r1",
     artifacts: [],
     notes: [],
@@ -57,6 +57,8 @@ function wireView(
     queueComplete: true,
     transcriptState: "complete",
     truncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [],
     capabilities: {
@@ -129,7 +131,7 @@ it("uses observed submission causality through beginSend, replacement views and 
     runtime,
     messages: [
       {
-        executionId: "B",
+        turnId: "B",
         userText: "Later wire input",
         attachments: [],
         files: [],
@@ -151,7 +153,7 @@ it("uses observed submission causality through beginSend, replacement views and 
   const older = tabs.conversations[0]
   if (!older) throw new Error("missing local conversation")
   let current = applyView(older, refusal)
-  expect(current.turns.at(-1)).toMatchObject({ executionId: "A", observedInput: null })
+  expect(current.turns.at(-1)).toMatchObject({ turnId: "A", observedInput: null })
   await render(current)
   expect(container.querySelector(".provider-sign-in")).not.toBeNull()
   expect(container.textContent).toContain("Older local failure")
@@ -190,7 +192,7 @@ it("uses observed submission causality through beginSend, replacement views and 
     ...refusal,
     pending: [
       {
-        executionId: "C",
+        turnId: "C",
         text: "Accepted pending",
         attachments: [],
         files: [],
@@ -205,7 +207,7 @@ it("uses observed submission causality through beginSend, replacement views and 
     messages: [
       ...refusal.messages,
       {
-        executionId: "C",
+        turnId: "C",
         userText: "Newer local input",
         attachments: [],
         files: [],
@@ -214,7 +216,7 @@ it("uses observed submission causality through beginSend, replacement views and 
       },
     ],
   })
-  expect(replaced.turns.filter((turn) => turn.executionId === "C")).toHaveLength(1)
+  expect(replaced.turns.filter((turn) => turn.turnId === "C")).toHaveLength(1)
   await render(replaced)
   expect(container.querySelector(".provider-sign-in")).toBeNull()
 })

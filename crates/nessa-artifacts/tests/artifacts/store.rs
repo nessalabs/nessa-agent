@@ -1,4 +1,9 @@
 use crate::{comments, support::*};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
+};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
@@ -13,13 +18,6 @@ use nessa_artifacts::{
 use nessa_auth::{
     application::group_admin::GroupResources,
     domain::{AppNamespace, GroupRefusal, OrganizationId, Owner, PrincipalId},
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        permissions::ActionContext,
-        sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
-    },
-    domain::common::value_objects::Sha256Digest,
 };
 use nessa_sql::Epoch;
 use nessa_timer::clock;

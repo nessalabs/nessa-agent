@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import {
   useCallback,
   useContext,
@@ -20,6 +20,7 @@ import {
 import { openArtifact, openSession } from "../../workspace/adapters/store/commands"
 import {
   selectChannels,
+  selectProjects,
   selectAwayGateways,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
@@ -148,6 +149,7 @@ export function LibraryPage() {
   const away = useWorkspaceSelector(selectAwayGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
+  const projects = useWorkspaceSelector(selectProjects)
   const { opening, openingTaken, openTab } = useContext(LibraryHost)
   const openedAt = sidebar?.state.library ?? opening
   const [question, setQuestion] = useState<LibraryQuestion>(
@@ -275,7 +277,7 @@ export function LibraryPage() {
         </div>
         {browsing ? (
           <ProjectFolders
-            projects={channels}
+            projects={projects}
             query={question.query}
             onOpen={(opened) => go({ type: "project", project: opened })}
           />

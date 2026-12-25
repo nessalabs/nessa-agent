@@ -36,7 +36,7 @@ modelCheck:
 ---
 # Save a whole document into a live one
 
-An agent's `publish_file` over a document and a window's `artifact.revise`
+An agent's `publish_file` over a document and a window's `artifacts.addVersion`
 bring the whole text, made from one version. An agent's `edit_artifact` names
 only the words it changes and follows
 [the page before](live-doc-versions.md).
@@ -46,7 +46,7 @@ stateDiagram-v2
     [*] --> Read: read a version
     Read --> Deciding: sent with that version and a request id
     Deciding --> Answered: the log holds this request / its first answer
-    Deciding --> Stale: a newer version, or typing since it / stale_version
+    Deciding --> Stale: a newer version, or typing since it / revision_moved
     Deciding --> Saving: the live text is still that version
     Saving --> Owed: saved with its version owed
     Saving --> Deciding: no answer, asked again

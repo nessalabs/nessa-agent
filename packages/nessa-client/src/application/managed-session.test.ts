@@ -5,13 +5,15 @@ import {
   type ConnectedSession,
 } from "./managed-session.js"
 import { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
-import { NessaRpcError } from "./rpc-error.js"
-import { RetryableConnectError } from "./connect-retry.js"
-import type { SessionTransport } from "./session-port.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
-import { createConversationApi } from "../presentation/conversation-api.js"
-import { conversationDeleteTimeoutMs } from "./agent-budgets.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import type { SessionTransport } from "../ports/session-port.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
+import { longestWait } from "../domain/method-waits.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { WireSession } from "../transport/wire-session.js"
 
 class Transport implements SessionTransport {
@@ -19,6 +21,10 @@ class Transport implements SessionTransport {
   listeners = new Set<(error: NessaConnectionClosedError) => void>()
   events = new Map<string, Set<(value: unknown) => void>>()
   request = vi.fn(async () => "ok")
+  send = vi.fn(() => ({ runId: "run", forget() {} }))
+  get isOpen() {
+    return !this.termination
+  }
   onClose(handler: (error: NessaConnectionClosedError) => void) {
     this.listeners.add(handler)
     return () => {
@@ -48,7 +54,7 @@ class Transport implements SessionTransport {
 }
 const connected = (wire = new Transport()): ConnectedSession & { wire: Transport } => ({
   wire,
-  ready: { sessionId: "fixture" } as unknown as ProductSessionReady,
+  ready: { sessionId: "fixture" } as unknown as ConnectionReady,
   profile: "product",
   url: "ws://127.0.0.1:7421/session",
 })
@@ -140,7 +146,7 @@ describe("persistent session", () => {
   it("stops immediately when fresh authentication is rejected", async () => {
     const first = connected(),
       connect = vi.fn(async () => {
-        throw new NessaRpcError("unauthorized", "denied")
+        throw new NessaRpcError("not_signed_in", "denied")
       })
     const client = new ManagedSession(first, config, connect, timing())
     first.wire.drop()
@@ -538,15 +544,21 @@ describe("shared event registration across recovery", () => {
     stateVersion: 0,
   })
   const openWire = () =>
-    new WireSession({
-      readyState: 1,
-      send() {},
-      addEventListener() {},
-      close() {},
-    } as unknown as WebSocket)
+    new WireSession(
+      new WebSocketWire(
+        {
+          readyState: 1,
+          send() {},
+          addEventListener() {},
+          close() {},
+        } as unknown as WebSocket,
+        systemClock,
+      ),
+      { clock: systemClock, newRunId: systemIds.runId },
+    )
   const live = (wire: SessionTransport): ConnectedSession => ({
     wire,
-    ready: { sessionId: "duplicate-recovery" } as unknown as ProductSessionReady,
+    ready: { sessionId: "duplicate-recovery" } as unknown as ConnectionReady,
     profile: "product",
     url: "ws://127.0.0.1:7421/session",
   })
@@ -809,12 +821,12 @@ describe("request deadlines", () => {
     // connection's default while the gateway is still answering.
     const session = connected()
     const client = new ManagedSession(session, config, vi.fn(), timing())
-    const api = createConversationApi(client, () => "request-1")
-    await api.delete("0b8f1c2e-1111-4a4a-8b8b-000000000001").catch(() => {})
+    const waits = { atLeastMs: longestWait("sessions.delete", {}) }
+    await client.request("sessions.delete", {}, waits).catch(() => {})
     expect(session.wire.request).toHaveBeenCalledWith(
-      "conversation.delete",
+      "sessions.delete",
       expect.anything(),
-      { atLeastMs: conversationDeleteTimeoutMs },
+      waits,
     )
   })
 })

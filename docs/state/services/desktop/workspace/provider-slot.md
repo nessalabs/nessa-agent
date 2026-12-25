@@ -14,6 +14,7 @@ sources:
   - docs/state/tla/services/desktop/workspace/ProviderSlot.tla
   - src/desktop/widgets/app/ui/app-view.tsx
   - crates/nessa-gateway/src/product/issue_slots.rs
+  - crates/nessa-gateway/src/product/provider_connection.rs
   - crates/nessa-gateway/src/providers/slot_pages.rs
   - crates/nessa-gateway/src/providers/slot_reads.rs
   - crates/nessa-gateway/src/product/provider_slots.rs
@@ -81,17 +82,17 @@ source while access held.
 
 ## As built
 
-The gateway holds each page instance, one per `issue.slot` answer that
+The gateway holds each page instance, one per `issues.openSlot` answer that
 carries a page, on the connection that asked
 (`crates/nessa-gateway/src/providers/slot_pages.rs`). The model's steps map
 onto it so:
 
 | Model step | Where |
 | --- | --- |
-| Open | `issue.slot` mints a fresh `pageId` with the issue, its source version, the provider grant and the item version it was read under, only for a page that matches the product's `IssueSlotPage` shape (byte bounds included); a connection already holding `issue_slots.connection_pages` open is refused `issue_slot_capacity`, so no shown page is ever pushed out |
-| Close | `issue.slotClose` (asked of no policy: it only releases this connection's own state), or the connection ending, which ends every instance it holds and opens no more, so a call still waiting on the provider is refused at the last check |
-| Ask | the page's `tools/call`, which the window sends as `issue.slotCall` naming only its `pageId` (`src/desktop/issues/adapters/app/slot-app.ts`) |
-| Admission | `issue.slotCall`: params match the product's `IssueSlotCallParams` shape, the instance is open here for this owner, the issue policy admits the owner now, the source version, grant and item version are the ones it opened under, and the provider still lists the slot |
+| Open | `issues.openSlot` mints a fresh `pageId` with the issue, its source version, the provider grant and the item version it was read under, only for a page that matches the product's `IssueSlotPage` shape (byte bounds included); a connection already holding `issue_slots.connection_pages` open is refused `issue_slot_limit_reached`, so no shown page is ever pushed out |
+| Close | `issues.closeSlot` (asked only that a person asks, not a plugin or a visitor: it releases nothing but this connection's own state), or the connection ending, which ends every instance it holds and opens no more, so a call still waiting on the provider is refused at the last check |
+| Ask | the page's `tools/call`, which the window sends as `issues.callSlot` naming only its `pageId` (`src/desktop/issues/adapters/app/slot-app.ts`) |
+| Admission | `issues.callSlot`: params match the product's `IssuesCallSlotParams` shape, the instance is open here for this owner, the issue policy admits the owner now, the source version, grant and item version are the ones it opened under, and the provider still lists the slot |
 | SwitchSource, Revoke | a call that finds another source version, a revoked link (from any provider step), another grant, a moved item, a slot the provider no longer lists, or a board the owner policy refuses ends the instance before it refuses, so access that comes back revives nothing; after the last provider read the source version and the open instance are checked once more, then the write goes to the provider |
 
 Behind `ProviderSlots` (`crates/nessa-gateway/src/providers/slots.rs`) the
@@ -116,7 +117,7 @@ has moved past shows the plain issue.
 The model's `version` is the issue's version. The mirror store bumps it
 whenever the provider's item version moves, even when no shared field changed
 (`renewed` in `crates/nessa-issues/src/infrastructure/mirrors.rs`; it keeps
-`updatedAt`, so the issue does not sort as edited), and a withdrawal of a
+`updatedAtMs`, so the issue does not sort as edited), and a withdrawal of a
 mirror that was not already canceled, and a reshare, bump it too. A
 withdrawal that changes nothing on the issue is still caught: its link is no
 longer shared, so the next call or open finds no link. So the window, which asks again on
@@ -126,8 +127,8 @@ under an older issue version. That is also what ends an instance across a
 revoke and a regrant the gateway's own sync observed.
 
 Every provider step is admitted as the board's provider calls are: the
-`providers.probe` and `issue.setSource` grants and the slot method's own, for
-the owner of the project. A policy refusal answers `issue_not_permitted`, a
+`issueProviders.check` and `issues.setSource` grants and the slot method's own, for
+the owner of the project. A policy refusal answers `not_allowed`, a
 moved source closes the instance, and only an unreachable provider answers
 `issue_source_unreachable`.
 
@@ -144,7 +145,7 @@ closed during the journal write settles the receipt failed `withdrawn` and the
 call answers `issue_slot_closed`. A provider description classified
 local-only offers no page. A write
 refused because the provider moved past the shown version answers
-`issue_stale` and keeps the instance: the new version reaches the window after
+`revision_moved` and keeps the instance: the new version reaches the window after
 the next sync. A revoked scope, a gone item or a local-only answer at any step
 ends it. A revoke the gateway has not yet observed is found at the instance's
 next call, which ends the instance before anything is sent. A second reaction

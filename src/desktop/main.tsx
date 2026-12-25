@@ -28,7 +28,7 @@ import {
   assignedAgentReadiness,
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
-import type { NessaClient } from "@nessa/client"
+import type { WindowClient } from "@nessa/client/internal"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
 import { Provider } from "react-redux"
@@ -56,6 +56,8 @@ import {
   sandboxSchemeRegistered,
   setDesktopColorScheme,
   setDesktopZoom,
+  moveWindow,
+  toggleWindowZoom,
   signInToProvider,
   providerLoginAvailable,
   saveFile,
@@ -88,6 +90,7 @@ import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
 import { RootBoundary } from "../startup/ui/root-boundary"
+import { followTitlebar } from "./adapters/titlebar"
 import { followColorScheme } from "./adapters/color-scheme-preference"
 import { ColorSchemeCodeBlocks } from "./ui/color-scheme-code-blocks"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
@@ -207,7 +210,7 @@ function startWindow(
 
   function windowGateway(
     backend: WorkspaceBackend,
-  ): (() => Promise<NessaClient>) | undefined {
+  ): (() => Promise<WindowClient>) | undefined {
     switch (backend) {
       case "host":
         return hostGateway(environment)
@@ -283,6 +286,8 @@ function startWindow(
   }
   followColorScheme(setDesktopColorScheme)
   void installMenuShortcuts()
+  if (hasNativeHost())
+    followTitlebar(document, { move: moveWindow, zoom: toggleWindowZoom })
   // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
   // browser's zoom is the browser's, so there the window binds none of it.
   const windowZoom: WindowZoomHost | null = hasNativeHost()
@@ -775,6 +780,9 @@ function startWindow(
                                                                                                     <RentedMachinesProvider
                                                                                                       gateway={
                                                                                                         dependencies.rentedMachines
+                                                                                                      }
+                                                                                                      awayKeys={
+                                                                                                        dependencies.awayKeys
                                                                                                       }
                                                                                                     >
                                                                                                       <LibraryProvider

@@ -8,7 +8,7 @@ parent: "nessa"
 sources:
   - "packages/nessa-client/src/application/managed-session.ts"
   - "packages/nessa-client/src/transport/wire-session.ts"
-  - "packages/nessa-client/src/application/conversation-mutation-error.ts"
+  - "packages/nessa-client/src/application/requests-in-doubt.ts"
 diagramLinks:
   Connection: "client-connection"
   Commands: "client-commands"
@@ -41,13 +41,12 @@ flowchart TB
 
 - [Wire requests and command uncertainty](commands.md)
 - [Managed connection](connection.md)
+- [One call across a lost connection](call.md)
 - [Queue a native product submission](native-submissions.md)
 
 ## Model coverage
 
 Component index. This page groups independent owners; its component arrows are not a lifecycle or a model proof. Open the feature pages for exact checked scope and exclusions.
-
-- [Subscription opening and bounded consumption](subscriptions.md)
 
 - [Event handler registration generations](event-registration.md)
 

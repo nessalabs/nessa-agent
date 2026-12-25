@@ -59,7 +59,11 @@ impl PersonLinkChange {
             || record.credential_principal().as_ref() != Some(credential.principal_id())
             || record.intent().resource().organization_id() != credential.organization_id()
             || record.intent().audience() != credential.audience_id()
-            || !credential.grants().iter().eq(record.intent().grants())
+            || credential.grants().is_empty()
+            || credential
+                .grants()
+                .iter()
+                .any(|grant| grant.resource() != record.intent().resource())
         {
             return Err(PairingError::Conflict);
         }

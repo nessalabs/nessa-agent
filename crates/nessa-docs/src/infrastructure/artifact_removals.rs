@@ -1,6 +1,6 @@
 use crate::application::LiveDocs;
 use crate::domain::DocId;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use std::sync::Arc;
 use tokio::sync::broadcast::{error::RecvError, Receiver};
 

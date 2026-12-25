@@ -17,7 +17,7 @@ export function keptRows(
   if (!answersHere) return []
   const wanted = question.query.trim().toLocaleLowerCase()
   const placeOf = (row: LibraryRow) =>
-    question.sort === "recent" ? (row.recentAt ?? 0) : row.recordedAt
+    question.sort === "recent" ? (row.recentAt ?? 0) : row.recordedAtMs
   return kept
     .filter((doc) => doc.gatewayId === gatewayId)
     .filter(({ about }) =>
@@ -30,9 +30,9 @@ export function keptRows(
       gatewayId,
       artifactId,
       kind: "document" as const,
-      change: 0,
+      revision: 0,
       reach: "own" as const,
-      recentAt: Math.max(about.openedAt, about.recordedAt),
+      recentAt: Math.max(about.openedAt, about.recordedAtMs),
     }))
     .sort((a, b) => placeOf(b) - placeOf(a))
 }

@@ -1,3 +1,8 @@
+import { productAreas } from "../product-protocol/areas.mjs"
+import { SDK_CRATES } from "../sdk-crates.mjs"
+
+const CONTRACT_CRATES = productAreas.map((area) => `nessa-contract-${area}`)
+
 /**
  * The Rust packages that must remain reusable without a desktop framework.
  *
@@ -9,11 +14,15 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-app-package",
   "nessa-server",
   "nessa-protocol",
+  "nessa-session-view",
   "nessa-projection",
   "nessa-types",
+  "nessa-product-values",
+  ...CONTRACT_CRATES,
+  "nessa-product-codecs",
   "nessa-client-core",
   "nessa-device-client",
-  "nessa-sdk",
+  ...SDK_CRATES,
   "nessa-auth",
   "nessa-local-storage",
   "nessa-local-database",
@@ -21,6 +30,17 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-images",
   "nessa-mcp",
   "nessa-timer",
+])
+
+const ONE_END_ONLY = Object.freeze([
+  "axum",
+  "hyper",
+  "reqwest",
+  "tokio-rustls",
+  "tungstenite",
+  "tokio-tungstenite",
+  "tower",
+  ...SDK_CRATES,
 ])
 
 /**
@@ -39,19 +59,26 @@ export const PACKAGE_DENYLISTS = Object.freeze({
   "nessa-client-core": Object.freeze([
     "nessa-server",
     "nessa-conversation",
+    "nessa-conversation-local",
+    "nessa-conversation-stores",
     "nessa-gateway",
   ]),
-  "nessa-protocol": Object.freeze([
-    "axum",
-    "hyper",
-    "reqwest",
-    "tokio-rustls",
-    "tungstenite",
-    "tokio-tungstenite",
-    "tower",
-    "nessa-sdk",
+  "nessa-protocol": Object.freeze([...ONE_END_ONLY, ...CONTRACT_CRATES]),
+  "nessa-product-codecs": ONE_END_ONLY,
+  ...Object.fromEntries(
+    CONTRACT_CRATES.map((name) => [
+      name,
+      Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
+    ]),
+  ),
+  "nessa-session-view": Object.freeze([...ONE_END_ONLY, "nessa-protocol"]),
+  "nessa-types": Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
+  "nessa-product-values": Object.freeze([
+    ...SDK_CRATES,
+    "nessa-protocol",
+    "nessa-types",
+    "tokio",
   ]),
-  "nessa-types": Object.freeze(["nessa-sdk", "nessa-protocol", "tokio"]),
 })
 
 function isTauriDesktopFramework(packageName) {

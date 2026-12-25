@@ -9,18 +9,13 @@ import {
 } from "../generated/product.js"
 import type {
   AgentRuntimeStatus,
-  AgentsDescribeResult,
+  AgentsListDetailsResult,
   AgentsListResult,
-  AgentsApplyLaunchSourcesResult,
-  AgentsSetLaunchSourceResult,
-  AgentsRecheckRuntimesResult,
-  AgentsRuntimeStatusResult,
-  AgentsSetEnabledResult,
+  AgentsCheckRuntimesResult,
+  AgentsListRuntimesResult,
   AgentsSetExecutablePathResult,
-  AgentsSetNativeHooksResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
-import { wellFormedText } from "./unicode.js"
 
 const utf8 = new TextEncoder()
 const modes = new Set(["ask", "auto", "full"])
@@ -65,10 +60,10 @@ export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
   const hooks = object(result.nativeHooks)
   for (const agent of Object.values(NativeHooksAgent)) hooksChoice(hooks[agent])
-  if (!Array.isArray(result.agents) || result.agents.length > bounds.maxConfiguredAgents)
+  if (!Array.isArray(result.items) || result.items.length > bounds.maxConfiguredAgents)
     throw new Error("Invalid configured agents")
   const agents = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "agent", 32)
     if (agents.has(name)) throw new Error("Repeated configured agent")
@@ -122,74 +117,16 @@ function launchSourceChoices(value: unknown): void {
   }
 }
 
-/** Validate a launch source answer. */
-export function agentsApplyLaunchSources(value: unknown): AgentsApplyLaunchSourcesResult {
-  const result = object(value)
-  if (typeof result.restarting !== "boolean")
-    throw new Error("Invalid launch sources restart result")
-  return value as AgentsApplyLaunchSourcesResult
-}
-
-export function agentsSetLaunchSource(value: unknown): AgentsSetLaunchSourceResult {
-  const result = object(value)
-  if (typeof result.applied !== "boolean") throw new Error("Invalid launch source result")
-  return value as AgentsSetLaunchSourceResult
-}
-
-/** Validate the schema-owned bound before sending a launch source command. */
-export function launchSourceRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    Array.from(value).length < bounds.minLaunchSourceRequestIdCharacters ||
-    utf8.encode(value).byteLength > bounds.maxLaunchSourceRequestIdBytes
-  )
-    throw new Error("Invalid launch source request ID")
-  return value
-}
-
-const hookAgents = new Set<string>(Object.values(NativeHooksAgent))
-
-/** Validate a hooks result, and that it answers the command that was sent:
- * the same request ID and harness. */
-export function agentsSetNativeHooks(
-  value: unknown,
-  sent: { readonly agent: string; readonly requestId: string },
-): AgentsSetNativeHooksResult {
-  const result = object(value)
-  const agent = text(result, "agent", 32)
-  if (!hookAgents.has(agent)) throw new Error("Invalid native hooks agent")
-  const requestId = nativeHooksRequestId(
-    text(result, "requestId", bounds.maxNativeHooksRequestIdBytes),
-  )
-  if (typeof result.enabled !== "boolean") throw new Error("Invalid native hooks choice")
-  if (requestId !== sent.requestId || agent !== sent.agent)
-    throw new Error("Native hooks result answers a different command")
-  return value as AgentsSetNativeHooksResult
-}
-
-/** Validate the schema-owned invocation bound before sending a hooks command. */
-export function nativeHooksRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    Array.from(value).length < bounds.minNativeHooksRequestIdCharacters ||
-    utf8.encode(value).byteLength > bounds.maxNativeHooksRequestIdBytes
-  )
-    throw new Error("Invalid native hooks request ID")
-  return value
-}
-
 const accountKinds = new Set<string>(Object.values(AgentAccountKind))
 
 /** Validate the agents this gateway's build knows before any surface reads
  * their facts. */
-export function agentsDescribe(value: unknown): AgentsDescribeResult {
+export function agentsDescribe(value: unknown): AgentsListDetailsResult {
   const result = object(value)
-  if (!Array.isArray(result.agents) || !result.agents.length)
+  if (!Array.isArray(result.items) || !result.items.length)
     throw new Error("Invalid agent descriptions")
   const names = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "name", 32)
     if (names.has(name)) throw new Error("Repeated agent description")
@@ -233,7 +170,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       throw new Error("Invalid agent launch")
     if (agent.launch !== undefined) launch(agent.launch)
   }
-  return value as AgentsDescribeResult
+  return value as AgentsListDetailsResult
 }
 
 function launch(value: unknown): void {
@@ -296,14 +233,14 @@ function runtimeStatuses(value: unknown): void {
   }
 }
 
-export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
+export function agentsRuntimeStatus(value: unknown): AgentsListRuntimesResult {
   const result = object(value)
-  runtimeStatuses(result.agents)
-  return result as unknown as AgentsRuntimeStatusResult
+  runtimeStatuses(result.items)
+  return result as unknown as AgentsListRuntimesResult
 }
 
-export function agentsRecheckRuntimes(value: unknown): AgentsRecheckRuntimesResult {
-  const result = object(value) as unknown as AgentsRecheckRuntimesResult
+export function agentsRecheckRuntimes(value: unknown): AgentsCheckRuntimesResult {
+  const result = object(value) as unknown as AgentsCheckRuntimesResult
   const agents = new Set(result.generations.map((each) => each.agent))
   if (agents.size !== result.generations.length)
     throw new Error("Repeated runtime generation")
@@ -318,44 +255,4 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
-}
-
-export function agentsSetEnabled(
-  value: unknown,
-  sent: { readonly agent: string },
-): AgentsSetEnabledResult {
-  const result = object(value)
-  if (result.agent !== sent.agent)
-    throw new Error("Enablement result answers a different agent")
-  if (
-    typeof result.enabled !== "boolean" ||
-    !Number.isSafeInteger(result.snapshotId) ||
-    typeof result.gatewayEpoch !== "string"
-  )
-    throw new Error("Invalid enablement result")
-  return result as unknown as AgentsSetEnabledResult
-}
-
-export function runtimeRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    !value.length ||
-    utf8.encode(value).byteLength > bounds.maxRuntimeRequestIdBytes
-  )
-    throw new Error("Invalid runtime request ID")
-  return value
-}
-
-export function executablePath(value: string | null): string | null {
-  if (value === null) return null
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    !value.startsWith("/") ||
-    value.includes("\0") ||
-    utf8.encode(value).byteLength > bounds.maxExecutablePathBytes
-  )
-    throw new Error("Invalid executable path")
-  return value
 }

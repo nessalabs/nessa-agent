@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
-import { ReplyMarkdown, type ReplyFence } from "@nessa-ui/react/reply-markdown"
+import type { ReplyFence } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../../conversation"
 import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
 import { runnableFence, runRequestBase } from "../../model/run-block"
@@ -139,7 +140,7 @@ export function AgentProse({
     [conversationId, messageId, part],
   )
   return (
-    <ReplyMarkdown
+    <AgentMarkdown
       className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
       streaming={revealing}
       components={proseComponents}
@@ -147,6 +148,6 @@ export function AgentProse({
       renderFence={source && runs ? renderFence : undefined}
     >
       {revealing ? paced.text : text}
-    </ReplyMarkdown>
+    </AgentMarkdown>
   )
 }

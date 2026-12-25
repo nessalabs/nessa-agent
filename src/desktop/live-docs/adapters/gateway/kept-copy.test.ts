@@ -1,4 +1,4 @@
-import { DocErrorCode, DocEndReason } from "@nessa/client"
+import { DocErrorCode, DocEndReason } from "@nessa/client/internal"
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
 import { describe, expect, it, vi } from "vitest"
 import {
@@ -230,7 +230,7 @@ describe("a document that may not be kept", () => {
     await ana.kill()
     room.desks = []
     const again = await openAway(room, computer)
-    room.next("join", "refuse", DocErrorCode.TemporarilyUnavailable)
+    room.next("join", "refuse", "busy")
     await again.wire.become("connected")
     expect(await copiesOf(computer)).toHaveLength(1)
   })

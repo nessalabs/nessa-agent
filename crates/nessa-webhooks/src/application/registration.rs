@@ -124,6 +124,7 @@ pub enum UninstalledCancellation {
 pub enum RegistrationFailure {
     Auth(CredentialAdminError),
     Store(OutboxError),
+    NotInstalled(OutboxError),
     Inconsistent,
     Stopped,
     /// The credential is stopped but registration cleanup did not acknowledge.
@@ -221,7 +222,8 @@ impl RegisterWebhook<'_> {
                     organization_id: intent.issue.membership.organization_id.clone(),
                 })
                 .await
-                .map_err(RegistrationFailure::Auth)?;
+                .map_err(RegistrationFailure::Auth)?
+                .credentials;
             if current
                 .iter()
                 .any(|saved| saved.organization_id != intent.issue.membership.organization_id)
@@ -326,7 +328,7 @@ impl RegisterWebhook<'_> {
                 ExpiryObserver::Owner(
                     intent
                         .registration()
-                        .map_err(RegistrationFailure::Store)?
+                        .map_err(RegistrationFailure::NotInstalled)?
                         .target
                         .owner,
                 ),
@@ -359,7 +361,7 @@ impl RegisterWebhook<'_> {
         self.intents
             .install(intent)
             .await
-            .map_err(RegistrationFailure::Store)?;
+            .map_err(RegistrationFailure::NotInstalled)?;
         drop(hold);
         Ok(RegisteredWebhook {
             registration_id,

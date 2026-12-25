@@ -1,26 +1,46 @@
-/**
- * The calls the window makes to link its Mac to an organization and to keep
- * the organization's offers in step with the Mac: the Mac's own client for
- * `org.*` on the Mac, and the client of each organization the window signed
- * in to (Add device › Organization) for `org.*` and `share.offer*` there.
- * Nothing here decides who may link, offer or read: each gateway does.
- */
 import {
   NessaRpcError,
-  OrgErrorCode,
+  OrganizationErrorCode,
   ProductMethod,
   productBounds,
-  type OrgApi,
-  type ShareApi,
-} from "@nessa/client"
+  type OrganizationAttestGatewayParams,
+  type OrganizationProveGatewayParams,
+  type OrganizationProveGatewayResult,
+  type OrganizationListKeysResult,
+  type OrganizationLinkParams,
+  type OrganizationLinkStatusResult,
+  type OrganizationStatementResult,
+  type OrganizationUnlinkResult,
+  type SharesGetCandidatesResult,
+  type ShareOffersCreateParams,
+  type ShareOffersCreateResult,
+  type ShareOffersListResult,
+} from "@nessa/client/internal"
 
 export interface MacClient {
-  readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">
+  readonly org: {
+    linkStatus(): Promise<OrganizationLinkStatusResult>
+    link(params: OrganizationLinkParams): Promise<OrganizationLinkStatusResult>
+    unlink(): Promise<OrganizationUnlinkResult>
+    gatewayProof(
+      params: OrganizationProveGatewayParams,
+    ): Promise<OrganizationProveGatewayResult>
+  }
 }
 
 export interface OrganizationClient {
-  readonly org: Pick<OrgApi, "keys" | "attestGateway">
-  readonly shares: Pick<ShareApi, "sentOffers" | "offer" | "offerRevoke" | "candidates">
+  readonly org: {
+    keys(): Promise<OrganizationListKeysResult>
+    attestGateway(
+      params: OrganizationAttestGatewayParams,
+    ): Promise<OrganizationStatementResult>
+  }
+  readonly shares: {
+    sentOffers(): Promise<ShareOffersListResult>
+    offer(params: ShareOffersCreateParams): Promise<ShareOffersCreateResult>
+    offerRevoke(offerId: string): Promise<void>
+    candidates(query?: string): Promise<SharesGetCandidatesResult>
+  }
   readonly productSession: {
     readonly principalId: string
     readonly methods: readonly string[]
@@ -32,8 +52,8 @@ export function supportsOrgAttestation(
 ): boolean {
   const { methods } = organization.productSession
   return (
-    methods.includes(ProductMethod.OrgKeys) &&
-    methods.includes(ProductMethod.OrgAttestGateway)
+    methods.includes(ProductMethod.OrganizationListKeys) &&
+    methods.includes(ProductMethod.OrganizationAttestGateway)
   )
 }
 
@@ -42,10 +62,10 @@ export function supportsOrgShareOffers(
 ): boolean {
   const { methods } = organization.productSession
   return (
-    methods.includes(ProductMethod.OrgKeys) &&
-    methods.includes(ProductMethod.ShareOffers) &&
-    methods.includes(ProductMethod.ShareOffer) &&
-    methods.includes(ProductMethod.ShareOfferRevoke)
+    methods.includes(ProductMethod.OrganizationListKeys) &&
+    methods.includes(ProductMethod.ShareOffersList) &&
+    methods.includes(ProductMethod.ShareOffersCreate) &&
+    methods.includes(ProductMethod.ShareOffersRevoke)
   )
 }
 
@@ -54,8 +74,8 @@ export function supportsOrgGuestReach(
 ): boolean {
   const { methods } = organization.productSession
   return (
-    methods.includes(ProductMethod.ShareOffers) &&
-    methods.includes(ProductMethod.OrgAttestSession)
+    methods.includes(ProductMethod.ShareOffersList) &&
+    methods.includes(ProductMethod.OrganizationAttestGuest)
   )
 }
 
@@ -66,13 +86,15 @@ export interface SignedInOrganization {
   readonly label: string
 }
 
-export interface OrgLinkPorts {
+export interface OrgLinkPorts<
+  Organization extends OrganizationClient = OrganizationClient,
+> {
   readonly mac: () => Promise<MacClient>
   /** The organizations the window is signed in to and connected to now. */
   readonly organizations: () => readonly SignedInOrganization[]
   /** Whether the window is signed in to this organization, not connected to it now, and may be again. */
   readonly organizationWaiting: (gatewayId: string) => boolean
-  readonly organization: (gatewayId: string) => Promise<OrganizationClient>
+  readonly organization: (gatewayId: string) => Promise<Organization>
   /** Hears each change of which organizations the window is signed in to. */
   readonly onOrganizations: (listener: () => void) => () => void
   /** What offers call the Mac: its name, as the Mac gives it. */
@@ -107,7 +129,7 @@ export async function linkMac(
     ports.organization(gatewayId),
   ])
   if (!supportsOrgAttestation(organization))
-    throw new NessaRpcError(OrgErrorCode.OrgUnavailable, "org_unavailable")
+    throw new NessaRpcError(OrganizationErrorCode.Unavailable, "unavailable")
   const keys = await organization.org.keys()
   const proof = await mac.org.gatewayProof({
     organizationId: keys.organizationId,
@@ -121,7 +143,7 @@ export async function linkMac(
   await mac.org.link({
     organizationId: keys.organizationId,
     organizationName: linkedName(keys.organizationName),
-    keys: keys.keys,
+    keys: keys.items,
     registration: registration.statement,
     ...(keys.relay === undefined ? {} : { relay: keys.relay }),
     ...(renews === undefined ? {} : { renews }),
@@ -136,13 +158,13 @@ export async function linkMac(
  * `last` is the organization's gateway as last found: while the window may
  * reach it again it is unreachable, not unlinked.
  */
-export async function linkedGateway(
-  ports: OrgLinkPorts,
+export async function linkedGateway<Organization extends OrganizationClient>(
+  ports: OrgLinkPorts<Organization>,
   last?: string,
 ): Promise<
   | {
       readonly gatewayId: string
-      readonly organization: OrganizationClient
+      readonly organization: Organization
       readonly organizationId: string
       readonly name: string
     }

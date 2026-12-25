@@ -48,15 +48,19 @@ export default story(
   },
   async ({ world, people, seed, abort }) => {
     const admin = await people.owner.client()
-    const listed = await admin.groups.list()
-    const root = listed.groups.find((group) => group.parentId === null)
+    const listed = await admin.organization.listGroups()
+    const root = listed.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     const teamName = `Usage ${seed}`
-    const made = await admin.groups.create(listed.revision, root.id, teamName)
+    const made = await admin.organization.createGroup({
+      ifRevision: listed.revision,
+      parentId: root.groupId,
+      name: teamName,
+    })
     const organization: Scope = { kind: "organization" }
     const team: Scope = { kind: "team", id: made.groupId }
     const limitOf = (scope: Scope, period: string) => async () =>
-      held((await admin.budgets.list()).limits, scope, period)
+      held((await admin.account.listBudgets()).items, scope, period)
     const shown = (locator: Locator) =>
       within(locator.textContent({ timeout: LOOK_MS }), null).then((text) =>
         (text ?? "").trim(),
@@ -75,13 +79,17 @@ export default story(
     const total = page.locator("[data-usage-total]")
     await waitFor(
       async () => {
-        const answer = await admin.usage.summary({ from, to, by: "organization" })
+        const answer = await admin.account.getUsageSummary({
+          from,
+          to,
+          by: "organization",
+        })
         const displayed = (await total.count()) > 0 ? await shown(total) : ""
         return displayed === money.format(answer.total.costMicros / 1_000_000)
       },
       (matched) => matched,
       AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-      "the usage tab total to match usage.summary",
+      "the usage tab total to match usage.getSummary",
     )
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)

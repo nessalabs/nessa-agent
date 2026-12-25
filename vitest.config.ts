@@ -32,7 +32,7 @@ const designSystemEditorDependencies = designSystemLinked
   : []
 
 export default defineConfig({
-  plugins: [pageClient(resolve("packages/nessa-client/src/page.ts"))],
+  plugins: [pageClient(resolve("packages/nessa-client/src/entrances/page.ts"))],
   resolve: {
     dedupe: [...sharedPackages, "yjs"],
     // The design system's import paths, from the one table

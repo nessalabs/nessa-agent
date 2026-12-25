@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { installedAppGrants, type InstalledAppGrants } from "../../../host"
@@ -12,11 +12,11 @@ export function AppRunButton({
   app,
   changes,
 }: {
-  app: InstalledApp
+  app: InstalledPlugin
   changes: AppChangesHeld
 }) {
   if (!setupIsLive(app.setup)) return null
-  const change = runningChange(changes.state, app.appId)
+  const change = runningChange(changes.state, app.pluginId)
   const busy = change === "open" || change === "stop"
   const running = change === "stop" || (change !== "open" && changes.isRunning(app))
   return (
@@ -25,9 +25,9 @@ export function AppRunButton({
       variant={running ? "tinted" : undefined}
       aria-busy={busy || undefined}
       disabled={changes.state.running !== undefined && !busy}
-      onClick={() => (running ? changes.stop(app.appId) : changes.open(app.appId))}
-      data-installed-app-open={running ? undefined : app.appId}
-      data-installed-app-stop={running ? app.appId : undefined}
+      onClick={() => (running ? changes.stop(app.pluginId) : changes.open(app.pluginId))}
+      data-installed-app-open={running ? undefined : app.pluginId}
+      data-installed-app-stop={running ? app.pluginId : undefined}
     >
       {change === "stop"
         ? "Stopping…"
@@ -40,14 +40,14 @@ export function AppRunButton({
   )
 }
 
-export function AppStanding({ app }: { app: InstalledApp }) {
+export function AppStanding({ app }: { app: InstalledPlugin }) {
   const live = setupIsLive(app.setup)
   const said = live ? chatsLine(app) : unfinishedSetup
   if (said === undefined) return null
   return (
     <span
       className="settings-plugin-line"
-      data-installed-app-standing={app.appId}
+      data-installed-app-standing={app.pluginId}
       data-problem={live ? undefined : ""}
     >
       {said}
@@ -61,12 +61,12 @@ export function AppSettings({
   changes,
   children,
 }: {
-  app: InstalledApp
+  app: InstalledPlugin
   name: string
   changes: AppChangesHeld
   children?: ReactNode
 }) {
-  const { appId } = app
+  const { pluginId: appId } = app
   const [asking, setAsking] = useState(false)
   const live = setupIsLive(app.setup)
   const change = runningChange(changes.state, appId)
@@ -147,11 +147,11 @@ function AppOnThisComputer({
   changes,
   heldBy,
 }: {
-  app: InstalledApp
+  app: InstalledPlugin
   changes: AppChangesHeld
   heldBy: (own: AppChange) => boolean
 }) {
-  const { appId, digest } = app
+  const { pluginId: appId, digest } = app
   const { ended, running } = changes.state
   const [here, setHere] = useState<InstalledAppGrants>()
   const [turning, setTurning] = useState<string>()

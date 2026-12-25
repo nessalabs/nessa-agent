@@ -486,6 +486,8 @@ Keep machine-read directives, required license and generator notices, and
 documentation required by the [SDK API documentation](#sdk-api-documentation)
 rule or a toolchain gate. Do not disable a check to remove a comment it
 requires. Keep required source comments narrowly scoped to that requirement.
+A comment that moves unchanged to another file of its crate, with the code it
+is about, is not a new one, and the check lets it pass.
 This rule applies to new work; remove existing comments in dedicated cleanup
 changes rather than unrelated feature changes. The ESLint rule
 `nessa/no-prose-comments` is enabled for each TypeScript surface once that
@@ -576,7 +578,10 @@ Backend contexts organize into `domain`, `application`, and `infrastructure`
   mapping. Infrastructure implements adapters, parsing, and OS effects;
   composition wires concrete dependencies. Keep shared crates/modules
   contract-only (types, traits, pure helpers) so leaf changes do not widen the
-  blast radius across unrelated crates.
+  blast radius across unrelated crates. Every crate has its layer in
+  `scripts/architecture/crate-layers.json`, and `pnpm architecture` refuses a
+  dependency that crosses one
+  ([borders](design/features/tooling/borders.md)).
 - **Time and memory complexity.** State expected `O(...)` time and space
   complexity up front for non-trivial domain and application algorithms; prefer
   incremental or indexed updates over repeated linear/quadratic scans.
@@ -684,7 +689,10 @@ likely to be exercised any other way, so a double that can only succeed leaves
 them as unverified as no seam at all. Write the double; do not add a dependency
 for something that is a few lines of code.
 
-`crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
+For a new port, the fake and every real adapter pass one shared set of tests
+([shared port tests](docs/design/port-tests.md)).
+
+`crates/nessa-gateway-machines/src/agents/application/ports.rs` is the precedent to copy.
 `AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
 is injected from composition; the tests supply `StubAgentProbe`, `CountingProbe`,
 and `PanickingProbe`. That is what let the readiness endpoint be tested for
@@ -933,7 +941,7 @@ bound to a variable first is held by review.
 
 ## SDK API documentation
 
-Treat `crates/nessa-sdk` as a library consumed without access to this repository's
+Treat `crates/nessa-sdk`, and the crates it re-exports, as a library consumed without access to this repository's
 review conversations. New and changed public APIs require Rustdoc on modules,
 types/traits, enum variants, public fields, constructors, and methods. Describe
 purpose and responsibility rather than restating the identifier.
@@ -947,8 +955,7 @@ applicable, and small compilable examples for public entry points. Keep secrets
 and live provider calls out of documentation tests.
 
 Update API comments, module maps, examples, and guides alongside implementation.
-Verify intra-doc links with `RUSTDOCFLAGS="-D warnings" cargo doc -p nessa-sdk
---no-deps` and run relevant doc tests. Fully documented modules should enforce
+Verify intra-doc links with `pnpm sdk:docs:check` and run relevant doc tests. Fully documented modules should enforce
 `#![deny(missing_docs)]`; expand coverage as APIs are touched rather than silencing
 missing documentation or claiming the entire existing SDK is already covered.
 
@@ -1180,7 +1187,8 @@ worked example.
   `src/desktop/model/check-reachable.ts`, and check bounded correspondence
   against TLA+ specs via live TLC trace replay + negative controls in
   `scripts/state-docs/replays/`.
-- **Behavior.** Plain rules with `Required scenarios:`. Name Rust tests
+- **Behavior.** Plain rules with `Required scenarios:`, each rule on one line
+  with its scenarios on the next. Name Rust tests
   `spec_<prefix>_<number>_<scenario>` and TypeScript/Playwright tests
   `[ID|test|scenario] title`. Conversation-facing behavior still requires its
   [evaluation check](#evaluation-checks).
@@ -1223,9 +1231,16 @@ three runners if placed in the platform steps).
     leg compiles the workspace for feature unification; Linux runs only reached
     crates' tests. macOS always runs clippy and runs tests only when a
     reached file touches platform code. Windows only has to compile; its tests
-    run nightly. When adding a new server-reaching
-    `nessa-*-core` crate, register it in `RUST_TEST_PACKAGES` in
-    `scripts/ci-plan.mjs` and `.github/workflows/local-auth.yml`.
+    run nightly. A new folder in `crates/` is in the
+    workspace, and in the shared fmt, clippy, test and Windows steps, by itself.
+    A crate that must stay out of them (it does not lead to `nessa-server`, or
+    its tests need a service or features of their own) gets an entry
+    in `NOT_SHARED` in `scripts/rust-packages.mjs`: `onLinux` puts it in the
+    step that checks such crates once on Linux; otherwise a crate with
+    tests needs a CI step of its own and a reason. A
+    workflow step or package script that needs the list calls that script; it
+    never spells the crates out. Cargo refuses a folder in `crates/` without a
+    `Cargo.toml`, so delete what a removed crate leaves behind.
   - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected
     `vitest related` suites plus `CROSS_BOUNDARY_TESTS` when shared contracts or
     configs change.

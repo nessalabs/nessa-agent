@@ -5,11 +5,11 @@ use crate::conversation::application::{
 use nessa_auth::domain::{Owner, OwnerRef};
 use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
 use nessa_issues::domain::{AssignmentId, EntryId, IssueId, ThreadId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_sdk::permissions::ActionContext;
+use nessa_sdk::sessions::{
     HostMark, NoteRecord, NoteRetirementReason, NoteState, NoteText, NoteWithdrawal,
 };
+use nessa_session_view::domain::ConversationId;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 

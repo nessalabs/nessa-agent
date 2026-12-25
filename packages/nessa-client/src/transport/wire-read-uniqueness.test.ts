@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest"
+import { systemClock } from "./system-clock.js"
+import { systemIds } from "./system-ids.js"
+import { WebSocketWire } from "./web-socket-wire.js"
 import { WireSession } from "./wire-session.js"
-import { createRecordReadApi } from "../presentation/record-read-api.js"
-import { createCatalogueReadApi } from "../presentation/catalogue-read-api.js"
 import { bounds } from "../generated/product.js"
 import { parseWireMessage } from "../protocol/validate.js"
 
@@ -30,7 +31,7 @@ const descriptor = {
   deleted: true,
 }
 
-it("rejects raw duplicates through actual read APIs and preserves unique foreign evidence", async () => {
+it("rejects raw duplicates in the answers to reads and preserves unique foreign evidence", async () => {
   vi.stubGlobal("WebSocket", { OPEN: 1 })
   try {
     let deliver: (event: { data: string }) => void = () => {}
@@ -46,29 +47,30 @@ it("rejects raw duplicates through actual read APIs and preserves unique foreign
         if (name === "message") deliver = listener
       },
     } as unknown as WebSocket
-    const session = new WireSession(socket, { requestTimeoutMs: 1000 })
-    const records = createRecordReadApi(session)
-    const catalogue = createCatalogueReadApi(session)
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      newRunId: systemIds.runId,
+      requestTimeoutMs: 1000,
+    })
     const cases = [
       {
-        call: () => records.head(conversation, "receiver", "1"),
+        call: () => session.request("sessions.getRecordsHead", {}),
         payload: { scope, head: "1" },
       },
       {
-        call: () => records.page(conversation, "1", request),
+        call: () => session.request("sessions.listRecords", {}),
         payload: { request, records: [{ position: "1", id: "record", payload: "AQ==" }] },
       },
       {
-        call: () => catalogue.head({ receiverId: "receiver", accessEpoch: "1" }),
+        call: () => session.request("sessions.getCatalogHead", {}),
         payload: { scope, head: "1" },
       },
       {
-        call: () => catalogue.manifest({ request: manifest, accessEpoch: "1" }),
+        call: () => session.request("sessions.listCatalog", {}),
         payload: { request: manifest, entries: [descriptor], hasMore: false },
       },
       {
-        call: () =>
-          catalogue.resolve({ pass, descriptor, accessEpoch: "1", maxPayloadBytes: 1 }),
+        call: () => session.request("sessions.getCatalogEntry", {}),
         payload: { pass, descriptor, entry: descriptor, payload: "" },
       },
     ]

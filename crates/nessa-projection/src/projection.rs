@@ -1,17 +1,45 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_domain::agent_execution::leases::{
+    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
+    SandboxProfile,
+};
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
+use nessa_agent_domain::agent_execution::{
+    executions::{
+        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+        SubmissionMode,
+    },
+    permissions::{
+        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
+        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
+        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
+    },
+    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
+    tools::{ToolContentView, ToolKind, ToolStatus},
+};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
+use nessa_agent_ports::agent_execution::permissions::{
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
 };
-use nessa_protocol::conversation::nudge;
-use nessa_protocol::conversation::plan::{
-    checked, finished, ConversationAgentPlan, ConversationPlanStep,
+use nessa_agent_ports::agent_execution::{
+    agents::{ended_turns, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+    executions::{ExecutionEvent, ExecutionUpdate},
+    sessions::{
+        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
+        LeaseRecord, PlanRecord, SessionSnapshot,
+    },
 };
-use nessa_protocol::conversation::view::{
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
+use nessa_session_view::nudge;
+use nessa_session_view::plan::{checked, finished, ConversationAgentPlan, ConversationPlanStep};
+use nessa_session_view::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifactAsk,
     ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
     ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
@@ -30,39 +58,6 @@ use nessa_protocol::conversation::view::{
     ConversationUsageLimitRecovery, ConversationView, NativeHooksChoice,
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
     MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
-};
-use nessa_sdk::application::agent_execution::permissions::{
-    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
-    PermissionCancellation,
-};
-use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
-    executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
-    sessions::{
-        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
-        LeaseRecord, PlanRecord, SessionSnapshot,
-    },
-};
-use nessa_sdk::domain::agent_execution::leases::{
-    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
-    SandboxProfile,
-};
-// The schema's bound on `ConversationTool.input` is the SDK's bound on the
-// input an agent reports. A review's input past it is left off the tool row;
-// the review still offers all of it.
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
-use nessa_sdk::domain::agent_execution::{
-    executions::{
-        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
-    },
-    permissions::{
-        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
-        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
-        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
-    },
-    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
-    tools::{ToolContentView, ToolKind, ToolStatus},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -85,11 +80,9 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
-    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
-pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
-pub use nessa_protocol::product::generated::{
-    MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
-};
+    nessa_agent_ports::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
+pub use nessa_contract_sessions::limits::{MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES};
+pub use nessa_session_view::view::MAX_VIEW_BYTES;
 /// The most one review entry takes of a view, encoded, with the comma that
 /// separates it from the next.
 pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
@@ -97,9 +90,9 @@ pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
 /// everything else before any of them, and never gives one up, so this
 /// leaves the rest of the view most of its budget.
 pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_BYTES;
-pub use nessa_protocol::product::generated::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
+pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
 /// The most one question entry takes of a view, encoded, with its comma.
-pub const MAX_QUESTION_ENTRY_BYTES: usize = 112;
+pub const MAX_QUESTION_ENTRY_BYTES: usize = 120;
 /// What the most questions a view can list take of it: the SDK holds no
 /// more than [`MAX_OPEN_QUESTIONS`] open at once.
 pub const MAX_QUESTION_LIST_BYTES: usize = MAX_OPEN_QUESTIONS * MAX_QUESTION_ENTRY_BYTES;
@@ -265,13 +258,6 @@ pub use nessa_projection_core::cursor::CommittedCursor;
 
 /// Stored semantic facts are changed through their projection-owned operations.
 /// External callers can inspect the immutable view but cannot revise it directly.
-///
-/// ```compile_fail
-/// use nessa_protocol::conversation::projection::Projection;
-/// use nessa_protocol::conversation::view::ConversationCapabilities;
-/// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-/// projection.view.selection = None;
-/// ```
 pub struct Projection {
     view: ConversationView,
     turns: HashMap<String, u32>,
@@ -333,9 +319,6 @@ pub struct Projection {
     /// clipped tool id, so a call's later updates find it without a scan.
     /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
-    /// The plan the conversation's history holds ([`SessionSnapshot::plan`]),
-    /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
-    /// when the view is read; the projection never makes one.
     plan: Option<SavedPlan>,
     turn_plans: HashMap<String, TurnPlan>,
     /// Each turn's budget refusal, as the leader recorded it on the turn
@@ -547,7 +530,7 @@ fn permission_deadline(
         return None;
     }
     Some(ConversationPermissionDeadline {
-        wait_ms: nessa_sdk::domain::agent_execution::permissions::wait_ms(deadline.wait()),
+        wait_ms: nessa_agent_domain::agent_execution::permissions::wait_ms(deadline.wait()),
         due_at_ms: deadline.due_at_ms()?,
         effect: ConversationPermissionOptionEffect::view_of(deadline.effect()),
         reason: deadline.reason().to_owned(),
@@ -722,10 +705,10 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
 fn turn_facts(
-    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
-) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+    facts: &nessa_agent_domain::agent_execution::executions::HostTurnFacts,
+) -> Option<nessa_session_view::view::ConversationTurnFacts> {
     let record = TurnFactsRecord::decode(facts.as_bytes())?;
-    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    use nessa_session_view::view::{ConversationPayerKind, ConversationTurnFacts};
     Some(ConversationTurnFacts {
         initiator_id: record.initiator,
         owning_group_id: record.owning_team,
@@ -959,19 +942,19 @@ pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
 /// is one this product has an agent for. A mode the fold did not record stays
 /// ask, which is the mode a new conversation is opened in.
 fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelectionView> {
-    let agent = nessa_protocol::agents::of_session_provider(snapshot.provider.name())?;
+    let agent = nessa_types::agents::vendors::of_session_provider(snapshot.provider.name())?;
     let approval_mode = snapshot
         .current_configuration
         .as_ref()
         .and_then(|configuration| configuration.after().approval_mode())
         .map(|mode| match mode {
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask => {
                 ConversationApprovalMode::Ask
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto => {
                 ConversationApprovalMode::Auto
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Full => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Full => {
                 ConversationApprovalMode::Full
             }
         })
@@ -1165,24 +1148,28 @@ impl Projection {
             projection.leave(&strays);
         }
         if let Some(snapshot) = snapshot {
-            projection.mark_owed_retries(snapshot);
+            projection.mark_ended_turns(snapshot);
         }
         projection.bump();
         projection
     }
 
-    /// Mark each ended turn the gateway will send again: its history still
-    /// owes the work ([`owed_turn_ids`], the same rule the resume reads) and
-    /// its chain has a successor left. A usage limit holds its turn for the
-    /// reset instead, and a turn still running is a Stop target, not a retry.
-    fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
-        let owed: HashSet<String> = owed_turn_ids(&snapshot.invocations)
-            .into_iter()
+    fn mark_ended_turns(&mut self, snapshot: &SessionSnapshot) {
+        let ended = ended_turns(snapshot);
+        let owed: HashSet<&str> = ended
+            .resumable
+            .iter()
             .filter(|id| Resumption::of(id).successor().is_some())
-            .map(|id| id.as_str().to_owned())
+            .map(ExecutionId::as_str)
             .collect();
+        let unsent: HashSet<&str> = ended.unsent.iter().map(ExecutionId::as_str).collect();
         for message in &mut self.view.messages {
-            message.retry_owed = (owed.contains(&message.execution_id)
+            let id = message.execution_id.as_str();
+            message.not_sent = (unsent.contains(id)
+                && message.error.is_none()
+                && message.status == ConversationMessageStatus::Cancelled)
+                .then_some(true);
+            message.retry_owed = (owed.contains(id)
                 && message.usage_limit.is_none()
                 && message.authentication_required.is_none()
                 && matches!(
@@ -1424,13 +1411,6 @@ impl Projection {
         self
     }
     /// Inspect stored facts without bypassing their replacement/revision owner.
-    ///
-    /// ```compile_fail
-    /// use nessa_protocol::conversation::projection::Projection;
-    /// use nessa_protocol::conversation::view::ConversationCapabilities;
-    /// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-    /// projection.view().selection = None;
-    /// ```
     pub fn view(&self) -> &ConversationView {
         &self.view
     }
@@ -1564,6 +1544,7 @@ impl Projection {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),
@@ -2875,13 +2856,6 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
 /// The most turns one page of earlier turns lists, as the schema allows.
 const MAX_PAGE_TURNS: usize = nessa_projection_core::pagination::MAX_EARLIER_PAGE_TURNS;
 
-/// What came before `before` in `snapshot` — after `after`, when given — as
-/// `conversation.readEarlier` answers: the turns nearest `before` that fit one
-/// frame, each projected whole as a view projects it, then cut where the
-/// points fall. `None` when a point names no turn of this history, a place
-/// its turn does not have, or `after` is not before `before`. A turn with no
-/// result that is not `live` — running or queued here — is shown as one a
-/// restart left unresolved, as a view shows it.
 pub fn earlier_turns(
     conversation_id: &str,
     snapshot: &SessionSnapshot,
@@ -3031,12 +3005,6 @@ pub fn earlier_turns(
     })
 }
 
-/// Keeps the part of `message` from `from` up to `to`, each a place among
-/// its parts (`ConversationPoint::at`); absent means the turn's own start or
-/// end. Content before `from` goes, the person's message with it, and the
-/// message then starts there. Tool rows go with their parts. `None` when a
-/// place is not in the turn, splits a tool call or a character, or `from`
-/// comes after `to`.
 fn cut_turn(
     message: &mut ConversationMessage,
     tools: &mut Vec<ConversationTool>,

@@ -1,16 +1,11 @@
-/**
- * Native-hook choices, for Settings › Native hooks: the window's client
- * (`client.agents`) read into one switch for each described agent whose own
- * hooks a person may allow.
- * Who may change the choice is the gateway's to say, by its answers.
- */
-import type { AgentsApi, NativeHooksAgent } from "@nessa/client"
+import type {
+  AgentsListResult,
+  ClientGroups,
+  NativeHooksAgent,
+} from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
-/** What Settings asks of the window's gateway client. */
-export interface NativeHooksClient {
-  readonly agents: Pick<AgentsApi, "list" | "setNativeHooks">
-}
+export type NativeHooksCalls = Pick<ClientGroups, "agents">
 
 /** The choice for one harness the caller can change. */
 export type NativeHooksAgentName = AgentId
@@ -56,12 +51,8 @@ export interface NativeHooksGateway {
   ): Promise<NativeHooksWrite>
 }
 
-/**
- * The stored choice, and whether each harness is in the catalog. `list()`
- * has already checked the result against the protocol, so this only reads it.
- */
-function selection(listed: Awaited<ReturnType<AgentsApi["list"]>>): NativeHooksRead {
-  const names = new Set(listed.agents.map((agent) => agent.agent))
+function selection(listed: AgentsListResult): NativeHooksRead {
+  const names = new Set(listed.items.map((agent) => agent.agent))
   const stored: Readonly<Record<string, string>> = { ...listed.nativeHooks }
   const agents = nativeHooksAgents().map((agent) => agent.id)
   return {
@@ -72,13 +63,13 @@ function selection(listed: Awaited<ReturnType<AgentsApi["list"]>>): NativeHooksR
 }
 
 export function nativeHooksGateway(options: {
-  connected: () => Promise<NativeHooksClient>
+  connected: () => Promise<NativeHooksCalls>
 }): NativeHooksGateway {
   const agents = () => options.connected().then((client) => client.agents)
   return {
     read: async () => {
       try {
-        const listed = await agents().then((api) => api.list())
+        const listed = await agents().then((calls) => calls.list())
         return selection(listed)
       } catch {
         return { ok: false }
@@ -86,8 +77,11 @@ export function nativeHooksGateway(options: {
     },
     set: async (agent, enabled, requestId) => {
       try {
-        const result = await agents().then((api) =>
-          api.setNativeHooks(agent as NativeHooksAgent, enabled, requestId),
+        const result = await agents().then((calls) =>
+          calls.setNativeHooks(
+            { agent: agent as NativeHooksAgent, enabled },
+            { requestId },
+          ),
         )
         return { ok: true, agent: result.agent, enabled: result.enabled }
       } catch {

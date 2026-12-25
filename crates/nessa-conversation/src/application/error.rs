@@ -1,10 +1,17 @@
+use super::StopFault;
 use crate::domain::ConversationRefusal;
-use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
-    agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
+use nessa_agent_engine::handles::{
+    EvidenceFault, InputRefusal, QueueError, RecoveryError, ReviewError, SendError, StartFault,
+    StopError,
 };
-use std::{error::Error, fmt};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::{
+    commands::{CreationFailure, CreationStorageError},
+    sessions::StorageError,
+};
+use nessa_conversation_core::project_rules::RuleState;
+use nessa_product_values::shapes::SessionErrorCode;
+use std::{error::Error, fmt, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleBasisRefusal {
@@ -142,7 +149,7 @@ pub enum ConversationError {
     /// sandbox profile it asks for is not one both its binding and the
     /// environment can hold (row L2). Nothing ran, and the refusal is in the
     /// conversation's records.
-    LeaseRefused(nessa_sdk::domain::agent_execution::leases::LeaseRefusal),
+    LeaseRefused(nessa_agent_domain::agent_execution::leases::LeaseRefusal),
     /// The conversation's latest lease is one this build cannot read, so its
     /// agent is not opened under a new one (row L21): it may be a later
     /// build's lease still running, and this build will never read it.
@@ -181,7 +188,7 @@ pub enum ConversationError {
     AskNotReturned,
     SelectionChanged,
     SelectionNotApplied {
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     },
     ModelChangeNotApplied,
     ModelChangeUncertain,
@@ -192,6 +199,7 @@ pub enum ConversationError {
     /// at work as the configuration lets one agent have
     /// (`subagents.maxLiveThreads`). Its next report frees a place.
     ThreadLimit,
+    PlaceRefused(super::PlaceRefused),
     AccessAboveCaller,
     /// A governed principal (an installed app) already keeps or runs as
     /// much as it may (`PrincipalAdmission`): nothing was created or sent.
@@ -208,27 +216,35 @@ pub enum ConversationError {
     Audit,
     /// The SDK owns the submission receipt, but one or both mandatory evidence
     /// stores did not acknowledge admission.
-    AdmissionEvidence {
-        audit: Option<AgentError>,
-        storage: Option<StorageError>,
-    },
+    AdmissionEvidence(EvidenceFault),
     /// Every failed owner is retained; successful cleanup of another owner never erases it.
-    Retirement(Vec<(String, AgentError)>),
+    Retirement(Vec<(String, StopFault)>),
     /// Retirement attempted cleanup despite an unsettled admitted command.
     RetirementAdmission {
         cleanup_error: Option<Box<ConversationError>>,
     },
-    Agent(AgentError),
-    /// A permission-answer failure retains whether the domain review was consumed.
-    PermissionAnswer {
-        error: AgentError,
-        selection: PermissionSelectionState,
-    },
+    AgentKept(StopFault),
+    Closed,
+    IdTaken,
+    Unresolved,
+    Refused(InputRefusal),
+    Start(StartFault),
+    Send(Arc<SendError>),
+    Stop(StopError),
+    Queue(QueueError),
+    Recovery(Arc<RecoveryError>),
+    PermissionAnswer(ReviewError),
+    Review(ReviewError),
     Storage(StorageError),
     /// An MCP App's call refused, or failed once sent.
     McpApp(super::mcp_apps::McpAppError),
+    AfterItBegan(Box<ConversationError>),
 }
 impl ConversationError {
+    pub fn not_started(error: &AgentError) -> Self {
+        Self::Start(StartFault::from(error))
+    }
+
     pub(crate) fn refuses_selection_here(&self) -> bool {
         matches!(
             self,
@@ -256,9 +272,58 @@ impl From<ConversationRefusal> for ConversationError {
         }
     }
 }
-impl From<AgentError> for ConversationError {
-    fn from(error: AgentError) -> Self {
-        Self::Agent(error)
+impl From<SendError> for ConversationError {
+    fn from(error: SendError) -> Self {
+        match error {
+            SendError::Closed | SendError::Recovering | SendError::NeedsClose => Self::Closed,
+            SendError::HostRefused => Self::RevokedAfterSave,
+            SendError::HostUnavailable => Self::UnavailableAfterSave,
+            SendError::IdTaken => Self::IdTaken,
+            SendError::Unresolved => Self::Unresolved,
+            SendError::Refused(InputRefusal::AccessChanged) => Self::ApprovalModeNotApplied,
+            SendError::Refused(why) => Self::Refused(why),
+            SendError::NotReady(why) => Self::Start(why),
+            SendError::Unrecorded { missing, .. } => Self::AdmissionEvidence(missing),
+            error => Self::Send(Arc::new(error)),
+        }
+    }
+}
+impl From<RecoveryError> for ConversationError {
+    fn from(error: RecoveryError) -> Self {
+        match error {
+            RecoveryError::Closed => Self::Closed,
+            RecoveryError::NotReady(why) => Self::Start(why),
+            RecoveryError::Refused(InputRefusal::AccessChanged) => Self::ApprovalModeNotApplied,
+            RecoveryError::Refused(why) => Self::Refused(why),
+            error => Self::Recovery(Arc::new(error)),
+        }
+    }
+}
+impl From<StopError> for ConversationError {
+    fn from(error: StopError) -> Self {
+        match error {
+            StopError::Closed => Self::Closed,
+            error => Self::Stop(error),
+        }
+    }
+}
+impl From<QueueError> for ConversationError {
+    fn from(error: QueueError) -> Self {
+        match error {
+            QueueError::Closed => Self::Closed,
+            error => Self::Queue(error),
+        }
+    }
+}
+impl From<CreationFailure<ConversationError>> for ConversationError {
+    fn from(failure: CreationFailure<ConversationError>) -> Self {
+        match failure {
+            CreationFailure::Target(error) => error,
+            CreationFailure::Conflict => Self::IdTaken,
+            CreationFailure::Interrupted(_) => Self::Unresolved,
+            CreationFailure::Storage(CreationStorageError::Storage(error)) => Self::Storage(error),
+            CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => Self::Unavailable,
+        }
     }
 }
 impl From<StorageError> for ConversationError {
@@ -273,9 +338,7 @@ pub enum StopFailure {
     /// The stop budget ran out while the stop was still under way: it may yet
     /// be confirmed, so a deletion waiting on it is carried on.
     OverBudget,
-    /// The stop itself failed, whatever the error — a close that answered
-    /// [`AgentError::Deadline`] of its own included.
-    Failed(AgentError),
+    Failed(StopFault),
 }
 
 /// What a delete that happened could not finish, each part kept apart.
@@ -308,8 +371,6 @@ pub struct DeletionFailures {
     /// it is what a deletion is carried on for until the lease is let go
     /// (`a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go`).
     pub history_leased_elsewhere: bool,
-    /// The agent could not be asked to delete its own record of the provider
-    /// session, or refused: `ConversationError::Agent` with the typed cause.
     pub provider: Option<ConversationError>,
     /// Every agent slot on this gateway was taken, so the agent was not asked.
     /// Only the gateway's own slot bound sets this — no agent's answer can —

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client"
+import type { SessionView } from "@nessa/client/internal"
 import type { AgentFrame } from "../src/api.ts"
 
 export interface Sent {
@@ -13,7 +13,7 @@ export interface Played {
   readonly published: boolean
 }
 
-export type ChatRecord = Pick<ConversationView, "messages" | "artifacts">
+export type ChatRecord = Pick<SessionView, "messages" | "artifacts">
 
 export const promptOf = ({ name }: Pick<Sent, "name">) => `Prompt ${name}.`
 export const replyOf = (script: string) => `Reply ${script}.`
@@ -84,7 +84,7 @@ export function checkWholeChats(
     assert.deepEqual(inChats, [each.chat], `${promptOf(each)} is in its own chat once`)
   }
   for (const { messages } of chats.values())
-    for (const { executionId, userText, status } of messages) {
+    for (const { turnId: executionId, userText, status } of messages) {
       const next = messages.filter(({ resumedFrom }) => resumedFrom === executionId)
       assert.equal(
         next.length,

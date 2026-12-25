@@ -53,7 +53,7 @@ and the database.
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
 | Keys, and signing | The account key, `crates/nessa-account-key` |
 | Who signed in to Nessa Cloud here | The sign-in kept in the vault |
-| Who may turn copies on or read them | Cedar, `copies.read`, `copies.manage` and `nessa_account.its_person_only` |
+| Who may turn copies on or read them | Cedar, `copies.read`, `copies.change` and `nessa_account.its_person_only` |
 
 ## Decisions
 
@@ -111,8 +111,8 @@ and the database.
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
   Required scenarios: only-own-artifacts, only-sealed-leaves
 - **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `failed`.
-  Proof: `proof_copy_007`
   Required scenarios: files-that-fit, too-large-to-copy, empty-version
+  Proof: `proof_copy_007`
 - **COPY-008**: A new version sends only the parts the last copy doesn't have, and its comments, which are sent whole each time. A copy that already says the artifact's change is not sent again.
   Required scenarios: only-new-parts, already-there
 - **COPY-009**: When the limit is reached, older versions are left out first. If the newest doesn't fit either, that artifact waits, the others go on, and the status says full.
@@ -127,11 +127,11 @@ and the database.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
 - **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. Once it is made, the answer says so, even if the counts can't be read. A key that is being made or removed ends on record, also when the copies stop meanwhile. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
   Required scenarios: each-change-is-recorded, refused-change, no-record-no-change, failed-stop-recorded-once, failed-start, failed-removal, unwritten-sign-out, made-but-status-unread, key-change-ends-on-record
-- **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
+- **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_reused`.
   Required scenarios: the-same-request, reused-request, longest-request-id
 - **COPY-016**: Another computer of the person lists what this one copied and reads each version kept, also while this one is off. `copies.find` leaves out artifacts that aren't the person's.
   Required scenarios: another-computer-reads
-- **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifact.comments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
+- **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifacts.listComments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
   Required scenarios: every-comment-and-reply, names-that-were-not-read
 - **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, within the time KEYRUN-013 gives it. Every way a sign-out can end is told to them after that, so copies can start again.
   Required scenarios: turned-on-kept-and-signed-out, sign-out-leaves-no-copy, sign-out-whose-history-failed, sign-out-waits-for-a-key-change, every-end-of-a-sign-out-is-told
@@ -147,8 +147,7 @@ and the database.
   Required scenarios: sent-again-after-the-key-was-taken-back, kept-on-another-computer, sent-again-twice, sent-again-does-not-fit, sent-again-breaks-anywhere
 - **COPY-024**: A change of an artifact, also a file published in a chat, starts being copied about 2 seconds after it, or when the work in hand is done. Changes in between are taken together. If the hint is lost, it is copied within 10 minutes.
   Required scenarios: written-while-resting, published-in-a-chat
-- **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden` for every call about the copies and every change of the account key. They can still see the state of the account key, its computers and who waits to be let in, but not act on it. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A change is made only in the sign-in it was allowed for: when somebody else signs in just before it lands, it is refused. A refused change of copies is recorded as in COPY-014, and a change of the account key refused because of who is signed in is kept in the account key's history with who asked. Both name the account the change was asked for, not the one that signed in meanwhile. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats.
-  Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
+- **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `not_allowed` for every call about the copies and every change of the account key. They can still see the state of the account key, its computers and who waits to be let in, but not act on it. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A change is made only in the sign-in it was allowed for: when somebody else signs in just before it lands, it is refused. A refused change of copies is recorded as in COPY-014, and a change of the account key refused because of who is signed in is kept in the account key's history with who asked. Both name the account the change was asked for, not the one that signed in meanwhile. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats. Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
   Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, a-refused-key-change-is-kept, another-admins-window, another-admins-window-in-webkit
 - **COPY-026**: Every call about copies holds the pass of the sign-in it is made for. Once somebody is signing out no new call is made for them, except the ones that end this computer's copies.
   Required scenarios: leaving-at-any-step-of-sending-a-copy-sends-nothing-more
@@ -197,7 +196,7 @@ Reading a piece costs at most two parts, and the last one is kept.
   is a step of the restore, not of this gateway. A computer that turned copies on after
   the backup turns them off, and the person has to turn them on again.
 - The store is open only on a gateway that has agents. Without it copies
-  can't be turned on, and the methods that need it answer `copies_storage_unavailable`.
+  can't be turned on, and the methods that need it answer `unavailable`.
 
 ## Verification
 
@@ -217,7 +216,7 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013 and COPY-023.
 - `http.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to
   the same rules, with the engine's own check of what it needs from a store.
-- `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
+- `crates/nessa-gateway-cloud/tests/methods/computer/copies/`: COPY-010, COPY-011, COPY-014 and
   COPY-016 to COPY-021, COPY-023 to COPY-025 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
 - `crates/nessa-artifacts/tests/artifacts/store.rs`: COPY-022.

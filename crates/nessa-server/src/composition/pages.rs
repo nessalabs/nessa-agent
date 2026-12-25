@@ -1,5 +1,6 @@
 use std::{path::Path, sync::Arc};
 
+use nessa_account_key::application::AccountKeeper;
 use nessa_auth::application::ports::Clock;
 use nessa_builders::{
     application::{BuildersParts, PageBuilders, PageKeys},
@@ -7,19 +8,19 @@ use nessa_builders::{
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::ConversationService;
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
         PublishingAccounts, SignedInAccounts, SystemRandomness,
     },
 };
-use nessa_gateway::product::{AccountKeyRoutes, PageBuilding, SignedInBuilding};
+use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
 use nessa_publish::{
     application::{AccountProblem, Ledger, Pages, SharedContent, World},
     infrastructure::SqliteLedger,
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::sessions::PublishedFile;
 use nessa_sql::SqlStore;
 use url::Url;
 
@@ -38,7 +39,7 @@ pub(super) struct Composed {
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
     pub(super) accounts: Arc<SignedInAccounts>,
-    pub(super) account_key: Option<&'a AccountKeyRoutes>,
+    pub(super) account_key: Option<Arc<AccountKeeper>>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
     pub(super) approvers: Approvers,
@@ -79,9 +80,7 @@ pub(super) fn compose(
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
         artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
-        keys: Arc::new(AccountPageKeys::new(
-            account_key.map(|routes| routes.keeper.clone()),
-        )),
+        keys: Arc::new(AccountPageKeys::new(account_key)),
         shared: shared.content,
         ledger,
         audit: Arc::new(DurablePagesAudit::new(

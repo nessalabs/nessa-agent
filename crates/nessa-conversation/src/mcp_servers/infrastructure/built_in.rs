@@ -21,11 +21,10 @@ use super::grants::ConversationGrants;
 use crate::application::MAX_DIRECTORY_WRITE_BYTES;
 use crate::domain::MAX_DIRECTORY_PATH_BYTES;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInServer};
-use nessa_sdk::{
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::mcp::{
-        answered_protocol_version, handle_skill_method, insert_server_skills_capabilities, CallGate,
-    },
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::CallGate;
+use nessa_mcp_protocol::{
+    answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
 };
 use nessa_telemetry::{Runs, StartedBy};
 use serde_json::{json, Map, Value};

@@ -1,6 +1,7 @@
+import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { NessaClientConfig } from "./client-config.js"
 import type { NessaClientConnectOptions, ProductConnectOptions } from "./options.js"
-import { StageConfigError, stageAllowsDefaultUrl, type Stage } from "./stage.js"
+import { StageConfigError, stageAllowsDefaultUrl, type Stage } from "../domain/stage.js"
 
 export type ResolvedProductConnectOptions = ProductConnectOptions & {
   auth: { credential: string }
@@ -11,32 +12,14 @@ export type ResolvedProductConnectOptions = ProductConnectOptions & {
 }
 export type ResolvedConnectOptions = ResolvedProductConnectOptions
 
+const BROWSER_ROUTE = "/browser/session"
+
 function productUrl(url: string): string {
   const parsed = new URL(url)
   const path = parsed.pathname.replace(/\/$/, "")
-  parsed.pathname = path.endsWith("/session") ? path : `${path}/session`
+  parsed.pathname =
+    path === BROWSER_ROUTE || path.endsWith("/connection") ? path : `${path}/connection`
   return parsed.toString()
-}
-
-/**
- * True for ws/wss URLs whose host is a numeric loopback address.
- * Throws {@link StageConfigError} for non-WebSocket or unparseable URLs.
- */
-export function isLoopbackWebSocketUrl(url: string): boolean {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    throw new StageConfigError(`invalid WebSocket url: ${url}`)
-  }
-  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
-    throw new StageConfigError(`url must use ws: or wss: (got ${parsed.protocol})`)
-  }
-  if (parsed.username || parsed.password) {
-    throw new StageConfigError("WebSocket urls must not contain user information")
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, "")
-  return host === "127.0.0.1" || host === "::1"
 }
 
 /**
@@ -66,8 +49,8 @@ export function resolveConnectOptions(
 
   {
     const cookie = options.auth && "browserCookie" in options.auth
-    if (cookie && new URL(url).pathname !== "/browser/session")
-      throw new StageConfigError("Browser sessions use /browser/session")
+    if (cookie && new URL(url).pathname !== BROWSER_ROUTE)
+      throw new StageConfigError(`Browser sessions use ${BROWSER_ROUTE}`)
     const credential =
       options.auth && "credential" in options.auth
         ? options.auth.credential

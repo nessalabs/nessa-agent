@@ -278,7 +278,7 @@ describe("Linked devices", () => {
     expect(host.textContent).not.toContain("config.json")
     expect(host.textContent).not.toContain("restarts the gateway")
     expect(host.querySelector('[data-slot="settings-group-title"]')).toBeNull()
-    expect(host.textContent).not.toContain("pairing_not_configured")
+    expect(host.textContent).not.toContain("not_supported")
     const pair = host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
     expect(pair?.disabled).toBe(false)
   })
@@ -753,7 +753,7 @@ describe("Linked devices", () => {
           },
         ],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "outdated" },
         ],
       },
     }))
@@ -762,6 +762,7 @@ describe("Linked devices", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    expect(host.textContent).toContain("Older sign-in · set it up again")
     const enabled = (action: string) =>
       host.querySelector<HTMLButtonElement>(`[data-linked-action='${action}']`)?.disabled
     expect(enabled("approve")).toBe(false)
@@ -814,7 +815,7 @@ describe("Linked devices", () => {
         kind: "on",
         enrollments: [],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
         ],
       },
     }))

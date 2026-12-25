@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const choice = (label: string) => ({
   label,
@@ -39,8 +40,8 @@ export default story(
     )
     const seen = async () =>
       new Set(
-        (await client.conversation.read(conversationId)).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
     const asks = async (question: string) => {
@@ -58,14 +59,12 @@ export default story(
       })
       const before = await seen()
       const prompt = `ask: ${question}`
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       await waitForTurn(client, conversationId, before, prompt, abort, "the ask turn")
       const found = await waitFor(
         async () =>
-          (await client.conversation.list({})).conversations.find(
-            (each) => each.conversationId === conversationId,
+          (await client.sessions.list()).items.find(
+            (each) => each.sessionId === conversationId,
           )?.ask,
         (current) => current?.question === question,
         abort,
@@ -103,7 +102,7 @@ export default story(
     const outcome = async (askId: string, state: "decided" | "returned") =>
       waitFor(
         async () =>
-          (await client.conversation.decisions(conversationId)).decisions.find(
+          (await client.sessions.listDecisions({ sessionId: conversationId })).items.find(
             (each) => each.ask.askId === askId,
           )?.outcome,
         (found) => found?.state === state,

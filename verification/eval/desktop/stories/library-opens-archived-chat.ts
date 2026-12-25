@@ -13,7 +13,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -66,7 +66,7 @@ export default story(
 
     const row = page.locator(`[data-session-row="${chat}"]`).first()
     await row.waitFor()
-    await owner.conversation.archive(chat)
+    await owner.sessions.archive({ sessionId: chat })
     await row.waitFor({ state: "detached" })
     await openPlan("while the window runs")
 

@@ -1,8 +1,12 @@
 use crate::core::RunError;
+use nessa_auth::domain::OrganizationId;
+use nessa_conversation::application::ConversationService;
 use nessa_gateway::env::Environment;
 use nessa_gateway::product::ProductRouteState;
-use nessa_gateway::product::RegistryPresence;
+use nessa_mcp_authorization::application::team_connectors::ConnectorId;
+use nessa_mcp_authorization::application::team_credentials::ConnectorPresence;
 use nessa_mcp_authorization::application::team_owner::{ConsentSite, TeamConnectorOwner};
+use nessa_mcp_authorization::application::RecordFailure;
 use nessa_mcp_authorization::infrastructure::central_callback::{
     OneDeployment, RoutedCallbackHost,
 };
@@ -20,7 +24,34 @@ use url::Url;
 pub(crate) const LOCAL_DEPLOYMENT: &str = "local";
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
+struct Registered(Arc<ConversationService>);
+
+#[async_trait::async_trait]
+impl ConnectorPresence for Registered {
+    async fn present(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+    ) -> Result<bool, RecordFailure> {
+        let present = self.0.connector_present(organization, connector).await;
+        present.map_err(|_| RecordFailure::Unavailable)
+    }
+}
+
 pub(crate) async fn compose(
+    product: ProductRouteState,
+    leader: &super::leader::Leader,
+    config: &Environment,
+    bound: SocketAddr,
+    secrets: Option<&super::stores::secrets::DeploymentSecrets>,
+    github_app: Option<&super::github_app::TeamGithubApp>,
+) -> Result<ProductRouteState, RunError> {
+    let product = connect(product, leader, config, bound, secrets, github_app).await?;
+    let team = super::areas::team(&product);
+    Ok(product.with_areas(team))
+}
+
+async fn connect(
     product: ProductRouteState,
     leader: &super::leader::Leader,
     config: &Environment,
@@ -78,7 +109,7 @@ pub(crate) async fn compose(
         site.clone(),
     ));
     if let Some(service) = product.conversation.service.clone() {
-        let (owner, presence) = (owner.clone(), Arc::new(RegistryPresence(service)));
+        let (owner, presence) = (owner.clone(), Arc::new(Registered(service)));
         leader.scheduler().spawn(
             "team_connector_sweep",
             Box::pin(async move {

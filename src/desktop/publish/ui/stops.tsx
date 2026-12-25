@@ -17,7 +17,7 @@ import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import type { Sharing } from "./use-sharing"
 
-const support = "mailto:support@nessalabs.com"
+const support = "mailto:support@nessalabs.ai"
 
 export function Stop({
   source,

@@ -4,19 +4,19 @@ title: Order the Library by when each artifact was last opened or published
 kind: statechart
 status: implemented
 parent: gateway
-summary: artifact.opened writes the person's opened mark of an artifact in the
+summary: artifacts.markOpened writes the person's opened mark of an artifact in the
   artifact store, from the gateway clock, only when it moves forward by the limit artifact.opened_mark_forward and
-  only while the artifact is there. artifact.library with sort recent walks rows by
+  only while the artifact is there. artifacts.list with sort recent walks rows by
   max(the row's recent_ms, the person's mark), newest first, seq breaking ties,
   with a cursor of that key and seq. A row's recent_ms and a mark only move
   forward, and a new head takes a new seq, so a row only moves toward the front;
   a walk never gives a row twice and gives every row that did not move.
 sources:
   - design/features/gateway/artifact-store.md
-  - crates/nessa-conversation/src/application/service/artifact_library.rs
-  - crates/nessa-conversation/src/application/service/artifact_opened.rs
-  - crates/nessa-gateway/src/product/artifact_library.rs
-  - crates/nessa-gateway/src/product/artifact_opened.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifact_library.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs
+  - crates/nessa-gateway-work/src/artifacts/library.rs
+  - crates/nessa-gateway-work/src/artifacts/changes.rs
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-artifacts/src/infrastructure/sql
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
@@ -42,18 +42,18 @@ modelCheck:
 
 The Library's Recents tab (the desktop, phase 4) shows the artifacts a
 person opened or that were published lately, the latest first. This page
-covers the gateway side; the window's call of `artifact.opened` comes with
+covers the gateway side; the window's call of `artifacts.markOpened` comes with
 the desktop. The
 [artifact store](../../../../design/features/gateway/artifact-store.md) owns
 the rows, the marks and their order; this page owns what the order promises a
-walk of `artifact.library` with `sort: recent`.
+walk of `artifacts.list` with `sort: recent`.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Unmarked: first version / place = recent_ms
-    Unmarked --> Marked: artifact.opened, admitted and artifact there / mark = now
-    Marked --> Marked: artifact.opened past the forward limit / mark = now
-    Marked --> Marked: artifact.opened sooner, or clock behind the mark / nothing written
+    Unmarked --> Marked: artifacts.markOpened, admitted and artifact there / mark = now
+    Marked --> Marked: artifacts.markOpened past the forward limit / mark = now
+    Marked --> Marked: artifacts.markOpened sooner, or clock behind the mark / nothing written
     Unmarked --> Unmarked: new head / recent_ms = max(recent_ms, recorded_at), next seq
     Marked --> Marked: new head / recent_ms = max(recent_ms, recorded_at), next seq
     Unmarked --> [*]: artifact deleted
@@ -62,9 +62,9 @@ stateDiagram-v2
 
 ## Opened marks
 
-`artifact.opened {conversationId, artifactId}` is for the person's own
+`artifacts.markOpened {sessionId, artifactId}` is for the person's own
 window to call when it opens an artifact. The readers
-`artifact.library` admits may call it: both ask `library_reader`
+`artifacts.list` admits may call it: both ask `library_reader`
 (`read_access.rs`), which owns that rule. The chat is admitted with Cedar
 `ArtifactRead` for the person, the one authority on who reads a chat.
 
@@ -90,13 +90,13 @@ head's `recorded_at`; a new head takes `max(recent_ms, recorded_at)`; an
 unchanged head keeps it. So `recent_ms` only moves forward, also when the
 gateway clock stepped back between two versions.
 
-`artifact.library {sort: recent}` walks the rows by key `max(recent_ms, the
+`artifacts.list {sort: recent}` walks the rows by key `max(recent_ms, the
 caller's mark)`, newest first, with `seq` breaking ties. The cursor is the
 store's incarnation, the last row's key (`at`) and its `seq`; a page asked
 with another incarnation's cursor is refused, as for `sort: newest`, and a
 cursor without `at` (or one with `at` for `sort: newest`) is refused with
-`invalid_request`. Each row says the caller's `openedAt` when there is one, and its key as
-`recentAt`, so a client merging Recents pages from several gateways merges by
+`invalid_request`. Each row says the caller's `openedAtMs` when there is one, and its key as
+`recentAtMs`, so a client merging Recents pages from several gateways merges by
 the key the gateway ordered by rather than working it out.
 Admission, the filters, the bounds of a page and `whole` are the same as for
 `sort: newest`.

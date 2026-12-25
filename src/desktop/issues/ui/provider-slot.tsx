@@ -133,13 +133,13 @@ export function ProviderSlot({
           kind: "answer",
           request,
           answer: {
-            issueVersion: answer.issueVersion,
-            sourceVersion: answer.sourceVersion,
+            issueVersion: answer.issueRevision,
+            sourceVersion: answer.sourceRevision,
             ...(answer.opened
               ? {
                   page: {
                     issueId,
-                    issueVersion: answer.issueVersion,
+                    issueVersion: answer.issueRevision,
                     pageId: answer.opened.pageId,
                     page: answer.opened.page,
                   },

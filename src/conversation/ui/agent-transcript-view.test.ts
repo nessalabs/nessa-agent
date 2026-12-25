@@ -69,14 +69,14 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Check"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "running",
         parts: [
@@ -94,7 +94,7 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
       {
         id: "steer",
         from: "user",
-        executionId: "s",
+        turnId: "s",
         receipt: "delivered",
         content: textContent("Wait"),
         steeringTarget: "run",
@@ -103,7 +103,7 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Shell",
         kind: "execute",
@@ -141,7 +141,7 @@ it.each(["pending", "running", "completed", "failed"])(
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text: "",
           status: "cancelled",
           parts: [{ offset: 0, kind: "tool", text: "", toolId: "tool", noticeId: "" }],
@@ -149,7 +149,7 @@ it.each(["pending", "running", "completed", "failed"])(
       ],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "tool",
           title: "Shell",
           kind: "execute",
@@ -182,14 +182,14 @@ it.each([
         {
           id: "user",
           from: "user",
-          executionId: "run",
+          turnId: "run",
           receipt: "delivered",
           content: textContent("Inspect"),
         },
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text: "Done",
           status,
           parts: [
@@ -200,7 +200,7 @@ it.each([
         {
           id: "steer",
           from: "user",
-          executionId: "steer-run",
+          turnId: "steer-run",
           receipt: "delivered",
           content: textContent("Also inspect this"),
           steeringTarget: "run",
@@ -209,7 +209,7 @@ it.each([
       ],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "tool",
           title: "Shell",
           kind: "execute",
@@ -236,14 +236,14 @@ it("settles a thought-only activity from its source execution across steering", 
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Think"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -254,7 +254,7 @@ it("settles a thought-only activity from its source execution across steering", 
       {
         id: "steer",
         from: "user",
-        executionId: "steer-run",
+        turnId: "steer-run",
         receipt: "delivered",
         content: textContent("One more thing"),
         steeringTarget: "run",
@@ -387,7 +387,7 @@ it("keeps streamed whitespace inside a thought and omits a whole whitespace-only
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -437,7 +437,7 @@ it("keeps streamed whitespace inside a thought and omits a whole whitespace-only
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Shell",
         kind: "execute",
@@ -474,7 +474,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -488,7 +488,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "one",
         title: "One",
         kind: "execute",
@@ -497,7 +497,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
         status: "failed",
       },
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "two",
         title: "Two",
         kind: "execute",
@@ -526,14 +526,14 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
       {
         id: "pictures",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         // No text at all: the row must not depend on there being any.
         content: [
           {
             type: "image-reference",
             digest: `sha256:${"ab".repeat(32)}`,
-            mimeType: "image/png",
+            mediaType: "image/png",
             size: 2048,
           },
         ],
@@ -541,7 +541,7 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "A finder window.",
         status: "completed",
         parts: [
@@ -563,7 +563,7 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done.",
         status: "completed",
         parts: [
@@ -580,7 +580,7 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
       },
     ],
     ["one", "two"].map((toolId) => ({
-      executionId: "run",
+      turnId: "run",
       toolId,
       title: "Shell",
       kind: "execute",
@@ -608,7 +608,7 @@ it("keeps a failed tool in the expansion, where somebody can go looking for it",
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "I could not read it.",
         status: "completed",
         parts: [
@@ -625,7 +625,7 @@ it("keeps a failed tool in the expansion, where somebody can go looking for it",
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Read",
         kind: "execute",
@@ -648,7 +648,7 @@ it("keeps what the agent said on the way apart from what it thought", () => {
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "All set.",
         status: "completed",
         parts: [
@@ -691,7 +691,7 @@ it("keys the answer on the turn, so the bubble is not remounted as the turn goes
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text,
           status: "running",
           parts,
@@ -724,7 +724,7 @@ it("keeps interim Markdown exactly as written, boundary whitespace included", ()
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done.",
         status: "completed",
         parts: [
@@ -760,7 +760,7 @@ it("splits work around distinct local notices without changing their meaning", (
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -799,7 +799,7 @@ it("splits work around distinct local notices without changing their meaning", (
       },
     ],
     ["one", "two"].map((toolId) => ({
-      executionId: "run",
+      turnId: "run",
       toolId,
       title: toolId === "one" ? "Read" : "Shell",
       kind: "execute",
@@ -853,7 +853,7 @@ it("shows a hook notice beside a review notice that uses the same decimal", () =
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "cancelled",
         parts: [
@@ -904,7 +904,7 @@ it("shows a deadline notice beside a review notice that uses the same decimal", 
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "completed",
         parts: [
@@ -992,7 +992,7 @@ it("projects 200+ turns identically with explicit turnIndex and default lookup",
     },
   ]).flat()
   const tools = Array.from({ length: count }, (_, i) => ({
-    executionId: `exec-${i}`,
+    turnId: `exec-${i}`,
     toolId: `tool-${i}`,
     title: `Shell ${i}`,
     kind: "execute",

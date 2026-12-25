@@ -6,13 +6,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import {
   NessaRpcError,
-  type AppRight,
-  type AppUpdate,
-  type AppUpdateApproval,
-  type AppServerRuntime,
+  type PluginRight,
+  type PluginServerRuntime,
   type CheckedAppPackage,
-  type InstalledApp,
-} from "@nessa/client"
+  type InstalledPlugin,
+} from "@nessa/client/internal"
+import type { AppUpdate, AppUpdateApproval } from "../adapters/app-update"
 import {
   AppNotPlacedError,
   type InstalledAppsGateway,
@@ -93,7 +92,7 @@ afterEach(() => {
 function checked(
   appId: string,
   packageVersion: string,
-  server?: AppServerRuntime,
+  server?: PluginServerRuntime,
 ): CheckedAppPackage {
   return {
     package: {
@@ -101,12 +100,12 @@ function checked(
       assets: [{ path: "index.html", bytes: btoa("<h1>hi</h1>") }],
     },
     review: {
-      appId,
+      pluginId: appId,
       packageVersion,
       entrypoint: "index.html",
       assetCount: 1,
       digest: "a".repeat(64),
-      requestedCapabilities: server ? ["chats.read", "chats.change"] : [],
+      requestedCapabilities: server ? ["sessions.read", "sessions.change"] : [],
       desktop: [],
       views: server ? [] : [wholeAppView],
       trust: "local",
@@ -117,14 +116,14 @@ function checked(
 
 const updating: {
   onCheck: boolean
-  turnedOff: AppRight[]
+  turnedOff: PluginRight[]
   review: Partial<CheckedAppPackage["review"]>
 } = { onCheck: false, turnedOff: [], review: {} }
 
 /** A gateway that keeps what it installs, as the real one does. */
 function keeping() {
-  const installed = new Map<string, InstalledApp>()
-  const servers = new Map<string, AppServerRuntime>()
+  const installed = new Map<string, InstalledPlugin>()
+  const servers = new Map<string, PluginServerRuntime>()
   const gateway = {
     pageStarter: vi.fn(async (appId: string, version: string) => checked(appId, version)),
     review: vi.fn(async () => checked("x", "1").review),
@@ -132,13 +131,13 @@ function keeping() {
       void pkg
       expect(digest).toBe("a".repeat(64))
       const app = {
-        appId: "notes",
+        pluginId: "notes",
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
         commands: [],
       }
-      installed.set(app.appId, app)
+      installed.set(app.pluginId, app)
       return app
     }),
     update: vi.fn(
@@ -149,7 +148,7 @@ function keeping() {
       ): Promise<AppUpdate> => {
         const review = { ...checked("notes", "1.1.0").review, ...updating.review }
         const app = {
-          appId: "notes",
+          pluginId: "notes",
           packageVersion: "1.1.0",
           digest: review.digest,
           views: [wholeAppView],
@@ -157,7 +156,7 @@ function keeping() {
         }
         if (approval === undefined && !updating.onCheck)
           return { kind: "asked", review, turnedOff: updating.turnedOff, added: [] }
-        installed.set(app.appId, app)
+        installed.set(app.pluginId, app)
         return { kind: "updated", app, review }
       },
     ),
@@ -172,7 +171,7 @@ function keeping() {
     ),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
       const current = installed.get(appId) ?? {
-        appId,
+        pluginId: appId,
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
@@ -183,14 +182,14 @@ function keeping() {
       return updated
     }),
     permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
-    setPermission: vi.fn(async () => [] as AppRight[]),
+    setPermission: vi.fn(async () => [] as PluginRight[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
-      appId,
+      pluginId: appId,
       credentialId: `credential-${appId}`,
       credential: `secret-for-${appId}`,
-      capabilities: ["chats.read", "chats.change"] as AppRight[],
-      expiresAt: 1,
+      capabilities: ["sessions.read", "sessions.change"] as PluginRight[],
+      expiresAtSeconds: 1,
     })),
     revokeCredentials: vi.fn(async () => 1),
     stop: vi.fn(async (appId: string) => {
@@ -220,10 +219,10 @@ function Apps() {
     <>
       {listing.kind === "ready"
         ? listing.apps.map((app) => (
-            <section key={app.appId} data-app-page={app.appId}>
+            <section key={app.pluginId} data-app-page={app.pluginId}>
               <AppStanding app={app} />
               <AppRunButton app={app} changes={changes} />
-              <AppSettings app={app} name={app.appId} changes={changes} />
+              <AppSettings app={app} name={app.pluginId} changes={changes} />
             </section>
           ))
         : null}
@@ -232,7 +231,10 @@ function Apps() {
   )
 }
 
-async function addNotes(gateway: ReturnType<typeof keeping>, server?: AppServerRuntime) {
+async function addNotes(
+  gateway: ReturnType<typeof keeping>,
+  server?: PluginServerRuntime,
+) {
   if (server) gateway.servers_.set("notes", server)
   if (!add) throw new Error("this window cannot add apps")
   act(() => void add?.({ appId: "notes", digest: DIGEST, name: "Notes" }))
@@ -307,7 +309,7 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
   await addNotes(gateway)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "a".repeat(64) }),
     checked("notes", "1.0.0").package,
     expect.anything(),
   )
@@ -382,7 +384,7 @@ it("hands a new app with a server its credential, and only that app", async () =
 it("[PLUGIN-004|unit|all-gateway-asks-off] opens a server app whose person turned off every gateway ask, with no credential", async () => {
   const gateway = keeping()
   gateway.issueCredential.mockRejectedValue(
-    new NessaRpcError("app_requests_nothing", "App requests no capabilities"),
+    new NessaRpcError("plugin_requests_nothing", "App requests no capabilities"),
   )
   setUpAnswer = true
   draw(gateway)
@@ -446,21 +448,21 @@ it("hands a page no credential", async () => {
 it("says the chats an app started, and Stop ends the ones still running", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
     commands: [],
-    conversations: 3,
+    sessions: 3,
     running: 2,
   })
   gateway.installed_.set("maps", {
-    appId: "maps",
+    pluginId: "maps",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
     commands: [],
-    conversations: 0,
+    sessions: 0,
     running: 0,
   })
   draw(gateway)
@@ -487,12 +489,12 @@ it("says the chats an app started, and Stop ends the ones still running", async 
 it("asks the gateway to stop an app's chats even when none showed running", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
     commands: [],
-    conversations: 1,
+    sessions: 1,
     running: 0,
   })
   host.runningInstalledApps.mockResolvedValue(["notes"])
@@ -537,7 +539,7 @@ it("installs a published page through the same steps as Add, and nothing on Canc
   await expect(accepted).resolves.toBe(true)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenLastCalledWith(
-    expect.objectContaining({ appId: "benchmarks" }),
+    expect.objectContaining({ pluginId: "benchmarks" }),
     expect.anything(),
     expect.anything(),
   )
@@ -557,14 +559,14 @@ it("installs a published page through the same steps as Add, and nothing on Canc
 it("shows switches only for what an app asks for on this computer, and turns them through the host", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
     commands: [],
   })
   gateway.installed_.set("todo", {
-    appId: "todo",
+    pluginId: "todo",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -602,7 +604,7 @@ it("shows switches only for what an app asks for on this computer, and turns the
 it("says why a switch did not turn, and shows what the host holds after", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -634,7 +636,7 @@ it("says why a switch did not turn, and shows what the host holds after", async 
 it("hands no credential to a program this computer has not let run, and asks before it does", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -704,7 +706,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     ...asking,
     review: {
       ...asking.review,
-      requestedCapabilities: ["chats.read", "chats.read.everywhere"],
+      requestedCapabilities: ["sessions.read", "sessions.read.everywhere"],
       desktop: ["notifications", "tray"],
       views: [{ ...wholeAppView, places: ["sidebar", "pane"] }],
     },
@@ -717,9 +719,9 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     "Local app · not checked by Nessa",
   )
   expect(
-    document.querySelector('[data-setup-critical="chats.read.everywhere"]'),
+    document.querySelector('[data-setup-critical="sessions.read.everywhere"]'),
   ).not.toBeNull()
-  for (const name of ["chats.read", "tray"]) {
+  for (const name of ["sessions.read", "tray"]) {
     const toggle = document.querySelector<HTMLButtonElement>(
       `[data-setup-ask="${name}"] [role="switch"]`,
     )
@@ -728,7 +730,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   setUpAnswer = true
   await answerSheets()
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes" }),
+    expect.objectContaining({ pluginId: "notes" }),
     expect.anything(),
     ["notifications"],
   )
@@ -736,7 +738,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     expect.any(String),
     "req",
-    { turnedOff: ["chats.read", "chats.read.everywhere"], mountedSidebar: true },
+    { turnedOff: ["sessions.read", "sessions.read.everywhere"], mountedSidebar: true },
   )
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()
@@ -745,7 +747,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
 it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose setup didn't finish, only Uninstall", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -753,7 +755,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
-    appId: "maps",
+    pluginId: "maps",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -796,18 +798,18 @@ function probeInstallPage(gateway: InstalledAppsGateway) {
 it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a local app's new version, opened with what the person left off", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
     commands: [],
   })
   updating.review = {
-    requestedCapabilities: ["chats.read", "chats.change"],
+    requestedCapabilities: ["sessions.read", "sessions.change"],
     desktop: ["notifications", "tray"],
     digest: "b".repeat(64),
   }
-  updating.turnedOff = ["chats.change"]
+  updating.turnedOff = ["sessions.change"]
   host.installedAppGrants.mockResolvedValue({
     requested: ["notifications"],
     granted: [],
@@ -826,8 +828,8 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     document
       .querySelector(`[data-setup-ask="${name}"] [role="switch"]`)
       ?.getAttribute("aria-checked")
-  expect(switched("chats.read")).toBe("true")
-  expect(switched("chats.change")).toBe("false")
+  expect(switched("sessions.read")).toBe("true")
+  expect(switched("sessions.change")).toBe("false")
   expect(switched("notifications")).toBe("false")
   expect(switched("tray")).toBe("true")
   expect(document.querySelector("[data-setup-place]")).toBeNull()
@@ -846,10 +848,10 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
   await expect(accepted).resolves.toBe(true)
   expect(gateway.update).toHaveBeenLastCalledWith(expect.anything(), "u", {
     reviewedDigest: "b".repeat(64),
-    turnedOff: ["chats.change"],
+    turnedOff: ["sessions.change"],
   })
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "b".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "b".repeat(64) }),
     expect.anything(),
     ["tray"],
   )
@@ -859,7 +861,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
 it("installs a version on its check alone with no sheet, keeping this computer's grants", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -880,7 +882,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
   expect(sheetsShown).toEqual([])
   expect(gateway.update).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "c".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "c".repeat(64) }),
     expect.anything(),
     ["notifications"],
   )
@@ -890,7 +892,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
 it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to this computer in the order they were made", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -919,7 +921,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
     return {
       kind: "updated",
       app: {
-        appId: "notes",
+        pluginId: "notes",
         packageVersion: "1.1.0",
         digest: review.digest,
         views: [wholeAppView],
@@ -948,7 +950,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
 it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a replaced gateway answers late", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -982,7 +984,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a rep
 it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed here when this computer's grants can't be read", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
@@ -998,8 +1000,8 @@ it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed 
   expect(await refused).toBeInstanceOf(AppNotPlacedError)
 })
 
-const notes = (over: Partial<InstalledApp> = {}): InstalledApp => ({
-  appId: "notes",
+const notes = (over: Partial<InstalledPlugin> = {}): InstalledPlugin => ({
+  pluginId: "notes",
   packageVersion: "1.0.0",
   digest: DIGEST,
   views: [wholeAppView],
@@ -1050,8 +1052,8 @@ it("[PLUGIN-022|test|app-page-settles-it] shows the app in the sidebar and takes
 
 it("[PLUGIN-022|test|one-change-at-a-time] starts no second change, of this app or another, while one runs", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", notes({ running: 1, conversations: 1 }))
-  gateway.installed_.set("maps", notes({ appId: "maps" }))
+  gateway.installed_.set("notes", notes({ running: 1, sessions: 1 }))
+  gateway.installed_.set("maps", notes({ pluginId: "maps" }))
   let end: () => void = () => undefined
   gateway.stop.mockImplementationOnce(
     () => new Promise<number>((resolve) => (end = () => resolve(1))),
@@ -1148,21 +1150,21 @@ it.each([true, false])(
   async (leaves) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["chats.read"] as AppRight[]
+    const requested = ["sessions.read"] as PluginRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
     let refuse: (cause: Error) => void = () => undefined
     gateway.setPermission.mockImplementationOnce(
-      () => new Promise<AppRight[]>((_, reject) => (refuse = reject)),
+      () => new Promise<PluginRight[]>((_, reject) => (refuse = reject)),
     )
     const { leave, told } = drawWith(
       gateway,
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="chats.read"] [role="switch"]')
+    await press('[data-app-permission="sessions.read"] [role="switch"]')
     expect(gateway.setPermission).toHaveBeenCalledTimes(1)
     if (leaves) leave()
-    refuse(new NessaRpcError("forbidden", "no"))
+    refuse(new NessaRpcError("not_allowed", "no"))
     await settle()
     expect(told()).toEqual(
       leaves
@@ -1239,9 +1241,9 @@ it.each([true, false])(
   async (replaced) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["chats.read"] as AppRight[]
+    const requested = ["sessions.read"] as PluginRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
-    gateway.setPermission.mockResolvedValueOnce(["chats.read"] as AppRight[])
+    gateway.setPermission.mockResolvedValueOnce(["sessions.read"] as PluginRight[])
     let refuse: (cause: Error) => void = () => undefined
     gateway.read.mockImplementationOnce(
       () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
@@ -1251,7 +1253,7 @@ it.each([true, false])(
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="chats.read"] [role="switch"]')
+    await press('[data-app-permission="sessions.read"] [role="switch"]')
     await settle()
     expect(gateway.read).toHaveBeenCalledTimes(1)
     leave()

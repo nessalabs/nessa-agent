@@ -3,19 +3,18 @@ use crate::application::{
     ConversationListing, DecisionChangeRecord, DecisionScreenInput, DecisionScreenOutcome,
     HelperNotesEditInput, HelperSettingsFlags, Reader, SubmissionMode, SubmittedMessage,
 };
+use nessa_agent_domain::agent_execution::executions::{
+    GrantInitiator, Initiation, SharedInitiator,
+};
+use nessa_agent_engine::handles::{HostTurn, NewTurn};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_conversation_core::decision_helper::{
     EasyChoices, ScreeningVerdictKind, ANSWERED_LISTED_MS, MAX_DECISION_CHANGES,
 };
 use nessa_local_database::rusqlite::{Connection, OptionalExtension};
-use nessa_protocol::conversation::view::{OwnerDecisionOutcome, SettleKind};
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::commands::MutationFailure;
-use nessa_sdk::application::agent_execution::executions::{ExecutionRequest, Submitter};
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, GrantInitiator, Initiation, SharedInitiator,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::view::{OwnerDecisionOutcome, SettleKind};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -779,8 +778,10 @@ async fn spec_dhlp_004_one_failed_turn_does_not_hold_up_the_next() {
     }
     *h.provider.open_failure.lock().unwrap() = Some(AgentError::Unsupported("once".into()));
     h.service.dispatch_owed_helper_turns().await;
-    assert_eq!(decision_cell(&h, "learn_closed_at_ms", &key('1')), None);
+    assert!(h.provider.open_failure.lock().unwrap().is_none());
     assert!(decision_cell(&h, "learn_closed_at_ms", &key('2')).is_some());
+    h.service.dispatch_owed_helper_turns().await;
+    assert!(decision_cell(&h, "learn_closed_at_ms", &key('1')).is_some());
 }
 
 #[tokio::test]
@@ -1706,19 +1707,13 @@ async fn spec_dhlp_012_a_change_dropped_with_its_share_leaves_the_decision() {
     let live = h.service.live(&asking).await.unwrap();
     let _queued = live
         .agent
-        .enqueue(
-            ExecutionRequest {
-                execution_id: ExecutionId::new("shared").unwrap(),
-                user_message: UserMessage::text_only(
-                    PromptText::new("Use the other one.").unwrap(),
-                ),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 1,
-            },
-            Submitter::new(
-                kai.actor().unwrap(),
-                Initiation::shared(SharedInitiator::new("kai").unwrap()),
-            ),
+        .acting_as(kai.actor().unwrap().into())
+        .send(
+            NewTurn::new("Use the other one.")
+                .id("shared")
+                .host(HostTurn::new(Initiation::shared(
+                    SharedInitiator::new("kai").unwrap(),
+                ))),
         )
         .await
         .unwrap();
@@ -1753,7 +1748,7 @@ async fn spec_dhlp_012_a_change_is_the_persons_own_turn() {
         .await
         .unwrap();
     let reader = caller("org", "owner", "read");
-    let mut history = Vec::new();
+    let mut history = Default::default();
     eventually("the change is in the settled history", async || {
         history = h
             .service

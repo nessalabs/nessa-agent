@@ -63,7 +63,11 @@ const image = (id: string, size = 3): FileAttachment => ({
     path: null,
   }),
 })
-const reference = (size = 3) => ({ digest: DIGEST, mimeType: "image/png" as const, size })
+const reference = (size = 3) => ({
+  digest: DIGEST,
+  mediaType: "image/png" as const,
+  size,
+})
 /** A draft holding one image the gateway has taken. */
 function stored(id = "a") {
   let tabs = attachFiles(
@@ -109,6 +113,8 @@ const capabilities: ConversationCapabilities = {
 const remote = {
   artifacts: [],
   notes: [],
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask" as const,
   approvalModes: [
     {
@@ -339,7 +345,7 @@ describe("a draft file's upload state", () => {
     }
     const stored = {
       digest: `sha256:${"cd".repeat(32)}`,
-      mimeType: "image/jpeg" as const,
+      mediaType: "image/jpeg" as const,
       size: 400_000,
     }
     const uploading = changeUpload(
@@ -370,7 +376,7 @@ describe("a draft file's upload state", () => {
     ["something that is not a digest", { ...reference(), digest: "sha256:ABC" }],
     [
       "an encoding no message names",
-      { ...reference(), mimeType: "image/heic" as "image/png" },
+      { ...reference(), mediaType: "image/heic" as "image/png" },
     ],
     ["nothing at all", reference(0)],
   ])("fails, rather than stores, a reference to %s", (_name, claimed) => {
@@ -1232,7 +1238,7 @@ describe("originals kept to paint sent turns", () => {
         conversations: tabs.conversations.map((conversation) => ({
           ...conversation,
           turns: conversation.turns.map((turn) =>
-            turn.from === "user" && turn.executionId === `e${index}`
+            turn.from === "user" && turn.turnId === `e${index}`
               ? { ...turn, receipt }
               : turn,
           ),

@@ -1,4 +1,4 @@
-import { deadlinePendingLine, permissionTargets } from "@nessa/client"
+import { deadlinePendingLine, permissionTargets } from "@nessa/client/internal"
 import { historyExtent, historyNotices, type Conversation } from "../model"
 import { controlConversation, refollowConversation } from "../adapters/store/slice"
 import { useConversationDispatch } from "../adapters/store/hooks"
@@ -35,7 +35,7 @@ export function ConversationControls({
   const targets =
     remote && conversation.serverConversationId
       ? permissionTargets({
-          conversationId: conversation.serverConversationId,
+          sessionId: conversation.serverConversationId,
           permissions: remote.permissions,
         })
       : []
@@ -51,7 +51,7 @@ export function ConversationControls({
         // Listed, but what it shows is still being read: nothing is offered
         // on a review nobody has seen (`reviewDetails`).
         <ToolApproval
-          key={waiting.review}
+          key={waiting.reviewId}
           variant="floating"
           aria-label={`Approve ${waiting.toolName}`}
           aria-busy={!waiting.failed}
@@ -88,8 +88,8 @@ export function ConversationControls({
           // The review's key beside its ids: one opened again under the same
           // ids is a new card.
           key={JSON.stringify([
-            permission.review,
-            permission.executionId,
+            permission.reviewId,
+            permission.turnId,
             permission.permissionId,
           ])}
           variant="floating"

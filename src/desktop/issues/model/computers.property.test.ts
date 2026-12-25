@@ -43,11 +43,11 @@ const channels: readonly (Placed & {
   readonly name: string
   readonly gatewayId?: string
 })[] = [
-  { id: "gateway-conversations", name: "Conversations" },
+  { id: "gateway-conversations", name: "No project" },
   { id: "p1", name: "nessa-agent" },
-  { id: "gw:dev:gateway-conversations", name: "Conversations", gatewayId: "dev" },
+  { id: "gw:dev:gateway-conversations", name: "No project", gatewayId: "dev" },
   { id: "gw:dev:p2", name: "ml", gatewayId: "dev" },
-  { id: "gw:gpu:gateway-conversations", name: "Conversations", gatewayId: "gpu" },
+  { id: "gw:gpu:gateway-conversations", name: "No project", gatewayId: "gpu" },
   { id: "gw:gone:p3", name: "left", gatewayId: "gone" },
   {
     id: "p4",

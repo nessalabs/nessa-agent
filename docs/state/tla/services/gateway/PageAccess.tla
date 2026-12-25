@@ -153,7 +153,7 @@ Elsewhere ==
   /\ UNCHANGED <<last, asked, done, aims, chooser, record, moving, run, leaked, theirs>>
 
 \* The person asks for what the page already is: a first publish, or
-\* page.setAccess. Nothing is sent, and what was pending no longer counts.
+\* pages.setAccess. Nothing is sent, and what was pending no longer counts.
 Choose ==
   /\ ~theirs /\ run = Idle /\ asked["b"] = None
   /\ <<record, chosen, moving, chooser, last>> # <<mode, mode, None, "other", None>>

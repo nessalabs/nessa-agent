@@ -12,6 +12,7 @@ import {
 } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 const MAX_VERSIONS: number = JSON.parse(
   readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
@@ -28,7 +29,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -54,10 +55,10 @@ export default story(
       await refusal(
         revise(owner, chat, log.artifactId, MAX_VERSIONS, `# ${TITLE}\n\nmore\n`),
       ),
-      "version_cap",
+      "version_limit_reached",
     )
-    const { versions } = await owner.artifacts.versions({
-      conversationId: chat,
+    const { versions } = await everyVersion(owner, {
+      sessionId: chat,
       artifactId: log.artifactId,
     })
     assert.deepEqual(
@@ -70,7 +71,10 @@ export default story(
     await openArtifactWithoutLiveText(page, chat, NAME, abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
-    await artifact.locator('[contenteditable="true"]').getByText("200").click()
+    await artifact
+      .locator('[data-slate-editor][contenteditable="true"]')
+      .getByText("200")
+      .click()
     await page.keyboard.press("End")
     await page.keyboard.type(" more")
     await artifact.locator('[data-artifact-action="edit"]').click()

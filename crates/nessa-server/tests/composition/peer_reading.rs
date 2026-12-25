@@ -18,10 +18,6 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
-use crate::conversation::infrastructure::{
-    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
-    NessaRecordReadSource, TestReadGate,
-};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
@@ -42,6 +38,10 @@ use nessa_auth::domain::{
 use nessa_client_core::retained::{
     FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
 };
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
+    NessaRecordReadSource, TestReadGate,
+};
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_peer_gateways::application::{
     CacheState, PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerAuditUnavailable, PeerHolding,
@@ -52,13 +52,12 @@ use nessa_peer_gateways::infrastructure::{
     PeerEntry, PeerError, PeerPhase, PeerPoller, PeerRecord, PeerSync, PollInputs, PollPolicy,
     SyncState, TcpPeerConnector, AUDIT_DEADLINE, READS_AT_ONCE,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::SessionStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sync::replication::domain::Id;
+use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::future::pending;
 use std::net::SocketAddr;
@@ -86,13 +85,6 @@ const PROMPT: Duration = Duration::from_secs(2);
 
 pub(super) fn uuid() -> String {
     Uuid::new_v4().to_string()
-}
-
-pub(super) struct NoAgents;
-impl crate::agents::application::AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
-        None
-    }
 }
 
 /// A registry with one owner who may manage credentials and read and write
@@ -140,11 +132,10 @@ pub(super) async fn owned(
             credential_id: uuid(),
             issued_at: SystemClock.unix_seconds(),
             expires_at: None,
-            grants: [
-                "conversation.read",
-                "conversation.write",
-                "credential.manage",
-            ]
+            grants: nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+                "sessions.history",
+                "artifacts.read",
+            ]))
             .into_iter()
             .map(grant)
             .collect(),
@@ -270,8 +261,9 @@ impl Peer {
             ProductDependencies {
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 verifier: auth.clone(),
@@ -279,7 +271,9 @@ impl Peer {
                 clock: Arc::new(SystemClock),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 uptime_clock: RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(
+                    nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+                ),
             },
         )
         .with_passive_read(
@@ -341,8 +335,7 @@ impl Peer {
             ))
             .await
             .unwrap();
-        let session =
-            nessa_sdk::domain::agent_execution::sessions::SessionId::new(id.to_string()).unwrap();
+        let session = nessa_sdk::sessions::SessionId::new(id.to_string()).unwrap();
         drop(self.storage.open(session).await.unwrap());
         id
     }
@@ -1167,9 +1160,6 @@ async fn reads(refuse: bool) {
     b.poll_until(revoked).await;
     b.peers.forget(key, &b.owner).await.unwrap();
 
-    // R14: B enrolls once more and is approved. Forgetting A while a read of
-    // it is held stops that read and goes ahead, rather than answering
-    // `peer_busy`: the record and the cache are gone.
     let (_, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     follow_granted(&b, key, std::slice::from_ref(&y)).await;
@@ -1346,12 +1336,6 @@ async fn records_land_in_turn_order() {
     stop(a).await;
 }
 
-/// R18: a store that stalls holds an owner command no longer than its own
-/// audit deadline. The cycle's record is queued under the turn and the
-/// writer stalls on it; the forget's intent waits behind it, in order, and is
-/// answered `peer_audit_unavailable` once B's clock passes the deadline, with
-/// nothing removed. Once the store answers, every record lands in sequence
-/// and the forget goes ahead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stalled_audit_never_holds_an_owner_command() {
     stalled_audit(None, false, None).await;
@@ -1424,8 +1408,6 @@ async fn stalled_audit(
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     let conversation = a.conversation().await;
-    // Store the rule directly. `peer.follow` would take the stalled audit's
-    // next sequence and never return.
     b.peers
         .records()
         .apply_follow(
@@ -1587,10 +1569,6 @@ fn filler() -> PeerAuditRecord {
     }
 }
 
-/// R21: a full audit queue answers at once, on a clock that never moves. An
-/// owner command is refused `peer_audit_unavailable` before it dials or
-/// removes anything; a poller change still lands, and its record, refused,
-/// is logged and never written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     let directory = tempfile::tempdir().unwrap();
@@ -1908,9 +1886,9 @@ async fn first_sync_before_observation(
         ..POLICY
     };
     let observation = HANDSHAKE.saturating_sub(Duration::from_secs(2));
-    let source = Duration::from_millis(nessa_protocol::product::generated::PASSIVE_READ_TIMEOUT_MS);
+    let source = Duration::from_millis(nessa_product_values::limits::PASSIVE_READ_TIMEOUT_MS);
     let request =
-        Duration::from_millis(nessa_protocol::product::generated::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
+        Duration::from_millis(nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
     let critical = source.checked_sub(observation + PROMPT).unwrap().min(WAIT);
     assert!(critical + observation < source.min(request).min(policy.read_budget));
     let (startup, bootstrap) = match start {
@@ -2558,11 +2536,9 @@ fn grant_rows(directory: &Path) -> Vec<String> {
 /// More than one retained-driver slice (16 pages of 16 records). A single
 /// explicit open must resume its transient checkpoint rather than start over.
 async fn long_follow_transcript(peer: &Peer, conversation: &ConversationId) {
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-    use nessa_sdk::application::agent_execution::sessions::{SessionChange, SessionSaveUnit};
-    use nessa_sdk::domain::agent_execution::sessions::{
-        ExecutionSessionId, ProviderContext, SessionId,
-    };
+    use nessa_sdk::providers::ProviderIdentity;
+    use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
+    use nessa_sdk::sessions::{SessionChange, SessionSaveUnit};
     let id = SessionId::new(conversation.to_string()).unwrap();
     let lease = peer.storage.open(id.clone()).await.unwrap();
     let mut units = vec![SessionSaveUnit::new(vec![SessionChange::Opened {
@@ -2998,7 +2974,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));
@@ -3020,7 +2996,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(!ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));

@@ -110,6 +110,23 @@ export const probes = [
       ),
   },
   {
+    document: "client-connection",
+    name: "Give up a gateway after two silent steps",
+    expectedRules: ["AnsweringGatewayIsKept"],
+    mutate: (spec) => replaceExactlyOnce(spec, "AnswerWithin == 3", "AnswerWithin == 2"),
+  },
+  {
+    document: "client-connection",
+    name: "Stay connected a step longer than allowed",
+    expectedRules: ["SilenceEndsTheConnection"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "asked /\\ quiet + 1 = AnswerWithin",
+        "asked /\\ quiet = AnswerWithin",
+      ),
+  },
+  {
     document: "client-commands",
     name: "Settle a new wire request with an old reply",
     expectedRules: ["ReplyNeedsCurrentWire"],
@@ -129,6 +146,17 @@ export const probes = [
         spec,
         'Register == phase = "Opening" /\\ grant /\\ phase\' = "Open" /\\ UNCHANGED <<grant, listed, physicalReleased>>',
         'Register == phase = "Opening" /\\ phase\' = "Open" /\\ UNCHANGED <<grant, listed, physicalReleased>>',
+      ),
+  },
+  {
+    document: "mcp-sessions",
+    name: "Revoke a grant and leave its open session",
+    expectedRules: ["NoOpenAfterRevoke"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'phase\' = (IF phase = "Opening" THEN "Opening" ELSE "Closed")',
+        "phase' = phase",
       ),
   },
   {
@@ -272,17 +300,6 @@ export const probes = [
         spec,
         'Reconcile == phase \\in {"ResetPending", "ResetObserved"} /\\ incarnation = 1 /\\ phase\' = "CleanupPending" /\\ resetAck\' = TRUE /\\ UNCHANGED <<incarnation, request, cleanup, access>>',
         'Reconcile == phase \\in {"ResetPending", "ResetObserved"} /\\ phase\' = "CleanupPending" /\\ resetAck\' = TRUE /\\ UNCHANGED <<incarnation, request, cleanup, access>>',
-      ),
-  },
-  {
-    document: "client-subscriptions",
-    name: "Admit the next abandoned-target subscription before cleanup",
-    expectedRules: ["AbortedOpenClosedBeforeNext"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        'NextOpen == phase = "Closed" /\\ closeDone /\\ nextSent\' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>',
-        "NextOpen == TRUE /\\ nextSent' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>",
       ),
   },
   {

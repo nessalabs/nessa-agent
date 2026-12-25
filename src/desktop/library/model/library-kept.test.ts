@@ -14,11 +14,11 @@ const doc = (
   artifactId: name,
   about: {
     name: `${name}.md`,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 1,
     version: 2,
     digest: name,
-    recordedAt,
+    recordedAtMs: recordedAt,
     openedAt,
     publisher: "agent",
     conversationId: "chat",

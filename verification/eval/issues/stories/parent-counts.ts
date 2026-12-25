@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { Issue } from "@nessa/client"
+import type { Issue } from "@nessa/client/internal"
 import { story } from "../../src/index.ts"
 import { asOwner, everyIssue } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
@@ -13,15 +13,19 @@ export default story(
   },
   async ({ people }) => {
     await asOwner(people, async (client) => {
-      const parent = await client.issues.create({ projectId: "default", title: "Parent" })
+      const parent = (
+        await client.issues.create({ projectId: "default", title: "Parent" })
+      ).issue
       const children: Issue[] = []
       for (const name of ["one", "two", "three"])
         children.push(
-          await client.issues.create({
-            projectId: "default",
-            title: `Child ${name}`,
-            parent: parent.issueId,
-          }),
+          (
+            await client.issues.create({
+              projectId: "default",
+              title: `Child ${name}`,
+              parentIssueId: parent.issueId,
+            })
+          ).issue,
         )
       const counts = async () => {
         const card = (await everyIssue(client)).find(
@@ -32,25 +36,25 @@ export default story(
       }
       assert.deepEqual(await counts(), { children: 3, done: 0 })
       await client.issues.setStatus({
-        issue: children[0].issueId,
-        version: children[0].version,
+        issueId: children[0].issueId,
+        ifRevision: children[0].revision,
         action: "close",
       })
       assert.deepEqual(await counts(), { children: 3, done: 1 })
       await client.issues.setStatus({
-        issue: children[1].issueId,
-        version: children[1].version,
+        issueId: children[1].issueId,
+        ifRevision: children[1].revision,
         action: "cancel",
       })
       assert.deepEqual(await counts(), { children: 3, done: 1 })
       await client.issues.update({
-        issue: children[2].issueId,
-        version: children[2].version,
-        parent: null,
+        issueId: children[2].issueId,
+        ifRevision: children[2].revision,
+        parentIssueId: null,
       })
       assert.deepEqual(await counts(), { children: 2, done: 1 })
-      const named = (await client.issues.read(parent.issueId)).entries.filter((entry) =>
-        JSON.stringify(entry.event ?? {}).includes(children[0].issueId),
+      const named = (await client.issues.get({ issueId: parent.issueId })).entries.filter(
+        (entry) => JSON.stringify(entry.event ?? {}).includes(children[0].issueId),
       )
       assert.ok(named.length > 0, "the parent's timeline names its sub-issue")
     })

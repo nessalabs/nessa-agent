@@ -94,6 +94,8 @@ const HOST_EVENTS = {
   browserPermission: "nessa://browser-permission",
   browserOpenTab: "nessa://browser-open-tab",
   browserInput: "nessa://browser-input",
+  browserRepainted: "nessa://browser-repainted",
+  browserSwipe: "nessa://browser-swipe",
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
 } as const
@@ -396,6 +398,18 @@ export async function setDesktopZoom(zoom: number): Promise<void> {
   await invoke("desktop_zoom", { zoom })
 }
 
+export async function moveWindow(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("plugin:window|start_dragging")
+}
+
+export async function toggleWindowZoom(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("plugin:window|internal_toggle_maximize")
+}
+
 export async function setDesktopColorScheme(
   choice: "system" | "light" | "dark",
 ): Promise<void> {
@@ -485,20 +499,11 @@ export async function flushCompositor() {
 
 /** Stage-scoped shortcuts cache (or null outside Tauri — use bundled defaults). */
 export async function loadShortcuts(): Promise<
-  import("@nessa/client").ShortcutsDocument | null
+  import("@nessa/client/internal").ShortcutsDocument | null
 > {
   if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("load_shortcuts")
-}
-
-/** Persist configured shortcuts and re-register global summon on the host. */
-export async function applyShortcuts(
-  document: import("@nessa/client").ShortcutsDocument,
-): Promise<void> {
-  if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("apply_shortcuts", { document })
 }
 
 /**
@@ -1064,7 +1069,6 @@ export async function onLinkNotOpened(handler: (link: LinkNotOpened) => void) {
 export const NOTICE_ACCESS = ["unsupported", "not-asked", "allowed", "denied"] as const
 export type NoticeAccess = (typeof NOTICE_ACCESS)[number]
 
-/** Which waiting review a notice is for, as `permission.reviewWaiting` names it. */
 export interface NoticeReview {
   readonly conversationId: string
   readonly executionId: string
@@ -1654,14 +1658,14 @@ export async function chooseAppFolder(): Promise<HostAppPackage | null> {
 }
 
 export async function acceptAppSetup(
-  review: { readonly appId: string; readonly digest: string },
+  review: { readonly pluginId: string; readonly digest: string },
   pkg: HostAppPackage,
   accepted: readonly string[],
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("installed_app_accept", {
-    appId: review.appId,
+    appId: review.pluginId,
     package: pkg,
     digest: review.digest,
     accepted,
@@ -1997,10 +2001,8 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
-  storeBack?: boolean
-  storeForward?: boolean
   blocked?: string | null
-  passkeyFallback?: boolean
+  passkeyAsks?: number
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" } | { kind: "helpers" }
@@ -2074,13 +2076,44 @@ export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer
   }
 }
 
+export interface PopupWindow {
+  readonly id: number
+  readonly size: { readonly width: number; readonly height: number } | null
+}
+
 export interface BrowserPopup {
   key: string
-  open: boolean
+  open: readonly PopupWindow[]
+}
+
+export type PopupAct =
+  | { kind: "place"; bounds: PreviewBounds | null }
+  | { kind: "read" | "snapshot" | "close" }
+
+function popupWindow(value: unknown): PopupWindow | null {
+  if (!value || typeof value !== "object") return null
+  const { id, size } = value as { id?: unknown; size?: unknown }
+  if (typeof id !== "number") return null
+  if (!Array.isArray(size)) return { id, size: null }
+  const [width, height] = size as unknown[]
+  return typeof width === "number" && typeof height === "number"
+    ? { id, size: { width, height } }
+    : { id, size: null }
+}
+
+export function popupNotice(value: unknown): BrowserPopup | null {
+  if (!value || typeof value !== "object") return null
+  const { key, open } = value as { key?: unknown; open?: unknown }
+  if (typeof key !== "string" || !Array.isArray(open)) return null
+  const windows = open.map(popupWindow)
+  return windows.includes(null)
+    ? null
+    : { key, open: windows.filter((each) => each !== null) }
 }
 
 export interface BrowserPasskey {
   key: string
+  asks: number
 }
 
 export async function listenBrowserPasskey(
@@ -2090,23 +2123,24 @@ export async function listenBrowserPasskey(
   const { listen } = await import("@tauri-apps/api/event")
   return listen<unknown>(HOST_EVENTS.browserPasskey, ({ payload }) => {
     if (!payload || typeof payload !== "object") return
-    const key = (payload as { key?: unknown }).key
-    if (typeof key === "string") handler({ key })
+    const { key, asks } = payload as Partial<Record<string, unknown>>
+    if (typeof key === "string" && typeof asks === "number") handler({ key, asks })
   })
 }
 
-export function blockedNotice(value: unknown): { key: string; message: string } | null {
+export type BrowserBlocked = { key: string; message: string }
+
+export function blockedNotice(value: unknown): BrowserBlocked | null {
   if (!value || typeof value !== "object") return null
   if (!Object.hasOwn(value, "key") || !Object.hasOwn(value, "message")) return null
-  const key = (value as { key: unknown }).key
-  const message = (value as { message: unknown }).message
+  const { key, message } = value as Partial<Record<string, unknown>>
   if (typeof key !== "string" || typeof message !== "string" || message.length === 0)
     return null
   return { key, message }
 }
 
 export async function listenBrowserBlocked(
-  handler: (notice: { key: string; message: string }) => void,
+  handler: (notice: BrowserBlocked) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
@@ -2122,10 +2156,8 @@ export async function listenBrowserPopup(
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
   return listen<unknown>(HOST_EVENTS.browserPopup, ({ payload }) => {
-    if (!payload || typeof payload !== "object") return
-    const key = (payload as { key?: unknown }).key
-    const open = (payload as { open?: unknown }).open
-    if (typeof key === "string" && typeof open === "boolean") handler({ key, open })
+    const notice = popupNotice(payload)
+    if (notice) handler(notice)
   })
 }
 
@@ -2174,16 +2206,9 @@ export async function previewPane(
     | { kind: "place"; bounds: PreviewBounds | null }
     | { kind: "snapshot"; full?: boolean }
     | { kind: "zoom"; factor: number }
+    | { kind: "popup"; id: number; act: PopupAct }
     | {
-        kind:
-          | "read"
-          | "print"
-          | "back"
-          | "forward"
-          | "reload"
-          | "openInBrowser"
-          | "close"
-          | "closePopup"
+        kind: "read" | "glance" | "print" | "reload" | "openInBrowser" | "close"
       },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")

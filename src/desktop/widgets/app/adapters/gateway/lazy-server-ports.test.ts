@@ -1,53 +1,53 @@
-import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client"
+import { mcpAppDeadlines } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { AppAddress } from "../../application/ports"
+import type { AppGateway } from "./app-gateway"
 import { lazyServerPorts } from "./lazy-server-ports"
 
 const address: AppAddress = {
   sessionId: "session",
   server: "tools",
-  app: { executionId: "execution", toolId: "tool", instanceId: "mount" },
+  app: { turnId: "execution", toolId: "tool", instanceId: "mount" },
 }
 
-function ports(api: Partial<McpAppsApi>) {
-  return lazyServerPorts(api as McpAppsApi, { after: () => () => {} }, () => "request")
+function ports(api: Partial<AppGateway>) {
+  return lazyServerPorts(api as AppGateway, { after: () => () => {} }, () => "request")
 }
 
 describe("lazyServerPorts", () => {
   it("sends each request once its code has loaded", async () => {
     const callTool = vi.fn(async () => ({ resultJson: '{"done":true}' }))
     const releaseApp = vi.fn(async () => {})
-    const { server } = ports({ callTool, releaseApp } as unknown as Partial<McpAppsApi>)
+    const { server } = ports({
+      callMcpAppTool: callTool,
+      releaseMcpApp: releaseApp,
+    } as unknown as Partial<AppGateway>)
     expect(await server.callTool(address, "get", { a: 1 })).toEqual({
       kind: "ok",
       result: { done: true },
     })
     await server.release(address)
-    expect(callTool).toHaveBeenCalledWith(
-      "session",
-      address.app,
-      "tools",
-      "get",
-      '{"a":1}',
-    )
-    expect(releaseApp).toHaveBeenCalledWith("session", address.app, {
-      requestId: "request",
+    expect(callTool).toHaveBeenCalledWith({
+      sessionId: "session",
+      mountId: address.app,
+      server: "tools",
+      tool: "get",
+      argumentsJson: '{"a":1}',
     })
+    expect(releaseApp).toHaveBeenCalledWith(
+      { sessionId: "session", mountId: address.app },
+      { requestId: "request" },
+    )
   })
 
   it("keeps a mount's context updates in the order they were asked", async () => {
     const sent: string[] = []
-    const updateModelContext = async (
-      _session: string,
-      _app: unknown,
-      _server: string,
-      update: { text?: string },
-    ) => {
+    const updateModelContext = async (update: { text?: string }) => {
       sent.push(update.text ?? "")
     }
     const { conversation } = ports({
-      updateModelContext,
-    } as unknown as Partial<McpAppsApi>)
+      setMcpAppModelContext: updateModelContext,
+    } as unknown as Partial<AppGateway>)
     const { signal } = new AbortController()
     const update = (text: string) =>
       conversation.updateModelContext(
@@ -62,7 +62,7 @@ describe("lazyServerPorts", () => {
   it("waits as long as the ports it loads", async () => {
     const { server, conversation } = ports({})
     const loaded = await import("./server-ports")
-    const api = {} as McpAppsApi
+    const api = {} as AppGateway
     expect(server.callWithin).toBe(
       loaded.gatewayAppServer(
         api,

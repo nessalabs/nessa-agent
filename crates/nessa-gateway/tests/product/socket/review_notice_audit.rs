@@ -3,9 +3,9 @@ use crate::conversation::application::{
     ConversationError, ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditRecord,
     ReviewNoticeClock as AuditClock, ReviewNoticeSleep,
 };
-use crate::conversation::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
 use crate::conversation_test_support::{ObservedPolicy, RecordingReviewNoticeAudit};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_conversation_stores::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -335,8 +335,8 @@ async fn review_notice_disabled_recipient_closes_after_audit() {
     else {
         panic!("disabled recipient must close before disclosure")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-    assert_eq!(close.code, SessionCloseReason::AuthorizationLost);
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+    assert_eq!(close.code, ConnectionCloseReason::AuthorizationLost);
     timeout(Duration::from_secs(2), task)
         .await
         .unwrap()
@@ -509,8 +509,8 @@ async fn review_notice_continuous_change_has_bounded_selection_attempts() {
     else {
         panic!("continuous selection changes must close without disclosure")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-    assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+    assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await
         .unwrap()
@@ -552,9 +552,9 @@ async fn review_notice_exhaustion_names_the_check_behind_each_pass() {
     .await;
     assert_eq!(
         result,
-        Err(ReviewNoticePublicationFailure::Unstable(SpentSelectionPasses(
-            [Some(SelectionDiscard::AuthorityMoved); MAX_SELECTION_PASSES]
-        ))),
+        Err(ReviewNoticePublicationFailure::Unstable(
+            SpentSelectionPasses([Some(SelectionDiscard::AuthorityMoved); MAX_SELECTION_PASSES])
+        )),
         "each thrown-away pass must name the check that threw it away"
     );
     assert!(receive.recv().await.is_none());
@@ -679,8 +679,8 @@ async fn review_notice_audit_failure_closes_without_disclosure() {
         let Message::Close(Some(frame)) = message else {
             panic!("audit failure must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-        assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+        assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
             .unwrap()
@@ -995,8 +995,8 @@ async fn review_notice_audit_clock_panic_closes_without_disclosure() {
         else {
             panic!("audit clock failure must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-        assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+        assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
             .unwrap()
@@ -1054,8 +1054,8 @@ async fn review_notice_audit_sink_panic_closes_without_disclosure() {
         else {
             panic!("sink panic must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-        assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+        assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
             .unwrap()
@@ -1447,14 +1447,14 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
     audit.captured().await;
     // Hold an ordinary physical send, leaving every control slot available.
-    admit(&peer, "server.health", "held-ordinary").await;
+    admit(&peer, "gateway.getHealth", "held-ordinary").await;
     timeout(Duration::from_secs(2), peer.writing.recv())
         .await
         .unwrap()
         .unwrap();
     let lane = fixture.state.limits.control_lane();
     for index in 0..lane {
-        admit(&peer, "conversation.cancel", &format!("control-{index}")).await;
+        admit(&peer, "reviews.cancel", &format!("control-{index}")).await;
     }
     acknowledge
         .send(Err(ReviewNoticeAuditFailure::Unavailable))
@@ -1484,12 +1484,15 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
         match message {
             Message::Text(text) => {
                 let frame: Value = serde_json::from_str(&text).unwrap();
-                if frame["id"].as_str().is_some_and(|id| id.starts_with("control-")) {
+                if frame["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("control-"))
+                {
                     answers += 1;
                 }
             }
             Message::Close(Some(frame)) => {
-                close = Some(serde_json::from_str::<SessionTermination>(&frame.reason).unwrap());
+                close = Some(serde_json::from_str::<ConnectionEnded>(&frame.reason).unwrap());
             }
             other => panic!("unexpected frame {other:?}"),
         }
@@ -1498,8 +1501,7 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     assert_eq!(answers, lane, "the queued control answers go first");
     assert_eq!(
         close.expect("a typed close, not a bare end of stream").code,
-        ReviewNoticePublicationFailure::Audit(ReviewNoticeAuditFailure::Unavailable)
-            .close_reason()
+        ReviewNoticePublicationFailure::Audit(ReviewNoticeAuditFailure::Unavailable).close_reason()
     );
 }
 
@@ -1527,8 +1529,8 @@ async fn review_notice_publisher_panic_ends_connection() {
     else {
         panic!("publisher failure must close before any review is published")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-    assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+    assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await
         .unwrap()
@@ -1814,8 +1816,8 @@ async fn review_notice_metadata_read_failure_closes_before_false_empty_snapshot(
     let Message::Close(Some(frame)) = message else {
         panic!("metadata failure must close before a false empty replacement: {message:?}")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-    assert_eq!(close.code, SessionCloseReason::TemporaryUnavailable);
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+    assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await
         .unwrap()
@@ -1831,7 +1833,7 @@ async fn review_notice_metadata_read_failure_closes_before_false_empty_snapshot(
     )
     .await;
     assert_eq!(recovered.reviews.len(), 1);
-    assert_eq!(recovered.reviews[0].conversation_id, TARGET);
+    assert_eq!(recovered.reviews[0].session_id, TARGET);
     assert_eq!(policy.asked(), 1);
     assert_eq!(audit.records.lock().unwrap().len(), 1);
 }
@@ -1943,7 +1945,10 @@ async fn deletion_before_the_metadata_read_publishes_no_candidate() {
     let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
     fixture
         .repository
-        .record_deletion(&ConversationId::new(TARGET).unwrap(), owner_tombstone("other"))
+        .record_deletion(
+            &ConversationId::new(TARGET).unwrap(),
+            owner_tombstone("other"),
+        )
         .await
         .unwrap();
     let payload = notice_snapshot(
@@ -1956,7 +1961,10 @@ async fn deletion_before_the_metadata_read_publishes_no_candidate() {
     let records = audit.records.lock().unwrap();
     assert_eq!(records.len(), 1);
     assert!(records[0].deleted());
-    assert!(!matches!(records[0].decision(), AccessDecision::Allow { .. }));
+    assert!(!matches!(
+        records[0].decision(),
+        AccessDecision::Allow { .. }
+    ));
 }
 
 /// M2. Tombstone commits while the metadata read is held, then the recipient
@@ -1977,7 +1985,10 @@ async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_
         .unwrap();
     fixture
         .repository
-        .record_deletion(&ConversationId::new(TARGET).unwrap(), owner_tombstone("other"))
+        .record_deletion(
+            &ConversationId::new(TARGET).unwrap(),
+            owner_tombstone("other"),
+        )
         .await
         .unwrap();
     *fixture.authority.snapshot.lock().unwrap() =
@@ -1998,7 +2009,10 @@ async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_
         assert!(records.len() >= 2);
         assert!(!records[0].deleted());
         assert_eq!(records[0].membership(), MembershipRole::Admin);
-        assert!(matches!(records[0].decision(), AccessDecision::Allow { .. }));
+        assert!(matches!(
+            records[0].decision(),
+            AccessDecision::Allow { .. }
+        ));
         assert!(records.last().unwrap().deleted());
     }
     drop(authority);
@@ -2017,11 +2031,17 @@ async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_dec
         let records = audit.records.lock().unwrap();
         assert_eq!(records.len(), 1);
         assert!(!records[0].deleted());
-        assert!(matches!(records[0].decision(), AccessDecision::Allow { .. }));
+        assert!(matches!(
+            records[0].decision(),
+            AccessDecision::Allow { .. }
+        ));
     }
     fixture
         .repository
-        .record_deletion(&ConversationId::new(TARGET).unwrap(), owner_tombstone("other"))
+        .record_deletion(
+            &ConversationId::new(TARGET).unwrap(),
+            owner_tombstone("other"),
+        )
         .await
         .unwrap();
     acknowledge.send(Ok(())).unwrap();
@@ -2033,7 +2053,10 @@ async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_dec
     {
         let records = audit.records.lock().unwrap();
         assert!(!records[0].deleted());
-        assert!(matches!(records[0].decision(), AccessDecision::Allow { .. }));
+        assert!(matches!(
+            records[0].decision(),
+            AccessDecision::Allow { .. }
+        ));
         assert!(records.last().unwrap().deleted());
     }
     drop(authority);
@@ -2050,7 +2073,10 @@ async fn deletion_during_audit_acknowledgement_retries_once_and_does_not_publish
     audit.captured().await;
     fixture
         .repository
-        .record_deletion(&ConversationId::new(TARGET).unwrap(), owner_tombstone("other"))
+        .record_deletion(
+            &ConversationId::new(TARGET).unwrap(),
+            owner_tombstone("other"),
+        )
         .await
         .unwrap();
     acknowledge.send(Ok(())).unwrap();
@@ -2098,7 +2124,10 @@ async fn deletion_after_admission_still_delivers_the_admitted_notice() {
     {
         let records = audit.records.lock().unwrap();
         assert!(!records[0].deleted());
-        assert!(matches!(records[0].decision(), AccessDecision::Allow { .. }));
+        assert!(matches!(
+            records[0].decision(),
+            AccessDecision::Allow { .. }
+        ));
     }
     let (validation_entered, mut validation_waiting) = oneshot::channel();
     let (validation_release, validation_released) = oneshot::channel();
@@ -2121,7 +2150,10 @@ async fn deletion_after_admission_still_delivers_the_admitted_notice() {
     assert!(receive.try_recv().is_err());
     fixture
         .repository
-        .record_deletion(&ConversationId::new(TARGET).unwrap(), owner_tombstone("other"))
+        .record_deletion(
+            &ConversationId::new(TARGET).unwrap(),
+            owner_tombstone("other"),
+        )
         .await
         .unwrap();
     slots.add_permits(1);
@@ -2209,7 +2241,10 @@ async fn replaced_incarnation_with_a_reused_revision_does_not_publish_deleted_me
     {
         let records = audit.records.lock().unwrap();
         assert!(!records[0].deleted());
-        assert!(matches!(records[0].decision(), AccessDecision::Allow { .. }));
+        assert!(matches!(
+            records[0].decision(),
+            AccessDecision::Allow { .. }
+        ));
         assert!(records.last().unwrap().deleted());
     }
     drop(authority);
@@ -2220,10 +2255,18 @@ async fn replaced_incarnation_with_a_reused_revision_does_not_publish_deleted_me
 async fn review_notice_refuses_unknown_catalogue_before_disclosure_or_audit() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
     let fixture = ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
-    fixture.repository.catalogue_incarnation.lock().unwrap().clear();
+    fixture
+        .repository
+        .catalogue_incarnation
+        .lock()
+        .unwrap()
+        .clear();
     let (task, mut receive, _authority) = fixture.publish(Arc::new(Semaphore::new(1))).await;
     assert_eq!(
-        timeout(Duration::from_secs(2), task).await.unwrap().unwrap(),
+        timeout(Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap(),
         Err(ReviewNoticePublicationFailure::Audit(
             ReviewNoticeAuditFailure::Unavailable
         ))
@@ -2266,8 +2309,8 @@ async fn a_summary_revision_during_audited_selection_does_not_force_another_answ
 /// and before it reads `change_revision`. Promoting the recipient does not
 /// publish that row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_publish_to_a_new_admin()
-{
+async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_publish_to_a_new_admin(
+) {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -2342,13 +2385,9 @@ async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_pu
     );
     {
         let records = audit.records.lock().unwrap();
-        assert!(
-            records
-                .iter()
-                .any(|record| !record.deleted()
-                    && record.membership() == MembershipRole::Admin
-                    && matches!(record.decision(), AccessDecision::Allow { .. }))
-        );
+        assert!(records.iter().any(|record| !record.deleted()
+            && record.membership() == MembershipRole::Admin
+            && matches!(record.decision(), AccessDecision::Allow { .. })));
         assert!(records.last().unwrap().deleted());
     }
     drop(authority_send);

@@ -35,7 +35,7 @@ export type GatewayEntryPhase =
   | "deleting"
   | "gone"
   | "refused"
-  | "wrongGateway"
+  | "wrong_gateway"
   | "removed"
 
 export interface GatewayEntryState {
@@ -79,7 +79,7 @@ export type GatewayEntryEvent =
   | { readonly kind: "reconnecting"; readonly mount: number }
   | { readonly kind: "lost"; readonly mount: number; readonly detail: string }
   | { readonly kind: "authRefused"; readonly mount: number; readonly detail: string }
-  | { readonly kind: "wrongGateway"; readonly mount: number; readonly detail: string }
+  | { readonly kind: "wrong_gateway"; readonly mount: number; readonly detail: string }
   // Cloud answers. A lookup answer carries its ticket; a wake, sleep or
   // delete answer is for the one the entry is held for.
   | {
@@ -196,7 +196,7 @@ export function gatewayEntryView(state: GatewayEntryState): {
       case "deleting":
         return state.link
       case "wakeFailed":
-      case "wrongGateway":
+      case "wrong_gateway":
         return "refused"
       case "refused":
         return "auth-refused"
@@ -227,7 +227,7 @@ function heldLink(event: Extract<GatewayEntryEvent, { readonly mount: number }>)
       return "disconnected"
     case "authRefused":
       return "auth-refused"
-    case "wrongGateway":
+    case "wrong_gateway":
       return "refused"
   }
 }
@@ -248,7 +248,7 @@ function stopFailed(state: GatewayEntryState, detail: string): GatewayEntryStep 
 /** Phases a delete started from that have no mount trying: kept as they were. */
 const PARKED: ReadonlySet<GatewayEntryPhase> = new Set([
   "refused",
-  "wrongGateway",
+  "wrong_gateway",
   "asleep",
   "gone",
 ])
@@ -358,7 +358,7 @@ export function stepGatewayEntry(
     case "reconnecting":
     case "lost":
     case "authRefused":
-    case "wrongGateway":
+    case "wrong_gateway":
       // Only the current mount speaks for the entry.
       if (event.mount !== state.mount) return taken(state)
       return connection(state, event, abilities, nowMs)
@@ -508,10 +508,10 @@ function connection(
         { ...state, phase: "refused", link: "auth-refused", detail: event.detail },
         [{ kind: "closeMount" }],
       )
-    case "wrongGateway":
+    case "wrong_gateway":
       if (!trying) return taken(state)
       return taken(
-        { ...state, phase: "wrongGateway", link: "refused", detail: event.detail },
+        { ...state, phase: "wrong_gateway", link: "refused", detail: event.detail },
         [{ kind: "closeMount" }],
       )
   }

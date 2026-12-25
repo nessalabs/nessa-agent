@@ -10,7 +10,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
-import { issueRefusal, type IssueCard } from "@nessa/client"
+import { issueRefusal, type IssueCard } from "@nessa/client/internal"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
@@ -31,6 +31,7 @@ import {
   channelOf,
   channelStartsOn,
   modelsWhere,
+  isDefaultChannel,
 } from "../../workspace/application/workspace-state"
 import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
@@ -53,7 +54,13 @@ import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
-import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
+import {
+  IssuePeek,
+  NoRows,
+  tasksUnavailable,
+  typedOutsideAField,
+  waitingWords,
+} from "./issues-parts"
 import { ProjectsPage } from "./projects-page"
 import "./issues.css"
 import { useWidth } from "./use-width"
@@ -120,7 +127,11 @@ function InsetContent({
   const dispatch = useDispatch()
   const openThread = useOpenThread(() => undefined)
   const toTab = (project: string, issueId: string) =>
-    dispatch(issuesActions.taskTabOpened({ project, issueId }))
+    dispatch(
+      isDefaultChannel(project)
+        ? issuesActions.allPageShown({ project, issueId })
+        : issuesActions.taskTabOpened({ project, issueId }),
+    )
   if (shown.kind === "all") {
     return (
       <AllIssuesView
@@ -260,10 +271,8 @@ export function IssuesView({
   const noLocalCards = boardCards(copy).length === 0
   const empty = noLocalCards && !external?.length
   const noRows = showing === "list" && rows.length === 0
-  const unavailable = copy.phase === "down" && copy.downBecause === "issues_unavailable"
-  const waitingWords = unavailable
-    ? "Tasks are unavailable on this gateway. Trying again…"
-    : phaseWords[copy.phase]
+  const unavailable = tasksUnavailable(copy)
+  const words = waitingWords(copy)
   const canCreate = useCanCreate(project) && own
   const asking = useNewTask(issues.available && own ? project : null)
   const said = (next: () => void) => () => {
@@ -461,7 +470,7 @@ export function IssuesView({
                   : "Provider unavailable."}
           </span>
         ) : null}
-        {waitingWords ? <span className="issues-phase">{waitingWords}</span> : null}
+        {words ? <span className="issues-phase">{words}</span> : null}
         {!fits && mode === "board" ? (
           <span>The board needs a wider window. Showing the list.</span>
         ) : null}
@@ -628,7 +637,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
       onClose()
     } catch (error) {
       setProblem(
-        issueRefusal(error) === "issue_thread_not_started"
+        issueRefusal(error) === "session_not_started"
           ? "Its agent could not start, so it was not opened."
           : "It was not opened. Nothing was sent again.",
       )

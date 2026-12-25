@@ -116,7 +116,7 @@ export default defineConfig({
     pageClient(
       resolve(
         dirname(fileURLToPath(import.meta.url)),
-        "packages/nessa-client/src/page.ts",
+        "packages/nessa-client/src/entrances/page.ts",
       ),
     ),
     {
@@ -151,11 +151,7 @@ export default defineConfig({
         target: gatewayTarget,
         ws: true,
       },
-      // The credential-authenticated session a gateway invitation's explicit
-      // Human sign-in opens beside the panel's (`gateway-pairing.ts` swaps
-      // `/browser/session` for `/session` on the panel's own origin). Exactly
-      // that path, so no frontend route under it is sent to the gateway.
-      "^/session(\\?.*)?$": {
+      "^/connection(\\?.*)?$": {
         target: gatewayTarget,
         ws: true,
       },

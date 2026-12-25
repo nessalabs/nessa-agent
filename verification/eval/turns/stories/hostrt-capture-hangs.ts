@@ -58,7 +58,7 @@ async function mcpPath(
   abort: AbortSignal,
 ): Promise<string> {
   rmSync(pathFile, { force: true })
-  await client.mcpServers.inspect("envprobe").catch(() => undefined)
+  await client.plugins.checkMcpServer({ name: "envprobe" }).catch(() => undefined)
   const recorded = await waitFor(
     () => (existsSync(pathFile) ? readFileSync(pathFile, "utf8") : undefined),
     (text) => text !== undefined,
@@ -94,9 +94,9 @@ export default story(
     place(server, probeServer(pathFile))
 
     const owner = await people.owner.app()
-    const { revision } = await owner.mcpServers.list()
-    await owner.mcpServers.save({
-      revision,
+    const { revision } = await owner.plugins.listMcpServers()
+    await owner.plugins.saveMcpServer({
+      ifRevision: revision,
       server: {
         kind: "stdio",
         name: "envprobe",
@@ -106,6 +106,28 @@ export default story(
         enabled: false,
       },
     })
+
+    const runsLog = () =>
+      readFileSync(join(world.server.namespace, "logs", "runs.log"), "utf8")
+    const told = await waitFor(
+      async () =>
+        runsLog()
+          .split("\n")
+          .filter((line) => line.endsWith("}"))
+          .map((line) => JSON.parse(line) as { by?: string; event: string })
+          .filter(({ event }) => event.startsWith("mcp_server.")),
+      (events) => events.length >= 2,
+      abort,
+      "the saved MCP server in the log",
+    )
+    assert.deepEqual(
+      told.map(({ by, event }) => [by, event]),
+      [
+        ["mcpServers.save", "mcp_server.save_requested"],
+        ["mcpServers.save", "mcp_server.saved"],
+      ],
+    )
+    assert.doesNotMatch(runsLog(), /envprobe/)
 
     const answered = await timedRestart(world.server, () => place(shell, answeringShell))
     const captured = await mcpPath(
@@ -136,8 +158,8 @@ export default story(
     )
 
     const after = await people.owner.connect({ app: true })
-    const status = await after.agents.runtimeStatus()
-    assert.ok(status.agents.length > 0, "the gateway serves while the profile hangs")
+    const status = await after.agents.listRuntimes()
+    assert.ok(status.items.length > 0, "the gateway serves while the profile hangs")
     const fallback = await mcpPath(after, pathFile, abort)
     assert.ok(fallback.length > 0, "an MCP server still gets a PATH")
     assert.ok(

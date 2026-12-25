@@ -16,7 +16,7 @@ function refusesSubmit(socket: WebSocketRoute): void {
     if (
       typeof frame === "object" &&
       frame !== null &&
-      ["conversation.submit", "conversation.send"].includes(
+      ["conversation.submit", "sessions.send"].includes(
         String((frame as { method?: unknown }).method),
       )
     ) {
@@ -25,7 +25,11 @@ function refusesSubmit(socket: WebSocketRoute): void {
           type: "res",
           id: (frame as { id?: unknown }).id,
           ok: false,
-          error: { code: "invalid_request", message: "simulated send refusal" },
+          error: {
+            code: "invalid_request",
+            message: "simulated send refusal",
+            applied: "no",
+          },
         }),
       )
       return
@@ -57,7 +61,9 @@ export default story(
           `${engine} overview seed reply`,
           abort,
         )
-        await page.context().routeWebSocket(/\/browser\/session$/, refusesSubmit)
+        await page
+          .context()
+          .routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, refusesSubmit)
         await page.reload()
         await chatRow(page, chatId).first().waitFor({ timeout: 30_000 })
         await page.keyboard.press(`${await commandKey(page)}+Shift+KeyA`)

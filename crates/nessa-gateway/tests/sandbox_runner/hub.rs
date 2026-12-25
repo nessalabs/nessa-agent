@@ -13,7 +13,7 @@ use nessa_agent_launch::{
     spec::EgressProvider,
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation::infrastructure::CedarConversationAccessPolicy;
+use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{
     self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, Keepalive,
@@ -26,7 +26,7 @@ use nessa_sandbox::{
         EgressError, EgressHostPolicy, EgressOrigin, EgressVerdict, Initiator, InstanceState,
         IssueError, NativeSnapshots, Presence, ProfileGitHosts, RunnerAdmission, RunnerLink,
         RunnerTokens, SandboxController, SandboxProvider, SandboxState, SandboxStore, SpecTemplate,
-        Woken, WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
+        TellingAudit, Woken, WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -228,7 +228,7 @@ impl World {
                 let clock = clock.clone();
                 Arc::new(move || clock.load(Ordering::SeqCst))
             },
-            audit: Arc::new(audit.clone()),
+            audit: Arc::new(TellingAudit::new(Arc::new(audit.clone()))),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);

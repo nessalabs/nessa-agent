@@ -79,27 +79,12 @@ reinstalls what they already have. That case gets its own few words.
 
 ## Requirements
 
-- **AGENTMISS-001**: When a described agent's program is not installed, its
-  setup card shows the agent's mark, the title "{name} isn’t installed" and no
-  other line, and offers only **Retry** and **Close**. No card shows before
-  the first answer. Retry reads readiness again and keeps the card's words
-  until the answer; a ready answer removes the card. Close hides it.
+- **AGENTMISS-001**: When a described agent's program is not installed, its setup card shows the agent's mark, the title "{name} isn’t installed" and no other line, and offers only **Retry** and **Close**. No card shows before the first answer. Retry reads readiness again and keeps the card's words until the answer; a ready answer removes the card. Close hides it.
   Required scenarios: short-card, any-agent, no-swap, retry-keeps-frame, spoken, frame-table, short-card-in-chat
-- **AGENTMISS-002**: When a described agent needs signing in, its setup card
-  is the same frame: the agent's mark and "{name} isn’t signed in", then
-  **Sign in** as the one strong action when the host can open the
-  sign-in, and quiet **Retry** and **Close**. The key form, when offered,
-  sits inside the card under the title row, and every action stays inside
-  the card. On a narrow card the buttons take one full row in equal widths
-  and Close sits in the top corner beside the title.
+- **AGENTMISS-002**: When a described agent needs signing in, its setup card is the same frame: the agent's mark and "{name} isn’t signed in", then **Sign in** as the one strong action when the host can open the sign-in, and quiet **Retry** and **Close**. The key form, when offered, sits inside the card under the title row, and every action stays inside the card. On a narrow card the buttons take one full row in equal widths and Close sits in the top corner beside the title.
   Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat, card-actions-wrap-full-width
 
-- **AGENTMISS-003**: When the host found an agent's program but refused it
-  for any reason other than still looking, missing or unresolved, setup
-  reports `unverified`, never
-  `not-installed`, and the card shows the agent's mark, "Couldn’t verify
-  {name}", **Retry** and **Close**, on the short frame.
-  The setup list's note for that agent reads "Couldn’t verify".
+- **AGENTMISS-003**: When the host found an agent's program but refused it for any reason other than still looking, missing or unresolved, setup reports `unverified`, never `not-installed`, and the card shows the agent's mark, "Couldn’t verify {name}", **Retry** and **Close**, on the short frame. The setup list's note for that agent reads "Couldn’t verify".
   Required scenarios: readiness-table, host-mapping, unverified-card, unverified-note, unverified-wire, frame-table
 
 ## Verification
@@ -124,7 +109,7 @@ reinstalls what they already have. That case gets its own few words.
   one strong action; the test gateway offers no sign-in account, so the window
   story cannot reach the button).
 - AGENTMISS-003: `spec_agentmiss_003_a_found_program_that_could_not_be_verified_is_not_called_missing`
-  in `crates/nessa-gateway/tests/agents/domain.rs` (`readiness-table`, every
+  in `crates/nessa-gateway-machines/tests/agents/domain.rs` (`readiness-table`, every
   pair involving `Unusable`, plus the not-installed rows); `spec_agentmiss_003_a_found_program_that_cannot_be_used_is_unusable_not_missing`
   and `spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer` in
   `crates/nessa-server/tests/composition/current_agent.rs` (`host-mapping`:
@@ -138,5 +123,6 @@ reinstalls what they already have. That case gets its own few words.
   covers `unverified`. No eval story: the eval world runs every agent as a
   configured command, so the setup route answers `not-configured` for a
   program the host found, and a planted program never reaches this rule
-  there. The wire name is checked by `names_are_what_the_wire_and_the_interface_use`
-  in `crates/nessa-gateway/tests/agents/http.rs`.
+  there. The wire name is checked by `each_answer_of_the_machine_has_its_name`
+  and `the_setup_screen_knows_every_name` in
+  `crates/nessa-gateway-machines/tests/agent_programs/readings.rs`.

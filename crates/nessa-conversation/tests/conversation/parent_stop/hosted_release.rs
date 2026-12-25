@@ -1,7 +1,22 @@
 //! Real hosted ACP cleanup retains executable-use ownership across remote End.
 use super::*;
 use crate::application::{GrantedTerms, LeaseHold, LeaseRelease, LeaseScope};
-use nessa_sdk::application::agent_execution::{
+use nessa_acp::{
+    binding::AcpBinding,
+    harness_process::SupervisedHarness,
+    sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
+    vendors::claude::Claude,
+};
+use nessa_agent_domain::{
+    agent_execution::{
+        leases::{
+            EnvironmentRef, LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
+        },
+        permissions::PermissionOfferPolicy,
+    },
+    common::value_objects::TokenLimits,
+};
+use nessa_agent_ports::agent_execution::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
     providers::{
@@ -10,23 +25,7 @@ use nessa_sdk::application::agent_execution::{
         HarnessProcess,
     },
 };
-use nessa_sdk::application::dto::{ModalitiesDto, ModelMetadataDto};
-use nessa_sdk::domain::{
-    agent_execution::{
-        leases::{
-            EnvironmentRef, LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
-        },
-        permissions::PermissionOfferPolicy,
-    },
-    common::value_objects::TokenLimits,
-    model_metadata::entities::ModelMetadata,
-};
-use nessa_sdk::infrastructure::{
-    acp::binding::AcpBinding,
-    acp::sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
-    acp::vendors::claude::Claude,
-    harness_process::SupervisedHarness,
-};
+use nessa_agent_ports::dto::{ModalitiesDto, ModelMetadataDto};
 use std::{collections::BTreeMap, sync::atomic::AtomicUsize};
 
 struct UseAuthority {
@@ -94,7 +93,15 @@ impl HarnessHost for ActualHost {
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
         self.state.launches.fetch_add(1, Ordering::SeqCst);
         let mut command = tokio::process::Command::new("/usr/bin/python3");
-        command.arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/claude_acp_test_handler.py")).arg("questions-disabled").current_dir(&self.workspace).env_clear().envs(launch.environment);
+        command
+            .arg(
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../nessa-acp/tests/acp/contracts/fixtures/claude_acp_test_handler.py"),
+            )
+            .arg("questions-disabled")
+            .current_dir(&self.workspace)
+            .env_clear()
+            .envs(launch.environment);
         let process = SupervisedHarness::start(command)?;
         *self.state.control.lock().unwrap() =
             Some(Arc::new(tokio::sync::Mutex::new(process.control)));
@@ -116,13 +123,14 @@ impl LeaseHold for RemoteHold {
     }
     fn ends(
         &self,
-    ) -> Option<EnvironmentFuture<'static, nessa_sdk::domain::agent_execution::leases::LeaseEndCause>>
-    {
+    ) -> Option<
+        EnvironmentFuture<'static, nessa_agent_domain::agent_execution::leases::LeaseEndCause>,
+    > {
         None
     }
     fn end(
         &self,
-        _: nessa_sdk::domain::agent_execution::leases::LeaseEndCause,
+        _: nessa_agent_domain::agent_execution::leases::LeaseEndCause,
     ) -> EnvironmentFuture<'_, LeaseRelease> {
         Box::pin(async move {
             self.0.state.ends.fetch_add(1, Ordering::SeqCst);
@@ -197,10 +205,10 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         mcp_servers: McpServerList::none(),
         stand_ins: StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal:
-            nessa_sdk::application::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        ),
         permission_deadlines:
-            nessa_sdk::domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
+            nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
         launch_timeout: Duration::from_secs(5),
         startup_timeout: Duration::from_secs(5),
         execution_timeout: None,
@@ -210,13 +218,13 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         max_frame_bytes: 1024 * 1024,
         max_incoming_frame_bytes: 1024 * 1024,
         images: None,
-        clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-        workspace_paths: Arc::new(nessa_sdk::infrastructure::workspace_paths::FilesystemPaths),
+        clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
+        workspace_paths: Arc::new(nessa_acp::workspace_paths::FilesystemPaths),
         permission_rules: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     };
     let text = ModalitiesDto {
@@ -224,7 +232,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::from_dto(
+    let model = ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
             model_id: "test".into(),
@@ -241,7 +249,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
             documentation_url: "https://example.com".into(),
             provider_ids: Vec::new(),
         },
-        &nessa_protocol::agents::AgentRegistry::compiled(),
+        &nessa_types::agents::AgentRegistry::compiled(),
     )
     .unwrap();
     AcpBinding::<Claude>::new(
@@ -294,11 +302,11 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         .unwrap();
     let live = service.resolve(&target, &caller("inspect")).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.attachment_status().phase() != AttachmentPhase::Attached {
-            let phase = live.agent.attachment_status().phase();
-            assert!(
-                !matches!(phase, AttachmentPhase::Failed(_)),
-                "hosted ACP fixture failed to attach: {phase:?}"
+        while live.agent.state().phase() != Phase::Ready {
+            assert_eq!(
+                live.agent.state().start_fault(),
+                None,
+                "hosted ACP fixture failed to attach"
             );
             tokio::task::yield_now().await;
         }
@@ -340,12 +348,12 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         1,
         "real managed generation remains admitted"
     );
-    assert!(live.agent.may_hold_provider_resources());
+    assert!(live.agent.state().may_hold_program());
     assert!(
         attempts.load(Ordering::SeqCst) > 0,
         "the SDK owner attempted its own guard release after actual End"
     );
-    let graph = nessa_sdk::domain::agent_execution::subagents::OwnershipGraph::restore(
+    let graph = nessa_agent_domain::agent_execution::subagents::OwnershipGraph::restore(
         SqliteOwnershipStore::open(&root.join("ownership.sqlite3"))
             .unwrap()
             .read()
@@ -354,7 +362,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
     );
     assert_eq!(
         graph.physical(&lifetime, &lifetime),
-        Some(nessa_sdk::domain::agent_execution::subagents::PhysicalFact::Failed),
+        Some(nessa_agent_domain::agent_execution::subagents::PhysicalFact::Failed),
         "physical End cannot release the SDK guard's graph accounting"
     );
     assert!(
@@ -370,7 +378,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         .unwrap();
     assert_eq!(held.load(Ordering::SeqCst), 0);
     assert!(attempts.load(Ordering::SeqCst) > 0);
-    assert!(!live.agent.may_hold_provider_resources());
+    assert!(!live.agent.state().may_hold_program());
     assert!(opening.upgrade().is_none());
     assert_eq!(state.ends.load(Ordering::SeqCst), 1);
     assert_eq!(state.launches.load(Ordering::SeqCst), 1);

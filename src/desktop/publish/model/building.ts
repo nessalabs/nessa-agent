@@ -244,7 +244,7 @@ export function peopleAwait(people: readonly PagePerson[], change: PageChange): 
       return !hasInvited(people, change)
     case "remove_person":
       return people.some(
-        ({ personId, change: at }) =>
+        ({ personId, revision: at }) =>
           personId === change.personId && at === change.overPerson,
       )
     default:

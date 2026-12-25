@@ -1,24 +1,14 @@
-/**
- * The `TerminalSource` over the window's gateway client (`client.terminals`).
- *
- * ```text
- * follow ─▶ terminal.list ─▶ list, then each terminal.listed ─▶ onList
- * view.fit (first) ─▶ terminal.attach ─▶ terminal.output for (terminal, view) ─▶ the view's listeners
- * view.fit (later) ─▶ terminal.fit        view.focus ─▶ terminal.focus
- * the connection comes back, or a new client ─▶ list again, attach every view again at its fit
- * ```
- *
- * The gateway forgets a connection's views and its listing when the
- * connection goes, so every one is said again on the connection that
- * replaces it. Output is routed by terminal and view: one handler per
- * client, never one per view.
- */
 import {
-  NessaRpcError,
-  type TerminalApi,
+  CallFailed,
+  Refusal,
+  refusalCode,
+  terminalInputLimit,
+  toBase64,
+  type ClientGroups,
   type TerminalOutput,
   type TerminalSummary,
-} from "@nessa/client"
+  type TerminalListed,
+} from "@nessa/client/internal"
 import type {
   TerminalFit,
   TerminalProtocolMessage,
@@ -32,26 +22,50 @@ import {
 } from "../../model/terminal"
 import { channelIdFrom, gatewayChannelId } from "./gateway-views"
 
-/** What terminals ask of the window's gateway client. */
+export type TerminalCalls = Pick<
+  ClientGroups["window"],
+  | "openTerminal"
+  | "listTerminals"
+  | "attachTerminal"
+  | "focusTerminal"
+  | "fitTerminal"
+  | "detachTerminal"
+  | "writeTerminal"
+  | "getTerminalHistory"
+  | "closeTerminal"
+  | "renameTerminal"
+>
+
 export interface TerminalClient {
-  readonly terminals: TerminalApi
-  on(event: "terminal.output", handler: (output: TerminalOutput) => void): () => void
+  readonly window: TerminalCalls
   on(
-    event: "terminal.listed",
-    handler: (listed: { terminals: TerminalSummary[] }) => void,
+    event: "terminals.outputAdded",
+    handler: (output: TerminalOutput) => void,
+  ): () => void
+  on(
+    event: "terminals.listChanged",
+    handler: (listed: TerminalListed) => void,
   ): () => void
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
 
-/** Every refusal `terminal.open` may answer, as the window says it. */
 const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
-  terminal_unavailable: "unavailable",
-  terminal_limit: "limit",
-  terminal_place_unsupported: "elsewhere",
+  unavailable: "unavailable",
+  terminal_limit_reached: "limit",
   terminal_folder_missing: "folder-missing",
   terminal_start_failed: "start-failed",
-  channel_not_found: "not-found",
-  conversation_not_found: "not-found",
+  project_not_found: "not-found",
+  session_not_found: "not-found",
+}
+
+function openFailure(error: unknown): TerminalOpenFailure {
+  const maybeHappened =
+    (error instanceof Refusal || error instanceof CallFailed) && error.applied !== "no"
+  if (maybeHappened && error instanceof CallFailed) return "start-unsure"
+  const code = refusalCode(error)
+  if (code === undefined || !Object.hasOwn(openFailures, code)) return "unavailable"
+  const failure = openFailures[code]
+  return failure === "start-failed" && maybeHappened ? "start-unsure" : failure
 }
 
 export function terminalEntry(summary: TerminalSummary): TerminalEntry {
@@ -59,11 +73,9 @@ export function terminalEntry(summary: TerminalSummary): TerminalEntry {
     id: summary.terminalId,
     title: summary.title,
     kind: summary.kind,
-    channelId: channelIdFrom(summary.channelId),
-    ...(summary.conversationId === undefined
-      ? {}
-      : { conversationId: summary.conversationId }),
-    requestId: summary.requestId,
+    channelId: channelIdFrom(summary.projectId),
+    ...(summary.sessionId === undefined ? {} : { conversationId: summary.sessionId }),
+    requestId: summary.ofRequestId,
     folder: summary.folder,
     shell: summary.shell,
     runsOn: summary.runsOn,
@@ -78,9 +90,9 @@ export function terminalEntry(summary: TerminalSummary): TerminalEntry {
 }
 
 /** The gateway's words for a shell's channel: none for its default one. */
-function shellChannel(channelId: string | undefined): { channelId?: string } {
+function shellChannel(channelId: string | undefined): { projectId?: string } {
   const id = channelId === undefined ? undefined : gatewayChannelId(channelId)
-  return id === undefined ? {} : { channelId: id }
+  return id === undefined ? {} : { projectId: id }
 }
 
 interface LiveView {
@@ -107,6 +119,8 @@ export function terminalGateway(options: {
   let pendingRestore: TerminalClient | null = null
   let stopFollowingClient: (() => void) | undefined
   let connectionRevision = 0
+  let listChanges = 0
+  let connectionEnd = new AbortController()
 
   const route = (terminalId: string, viewId: string) => `${terminalId} ${viewId}`
   const tell = (terminals: readonly TerminalSummary[]) => {
@@ -117,16 +131,17 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
-    void client.terminals.list().then(
-      (entries) => {
-        if (bound === client && revision === connectionRevision) tell(entries)
+    const changes = listChanges
+    const newest = () =>
+      bound === client && revision === connectionRevision && changes === listChanges
+    void client.window.listTerminals().then(
+      ({ items: terminals }) => {
+        if (newest()) tell(terminals)
       },
       (error: unknown) => {
-        if (
-          error instanceof NessaRpcError &&
-          (error.code === "terminal_unavailable" || error.code === "method_not_found")
-        ) {
-          if (bound === client && revision === connectionRevision) tell([])
+        const code = refusalCode(error)
+        if (code === "unavailable" || code === "method_not_found") {
+          if (newest()) tell([])
           return
         }
         warn("list")(error)
@@ -151,12 +166,12 @@ export function terminalGateway(options: {
         const id = { terminalId: view.terminalId, viewId: view.viewId }
         try {
           view.attachment = "requested"
-          await client.terminals.attach({ ...id, ...view.fit })
+          await client.window.attachTerminal({ ...id, ...view.fit })
           if (
             revision === connectionRevision &&
             focusedViews.get(view.terminalId) === view
           ) {
-            await client.terminals.focus({ ...id, ...view.fit })
+            await client.window.focusTerminal({ ...id, ...view.fit })
           }
         } catch (error) {
           warn("view")(error)
@@ -179,7 +194,7 @@ export function terminalGateway(options: {
     bound = next
     let lastStatus = "connected"
     const stops = [
-      next.on("terminal.output", (output) => {
+      next.on("terminals.outputAdded", (output) => {
         const view = views.get(route(output.terminalId, output.viewId))
         if (!view) return
         let message: TerminalProtocolMessage
@@ -190,13 +205,18 @@ export function terminalGateway(options: {
         }
         for (const listener of view.listeners) listener(message)
       }),
-      next.on("terminal.listed", (listed) => tell(listed.terminals)),
+      next.on("terminals.listChanged", (listed) => {
+        listChanges++
+        tell(listed.terminals)
+      }),
       next.onConnectionStateChange((state) => {
         // The client recovered its socket: the gateway's side is new.
         if (state.status === "connected" && lastStatus !== "connected") {
           scheduleRestore(next)
         } else if (state.status !== "connected" && lastStatus === "connected") {
           connectionRevision++
+          connectionEnd.abort()
+          connectionEnd = new AbortController()
           pendingRestore = null
         }
         lastStatus = state.status
@@ -227,18 +247,22 @@ export function terminalGateway(options: {
     return binding
   }
 
+  const ready = async (view?: LiveView): Promise<TerminalCalls> => {
+    const current = await client().catch((error: unknown) => {
+      if (view && !view.attachment) view.attachment = "waiting-for-client"
+      throw error
+    })
+    await restore(current)
+    return current.window
+  }
+
   const send = (
     what: string,
-    act: (api: TerminalApi) => Promise<void>,
+    act: (api: TerminalCalls) => Promise<unknown>,
     view?: LiveView,
   ) => {
     queue(what, async () => {
-      const current = await client().catch((error: unknown) => {
-        if (view && !view.attachment) view.attachment = "waiting-for-client"
-        throw error
-      })
-      await restore(current)
-      await act(current.terminals)
+      await act(await ready(view))
     })
   }
 
@@ -253,10 +277,13 @@ export function terminalGateway(options: {
       return
     }
     typed.set(terminalId, [bytes])
-    send("input", (api) => {
-      const pieces = typed.get(terminalId) ?? []
-      typed.delete(terminalId)
-      return api.input(terminalId, joined(pieces))
+    queue("input", async () => {
+      let pieces: Uint8Array[] = []
+      const api = await ready().finally(() => {
+        pieces = typed.get(terminalId) ?? []
+        typed.delete(terminalId)
+      })
+      await write(api, terminalId, joined(pieces))
     })
   }
 
@@ -280,20 +307,19 @@ export function terminalGateway(options: {
         throw new TerminalOpenError("unavailable")
       }
       try {
-        const summary = await current.terminals.open({
-          requestId,
-          ...(request.kind === "shell"
-            ? shellChannel(request.channelId)
-            : { conversationId: request.conversationId, command: request.command }),
-          cols: fit.cols,
-          rows: fit.rows,
-        })
-        return terminalEntry(summary)
-      } catch (error) {
-        const code = error instanceof NessaRpcError ? error.code : undefined
-        throw new TerminalOpenError(
-          code && Object.hasOwn(openFailures, code) ? openFailures[code] : "unavailable",
+        const { terminal } = await current.window.openTerminal(
+          {
+            ...(request.kind === "shell"
+              ? shellChannel(request.channelId)
+              : { sessionId: request.conversationId, command: request.command }),
+            cols: fit.cols,
+            rows: fit.rows,
+          },
+          { requestId },
         )
+        return terminalEntry(terminal)
+      } catch (error) {
+        throw new TerminalOpenError(openFailure(error))
       }
     },
     view(terminalId): TerminalView {
@@ -313,9 +339,9 @@ export function terminalGateway(options: {
         viewId: view.viewId,
         ...(view.fit as TerminalFit),
       })
-      const attach = (api: TerminalApi) => {
+      const attach = (api: TerminalCalls) => {
         view.attachment = "requested"
-        return api.attach(params())
+        return api.attachTerminal(params())
       }
       return {
         subscribe(listener) {
@@ -329,7 +355,7 @@ export function terminalGateway(options: {
             "view",
             async (api) => {
               if (released) return
-              if (view.attachment === "requested") await api.fit(params())
+              if (view.attachment === "requested") await api.fitTerminal(params())
               else await attach(api)
             },
             view,
@@ -345,7 +371,7 @@ export function terminalGateway(options: {
             async (api) => {
               if (released) return
               if (view.attachment !== "requested") await attach(api)
-              if (!released) await api.focus(params())
+              if (!released) await api.focusTerminal(params())
             },
             view,
           )
@@ -355,7 +381,12 @@ export function terminalGateway(options: {
         },
         history(start, count) {
           if (!released && view.fit)
-            send("history", (api) => api.history(terminalId, view.viewId, start, count))
+            send("history", (api) =>
+              api.getTerminalHistory(
+                { terminalId, viewId: view.viewId, start, count },
+                { signal: connectionEnd.signal },
+              ),
+            )
         },
         release() {
           if (released) return
@@ -364,7 +395,9 @@ export function terminalGateway(options: {
           if (focusedViews.get(terminalId) === view) focusedViews.delete(terminalId)
           view.listeners.clear()
           if (view.attachment === "requested") {
-            send("release", (api) => api.detach(terminalId, view.viewId))
+            send("release", (api) =>
+              api.detachTerminal({ terminalId, viewId: view.viewId }),
+            )
           }
           stopFollowingIdleClient()
         },
@@ -375,13 +408,26 @@ export function terminalGateway(options: {
     },
     async close(terminalId) {
       const current = await client()
-      await current.terminals.close(terminalId)
+      await current.window.closeTerminal({ terminalId })
     },
     async rename(terminalId, title) {
       const current = await client()
-      await current.terminals.rename(terminalId, title)
+      await current.window.renameTerminal({ terminalId, title })
     },
   }
+}
+
+async function write(
+  api: TerminalCalls,
+  terminalId: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  let at = 0
+  do {
+    const piece = bytes.subarray(at, at + terminalInputLimit)
+    await api.writeTerminal({ terminalId, data: toBase64(piece) })
+    at += terminalInputLimit
+  } while (at < bytes.length)
 }
 
 function joined(pieces: readonly Uint8Array[]): Uint8Array {

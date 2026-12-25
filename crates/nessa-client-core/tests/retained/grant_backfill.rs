@@ -36,8 +36,7 @@ fn commit_grant(cache: &mut RetainedCache, scope: &super::super::super::Scope, r
         .cache
         .commit_grant_entries(
             scope.receiver().as_str(),
-            "grant-log",
-            revision as u64,
+            &format!("grant-log:{revision}"),
             &[(
                 scope.stream().as_str().to_owned(),
                 false,
@@ -312,7 +311,7 @@ async fn one_ready_view_is_retried_after_transient_product_worker_failure() {
 }
 
 #[tokio::test]
-async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor() {
+async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_place() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{connect, peer};
     use crate::retained::{DeferredProductReads, PendingGrant};
 
@@ -325,15 +324,14 @@ async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor(
     let conversation = scope.stream().as_str();
     cache
         .cache
-        .commit_grant_entries(receiver, "grant-log", 1, &[])
+        .commit_grant_entries(receiver, "grant-log:1", &[])
         .unwrap();
     let frame = || {
         PendingGrant::stage(
-            "grant-log".to_owned(),
-            2,
+            "grant-log:2".to_owned(),
+            false,
             vec![(conversation.to_owned(), false, Some("read".to_owned()), 2)],
             &[],
-            true,
             None,
         )
     };
@@ -398,8 +396,8 @@ async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor(
 
     let mut reopened = open();
     assert_eq!(
-        reopened.cache.grant_cursor(receiver).unwrap(),
-        Some(("grant-log".into(), 1))
+        reopened.cache.grant_place(receiver).unwrap(),
+        Some("grant-log:1".into())
     );
     assert!(!reopened.cache.has_grant(receiver, conversation).unwrap());
     thread::scope(|workers| {

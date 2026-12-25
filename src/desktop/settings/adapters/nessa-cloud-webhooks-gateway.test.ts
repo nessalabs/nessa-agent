@@ -4,13 +4,15 @@ import {
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
+import { losing, refusing } from "@nessa/client/testing"
 import {
   deadLetterDetail,
   deadLetterReasonText,
   deadLetterTitle,
   githubAppConnectUrl,
   nessaCloudHooksErrorText,
+  nessaCloudHooksProblem,
   nessaCloudWebhooksGateway,
   sampleCurlCommand,
   webhookProviderLabel,
@@ -47,11 +49,17 @@ describe("nessaCloudWebhooksGateway", () => {
     )
   })
 
+  it("tells what the gateway could not read from what it could not do", () => {
+    const refused = nessaCloudHooksProblem(refusing("invalid_request"), "fallback")
+    expect(refused.text).toContain("Check what you typed")
+    expect(nessaCloudHooksProblem(losing(), "fallback").text).toBe("fallback")
+  })
+
   it("names what was set aside by its webhook, or says how many were missed", () => {
     const entry = {
-      id: "one",
+      deadLetterId: "one",
       count: 1,
-      at: 1_750_000_000,
+      atSeconds: 1_750_000_000,
       reason: NessaCloudDeadLetterReason.InvalidSignature,
     }
     const provider = NessaCloudHookProvider.Stripe
@@ -83,12 +91,12 @@ describe("nessaCloudWebhooksGateway", () => {
 
   it("delegates list, create, setSigningSecret, revoke, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {
     const api = {
-      list: vi.fn(async () => ({
+      listWebhooks: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Live,
         hooks: [],
       })),
-      create: vi.fn(async () => ({
+      createWebhook: vi.fn(async () => ({
         hook: {
           hookId: "hook_abc12",
           label: "Alerts",
@@ -102,43 +110,43 @@ describe("nessaCloudWebhooksGateway", () => {
         signingSecret: "a".repeat(64),
         signatureHeader: "x-hub-signature-256",
       })),
-      setSigningSecret: vi.fn(async () => ({
+      setWebhookSigningSecret: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Live,
         hooks: [],
       })),
-      revoke: vi.fn(async () => ({
+      revokeWebhook: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
         hooks: [],
       })),
-      deadLetters: vi.fn(async () => ({ items: [] })),
-      dismissDeadLetter: vi.fn(async () => ({ items: [] })),
+      listWebhookDeadLetters: vi.fn(async () => ({ items: [] })),
+      removeWebhookDeadLetter: vi.fn(async () => ({ items: [] })),
     }
-    const gw = nessaCloudWebhooksGateway(async () => ({ nessaCloudHooks: api }))
+    const gw = nessaCloudWebhooksGateway(async () => ({ cloud: api }) as never)
     await gw.list()
     await gw.create({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
     })
     await gw.setSigningSecret("hook_1", "whsec_1234")
     await gw.revoke("hook_abc12")
     await gw.deadLetters()
     await gw.dismissDeadLetter("dl_1")
 
-    expect(api.list).toHaveBeenCalledOnce()
-    expect(api.create).toHaveBeenCalledWith({
+    expect(api.listWebhooks).toHaveBeenCalledOnce()
+    expect(api.createWebhook).toHaveBeenCalledWith({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
     })
-    expect(api.setSigningSecret).toHaveBeenCalledWith({
+    expect(api.setWebhookSigningSecret).toHaveBeenCalledWith({
       hookId: "hook_1",
       signingSecret: "whsec_1234",
     })
-    expect(api.revoke).toHaveBeenCalledWith({ hookId: "hook_abc12" })
-    expect(api.deadLetters).toHaveBeenCalledOnce()
-    expect(api.dismissDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
+    expect(api.revokeWebhook).toHaveBeenCalledWith({ hookId: "hook_abc12" })
+    expect(api.listWebhookDeadLetters).toHaveBeenCalledOnce()
+    expect(api.removeWebhookDeadLetter).toHaveBeenCalledWith({ deadLetterId: "dl_1" })
   })
 })

@@ -1,16 +1,8 @@
 import { hasUniqueObjectKeys } from "./unique-json.js"
 import { bounds } from "../generated/product.js"
-import {
-  WebhookNativeMutations,
-  WebhookPendingOutcome,
-  WebhookRefusal,
-  frameScalars,
-  responsePresence,
-} from "../generated/protocol.js"
+import { frameScalars, responsePresence } from "../generated/protocol.js"
 import type { EventFrame, Frame, ResFrame } from "./types.js"
-import type { ProductSessionReady, SessionChallenge } from "./product-types.js"
-
-const RUNTIME_STATUSES = new Set(["ready", "starting", "unavailable", "error"])
+import type { ConnectionReady, ConnectionChallenge } from "./product-types.js"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -28,24 +20,24 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
-export function assertSessionChallenge(value: unknown): SessionChallenge {
+export function assertSessionChallenge(value: unknown): ConnectionChallenge {
   if (
     !isRecord(value) ||
     !isPositiveInteger(value.minVersion) ||
     !isPositiveInteger(value.maxVersion)
   ) {
-    throw new Error("session.challenge has invalid version range")
+    throw new Error("connection.challenged has invalid version range")
   }
   if (value.minVersion > value.maxVersion || !isNonEmptyString(value.nonce)) {
-    throw new Error("session.challenge is invalid")
+    throw new Error("connection.challenged is invalid")
   }
-  if (!isNonNegativeInteger(value.expiresAt)) {
-    throw new Error("session.challenge has invalid expiresAt")
+  if (!isNonNegativeInteger(value.expiresAtSeconds)) {
+    throw new Error("connection.challenged has invalid expiresAtSeconds")
   }
-  return value as unknown as SessionChallenge
+  return value as unknown as ConnectionChallenge
 }
 
-export function assertProductSessionReady(value: unknown): ProductSessionReady {
+export function assertProductSessionReady(value: unknown): ConnectionReady {
   if (!isRecord(value) || value.version !== 1) {
     throw new Error("session response has unsupported version")
   }
@@ -61,8 +53,8 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
     if (!isNonEmptyString(value[field]))
       throw new Error(`session response missing ${field}`)
   }
-  if (value.expiresAt !== null && !isNonNegativeInteger(value.expiresAt)) {
-    throw new Error("session response has invalid expiresAt")
+  if (value.expiresAtSeconds !== null && !isNonNegativeInteger(value.expiresAtSeconds)) {
+    throw new Error("session response has invalid expiresAtSeconds")
   }
   if (value.complete !== true || !Array.isArray(value.grants)) {
     throw new Error("session response has invalid grants")
@@ -91,13 +83,7 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
     }
     methods.add(method)
   }
-  return value as unknown as ProductSessionReady
-}
-
-function isRuntimeStatus(
-  value: unknown,
-): value is import("./types.js").HealthResult["runtimeStatus"] {
-  return typeof value === "string" && RUNTIME_STATUSES.has(value)
+  return value as unknown as ConnectionReady
 }
 
 function hasOnlyKeys(
@@ -127,7 +113,6 @@ export function parseResponseFrame(value: unknown): ResFrame | null {
   if (value.ok) return value as unknown as ResFrame
 
   if (!isRecord(value.error)) return null
-  if (!hasOnlyKeys(value.error, ["code", "message", "details"])) return null
   if (
     typeof value.error.code !== "string" ||
     [...value.error.code].length < frameScalars.errorCodeMinLength
@@ -172,38 +157,4 @@ export function parseWireMessage(raw: string): Frame | null {
   }
 
   return parseResponseFrame(value) ?? parseEventFrame(value)
-}
-
-/** Validate a server.health result payload. */
-export function assertHealthResult(value: unknown): import("./types.js").HealthResult {
-  if (!isRecord(value) || typeof value.ok !== "boolean") {
-    throw new Error("health response is not a valid HealthResult")
-  }
-  if (!isRuntimeStatus(value.runtimeStatus)) {
-    throw new Error("health response has invalid runtimeStatus")
-  }
-  if (
-    typeof value.uptimeMs !== "number" ||
-    value.uptimeMs < 0 ||
-    !Number.isInteger(value.uptimeMs)
-  ) {
-    throw new Error("health response has invalid uptimeMs")
-  }
-  if (Object.hasOwn(value, "webhook")) {
-    const status = value.webhook
-    if (
-      !isRecord(status) ||
-      !Object.values(WebhookPendingOutcome).some(
-        (item) => item === status.pendingOutcome,
-      ) ||
-      !Object.values(WebhookNativeMutations).some(
-        (item) => item === status.nativeMutations,
-      ) ||
-      (Object.hasOwn(status, "lastRefusal") &&
-        !Object.values(WebhookRefusal).some((item) => item === status.lastRefusal))
-    ) {
-      throw new Error("health response has invalid webhook status")
-    }
-  }
-  return value as unknown as import("./types.js").HealthResult
 }

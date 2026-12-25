@@ -1,14 +1,14 @@
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
 use nessa_deployment::application::{
-    DeploymentLease, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
+    DeploymentLease, Job, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
     WorkloadIdentity,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::{Epoch, RelayAddress, SlotId};
-use nessa_gateway::github::domain::rfc3339;
 use nessa_gateway::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_github::domain::rfc3339;
+use nessa_sdk::session_storage::RecordStorage;
 use std::{
     path::Path,
     sync::Arc,
@@ -29,6 +29,15 @@ pub(crate) struct Leader {
     accepted_restore: Option<nessa_backup::application::AcceptedBinding>,
 }
 
+struct NamedJobs(Arc<TermTasks>);
+
+impl Scheduler for NamedJobs {
+    fn spawn(&self, name: &'static str, job: Job) {
+        let named = Box::pin(nessa_telemetry::background(name, job));
+        self.0.spawn(name, named);
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct OpenedStore {
     pub(crate) store: nessa_sql::SqlStore,
@@ -45,8 +54,8 @@ pub(crate) struct SqlStoreSpec {
 pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
     name: "browsersessions",
     file: "browser-sessions.sqlite3",
-    schema: nessa_gateway::browser_session::adapters::SCHEMA,
-    opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
+    schema: nessa_browser_session_store::SCHEMA,
+    opening: |path, error| super::browser_sessions::not_opened(path, error.into()),
 };
 
 pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
@@ -59,7 +68,7 @@ pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
     name: "teamprofiles",
     file: "team-profiles.sqlite3",
-    schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
+    schema: nessa_conversation_stores::infrastructure::agent_profiles::SCHEMA,
     opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
 };
 
@@ -115,6 +124,14 @@ pub(crate) const PAGE_BUILDERS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::PageBuilders, path, error),
 };
 
+#[cfg(unix)]
+pub(crate) const MACHINE_KEYS: SqlStoreSpec = SqlStoreSpec {
+    name: "machinekeys",
+    file: "machine-keys.sqlite3",
+    schema: nessa_machine_keys::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::MachineKeys, path, error),
+};
+
 pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
     name: "enterprise",
     file: "enterprise-authority.sqlite3",
@@ -139,7 +156,7 @@ pub(crate) const ENTERPRISE_OF_ONE: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     name: "enterpriselink",
     file: "enterprise-link.sqlite3",
-    schema: nessa_gateway::enterprise::infrastructure::link_store::SCHEMA,
+    schema: nessa_enterprise::link::infrastructure::link_store::SCHEMA,
     opening: |path, error| {
         RunError::Agent(format!(
             "enterprise-link store at {}: {error}",
@@ -148,7 +165,7 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 12] = [
+const SQL_STORES: &[SqlStoreSpec] = &[
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
@@ -158,6 +175,8 @@ const SQL_STORES: [SqlStoreSpec; 12] = [
     CLOUD_COPIES,
     LIVE_DOCS,
     PAGE_BUILDERS,
+    #[cfg(unix)]
+    MACHINE_KEYS,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,
     ENTERPRISE_LINK,
@@ -390,13 +409,13 @@ async fn stand_by_for(
 
 fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(), RunError> {
     if let Some(auth) = auth {
-        if nessa_gateway::browser_session::adapters::retire_older_journal(auth).map_err(
-            |error| RunError::Authentication(format!("browser session journal: {error}")),
-        )? {
+        if nessa_browser_session_store::retire_older_journal(auth).map_err(|error| {
+            RunError::Authentication(format!("browser session journal: {error}"))
+        })? {
             tracing::warn!("browser sessions were from an older build; browsers sign in once");
         }
     }
-    if crate::conversation::infrastructure::reset_older_stores(
+    if nessa_conversation_stores::infrastructure::reset_older_stores(
         &super::local_auth::conversation_root(namespace),
     )
     .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
@@ -492,7 +511,7 @@ impl Leader {
                 auth.display()
             ))
         })?;
-        for spec in &SQL_STORES {
+        for spec in SQL_STORES {
             let opened = self.open_sql_store(auth, spec)?;
             self.sql.insert(spec.name, opened);
         }
@@ -589,15 +608,14 @@ impl Leader {
     }
 
     pub(crate) fn scheduler(&self) -> Arc<dyn Scheduler> {
-        self.tasks.clone()
+        Arc::new(NamedJobs(self.tasks.clone()))
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn record_storage(
         &self,
         root: std::path::PathBuf,
-    ) -> Result<RecordStorage, nessa_sdk::application::agent_execution::sessions::StorageError>
-    {
+    ) -> Result<RecordStorage, nessa_sdk::sessions::StorageError> {
         let storage = match &self.records {
             Records::Local => RecordStorage::new(root)?,
             Records::Shared { pool, schemas, .. } => {
@@ -627,7 +645,7 @@ impl Leader {
         let address = relay.address.clone();
         let grant = self.term.grant().clone();
         let retry = relay.retry;
-        self.tasks.spawn(
+        self.scheduler().spawn(
             "publish_route",
             Box::pin(async move {
                 loop {
@@ -743,7 +761,19 @@ fn format_lease_end(end: &LeadershipEnd) -> Option<String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
+    use nessa_sdk::sessions::SessionStorage;
+
+    #[tokio::test]
+    async fn spec_devrun_002_a_job_of_the_leader_has_the_name_it_was_started_with() {
+        let (tell, name) = tokio::sync::oneshot::channel();
+        let job = Box::pin(async move {
+            tell.send(nessa_telemetry::Run::here().started_by().name())
+                .unwrap();
+        });
+        let jobs = NamedJobs(Arc::new(TermTasks::new()));
+        jobs.spawn("parking", job);
+        assert_eq!(name.await.unwrap(), "parking");
+    }
 
     #[tokio::test]
     async fn a_restored_record_image_from_a_later_epoch_still_opens() {
@@ -845,7 +875,7 @@ mod tests {
         let conversations = super::super::local_auth::conversation_root(&namespace);
         std::fs::create_dir_all(local_records(&namespace)).unwrap();
         nessa_local_database::rusqlite::Connection::open(
-            conversations.join(crate::conversation::infrastructure::METADATA_FILE),
+            conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
         )
         .unwrap()
         .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")

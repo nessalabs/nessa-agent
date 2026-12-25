@@ -19,6 +19,7 @@ import {
   sessionRecords,
   writeAtVersion,
 } from "../stores.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -64,16 +65,16 @@ export default story(
       "an older build's channels are not carried forward",
     )
     const owner = await people.owner.client()
-    assert.deepEqual((await owner.conversation.list({})).conversations, [])
+    assert.deepEqual((await owner.sessions.list()).items, [])
     const conversationId = randomUUID()
-    await owner.conversation.create({ conversationId, agent: "codex" })
+    await newChat(owner, { sessionId: conversationId, agent: "codex" })
     assert.equal(
       conversationRows(metadataFile(directory)),
       1,
       "a chat made after the reset is written in the new folder",
     )
     assert.equal(
-      (await owner.conversation.read(conversationId)).conversationId,
+      (await owner.sessions.get({ sessionId: conversationId })).sessionId,
       conversationId,
       "a chat made after the reset reads back",
     )

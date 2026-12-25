@@ -5,13 +5,13 @@ use crate::application::{
 use crate::domain::{
     Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
+use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_artifacts::{
     application::{Arranged, Artifact, WriteRequest},
     domain::{FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::domain::common::value_objects::MediaType;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 const APP: &str = "app:person:notes";
 
@@ -345,6 +345,24 @@ async fn spec_folder_004_a_deletion_asked_again_gets_its_first_answer() {
         ),
         LibraryRefusal::FolderNotFound
     );
+}
+
+#[tokio::test]
+async fn spec_folder_004_a_deletion_asked_again_while_it_is_made_gets_its_answer() {
+    let (library, faults) = faulty_library();
+    let trips = library.folder(OWNER, "Trips", Place::Top).await;
+    let delete = || library.change(OWNER, "delete", LibraryChange::DeleteFolder { id: trips });
+    let gate = Gate::default();
+    faults.next(RecordsFault::SlowAnswer(gate.clone()));
+    let (again, first) = tokio::join!(delete(), async {
+        gate.reached().await;
+        let first = delete().await;
+        gate.open();
+        first
+    });
+    let first = first.unwrap();
+    assert!(first.applied);
+    assert_eq!(again.unwrap(), first);
 }
 
 #[tokio::test]

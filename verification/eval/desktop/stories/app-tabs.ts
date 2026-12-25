@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { AGENT, appWorld } from "../apps.ts"
 import { openAppPage, uninstallApp } from "../pages/apps.ts"
+import { everyProject, newChat, sentPackage } from "../../src/client-steps.ts"
 
 const APP = "semester-notes"
 const TITLE = "Semester notes"
@@ -23,15 +24,15 @@ function call(method, params) {
     params: { method: method, params: params } }, "*")
   return next
 }
-function open(tab) { asked[call("tab.open", tab)] = tab.kind }
+function open(tab) { asked[call("window.openTab", tab)] = tab.kind }
 var site = { kind: "page", url: "${SITE}" }
-function chat() { return { kind: "chat", conversationId: document.getElementById("which").value } }
+function chat() { return { kind: "session", sessionId: document.getElementById("which").value } }
 document.getElementById("page").onclick = function () { open(site) }
 var made = 0, sent = 0, own = ""
 document.getElementById("chat").onclick = function () {
   own = crypto.randomUUID()
-  made = call("conversation.create", { conversationId: own, requestId: crypto.randomUUID(),
-    agent: "claude", channelId: document.getElementById("project").textContent })
+  made = call("sessions.create", { sessionId: own, requestId: crypto.randomUUID(),
+    agent: "claude", projectId: document.getElementById("project").textContent })
 }
 document.getElementById("other").onclick = function () { open(chat()) }
 document.getElementById("twice").onclick = function () { open(site); open(site) }
@@ -43,14 +44,14 @@ addEventListener("message", function (event) {
   if (told.id === made && made) {
     made = 0
     if (told.error) said.textContent += "create:" + told.error.message + " "
-    else sent = call("conversation.send", { conversationId: own, text: "Plan my week",
-      requestId: crypto.randomUUID(), executionId: crypto.randomUUID(), attachments: [], files: [] })
+    else sent = call("sessions.send", { sessionId: own, text: "Plan my week",
+      requestId: crypto.randomUUID(), turnId: crypto.randomUUID(), attachments: [], files: [] })
     return
   }
   if (told.id === sent && sent) {
     sent = 0
     if (told.error) said.textContent += "send:" + told.error.message + " "
-    else open({ kind: "chat", conversationId: own })
+    else open({ kind: "session", sessionId: own })
     return
   }
   if (asked[told.id] === undefined) return
@@ -67,7 +68,7 @@ function semesterNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["chats.change", "workspace.change"],
+    requestedCapabilities: ["sessions.change", "window.change"],
     views: [{ id: "home", title: "Semester", places: ["sidebar", "pane"] }],
     assets: [
       {
@@ -93,29 +94,36 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const pkg = semesterNotes()
-    const review = await owner.apps.review(pkg)
-    await owner.apps.install(pkg, review.digest, randomUUID())
-    await owner.apps.setMounted(APP, true, randomUUID())
-    const project = (await owner.apps.installed()).find((app) => app.appId === APP)?.setup
-      ?.projectId
+    const review = await owner.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
+    await owner.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: randomUUID() },
+    )
+    await owner.plugins.setPinned(
+      { pluginId: APP, sidebar: true },
+      { requestId: randomUUID() },
+    )
+    const project = (await owner.plugins.list()).items.find((app) => app.pluginId === APP)
+      ?.setup?.projectId
     assert.ok(project, "setup made the app's own project")
     const elsewhere = randomUUID()
-    const made = (await owner.channels.list()).channels.find(
-      (channel) => channel.channelId === project,
+    const made = (await everyProject(owner)).channels.find(
+      (channel) => channel.projectId === project,
     )
     assert.ok(made?.agent && made.model)
-    const { channelId } = await owner.channels.create({
-      requestId: randomUUID(),
-      name: "Bench",
-      agent: made.agent,
-      model: made.model,
-      coordinator: false,
-    })
-    await owner.conversation.create({
-      conversationId: elsewhere,
+    const { projectId: channelId } = (
+      await owner.projects.create(
+        { name: "Bench", agent: made.agent, model: made.model, coordinator: false },
+        { requestId: randomUUID() },
+      )
+    ).project
+    await newChat(owner, {
+      sessionId: elsewhere,
       requestId: randomUUID(),
       agent: AGENT,
-      channelId,
+      projectId: channelId,
     })
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
@@ -156,7 +164,7 @@ export default story(
 
     await press("page")
     await home.waitFor({ state: "hidden" })
-    await said("page+chat")
+    await said("page+session")
     assert.equal(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
       "true",
@@ -180,7 +188,7 @@ export default story(
     await back()
     await press("chat")
     await home.waitFor({ state: "hidden" })
-    await page.locator("article[data-pane-key] textarea").first().waitFor()
+    await page.locator("article[data-pane-key] [data-composer-field]").first().waitFor()
     assert.equal(await tabs.count(), 3)
     await back()
     assert.equal(
@@ -193,7 +201,7 @@ export default story(
     await press("other")
     const told = page.getByText(`${TITLE} couldn’t open a tab`)
     await told.waitFor()
-    await said("page+chat page+chat page+chat app_tab_not_its_own")
+    await said("page+session page+session page+session plugin_tab_not_its_own")
     assert.equal(
       await tabs.count(),
       3,
@@ -223,7 +231,7 @@ export default story(
         await beside.locator("#page").click()
         return beside.locator("#said").textContent()
       },
-      (text) => text?.includes("page+chat") === true,
+      (text) => text?.includes("page+session") === true,
       abort,
       "the page in the pane to be told its tab opened",
     )
@@ -236,13 +244,16 @@ export default story(
     await row.click()
     await home.waitFor()
 
-    await owner.apps.setPermission(APP, "workspace.change", false, randomUUID())
+    await owner.plugins.setPermission(
+      { pluginId: APP, permission: "window.change", on: false },
+      { requestId: randomUUID() },
+    )
     await waitFor(
       async () => {
         await press("page")
         return inside.locator("#said").textContent()
       },
-      (text) => text?.includes("app_tabs_off") === true,
+      (text) => text?.includes("plugin_tabs_off") === true,
       abort,
       "an opening to be refused once the permission is off",
     )

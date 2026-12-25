@@ -3,23 +3,50 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+import { clientEntrance } from "./scripts/eslint/client-entrance.mjs"
+import { clientLayers } from "./scripts/eslint/client-layers.mjs"
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
 import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
 import { eslintFiles } from "./scripts/source-comments.mjs"
 import { oneClock } from "./scripts/eslint/one-clock.mjs"
 import { oneSurface } from "./scripts/eslint/one-surface.mjs"
+import { oneTitlebar } from "./scripts/eslint/one-titlebar.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
   rules: {
+    "client-entrance": clientEntrance,
+    "client-layers": clientLayers,
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
     "one-surface": oneSurface,
+    "one-titlebar": oneTitlebar,
     "no-prose-comments": noProseComments,
   },
 }
+
+const drawnByAgentMarkdown =
+  "it asks no site for a picture until it is pressed (src/conversation/ui/agent-markdown.tsx)."
+
+const markdownSeam = [
+  {
+    selector:
+      "JSXOpeningElement[name.name='FilePreview']:not(:has(> JSXAttribute[name.name='renderers']))",
+    message: `Give FilePreview the agentFileRenderers: ${drawnByAgentMarkdown}`,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='FileBrowser']:not(:has(> JSXAttribute[name.name='renderers']))",
+    message: `Give FileBrowser renderers whose markdown draws with agentMarkdownElements: ${drawnByAgentMarkdown}`,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name=/^(Live)?DocumentEditor$/]:not(:has(> JSXAttribute[name.name='renderImage']))",
+    message: `Give a document editor renderImage={agentDocumentImage}: ${drawnByAgentMarkdown}`,
+  },
+]
 
 const tauriSeam = {
   "no-restricted-imports": [
@@ -29,6 +56,16 @@ const tauriSeam = {
         {
           name: "@tauri-apps/api",
           message: "Talk to the host through src/host/window.ts.",
+        },
+        {
+          name: "@nessa-ui/react/reply-markdown",
+          importNames: ["ReplyMarkdown"],
+          message: `Draw Markdown with AgentMarkdown: ${drawnByAgentMarkdown}`,
+        },
+        {
+          name: "@nessa-ui/react/message-markdown",
+          importNames: ["MessageMarkdown"],
+          message: `Draw Markdown with AgentMessageMarkdown: ${drawnByAgentMarkdown}`,
         },
       ],
       patterns: [
@@ -185,6 +222,10 @@ export default tseslint.config(
     rules: { "nessa/one-surface": "error" },
   },
   {
+    files: ["src/desktop/**/*.{ts,tsx}"],
+    rules: { "nessa/one-titlebar": "error" },
+  },
+  {
     // The clock: the adapters that wrap the platform's clock, the composition
     // roots that pick one, and tests and fixtures that stand in for one. Keep
     // this list short; a file joins it by being a clock, not by needing one.
@@ -239,6 +280,19 @@ export default tseslint.config(
     files: ["src/host/window.ts"],
     rules: {
       "no-restricted-imports": "off",
+    },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    rules: { "no-restricted-syntax": ["error", ...markdownSeam] },
+  },
+  {
+    files: ["src/conversation/ui/agent-markdown.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: tauriSeam["no-restricted-imports"][1].patterns },
+      ],
     },
   },
   {
@@ -316,6 +370,19 @@ export default tseslint.config(
     },
   },
   {
+    files: ["packages/nessa-client/src/**/*.{ts,tsx,mts,cts}"],
+    ignores: ["**/*.test.*", "packages/nessa-client/src/generated/**"],
+    linterOptions: { noInlineConfig: true },
+    languageOptions: { parser: tseslint.parser },
+    plugins: { nessa },
+    rules: { "nessa/client-layers": "error" },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,cts,js,mjs}"],
+    plugins: { nessa },
+    rules: { "nessa/client-entrance": "error" },
+  },
+  {
     // An answer's keys are the product schema's (#1559): the generated shapes
     // check them where the answer arrives, so no validator keeps a list.
     files: [
@@ -348,6 +415,7 @@ export default tseslint.config(
     rules: {
       "no-restricted-syntax": [
         "error",
+        ...markdownSeam,
         {
           selector:
             "CallExpression[callee.property.name='useEffect'], CallExpression[callee.name='useEffect']",

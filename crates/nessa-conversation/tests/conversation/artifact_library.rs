@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::service::{artifacts::owned_as, load_conversation};
+use crate::application::service::{load_conversation, publishing::artifacts::owned_as};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AgentPlace,
     ChannelFolders, ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
@@ -17,31 +17,32 @@ use crate::domain::ProviderSessionErasure;
 use crate::infrastructure::{
     CedarConversationAccessPolicy, LocalChannelStore, LocalConversationStore,
 };
-use nessa_artifacts::application::ChatArtifacts;
-use nessa_artifacts::{
-    application::{
-        ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
-    },
-    infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
-};
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, ArtifactSource},
-};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::{
         leases::{LeaseId, SandboxProfiles},
         sessions::ExecutionSessionId,
     },
     common::value_objects::MediaType,
 };
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactSource},
+};
+use nessa_artifacts::application::ChatArtifacts;
+use nessa_artifacts::{
+    application::{
+        ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
+    },
+    infrastructure::{Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault},
+};
+use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth::application::ports::AccessError;
+use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
+use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -1060,7 +1061,7 @@ fn spec_library_005_every_policy_that_permits_artifact_read_names_its_reach() {
             OWNER_ARTIFACT_READ,
             SHARE_READ
         ],
-        "a new person permit of artifact.read needs its Library reach in library_reach"
+        "a new person permit of artifacts.read needs its Library reach in library_reach"
     );
 }
 

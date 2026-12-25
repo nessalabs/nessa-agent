@@ -1,4 +1,4 @@
-import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client"
+import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client/internal"
 import { useId, useState } from "react"
 import { ChevronDown, Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
@@ -22,7 +22,7 @@ import "./published-files.css"
  * not read just to be looked at.
  */
 export function previewedInCard(file: PublishedFile): boolean {
-  return previewableImage(file.mimeType) && file.size <= MAX_IMAGE_ATTACHMENT_BYTES
+  return previewableImage(file.mediaType) && file.size <= MAX_IMAGE_ATTACHMENT_BYTES
 }
 
 export function PublishedFiles({
@@ -38,7 +38,7 @@ export function PublishedFiles({
   if (files.length === 0) return null
   const entries = files.map((file, index) => ({
     file,
-    key: `${file.digest}:${file.mimeType}:${index}`,
+    key: `${file.digest}:${file.mediaType}:${index}`,
   }))
   const pictures = entries.filter(({ file }) => previewedInCard(file))
   const others = entries.filter(({ file }) => !previewedInCard(file))
@@ -140,7 +140,7 @@ function openedImage(file: PublishedFile): OpenedImage {
     kind: "held",
     name: file.name,
     fileName: file.name,
-    image: { digest: file.digest, mimeType: file.mimeType, size: file.size },
+    image: { digest: file.digest, mediaType: file.mediaType, size: file.size },
   }
 }
 
@@ -180,7 +180,7 @@ function PublishedFileRow({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2 py-1.5 ps-3 pe-1.5">
-      {previewableImage(file.mimeType) ? (
+      {previewableImage(file.mediaType) ? (
         <ImageIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       ) : (
         <FileIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

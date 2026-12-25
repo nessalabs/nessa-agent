@@ -1,7 +1,13 @@
-import type { ProductSessionReady } from "../protocol/product-types.js"
-import type { RequestDeadline, RpcRequester, SessionTransport } from "./session-port.js"
+import { backoffMs } from "../domain/model/backoff.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
+import type {
+  RequestDeadline,
+  RpcRequester,
+  SessionTransport,
+} from "../ports/session-port.js"
+import type { Connection, Link } from "../ports/connection.js"
 import type { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
 
 /** Client lifecycle snapshot. Narrow on status: connected permits RPCs, reconnecting exposes the attempt and the error that began recovery, and closed exposes the final error. Recovery never replays RPCs. */
@@ -12,7 +18,7 @@ export type ConnectionState =
 
 export type ConnectedSession = {
   wire: SessionTransport
-  ready: ProductSessionReady
+  ready: ConnectionReady
   profile: "product"
   /** Authenticated socket URL owned by this exact transport. */
   url: string
@@ -50,7 +56,7 @@ type EventRegistration = {
 }
 
 /** Owns transport replacement and persistent subscriptions; dependencies are injected. */
-export class ManagedSession implements RpcRequester {
+export class ManagedSession implements RpcRequester, Connection {
   private current: ConnectedSession | undefined
   private readonly lifetime = new AbortController()
   private readonly events = new Set<EventRegistration>()
@@ -75,11 +81,22 @@ export class ManagedSession implements RpcRequester {
   get state(): ConnectionState {
     return this.value
   }
-  get ready(): ProductSessionReady | undefined {
+  get ready(): ConnectionReady | undefined {
     return this.current?.ready
   }
   get url(): string | undefined {
     return this.current?.url
+  }
+
+  look(): Link {
+    if (this.value.status === "closed") return { status: "closed" }
+    if (!this.current?.wire.isOpen) return { status: "not_connected" }
+    const { ready, wire } = this.current
+    return { status: "connected", peer: ready, sender: wire }
+  }
+
+  onChange(handler: () => void): () => void {
+    return this.onState(() => handler())
   }
 
   /**
@@ -247,13 +264,11 @@ export class ManagedSession implements RpcRequester {
     for (let attempt = 1; attempt <= policy.maxAttempts; attempt++) {
       if (this.lifetime.signal.aborted) return
       this.publish({ status: "reconnecting", attempt, error: cause })
-      const ceiling = Math.min(
-        policy.maxDelayMs,
-        policy.initialDelayMs * 2 ** Math.min(attempt - 1, 31),
+      const delay = backoffMs(
+        { firstMs: policy.initialDelayMs, longestMs: policy.maxDelayMs },
+        attempt - 1,
+        policy.jitter ? this.timing.random() : 1,
       )
-      const delay = policy.jitter
-        ? ceiling / 2 + (this.timing.random() * ceiling) / 2
-        : ceiling
       try {
         await this.timing.wait(
           Math.max(

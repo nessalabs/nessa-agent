@@ -7,18 +7,23 @@ use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts};
+use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
 use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCredential};
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OwnerRef};
-use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCredential};
-use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::domain::AudienceId;
-use nessa_auth::application::ports::Clock;
-use crate::conversation::infrastructure::{
+use nessa_auth::domain::{GroupId, OwnerRef};
+use nessa_contract_people::shapes::SharesListSessionsResult;
+use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
+};
+use nessa_gateway_people::{
+    GatewayProver, GuestSessionArea, GuestSessions, LinkingArea, NotShared, SharedChats,
+    SharingArea, ThisGateway,
 };
 use zeroize::Zeroizing;
 
@@ -43,11 +48,7 @@ fn identity(seed: u8) -> NativeIdentity {
 struct NoGroups;
 
 impl GroupClosureReader for NoGroups {
-    fn closure(
-        &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
-    ) -> Result<GroupClosure, AccessError> {
+    fn closure(&self, _: &OrganizationId, _: &PrincipalId) -> Result<GroupClosure, AccessError> {
         Ok(GroupClosure {
             revision: 0,
             groups: vec![],
@@ -178,6 +179,22 @@ fn journaled(journal: &TempDir) -> Vec<Value> {
     kept
 }
 
+struct OnApiKey;
+
+impl nessa_conversation::application::AgentBillings for OnApiKey {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: &nessa_auth::domain::Owner,
+        _: nessa_types::agents::AgentId,
+    ) -> Result<
+        nessa_conversation::application::AgentBilling,
+        nessa_auth::application::ports::AccessError,
+    > {
+        Ok(nessa_conversation::application::AgentBilling::ApiKey)
+    }
+}
+
 async fn linked() -> Linked {
     let organization = OrganizationId::new("organization").unwrap();
     let clock = Arc::new(LateClock::default());
@@ -193,7 +210,7 @@ async fn linked() -> Linked {
         |metadata| metadata.clone(),
         |storage| {
             storage.clone()
-                as Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>
+                as Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>
         },
         move |private| {
             let channels = private.join("channels.sqlite3");
@@ -205,7 +222,8 @@ async fn linked() -> Linked {
                     .with_shares(Arc::new(LocalShareRows::new(
                         &private.join("metadata.grants.sqlite3"),
                         &channels,
-                    ))),
+                    )))
+                    .with_billings(Arc::new(OnApiKey)),
             );
             let _ = kept.set(policy.clone());
             policy
@@ -255,17 +273,31 @@ async fn linked() -> Linked {
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
+    let sessions = Arc::new(
+        DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
+            .unwrap(),
+    );
+    let guest_sessions = GuestSessionArea {
+        sessions: Some(Arc::new(GuestSessions {
+            roster: roster.clone(),
+            this_gateway: org.gateway,
+            organization: organization.clone(),
+            audience: fixture.state.audience().clone(),
+            links: Arc::new(HeldLink(fixture.service.clone())),
+            journal: sessions.clone(),
+            clock: fixture.state.clock.clone(),
+        })),
+    };
     let state = registered
-        .with_session_journal(Arc::new(
-            DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
-                .unwrap(),
-        ))
+        .with_areas(guest_sessions.routes())
+        .with_session_journal(sessions)
         .with_guests(Arc::new(GuestRoutes {
-            prover: Arc::new(NoProof),
             roster,
             this_gateway: org.gateway,
             organization,
-            calls: Arc::new(nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap()),
+            calls: Arc::new(
+                nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap(),
+            ),
         }));
     Linked {
         fixture,
@@ -276,20 +308,69 @@ async fn linked() -> Linked {
     }
 }
 
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { crate::product::ServiceLinks(&self.0).current().await })
+    }
+}
+
 struct NoProof;
 
-impl crate::product::GatewayProver for NoProof {
-    fn prove(
-        &self,
-        _: &OrganizationId,
-        _: &nessa_auth::domain::PrincipalId,
-        _: u64,
-    ) -> Option<[u8; 64]> {
+impl GatewayProver for NoProof {
+    fn prove(&self, _: &OrganizationId, _: &PrincipalId, _: u64) -> Option<[u8; 64]> {
         None
     }
 }
 
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait::async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &nessa_gateway_frame::Caller,
+        project: &str,
+    ) -> Result<SharesListSessionsResult, NotShared> {
+        let by = crate::conversation::application::ConversationCaller::signed_in(
+            caller.session(),
+            caller.frame().to_owned(),
+        );
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(SharesListSessionsResult {
+            items: read
+                .chats
+                .into_iter()
+                .map(crate::product::wire_summary)
+                .collect(),
+            complete: read.complete,
+        })
+    }
+}
+
 async fn share_with_kai(fixture: &SubscriptionFixture, conversation: &ConversationId) {
+    share_with_kai_to(ShareRole::Read, fixture, conversation).await;
+}
+
+async fn share_with_kai_to(
+    role: ShareRole,
+    fixture: &SubscriptionFixture,
+    conversation: &ConversationId,
+) {
+    let transition = ResourceShareTransition::Grant {
+        role,
+        ends_at_ms: None,
+    };
+    change_kais_share(transition, None, fixture, conversation).await;
+}
+
+async fn change_kais_share(
+    transition: ResourceShareTransition,
+    expected_revision: Option<u64>,
+    fixture: &SubscriptionFixture,
+    conversation: &ConversationId,
+) {
     let now = fixture.state.clock.unix_milliseconds();
     let receipt = fixture
         .metadata
@@ -300,11 +381,8 @@ async fn share_with_kai(fixture: &SubscriptionFixture, conversation: &Conversati
                 id: conversation.to_string(),
             },
             subject: OwnerRef::Person(PrincipalId::new("org:acme/kai").unwrap()),
-            transition: ResourceShareTransition::Grant {
-                role: ShareRole::Read,
-                ends_at_ms: None,
-            },
-            expected_revision: None,
+            transition,
+            expected_revision,
             initiator: PrincipalId::new("principal").unwrap(),
             request: Uuid::new_v4().to_string(),
             at_ms: now,
@@ -325,6 +403,7 @@ struct Guest {
 
 impl Guest {
     fn open(state: ProductRouteState, key: DeviceKey) -> Self {
+        let state = crate::product::chat_access::tests::with_sessions_area(&state);
         let (input, incoming) = tokio::sync::mpsc::unbounded_channel();
         let (outgoing, output) = tokio::sync::mpsc::unbounded_channel();
         let socket = tokio::spawn(async move {
@@ -387,11 +466,31 @@ impl Guest {
         }
     }
 
+    async fn view_told(&mut self, follow: &str, id: &ConversationId) -> Value {
+        let asked = json!({"followId": follow, "sessionId": id.to_string()});
+        self.first_told("sessions.followView", asked).await
+    }
+
+    async fn first_told(&mut self, method: &str, asked: Value) -> Value {
+        let follow = asked["followId"].clone();
+        let answer = self.call(method, asked).await.unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        loop {
+            let event = match self.events.pop() {
+                Some(event) => event,
+                None => self.frame().await.unwrap(),
+            };
+            if event["payload"]["followId"] == follow {
+                return event;
+            }
+        }
+    }
+
     async fn authenticate(&mut self, statement: &str) -> Value {
         let challenge = self.frame().await.unwrap();
-        assert_eq!(challenge["event"], "session.challenge", "{challenge}");
+        assert_eq!(challenge["event"], "connection.challenged", "{challenge}");
         self.call(
-            "session.authenticate",
+            "connection.authenticate",
             json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],
                 "credential":statement,"client":{"id":"guest"},
                 "surface":{"kind":"panel","instance":"guest"}}),
@@ -399,6 +498,82 @@ impl Guest {
         .await
         .unwrap()
     }
+}
+
+#[tokio::test]
+async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
+    grants(
+        &fixture.authority,
+        &nessa_types::permissions::person_and(&[]),
+    );
+    let fixture = fixture.with_folders();
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let artifact = fixture.note("plan.md").await;
+    let link =
+        json!({"requestId": "link", "artifactId": artifact, "sessionId": fixture.id.to_string()});
+    fixture.carried_out("artifacts.linkSession", link).await;
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let statement = org.session(&key, state.clock.unix_milliseconds(), 1);
+    assert_eq!(guest.authenticate(&statement).await["ok"], true);
+    let through = |follow: &str, chat: &ConversationId| json!({"followId": follow, "artifactId": artifact, "sessionId": chat.to_string()});
+    let told = guest
+        .first_told("artifacts.follow", through("shared", &fixture.id))
+        .await;
+    assert_eq!(told["payload"]["change"]["version"], 1, "{told}");
+    let told = guest
+        .first_told("artifacts.follow", through("unshared", &unshared))
+        .await;
+    assert_eq!(told["event"], "follows.ended", "{told}");
+    assert_eq!(told["payload"]["again"], false, "{told}");
+    let anywhere = json!({"followId": "anywhere", "artifactId": artifact});
+    let told = guest.first_told("artifacts.follow", anywhere).await;
+    assert_eq!(refusal(&told), "invalid_request");
+}
+
+#[tokio::test]
+async fn spec_follow_033_a_quiet_view_ends_within_a_minute_of_its_share() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let statement = org.session(&key, state.clock.unix_milliseconds(), 1);
+    assert_eq!(guest.authenticate(&statement).await["ok"], true);
+    let told = guest.view_told("view", &fixture.id).await;
+    assert_eq!(told["event"], "follows.changed", "{told}");
+    change_kais_share(
+        ResourceShareTransition::Revoke,
+        Some(1),
+        &fixture,
+        &fixture.id,
+    )
+    .await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+    let ended = loop {
+        let frame = guest.frame().await.unwrap();
+        if frame["event"] == "follows.ended" {
+            break frame;
+        }
+    };
+    assert_eq!(ended["payload"]["again"], false, "{ended}");
+    assert_eq!(refusal(&ended), "session_not_found");
 }
 
 #[tokio::test]
@@ -419,48 +594,32 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
     assert_eq!(ready["ok"], true, "{ready}");
     assert_eq!(ready["payload"]["principalId"], "org:acme/kai", "{ready}");
     let read = guest
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
-    let subscribed = guest
-        .call(
-            "conversation.subscribe",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let refused = guest
-        .call(
-            "conversation.subscribe",
-            json!({"conversationId": unshared.to_string()}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(
+        guest.view_told("shared", &fixture.id).await["event"],
+        "follows.changed"
+    );
+    let refused = guest.view_told("unshared", &unshared).await;
+    assert_eq!(refusal(&refused), "session_not_found");
     let other = guest
-        .call(
-            "conversation.read",
-            json!({"conversationId": unshared.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": unshared.to_string()}))
         .await
         .unwrap();
     assert_eq!(other["ok"], false, "{other}");
     let create = guest
         .call(
-            "conversation.create",
-            json!({"conversationId": Uuid::new_v4().to_string(), "requestId": "guest-create"}),
+            "sessions.create",
+            json!({"sessionId": Uuid::new_v4().to_string(), "requestId": "guest-create"}),
         )
         .await
         .unwrap();
-    assert_eq!(create["error"]["code"], "forbidden", "{create}");
+    assert_eq!(create["error"]["code"], "not_allowed", "{create}");
     let refreshed = guest
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&key, now + 1, 2)}),
         )
         .await
@@ -468,7 +627,7 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
     assert_eq!(refreshed["ok"], true, "{refreshed}");
     let older = guest
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&key, now, 1)}),
         )
         .await
@@ -477,12 +636,15 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
     let stranger = identity(44).device_key();
     let other_key = guest
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&stranger, now + 2, 3)}),
         )
         .await
         .unwrap();
-    assert_eq!(other_key["error"]["code"], "statement_other_key", "{other_key}");
+    assert_eq!(
+        other_key["error"]["code"], "statement_other_key",
+        "{other_key}"
+    );
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
@@ -520,6 +682,7 @@ async fn a_guest_reads_the_files_of_shared_chats_only() {
             )),
         ),
     );
+    let state = crate::product::chat_access::tests::with_sessions_area(&state);
     let key = identity(43).device_key();
     let now = state.clock.unix_milliseconds();
     let mut guest = Guest::open(state.clone(), key);
@@ -527,19 +690,22 @@ async fn a_guest_reads_the_files_of_shared_chats_only() {
     assert_eq!(ready["ok"], true, "{ready}");
     let file = |conversation: &ConversationId| {
         json!({
-            "conversationId": conversation.to_string(),
+            "sessionId": conversation.to_string(),
             "digest": digest_of(b"a held file").to_string(),
-            "mimeType": "text/plain",
+            "mediaType": "text/plain",
             "size": 11,
             "offset": 0,
             "maxBytes": 5
         })
     };
-    let shared = guest.call("artifact.read", file(&fixture.id)).await.unwrap();
+    let shared = guest
+        .call("artifacts.read", file(&fixture.id))
+        .await
+        .unwrap();
     assert_eq!(shared["ok"], true, "{shared}");
     assert_eq!(shared["payload"]["data"], "YSBoZWw=", "{shared}");
-    let other = guest.call("artifact.read", file(&unshared)).await.unwrap();
-    assert_eq!(other["error"]["code"], "conversation_not_found", "{other}");
+    let other = guest.call("artifacts.read", file(&unshared)).await.unwrap();
+    assert_eq!(other["error"]["code"], "session_not_found", "{other}");
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
@@ -580,7 +746,7 @@ async fn unlinking_ends_a_live_guest_session() {
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write", "server.read", "credential.manage"],
+        &nessa_types::permissions::owner(),
     );
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -588,7 +754,19 @@ async fn unlinking_ends_a_live_guest_session() {
     let mut guest = Guest::open(state.clone(), key);
     let ready = guest.authenticate(&org.session(&key, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");
-    let frame = RequestFrame::new("unlink", "org.unlink", &json!({})).unwrap();
+    let guests = state.accounts.guests.clone().unwrap();
+    let linking = LinkingArea {
+        links: Some(fixture.service.clone()),
+        this_gateway: Some(ThisGateway {
+            key: guests.this_gateway,
+            prover: Arc::new(NoProof),
+            guests: guests.roster.clone(),
+        }),
+        visits: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(linking.routes());
+    let frame = RequestFrame::new("unlink", "organization.unlink", &json!({})).unwrap();
     let OutgoingMessage::Response(unlinked) = dispatch(&state, &fixture.session, frame).await
     else {
         panic!("response expected")
@@ -596,7 +774,7 @@ async fn unlinking_ends_a_live_guest_session() {
     assert!(unlinked.ok, "{:?}", unlinked.error);
     assert_eq!(
         guest.close_code().await,
-        Some(SessionCloseReason::AuthorizationLost.web_socket_code())
+        Some(ConnectionCloseReason::AuthorizationLost.web_socket_code())
     );
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
@@ -619,11 +797,11 @@ async fn a_refreshed_guest_session_outlives_its_first_statement() {
         .await;
     assert_eq!(ready["ok"], true, "{ready}");
     let methods = ready["payload"]["methods"].as_array().unwrap();
-    assert!(methods.iter().any(|method| method == "conversation.read"));
-    assert!(!methods.iter().any(|method| method == "conversation.create"));
+    assert!(methods.iter().any(|method| method == "sessions.get"));
+    assert!(!methods.iter().any(|method| method == "sessions.create"));
     let refreshed = guest
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&key, now + 1, 2)}),
         )
         .await
@@ -635,10 +813,7 @@ async fn a_refreshed_guest_session_outlives_its_first_statement() {
         .fetch_add(3, std::sync::atomic::Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(3_000)).await;
     let read = guest
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     assert!(
         read.as_ref().is_some_and(|frame| frame["ok"] == true),
@@ -666,7 +841,7 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
     assert_eq!(ready["ok"], true, "{ready}");
     let refreshed = guest
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&key, now + 1, 2)}),
         )
         .await
@@ -697,12 +872,21 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
     events.sort();
     assert_eq!(
         events,
-        [("ended", 2), ("entered", 1), ("refreshed", 2), ("refused", 1)]
+        [
+            ("ended", 2),
+            ("entered", 1),
+            ("refreshed", 2),
+            ("refused", 1)
+        ]
     );
     assert!(kept
         .iter()
-        .all(|record| record["guest"]["personId"] == "kai" && record["guest"]["guestKey"] == key.hex()));
-    let refused = kept.iter().find(|record| record["event"] == "refused").unwrap();
+        .all(|record| record["guest"]["personId"] == "kai"
+            && record["guest"]["guestKey"] == key.hex()));
+    let refused = kept
+        .iter()
+        .find(|record| record["event"] == "refused")
+        .unwrap();
     assert_eq!(refused["code"], "statement_other_key");
 }
 
@@ -724,15 +908,15 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
     let mut second = Guest::open(state.clone(), key);
     let ready = second.authenticate(&org.session(&key, now, 2)).await;
     assert_eq!(ready["ok"], true, "{ready}");
-    let read = json!({"conversationId": fixture.id.to_string()});
-    let stale = first.call("conversation.read", read.clone()).await;
+    let read = json!({"sessionId": fixture.id.to_string()});
+    let stale = first.call("sessions.get", read.clone()).await;
     assert!(
         stale.as_ref().is_none_or(|frame| frame["ok"] == false),
         "{stale:?}"
     );
     let refreshed = first
         .call(
-            "guest.refresh",
+            "guests.refresh",
             json!({"statement": org.session(&key, now + 1, 3)}),
         )
         .await;
@@ -740,7 +924,7 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
         refreshed.as_ref().is_none_or(|frame| frame["ok"] == false),
         "{refreshed:?}"
     );
-    let current = second.call("conversation.read", read).await.unwrap();
+    let current = second.call("sessions.get", read).await.unwrap();
     assert_eq!(current["ok"], true, "{current}");
     timeout(EXPECTED, first.socket).await.unwrap().unwrap();
     let replaced = timeout(EXPECTED, async {
@@ -794,9 +978,9 @@ async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
     let mut guest = Guest::open(state, key);
     let ready = guest.authenticate(&org.session(&key, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");
-    let read = json!({"conversationId": fixture.id.to_string()});
+    let read = json!({"sessionId": fixture.id.to_string()});
     for _ in 0..3 {
-        let answer = guest.call("conversation.read", read.clone()).await.unwrap();
+        let answer = guest.call("sessions.get", read.clone()).await.unwrap();
         assert_eq!(answer["ok"], true, "{answer}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -804,7 +988,7 @@ async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
         guest
             .events
             .iter()
-            .all(|event| event["event"] != product_event::PERMISSION_REVIEW_WAITING),
+            .all(|event| event["event"] != nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED),
         "{:?}",
         guest.events
     );
@@ -829,10 +1013,7 @@ async fn reconnecting_with_an_older_statement_cannot_roll_back_the_newer_session
     let refused = stale.authenticate(&org.session(&key, now, 1)).await;
     assert_eq!(refused["ok"], false, "{refused}");
     let read = current
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
@@ -927,7 +1108,8 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         ),
         Arc::new(SystemWallClock),
     ));
-    let state = state.with_issues(issues.clone());
+    let state =
+        crate::product::issue_access::tests::with_work_areas(state.with_issues(issues.clone()));
     let organization = OrganizationId::new("organization").unwrap();
     let owner = Owner::person(organization.clone(), PrincipalId::new("principal").unwrap());
     let open = |title: &'static str| {
@@ -939,6 +1121,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
                     owner,
                     Actor::Person(PrincipalId::new("principal").unwrap()),
                     CreateIssue {
+                        named: None,
                         project: ProjectId::new("default").unwrap(),
                         title: Title::new(title).unwrap(),
                         description: Description::default(),
@@ -985,25 +1168,31 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     assert_eq!(ready["ok"], true, "{ready}");
     let board = json!({"kind": "person", "id": "principal"});
     let read = guest
-        .call("issue.read", json!({"owner": board, "issue": shared.id.to_string()}))
+        .call(
+            "issues.get",
+            json!({"owner": board, "issueId": shared.id.to_string()}),
+        )
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
     let comment = guest
         .call(
-            "issue.comment",
-            json!({"owner": board, "issue": shared.id.to_string(), "body": "Looks right"}),
+            "issues.addComment",
+            json!({"requestId": "looks", "owner": board, "issueId": shared.id.to_string(), "body": "Looks right"}),
         )
         .await
         .unwrap();
     assert_eq!(comment["ok"], true, "{comment}");
     let other = guest
-        .call("issue.read", json!({"owner": board, "issue": unshared.id.to_string()}))
+        .call(
+            "issues.get",
+            json!({"owner": board, "issueId": unshared.id.to_string()}),
+        )
         .await
         .unwrap();
-    assert_eq!(other["error"]["code"], "issue_not_permitted", "{other}");
+    assert_eq!(other["error"]["code"], "not_allowed", "{other}");
     let own = guest
-        .call("issue.list", json!({"projectId": "default"}))
+        .call("issues.list", json!({"projectId": "default"}))
         .await
         .unwrap();
     assert_eq!(own["error"]["code"], "invalid_request", "{own}");
@@ -1012,19 +1201,22 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         json!({"kind": "group", "id": "platform"}),
     ] {
         let named = guest
-            .call("issue.list", json!({"owner": owner, "projectId": "default"}))
+            .call(
+                "issues.list",
+                json!({"owner": owner, "projectId": "default"}),
+            )
             .await
             .unwrap();
-        assert_eq!(named["error"]["code"], "issue_not_permitted", "{named}");
+        assert_eq!(named["error"]["code"], "not_allowed", "{named}");
     }
     let create = guest
         .call(
-            "issue.create",
-            json!({"owner": board, "projectId": "default", "title": "From a guest"}),
+            "issues.create",
+            json!({"requestId": "guest", "owner": board, "projectId": "default", "title": "From a guest"}),
         )
         .await
         .unwrap();
-    assert_eq!(create["error"]["code"], "forbidden", "{create}");
+    assert_eq!(create["error"]["code"], "not_allowed", "{create}");
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
@@ -1036,7 +1228,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::conversation::infrastructure::LocalChannelFolders;
+    use nessa_conversation_stores::infrastructure::LocalChannelFolders;
     let Linked {
         fixture,
         state,
@@ -1045,6 +1237,16 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         ..
     } = linked().await;
     let outside = fixture.create().await;
+    let folder = TempDir::new().unwrap();
+    let sharing = SharingArea {
+        shares: Some(fixture.service.clone()),
+        chats: Some(Arc::new(ProjectChats(fixture.service.clone()))),
+        groups: crate::product::groups::registry(&folder),
+        admission: None,
+        offers: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(sharing.routes());
     let now = state.clock.unix_milliseconds();
     let key = identity(43).device_key();
     let mut guest = Guest::open(state.clone(), key);
@@ -1072,9 +1274,10 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
                         made: false,
                     },
                     defaults: ChannelDefaults {
-                        agent: nessa_protocol::agents::AgentId::CLAUDE,
-                        model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
-                        mode: nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+                        agent: nessa_types::agents::AgentId::CLAUDE,
+                        model: nessa_session_view::domain::ConversationModelId::new("test")
+                            .unwrap(),
+                        mode: nessa_session_view::domain::ConversationApprovalMode::Ask,
                     },
                     notes: ChannelNotes::new("").unwrap(),
                     resources: ChannelResources::new(Vec::new()).unwrap(),
@@ -1092,9 +1295,11 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
             .metadata
             .record(
                 id,
-                nessa_protocol::conversation::domain::ConversationSummary::new(None, None, at, false)
+                nessa_session_view::domain::ConversationSummary::new(None, None, at, false)
                     .unwrap(),
-            "default", None)
+                "default",
+                None,
+            )
             .await
             .unwrap();
     }
@@ -1121,24 +1326,190 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         .unwrap();
     assert!(receipt.applied);
     let listed = guest
-        .call("share.chats", json!({"channelId": channel.as_str()}))
+        .call(
+            "shares.listSessions",
+            json!({"projectId": channel.as_str()}),
+        )
         .await
         .unwrap();
     assert_eq!(listed["ok"], true, "{listed}");
 
-    let ids: Vec<&str> = listed["payload"]["chats"]
+    let ids: Vec<&str> = listed["payload"]["items"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|chat| chat["conversationId"].as_str().unwrap())
+        .map(|chat| chat["sessionId"].as_str().unwrap())
         .collect();
     assert_eq!(ids, vec![fixture.id.to_string().as_str()], "{listed}");
     assert!(!ids.contains(&outside.to_string().as_str()));
     let read = guest
-        .call("conversation.read", json!({"conversationId": fixture.id.to_string()}))
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}
+
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<String>>);
+
+impl nessa_gateway_frame::OnConnection for Heard {
+    fn opened(&self, connection: nessa_gateway_frame::Opened) -> nessa_gateway_frame::UntilItEnds {
+        let who = connection.principal.as_str().to_owned();
+        self.0.lock().unwrap().push(who);
+        Box::new(())
+    }
+}
+
+#[tokio::test]
+async fn spec_connwork_010_a_guest_connects() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let heard = Arc::new(Heard::default());
+    let areas = nessa_gateway_frame::OnConnections::default().and("heard", heard.clone());
+    let state = state.with_connection_work(areas);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state, key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let read = json!({"sessionId": fixture.id.to_string()});
+    guest.call("sessions.get", read).await.unwrap();
+    assert_eq!(heard.0.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_gwcall_014_a_visitor_by_the_share() {
+    use super::super::sessions_area::{message, Handler, SessionsArea, MESSAGE};
+    use nessa_gateway_frame::{testing, AdmittedAs};
+
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut signed_in = Guest::open(state.clone(), key);
+    let ready = signed_in.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let (area, routes) = SessionsArea::routes(Handler::Answers);
+    let state = state.with_only_area(routes);
+    let kai = testing::person("org:acme/kai", "organization");
+    let (read, unshared) = (fixture.create().await, fixture.create().await);
+    share_with_kai(&fixture, &read).await;
+    share_with_kai_to(ShareRole::Comment, &fixture, &fixture.id).await;
+    let ask = |method: &str, params: Value| {
+        let mut frame = request("one", method);
+        frame.params = params;
+        crate::product::visitor::shared_answer(&state, &kai, frame)
+    };
+    for (chat, code) in [(&unshared, "session_not_found"), (&read, "not_allowed")] {
+        let refused = ask(MESSAGE, message(&chat.to_string())).await;
+        assert!(refused_with(&refused, code), "{code}");
+    }
+    assert!(area.reached_by().is_empty());
+    assert!(ask(MESSAGE, message(&fixture.id.to_string()))
+        .await
+        .is_success());
+    assert!(ask("shares.listReceived", json!({})).await.is_success());
+    let person = "org:acme/kai".to_owned();
+    assert_eq!(
+        area.reached_by(),
+        [
+            AdmittedAs::Share { person },
+            AdmittedAs::Visitor {
+                person: kai.context().principal_id().clone()
+            }
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_sessarea_024_a_person_let_in_by_a_share_reads_and_pauses() {
+    use nessa_gateway_frame::testing;
+
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    let state = crate::product::chat_access::tests::with_sessions_area(&state);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut signed_in = Guest::open(state.clone(), key);
+    let ready = signed_in.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let kai = testing::person("org:acme/kai", "organization");
+    let (read, commented) = (fixture.create().await, fixture.create().await);
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &read).await;
+    share_with_kai_to(ShareRole::Comment, &fixture, &commented).await;
+    share_with_kai_to(ShareRole::Use, &fixture, &fixture.id).await;
+    let ask = |method: &str, params: Value| {
+        let mut frame = request("one", method);
+        frame.params = params;
+        let answer = crate::product::visitor::shared_answer(&state, &kai, frame);
+        async { serde_json::to_value(answer.await).unwrap() }
+    };
+    let about = |chat: &ConversationId| json!({ "sessionId": chat.to_string() });
+    let pause = |chat: &ConversationId| json!({ "sessionId": chat.to_string(), "askId": "no-such-ask", "paused": true });
+    for (chat, code) in [
+        (&unshared, "session_not_found"),
+        (&read, "not_allowed"),
+        (&commented, "share_comment_only"),
+    ] {
+        for (method, params) in [
+            ("sessions.listDecisions", about(chat)),
+            ("decisions.setAutoPick", pause(chat)),
+        ] {
+            let refused = ask(method, params).await;
+            assert_eq!(refused["error"]["code"], code, "{method} {refused}");
+        }
+    }
+    let told = ask("sessions.listDecisions", about(&fixture.id)).await;
+    assert_eq!(
+        told["payload"],
+        json!({"items": [], "complete": true}),
+        "{told}"
+    );
+    let held = ask("decisions.setAutoPick", pause(&fixture.id)).await;
+    assert_eq!(held["payload"], json!({"applied": false}), "{held}");
+    let renamed = ask(
+        "sessions.rename",
+        json!({ "sessionId": fixture.id.to_string(), "requestId": "kai", "title": "Kai's" }),
+    )
+    .await;
+    assert_eq!(renamed["error"]["code"], "not_allowed", "{renamed}");
+    let told = signed_in
+        .call("sessions.listDecisions", about(&fixture.id))
+        .await
+        .unwrap();
+    assert_eq!(
+        told["payload"],
+        json!({"items": [], "complete": true}),
+        "{told}"
+    );
+    let held = signed_in
+        .call("decisions.setAutoPick", pause(&fixture.id))
+        .await
+        .unwrap();
+    assert_eq!(held["error"]["code"], "not_allowed", "{held}");
+    assert!(crate::product::visitor::dispatch_visitor_method(
+        "sessions.listDecisions"
+    ));
+    assert!(!crate::product::visitor::dispatch_visitor_method(
+        "decisions.setAutoPick"
+    ));
 }

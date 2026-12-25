@@ -1,9 +1,3 @@
-//! The tunnel's private directory, `<namespace>/tunnel`: the provider's
-//! program, its kept-process record (`kept/`) and log, and a named tunnel's
-//! token. The token is
-//! kept here and only here, never in `config.json` or a log: Settings writes
-//! it (`pairing.setTunnel`), startup reads it, and `cloudflared` is pointed
-//! at the file, so it never appears on a command line.
 use crate::tunnel::application::TunnelToken;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use std::{

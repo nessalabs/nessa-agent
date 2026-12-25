@@ -140,7 +140,7 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
     sessionId: call.sessionId,
     server: options.server,
     app: {
-      executionId: call.executionId,
+      turnId: call.executionId,
       toolId: call.toolId,
       instanceId: ports.newId(),
     },

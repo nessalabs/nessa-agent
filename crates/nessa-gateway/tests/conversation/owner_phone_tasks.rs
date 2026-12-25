@@ -1,6 +1,5 @@
 use super::channel::FixedClock;
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::ConversationLimits;
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::{ProductDependencies, ProductRouteState};
@@ -26,7 +25,7 @@ async fn request(
     crate::product::read_access::admit_request(state, session, &frame)
         .await
         .map_err(str::to_owned)?;
-    match crate::product::issues::dispatch(state, session, frame).await {
+    match crate::product::socket::dispatch(state, session, frame).await {
         OutgoingMessage::Response(frame) => match frame.error {
             Some(error) => Err(error.code),
             None => Ok(frame.payload.unwrap()),
@@ -59,11 +58,12 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_passive_read(
@@ -82,8 +82,8 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
     let created = request(
         &state,
         session,
-        "issue.create",
-        json!({"projectId": "default", "title": "Answer from the phone"}),
+        "issues.create",
+        json!({"requestId": "answer", "projectId": "default", "title": "Answer from the phone"}),
     )
     .await
     .unwrap();
@@ -98,33 +98,33 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         .unwrap();
     assert_eq!(stored.title.as_str(), "Answer from the phone");
 
-    let read = request(&state, session, "issue.read", json!({"issue": id}))
+    let read = request(&state, session, "issues.get", json!({"issueId": id}))
         .await
         .unwrap();
-    let version = read["issue"]["version"].as_u64().unwrap();
+    let version = read["issue"]["revision"].as_u64().unwrap();
     let updated = request(
         &state,
         session,
-        "issue.update",
-        json!({"issue": id, "version": version, "title": "Answered from the phone"}),
+        "issues.update",
+        json!({"issueId": id, "ifRevision": version, "title": "Answered from the phone"}),
     )
     .await
     .unwrap();
-    let version = updated["issue"]["version"].as_u64().unwrap();
+    let version = updated["issue"]["revision"].as_u64().unwrap();
     let parked = request(
         &state,
         session,
-        "issue.setStatus",
-        json!({"issue": id, "version": version, "action": "park"}),
+        "issues.setStatus",
+        json!({"issueId": id, "ifRevision": version, "action": "park"}),
     )
     .await
     .unwrap();
-    let version = parked["issue"]["version"].as_u64().unwrap();
+    let version = parked["issue"]["revision"].as_u64().unwrap();
     request(
         &state,
         session,
-        "issue.comment",
-        json!({"issue": id, "body": "Looked at it on the train"}),
+        "issues.addComment",
+        json!({"requestId": "look", "issueId": id, "body": "Looked at it on the train"}),
     )
     .await
     .unwrap();
@@ -132,11 +132,11 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": id, "version": version, "threadId": null}),
+            "issues.setLead",
+            json!({"issueId": id, "ifRevision": version, "sessionId": null}),
         )
         .await,
-        Err("issue_not_there".to_owned())
+        Err("not_linked".to_owned())
     );
     let stored = issues
         .issue(board.clone(), IssueRef::Id(IssueId::new(&id).unwrap()))
@@ -149,18 +149,19 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         request(
             &state,
             session,
-            "issue.create",
+            "issues.create",
             json!({
                 "owner": {"kind": "person", "id": "someone-else"},
+                "requestId": "theirs",
                 "projectId": "default",
                 "title": "Not the owner's board",
             }),
         )
         .await,
-        Err("issue_not_permitted".to_owned())
+        Err("not_allowed".to_owned())
     );
 
-    for method in ["issue.subscribe", "issue.unsubscribe", "issue.page"] {
+    for method in ["issues.follow", "issues.listChildren"] {
         assert!(
             crate::product::socket::admit_now(&state, session, method)
                 .await
@@ -170,33 +171,33 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
     }
     for (method, params) in [
         (
-            "issue.setSource",
+            "issues.setSource",
             json!({"projectId": "default", "source": {"kind": "nessa"}}),
         ),
-        ("issue.sync", json!({"projectId": "default"})),
+        ("issues.syncSource", json!({"projectId": "default"})),
         (
-            "issue.setHelper",
-            json!({"issue": id, "version": version, "threadId": "t", "helping": true}),
+            "issues.setHelper",
+            json!({"issueId": id, "ifRevision": version, "sessionId": "t", "helping": true}),
         ),
-        ("issue.list", json!({})),
+        ("issues.list", json!({})),
         (
-            "issue.linkExternal",
-            json!({"issue": id, "version": version}),
+            "issues.setExternalLink",
+            json!({"issueId": id, "ifRevision": version}),
         ),
-        ("issue.readSource", json!({"projectId": "default"})),
-        ("issue.readText", json!({"issue": id})),
+        ("issues.getSource", json!({"projectId": "default"})),
+        ("issues.getText", json!({"issueId": id})),
     ] {
         assert_eq!(
             request(&state, session, method, params).await,
-            Err("forbidden".to_owned()),
+            Err("not_allowed".to_owned()),
             "{method}"
         );
     }
     assert_eq!(
-        crate::product::socket::admit_now(&state, session, "issue.readGithub")
+        crate::product::socket::admit_now(&state, session, "issues.getGithub")
             .await
             .err(),
-        Some("forbidden")
+        Some("not_allowed")
     );
 }
 
@@ -220,9 +221,10 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     use crate::conversation::domain::{
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     };
-    use nessa_protocol::conversation::domain::ConversationApprovalMode::Auto;
-    use nessa_protocol::conversation::domain::ConversationId;
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
+    use nessa_artifacts::application::ChatArtifacts;
+    use nessa_session_view::domain::ConversationApprovalMode::Auto;
+    use nessa_session_view::domain::ConversationId;
 
     let phone = fixture().await;
     let directory = tempfile::tempdir().unwrap();
@@ -233,14 +235,14 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
         Arc::new(SystemWallClock),
     ));
-    let (service, _, repository, _) =
+    let (service, provider, repository, _) =
         conversation_test_support::fixture(ConversationLimits::default());
     super::channel::bind_command_store(&service);
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
     service.bind_channels(
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelStore::open(
+            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
                 &root.join("channels.sqlite3"),
             )
             .unwrap(),
@@ -265,9 +267,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
                 name: ChannelName::new("auto-project").unwrap(),
                 folder: None,
                 defaults: ChannelDefaults {
-                    agent: nessa_protocol::agents::AgentId::CLAUDE,
-                    model: nessa_protocol::conversation::domain::ConversationModelId::new("test")
-                        .unwrap(),
+                    agent: nessa_types::agents::AgentId::CLAUDE,
+                    model: nessa_session_view::domain::ConversationModelId::new("test").unwrap(),
                     mode: Auto,
                 },
                 notes: ChannelNotes::new("").unwrap(),
@@ -313,11 +314,12 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(service.clone())
@@ -334,13 +336,13 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         phone.purpose.owner().clone(),
     );
     let mine = "00000000-0000-4000-8000-0000000000b1";
-    let made = match crate::product::dispatch_conversation(
+    let made = match crate::product::chat_access::tests::dispatch(
         &state,
         session,
         RequestFrame::new(
             "mine",
-            "conversation.create",
-            &json!({"conversationId": mine, "requestId": "mine"}),
+            "sessions.create",
+            &json!({"sessionId": mine, "requestId": "mine"}),
         )
         .unwrap(),
         Initiation::owner(),
@@ -352,13 +354,12 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     };
     assert!(made.ok, "{made:?}");
 
-    let named =
-        |lead: &str| json!({"projectId": "default", "title": "Named lead", "leadThreadId": lead});
+    let named = |lead: &str| json!({"requestId": "named", "projectId": "default", "title": "Named lead", "leadSessionId": lead});
     assert_eq!(
-        request(&state, session, "issue.create", named(theirs_id)).await,
-        Err("issue_thread_not_found".to_owned())
+        request(&state, session, "issues.create", named(theirs_id)).await,
+        Err("session_not_found".to_owned())
     );
-    let created = request(&state, session, "issue.create", named(mine))
+    let created = request(&state, session, "issues.create", named(mine))
         .await
         .unwrap();
     let id = created["issue"]["issueId"].as_str().unwrap().to_owned();
@@ -372,17 +373,17 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": id, "version": version, "threadId": theirs_id}),
+            "issues.setLead",
+            json!({"issueId": id, "ifRevision": version, "sessionId": theirs_id}),
         )
         .await,
-        Err("issue_thread_not_found".to_owned())
+        Err("session_not_found".to_owned())
     );
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": id, "version": version, "threadId": null}),
+        "issues.setLead",
+        json!({"issueId": id, "ifRevision": version, "sessionId": null}),
     )
     .await
     .unwrap();
@@ -391,8 +392,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": id, "version": released.version, "threadId": mine}),
+        "issues.setLead",
+        json!({"issueId": id, "ifRevision": released.version, "sessionId": mine}),
     )
     .await
     .unwrap();
@@ -401,12 +402,12 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         Some(mine)
     );
 
-    let start = |project: &str| json!({"projectId": project, "title": "Started from the phone", "startLead": {}});
+    let start = |project: &str| json!({"requestId": "started", "projectId": project, "title": "Started from the phone", "startLead": {}});
     assert_eq!(
-        request(&state, session, "issue.create", start(auto.id().as_str())).await,
-        Err("issue_not_permitted".to_owned())
+        request(&state, session, "issues.create", start(auto.id().as_str())).await,
+        Err("not_allowed".to_owned())
     );
-    let started = request(&state, session, "issue.create", start("default"))
+    let started = request(&state, session, "issues.create", start("default"))
         .await
         .unwrap();
     let started = stored(
@@ -415,13 +416,79 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         started["issue"]["issueId"].as_str().unwrap(),
     )
     .await;
-    assert!(lead_of(&started).is_some());
+    let lead = lead_of(&started).expect("a lead chat was started");
+    let again = request(&state, session, "issues.create", start("default"))
+        .await
+        .unwrap();
+    assert_eq!(again["issue"]["issueId"], started.id.as_str());
+    assert_eq!(again["issue"]["lead"]["sessionId"], lead);
+
+    let lost = |name: &str| {
+        let store = LocalIssueStore::open(&private.join(name)).unwrap();
+        let issues = IssuesService::new(
+            Arc::new(store),
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(SystemWallClock),
+        );
+        state.clone().with_issues(Arc::new(issues))
+    };
+    let saved_later = request(&lost("lost"), session, "issues.create", start("default"))
+        .await
+        .unwrap();
+    assert_eq!(saved_later["issue"]["issueId"], started.id.as_str());
+    assert_eq!(saved_later["issue"]["lead"]["sessionId"], lead);
+    let gone = ConversationCaller {
+        action_id: "gone".into(),
+        ..desktop.clone()
+    };
+    service
+        .delete_with(
+            ConversationId::new(&lead).unwrap(),
+            gone,
+            ChatArtifacts::Delete,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        request(&lost("gone"), session, "issues.create", start("default")).await,
+        Err("session_not_started".to_owned())
+    );
+
+    let mut other = start("default");
+    other["startLead"] = json!({ "model": "another" });
+    other["requestId"] = json!("broke");
+    let mut broke = start("default");
+    broke["requestId"] = json!("broke");
+    *provider.open_failure.lock().unwrap() =
+        Some(nessa_agent_ports::agent_execution::agents::AgentError::Closed);
+    let first = request(&state, session, "issues.create", broke.clone()).await;
+    assert!(first.is_err(), "{first:?}");
+    let reused = request(&state, session, "issues.create", other).await;
+    assert_eq!(reused, Err("request_reused".to_owned()));
+    for _ in 0..2 {
+        let broken = request(&state, session, "issues.create", broke.clone()).await;
+        assert_eq!(broken, Err("session_not_started".to_owned()));
+    }
+
+    let mut both = start("default");
+    both["requestId"] = json!("both");
+    let (one, other) = tokio::join!(
+        request(&state, session, "issues.create", both.clone()),
+        request(&state, session, "issues.create", both),
+    );
+    let (one, other) = (one.unwrap(), other.unwrap());
+    assert_eq!(one["issue"]["issueId"], other["issue"]["issueId"]);
+    let id = one["issue"]["issueId"].as_str().unwrap();
+    let lead = lead_of(&stored(&issues, &board, id).await).expect("one lead chat");
+    assert_eq!(other["issue"]["lead"]["sessionId"], lead);
+    let lead = ConversationId::new(&lead).unwrap();
+    service.admits_viewer(&lead, &desktop).await.unwrap();
 
     let in_auto = request(
         &state,
         session,
-        "issue.create",
-        json!({"projectId": auto.id().as_str(), "title": "Hand it on later"}),
+        "issues.create",
+        json!({"requestId": "later", "projectId": auto.id().as_str(), "title": "Hand it on later"}),
     )
     .await
     .unwrap();
@@ -435,17 +502,17 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": in_auto.id.as_str(), "version": in_auto.version, "startLead": {}}),
+            "issues.setLead",
+            json!({"issueId": in_auto.id.as_str(), "ifRevision": in_auto.version, "startLead": {}}),
         )
         .await,
-        Err("issue_not_permitted".to_owned())
+        Err("not_allowed".to_owned())
     );
     let fresh = request(
         &state,
         session,
-        "issue.create",
-        json!({"projectId": "default", "title": "Hand it a new thread"}),
+        "issues.create",
+        json!({"requestId": "fresh", "projectId": "default", "title": "Hand it a new thread"}),
     )
     .await
     .unwrap();
@@ -453,8 +520,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": fresh.id.as_str(), "version": fresh.version, "startLead": {}}),
+        "issues.setLead",
+        json!({"issueId": fresh.id.as_str(), "ifRevision": fresh.version, "startLead": {}}),
     )
     .await
     .unwrap();

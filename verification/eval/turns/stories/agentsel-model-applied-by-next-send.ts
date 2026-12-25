@@ -9,6 +9,7 @@ import {
   sendFromDock,
   waitForTurn,
 } from "../turns.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 
 export default story(
   {
@@ -29,7 +30,7 @@ export default story(
       "ask",
     )
 
-    const before = await client.conversation.read(conversationId)
+    const before = await client.sessions.get({ sessionId: conversationId })
     const listed = await listedModels(client)
     const current = listed.find(
       (m) => m.agent === "codex" && m.modelId === before.runtime?.model,
@@ -59,7 +60,8 @@ export default story(
       const seenReview = await sendFromDock(client, conversationId, dock, reviewPrompt)
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId)).permissions?.length ?? 0,
+          (await client.sessions.get({ sessionId: conversationId })).permissions
+            ?.length ?? 0,
         (count) => count > 0,
         abort,
         "original review to open before staging model",
@@ -70,10 +72,10 @@ export default story(
       await box.fill(draft)
       await pickModel(window.page, dock, target.displayName)
 
-      const staged = await client.conversation.read(conversationId)
+      const staged = await client.sessions.get({ sessionId: conversationId })
       assert.equal(staged.runtime?.model, current.modelId)
       assert.equal(staged.modelChange, undefined)
-      assert.equal(await box.inputValue(), draft)
+      assert.equal(await messageText(box), draft)
       assert.equal(
         await dock.getByRole("button", { name: "Stop", exact: true }).count(),
         1,
@@ -95,7 +97,7 @@ export default story(
         abort,
         "original review turn to complete",
       )
-      assert.equal(await box.inputValue(), draft)
+      assert.equal(await messageText(box), draft)
 
       await codex.queueTurn({
         steps: [
@@ -106,7 +108,7 @@ export default story(
       const seenNext = await sendFromDock(client, conversationId, dock, draft)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.runtime?.model === target.modelId && view.modelChange === undefined
         },
         (applied) => applied,

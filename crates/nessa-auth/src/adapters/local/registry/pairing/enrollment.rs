@@ -833,7 +833,9 @@ pub(super) fn validate_pairing_admission(
             let record = stored
                 .restore(&registry.transitions)
                 .map_err(PairingStoreError::Domain)?;
-            if record.intent() == intent && request.source().credential() != admission.credential()
+            if record.intent() == intent
+                && (request.source().credential() != admission.credential()
+                    || !stored.still_signed())
             {
                 return Err(PairingStoreError::Domain(PairingError::Conflict));
             }

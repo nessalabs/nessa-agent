@@ -276,7 +276,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     people: (pageId, after) =>
       part.answer(() => {
         const { items, next } = pageOf(held(pageId).people, atOnce, after)
-        return { people: items, ...(next ? { next } : {}) }
+        return { items: items, ...(next ? { next } : {}) }
       }),
     building: (page) =>
       part.answer(() => {
@@ -362,7 +362,7 @@ function firstPage(
         role: "owner",
         state: "joined",
         here: true,
-        change: 1,
+        revision: 1,
       },
     ],
     clash: null,

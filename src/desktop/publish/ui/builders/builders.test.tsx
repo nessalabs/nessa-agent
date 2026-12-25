@@ -191,6 +191,7 @@ describe("the two-changes box", () => {
     const gateway = pageGateway(publish, [trip], testNow)
     const source = gatewayPublish({
       clientOf: async () => gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [publish.follow],
@@ -507,9 +508,9 @@ describe("the Builders tab", () => {
     const { publish } = worldOf("build-builders")
     const { source, show } = worldOf("build-builders", {
       people: async (id, after) => {
-        const { people } = await publish.people(id, after)
+        const { items: people } = await publish.people(id, after)
         return {
-          people: people.map((each) =>
+          items: people.map((each) =>
             each.role === "build"
               ? { ...each, state: "waiting_for_key", here: false, checkCode: "7319" }
               : each,
@@ -523,7 +524,7 @@ describe("the Builders tab", () => {
 
   it("[BUILDUI-003|test|whole-list] reads every part of a long list, and refuses one that repeats", async () => {
     const { source, publish } = worldOf("build-builders")
-    const [first] = (await publish.people(pageId)).people
+    const [first] = (await publish.people(pageId)).items
     if (!first) throw new Error("Nobody")
     const some = (count: number, from = 0) =>
       Array.from({ length: count }, (_, at) => ({
@@ -534,12 +535,12 @@ describe("the Builders tab", () => {
       }))
     const long = worldOf("build-builders", {
       people: async (_, after) =>
-        after ? { people: some(3, 50) } : { people: some(50), next: "50" },
+        after ? { items: some(3, 50) } : { items: some(50), next: "50" },
     })
     await long.show(tab(await source.page(pageId)))
     expect(names()).toHaveLength(53)
     const stuck = worldOf("build-builders", {
-      people: async () => ({ people: some(1), next: "50" }),
+      people: async () => ({ items: some(1), next: "50" }),
     })
     await stuck.show(tab(await source.page(pageId)))
     expect(shown()).toContain("Builders couldn’t be read.")
@@ -560,7 +561,7 @@ describe("the Builders tab", () => {
     expect(names()).toContain("ana@example.com")
     expect(shown()).toContain("Invited")
     expect(document.querySelector("input")?.value).toBe("")
-    const { people } = await source.people(pageId)
+    const { items: people } = await source.people(pageId)
     expect(people.find((each) => each.email === "ana@example.com")?.role).toBe("build")
   })
 

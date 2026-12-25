@@ -20,8 +20,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   Model rules: gateway-account-key-upkeep#KnownWorkIsPickedUp, gateway-account-key-upkeep#NeverRushed, gateway-account-key-upkeep#PauseIsForThePresent
   Required scenarios: work-left-by-a-change-is-done-without-being-asked, a-failed-run-waits-and-a-change-cuts-it-short, a-pause-the-service-asked-for-is-kept, the-next-person-does-not-wait-for-the-one-before, a-device-that-asked-gets-in-without-being-asked-again, a-locked-and-an-opened-vault-are-told, a-vault-opened-between-two-looks
 - **KEYRUN-003** [provable]: Waits grow from 5 seconds to 5 minutes. A pause the service names in any answer is kept for that account, up to an hour. Until then nothing is done by itself, also after a sign-in, a change or an opened vault. A change the person asks for is still tried. A window that reads the state meanwhile gets the last known one, or is refused, without a call.
-  Proof: `proof_keyrun_003`
   Required scenarios: each-failure-waits-twice-as-long-up-to-five-minutes, a-named-pause-outlives-whatever-happens-here, a-run-ends-where-the-service-asked-for-a-pause, a-window-that-reads-during-a-pause-asks-the-service-nothing, a-window-in-a-pause-is-told-what-the-run-found, what-was-known-before-the-vault-locked-is-not-told
+  Proof: `proof_keyrun_003`
 - **KEYRUN-004**: What this device knows is kept in one encrypted database whose key is in the vault. It is read and written only while the vault is open. A new vault starts with none of it, and a damaged file is refused and left as it is.
   Required scenarios: what-a-device-keeps-is-the-same-after-a-restart, nothing-is-kept-in-the-clear, nothing-is-read-or-written-for-an-opening-that-is-over, a-damaged-store-is-refused-and-left-as-it-is, a-new-vault-starts-with-nothing-of-the-one-before
 - **KEYRUN-005**: The app can make the key, ask to be let in, let a device in or turn it away, recover, remove a device and list devices. Each refusal has its own code. A second computer takes the person's one recovery code through the window that opened its vault, and through no other window. The first list after a device asks says that a number is pending, so the app asks again soon.
@@ -42,8 +42,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   Required scenarios: a-computer-is-removed-with-the-code-of-the-vault, a-lost-code-is-replaced-and-the-other-computer-says-yes, a-new-code-with-the-old-one-asks-nobody
 - **KEYRUN-013** [model]: Work for the signed-in person holds a pass for that one sign-in, from before its first write until its last. Signing out, or signing in over a sign-in, first gives no new pass, then waits up to 10 seconds for the work that holds one, tells the rest to stop, and only then takes the sign-in away. Signing out also cleans up in the cloud before that. When it can't be taken away, the person stays signed in with a new pass. A pass from before never counts again, also when the same person comes back. A change of the account key or of copying that is refused for that, because it waited its turn or came while somebody was leaving, is on record with the account it was asked for.
   Model rules: gateway-sign-in-door#NothingChangedForAnother, gateway-sign-in-door#HeldSignInStays, gateway-sign-in-door#NoPassWhileItEnds, gateway-sign-in-door#ThePassIsForWhoIsSignedIn, gateway-sign-in-door#SignOutEnds
-  Proof: `proof_keyrun_013`
   Required scenarios: nothing-begins-once-signing-out-has, a-sign-in-read-before-signing-out-gives-no-pass-during-it, a-sign-in-read-before-signing-out-gives-no-pass-after-it, a-sign-out-that-failed-gives-a-new-pass, signing-out-waits-for-work-that-had-begun, work-that-takes-too-long-is-stopped, work-that-never-stops-does-not-keep-anybody-signed-in, who-lets-go-late-does-not-let-go-for-the-next-person, signing-in-over-a-sign-in-ends-it-first, a-change-that-waited-its-turn-is-on-record, leaving-at-any-step-of-making-a-key-ends-it, leaving-at-any-step-of-asking-to-be-let-in-ends-it, leaving-at-any-step-of-upkeep-ends-it, leaving-at-any-step-of-a-new-key-ends-it, leaving-at-any-step-of-a-look-at-the-account-shows-nothing-later, leaving-at-any-step-of-a-change-ends-it-on-record, what-is-asked-while-somebody-leaves-is-refused-and-on-record, signing-out-waits-for-a-key-being-made
+  Proof: `proof_keyrun_013`
 
 - **KEYRUN-014**: Copies, shared documents, publishing, building together, usage, the device list, phone introductions and web hooks read the sign-in through its pass. There is no other way to read it: `account_access` and `current_connection` are closed to everything outside `nessa_cloud/application`, so the compiler refuses it. Once signing out has begun none of them begins anything new for that sign-in, what the service has already done is still kept and recorded, and the stream of web hooks closes.
   Required scenarios: nothing-is-listed-once-signing-out-has-begun, no-phone-is-introduced-once-signing-out-has-begun, web-hooks-stop-once-signing-out-has-begun
@@ -73,7 +73,7 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   crash the history shows that change as asked for, with no end.
 - Shared docs aren't connected yet. Until they are, nobody loses access to a key
   that is replaced.
-- `accountKey.unlocks` answers `not_available_yet` until the unlock service runs.
+- `accountKey.listUnlocks` answers `not_supported` until the unlock service runs.
 - A device that is not listed is shown as a computer, because the app contract
   has no word for a kind that is not known.
 - Another computer of the person has a name only while it can be reached through

@@ -13,6 +13,8 @@ import {
 import { setOrgOpenAiKey, withOpenAiProbe } from "../fake-model-probe.ts"
 import { settleTurn } from "../group-turns.ts"
 import { createTeamProjectInWindow, openTeams, selectTeam } from "../teams-window.ts"
+import { everyProject } from "../../src/client-steps.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 
 const UI_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 30_000
@@ -45,12 +47,14 @@ async function waitConversationForPrompt(
 ): Promise<string> {
   const found = await waitFor(
     async () => {
-      const listed = await client.conversation.list({})
-      for (const each of listed.conversations) {
-        if (each.channelId !== channelId) continue
-        const view = await client.conversation.read(each.conversationId).catch(() => null)
+      const listed = await client.sessions.list()
+      for (const each of listed.items) {
+        if (each.projectId !== channelId) continue
+        const view = await client.sessions
+          .get({ sessionId: each.sessionId })
+          .catch(() => null)
         if (view?.messages.some((message) => message.userText === userText)) {
-          return each.conversationId
+          return each.sessionId
         }
       }
       return undefined
@@ -82,7 +86,7 @@ export default story(
       const panel = await people.owner.app()
       const base = `tcp-${seed}`
 
-      const agentInfo = (await admin.agents.list()).agents.find(
+      const agentInfo = (await admin.agents.list()).items.find(
         (each) => each.agent === agents.codex.kind,
       )
       assert.ok(agentInfo?.defaultModel, "gateway offers codex with a default model")
@@ -98,16 +102,16 @@ export default story(
         (mode) => mode.id === "auto",
       )
 
-      const listed = await admin.groups.list()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const listed = await admin.organization.listGroups()
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
-      await setOrgOpenAiKey(admin, root.id, `${base}-payer`)
+      await setOrgOpenAiKey(admin, root.groupId, `${base}-payer`)
       const teamName = `${base} team`
-      const team = await admin.groups.create(
-        (await admin.groups.list()).revision,
-        root.id,
-        teamName,
-      )
+      const team = await admin.organization.createGroup({
+        ifRevision: (await admin.organization.listGroups()).revision,
+        parentId: root.groupId,
+        name: teamName,
+      })
 
       const window = await people.owner.window("chromium")
       const { page } = window
@@ -150,9 +154,9 @@ export default story(
 
         const first = await waitFor(
           async () =>
-            (await admin.team.profiles(team.groupId)).profiles.find(
-              (each) => each.name === firstName,
-            ),
+            (
+              await admin.organization.listAgentProfiles({ ownerId: team.groupId })
+            ).items.find((each) => each.name === firstName),
           (found) => found !== undefined,
           AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
           `profile ${firstName} to appear in team.profiles`,
@@ -189,9 +193,11 @@ export default story(
           await editSheet.waitFor({ state: "detached", timeout: 10_000 })
           await waitFor(
             async () =>
-              (await admin.team.profiles(team.groupId)).profiles.find(
-                (each) => each.profileId === first.profileId,
-              )?.approvalMode,
+              (
+                await admin.organization.listAgentProfiles({
+                  ownerId: team.groupId,
+                })
+              ).items.find((each) => each.profileId === first.profileId)?.approvalMode,
             (mode) => mode === "ask",
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             `profile ${firstName} approvalMode to update to ask`,
@@ -204,7 +210,7 @@ export default story(
         await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(
           async () =>
-            (await panel.channels.list()).channels.find(
+            (await everyProject(panel)).channels.find(
               (each) => each.name === projectName,
             ),
           (found) => found !== undefined,
@@ -214,10 +220,11 @@ export default story(
         assert.ok(channel)
 
         const boundTo = async (conversationId: string) =>
-          (await panel.team.profilesFor({ conversationId })).conversationProfileId
+          (await panel.organization.listAgentProfiles({ sessionId: conversationId }))
+            .sessionProfileId
         const home = () =>
           page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")
-        const field = () => home().locator('textarea[aria-label="Message"]')
+        const field = () => home().locator("[data-composer-field]")
         const sendButton = () => home().getByRole("button", { name: "Send" })
         const chip = () =>
           page.locator("[data-pane-key][data-pane-focused] [data-profile-picker]")
@@ -239,7 +246,7 @@ export default story(
         await sendButton().click({ timeout: 10_000 })
         const oneId = await waitConversationForPrompt(
           panel,
-          channel.channelId,
+          channel.projectId,
           onePrompt,
           abort,
         )
@@ -272,15 +279,21 @@ export default story(
         const hookName = `__nessaEvalProfileChoice${seed}`
         await page.exposeFunction(hookName, async (conversationId: string) => {
           try {
-            const { revision } = await admin.team.profiles(team.groupId)
-            const created = await admin.team.saveProfile(revision, {
+            const { revision } = await admin.organization.listAgentProfiles({
+              ownerId: team.groupId,
+            })
+            const created = await admin.organization.saveAgentProfile({
+              ifRevision: revision,
               ownerId: team.groupId,
               name: secondName,
               agent: first.agent,
               model: first.model,
             })
             secondId = created.profileId
-            const choice = await panel.team.setProfile(conversationId, created.profileId)
+            const choice = await panel.sessions.setProfile({
+              sessionId: conversationId,
+              profileId: created.profileId,
+            })
             if (choice.applied) racedId = conversationId
           } catch (error) {
             raceError = error
@@ -296,25 +309,24 @@ export default story(
             this: WebSocket,
             data: string | ArrayBufferLike | Blob | ArrayBufferView,
           ) {
-            let frame:
-              { method?: string; params?: { conversationId?: string } } | undefined
+            let frame: { method?: string; params?: { sessionId?: string } } | undefined
             try {
               frame = JSON.parse(String(data)) as {
                 method?: string
-                params?: { conversationId?: string }
+                params?: { sessionId?: string }
               }
             } catch {
               return originalSend.call(this, data)
             }
-            if (frame?.method !== "conversation.setProfile") {
+            if (frame?.method !== "sessions.setProfile") {
               return originalSend.call(this, data)
             }
             restoreSend()
             const hook = (
               globalThis as unknown as Record<string, (id: string) => Promise<void>>
             )[place]
-            const conversationId = frame.params?.conversationId ?? ""
-            void hook?.(conversationId).then(() => originalSend.call(this, data))
+            const sessionId = frame.params?.sessionId ?? ""
+            void hook?.(sessionId).then(() => originalSend.call(this, data))
           }
           return restoreSend
         }, hookName)
@@ -329,7 +341,7 @@ export default story(
           await sendButton().click({ timeout: 10_000 })
           staleId = await waitConversationForPrompt(
             panel,
-            channel.channelId,
+            channel.projectId,
             stalePrompt,
             abort,
           )
@@ -387,7 +399,7 @@ export default story(
         const choice = page.locator(`[data-profile="${secondId}"]`)
         await choice.waitFor({ timeout: 10_000 })
         assert.equal(
-          await field().inputValue(),
+          await messageText(field()),
           twoPrompt,
           "Send with no profile keeps the draft message",
         )
@@ -398,7 +410,7 @@ export default story(
         await choice.click({ timeout: 10_000 })
         const twoId = await waitConversationForPrompt(
           panel,
-          channel.channelId,
+          channel.projectId,
           twoPrompt,
           abort,
         )

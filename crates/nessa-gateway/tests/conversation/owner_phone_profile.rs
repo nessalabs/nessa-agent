@@ -1,13 +1,11 @@
 //! The composed enforcing profile changes the actual receiver journal epoch.
 use super::*;
-use crate::conversation::{
-    application::{AdmitPassiveRead, PassiveRead, ReceiverAuthority},
-    infrastructure::{
-        CedarConversationAccessPolicy, LocalConversationStore, LocalReceiverAuthority,
-    },
-};
+use crate::conversation::application::{AdmitPassiveRead, PassiveRead, ReceiverAuthority};
 use nessa_auth::application::authorization::AuthorizeAction;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, LocalReceiverAuthority,
+};
+use nessa_session_view::read_scope::ReadRefusal;
 
 #[tokio::test]
 async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_epoch() {

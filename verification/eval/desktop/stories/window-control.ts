@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { WINDOW_CONTROL_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -54,14 +55,12 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["secondary chat ready"] }, { do: "end" }],
     })
-    const otherCreated = await client.conversation.create({ agent: agent.kind })
-    const otherId = otherCreated.conversationId
-    await client.conversation.submit(
-      client.conversation.prepare(otherId, "prepare secondary chat"),
-    )
+    const otherCreated = await newChat(client, { agent: agent.kind })
+    const otherId = otherCreated.sessionId
+    await sendText(client, otherId, "prepare secondary chat")
     await waitFor(
       async () => {
-        const view = await client.conversation.read(otherId)
+        const view = await client.sessions.get({ sessionId: otherId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -84,8 +83,8 @@ export default story(
       args: Record<string, unknown>,
       options: { readonly covered?: boolean } = {},
     ): Promise<ControlAnswer> => {
-      const before = await client.conversation.read(mainId)
-      const seen = new Set(before.messages.map((message) => message.executionId))
+      const before = await client.sessions.get({ sessionId: mainId })
+      const seen = new Set(before.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [
           {
@@ -101,7 +100,7 @@ export default story(
       })
       const promptText = `run ${tool}`
       if (options.covered) {
-        await client.conversation.submit(client.conversation.prepare(mainId, promptText))
+        await sendText(client, mainId, promptText)
       } else {
         const count = await panesCount()
         const pane =
@@ -113,16 +112,16 @@ export default story(
         await dock.getByRole("button", { name: "Send" }).first().click()
       }
       const view = await waitFor(
-        () => client.conversation.read(mainId),
+        () => client.sessions.get({ sessionId: mainId }),
         (current) =>
           current.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           ),
         abort,
         `window control tool ${tool} to complete`,
       )
       const turn = view.messages.find(
-        (message) => !seen.has(message.executionId) && message.status === "completed",
+        (message) => !seen.has(message.turnId) && message.status === "completed",
       )
       assert.ok(turn, `${tool} turn completed`)
       const reply = (turn.parts ?? []).map((part) => part.text ?? "").join("")

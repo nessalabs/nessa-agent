@@ -16,12 +16,15 @@ export default story(
     withAccountKey(
       context,
       async ({ code, newCode, owner, becomesAnotherComputer, inSettings }) => {
-        const holding = async () => (await owner().accountKey.devices()).devices
+        const holding = async () => (await owner().cloud.listAccountKeyDevices()).items
         const [first] = await holding()
         assert.ok(first?.thisDevice)
         await becomesAnotherComputer()
-        assert.equal((await owner().accountKey.status()).state, "missing")
-        await owner().accountKey.recover({ requestId: "open", recoveryCode: code })
+        assert.equal((await owner().cloud.getAccountKeyStatus()).state, "missing")
+        await owner().cloud.recoverAccountKey(
+          { recoveryCode: code },
+          { requestId: "open" },
+        )
         assert.equal((await holding()).length, 2)
         const second = await newCode()
         await inSettings(async (page) => {

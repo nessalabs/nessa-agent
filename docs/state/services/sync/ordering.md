@@ -11,7 +11,7 @@ sources:
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs
   - crates/nessa-client-core/src/read_only_sync/domain/reset.rs
-  - crates/nessa-protocol/src/conversation/read_scope.rs
+  - crates/nessa-session-view/src/read_scope.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs
   - src/desktop/workspace/model/revision.ts
   - src/desktop/workspace/application/usecases/updates.ts
@@ -50,7 +50,7 @@ stateDiagram-v2
 
 `check_access` in the library accepts only `Access::Allowed` whose scope compares equal to the request. `Denied` and `Unverifiable` are different errors. A different allowed scope is `WrongAccessScope`. `begin_pass` performs this check before it loads the local checkpoint, so a revoked reader does not learn about a saved scope through a mismatch error.
 
-On every later `step`, the same check runs before `page`. The gateway adapter implements that check as a fresh `conversation.recordsHead`. A head whose scope differs from the pass is `SourceError::IdentityChanged` from `RecordSource::head`.
+On every later `step`, the same check runs before `page`. The gateway adapter implements that check as a fresh `sessions.getRecordsHead`. A head whose scope differs from the pass is `SourceError::IdentityChanged` from `RecordSource::head`.
 
 `step` does not call the authorizer again after `page` returns. Validation and `ReplicaStore::apply` run on the page already fetched. Catalogue `apply_next_page` does call the authorizer again after resolves and before `apply_page`. A revocation in that catalogue window refuses the page. A revocation in the record window after the page RPC can still commit locally.
 

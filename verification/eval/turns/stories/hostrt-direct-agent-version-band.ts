@@ -11,6 +11,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { writeOverride } from "../pages/catalog-override.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 type Agent = "opencode" | "kiro"
 
@@ -76,7 +77,7 @@ async function received(agent: AgentHandle) {
 
 async function refused(client: PersonClient, handle: AgentHandle, why: string) {
   const before = await received(handle)
-  const answer = await client.conversation.create({ agent: handle.kind }).then(
+  const answer = await newChat(client, { agent: handle.kind }).then(
     () => undefined,
     (error: { code?: string }) => error.code ?? String(error),
   )
@@ -101,11 +102,11 @@ async function runs(
   abort: AbortSignal,
 ) {
   await handle.queueTurn({ steps: [{ do: "text", chunks: ["in band"] }, { do: "end" }] })
-  const { conversationId } = await client.conversation.create({ agent: handle.kind })
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+  const { sessionId: conversationId } = await newChat(client, { agent: handle.kind })
+  await sendText(client, conversationId, prompt)
   const turn = await waitFor(
     async () =>
-      (await client.conversation.read(conversationId)).messages.find(
+      (await client.sessions.get({ sessionId: conversationId })).messages.find(
         (each) => each.userText === prompt,
       ),
     (turn) => turn?.status === "completed" || turn?.status === "failed",

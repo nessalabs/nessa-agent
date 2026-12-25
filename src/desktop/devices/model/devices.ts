@@ -1,11 +1,3 @@
-/**
- * The Devices view's words: what `devices.list`, the Boat connection and
- * the linked devices say, read into cards. Every gateway runs only its own
- * agents (ADR 1417), so the hub is the one computer listed. Pure; the gateway decides every
- * fact, this only says it.
- */
-
-/** A machine as the hub reports it (`devices.list`'s `DeviceMachine`). */
 export interface DeviceMachine {
   readonly hostname: string
   readonly os: string
@@ -21,7 +13,6 @@ export interface DeviceMachine {
   readonly disks?: readonly DeviceDisk[]
 }
 
-/** One volume (`devices.list`'s `DeviceDisk`). */
 export interface DeviceDisk {
   readonly mount: string
   readonly totalBytes: number

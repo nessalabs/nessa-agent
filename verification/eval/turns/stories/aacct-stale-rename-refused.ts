@@ -10,29 +10,65 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people }) => {
-    const accounts = (await people.owner.app()).agentAccounts
-    const home = await accounts.add("codex", "Home", "folder", randomUUID())
-    const renamed = await accounts.rename("codex", home.id, "Personal", home.revision)
+    const accounts = (await people.owner.app()).agents
+    const home = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const renamed = await accounts.renameAccount({
+      agent: "codex",
+      accountId: home.accountId,
+      label: "Personal",
+      ifRevision: home.revision,
+    })
     assert.equal(
       renamed.revision,
       home.revision + 1,
       "a rename did not move the revision",
     )
-    await assert.rejects(accounts.rename("codex", home.id, "Old", home.revision), {
-      code: "revision_conflict",
-    })
-    const row = (await accounts.list()).accounts.find((one) => one.id === home.id)
+    await assert.rejects(
+      accounts.renameAccount({
+        agent: "codex",
+        accountId: home.accountId,
+        label: "Old",
+        ifRevision: home.revision,
+      }),
+      {
+        code: "revision_moved",
+      },
+    )
+    const row = (await accounts.listAccounts()).items.find(
+      (one) => one.accountId === home.accountId,
+    )
     assert.equal(row?.label, "Personal", "a stale rename changed the label")
     assert.equal(row?.revision, renamed.revision, "a stale rename moved the revision")
 
-    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
-    assert.equal(key.keySet, false, "a new API key account says it has a key")
-    const keyRenamed = await accounts.rename("claude", key.id, "Team key", key.revision)
-    await assert.rejects(
-      accounts.setKey("claude", key.id, "sk-stale", key.revision, randomUUID()),
-      { code: "revision_conflict" },
+    const key = await accounts.addAccount(
+      { agent: "claude", label: "Key", kind: "apiKey" },
+      { requestId: randomUUID() },
     )
-    const kept = (await accounts.list()).accounts.find((one) => one.id === key.id)
+    assert.equal(key.keySet, false, "a new API key account says it has a key")
+    const keyRenamed = await accounts.renameAccount({
+      agent: "claude",
+      accountId: key.accountId,
+      label: "Team key",
+      ifRevision: key.revision,
+    })
+    await assert.rejects(
+      accounts.setAccountKey(
+        {
+          agent: "claude",
+          accountId: key.accountId,
+          key: "sk-stale",
+          ifRevision: key.revision,
+        },
+        { requestId: randomUUID() },
+      ),
+      { code: "revision_moved" },
+    )
+    const kept = (await accounts.listAccounts()).items.find(
+      (one) => one.accountId === key.accountId,
+    )
     assert.equal(
       kept?.revision,
       keyRenamed.revision,

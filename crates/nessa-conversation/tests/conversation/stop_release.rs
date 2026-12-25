@@ -9,20 +9,23 @@ use crate::conversation_test_support::{
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, ProviderFactory,
     TestClock, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, LeaseRecord, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::prompts::ImageReference;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationMessageStatus;
+use nessa_session_view::view::SubmissionReceipt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
@@ -162,7 +165,7 @@ impl Fixture {
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: budgets,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -627,8 +630,7 @@ async fn a_pending_mode_close_whose_cleanup_record_cannot_be_saved_lets_the_uplo
     assert!(
         matches!(
             &stopped,
-            Err(ConversationError::Agent(AgentError::StorageDuringClose { cleanup_result, .. }))
-                if cleanup_result.is_ok()
+            Err(ConversationError::AgentKept(fault)) if fault.is_only_unsaved_records()
         ),
         "{stopped:?}"
     );

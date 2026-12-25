@@ -1,7 +1,25 @@
+use nessa_browser_contracts::everyday::Hold;
 use serde::{Deserialize, Serialize};
 
 use super::journal::{VisitRowWire, VisitWire};
-use super::store::{DownloadWire, PermissionWire};
+use super::store::{DownloadWire, PermissionWire, Travel};
+use crate::platform::TrackpadTap;
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SwipeHold {
+    Arrow,
+    List,
+}
+
+impl From<SwipeHold> for Hold {
+    fn from(hold: SwipeHold) -> Self {
+        match hold {
+            SwipeHold::Arrow => Self::Arrow,
+            SwipeHold::List => Self::List,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -41,7 +59,25 @@ pub enum EverydayQuery {
     },
     Travel {
         key: String,
-        direction: String,
+        direction: Travel,
+    },
+    Trail {
+        key: String,
+        direction: Travel,
+    },
+    Leap {
+        key: String,
+        direction: Travel,
+        steps: usize,
+        url: String,
+    },
+    HoldSwipes {
+        key: String,
+        hold: Option<SwipeHold>,
+    },
+    Tap {
+        key: String,
+        tap: TrackpadTap,
     },
     ShowMenu {
         key: String,
@@ -59,6 +95,12 @@ pub enum EverydayQuery {
 }
 
 #[derive(Serialize)]
+pub struct TrailRowWire {
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EverydayAnswer {
     Downloads {
@@ -71,12 +113,16 @@ pub enum EverydayAnswer {
         visits: Vec<VisitWire>,
         omitted: usize,
     },
-    Travel {
-        url: Option<String>,
+    Trail {
+        rows: Vec<TrailRowWire>,
     },
     Visits {
         rows: Vec<VisitRowWire>,
         more: bool,
+    },
+    #[serde(skip)]
+    Load {
+        url: String,
     },
     Ok,
     Refused {
@@ -96,6 +142,10 @@ impl EverydayQuery {
             | Self::Reset { key, .. }
             | Self::Search { key, .. }
             | Self::Travel { key, .. }
+            | Self::Trail { key, .. }
+            | Self::Leap { key, .. }
+            | Self::HoldSwipes { key, .. }
+            | Self::Tap { key, .. }
             | Self::ShowMenu { key } => key,
             Self::HistoryList { .. } | Self::ForgetVisit { .. } | Self::ClearHistory => {
                 return None

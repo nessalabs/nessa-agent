@@ -6,6 +6,7 @@ import { libraryRows } from "../library.ts"
 import { openLibrary, waitForCards } from "../pages/library.ts"
 import { makeChannel } from "../stores.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,7 +17,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -24,11 +25,11 @@ export default story(
     const owner = await people.owner.app()
     const agent = world.agent("codex")
     const channelId = await makeChannel(owner, randomUUID())
-    const { conversationId: chat } = await owner.conversation.create({
-      conversationId: randomUUID(),
+    const { sessionId: chat } = await newChat(owner, {
+      sessionId: randomUUID(),
       requestId: randomUUID(),
       agent: "codex",
-      channelId,
+      projectId: channelId,
     })
     for (const name of ["plan.md", "notes.md"]) {
       await runTurn(
@@ -60,11 +61,11 @@ export default story(
     await page.locator("[data-artifact-view]").first().waitFor()
     const marked = await waitFor(
       () => libraryRows(owner, { sort: "recent" }),
-      (read) => read.rows[0]?.name === "plan.md" && read.rows[0].openedAt !== undefined,
+      (read) => read.rows[0]?.name === "plan.md" && read.rows[0].openedAtMs !== undefined,
       abort,
       "the focus view told the gateway the plan was opened",
     )
-    assert.ok(marked.rows[0]?.recentAt !== undefined, "a recent row carries its place")
+    assert.ok(marked.rows[0]?.recentAtMs !== undefined, "a recent row carries its place")
 
     await page.keyboard.press("Escape")
     await page.locator("[data-artifact-view]").first().waitFor({ state: "detached" })

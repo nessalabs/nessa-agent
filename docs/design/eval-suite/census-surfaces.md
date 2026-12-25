@@ -64,24 +64,24 @@ Construction: **from_sources/from_policies** = a separate constructor takes the 
 | crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar | sharing | guest_call/mod.rs:10 const, :19 new() parses at :21 | const-in-new | 1 | 1 | `guestShare` |
 | crates/nessa-auth/src/adapters/offer_policy/cedar/policy.cedar | enterprise | offer_policy/cedar/mod.rs:13 `static POLICY: LazyLock` parses at :17; new() :35 | static | 4 | 4 | `orgOffers`, `orgLink` |
 | crates/nessa-backup/src/infrastructure/cedar/policies.cedar | devices | evaluator.rs:16 const, :41 new() → :45 **pub** `from_sources` | from_sources (pub) | 17 | 17 | partial: `restore` step (conversation-stress.mjs:533 runs `nessa-backup-restore prepare` before listen, knob `restores`) |
-| crates/nessa-conversation/.../access_policy/cedar/ownership.cedar | sharing | access_policy/cedar/evaluator.rs:28 (POLICIES array :28-32), :78 new() → :82 `from_sources` (private) | from_sources | 34 | 34 | `resourceShare`, `sharedChat`, `groupRemoval`, `teamProfile` |
+| crates/nessa-conversation-stores/.../access_policy/cedar/ownership.cedar | sharing | access_policy/cedar/evaluator.rs:28 (POLICIES array :28-32), :78 new() → :82 `from_sources` (private) | from_sources | 34 | 34 | `resourceShare`, `sharedChat`, `groupRemoval`, `teamProfile` |
 | .../access_policy/cedar/shares.cedar | sharing | evaluator.rs:29 (same bundle) | from_sources | 13 | 13 | `resourceShare`, `projectShare`, `issueShare` |
 | .../access_policy/cedar/readers.cedar | sharing | evaluator.rs:30 (same bundle) | from_sources | 9 | 9 | `sharedChat`, `resourceShareUse` |
 | .../access_policy/cedar/profiles.cedar | sharing | evaluator.rs:31 (same bundle; also `profile_sources()` :61) | from_sources | 14 | 14 | `teamProfile`, `teamChatProfile`, `payerFixed` |
 | .../access_policy/cedar/sandboxes.cedar | enterprise | evaluator.rs:32 (same bundle) | from_sources | 2 | 2 | `sandboxTurn`, `sandboxLifecycle` |
-| crates/nessa-conversation/.../directory_policy/cedar/policy.cedar | sharing | directory_policy/cedar/mod.rs:94 `static BASE: LazyLock` parses at :99 | static | 4 | 4 | `peer` (directory.grants/share/revoke) |
-| crates/nessa-conversation/.../owner_phone_policy/cedar/policies.cedar | devices | owner_phone_policy/cedar/evaluator.rs:14 const, :38 new() → :41 `from_sources` (private) | from_sources | 11 | 11 | `pairedCatalogue`, `inputFiles` |
-| crates/nessa-conversation/.../permission_rules/cedar/rules.cedar | turns | permission_rules/cedar/evaluator.rs:21 const, `fn load()` :33, `static BUNDLE: LazyLock` :63 | static | 3 | 3 | `permission`, `raise`, vds/scripted-scenarios.mjs:258 (remembered allow) |
-| crates/nessa-conversation/.../tool_policy/cedar/tools.cedar | turns | tool_policy/cedar/bundle.rs:13 `POLICY_FILES`, `load()` :31 → :35 `from_sources` (pub(super)) | from_sources | 5 | 5 | `peer` (tool rules), `provenance` |
-| crates/nessa-conversation/.../tool_policy/cedar/apps.cedar | apps | bundle.rs:13 (same bundle; app_evaluator.rs) | from_sources | 6 | 6 | `apps`, vds/mcp-apps-gateway.mjs |
-| crates/nessa-conversation/.../usage_limit_policy/cedar/policies.cedar | turns | usage_limit_policy/cedar/evaluator.rs:13 const, :24 new() parses at :26 | const-in-new | 4 | 4 | `usageLimit`, vds/usage-limit.mjs |
-| crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar | turns | accounts/cedar/evaluator.rs:16 const, :30 new() parses at :32 | const-in-new | 4 | 4 | `agentAccounts`, `accountLaunch` |
+| crates/nessa-conversation-stores/.../directory_policy/cedar/policy.cedar | sharing | directory_policy/cedar/mod.rs:94 `static BASE: LazyLock` parses at :99 | static | 4 | 4 | `peer` (folderGrants.list/share/revoke) |
+| crates/nessa-conversation-stores/.../owner_phone_policy/cedar/policies.cedar | devices | owner_phone_policy/cedar/evaluator.rs:14 const, :38 new() → :41 `from_sources` (private) | from_sources | 11 | 11 | `pairedCatalogue`, `inputFiles` |
+| crates/nessa-conversation-stores/.../permission_rules/cedar/rules.cedar | turns | permission_rules/cedar/evaluator.rs:21 const, `fn load()` :33, `static BUNDLE: LazyLock` :63 | static | 3 | 3 | `permission`, `raise`, vds/scripted-scenarios.mjs:258 (remembered allow) |
+| crates/nessa-conversation-stores/.../tool_policy/cedar/tools.cedar | turns | tool_policy/cedar/bundle.rs:13 `POLICY_FILES`, `load()` :31 → :35 `from_sources` (pub(super)) | from_sources | 5 | 5 | `peer` (tool rules), `provenance` |
+| crates/nessa-conversation-stores/.../tool_policy/cedar/apps.cedar | apps | bundle.rs:13 (same bundle; app_evaluator.rs) | from_sources | 6 | 6 | `apps`, vds/mcp-apps-gateway.mjs |
+| crates/nessa-conversation-stores/.../usage_limit_policy/cedar/policies.cedar | turns | usage_limit_policy/cedar/evaluator.rs:13 const, :24 new() parses at :26 | const-in-new | 4 | 4 | `usageLimit`, vds/usage-limit.mjs |
+| crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar | turns | accounts/cedar/evaluator.rs:16 const, :30 new() parses at :32 | const-in-new | 4 | 4 | `agentAccounts`, `accountLaunch` |
 | crates/nessa-issues/src/infrastructure/cedar/policies.cedar | issues | infrastructure/cedar/mod.rs:33 new() → :37 `from_policies` (private) | from_policies | 10 | 10 | `issue`, `issueShare`, `issueOwner` |
 | packages/github-webhooks/src/relay/infrastructure/cedar/policies.cedar | apps | relay/infrastructure/cedar/evaluator.ts:8 `import policy`, module-level `policies` const :13, guard :24, class `CedarRelayPolicyEvaluator` :28 | module const (TS, cedar-wasm) | 1 | 1 | `webhook` step (relay is verified by Worker tests, per vds/github-live-events.mjs header) |
 
 Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counted as `^@id` lines vs `permit(`/`forbid(` lines). from_sources/from_policies: 12 files across 7 evaluators (only nessa-backup's is `pub`, tool_policy's `pub(super)`, the rest private); const-in-new: 4; static LazyLock: 3; TS module const: 1. The plan's count of 20 holds only when the TypeScript relay policy is included (19 under crates/).
 
-### 2d. Protocol methods (protocol/product/manifest.json: 282 methods in 46 namespaces; protocol/manifest.json adds only `server.health`)
+### 2d. Protocol methods (protocol/product/manifest.json: 282 methods in 46 namespaces; protocol/manifest.json adds only `gateway.getHealth`)
 
 `covered` = number of methods some e2e-like file calls directly (`"ns.method"` literal or `.ns.method(`); methods reached only through the window UI are not detected. `excl` = listed in protocol/product/surface-exclusions.json (38 entries; excluded from the agent-tool surface catalog, **not** an eval scope decision).
 

@@ -2,38 +2,43 @@
 // tests build on: a fixed credential authority, its access snapshots, and
 // the passive-read substitutes.
 use super::*;
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
-    ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError,
-    RecordReadFuture, RecordReadOperation, RecordReadResponse, RecordReadSource,
-    ReviewNoticeAuditor,
+    ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError, RecordReadFuture,
+    RecordReadOperation, RecordReadResponse, RecordReadSource, ReviewNoticeAuditor,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::{
-    LocalConversationStore, MonotonicReviewNoticeClock,
-};
 use crate::product::ProductDependencies;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialVerifier, PortFuture,
+    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
     VerifiedCredential,
 };
 use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
-    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
+    MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
+use nessa_contract_desk::shapes::{
+    GatewayDrainResult, GatewayGetActivityResult, GatewayGetReachResult, GatewayRuntimeStatus,
+    ServerHealthResult,
+};
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, MonotonicReviewNoticeClock,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::NoParams;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_types::agents::AgentId;
+
+use crate::conversation_test_support::RecordStorage;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -175,7 +180,19 @@ pub fn test_product_origin(
 }
 
 pub fn snapshot(role: MembershipRole, status: MembershipStatus) -> AccessSnapshot {
-    snapshot_with(role, status, &["server.read", "credential.manage"])
+    snapshot_with(
+        role,
+        status,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    )
+}
+
+#[cfg(test)]
+pub fn owner_without(left_out: &str) -> Vec<&'static str> {
+    let owner = nessa_types::permissions::owner().into_iter();
+    let held: Vec<_> = owner.filter(|permission| *permission != left_out).collect();
+    assert_eq!(held.len() + 1, nessa_types::permissions::owner().len());
+    held
 }
 
 pub fn snapshot_with(
@@ -215,7 +232,10 @@ pub fn snapshot_with(
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision,
+            principal_kind: nessa_auth::domain::PrincipalKind::Human,
+            standing: nessa_auth::application::ports::PersonStanding::Active,
+            view_revision: None,
+            revision,
             origin,
         }
     }
@@ -235,6 +255,95 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
     }
 }
 
+struct AnswersForTheGateway(Arc<dyn UptimeClock>);
+
+const IDLE: GatewayGetActivityResult = GatewayGetActivityResult {
+    busy: false,
+    running_sessions: 0,
+    background_commands: 0,
+    app_calls: 0,
+    open_terminals: 0,
+};
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::GatewayGetHealth> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerHealthResult, Refused<nessa_contract_desk::methods::GatewayGetHealthError>>
+    {
+        Ok(ServerHealthResult {
+            ok: true,
+            runtime_status: GatewayRuntimeStatus::Ready,
+            uptime_ms: self.0.elapsed_ms(),
+            webhook: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::GatewayGetReach> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<GatewayGetReachResult, Refused<nessa_contract_desk::methods::GatewayGetReachError>>
+    {
+        Ok(GatewayGetReachResult {
+            tunnel: None,
+            relay: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::GatewayGetActivity> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<GatewayGetActivityResult, Refused<nessa_contract_desk::methods::GatewayGetActivityError>>
+    {
+        Ok(IDLE)
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::GatewayDrain> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<GatewayDrainResult, Refused<nessa_contract_desk::methods::GatewayDrainError>> {
+        Ok(GatewayDrainResult {
+            drained: true,
+            activity: IDLE,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::GatewayReopen> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::GatewayReopenError>> {
+        Ok(EmptyResult {})
+    }
+}
+
+pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> Routes {
+    let area = Arc::new(AnswersForTheGateway(clock));
+    Routes::new()
+        .on::<nessa_contract_desk::methods::GatewayGetHealth, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayGetReach, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayGetActivity, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayDrain, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayReopen, _>(&area)
+}
+
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     let authority = Arc::new(Authority {
         snapshot: Mutex::new(snapshot(role, MembershipStatus::Active)),
@@ -250,7 +359,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
             verifier: authority.clone(),
             owner_phone_purpose: authority.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: None,
@@ -258,12 +367,13 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
             clock: authority.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: authority.clone(),
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
         Arc::new(conversation_support::RecordingReviewNoticeAudit::default()),
         Arc::new(MonotonicReviewNoticeClock::new()),
-    )));
+    )))
+    .with_areas(about_this_gateway(authority.clone()));
     (state, authority)
 }

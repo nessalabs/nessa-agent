@@ -4,14 +4,15 @@ use crate::product::{
     ProductStream, ProductWake, ThreadProductWake,
 };
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
+use nessa_product_values::{
+    limits::PRODUCT_VERSION,
+    shapes::{ConnectionChallenge, ConnectionReady},
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{decode_request, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
-};
-use nessa_protocol::product::generated::{
-    product_event, ProductSessionReady, SessionChallenge, PRODUCT_VERSION,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::json;
@@ -90,12 +91,12 @@ impl Wire {
     }
     pub(super) fn event(&mut self, seq: u64) {
         self.send(OutgoingMessage::Event(
-            EventFrame::push("conversation.listed", &json!({"seq":seq}), seq, seq).unwrap(),
+            EventFrame::push("artifact.changed", &json!({"seq":seq}), seq, seq).unwrap(),
         ));
     }
 }
-pub(super) fn ready() -> ProductSessionReady {
-    ProductSessionReady {
+pub(super) fn ready() -> ConnectionReady {
+    ConnectionReady {
         version: PRODUCT_VERSION,
         gateway_id: "gateway".into(),
         build_version: "0.2.1".into(),
@@ -104,28 +105,28 @@ pub(super) fn ready() -> ProductSessionReady {
         membership_id: "member".into(),
         credential_id: "credential".into(),
         audience_id: "gateway".into(),
-        expires_at: None,
+        expires_at_seconds: None,
         grants: vec![],
         complete: true,
-        methods: vec!["conversation.list".into()],
+        methods: vec!["sessions.list".into()],
     }
 }
 pub(super) fn peer(script: impl FnOnce(&mut Wire) + Send + 'static) -> (Endpoint, Peer) {
     peer_ready(ready(), script)
 }
 pub(super) fn peer_ready(
-    actual_ready: ProductSessionReady,
+    actual_ready: ConnectionReady,
     script: impl FnOnce(&mut Wire) + Send + 'static,
 ) -> (Endpoint, Peer) {
     native_peer(move |wire| {
         wire.send(OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_CHALLENGE,
-                &SessionChallenge {
+                nessa_product_values::events::CONNECTION_CHALLENGED,
+                &ConnectionChallenge {
                     min_version: PRODUCT_VERSION,
                     max_version: PRODUCT_VERSION,
                     nonce: "original-nonce".into(),
-                    expires_at: 100,
+                    expires_at_seconds: 100,
                 },
                 0,
                 0,

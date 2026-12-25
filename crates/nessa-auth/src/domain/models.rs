@@ -6,10 +6,7 @@ use super::{
     Initiator, IssuanceCause, MembershipId, OrganizationId, PrincipalId, ResourceId,
     RevocationCause, Supersession, TransitionCause,
 };
-use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightReach};
-
-/// The read action: the grant a device's or a reading peer's pairing issues.
-pub(crate) const CONVERSATION_READ: &str = "conversation.read";
+use nessa_types::app_rights::{AppMethodRight, AppRightReach, PluginRight};
 
 /// The environment action: the grant an environment peer's pairing issues. Its
 /// holder may connect to this gateway as an environment and admit the leases
@@ -130,12 +127,17 @@ pub struct Resource {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppCall {
     pub(crate) method: String,
-    pub(crate) rights: Vec<AppRight>,
+    pub(crate) rights: Vec<PluginRight>,
     pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
     pub(crate) asks: Vec<String>,
     /// What the app already uses, when the call is asked about its limits
     /// (`appCredential.use`).
     pub(crate) usage: Option<AppCallUsage>,
+}
+
+impl AppCall {
+    pub(crate) const CREATES: &str = "sessions.create";
+    pub(crate) const SENDS: &str = "sessions.send";
 }
 
 /// An app's conversations as one call finds them: facts for policy's
@@ -422,7 +424,7 @@ mod tests {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     OrganizationId::new(grant_organization).unwrap(),
                     ResourceId::new("conversation-1").unwrap(),

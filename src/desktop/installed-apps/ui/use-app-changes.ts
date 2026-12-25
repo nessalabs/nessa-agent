@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import {
   onInstalledAppsChanged,
   removeInstalledApp,
@@ -20,7 +20,7 @@ import { InstalledAppsContext } from "./installed-apps-context"
 
 export interface AppChangesHeld {
   readonly state: AppChanges
-  readonly isRunning: (app: InstalledApp) => boolean
+  readonly isRunning: (app: InstalledPlugin) => boolean
   readonly dismiss: () => void
   readonly open: (appId: string) => void
   readonly stop: (appId: string) => void
@@ -92,7 +92,7 @@ export function useAppChanges(): AppChangesHeld {
     return {
       state,
       dismiss,
-      isRunning: (app) => windows.includes(app.appId) || !!app.running,
+      isRunning: (app) => windows.includes(app.pluginId) || !!app.running,
       open: (appId) =>
         void run({ appId, change: "open" }, (from) =>
           openStandaloneApp(from, appId, requestId),

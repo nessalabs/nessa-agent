@@ -1,32 +1,31 @@
 import {
   CloudUsageErrorCode,
-  NessaCloudUsageError,
-  type NessaCloudApi,
+  failedRun,
+  refusalAmong,
+  refusalCode,
+  type ClientGroups,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { UsageSource } from "../../application/ports"
 import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
 import type { CloudUsage, Meter } from "../../model/usage"
 import type { Follow } from "./follow"
 
-export interface CloudUsageClient {
-  readonly nessaCloud?: Pick<NessaCloudApi, "usage">
-}
+const usageRefusal = refusalAmong(CloudUsageErrorCode)
 
 export function gatewayUsage({
   connected,
   changes,
 }: {
-  connected: () => Promise<CloudUsageClient>
+  connected: () => Promise<Pick<ClientGroups, "cloud">>
   changes: readonly Follow[]
 }): UsageSource {
   return {
     usage: async (accountId) => {
       try {
-        const { nessaCloud } = await connected()
-        if (!nessaCloud) throw new Error("Nessa Cloud unavailable")
-        const usage = await nessaCloud.usage()
+        const { cloud } = await connected()
+        const usage = await cloud.getUsage()
         if (usage.account !== accountId) throw new CloudRefused({ kind: "signed_out" })
         return usageOf(usage)
       } catch (cause) {
@@ -48,7 +47,7 @@ function usageOf(usage: NessaCloudUsage): CloudUsage {
     publishedPages: meter(usage.pages),
     liveSeconds: meter(usage.liveSeconds),
     storedBytes: meter(usage.storedBytes),
-    readAt: usage.readAt,
+    readAt: usage.readAtMs,
   }
 }
 
@@ -57,16 +56,23 @@ function meter({ used, limit }: NessaCloudUsageAmount): Meter {
 }
 
 const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
-  [CloudUsageErrorCode.InvalidRequest]: "malformed",
   [CloudUsageErrorCode.VaultLocked]: "locked",
-  [CloudUsageErrorCode.NessaCloudNotConfigured]: "not_available",
-  [CloudUsageErrorCode.NessaCloudNotConnected]: "signed_out",
-  [CloudUsageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
+  [CloudUsageErrorCode.CloudNotSetUp]: "not_available",
+  [CloudUsageErrorCode.CloudNotConnected]: "signed_out",
+  [CloudUsageErrorCode.CloudUnreachable]: "unavailable",
 }
 
+const beforeTheUsage: ReadonlyMap<string | undefined, CloudRefusal["kind"]> = new Map([
+  ["invalid_request", "malformed"],
+  ["busy", "unavailable"],
+  ["unavailable", "unavailable"],
+])
+
 function refusalFrom(cause: unknown): CloudRefusal {
-  if (!(cause instanceof NessaCloudUsageError)) return { kind: "unanswered" }
-  const { refusal: code, runId } = cause
-  const kind = code === undefined ? "unanswered" : refusals[code]
-  return inRun({ kind } as CloudRefusal, runId)
+  const code = usageRefusal(cause)
+  const kind =
+    code === undefined
+      ? (beforeTheUsage.get(refusalCode(cause)) ?? "unanswered")
+      : refusals[code]
+  return inRun({ kind } as CloudRefusal, failedRun(cause))
 }

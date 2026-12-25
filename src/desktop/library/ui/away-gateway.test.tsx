@@ -25,11 +25,11 @@ const kept: KeptDoc = {
   artifactId: "trip",
   about: {
     name: "Trip.md",
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 1,
     version: 1,
     digest: "d",
-    recordedAt: 1,
+    recordedAtMs: 1,
     openedAt: 2,
     publisher: "agent",
   },

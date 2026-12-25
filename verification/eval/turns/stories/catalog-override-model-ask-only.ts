@@ -7,6 +7,7 @@ import {
   listedWhen,
   writeOverride,
 } from "../pages/catalog-override.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -18,7 +19,7 @@ export default story(
   async ({ world, people, abort }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const baseline = (await client.agents.list()).agents.find(
+    const baseline = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
     assert.ok(
@@ -38,7 +39,7 @@ export default story(
     )
     for (const approvalMode of ["auto", "full"] as const) {
       await assert.rejects(
-        client.conversation.create({ agent: "codex", model: ADDED_MODEL, approvalMode }),
+        newChat(client, { agent: "codex", model: ADDED_MODEL, approvalMode }),
         { code: "approval_mode_unavailable" },
       )
     }

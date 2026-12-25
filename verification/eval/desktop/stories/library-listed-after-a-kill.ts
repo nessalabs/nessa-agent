@@ -8,7 +8,7 @@ export default story(
   {
     rule: "LIBRARY-001",
     scenario: "listed-after-a-kill",
-    needs: ["world.local", "agent.mock", "artifact.library"],
+    needs: ["world.local", "agent.mock", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

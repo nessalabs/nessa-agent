@@ -21,10 +21,10 @@ import {
   SheetAction,
   SheetBody,
 } from "@nessa-ui/react/sheet"
-import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 
 import {
+  composerChips,
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
@@ -36,6 +36,7 @@ import {
   waitsOnPerson,
   textContent,
   toEditor,
+  AgentMessageMarkdown,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -83,7 +84,7 @@ import { WaveformIcon } from "./waveform-icon"
 
 // Draft and stream updates must not reparse the unchanged pasted document.
 const AttachmentPreview = React.lazy(() => import("./attachment-preview"))
-const PastedMarkdown = React.memo(MessageMarkdown)
+const PastedMarkdown = React.memo(AgentMessageMarkdown)
 
 /**
  * The panel's shape.
@@ -151,12 +152,12 @@ export function App({
   const asks = useOwnerAsks()
   const choices = useConversationChoices(chat.gatewayAvailable, followConversationChoices)
   const selectedAgent =
-    choices?.catalog.agents.find(
+    choices?.catalog.items.find(
       (agent) => agent.agent === chat.active.selection?.agent,
     ) ??
     (!chat.active.selection && !chat.active.serverConversationId
-      ? (choices?.catalog.agents.find((agent) => agent.agent === choices.chosenAgent) ??
-        choices?.catalog.agents.find(
+      ? (choices?.catalog.items.find((agent) => agent.agent === choices.chosenAgent) ??
+        choices?.catalog.items.find(
           (agent) => agent.agent === choices.catalog.defaultAgent,
         ))
       : undefined)
@@ -178,11 +179,8 @@ export function App({
     setSelection: chat.setSelection,
   })
   const selection = chat.active.selection
-  const modelValue = chat.active.remote?.runtime
-    ? {
-        agent: chat.active.remote.runtime.agent,
-        model: chat.active.remote.runtime.model,
-      }
+  const modelValue = chat.active.remote
+    ? { agent: chat.active.remote.agent, model: chat.active.remote.model }
     : selection
       ? { agent: selection.agent, model: selection.model }
       : !chat.active.serverConversationId && selectedAgent && selectedModel
@@ -401,6 +399,13 @@ export function App({
     [],
   )
 
+  const answerRef = React.useRef(chat.answer)
+  answerRef.current = chat.answer
+  const handleSendAgain = React.useCallback(
+    (words: string) => void answerRef.current(textContent(words)),
+    [],
+  )
+
   const generating = chat.active.phase !== "idle"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
@@ -603,6 +608,7 @@ export function App({
                   onProviderSignIn={onProviderSignIn}
                   canSignInToProvider={canSignInToProvider}
                   onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
+                  onSendAgain={handleSendAgain}
                 />
 
                 {attachments.viewed && (
@@ -881,10 +887,11 @@ export function App({
                   }
                 />
                 <ChatComposerMarkdownEditor
-                  key={`${chat.active.id}:${chat.active.turns.filter((turn) => turn.from === "user").length}:${chat.active.draftReset ?? 0}`}
+                  key={`${chat.active.id}:${chat.active.draftReset ?? 0}`}
                   ref={setComposerRef}
                   defaultContent={toEditor(chat.active.draft)}
                   onContentChange={changeContent}
+                  chips={composerChips}
                   onChipPress={pressChip}
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}

@@ -6,14 +6,14 @@ use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
-use nessa_protocol::conversation::view::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk};
+use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
+use nessa_session_view::view::{
     ConversationBound, ConversationEarlier, ConversationMessage, ConversationPartPosition,
     ConversationPoint, ConversationView,
 };
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use std::sync::Arc;
 
 /// A finished conversation of one turn per reply, the person saying `asked
@@ -280,13 +280,11 @@ fn a_point_the_history_does_not_hold_reads_nothing() {
 /// lists them whole.
 #[test]
 fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
-        HandoffId, HandoffKind, HandoffRecord,
-    };
-    use nessa_sdk::domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
-    let origin = nessa_sdk::domain::agent_execution::executions::AgentSource::new(
+    use nessa_agent_domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::sessions::{HandoffId, HandoffKind, HandoffRecord};
+    let origin = nessa_agent_domain::agent_execution::executions::AgentSource::new(
         "8b547a4b-6974-49a4-b878-d13a9c031f16",
         ExecutionId::new("source-turn").unwrap(),
     )
@@ -345,7 +343,7 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
 #[test]
 fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
     use crate::projection::bound_view_within;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationCarriedTurn, ConversationHandoff, ConversationHandoffKind,
     };
     let mut view = view_of(&chat(&[]));
@@ -378,7 +376,7 @@ fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
 #[test]
 fn a_queued_turn_that_gives_way_is_not_earlier() {
     use crate::projection::bound_view_within;
-    use nessa_protocol::conversation::view::{ConversationPending, ConversationPendingMode};
+    use nessa_session_view::view::{ConversationPending, ConversationPendingMode};
     let replies: Vec<String> = (0..3).map(|index| format!("reply {index}")).collect();
     let mut view = view_of(&chat(&replies));
     assert!(!view.earlier);

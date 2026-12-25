@@ -5,12 +5,13 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: A project's Access page and the Share dialog read the shares on a piece
-  of work (share.list) and send each change naming the revision read; the
+  of work (shares.list) and send each change naming the revision read; the
   gateway alone decides and a refusal reads again. What the person it is shared
   with sees is desktop-workspace-shared-with-you.
 sources:
   - docs/state/tla/services/desktop/workspace/ShareDialog.tla
-  - crates/nessa-gateway/src/product/shares.rs
+  - crates/nessa-gateway-people/src/sharing/changing.rs
+  - crates/nessa-gateway-people/src/sharing/reading.rs
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/adapters/shares-gateway.ts
@@ -40,17 +41,17 @@ modelCheck:
 Sharing shows in Advanced mode only.
 
 - **Project settings › Access** lists who the project is shared with
-  (`share.list`): each row is a person or a team with its access and end
+  (`shares.list`): each row is a person or a team with its access and end
   ("Can use · until Wed 10 Dec", or "Ended Mon 1 Dec" by the gateway's clock).
   A row's menu changes the access, the end date, or removes it. **Share…**
   opens the Share dialog.
-- **The Share dialog** picks people and teams from `share.candidates` (the
+- **The Share dialog** picks people and teams from `shares.getCandidates` (the
   organization's people and live teams, nobody outside it), an access
   (Can read by default) and an optional end date, and sends one
-  `share.grant` for each. Opened from a chat's or an issue's ⋯ menu, it
+  `shares.set` for each. Opened from a chat's or an issue's ⋯ menu, it
   lists the shares already on it, each with its own access menu.
 - **Shared with you** is a sidebar row that shows only when something is
-  shared with the person (`share.received`). It lists each piece of work with
+  shared with the person (`shares.listReceived`). It lists each piece of work with
   its owner, access and state, and opens it: a chat or a project's lead chat
   shows its transcript with **Read only**, a **Comment…** field whose notes
   the agent never acts on, or the full composer for Can use.
@@ -59,11 +60,11 @@ Sharing shows in Advanced mode only.
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| Who a piece of work is shared with, at what access, until when | the share store, through `share.list` | shows the newest answer, never edits it locally |
-| Whether a share change is allowed and lands | Cedar `share.grant` / `share.manage` and the store's revision | sends the revision it read, shows `share_changed` and reads again |
+| Who a piece of work is shared with, at what access, until when | the share store, through `shares.list` | shows the newest answer, never edits it locally |
+| Whether a share change is allowed and lands | Cedar `shares.set` / `share.manage` and the store's revision | sends the revision it read, shows `revision_moved` and reads again |
 | Whether a share has ended | the gateway's clock (`serverNowMs` beside the shares) | compares `endsAtMs` with that clock only |
-| Who may be shared with | the organization's registry (`share.candidates`) | lists what it answers |
-| What the person it is shared with may do now | Cedar, at each read, comment and send | offers what the newest `share.received` says, shows the refusal |
+| Who may be shared with | the organization's registry (`shares.getCandidates`) | lists what it answers |
+| What the person it is shared with may do now | Cedar, at each read, comment and send | offers what the newest `shares.listReceived` says, shows the refusal |
 
 ## The owner's list and dialog
 
@@ -76,7 +77,7 @@ stateDiagram-v2
     Shown --> Sending: change access, end date or remove, naming the revision read
     Sending --> Reading: saved
     Sending --> Refused: refused with a code
-    Refused --> Reading: share_changed / read again
+    Refused --> Reading: revision_moved / read again
     Refused --> Shown: any other code / its reason shown
 ```
 

@@ -36,7 +36,7 @@ const owner = { kind: "person", id: "person-mira" } as const
 
 const shares: Share[] = [
   {
-    work: { kind: "channel", id: project },
+    work: { kind: "project", id: project },
     subject: { kind: "person", id: "person-you" },
     access: "read",
     ended: false,
@@ -109,8 +109,8 @@ const gateway: SharesGateway = {
       rows: guests
         .filter((each) => !(unlistedLead && each.id === lead.id))
         .map((each) => ({
-          conversationId: each.id,
-          channelId: project,
+          sessionId: each.id,
+          projectId: project,
           title: each.title,
           preview: each.preview ?? null,
           createdAtMs: each.startedAt,
@@ -143,7 +143,7 @@ const reachedId = reachedGatewayId(gatewayKey, 1)
 const theirProject = "chan-garden"
 const theirShares: Share[] = [
   {
-    work: { kind: "channel", id: theirProject },
+    work: { kind: "project", id: theirProject },
     subject: { kind: "person", id: "person-you" },
     access: "read",
     ended: false,
@@ -161,7 +161,7 @@ const theirShares: Share[] = [
     owner,
   },
   {
-    work: { kind: "conversation", id: "chat-soil" },
+    work: { kind: "session", id: "chat-soil" },
     subject: { kind: "person", id: "person-you" },
     access: "comment",
     ended: false,
@@ -192,8 +192,8 @@ const theirProjects: ProjectChats = new Map([
         seq: 1,
         complete: true,
         rows: theirChats.map((each) => ({
-          conversationId: each.id,
-          channelId: theirProject,
+          sessionId: each.id,
+          projectId: theirProject,
           title: each.title,
           preview: each.preview ?? null,
           createdAtMs: each.startedAt,
@@ -267,14 +267,12 @@ const board = sharedBoard(owner, "local", project)
 const issues = inMemoryIssues()
 const theirBoard = sharedBoard(owner, reachedId, theirProject)
 const theirIssues = inMemoryIssues()
+let taskFollows = 0
 const theirGateway = {
   ...theirIssues,
   follow: (...args: Parameters<typeof theirIssues.follow>) => {
-    const feed = theirIssues.follow(...args)
-    document.documentElement.dataset.taskSubscriptions = String(
-      theirIssues.calls.filter((call) => call === "subscribe").length,
-    )
-    return feed
+    document.documentElement.dataset.taskFollows = String(++taskFollows)
+    return theirIssues.follow(...args)
   },
 }
 const theirIssueId = theirIssues.seed({
@@ -287,7 +285,7 @@ const theirIssueId = theirIssues.seed({
 }).issueId
 if (regressions)
   theirIssues.touch(theirIssueId, {
-    lead: { threadId: "chat-beds", startedAt: now },
+    lead: { sessionId: "chat-beds", startedAtMs: now },
     comment: "Check the planting dates.",
   })
 theirIssues.seed({ projectId: theirBoard, title: "Add a second soil sensor" })

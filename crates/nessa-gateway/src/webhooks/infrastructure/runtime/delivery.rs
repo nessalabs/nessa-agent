@@ -1,11 +1,8 @@
 //! One serial, retained canonical-source/queue/signed-send worker.
 use super::WebhookRuntime;
-use crate::conversation::{
-    application::{
-        ConversationAccessPolicyEvaluator, ConversationError, PrincipalRecordReadSource,
-        RecordReadError, RecordReadOperation, RecordReadValue,
-    },
-    infrastructure::LocalConversationStore,
+use crate::conversation::application::{
+    ConversationAccessPolicyEvaluator, ConversationError, ConversationRepository,
+    PrincipalRecordReadSource, RecordReadError, RecordReadOperation, RecordReadValue, ShareGrants,
 };
 use crate::timer::clock;
 use crate::webhooks::application::{
@@ -15,13 +12,10 @@ use nessa_auth::{
     application::credential_admin::CredentialAdminError,
     domain::{CredentialId, Resource},
 };
-use nessa_protocol::protocol::{WebhookPendingOutcome, WebhookRefusal};
-use nessa_protocol::{
-    conversation::domain::ConversationId,
-    product::generated::{
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-    },
-};
+use nessa_contract_desk::shapes::{WebhookPendingOutcome, WebhookRefusal};
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::{Limits, PageRequest};
 use nessa_timer::clock::Instant;
 use nessa_webhooks::application::{
@@ -46,7 +40,8 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct DeliveryDependencies {
-    pub metadata: Arc<LocalConversationStore>,
+    pub grants: Arc<dyn ShareGrants>,
+    pub conversations: Arc<dyn ConversationRepository>,
     pub source: Arc<dyn PrincipalRecordReadSource>,
     pub policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     pub capacity: Arc<Semaphore>,
@@ -99,7 +94,7 @@ struct EncodedPage {
 }
 #[derive(Deserialize)]
 struct EncodedRecords {
-    records: Vec<Box<RawValue>>,
+    items: Vec<Box<RawValue>>,
 }
 
 impl WebhookRuntime {
@@ -114,8 +109,8 @@ impl WebhookRuntime {
         ReadWebhookRecords {
             admission: AdmitDelivery {
                 credentials: self.owner.credentials.as_ref(),
-                grants: dependencies.metadata.as_ref(),
-                conversations: dependencies.metadata.as_ref(),
+                grants: dependencies.grants.as_ref(),
+                conversations: dependencies.conversations.as_ref(),
                 policy: dependencies.policy.as_ref(),
                 clock: self.owner.clock.as_ref(),
                 gateway: &dependencies.gateway,
@@ -202,7 +197,7 @@ impl WebhookRuntime {
                 StopObservationResult::NoStopObserved => {}
             }
             let conversations = match dependencies
-                .metadata
+                .grants
                 .principal_conversations(
                     registration.target.principal.clone(),
                     registration.target.credential.clone(),
@@ -362,7 +357,7 @@ impl WebhookRuntime {
             Ok(RecordReadValue::Page(value)) => value,
             _ => return Ok(()),
         };
-        let encoded = nessa_protocol::product::record_read::encode_page(
+        let encoded = nessa_product_codecs::record_read::encode_page(
             "webhook-source",
             &request,
             value.clone(),
@@ -370,10 +365,10 @@ impl WebhookRuntime {
         .map_err(|_| CredentialAdminError::Unavailable)?;
         let wire: EncodedPage =
             serde_json::from_str(&encoded).map_err(|_| CredentialAdminError::Unavailable)?;
-        if wire.payload.records.len() != value.records.len() {
+        if wire.payload.items.len() != value.records.len() {
             return Err(CycleFailure::Fatal);
         }
-        for (record, raw) in value.records.iter().zip(wire.payload.records.iter()) {
+        for (record, raw) in value.records.iter().zip(wire.payload.items.iter()) {
             if !self.accepting_delivery() || page.value().is_err() {
                 break;
             }

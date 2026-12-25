@@ -11,7 +11,7 @@ added this page.
                  nessa-types::agents (descriptor, AgentId, launch)
                     ▲                ▲                     ▲
                     │                │                     │
-  A wire ── agents.describe    B launch ── BindingRequest ──▶ C binding
+  A wire ── agents.listDetails    B launch ── BindingRequest ──▶ C binding
   (protocol, desktop,          (composition, gateway         (nessa-sdk acp,
    client, scripts)             agents, launch, sandbox)      errors, models)
 ```
@@ -48,20 +48,20 @@ renames or removes an existing field.
   and `AdmitAll`. Seam B calls the gate before every process start. Here the
   gate is always `AdmitAll`; the accounts work swaps in the real one.
 
-### 3. Binding (`crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs`)
+### 3. Binding (`crates/nessa-acp/src/vendors/mod.rs`)
 
 - `BindingRequest { config, model, limits, audit, prompt: Option<SystemPrompt>, approval_mode, native_hooks, state_directory }`.
   It is `Clone`, so a credential wrapper can bind again for each launch.
   `state_directory` is `<gateway directory>/<agent name>`, and composition
   creates it.
-- `bind(agent, request) -> Result<Bound, AgentError>`, where
-  `Bound { provider, deleter, sandbox }`.
+- `bind(agent, request) -> Result<BoundProgram, AgentError>`, where
+  `BoundProgram { provider, deleter, sandbox }`.
 - `approval_modes(agent, model_id) -> &'static [ApprovalModeChoice]`.
 
 Seam C owns everything behind these three items. Seam B calls only these
 three items. Changing any of their signatures needs the lead.
 
-### 4. Wire: `agents.describe` (seam A defines it in `protocol/product/v1.json`)
+### 4. Wire: `agents.listDetails` (seam A defines it in `protocol/product/v1.json`)
 
 ```json
 { "agents": [ {
@@ -90,8 +90,8 @@ The plan's `schema` commit.
 
 **Owns:**
 
-- `protocol/**` and the generated `crates/nessa-protocol/src/product/**`
-- in `crates/nessa-gateway/src/product/`: the `agents.describe` handler and its manifest entry only
+- `protocol/**` and the generated `crates/nessa-contract-*/src/**`
+- in `crates/nessa-gateway/src/product/`: the `agents.listDetails` handler and its manifest entry only
 - `src/desktop/**` and `packages/client/**`
 - `scripts/dev-agent-config.mjs`
 - `verification/desktop/scripts/e2e-agent.mjs`
@@ -99,13 +99,13 @@ The plan's `schema` commit.
 
 **Does:**
 
-- Adds `agents.describe`.
+- Adds `agents.listDetails`.
 - Adds a Rust test that fails when the schema's agent enum, usage-limit
   provider, permission sources, `agent-credentials.json` accounts or
   `mcp-clients.json` keys disagree with the descriptor list.
 - Removes the desktop and client unions, records and name checks named in
   the plan line.
-- Adds a stress step that calls `agents.describe` and checks it against what
+- Adds a stress step that calls `agents.listDetails` and checks it against what
   the app shows.
 
 ### B. Launch
@@ -116,7 +116,7 @@ sign-in.
 **Owns:**
 
 - `crates/nessa-server/src/composition/**`
-- `crates/nessa-gateway/src/agents/**`
+- `crates/nessa-gateway-machines/src/agents/**`
 - `crates/nessa-agent-launch/**`
 - `crates/nessa-sandbox-runner/**` and `crates/nessa-sandbox/**`
 - `crates/nessa-gateway/src/sandbox_runner/**`
@@ -152,9 +152,9 @@ The plan's `binding` and `errors` commits, plus `ModelProvider`.
 
 **Owns:**
 
-- `crates/nessa-sdk/src/infrastructure/acp/**`
-- `crates/nessa-sdk/src/application/agent_execution/agents/**`
-- `crates/nessa-sdk/src/domain/model_metadata/**`
+- `crates/nessa-acp/src/**`
+- `crates/nessa-agent-engine/src/agent_execution/agents/**`
+- `crates/nessa-agent-domain/src/model_metadata/**`
 - the nessa-sdk tests for these
 
 **Does:**
@@ -166,7 +166,7 @@ The plan's `binding` and `errors` commits, plus `ModelProvider`.
 - Error readers (`ErrorWire`, authentication, usage limits) become
   `VendorWire` methods.
 - `ModelProvider` loses its agent-named variants.
-- Keeps the shapes of `bind`, `BindingRequest`, `Bound` and `approval_modes`.
+- Keeps the shapes of `bind`, `BindingRequest`, `BoundProgram` and `approval_modes`.
 
 ### Lead (`claude/project-thread-69hy7k`)
 

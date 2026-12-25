@@ -3,87 +3,80 @@
 //! actionable meaning, the code the wire answers with and the code an app's
 //! audit records alike.
 use super::error_code;
-use crate::application::{ConversationError, DeletionFailures};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
-    providers::ImageInputRefusal, sessions::StorageError,
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{
-            AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-            AttachmentFailureCode, AttachmentPhase,
-        },
-        providers::UserImageError,
-        sessions::UnknownApp,
+use crate::application::{ConversationError, DeletionFailures, StopCause};
+use nessa_agent_domain::common::value_objects::ImageMediaType;
+use nessa_agent_ports::agent_execution::{
+    agents::{
+        AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+        AttachmentFailureCode, AttachmentPhase,
     },
-    domain::common::value_objects::ImageMediaType,
+    providers::UserImageError,
+    sessions::UnknownApp,
 };
+use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
+use nessa_product_values::shapes::SessionErrorCode;
 
 #[test]
 fn configuration_mismatch_is_not_a_transient_outage() {
     for error in [
         ConversationError::Storage(StorageError::IdentityMismatch),
-        ConversationError::Agent(AgentError::Storage(StorageError::IdentityMismatch)),
+        ConversationError::not_started(&AgentError::Storage(StorageError::IdentityMismatch)),
     ] {
-        assert_eq!(
-            error_code(&error),
-            ConversationErrorCode::ConversationConfigurationChanged
-        );
+        assert_eq!(error_code(&error), SessionErrorCode::SessionSetupChanged);
     }
     assert_eq!(
         error_code(&ConversationError::Unavailable),
-        ConversationErrorCode::TemporarilyUnavailable
+        SessionErrorCode::Busy
     );
 }
 
 #[test]
 fn a_remote_hosts_refusals_are_unavailable_and_never_this_gateways_configuration() {
-    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
     for (refusal, code) in [
         (
             LeaseRefusal::EnvironmentUnreachable,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentBusy,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::AgentUnavailable,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentNotGranted,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentVersionMismatch,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentPlatformUnsupported,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentInstallFailed,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::SandboxUnavailable,
-            ConversationErrorCode::SandboxUnavailable,
+            SessionErrorCode::SandboxUnavailable,
         ),
     ] {
         assert_eq!(error_code(&ConversationError::LeaseRefused(refusal)), code);
     }
     assert_eq!(
         error_code(&ConversationError::EnvironmentNotConfigured),
-        ConversationErrorCode::EnvironmentNotConfigured
+        SessionErrorCode::EnvironmentNotConfigured
     );
     // Where it runs cannot be read: the same as any unreadable saved state.
     assert_eq!(
         error_code(&ConversationError::PlacementUnreadable),
-        ConversationErrorCode::ConversationStateUnreadable
+        SessionErrorCode::SessionUnreadable
     );
 }
 
@@ -95,58 +88,38 @@ fn startup_deadline_is_distinguished_from_other_agent_failures() {
         AgentStartupPhase::Configure,
     ] {
         for context in [AgentStartupContext::New, AgentStartupContext::Restored] {
-            let code = error_code(&ConversationError::Agent(AgentError::StartupDeadline(
-                AgentStartupStep::new(phase, context),
-            )));
-            assert_eq!(code, ConversationErrorCode::AgentStartupDeadline);
+            let code = error_code(&ConversationError::not_started(
+                &AgentError::StartupDeadline(AgentStartupStep::new(phase, context)),
+            ));
+            assert_eq!(code, SessionErrorCode::AgentStartupDeadline);
             assert_eq!(code.as_str(), "agent_startup_deadline");
         }
     }
     // A deadline outside startup keeps the unclassified code; it says nothing
     // about whether the command was admitted.
     assert_eq!(
-        error_code(&ConversationError::Agent(AgentError::Deadline)),
-        ConversationErrorCode::AgentOperationFailed
+        error_code(&ConversationError::not_started(&AgentError::Deadline)),
+        SessionErrorCode::AgentOperationFailed
     );
 }
 
 #[test]
 fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
-    for phase in [
-        AttachmentPhase::Waiting,
-        AttachmentPhase::Starting,
-        AttachmentPhase::Attached,
-    ] {
-        assert_eq!(
-            error_code(&ConversationError::Agent(
-                AgentError::AttachmentUnavailable(phase)
-            )),
-            ConversationErrorCode::TemporarilyUnavailable
-        );
-    }
     for error in [
         AgentError::AttachmentUnavailable(AttachmentPhase::Absent),
         AgentError::AttachmentUnavailable(AttachmentPhase::Failed(AttachmentFailureCode::Provider)),
-        AgentError::AttachmentAuthorizationStale,
     ] {
         assert_eq!(
-            error_code(&ConversationError::Agent(error)),
-            ConversationErrorCode::AgentOperationFailed
+            error_code(&ConversationError::not_started(&error)),
+            SessionErrorCode::AgentOperationFailed
         );
     }
 }
 
-/// The other side of these codes is `REFUSALS` in
-/// `packages/nessa-client/src/application/conversation-mutation-error.ts`, which
-/// hardcodes each string and turns it into the sentence a person reads. They
-/// cross a language boundary nothing else checks, so a rename on either side
-/// fails here rather than at runtime — the same guard the readiness names have
-/// in `tests/agents/http.rs`.
 #[test]
 fn every_refusal_this_gateway_states_is_understood_by_the_client() {
-    let client = include_str!(
-        "../../../../packages/nessa-client/src/application/conversation-mutation-error.ts"
-    );
+    let client =
+        include_str!("../../../../packages/nessa-client/src/application/conversation-refusals.ts");
     for error in [
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnsupported,
@@ -159,10 +132,7 @@ fn every_refusal_this_gateway_states_is_understood_by_the_client() {
             "the client does not recognize {code:?}"
         );
     }
-    // `conversations_not_configured` is stated where there is no service to
-    // fail, so it has no `ConversationError` to derive it from; it is pinned
-    // end to end by the gateway tests instead.
-    assert!(client.contains("conversations_not_configured:"));
+    assert!(client.contains("not_supported:"));
     assert!(client.contains("share_comment_only:"));
 }
 
@@ -179,7 +149,7 @@ fn a_close_that_failed_twice_is_named_for_the_conversation_that_did_not_close() 
     ] {
         assert_eq!(
             error_code(&closed),
-            ConversationErrorCode::AttachmentCleanupUnavailable
+            SessionErrorCode::AttachmentCleanupUnavailable
         );
     }
     // Not closed and not cleaned up: what the caller must act on is the close,
@@ -187,11 +157,11 @@ fn a_close_that_failed_twice_is_named_for_the_conversation_that_did_not_close() 
     for (agent, code) in [
         (
             ConversationError::Capacity,
-            ConversationErrorCode::ConversationCapacity,
+            SessionErrorCode::SessionLimitReached,
         ),
         (
-            ConversationError::Agent(AgentError::Deadline),
-            ConversationErrorCode::AgentOperationFailed,
+            ConversationError::AgentKept(StopCause::Unreleased.into()),
+            SessionErrorCode::AgentOperationFailed,
         ),
     ] {
         let both = ConversationError::CloseIncomplete {
@@ -210,40 +180,40 @@ fn an_image_message_refused_before_acceptance_says_which_kind_of_refusal_it_was(
     for (error, code) in [
         (
             AgentError::ImageInputRefused(ImageInputRefusal::AgentDoesNotAccept),
-            ConversationErrorCode::ImageInputUnsupported,
+            SessionErrorCode::ImageInputUnsupported,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::NotOffered),
-            ConversationErrorCode::ImageInputUnsupported,
+            SessionErrorCode::ImageInputUnsupported,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::MediaType(ImageMediaType::Webp)),
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::ImageTooLarge {
                 size: 9,
                 max_bytes: 6,
             }),
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::MessageTooLarge {
                 encoded_bytes: 17,
                 max_bytes: 16,
             },
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::UserImage(UserImageError::Missing),
-            ConversationErrorCode::AttachmentUnavailable,
+            SessionErrorCode::AttachmentUnavailable,
         ),
     ] {
-        assert_eq!(error_code(&ConversationError::Agent(error)), code);
+        assert_eq!(error_code(&ConversationError::not_started(&error)), code);
     }
     assert_eq!(
         error_code(&ConversationError::ImagesUnsupported),
-        ConversationErrorCode::ImageInputUnsupported
+        SessionErrorCode::ImageInputUnsupported
     );
 }
 
@@ -268,8 +238,8 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
         // That the gateway decides once and caches it is `retryable_agent_open`
         // in the service, which these two are named in.
         assert_eq!(
-            error_code(&ConversationError::Agent(failure)),
-            ConversationErrorCode::ConversationStateUnreadable
+            error_code(&ConversationError::not_started(&failure)),
+            SessionErrorCode::SessionUnreadable
         );
     }
 
@@ -280,11 +250,13 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
     ] {
         assert_eq!(
             error_code(&ConversationError::Storage(unreadable.clone())),
-            ConversationErrorCode::ConversationStateUnreadable
+            SessionErrorCode::SessionUnreadable
         );
         assert_eq!(
-            error_code(&ConversationError::Agent(AgentError::Storage(unreadable))),
-            ConversationErrorCode::ConversationStateUnreadable
+            error_code(&ConversationError::not_started(&AgentError::Storage(
+                unreadable
+            ))),
+            SessionErrorCode::SessionUnreadable
         );
     }
 
@@ -292,10 +264,10 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
     // which is answered as that and already tells somebody to start a new
     // conversation. Two permanent things, told apart by which one happened.
     assert_eq!(
-        error_code(&ConversationError::Agent(AgentError::Storage(
+        error_code(&ConversationError::not_started(&AgentError::Storage(
             StorageError::IdentityMismatch
         ))),
-        ConversationErrorCode::ConversationConfigurationChanged
+        SessionErrorCode::SessionSetupChanged
     );
 
     // Storage failures that are *not* about unreadable state keep the general
@@ -307,14 +279,14 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
         StorageError::Store("event identity points to a missing record".into()),
     ] {
         assert_eq!(
-            error_code(&ConversationError::Agent(AgentError::Storage(
+            error_code(&ConversationError::not_started(&AgentError::Storage(
                 transient.clone()
             ))),
-            ConversationErrorCode::AgentOperationFailed
+            SessionErrorCode::AgentOperationFailed
         );
         assert_eq!(
             error_code(&ConversationError::Storage(transient)),
-            ConversationErrorCode::ConversationStorageUnavailable
+            SessionErrorCode::Unavailable
         );
     }
 }
@@ -323,7 +295,7 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
 fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     assert_eq!(
         error_code(&ConversationError::Deleted),
-        ConversationErrorCode::ConversationDeleted
+        SessionErrorCode::SessionDeleted
     );
     let unfinished = |failures: DeletionFailures| {
         error_code(&ConversationError::DeletionIncomplete(Box::new(failures)))
@@ -341,7 +313,7 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     for failures in [
         DeletionFailures {
             stop: Some(crate::application::StopFailure::Failed(
-                AgentError::CleanupUncertain,
+                StopCause::Unreleased.into(),
             )),
             ..DeletionFailures::default()
         },
@@ -375,11 +347,11 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
         // The agent could not be asked about its own record, or refused;
         // with uploads' evidence lost beside it, that is still what is left.
         DeletionFailures {
-            provider: Some(ConversationError::Agent(AgentError::Deadline)),
+            provider: Some(ConversationError::not_started(&AgentError::Deadline)),
             ..DeletionFailures::default()
         },
         DeletionFailures {
-            provider: Some(ConversationError::Agent(AgentError::Deadline)),
+            provider: Some(ConversationError::not_started(&AgentError::Deadline)),
             attachments: Some(lost_evidence()),
             ..DeletionFailures::default()
         },
@@ -404,7 +376,7 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     ] {
         assert_eq!(
             unfinished(failures.clone()),
-            ConversationErrorCode::ConversationErasureIncomplete,
+            SessionErrorCode::SessionEraseIncomplete,
             "{failures:?}"
         );
     }
@@ -427,7 +399,7 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     ] {
         assert_eq!(
             unfinished(failures.clone()),
-            ConversationErrorCode::AuditUnavailable,
+            SessionErrorCode::AuditUnavailable,
             "{failures:?}"
         );
     }
@@ -470,8 +442,10 @@ fn each_app_refusal_is_on_the_wire_by_the_code_audit_names_it_with() {
 fn a_message_naming_an_app_the_session_never_saw_is_an_invalid_request() {
     for unknown in [UnknownApp::NoMcpToolCall, UnknownApp::DifferentMcpTool] {
         assert_eq!(
-            error_code(&ConversationError::Agent(AgentError::UnknownApp(unknown))),
-            ConversationErrorCode::InvalidRequest
+            error_code(&ConversationError::not_started(&AgentError::UnknownApp(
+                unknown
+            ))),
+            SessionErrorCode::InvalidRequest
         );
     }
 }
@@ -480,23 +454,23 @@ fn a_message_naming_an_app_the_session_never_saw_is_an_invalid_request() {
 fn spec_agent_031_an_agent_no_longer_offered_is_agent_unavailable_wherever_it_was_noticed() {
     for error in [
         ConversationError::AgentUnavailable,
-        ConversationError::Agent(AgentError::AgentUnavailable),
-        ConversationError::Agent(AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-            AttachmentFailureCode::AgentUnavailable,
-        ))),
+        ConversationError::not_started(&AgentError::AgentUnavailable),
+        ConversationError::not_started(&AgentError::AttachmentUnavailable(
+            AttachmentPhase::Failed(AttachmentFailureCode::AgentUnavailable),
+        )),
     ] {
-        assert_eq!(error_code(&error), ConversationErrorCode::AgentUnavailable);
+        assert_eq!(error_code(&error), SessionErrorCode::AgentUnavailable);
     }
     assert_eq!(
         error_code(&ConversationError::AgentNotConfigured),
-        ConversationErrorCode::AgentNotConfigured
+        SessionErrorCode::AgentNotConfigured
     );
     assert_eq!(
-        error_code(&ConversationError::Agent(
-            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+        error_code(&ConversationError::not_started(
+            &AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
                 AttachmentFailureCode::Provider,
             ),)
         )),
-        ConversationErrorCode::AgentOperationFailed
+        SessionErrorCode::AgentOperationFailed
     );
 }

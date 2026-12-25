@@ -34,8 +34,8 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.conversation.read(chatId)
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const promptText = "publish report twice"
     const firstBytes = `first ${promptText}\n`
     const secondBytes = `second ${promptText}\n`
@@ -90,16 +90,16 @@ export default story(
     await page.getByRole("button", { name: "Send" }).first().click()
 
     const settledView = await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "publish_file turn to complete",
     )
     const turn = settledView.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     assert.ok(turn, "publish_file turn completed")
     const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
@@ -161,7 +161,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const after = await client.conversation.read(chatId)
+        const after = await client.sessions.get({ sessionId: chatId })
         return !(after.artifacts ?? []).some((each) => each.name === name)
       },
       (removed) => removed,

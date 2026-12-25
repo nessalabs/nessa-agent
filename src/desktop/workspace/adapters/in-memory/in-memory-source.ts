@@ -12,7 +12,7 @@
  * answer. What it holds is replaced, never changed: every update it emits is
  * a new value, and a value it has handed out stays as it was.
  */
-import { conversationTitle } from "@nessa/client"
+import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
 import { catalogModels } from "../../../model/model-catalog"
@@ -475,7 +475,7 @@ export function inMemorySource(
             ? { state: "returned", reason: text, settledBy: "pill", atMs: at }
             : {
                 state: "decided",
-                settledBy: message.expectedAskId === undefined ? "chat" : "pill",
+                settledBy: message.expectedAskId === undefined ? "session" : "pill",
                 text,
                 ...(choice >= 0 ? { choice } : {}),
                 atMs: at,

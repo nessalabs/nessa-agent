@@ -23,7 +23,7 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { decisionWordsKept } from "@nessa/client"
+import { decisionWordsKept } from "@nessa/client/internal"
 import { messageText } from "../../model/transcript"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
@@ -90,6 +90,7 @@ const outcomeWords: Record<AnswerDelivery, SendOutcomeWord | "awaiting-transcrip
   sent: "sent",
   stale: "not-asked",
   "not-asked": "failed",
+  "too-long": "failed",
   unknown: "unknown",
   "awaiting-transcript": "awaiting-transcript",
   refused: "failed",

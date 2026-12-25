@@ -1,4 +1,4 @@
-import { questionTargets, type QuestionTarget } from "@nessa/client"
+import { questionTargets, type QuestionTarget } from "@nessa/client/internal"
 import { useState } from "react"
 import { questionAnswerReady, questionChoices, type Conversation } from "../model"
 import { controlConversation, refollowConversation } from "../adapters/store/slice"
@@ -43,7 +43,7 @@ export function ConversationQuestions({
   const questions =
     conversation.serverConversationId && conversation.remote
       ? questionTargets({
-          conversationId: conversation.serverConversationId,
+          sessionId: conversation.serverConversationId,
           questions: conversation.remote.questions,
         })
       : []
@@ -55,7 +55,7 @@ export function ConversationQuestions({
         // Listed, but all it asks is still being read: nothing is offered to
         // a question nobody has seen (`questionDetails`).
         <WaitingQuestion
-          key={one.question}
+          key={one.questionSetId}
           waiting={one}
           conversation={conversation}
           gatewayAvailable={gatewayAvailable}
@@ -66,9 +66,9 @@ export function ConversationQuestions({
           // The view's key for the ask, beside its ids: an ask opened again
           // under the same ids is a new card, with none of the old choices.
           key={JSON.stringify([
-            ask.conversationId,
-            ask.question,
-            ask.executionId,
+            ask.sessionId,
+            ask.questionSetId,
+            ask.turnId,
             ask.questionId,
           ])}
           ask={ask}
@@ -85,7 +85,7 @@ function WaitingQuestion({
   conversation,
   gatewayAvailable,
 }: {
-  waiting: { question: string; message: string; failed: boolean }
+  waiting: { questionSetId: string; message: string; failed: boolean }
   conversation: Conversation
   gatewayAvailable: boolean
 }) {

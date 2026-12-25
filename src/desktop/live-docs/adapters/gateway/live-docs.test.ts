@@ -1,5 +1,5 @@
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
-import { DocErrorCode } from "@nessa/client"
+import { DocErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { PersonKeys } from "../../application/kept"
 import {
@@ -161,11 +161,11 @@ describe("documents on gateways that come and go", () => {
 
 const about = {
   name: "Trip.md",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   size: 4,
   version: 1,
   digest: "d",
-  recordedAt: 5,
+  recordedAtMs: 5,
   publisher: "agent" as const,
 }
 
@@ -211,8 +211,8 @@ describe("what is kept of documents", () => {
 
   it.each([
     [DocErrorCode.ArtifactNotFound, 0],
-    [DocErrorCode.TemporarilyUnavailable, 1],
-  ])(
+    ["busy", 1],
+  ] as const)(
     "[DOCAWAY-003|test|refused-while-closed] asks for closed documents too when the gateway is back (%s)",
     async (gone, left) => {
       const { room, computer, app, doc } = await openedAt("home")
@@ -378,7 +378,7 @@ describe("what is kept of documents", () => {
     const { room, computer, app, doc } = await openedAt("home")
     doc.leave()
     app.kill()
-    room.gone = DocErrorCode.TemporarilyUnavailable
+    room.gone = "busy"
     room.calls.length = 0
     const time = clock()
     newApp(room, computer, time, ["home"])

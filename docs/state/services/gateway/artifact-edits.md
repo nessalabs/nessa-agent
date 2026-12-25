@@ -8,10 +8,10 @@ summary: The gateway decides a write to a markdown or HTML artifact only from
   facts it owns, its newest version, its receipts and what the request asks;
   content is lost only through an explicit, audited replacement.
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
-  - crates/nessa-conversation/src/application/service/artifacts.rs
-  - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-conversation/src/application/service/live_documents.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-conversation/src/application/service/publishing/live_documents.rs
   - crates/nessa-docs-core/src/edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
@@ -51,9 +51,9 @@ stateDiagram-v2
     [*] --> Newest: write asked, session lock taken
     Newest --> Patched: edit_artifact / each old text found exactly once, applied in order
     Newest --> EditRefused: edit_not_found, edit_ambiguous, not_a_document
-    Newest --> Replaced: publish_file or artifact.revise with base = newest and replace / audited with the blocks it overrode
-    Newest --> Revised: artifact.revise with base = newest and no other writer's blocks overridden
-    Newest --> WholeRefused: stale_version, replace_required
+    Newest --> Replaced: publish_file or artifacts.addVersion with base = newest and replace / audited with the blocks it overrode
+    Newest --> Revised: artifacts.addVersion with base = newest and no other writer's blocks overridden
+    Newest --> WholeRefused: revision_moved, replace_required
     Patched --> [*]
     Replaced --> [*]
     Revised --> [*]
@@ -67,15 +67,15 @@ stateDiagram-v2
   `old` must occur exactly once in the text as it stands after the edits
   before it.
 - **A whole write is a replacement.** Over an artifact whose newest version is
-  markdown or HTML, `publish_file` needs `{artifactId, baseVersion}` equal to
+  markdown or HTML, `publish_file` needs `{artifactId, ifVersion}` equal to
   the newest and `replace: true`, whatever type the file's extension gives it.
   A file of another type over a Markdown document is `not_a_document`: it
   would take the text away from whoever is typing in it.
   It is always audited as a replacement.
-- **A person's revise.** `artifact.revise`, a person's or an app's for them, must name the newest as its base;
+- **A person's revise.** `artifacts.addVersion`, a person's or an app's for them, must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
-- **An app's save makes a new artifact.** `artifact.save` from an installed
+- **An app's save makes a new artifact.** `artifacts.create` from an installed
   app's own session records version 1 of a new name in a chat it has just
   started in a project (`ArtifactSource::App`, the person as actor).
   It never writes over a version, so none of the rules above is asked of it;
@@ -86,7 +86,7 @@ Status: built. One chat's writes (publish, edit, revise) take turns: each
 holds the chat's publish slot from reading the newest version to answering.
 An edit of an HTML page applies its edits to the newest version's bytes and
 writes the result as a patch `from` that version; the store refuses it if the
-newest is no longer that version (`stale_version`).
+newest is no longer that version (`revision_moved`).
 A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
 agent's edit or replacement is refused `too_large`, a person's replacing
 revise `invalid_request`. At most 64 edits go in one call

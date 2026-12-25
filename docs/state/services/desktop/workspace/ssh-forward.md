@@ -100,11 +100,11 @@ modelCheck:
 ---
 # Keep an SSH forward for an SSH gateway
 
-A gateway added with `nessa host add <ssh-name>` runs on another machine. This page is the design for the path from the app to it. Trust in that path depends on who can bind the socket at **each** end, because the app sends its bearer credential (`session.authenticate`) before the gateway's ready reply arrives (`serve_session` in `crates/nessa-gateway/src/product/socket.rs`). By the time the app reads the gateway's id, the secret is already wherever the bytes went. So every hop must end at a socket only the app or the gateway can bind.
+A gateway added with `nessa host add <ssh-name>` runs on another machine. This page is the design for the path from the app to it. Trust in that path depends on who can bind the socket at **each** end, because the app sends its bearer credential (`connection.authenticate`) before the gateway's ready reply arrives (`serve_session` in `crates/nessa-gateway/src/product/socket.rs`). By the time the app reads the gateway's id, the secret is already wherever the bytes went. So every hop must end at a socket only the app or the gateway can bind.
 
 The path is: the app → the app's TCP listener, held while the gateway is registered → `local.sock`, in a 0700 directory the app owns → one ssh master → `gateway.sock`, in a 0700 directory on the host → the gateway.
 
-- **Laptop end.** The laptop's own gateway owns the registered remote gateways and their credentials, in its vault, as it does for Cloud Boxes (`remote.list`, `remote.add`, `remote.remove`, `remote.credential`). The Tauri host reads that list and binds one listener per SSH gateway: `127.0.0.1:<p>` (its last port when free), held until the gateway is removed. The app's connections carry the bearer like any client. It joins each accepted connection to `<local.sock>` with `copy_bidirectional`, as `src-tauri/src/preview_forward.rs` does. `<local.sock>` and the master's `<ctl>` sit in a short 0700 directory the app made (`~/.nessa/s/`, under macOS's 104-byte limit for socket paths). Their names hash the owner kind, pid, gateway id and generation, so the CLI's master, whose `StreamLocalBindUnlink` would otherwise unlink the app's socket, never shares a name with it.
+- **Laptop end.** The laptop's own gateway owns the registered remote gateways and their credentials, in its vault, as it does for Cloud Boxes (`remoteGateways.list`, `remoteGateways.add`, `remoteGateways.remove`, `remoteGateways.getCredential`). The Tauri host reads that list and binds one listener per SSH gateway: `127.0.0.1:<p>` (its last port when free), held until the gateway is removed. The app's connections carry the bearer like any client. It joins each accepted connection to `<local.sock>` with `copy_bidirectional`, as `src-tauri/src/preview_forward.rs` does. `<local.sock>` and the master's `<ctl>` sit in a short 0700 directory the app made (`~/.nessa/s/`, under macOS's 104-byte limit for socket paths). Their names hash the owner kind, pid, gateway id and generation, so the CLI's master, whose `StreamLocalBindUnlink` would otherwise unlink the app's socket, never shares a name with it.
 - **Host end.** The gateway listens on `<namespace>/gateway.sock` under `NESSA_SOCKET_DIR` (`%t/nessa`), in a 0700 directory, beside its loopback TCP listeners, which stay for `nessa mcp`, agents and other host-local clients. It publishes the socket path and port it bound, and `nessa service status` reports them. The forward targets only the socket. Every user on the host shares its loopback, so while the gateway is down, for example during `host update`, another user could bind its TCP port. Nobody else can bind the socket.
 - **One ssh per host.** One private master carries every connection: `ssh -M -N -S <ctl> -o ControlPersist=no -o BatchMode=yes -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -L <local.sock>:<gateway.sock> -- <alias>`, spawned with the login shell's `PATH`. No ssh runs per connection.
 
@@ -148,14 +148,14 @@ The diagram above is the master's owner. The master counts as ready only after a
 
 ## Connections
 
-The app opens connections to `ws://127.0.0.1:<p>/session`, several at a time. Each one the listener accepts is joined to `<local.sock>` once the master is Up, and the master opens a channel to `gateway.sock`. A connection that arrives while the master is not Up waits, at most 10 seconds, then closes; one that finds the gateway down closes. The entry reports a lost connection and connects again to the same URL. When a master exits, every connection through it closes.
+The app opens connections to `ws://127.0.0.1:<p>/connection`, several at a time. Each one the listener accepts is joined to `<local.sock>` once the master is Up, and the master opens a channel to `gateway.sock`. A connection that arrives while the master is not Up waits, at most 10 seconds, then closes; one that finds the gateway down closes. The entry reports a lost connection and connects again to the same URL. When a master exits, every connection through it closes.
 
 ## Credential first, then the id
 
 The client sends its credential, then reads the ready reply, which names the gateway (`gatewayId`). The registry adapter already handles both answers, and nothing new is added:
 
 - A reinstalled host does not know the old bearer and refuses it: `authRefused`.
-- A ready reply naming another id than the one recorded at add: `wrongGateway`.
+- A ready reply naming another id than the one recorded at add: `wrong_gateway`.
 
 Both are final: the row offers Re-add, and nothing connects again until the person re-adds or removes the gateway ([refusals](gateway-entry.md#refusals)). Neither check protects the credential, since it has already gone out; the two owned sockets do that.
 
@@ -206,7 +206,7 @@ Gateway `g1` was added on port 51234 with id `g1`. The person runs `nessa host u
 | The gateway on the host is down | Channels to its socket fail; connections close as lost; the entry retries |
 | Another user binds the gateway's TCP port while it is down | The gateway cannot start until the port is free; the forward, which targets the socket, never reaches that user |
 | The host's gateway refuses the credential | `authRefused`, final, Re-add |
-| The ready reply names another id | `wrongGateway`, final, Re-add |
+| The ready reply names another id | `wrong_gateway`, final, Re-add |
 | The gateway is removed, or the app quits | Listener unbound; connections closed; a live master asked to stop |
 
 ## What the model checks
@@ -223,7 +223,7 @@ Gateway `g1` was added on port 51234 with id `g1`. The person runs `nessa host u
 | `UpIsCurrent` | Up is the current generation's own ready; a late ready or exit of an older one changes nothing. |
 | `RemoveEndsAll` | Remove unbinds the listener, closes every connection and cancels the wait, and leaves no master once its exit is in. |
 | `NoRetryWhileStopped` | After an auth failure, or K fast failures in a row, nothing retries or restarts until the person acts. |
-| `RefusalIsReal` | `authRefused` comes only from a gateway that no longer knows the credential, and `wrongGateway` only from one with another id. |
+| `RefusalIsReal` | `authRefused` comes only from a gateway that no longer knows the credential, and `wrong_gateway` only from one with another id. |
 | `RefusalHolds` | After a refusal, no connection opens until the person re-adds or removes the gateway. |
 
 The entry is abstract here: it shows only its connections and their outcomes. Its mounts, versions and refusal holds are checked by [GatewayEntry.tla](../../../tla/services/desktop/workspace/GatewayEntry.tla). The canonical run uses two generations, two interchangeable connections (checked with symmetry) and K = 2.
@@ -238,15 +238,15 @@ Twelve negative controls in `scripts/state-docs/probes/ssh-web.mjs` each remove 
 - stopping after an auth failure;
 - stopping after K fast failures;
 - holding a refusal;
-- reading the id before the credential, so a reinstalled host shows as `wrongGateway`;
+- reading the id before the credential, so a reinstalled host shows as `wrong_gateway`;
 - the app's and the CLI's masters with the same socket name (`UpMeansReachable`);
-- two witnesses that replace each half of `RefusalIsReal` with its negation, so the checker must reach a real `authRefused` and a real `wrongGateway`.
+- two witnesses that replace each half of `RefusalIsReal` with its negation, so the checker must reach a real `authRefused` and a real `wrong_gateway`.
 
 ## Decisions from modeling and review
 
 - Both ends of the path are sockets only the app or the gateway can bind: the app's held listener and its 0700 `local.sock` on the laptop, the gateway's 0700 `gateway.sock` on the host (R26, R34).
 - One private master per host forwards `local.sock` to `gateway.sock`; the app joins connections with `copy_bidirectional`; the `nessa-ssh-forward` crate serves the app and the CLI (R35, R38).
-- A ready reply with another id is the existing final `wrongGateway`; a reinstalled host's refusal is `authRefused`; no new `identity_changed` (R37).
+- A ready reply with another id is the existing final `wrong_gateway`; a reinstalled host's refusal is `authRefused`; no new `identity_changed` (R37).
 - The laptop's own gateway owns the list of remote gateways and their credentials (R41); socket names are unique per owner and ready needs a test connect (R44).
 - The webview CSP allows `ws://127.0.0.1:*` and `http://127.0.0.1:*` (R36).
 - Masters never share the person's connection and never prompt; exits are classified from stderr, and an auth failure or five fast failures stop until Retry (R2, R21).
@@ -307,16 +307,16 @@ ready, and one that spawns without waiting for the exit) each break a rule.
   is left. The processes live in the adapter
   `ssh_hosts/infrastructure/process.rs`; the ssh program and home are read
   once at composition.
-- The window's `createSshHosts` reads `remote.list` (R41), holds the forwards,
-  reads each credential with `remote.credential`, and hands the registry one
+- The window's `createSshHosts` reads `remoteGateways.list` (R41), holds the forwards,
+  reads each credential with `remoteGateways.getCredential`, and hands the registry one
   entry per host at `ws://127.0.0.1:<port>` (`syncSshHosts`). Those entries are
   never written to the window's store or credential store: the laptop gateway
   is their one owner, read again on each start. Reports are ordered by forward
   number, then sequence: a later forward wins over an earlier one for the same
   gateway, and a hold answer never overrides a report at least as new. A
   report is kept even when it arrives before the sync that asked for it ends.
-  A `removed` report for a host still in `remote.list` syncs again, which is
-  how a changed host gets its new forward once the old one has ended. A host gone from `remote.list` leaves the
+  A `removed` report for a host still in `remoteGateways.list` syncs again, which is
+  how a changed host gets its new forward once the old one has ended. A host gone from `remoteGateways.list` leaves the
   registry before its forward is let go, so the window never dials a port
   nobody holds.
 - Settings › Connections › Gateways lists the hosts in Advanced mode
@@ -324,7 +324,7 @@ ready, and one that spawns without waiting for the exit) each break a rule.
   added but gone from the config. A row says Connected only when the forward
   is up and the entry connected; `needsAuth` asks for `ssh <alias>` in a
   terminal and Retry; `unreachable` offers Retry; `authRefused` and
-  `wrongGateway` offer Add again. Update shows when the host's build is older
+  `wrong_gateway` offer Add again. Update shows when the host's build is older
   than this Mac's gateway's (D11).
 - `verification/eval/desktop/stories/remote-host.ts` runs the real forward (the
   `hold` example) against fake ssh: up on the kept port, a dead master backed

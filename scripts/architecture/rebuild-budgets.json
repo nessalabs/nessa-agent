@@ -1,0 +1,212 @@
+[
+  {
+    "edit": "an agent program",
+    "crate": "nessa-acp",
+    "most": 69900,
+    "goal": {
+      "crate": "nessa-acp",
+      "most": 70000,
+      "piece": "A"
+    }
+  },
+  {
+    "edit": "session storage",
+    "crate": "nessa-session-store",
+    "most": 62300,
+    "goal": {
+      "crate": "nessa-session-store",
+      "most": 70000,
+      "piece": "V"
+    }
+  },
+  {
+    "edit": "the session record format",
+    "crate": "nessa-session-records",
+    "most": 325000,
+    "goal": {
+      "crate": "nessa-session-records",
+      "most": 320000,
+      "piece": "S"
+    }
+  },
+  {
+    "edit": "the agent engine",
+    "crate": "nessa-agent-engine",
+    "most": 374500,
+    "goal": {
+      "crate": "nessa-agent-engine",
+      "most": 320000,
+      "piece": "S"
+    }
+  },
+  {
+    "edit": "a people handler",
+    "crate": "nessa-gateway-people",
+    "most": 53600,
+    "goal": {
+      "crate": "nessa-gateway-people",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a machines handler",
+    "crate": "nessa-gateway-machines",
+    "most": 156000,
+    "goal": {
+      "crate": "nessa-gateway-machines",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a sessions handler",
+    "crate": "nessa-gateway-sessions",
+    "most": 64700,
+    "goal": {
+      "crate": "nessa-gateway-sessions",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a rule of installed plugins",
+    "crate": "nessa-installed-apps",
+    "most": 136400,
+    "goal": {
+      "crate": "nessa-installed-apps",
+      "most": 75000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a people method in the contract",
+    "crate": "nessa-contract-people",
+    "most": 266200,
+    "goal": {
+      "crate": "nessa-contract-people",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a machines method in the contract",
+    "crate": "nessa-contract-machines",
+    "most": 274600,
+    "goal": {
+      "crate": "nessa-contract-machines",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a work method in the contract",
+    "crate": "nessa-contract-work",
+    "most": 276900,
+    "goal": {
+      "crate": "nessa-contract-work",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a cloud method in the contract",
+    "crate": "nessa-contract-cloud",
+    "most": 147900,
+    "goal": {
+      "crate": "nessa-contract-cloud",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a desk method in the contract",
+    "crate": "nessa-contract-desk",
+    "most": 255700,
+    "goal": {
+      "crate": "nessa-contract-desk",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a conversation store",
+    "crate": "nessa-conversation-stores",
+    "most": 83800,
+    "goal": {
+      "crate": "nessa-conversation-stores",
+      "most": 80000,
+      "piece": "V"
+    }
+  },
+  {
+    "edit": "conversation rules",
+    "crate": "nessa-conversation",
+    "most": 347700,
+    "goal": {
+      "crate": "nessa-conversation",
+      "most": 280000,
+      "piece": "V"
+    }
+  },
+  {
+    "edit": "the MCP client",
+    "crate": "nessa-mcp-client",
+    "most": 54000,
+    "goal": {
+      "crate": "nessa-mcp-client",
+      "most": 60000,
+      "piece": "M"
+    }
+  },
+  {
+    "edit": "a work handler",
+    "crate": "nessa-gateway-work",
+    "most": 59600,
+    "goal": {
+      "crate": "nessa-gateway-work",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a cloud handler",
+    "crate": "nessa-gateway-cloud",
+    "most": 63500,
+    "goal": {
+      "crate": "nessa-gateway-cloud",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "the gateway's socket",
+    "crate": "nessa-gateway",
+    "most": 138000,
+    "goal": {
+      "crate": "nessa-gateway",
+      "most": 115000,
+      "piece": "F"
+    }
+  },
+  {
+    "edit": "a sessions method in the contract",
+    "crate": "nessa-contract-sessions",
+    "most": 441100,
+    "goal": {
+      "crate": "nessa-contract-sessions",
+      "most": 170000,
+      "piece": "C"
+    }
+  },
+  {
+    "edit": "a desk handler",
+    "crate": "nessa-gateway-desk",
+    "most": 72300,
+    "goal": {
+      "crate": "nessa-gateway-desk",
+      "most": 70000,
+      "piece": "P"
+    }
+  }
+]

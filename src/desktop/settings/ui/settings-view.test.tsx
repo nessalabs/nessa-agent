@@ -11,7 +11,7 @@ import { settingsCategoryPages } from "./settings-tabs"
 import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
-import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
+import type { CheckedAppPackage, InstalledPlugin } from "@nessa/client/internal"
 import {
   InstalledAppsContext,
   InstalledAppsProvider,
@@ -540,13 +540,13 @@ describe("Plugins", () => {
       kind: "ready",
       apps: [
         {
-          appId: "student-workspace",
+          pluginId: "student-workspace",
           packageVersion: "1.3.0",
           digest: "a".repeat(64),
           setup: { step: "live", trust: "local" },
           views: [],
           commands: [],
-        } as InstalledApp,
+        } as InstalledPlugin,
       ],
     },
     mountedApps: [],
@@ -627,7 +627,7 @@ describe("the app setup sheet", () => {
   const pageApp: CheckedAppPackage = {
     package: { manifest: "bm90ZXM=", assets: [] },
     review: {
-      appId: "notes",
+      pluginId: "notes",
       packageVersion: "1.0.0",
       entrypoint: "index.html",
       assetCount: 1,

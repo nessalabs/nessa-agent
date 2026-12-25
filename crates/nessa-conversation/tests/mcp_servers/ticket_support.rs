@@ -8,7 +8,7 @@ use crate::application::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
@@ -38,8 +38,6 @@ pub fn app_initiator() -> McpAppInitiator {
     }
 }
 
-/// `bytes`, held for the `mcp.readResource` call `call-<execution>` of the
-/// mount `app` in `conversation_id`, as the service last recorded it.
 pub fn held(conversation_id: &str, app: McpAppRef, bytes: &[u8]) -> HeldResource {
     HeldResource {
         record: McpAppAuditRecord {

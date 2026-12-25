@@ -9,6 +9,7 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 type RpcFrameResult = {
   readonly ok: boolean
@@ -194,7 +195,7 @@ export default story(
       const ownerB = await harness.secondOrg.owner()
 
       const statusA = await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -204,7 +205,7 @@ export default story(
       assert.ok(orgA, "org A identifies itself")
 
       const statusB = await waitFor(
-        () => ownerB.enterprise.status(),
+        () => ownerB.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -214,39 +215,37 @@ export default story(
       assert.ok(orgB, "org B identifies itself")
 
       const directory = await waitFor(
-        () => ownerB.enterprise.searchPeople({ query: "" }),
+        () => ownerB.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
-          page.people.some((entry) =>
+          page.items.some((entry) =>
             entry.organizations.some((org) => org.organization === orgA.organizationId),
           ),
         abort,
         "org B directory lists org A person",
       )
-      const personA = directory.people.find((entry) =>
+      const personA = directory.items.find((entry) =>
         entry.organizations.some((org) => org.organization === orgA.organizationId),
       )
       assert.ok(personA, "org A person is visible in org B directory")
 
       const conversationId = randomUUID()
-      await ownerB.conversation.create({ conversationId, agent: agents.codex.kind })
-      const resource = { kind: "conversation" as const, id: conversationId }
+      await newChat(ownerB, { sessionId: conversationId, agent: agents.codex.kind })
+      const resource = { kind: "session" as const, id: conversationId }
       const subject = {
         kind: "person" as const,
         id: personA.person,
         organizationId: orgA.organizationId,
       }
 
-      const granted = await ownerB.shares.grant({
-        requestId: `${conversationId}-grant`,
-        resource,
-        subject,
-        access: "use",
-      })
+      const granted = await ownerB.sharing.setShare(
+        { resource, subject, access: "use" },
+        { requestId: `${conversationId}-grant` },
+      )
       assert.equal(granted.applied, true, "cross-org enterprise share grant commits")
 
-      const listed = await ownerB.shares.list(resource)
+      const listed = await ownerB.sharing.listShares({ resource })
       assert.ok(
-        listed.shares.some(
+        listed.items.some(
           (share) =>
             share.subject.id === subject.id &&
             share.subject.organizationId === subject.organizationId,
@@ -258,13 +257,13 @@ export default story(
       await world.clock.warp("monotonic", ROSTER_WARM_UP_ADVANCE_MS)
 
       await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusA.view.issuedAtMs,
         abort,
         "org A refreshes enterprise view past warm-up",
       )
       await waitFor(
-        () => ownerB.enterprise.status(),
+        () => ownerB.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusB.view.issuedAtMs,
         abort,
         "org B refreshes enterprise view past warm-up",
@@ -278,11 +277,11 @@ export default story(
 
       assert.ok(world.gateway, "enterprise world exposes org A gateway")
       ownerASocket = await openRpcSocket(
-        `${world.gateway.url.replace(/^http/, "ws")}/session`,
+        `${world.gateway.url.replace(/^http/, "ws")}/connection`,
         abort,
       )
       const ownerNonce = await ownerASocket.challenge
-      const ownerAuth = await ownerASocket.request("session.authenticate", {
+      const ownerAuth = await ownerASocket.request("connection.authenticate", {
         minVersion: 1,
         maxVersion: 1,
         nonce: ownerNonce,
@@ -290,9 +289,9 @@ export default story(
         client: { id: "eval-visitor-vouch" },
         surface: { kind: "panel", instance: "eval-visitor-vouch" },
       })
-      assert.equal(ownerAuth.ok, true, "org A owner authenticates for visitor.statement")
+      assert.equal(ownerAuth.ok, true, "org A owner authenticates for visitors.attest")
 
-      const vouchRes = await ownerASocket.request("visitor.statement", {
+      const vouchRes = await ownerASocket.request("visitors.attest", {
         toward: orgB.organizationId,
         windowKey,
       })
@@ -331,7 +330,7 @@ export default story(
         `org B accepts visitor.prove dial proof (got ${JSON.stringify(proveRes)})`,
       )
 
-      const admitRes = await visitorSocket.request("session.authenticate", {
+      const admitRes = await visitorSocket.request("connection.authenticate", {
         credential: statement,
       })
       assert.equal(
@@ -341,43 +340,44 @@ export default story(
       )
       assert.equal(admitRes.payload?.kind, "visitor", "admitted session kind is visitor")
 
-      const receivedRes = await visitorSocket.request("share.received", {})
-      assert.equal(receivedRes.ok, true, "visitor reads share.received")
-      const receivedShares = Array.isArray(receivedRes.payload?.shares)
-        ? (receivedRes.payload.shares as Array<Record<string, unknown>>)
+      const receivedRes = await visitorSocket.request("shares.listReceived", {})
+      assert.equal(receivedRes.ok, true, "visitor reads shares.listReceived")
+      const receivedShares = Array.isArray(receivedRes.payload?.items)
+        ? (receivedRes.payload.items as Array<Record<string, unknown>>)
         : []
       assert.ok(
         receivedShares.some((share) => {
           const res = share.resource as Record<string, unknown> | undefined
-          return res?.kind === "conversation" && res?.id === conversationId
+          return res?.kind === "session" && res?.id === conversationId
         }),
-        "shared conversation appears in visitor share.received",
+        "shared conversation appears in visitor shares.listReceived",
       )
 
-      const readRes = await visitorSocket.request("conversation.read", { conversationId })
+      const readRes = await visitorSocket.request("sessions.get", {
+        sessionId: conversationId,
+      })
       assert.equal(readRes.ok, true, "visitor reads shared conversation")
 
-      const sendRes = await visitorSocket.request("conversation.send", {
-        conversationId,
+      const sendRes = await visitorSocket.request("sessions.send", {
+        sessionId: conversationId,
         requestId: `${conversationId}-visitor-send`,
-        executionId: randomUUID(),
+        turnId: randomUUID(),
         text: "hello from visitor",
         attachments: [],
         files: [],
       })
       assert.equal(sendRes.ok, true, "visitor sends message in shared conversation")
 
-      const revoked = await ownerB.shares.revoke({
-        requestId: `${conversationId}-revoke`,
-        resource,
-        subject,
-      })
+      const revoked = await ownerB.sharing.revokeShare(
+        { resource, subject },
+        { requestId: `${conversationId}-revoke` },
+      )
       assert.equal(revoked.applied, true, "cross-org enterprise share revoke commits")
 
       let postRevokeAccessAllowed = false
       try {
-        const afterRevoke = await visitorSocket.request("conversation.read", {
-          conversationId,
+        const afterRevoke = await visitorSocket.request("sessions.get", {
+          sessionId: conversationId,
         })
         postRevokeAccessAllowed = afterRevoke.ok
       } catch {

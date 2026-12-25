@@ -65,17 +65,17 @@ impl StoredOwnerPhoneOriginal {
         if crate::adapters::pairing::relay_key(&pin).is_none() {
             return Err(PairingError::Invalid);
         }
-        let request = OwnerPhoneRequest::new(
+        OwnerPhoneRequest::new(
             OwnerPhoneRequestId::new(self.request)?,
             source,
             pin,
             self.endpoint,
             DeviceKey::new(self.device_key),
-        )?;
-        if digest(&SHA256, &request.transcript()).as_ref() != self.digest {
-            return Err(PairingError::Conflict);
-        }
-        Ok(request)
+        )
+    }
+    pub(super) fn still_signed(&self) -> bool {
+        self.restore()
+            .is_ok_and(|request| digest(&SHA256, &request.transcript()).as_ref() == self.digest)
     }
     pub(super) fn digest(&self) -> [u8; 32] {
         self.digest

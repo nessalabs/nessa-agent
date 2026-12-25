@@ -43,7 +43,7 @@ const person = (personId: string, role: PagePerson["role"] = "edit"): PagePerson
   role,
   state: "joined",
   here: false,
-  change: 1,
+  revision: 1,
 })
 const offer = {
   artifact,
@@ -264,7 +264,7 @@ function perform(state: Server, step: PrivateStep): Server | undefined {
       ? { ...state, isPrivate: true, change: state.change + 1 }
       : undefined
   const found = state.people.find((each) => each.personId === step.personId)
-  return found?.change === step.overPerson
+  return found?.revision === step.overPerson
     ? {
         ...state,
         people: state.people.filter((each) => each.personId !== step.personId),
@@ -372,7 +372,7 @@ function worldWith(rule: Rule, putAsideStops = true, closingStops = false) {
         if (state.others === 2) return undefined
         return others(state, {
           people: state.server.people.map((each) =>
-            each.personId === "maya" ? { ...each, change: each.change + 1 } : each,
+            each.personId === "maya" ? { ...each, revision: each.revision + 1 } : each,
           ),
         })
       case "others-make-private":

@@ -2,19 +2,19 @@
 //! preset counts: naming a channel whose new conversations start in Auto,
 //! with no preset of its own, is refused before anything is created.
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::ConversationLimits;
 use crate::conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelPath, ChannelRequest, ChannelResources,
 };
 use crate::conversation_test_support::absolute;
 use crate::conversation_test_support::{self, EveryConversationGranted};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::chat_access::tests::dispatch;
+use crate::product::{ProductDependencies, ProductRouteState};
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -33,10 +33,8 @@ impl nessa_protocol::clock::Clock for FixedClock {
 pub(super) fn bind_command_store(service: &crate::conversation::application::ConversationService) {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
-        nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records"),
-        )
-        .expect("command store"),
+        nessa_session_store::RecordStorage::new(directory.path().join("records"))
+            .expect("command store"),
     );
     service.bind_commands(storage);
     std::mem::forget(directory);
@@ -57,7 +55,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),
@@ -110,7 +108,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     nessa_local_storage::create_directory(&root).unwrap();
     service.bind_channels(
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelStore::open(
+            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
                 &root.join("channels.sqlite3"),
             )
             .unwrap(),
@@ -125,13 +123,13 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         action_id: "make".into(),
         person: None,
     };
-    let agent = nessa_protocol::agents::AgentId::CLAUDE;
+    let agent = nessa_types::agents::AgentId::CLAUDE;
     let channel = |mode| ChannelRequest {
         name: ChannelName::new("design-review").unwrap(),
         folder: None,
         defaults: ChannelDefaults {
             agent,
-            model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
+            model: nessa_session_view::domain::ConversationModelId::new("test").unwrap(),
             mode,
         },
         notes: ChannelNotes::new("").unwrap(),
@@ -140,7 +138,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         twin_of: None,
         made_for: None,
     };
-    use nessa_protocol::conversation::domain::ConversationApprovalMode::{Ask, Auto};
+    use nessa_session_view::domain::ConversationApprovalMode::{Ask, Auto};
     let auto = service
         .create_channel(owner.clone(), owner.owner(), "auto".into(), channel(Auto))
         .await
@@ -161,11 +159,12 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::new(service))
@@ -179,17 +178,17 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         &state,
         &phone.session,
         "in-auto",
-        "conversation.create",
+        "sessions.create",
         json!({
-            "conversationId": "00000000-0000-4000-8000-0000000000c1",
+            "sessionId": "00000000-0000-4000-8000-0000000000c1",
             "requestId": "in-auto",
-            "channelId": auto.id().as_str(),
+            "projectId": auto.id().as_str(),
         }),
     )
     .await;
     assert_eq!(
         refused.error.map(|error| error.code).as_deref(),
-        Some("forbidden")
+        Some("not_allowed")
     );
     // Naming Ask itself, or a channel that starts in Ask, is admitted. This
     // fixture's agents are fixed, so none can be built in a channel's folder
@@ -197,20 +196,20 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     for (id, params) in [
         (
             "00000000-0000-4000-8000-0000000000c2",
-            json!({"channelId": auto.id().as_str(), "approvalMode": "ask"}),
+            json!({"projectId": auto.id().as_str(), "approvalMode": "ask"}),
         ),
         (
             "00000000-0000-4000-8000-0000000000c3",
-            json!({"channelId": ask.id().as_str()}),
+            json!({"projectId": ask.id().as_str()}),
         ),
     ] {
         let mut params = params;
-        params["conversationId"] = json!(id);
+        params["sessionId"] = json!(id);
         params["requestId"] = json!(id);
-        let admitted = call(&state, &phone.session, id, "conversation.create", params).await;
+        let admitted = call(&state, &phone.session, id, "sessions.create", params).await;
         assert_ne!(
             admitted.error.map(|error| error.code).as_deref(),
-            Some("forbidden"),
+            Some("not_allowed"),
             "{id}"
         );
     }

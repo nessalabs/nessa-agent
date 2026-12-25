@@ -1,12 +1,11 @@
 //! The purge-before-forgetting store and the recheck rule, against doubles
 //! that record the order of effects.
-use super::super::SubscriptionCode;
 use super::*;
 use nessa_auth::domain::{
     pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
     MAX_IDENTIFIER_BYTES,
 };
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, SessionCloseReason};
+use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 
 #[derive(Default)]
 struct Effects(Mutex<Vec<&'static str>>);
@@ -271,42 +270,42 @@ fn successful_purge_evidence_survives_failed_credential_removal() {
 fn only_authority_refusals_ask_status_again() {
     for asks in [
         GatewayError::ProductRefused,
-        GatewayError::Authentication(SessionCloseReason::AuthenticationFailed),
-        GatewayError::Authentication(SessionCloseReason::CredentialRevoked),
-        GatewayError::Authentication(SessionCloseReason::CredentialExpired),
-        GatewayError::Authentication(SessionCloseReason::AuthorizationLost),
-        GatewayError::Record(RecordReadErrorCode::Unauthorized),
-        GatewayError::Record(RecordReadErrorCode::Forbidden),
+        GatewayError::Authentication(ConnectionCloseReason::AuthenticationFailed),
+        GatewayError::Authentication(ConnectionCloseReason::CredentialRevoked),
+        GatewayError::Authentication(ConnectionCloseReason::CredentialExpired),
+        GatewayError::Authentication(ConnectionCloseReason::AuthorizationLost),
+        GatewayError::Record(RecordReadErrorCode::NotSignedIn),
+        GatewayError::Record(RecordReadErrorCode::NotAllowed),
         GatewayError::Record(RecordReadErrorCode::WrongReceiver),
         GatewayError::Record(RecordReadErrorCode::StaleEpoch),
-        GatewayError::Catalogue(CatalogueReadErrorCode::Unauthorized),
-        GatewayError::Catalogue(CatalogueReadErrorCode::Forbidden),
+        GatewayError::Catalogue(CatalogueReadErrorCode::NotSignedIn),
+        GatewayError::Catalogue(CatalogueReadErrorCode::NotAllowed),
         GatewayError::Catalogue(CatalogueReadErrorCode::WrongReceiver),
         GatewayError::Catalogue(CatalogueReadErrorCode::StaleEpoch),
         GatewayError::HeldFile(HeldFileRefusal::Unauthorized),
         GatewayError::HeldFile(HeldFileRefusal::Forbidden),
-        GatewayError::Subscription(SubscriptionRefusal::Unauthorized),
-        GatewayError::Subscription(SubscriptionRefusal::Forbidden),
-        GatewayError::Closed(Some(SessionCloseReason::AuthenticationFailed)),
-        GatewayError::Closed(Some(SessionCloseReason::CredentialRevoked)),
-        GatewayError::Closed(Some(SessionCloseReason::CredentialExpired)),
-        GatewayError::Closed(Some(SessionCloseReason::AuthorizationLost)),
+        GatewayError::Follow(FollowRefusal::Unauthorized),
+        GatewayError::Follow(FollowRefusal::Forbidden),
+        GatewayError::Closed(Some(ConnectionCloseReason::AuthenticationFailed)),
+        GatewayError::Closed(Some(ConnectionCloseReason::CredentialRevoked)),
+        GatewayError::Closed(Some(ConnectionCloseReason::CredentialExpired)),
+        GatewayError::Closed(Some(ConnectionCloseReason::AuthorizationLost)),
     ] {
         assert!(asks_status(asks), "{asks:?}");
     }
     for keeps in [
         GatewayError::Closed(None),
-        GatewayError::Closed(Some(SessionCloseReason::TemporaryUnavailable)),
-        GatewayError::Closed(Some(SessionCloseReason::ServerShutdown)),
-        GatewayError::Closed(Some(SessionCloseReason::ProtocolIncompatible)),
-        GatewayError::Closed(Some(SessionCloseReason::TransportInterrupted)),
-        GatewayError::Authentication(SessionCloseReason::HandshakeTimeout),
-        GatewayError::Authentication(SessionCloseReason::TemporaryUnavailable),
-        GatewayError::Authentication(SessionCloseReason::GatewayRestarting),
-        GatewayError::Authentication(SessionCloseReason::GatewayOverloaded),
-        GatewayError::Authentication(SessionCloseReason::TransportInterrupted),
-        GatewayError::Authentication(SessionCloseReason::ServerShutdown),
-        GatewayError::Authentication(SessionCloseReason::ProtocolIncompatible),
+        GatewayError::Closed(Some(ConnectionCloseReason::TemporaryUnavailable)),
+        GatewayError::Closed(Some(ConnectionCloseReason::ServerShutdown)),
+        GatewayError::Closed(Some(ConnectionCloseReason::ProtocolIncompatible)),
+        GatewayError::Closed(Some(ConnectionCloseReason::TransportInterrupted)),
+        GatewayError::Authentication(ConnectionCloseReason::HandshakeTimeout),
+        GatewayError::Authentication(ConnectionCloseReason::TemporaryUnavailable),
+        GatewayError::Authentication(ConnectionCloseReason::GatewayRestarting),
+        GatewayError::Authentication(ConnectionCloseReason::GatewayOverloaded),
+        GatewayError::Authentication(ConnectionCloseReason::TransportInterrupted),
+        GatewayError::Authentication(ConnectionCloseReason::ServerShutdown),
+        GatewayError::Authentication(ConnectionCloseReason::ProtocolIncompatible),
         GatewayError::Transport,
         GatewayError::TimedOut,
         GatewayError::NativeHandshake,
@@ -315,29 +314,18 @@ fn only_authority_refusals_ask_status_again() {
         GatewayError::Record(RecordReadErrorCode::WrongOwner),
         GatewayError::Record(RecordReadErrorCode::Unverifiable),
         GatewayError::Record(RecordReadErrorCode::SourcePreparing),
-        GatewayError::Catalogue(CatalogueReadErrorCode::ServerBusy),
+        GatewayError::Catalogue(CatalogueReadErrorCode::Busy),
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::ConversationNotFound,
+            SessionErrorCode::SessionNotFound,
         )),
-        GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+        GatewayError::HeldFile(HeldFileRefusal::Conversation(SessionErrorCode::Busy)),
+        GatewayError::Follow(FollowRefusal::Conversation(
+            SessionErrorCode::SessionNotFound,
         )),
-        GatewayError::Subscription(SubscriptionRefusal::Conversation(
-            ConversationErrorCode::ConversationNotFound,
+        GatewayError::Follow(FollowRefusal::Conversation(
+            SessionErrorCode::SessionDeleted,
         )),
-        GatewayError::Subscription(SubscriptionRefusal::Conversation(
-            ConversationErrorCode::ConversationDeleted,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::CursorAhead,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::Duplicate,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::Capacity,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(SubscriptionCode::Unknown)),
+        GatewayError::Follow(FollowRefusal::LimitReached),
     ] {
         assert!(!asks_status(keeps), "{keeps:?}");
     }
@@ -349,11 +337,11 @@ fn published_pinned_classifier_preserves_phase_receiver_and_epoch() {
     use nessa_auth::domain::{AudienceId, OrganizationId, Resource};
     let public = intent();
     let consent = Box::new(
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             public,
             AudienceId::new("gateway").unwrap(),
             ConsentClass::DeviceRead
-                .grant(Resource::new(
+                .grants(Resource::new(
                     OrganizationId::new("org").unwrap(),
                     ResourceId::new("owner").unwrap(),
                 ))

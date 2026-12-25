@@ -6,10 +6,9 @@ use crate::{
 };
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_client_core::retained::{ReadFailure, RetainedCache, RetainedTranscript};
-use nessa_protocol::{
-    clock::Clock,
-    conversation::{domain::ConversationId, view::MAX_VIEW_BYTES},
-};
+use nessa_protocol::clock::Clock;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::MAX_VIEW_BYTES;
 use nessa_sync::replication::domain::Scope;
 use serde::Serialize;
 use std::{
@@ -56,10 +55,9 @@ fn cache_error(error: ReadFailure) -> NativeViewError {
         ReadFailure::CacheDamaged => NativeViewError::CacheDamaged,
         ReadFailure::ResetRequired => NativeViewError::ResetRequired,
         ReadFailure::Quota => NativeViewError::Quota,
-        ReadFailure::Protocol
-        | ReadFailure::CursorAhead
-        | ReadFailure::SubscriptionCapacity
-        | ReadFailure::Product(_) => NativeViewError::InvalidTarget,
+        ReadFailure::Protocol | ReadFailure::FollowLimit | ReadFailure::Product(_) => {
+            NativeViewError::InvalidTarget
+        }
         ReadFailure::Cache
         | ReadFailure::Refused
         | ReadFailure::Unreachable
@@ -167,7 +165,7 @@ impl NativeTranscript {
             _ => None,
         }
     }
-    /// Existing passive ConversationView JSON; no partial bytes escape on failure.
+    /// Existing passive SessionView JSON; no partial bytes escape on failure.
     /// The `serialization_bound_does_not_return_partial_view` test exercises the bound.
     pub fn view_json(&self) -> Result<Option<String>, NativeViewError> {
         let RetainedTranscript::Retained(value) = &self.value else {

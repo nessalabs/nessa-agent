@@ -13,11 +13,12 @@ import type {
 } from "./api.ts"
 import { NotReachedError, UndeclaredError } from "./api.ts"
 import { personClients, type PersonClients } from "./people.ts"
+import { readPermissions, workPermissions } from "./permissions.ts"
 import type { Timer } from "./time.ts"
 import { desktopHost, openHostPage } from "./host-window.ts"
 import type { Windows } from "./window.ts"
 
-export const MEMBER_GRANTS = ["server.read", "conversation.read", "conversation.write"]
+export const MEMBER_GRANTS = [...readPermissions, ...workPermissions]
 
 export const roleOf = (spec: PersonSpec): PersonRole => spec.role
 
@@ -37,7 +38,7 @@ export function defaultPeople(
 }
 
 let tsxLoader: Promise<void> | undefined
-let clientPackage: Promise<typeof import("@nessa/client")> | undefined
+let clientPackage: Promise<typeof import("@nessa/client/internal")> | undefined
 type ProductShapes =
   typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts") &
     Pick<
@@ -58,7 +59,7 @@ function registerTsx(): Promise<void> {
 }
 
 export async function loadClient() {
-  clientPackage ??= registerTsx().then(() => import("@nessa/client"))
+  clientPackage ??= registerTsx().then(() => import("@nessa/client/internal"))
   return clientPackage
 }
 
@@ -77,9 +78,10 @@ export async function connectPerson(
   instance: string,
   credential: string,
   surface: "panel" | "desktop" = "panel",
+  reconnect: { readonly maxAttempts?: number } = {},
 ): Promise<PersonClient> {
-  const { NessaClient } = await loadClient()
-  return NessaClient.connect({
+  const { connectWindow, NessaClientConfig } = await loadClient()
+  return connectWindow({
     stage: "ci",
     url: gateway.url.replace(/^http/, "ws"),
     role: "surface",
@@ -87,6 +89,7 @@ export async function connectPerson(
     client: { id: instance, version: "0.1.0", platform: "node" },
     profile: "product",
     auth: { credential },
+    config: new NessaClientConfig({ reconnect }),
   })
 }
 
@@ -117,7 +120,7 @@ export async function issueCredential(
   if (role === "admin") throw new NotReachedError(["world.hosted"])
   const principalId = principalOf(name)
   const membershipId = membershipOf(principalId)
-  const result = await owner.credentials.issue({
+  const result = await owner.organization.issueCredential({
     principal: { id: principalId, kind: "human", displayName: displayNameOf(name) },
     membership: {
       id: membershipId,
@@ -126,7 +129,7 @@ export async function issueCredential(
       role,
       state: "active",
     },
-    expiresAt: null,
+    expiresAtSeconds: null,
     grants: MEMBER_GRANTS.map((action) => ({
       action,
       resource: { organizationId: session.organizationId, id: session.gatewayId },
@@ -385,7 +388,7 @@ export function createPeople(options: PeopleOptions): People {
     async issue() {
       if (owner === undefined) return
       const ownerClient = await clients.client(owner)
-      const session = await ownerClient.auth.session()
+      const session = await ownerClient.connection.get()
       issued.set(owner, {
         principalId: session.principalId,
         membershipId: session.membershipId,
@@ -400,7 +403,7 @@ export function createPeople(options: PeopleOptions): People {
           issued.set(name, { principalId: "", membershipId: undefined, secret })
           try {
             const personClient = await clients.client(name)
-            const personSession = await personClient.auth.session()
+            const personSession = await personClient.connection.get()
             issued.set(name, {
               principalId: personSession.principalId,
               membershipId: personSession.membershipId,

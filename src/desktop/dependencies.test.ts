@@ -6,20 +6,10 @@
  * the plugins it is given, and two under one id stop it. With a gateway,
  * real servers' apps are registered as the views name them.
  */
-import type {
-  AccountKeyApi,
-  AgentsApi,
-  AttachmentApi,
-  AuthApi,
-  GithubApi,
-  VoiceApi,
-  CredentialApi,
-  McpAppsApi,
-  McpServersApi,
-  PairingApi,
-} from "@nessa/client"
+import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
+import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
 import { agentChoices, learnAgents } from "../onboarding/model/onboarding"
 import { sampleWorkspace } from "./sample-workspace"
@@ -33,39 +23,47 @@ import { sampleAppSession } from "./workspace/sample"
 import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
+const undescribed = {
+  "agents.listDetails": () => {
+    throw losing()
+  },
+}
+const describedCalls = answeringClient(undescribed).calls
+const noWorkflows = () => {
+  throw new Error("No workflow is followed here")
+}
 const settingsParts = {
-  mcpServers: {} as McpServersApi,
-  pairing: {} as PairingApi,
-  credentials: {} as CredentialApi,
-  auth: {} as AuthApi,
-  github: {} as GithubApi,
-  voice: {} as VoiceApi,
-  vault: {} as import("@nessa/client").VaultApi,
-  docs: {} as import("@nessa/client").DocsApi,
-  copies: {} as import("@nessa/client").CopiesApi,
-  library: {} as import("@nessa/client").LibraryApi,
-  // The Devices page is not opened here.
-  devices: {} as import("@nessa/client").DevicesApi,
-  boat: {} as import("@nessa/client").BoatApi,
-  agent37: {} as import("@nessa/client").Agent37Api,
-  compute: {} as import("@nessa/client").ComputeApi,
-  cloud: {} as import("@nessa/client").CloudApi,
-  remote: {} as import("@nessa/client").RemoteApi,
-  replyStyle: {} as import("@nessa/client").ReplyStyleApi,
-  apps: {} as import("@nessa/client").AppsApi,
-  // Read back only for a file a view names; none here does.
-  attachments: {} as AttachmentApi,
+  ...describedCalls,
+  files: {} as ClientFiles,
+  docs: {} as import("@nessa/client/internal").DocEvents,
+  records: {
+    ...describedCalls.records,
+    follow: () => {
+      throw new Error("No record is followed here")
+    },
+  },
+  artifacts: {
+    ...describedCalls.artifacts,
+    follow: () => {
+      throw new Error("No artifact is followed here")
+    },
+  },
+  issues: {
+    ...describedCalls.issues,
+    follow: () => {
+      throw new Error("No issue is followed here")
+    },
+  },
   agents: {
-    list: () => Promise.resolve(fakeGateway().agentsCatalog),
-  } as unknown as AgentsApi,
-  // Settings › Teams is not opened here.
-  groups: {} as import("@nessa/client").GroupApi,
-  people: {} as import("@nessa/client").PeopleApi,
-  shares: {} as import("@nessa/client").ShareApi,
-  org: {} as import("@nessa/client").OrgApi,
-  enterprise: {} as import("@nessa/client").EnterpriseApi,
-  issues: {} as import("@nessa/client").IssueApi,
-  agentAccounts: {} as import("@nessa/client").AgentAccountsApi,
+    ...describedCalls.agents,
+    ...fakeGateway().client.agents,
+  },
+  workflows: {
+    ...describedCalls.workflows,
+    followList: noWorkflows,
+    followRunList: noWorkflows,
+    followRunView: noWorkflows,
+  },
 }
 
 describe("the window's widget plugins", () => {
@@ -184,12 +182,11 @@ describe("the window's widget plugins", () => {
     await workspace.transcript(conversation)
     const plugin = widgets.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
-    const app = { executionId: "run", toolId: "call-1", instanceId: "mount" }
+    const app = { turnId: "run", toolId: "call-1", instanceId: "mount" }
     await plugin.ports.server.release({ sessionId: conversation, server: "mcptest", app })
     expect(drawn.released).toEqual([
       [
-        conversation,
-        app,
+        { sessionId: conversation, mountId: app },
         {
           requestId: expect.stringMatching(
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
@@ -211,7 +208,7 @@ describe("the window's widget plugins", () => {
     const stop = workspace.subscribe(() => {})
     const plugin = widgets.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
-    const app = { executionId: "run", toolId: "call-1", instanceId: "mount" }
+    const app = { turnId: "run", toolId: "call-1", instanceId: "mount" }
     // Let go (a frame too large to send): only the app's call follows it again.
     drawn.letGo()
     expect(drawn.subscribes()).toBe(1)
@@ -242,7 +239,7 @@ describe("the window's widget plugins", () => {
     const address = {
       sessionId: conversation,
       server: "mcptest",
-      app: { executionId: "run", toolId: "call-1", instanceId: "mount" },
+      app: { turnId: "run", toolId: "call-1", instanceId: "mount" },
     }
     drawn.letGo()
     // A context waits on nobody: while the gateway has not answered it, as
@@ -254,7 +251,15 @@ describe("the window's widget plugins", () => {
     )
     await settled()
     expect(drawn.contexts).toEqual([
-      [conversation, address.app, "mcptest", { text: "Showing April" }],
+      [
+        {
+          sessionId: conversation,
+          mountId: address.app,
+          server: "mcptest",
+          text: "Showing April",
+        },
+        undefined,
+      ],
     ])
     drawn.contexted.resolve({ requestId: "request", applied: true })
     expect(await given).toEqual({ kind: "ok", result: {} })
@@ -280,7 +285,7 @@ describe("the window's widget plugins", () => {
     const address = {
       sessionId: sampleAppSession,
       server: fixtureServer,
-      app: { executionId: "e", toolId: "t", instanceId: "mount" },
+      app: { turnId: "e", toolId: "t", instanceId: "mount" },
     }
     expect(
       await port.sendMessage(address, [{ type: "text", text: "Plot May next to April" }]),
@@ -323,10 +328,6 @@ const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
-/**
- * A gateway holding one conversation whose view names an MCP App's call, its
- * client's `mcpApps` recording each release.
- */
 function gatewayWithApp() {
   const gateway = fakeGateway()
   gateway.views.set(
@@ -334,7 +335,7 @@ function gatewayWithApp() {
     view(conversation, {
       tools: [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "call-1",
           title: "show_chart",
           kind: "other",
@@ -357,18 +358,18 @@ function gatewayWithApp() {
   const called = deferred<unknown>()
   const messaged = deferred<unknown>()
   const contexted = deferred<unknown>()
-  const mcpApps = {
-    releaseApp: (...args: unknown[]) => {
+  const plugins = {
+    releaseMcpApp: (...args: unknown[]) => {
       released.push(args)
       return Promise.resolve()
     },
-    callTool: () => called.promise,
-    sendMessage: () => messaged.promise,
-    updateModelContext: (...args: unknown[]) => {
+    callMcpAppTool: () => called.promise,
+    sendMcpAppMessage: () => messaged.promise,
+    setMcpAppModelContext: (...args: unknown[]) => {
       contexts.push(args)
       return contexted.promise
     },
-  } as unknown as McpAppsApi
+  } as unknown as ClientGroups["plugins"]
   const { client } = gateway
   let connects = 0
   return {
@@ -377,38 +378,50 @@ function gatewayWithApp() {
     called,
     messaged,
     contexted,
-    subscribes: () => gateway.count("subscribe"),
-    /** The gateway ends the conversation's subscription for good: the window lets it go. */
-    letGo: () => gateway.end(conversation, { reason: "too_large" }),
+    subscribes: () => gateway.count("followView"),
+    letGo: () => gateway.endView(conversation, { again: false, code: "invalid_request" }),
     connects: () => connects,
     connect: () => {
       connects++
       return Promise.resolve({
-        conversation: client.conversation,
-        subscriptions: client.subscriptions,
-        stopThread: client.stopThread,
+        ...fixtureCalls(client),
         get connectionState() {
           return client.connectionState
         },
-        onConnectionStateChange: client.onConnectionStateChange,
-        on: client.on,
-        close: client.close,
-        workspace: client.workspace,
-        channels: client.channels,
-        terminals: client.terminals,
-        mcpApps,
-        ...settingsParts,
+        plugins,
       })
     },
   }
 }
 
+function fixtureCalls(
+  client: ReturnType<typeof fakeGateway>["client"],
+  calls: ReturnType<typeof answeringClient>["calls"] = settingsParts,
+) {
+  return {
+    ...settingsParts,
+    ...calls,
+    ...client,
+    artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
+    records: settingsParts.records,
+    workflows: { ...settingsParts.workflows, ...calls.workflows },
+    issues: { ...calls.issues, follow: settingsParts.issues.follow },
+    files: { ...settingsParts.files, ...client.files },
+    agents: { ...calls.agents, ...client.agents },
+    projects: { ...calls.projects, ...client.projects },
+    connection: { ...calls.connection, ...client.connection },
+    organization: { ...calls.organization, ...client.organization },
+    sessions: { ...calls.sessions, ...client.sessions },
+    window: { ...calls.window, ...client.window },
+  }
+}
+
 describe("the window's workspace", () => {
   it("CATALOG-020: names the agents the sample workspace lists models for", () => {
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     createDesktopDependencies({ sample: sampleWorkspace })
     expect(agentChoices().map((choice) => choice.id)).toEqual(
-      (described as AgentsDescribeResult).agents.map((agent) => agent.name),
+      (described as AgentsListDetailsResult).items.map((agent) => agent.name),
     )
   })
 
@@ -417,20 +430,19 @@ describe("the window's workspace", () => {
     const first = fakeGateway()
     const replacement = fakeGateway()
     const fit = { cols: 80, rows: 24 }
-    const terminal = await first.client.terminals.open({
+    const { terminal } = await first.client.window.openTerminal(fit, {
       requestId: "first-term",
-      ...fit,
     })
-    const firstAttach = vi.spyOn(first.client.terminals, "attach")
+    const firstAttach = vi.spyOn(first.client.window, "attachTerminal")
     const replacementList = vi
-      .spyOn(replacement.client.terminals, "list")
-      .mockResolvedValue([terminal])
+      .spyOn(replacement.client.window, "listTerminals")
+      .mockResolvedValue({ items: [terminal] })
     const replacementAttach = vi
-      .spyOn(replacement.client.terminals, "attach")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.window, "attachTerminal")
+      .mockResolvedValue({})
     const replacementFocus = vi
-      .spyOn(replacement.client.terminals, "focus")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.window, "focusTerminal")
+      .mockResolvedValue({})
     const connectRemote = vi
       .fn()
       .mockResolvedValueOnce({
@@ -444,9 +456,7 @@ describe("the window's workspace", () => {
     const newId = vi.fn(() => "desktop-view")
     const { gatewayRegistry, terminals, workspace } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        mcpApps: {} as McpAppsApi,
+        ...fixtureCalls(local.client),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote,
@@ -495,19 +505,26 @@ describe("the window's workspace", () => {
   })
 
   it("[MODEL-080|test|answer-delivery] checks the original decision on the chat's own gateway", async () => {
+    const askId = "c".repeat(32)
     const local = fakeGateway()
     const remote = fakeGateway()
+    const decisionsHeld = () =>
+      answeringClient({
+        ...undescribed,
+        "sessions.listDecisions": () => ({ items: [], complete: true }),
+        "decisions.setAutoPick": () => ({ applied: true }),
+      })
+    const localCalls = decisionsHeld()
+    const remoteCalls = decisionsHeld()
     const { gatewayRegistry, decisions } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        mcpApps: {} as McpAppsApi,
+        ...fixtureCalls(local.client, localCalls.calls),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
-        ...remote.client,
+        ...fixtureCalls(remote.client, remoteCalls.calls),
         productSession: { gatewayId: "cloud-1" },
-        attachments: { ...remote.client.attachments, fetch: async () => new Blob() },
+        files: { ...settingsParts.files, read: async () => new Blob() },
       }),
     })
     if (!gatewayRegistry || !decisions) throw new Error("missing decision source")
@@ -518,24 +535,27 @@ describe("the window's workspace", () => {
     })
     const chat = qualifyEntityId("cloud-1", conversation)
     await decisions.decisions(chat)
-    await decisions.pauseAutoPick(chat, "ask", true)
-    expect(
-      remote.calls.filter(
-        ({ method }) => method === "decisions" || method === "pauseAutoPick",
-      ),
-    ).toMatchObject([
-      { method: "decisions", args: [conversation] },
-      { method: "pauseAutoPick", args: [conversation, "ask", true] },
+    await decisions.pauseAutoPick(chat, askId, true)
+    const decisionCalls = ({ asked }: typeof localCalls) =>
+      asked.filter(({ method }) =>
+        ["sessions.listDecisions", "decisions.setAutoPick"].includes(method),
+      )
+    expect(decisionCalls(remoteCalls)).toEqual([
+      { method: "sessions.listDecisions", params: { sessionId: conversation } },
+      {
+        method: "decisions.setAutoPick",
+        params: { sessionId: conversation, askId, paused: true },
+      },
     ])
-    expect(local.count("decisions")).toBe(0)
-    expect(local.count("pauseAutoPick")).toBe(0)
+    expect(decisionCalls(localCalls)).toEqual([])
     await decisions.decisions(conversation)
-    expect(local.calls.find(({ method }) => method === "decisions")?.args).toEqual([
-      conversation,
-    ])
+    const own = [
+      { method: "sessions.listDecisions", params: { sessionId: conversation } },
+    ]
+    expect(decisionCalls(localCalls)).toEqual(own)
     await gatewayRegistry.remove("cloud-1")
     await expect(decisions.decisions(chat)).rejects.toThrow()
-    expect(local.count("decisions")).toBe(1)
+    expect(decisionCalls(localCalls)).toEqual(own)
     gatewayRegistry.dispose()
   })
 
@@ -548,16 +568,14 @@ describe("the window's workspace", () => {
     const remoteFetch = vi.fn(async () => remoteBytes)
     const { gatewayRegistry, heldFiles } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        mcpApps: {} as McpAppsApi,
-        attachments: { ...local.client.attachments, fetch: localFetch },
+        ...fixtureCalls(local.client),
+        files: { ...settingsParts.files, read: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
         ...remote.client,
         productSession: { gatewayId: "cloud-1" },
-        attachments: { ...remote.client.attachments, fetch: remoteFetch },
+        files: { ...settingsParts.files, read: remoteFetch },
       }),
     })
     if (!gatewayRegistry) throw new Error("missing gateway registry")
@@ -567,13 +585,19 @@ describe("the window's workspace", () => {
       credential: "test",
     })
     const remoteConversation = qualifyEntityId("cloud-1", conversation)
-    const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 6 }
+    const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 6 }
     const signal = new AbortController().signal
     await expect(heldFiles(remoteConversation, file, signal)).resolves.toBe(remoteBytes)
-    expect(remoteFetch).toHaveBeenCalledExactlyOnceWith(conversation, file, { signal })
+    expect(remoteFetch).toHaveBeenCalledExactlyOnceWith(
+      { sessionId: conversation, ...file },
+      { signal },
+    )
     expect(localFetch).not.toHaveBeenCalled()
     await expect(heldFiles(conversation, file, signal)).resolves.toBe(localBytes)
-    expect(localFetch).toHaveBeenCalledExactlyOnceWith(conversation, file, { signal })
+    expect(localFetch).toHaveBeenCalledExactlyOnceWith(
+      { sessionId: conversation, ...file },
+      { signal },
+    )
 
     remote.setState({ status: "closed", error: new Error("offline") })
     await expect(heldFiles(remoteConversation, file, signal)).rejects.toMatchObject({
@@ -590,28 +614,27 @@ describe("the window's workspace", () => {
   it("ACCOUNTKEY-005 workspace-switched: approvals stay with the window's own gateway", async () => {
     const local = fakeGateway()
     const remote = fakeGateway()
-    const keyOf = (serverAccess: boolean) => ({
-      accountKey: {
-        status: vi.fn(async () => ({ state: "ready", serverAccess })),
-        approvals: async () => ({ approvals: [] }),
-        approve: vi.fn(async () => ({})),
-      } as unknown as AccountKeyApi,
-    })
+    const keyOf = (serverAccess: boolean) => {
+      const status = { state: "ready" as const, serverAccess }
+      return answeringClient({
+        "agents.listDetails": () => {
+          throw losing()
+        },
+        "accountKey.getStatus": () => status,
+        "accountKey.listApprovals": () => ({ items: [] }),
+        "accountKey.approve": ({ requestId }) => ({ requestId, status }),
+      })
+    }
     const here = keyOf(false)
     const there = keyOf(true)
     const { gatewayRegistry, activeWorkspace, cloud, ownCloud } =
       createDesktopDependencies({
         gateway: async () => ({
-          ...local.client,
-          ...settingsParts,
-          ...here,
-          mcpApps: {} as McpAppsApi,
+          ...fixtureCalls(local.client, here.calls),
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
-          ...remote.client,
-          ...settingsParts,
-          ...there,
+          ...fixtureCalls(remote.client, there.calls),
           productSession: { gatewayId: "cloud-1" },
         }),
       })
@@ -627,11 +650,13 @@ describe("the window's workspace", () => {
     expect([cloud?.vaultHere?.(), ownCloud?.vaultHere?.()]).toEqual([false, true])
     await ownCloud?.accountKey?.change("id", {
       kind: "approve",
-      requestId: "a",
-      number: "1",
+      requestId: "a".repeat(32),
+      number: "418207",
     })
-    expect(here.accountKey.approve).toHaveBeenCalledTimes(1)
-    expect(there.accountKey.approve).not.toHaveBeenCalled()
+    const approvals = ({ asked }: typeof here) =>
+      asked.filter(({ method }) => method === "accountKey.approve")
+    expect(approvals(here)).toHaveLength(1)
+    expect(approvals(there)).toEqual([])
     gatewayRegistry.dispose()
   })
 
@@ -642,9 +667,7 @@ describe("the window's workspace", () => {
       gateway: () => {
         connects++
         return Promise.resolve({
-          ...gateway.client,
-          mcpApps: {} as McpAppsApi,
-          ...settingsParts,
+          ...fixtureCalls(gateway.client),
         })
       },
     })
@@ -653,31 +676,30 @@ describe("the window's workspace", () => {
     expect(connects).toBe(0)
     await workspace.index()
     expect(connects).toBe(1)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
   })
 
   it("learns the gateway's agents from the client it connected, without setup asking", async () => {
     const gateway = fakeGateway()
     const answer = {
-      gatewayEpoch: "learns-here",
+      gatewayEpoch: "1".repeat(32),
       snapshotId: 2,
-      agents: [{ ...described.agents[0], displayName: "Described here" }],
+      items: [{ ...described.items[0], displayName: "Described here" }],
     }
     learnAgents({
-      gatewayEpoch: "learns-here",
+      gatewayEpoch: "1".repeat(32),
       snapshotId: 1,
-      agents: [],
-    } as unknown as AgentsDescribeResult)
+      items: [],
+    } as unknown as AgentsListDetailsResult)
     const { workspace } = createDesktopDependencies({
       gateway: () =>
         Promise.resolve({
-          ...gateway.client,
-          mcpApps: {} as McpAppsApi,
-          ...settingsParts,
-          agents: {
-            list: () => Promise.resolve(gateway.agentsCatalog),
-            describe: () => Promise.resolve(answer),
-          } as unknown as AgentsApi,
+          ...fixtureCalls(
+            gateway.client,
+            answeringClient({
+              "agents.listDetails": () => answer as AgentsListDetailsResult,
+            }).calls,
+          ),
         }),
     })
     expect(agentChoices()).toEqual([])
@@ -689,24 +711,27 @@ describe("the window's workspace", () => {
 
   it("gives Settings the gateway source's own client for its MCP servers, and none without one", async () => {
     const gateway = fakeGateway()
-    const listed = { revision: "r1", servers: [] }
-    const mcpServers = { list: () => Promise.resolve(listed) } as unknown as McpServersApi
     let connects = 0
     const dependencies = createDesktopDependencies({
       gateway: () => {
         connects++
         return Promise.resolve({
-          ...gateway.client,
-          mcpApps: {} as McpAppsApi,
-          ...settingsParts,
-          mcpServers,
+          ...fixtureCalls(
+            gateway.client,
+            answeringClient({
+              "agents.listDetails": () => {
+                throw losing()
+              },
+              "mcpServers.list": () => ({ complete: true, revision: "r1", items: [] }),
+            }).calls,
+          ),
         })
       },
     })
     await dependencies.workspace.index()
     await expect(dependencies.mcpServers?.list()).resolves.toEqual({
       ok: true,
-      value: listed,
+      value: { revision: "r1", servers: [] },
     })
     // The one client the workspace connected, not a second connection.
     expect(connects).toBe(1)
@@ -744,9 +769,7 @@ describe("the window's workspace", () => {
     const gateway = fakeGateway()
     const connect = () =>
       Promise.resolve({
-        ...gateway.client,
-        mcpApps: {} as McpAppsApi,
-        ...settingsParts,
+        ...fixtureCalls(gateway.client),
       })
     expect(
       createDesktopDependencies({ gateway: connect, mockAgents: false }).launchSources,
@@ -761,7 +784,7 @@ describe("the window's workspace", () => {
     const conversationId = "00000000-0000-4000-8000-000000000077"
     const askId = "c".repeat(32)
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Waiting on decision",
       createdAtMs: 1_000,
@@ -782,20 +805,18 @@ describe("the window's workspace", () => {
     })
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
-        ...gateway.client,
-        conversation: {
-          ...gateway.client.conversation,
-          decisionHelperQueue: async () => ({
-            screening: 0,
-            returned: [],
-            answered: [],
-            truncated: false,
-          }),
-          showDecisionAnyway: vi.fn(),
-          forgetDecisionNote: vi.fn(),
-        },
-        mcpApps: {} as McpAppsApi,
-        ...settingsParts,
+        ...fixtureCalls(
+          gateway.client,
+          answeringClient({
+            ...undescribed,
+            "decisions.getHelperQueue": () => ({
+              screening: 0,
+              returned: [],
+              answered: [],
+              truncated: false,
+            }),
+          }).calls,
+        ),
       }),
     })
     if (!decisionInsights) throw new Error("missing decisionInsights source")
@@ -805,7 +826,7 @@ describe("the window's workspace", () => {
     const unsubscribe = decisionInsights.subscribe(notified)
 
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Auto-picked Ship now",
       createdAtMs: 1_000,
@@ -817,7 +838,7 @@ describe("the window's workspace", () => {
     await vi.waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
 
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Auto-picked Ship now",
       createdAtMs: 1_000,

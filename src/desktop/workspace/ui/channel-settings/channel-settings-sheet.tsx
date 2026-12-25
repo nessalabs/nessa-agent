@@ -34,7 +34,6 @@ import {
   type PlaceFailure,
   type WorkingElsewhere,
 } from "../../model/project-place"
-import { useIssues } from "../../../issues"
 import { IssueSourceSetting } from "../../../issues/ui/issue-source"
 import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
@@ -44,7 +43,7 @@ import "./channel-settings.css"
 
 const defaultsFailureText: Record<DefaultsFailure, string> = {
   invalid: "That model can’t start chats here. Pick another.",
-  forbidden: "You can’t change this project.",
+  not_allowed: "You can’t change this project.",
   unavailable: "Couldn’t save that. Try again in a moment.",
 }
 
@@ -55,7 +54,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
     gatewayModels(state.workspace, channel?.gatewayId ?? LOCAL_GATEWAY_ID),
   )
   const [state, step] = useReducer(defaultsReducer, idleDefaults)
-  if (!channel?.defaults || gatewayChannelId(channelId) === undefined) return null
+  if (!channel?.defaults) return null
   const pick = (model: ModelRef) => {
     const seq = state.seq + 1
     step({ type: "pick", model })
@@ -64,7 +63,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
         step(
           changed
             ? { type: "saved", seq }
-            : { type: "refused", seq, failure: "forbidden" },
+            : { type: "refused", seq, failure: "not_allowed" },
         ),
       )
       .catch((error: unknown) => {
@@ -73,7 +72,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
           type: "refused",
           seq,
           failure:
-            failure === "invalid" || failure === "forbidden" ? failure : "unavailable",
+            failure === "invalid" || failure === "not_allowed" ? failure : "unavailable",
         })
       })
   }
@@ -122,7 +121,7 @@ export function ChannelCoordinatorControl({ channelId }: { channelId: string }) 
       })
       .catch((error: unknown) => {
         setFailed(
-          channelFailure(error) === "forbidden"
+          channelFailure(error) === "not_allowed"
             ? "You can’t change this project."
             : "Couldn’t save that. Try again in a moment.",
         )
@@ -191,22 +190,18 @@ export default function ChannelSettingsSheet({
 }) {
   const replyStyle = useReplyStyleGateway()
   const scope = gatewayChannelId(channelId)
-  const switchable = useWorkspaceSelector(
-    (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
-  )
-  const issues = useIssues().available
   const teams = useFeature("teams")
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
   const pages: ChannelSettingsPage[] = [
-    ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
+    "general",
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
-    ...(teams && owned && scope !== undefined ? (["access"] as const) : []),
+    ...(teams && owned ? (["access"] as const) : []),
   ]
   const [page, setPage] = useState<ChannelSettingsPage>(() =>
-    initialPage && pages.includes(initialPage) ? initialPage : (pages[0] ?? "where"),
+    initialPage && pages.includes(initialPage) ? initialPage : "general",
   )
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const panelId = useId()
@@ -234,9 +229,7 @@ export default function ChannelSettingsSheet({
         onClosed()
       }}
       title={name}
-      description={
-        scope === undefined ? "Defaults for every project" : "Project settings"
-      }
+      description="Project settings"
       aside={
         <div role="tablist" aria-orientation="vertical" className="channel-settings-tabs">
           {pages.map((each, at) => (
@@ -369,7 +362,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
       : switching.phase === "committing"
         ? "Switching…"
         : switching.phase === "failed"
-          ? failedText[switching.cause]
+          ? (switching.said ?? failedText[switching.cause])
           : null
   const row = (place: Place, at: number, label: string, detail: React.ReactNode) => (
     <button

@@ -25,6 +25,14 @@ required-features = ["cli"]
 name = "weak_link_measure"
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-work = { path = "../nessa-contract-work" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
@@ -34,7 +42,9 @@ nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-session-records = { path = "../nessa-session-records" }
 nessa-sync = { workspace = true }
 nessa-local-database = { path = "../nessa-local-database" }
 nessa-local-storage = { path = "../nessa-local-storage" }
@@ -64,7 +74,8 @@ hex = "0.4"
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
 # The unmarked checkpoint fixture. A production build of this crate does not
 # enable it.
-nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store" }
 socket2 = "0.6"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }

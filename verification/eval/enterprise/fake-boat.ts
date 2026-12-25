@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { writeFileSync } from "node:fs"
 import { createServer, type ServerResponse } from "node:http"
+import { askedFromHere, send, type Answer, type Asked } from "../outside/http.ts"
 
 export const FAKE_BOAT_LOGIN = "eval-boater"
 const DEFAULT_CLIENT_ID = "boatapp_evalfake"
@@ -134,6 +135,9 @@ export async function startFakeBoat(options: {
   readonly clientId?: string
   readonly expiresIn?: number
   readonly wallNow: () => number
+  readonly port?: number
+  readonly address?: string
+  readonly signedIn?: (asked: Asked) => Promise<Answer | undefined>
 }): Promise<FakeBoat> {
   const clientId = options.clientId ?? DEFAULT_CLIENT_ID
   const expiresIn = options.expiresIn ?? 60
@@ -179,6 +183,7 @@ export async function startFakeBoat(options: {
   }
 
   const server = createServer((request, response) => {
+    if (!askedFromHere(request.headers)) return void response.writeHead(403).end()
     let body = ""
     request.on("data", (chunk: Buffer) => {
       body += chunk.toString("utf8")
@@ -336,20 +341,30 @@ export async function startFakeBoat(options: {
         return
       }
 
-      json(response, 404, { ok: false, error: { code: "not_found" } })
+      const { method = "GET", headers } = request
+      const more = options.signedIn?.({ method, url, headers, body }) ?? Promise.resolve()
+      more
+        .then((answer) =>
+          answer
+            ? send(response, answer)
+            : json(response, 404, { ok: false, error: { code: "not_found" } }),
+        )
+        .catch(() =>
+          json(response, 400, { ok: false, error: { code: "invalid_request" } }),
+        )
     })
   })
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
-    server.listen(0, "127.0.0.1", () => resolve())
+    server.listen(options.port ?? 0, "127.0.0.1", () => resolve())
   })
   const address = server.address()
   if (typeof address !== "object" || address === null) {
     server.close()
     throw new Error("fake Boat got no port")
   }
-  base = `http://127.0.0.1:${address.port}`
+  base = options.address ?? `http://127.0.0.1:${address.port}`
 
   return {
     base,

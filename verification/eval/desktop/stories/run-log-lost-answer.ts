@@ -108,7 +108,7 @@ export default story(
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-cloud POST /pages"), before.join())
 
-      await client.conversation.delete(chat)
+      await client.sessions.delete({ sessionId: chat })
       const told = await waitFor(
         () =>
           readFileSync(path, "utf8")
@@ -124,10 +124,10 @@ export default story(
       assert.ok(events.includes("conversation.agent_started"), events.join())
       const by = (event: string) =>
         told.filter((line) => line.event === event).map((line) => line.by)
-      assert.deepEqual(by("conversation.created"), ["conversation.create"])
-      assert.deepEqual(by("conversation.deleted"), ["conversation.delete"])
+      assert.deepEqual(by("conversation.created"), ["sessions.create"])
+      assert.deepEqual(by("conversation.deleted"), ["sessions.delete"])
       assert.deepEqual(by("turn.admitted"), ["turn", "turn"])
-      assert.deepEqual(by("turn.requested"), ["conversation.send", "conversation.send"])
+      assert.deepEqual(by("turn.requested"), ["sessions.send", "sessions.send"])
       const asked = told.filter(({ event }) => event === "turn.admitted")
       const done = told.filter(({ event }) => event === "turn.finished")
       assert.deepEqual(
@@ -135,7 +135,10 @@ export default story(
         asked.map(({ run }) => run),
       )
 
-      await owner.agents.setNativeHooks("codex", false, "own-hooks-off")
+      await owner.agents.setNativeHooks(
+        { agent: "codex", enabled: false },
+        { requestId: "own-hooks-off" },
+      )
       const hooks = await waitFor(
         () =>
           readFileSync(path, "utf8")
@@ -164,7 +167,7 @@ export default story(
         "cloud.connected",
       ])
       assert.equal(new Set(signIn.slice(0, 2).map(({ run }) => run)).size, 1)
-      const vault = all.filter(({ by }) => by === "vault.setup")
+      const vault = all.filter(({ by }) => by === "vault.create")
       assert.deepEqual(
         vault.map(({ event }) => event),
         ["vault.setup_requested", "vault.set_up"],

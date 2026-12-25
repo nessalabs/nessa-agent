@@ -1,5 +1,5 @@
 import type { LinkPreview } from "../../browser/model/link-preview"
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { PlaceSwitch } from "../model/project-place"
 import { agentForProvider, type ComposerModel } from "../../model/composer-options"
@@ -415,11 +415,6 @@ export interface ChannelCreation {
    * Create sent now would leave out files the person already dropped.
    */
   readonly landing: readonly string[]
-  /**
-   * Who the gateway says the channel may be given to, read once for this
-   * opening (`owner.choices`); empty until it answers, and where teams are
-   * not shown. With more than one, the flow asks who should own it.
-   */
   readonly owners: readonly OwnerOption[]
 }
 
@@ -717,12 +712,10 @@ export function gatewayStartsOn(
     : undefined
 }
 
+export { isDefaultChannel } from "../model/gateway-id"
+
 export function defaultChannelOf(state: WorkspaceState): string {
   return qualifyEntityId(state.activeGatewayId, DEFAULT_CHANNEL_ID)
-}
-
-export function isDefaultChannel(channelId: string): boolean {
-  return parseQualifiedId(channelId).rawId === DEFAULT_CHANNEL_ID
 }
 
 /** The model a draft starts on: the one picked for it, else its channel's as it is now. */

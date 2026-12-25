@@ -5,7 +5,7 @@ OpenTelemetry GenAI semantic conventions. The spans are derived from the
 session updates and permission events the ACP worker already decodes. The
 recorder does not call the harness and does not open a network connection.
 
-`LocalTraceStore` keeps the finished spans. `Agent::read_traces` returns the
+`LocalTraceStore` keeps the finished spans, and its `read` returns the
 ones for a conversation, in the order they closed. The gateway's agent holds
 a lease fence around the binding, and the fence returns that binding's store.
 Claude's credential wrapper owns one store and passes it into every binding
@@ -22,7 +22,7 @@ without the oversized text.
 `SpanExporter` is the plug for one extra receiver of each finished span.
 `LocalTraceStore::set_exporter` installs it, and the store must not be
 installed as its own exporter. When `config.json` turns telemetry on, the
-gateway installs `GenAiTelemetry` (nessa-conversation) there: it tells each
+gateway installs `GenAiTelemetry` (nessa-conversation-stores) there: it tells each
 span through the telemetry dispatcher inside the turn's `nessa.turn` span,
 converts its times with the binding's clock, and leaves content attributes
 off (ADR 1491).

@@ -25,10 +25,10 @@ export default story(
 
     const catalogue = await client.agents.list()
     assert.ok(
-      catalogue.agents.length >= 1,
+      catalogue.items.length >= 1,
       "gateway agents.list must expose at least one agent",
     )
-    const codexEntry = catalogue.agents.find((entry) => entry.agent === "codex")
+    const codexEntry = catalogue.items.find((entry) => entry.agent === "codex")
     assert.ok(codexEntry !== undefined, "paired catalogue must include codex")
     assert.ok(codexEntry.models.length >= 1, "codex catalogue entry must list models")
 
@@ -74,9 +74,11 @@ export default story(
     )
     await waitFor(
       async () => {
-        const listed = await client.conversation.list()
-        for (const item of listed.conversations) {
-          const view = await client.conversation.read(item.conversationId)
+        const listed = await client.sessions.list()
+        for (const item of listed.items) {
+          const view = await client.sessions.get({
+            sessionId: item.sessionId,
+          })
           if (
             view.messages.at(-1)?.status === "completed" &&
             JSON.stringify(view.messages).includes("Paired catalogue reply")

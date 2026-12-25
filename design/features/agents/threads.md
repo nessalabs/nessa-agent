@@ -22,6 +22,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - `close_thread` closes the calling thread once its turn ends, or a thread
   the caller created; any other thread is refused. A closed thread stays
   parked until a new message opens it (agent thread tools, `owner.close_created`).
+- A report waits while its parent chat has a usage-limit continuation to
+  send, and follows the resumed turn
+  ([usage-limit continuation](../../../docs/design/usage-limit-continuation.md)).
 - One chat may hold only so many reads of other threads at once; past it
   some wait and the rest are refused, and a later read is taken (agent thread
   tools, "Observation and cancellation").
@@ -79,8 +82,8 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-006**: Stop in a parent chat stops its running threads and their threads, and no report starts another turn.
   Required scenarios: stop-reaches-child-and-grandchild
   Tier: pr
-- **THREAD-007**: A channel made with its coordinator on opens at the coordinator chat, listed first and told its job; off, the channel opens at an ordinary thread; on again, it is the same coordinator chat. The built-in Conversations channel's coordinator behaves the same.
-  Required scenarios: coordinator-on-off-on, made-with-coordinator-off, conversations-channel-coordinator
+- **THREAD-007**: A channel made with its coordinator on opens at the coordinator chat, listed first and told its job; off, the channel opens at an ordinary thread; on again, it is the same coordinator chat.
+  Required scenarios: coordinator-on-off-on, made-with-coordinator-off
   Tier: merge
 - **THREAD-008**: A channel cannot be made on a folder the agents may not work in; one made on a chosen folder has its first chat answered there.
   Required scenarios: refused-folder, chosen-folder

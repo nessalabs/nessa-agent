@@ -5,14 +5,16 @@
 //! A configuration file replaces a field or it does not; it never invents a
 //! second default. Fixed limits (a socket's record slot, the request frame)
 //! stay with their owners and are not fields here.
-use crate::conversation::infrastructure::READ_WORK_BUDGET;
-use crate::live_docs::DOC_EVENT_SLOTS;
+use crate::conversation::application::READ_WORK_BUDGET;
 use crate::timer::clock;
+use nessa_product_values::limits::MAX_CONNECTION_CONTROLS;
 use std::time::Duration;
 
 /// The most permits one semaphore is built with. Above this, `Semaphore::new`
 /// panics; the value object refuses the count first.
 const MAX_ADMISSION: u64 = 65_536;
+
+pub(crate) const EVENT_SLOTS: usize = 2;
 
 /// The numbers a configuration file stated, before they are checked.
 #[derive(Clone, Copy, Debug)]
@@ -143,7 +145,7 @@ impl Default for OperationalLimits {
             upload_begins: 16,
             deletions: 8,
             ordinary_slots: 16,
-            control_slots: 4,
+            control_slots: MAX_CONNECTION_CONTROLS,
             app_calls_per_socket: 4,
             // Each live conversation holds an agent process and its pipes, so
             // a machine's open-file limit can run out first; nothing lowers
@@ -241,7 +243,7 @@ impl OperationalLimits {
         self.app_calls_per_socket - 1
     }
     pub fn ordinary_lane(self) -> usize {
-        self.ordinary_slots + self.app_calls_per_socket + DOC_EVENT_SLOTS
+        self.ordinary_slots + self.app_calls_per_socket + EVENT_SLOTS
     }
     /// The control lane holds one frame per control slot.
     pub fn control_lane(self) -> usize {

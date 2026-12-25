@@ -8,20 +8,20 @@ summary: A send or steer can name an artifact; the ask is kept on the turn as
   sent and rendered from what the chat lists each time the turn is given to the
   agent, which reads, lists comments and replies through its own tools.
 sources:
-  - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs
-  - crates/nessa-conversation/src/application/service/artifact_reads.rs
-  - crates/nessa-conversation/src/application/service/artifact_comments.rs
-  - crates/nessa-conversation/src/application/service/artifacts.rs
-  - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-acp/src/executions/prompt_content.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifact_reads.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifact_comments.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
-  - crates/nessa-gateway/src/product/conversation.rs
+  - crates/nessa-gateway-sessions/src/sending/handlers.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
@@ -79,11 +79,11 @@ stateDiagram-v2
   open threads, so a later turn can find a document with no artifactId in
   the person's message. Its cursor is a place in that order (the newest
   version's time and the id), not a count.
-- **Comments.** `list_artifact_comments` pages threads as `artifact.comments`
+- **Comments.** `list_artifact_comments` pages threads as `artifacts.listComments`
   does and trims replies to fit one answer, naming `earlier` for the rest; a
   thread whose own text and passage are too long for one answer has them cut
   short and is marked `cut`, so no thread hides the ones after it.
-  `threadId` with `before` pages older replies as `artifact.replies` does.
+  `sessionId` with `before` pages older replies as `artifacts.listReplies` does.
 - **Replies are the agent's.** `reply_to_artifact_comment` writes a reply
   whose author is the agent, for the person who started the turn, with the
   turn's execution, through B's write path, so caps, rate and tombstones

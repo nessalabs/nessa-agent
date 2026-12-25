@@ -27,6 +27,7 @@ use std::{
 
 tokio::task_local! {
     static RUN: Run;
+    static BACKGROUND: &'static str;
 }
 
 /// Shorter than every limit a caller puts around a call.
@@ -100,7 +101,7 @@ impl Run {
 
     /// The run this work is part of, or one of its own.
     pub fn here() -> Self {
-        Self::current().unwrap_or_else(|| Self::of_work("background"))
+        Self::current().unwrap_or_else(|| Self::of_work(background_name().unwrap_or("background")))
     }
 
     /// A new run of work that nobody waits for: `name` says which.
@@ -121,6 +122,11 @@ impl Run {
     /// Its id.
     pub fn id(&self) -> RunId {
         self.0.id
+    }
+
+    /// Who or what started it.
+    pub fn started_by(&self) -> StartedBy {
+        self.0.by
     }
 
     /// Whether a failure of it was told.
@@ -173,14 +179,28 @@ impl Run {
     }
 }
 
+/// Do `work`, which goes on for long and which nobody waits for. What it does
+/// outside a run gets one of its own each time, called `name`.
+pub fn background<Work: Future>(
+    name: &'static str,
+    work: Work,
+) -> impl Future<Output = Work::Output> {
+    BACKGROUND.scope(name, work)
+}
+
+fn background_name() -> Option<&'static str> {
+    BACKGROUND.try_with(|name| *name).ok()
+}
+
 /// Do `work` in a task of its own, as part of the run it is asked in.
 pub fn spawn<Work>(work: Work) -> tokio::task::JoinHandle<Work::Output>
 where
     Work: Future<Output: Send + 'static> + Send + 'static,
 {
-    match Run::current() {
-        Some(run) => tokio::spawn(run.carry(work)),
-        None => tokio::spawn(work),
+    match Held::now().0 {
+        Belongs::To(run) => tokio::spawn(run.carry(work)),
+        Belongs::Background(name) => tokio::spawn(background(name, work)),
+        Belongs::Nowhere => tokio::spawn(work),
     }
 }
 
@@ -189,11 +209,40 @@ where
 pub fn blocking<Out: Send + 'static>(
     work: impl FnOnce() -> Out + Send + 'static,
 ) -> tokio::task::JoinHandle<Out> {
-    let run = Run::current();
-    tokio::task::spawn_blocking(move || match run {
-        Some(run) => run.within(work),
-        None => work(),
-    })
+    let held = Held::now();
+    tokio::task::spawn_blocking(move || held.within(work))
+}
+
+/// What a task belongs to: its run, else the name of its background work, else
+/// nothing. For whoever starts tasks for others and can't use [`spawn`].
+#[derive(Clone, Debug)]
+pub struct Held(Belongs);
+
+#[derive(Clone, Debug)]
+enum Belongs {
+    To(Run),
+    Background(&'static str),
+    Nowhere,
+}
+
+impl Held {
+    /// What the task that asks belongs to.
+    pub fn now() -> Self {
+        Self(match (Run::current(), background_name()) {
+            (Some(run), _) => Belongs::To(run),
+            (None, Some(name)) => Belongs::Background(name),
+            (None, None) => Belongs::Nowhere,
+        })
+    }
+
+    /// Do `work`, which waits for nothing, as part of it.
+    pub fn within<Out>(&self, work: impl FnOnce() -> Out) -> Out {
+        match &self.0 {
+            Belongs::To(run) => run.within(work),
+            Belongs::Background(name) => BACKGROUND.sync_scope(name, work),
+            Belongs::Nowhere => work(),
+        }
+    }
 }
 
 /// One call to a service outside this computer, as part of the run it is made

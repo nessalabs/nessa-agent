@@ -1,35 +1,3 @@
-//! `pairing.setLinking`: native linking turned on or off from Settings, saved
-//! in `config.json` and applied by starting the gateway again.
-//!
-//! ```text
-//! NativeLinking::set ──record requested──▶ LinkingAudit
-//!                    ──lock / read───────▶ ConfigJson (config.json and its lock, shared with the MCP server settings)
-//!                    ──bind once─────────▶ the listen address (turning on, when this run does not listen)
-//!                    ──publish───────────▶ ConfigJson, only `native` changed
-//!                    ──record outcome────▶ LinkingAudit, still holding the lock
-//!                    ──schedule──────────▶ SelfRestart, when the running gateway differs
-//!                    ◀─restart ended─────  SelfRestart, recorded as the change's restart
-//! ```
-//!
-//! Turning it on keeps a listen address already in the file, or names
-//! [`DEFAULT_NATIVE_LISTEN`]; the loopback address Settings itself used to
-//! name ([`SUPERSEDED_NATIVE_LISTEN`]) is replaced by it, since no phone
-//! could reach it. With no `relay` key in `native` yet, turning it on also
-//! names [`DEFAULT_NATIVE_RELAY`]; an existing `relay` (a custom `host:port`
-//! or explicit `null` opt-out) is left untouched. Turning it off writes
-//! `"enabled": false` and keeps the addresses, so on again finds them. An address this machine cannot
-//! bind is refused before anything is saved: a saved one would leave a gateway
-//! that cannot start (design row S10 stops startup on a native bind failure).
-//! A change is refused busy while a restart is held or the gateway is
-//! stopping, so the gateway that comes back is the one the last answer named.
-//!
-//! `pairing.setTunnel` changes `native.tunnel` the same way, under the same
-//! lock and audit (its own subject): a named tunnel's token is written to
-//! its private file first (`tunnel::infrastructure::files`), then the
-//! section, so a saved named tunnel never lacks its token; turning it on
-//! needs linking on, and an ingress this run does not hold is bind-checked.
-//! It restarts when the saved tunnel's identity differs from the one this
-//! run serves.
 use super::runtime_config::{TunnelSection, DEFAULT_NATIVE_LISTEN, SUPERSEDED_NATIVE_LISTEN};
 use crate::core::self_restart::{RestartEnd, RestartReport, SelfRestart};
 use crate::mcp_servers::application::StoreError;
@@ -46,6 +14,7 @@ use nessa_device_pairing::tunnel::application::{
 };
 use nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles;
 use nessa_protocol::relay::RelayAddress;
+use nessa_telemetry::Run;
 use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -232,6 +201,7 @@ impl ConfigLinking {
         change: &Change,
     ) -> RestartReport {
         let audit = self.audit.clone();
+        let run = Run::here();
         let record = LinkingAuditRecord {
             operation_id: operation_id.to_owned(),
             caller: caller.clone(),
@@ -246,15 +216,15 @@ impl ConfigLinking {
                 RestartEnd::ExecFailed => LinkingRestart::ExecFailed,
                 RestartEnd::Cancelled => LinkingRestart::Cancelled,
             });
-            if audit
-                .record(&LinkingAuditRecord {
+            run.within(|| {
+                let record = LinkingAuditRecord {
                     phase,
                     ..record.clone()
-                })
-                .is_err()
-            {
-                tracing::error!(?end, "the native linking restart could not be recorded");
-            }
+                };
+                if audit.record(&record).is_err() {
+                    tracing::error!(?end, "the native linking restart could not be recorded");
+                }
+            });
         })
     }
 
@@ -788,7 +758,7 @@ mod tests {
     use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigFiles};
     use nessa_device_pairing::application::LinkingAuditUnavailable;
     use nessa_protocol::relay::DEFAULT_NATIVE_RELAY;
-    use nessa_sdk::infrastructure::clock::RuntimeClock;
+    use nessa_sdk::clock::RuntimeClock;
     use std::sync::Mutex;
 
     /// `config.json` in memory; `held` keeps its lock taken.
@@ -821,6 +791,7 @@ mod tests {
         records: Mutex<Vec<LinkingAuditPhase>>,
         /// Each kept record's subject, beside its phase.
         subjects: Mutex<Vec<LinkingSubject>>,
+        runs: Mutex<Vec<nessa_telemetry::RunId>>,
         refuse: Option<fn(&LinkingAuditPhase) -> bool>,
     }
     impl LinkingAudit for Audit {
@@ -831,6 +802,7 @@ mod tests {
             assert_eq!(record.caller, caller());
             self.records.lock().unwrap().push(record.phase.clone());
             self.subjects.lock().unwrap().push(record.subject.clone());
+            self.runs.lock().unwrap().push(Run::here().id());
             Ok(())
         }
     }
@@ -1260,12 +1232,14 @@ mod tests {
         let address = format!("127.0.0.1:{}", free_port());
         let files = files(Some(&off_at(&address)));
         let linking = linking(files, false);
-        linking.set(true).await.unwrap();
+        let run = Run::of_work("test");
+        run.carry(linking.set(true)).await.unwrap();
         linking.restart.finish(RestartEnd::Exec);
         assert_eq!(
             linking.records().last(),
             Some(&LinkingAuditPhase::Restart(LinkingRestart::Exec))
         );
+        assert_eq!(*linking.audit.runs.lock().unwrap(), [run.id(); 3]);
     }
 
     #[tokio::test]

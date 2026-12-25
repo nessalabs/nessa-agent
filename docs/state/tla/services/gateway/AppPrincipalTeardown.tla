@@ -1,8 +1,8 @@
 ---- MODULE AppPrincipalTeardown ----
 \* The owner's revoke or uninstall of one installed app
-\* (crates/nessa-gateway/src/installed_apps/application.rs), ending its
+\* (crates/nessa-installed-apps/src/application.rs), ending its
 \* work through the app's gate in the conversation service
-\* (crates/nessa-conversation/src/application/service/principals.rs).
+\* (crates/nessa-conversation/src/application/service/sharing/principals.rs).
 \* Conversations c1..c2, one app call slot, at most 2 kept and 1 at work.
 EXTENDS Naturals, FiniteSets, TLC
 \* The chat ids, model values set by the config.

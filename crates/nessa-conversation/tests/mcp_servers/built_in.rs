@@ -9,15 +9,16 @@ use super::super::{
 use super::MAX_BUILT_IN_LINE_BYTES;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::domain::ConfigurationKey;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::acp::sessions::StandInGrants;
-use nessa_sdk::infrastructure::{clock::RuntimeClock, mcp::McpServers};
+use nessa_acp::sessions::StandInGrants;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_mcp_client::McpServers;
 use serde_json::{json, Value};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::io::{AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::watch;
 
 /// `echo` answers its arguments; `wait` answers once stopped. Says which
@@ -99,18 +100,19 @@ fn key() -> ConfigurationKey {
 struct Opened {
     fake: Arc<Fake>,
     grants: ConversationGrants,
-    grant: Option<nessa_sdk::infrastructure::acp::sessions::StandInGrant>,
+    grant: Option<nessa_acp::sessions::StandInGrant>,
     token: String,
     relay: Arc<Relay>,
 }
 
 fn opened() -> Opened {
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
     let fake = Arc::new(Fake::default());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key()).with_built_in(fake.clone()));
+    let relay =
+        Arc::new(Relay::new(Arc::new(servers), grants.clone(), key()).with_built_in(fake.clone()));
     Opened {
         fake,
         grants,
@@ -158,9 +160,13 @@ impl Client {
         write_line(&mut self.to, &message).await.unwrap();
     }
     async fn next(&mut self) -> Option<Value> {
-        tokio::time::timeout(Duration::from_secs(5), read_line::<Value>(&mut self.from))
+        let mut line = Vec::new();
+        let read = self.from.read_until(b'\n', &mut line);
+        tokio::time::timeout(Duration::from_secs(5), read)
             .await
             .expect("an answer in time")
+            .unwrap();
+        (!line.is_empty()).then(|| serde_json::from_slice(&line).unwrap())
     }
     async fn ask(&mut self, message: Value) -> Value {
         self.send(message).await;
@@ -357,7 +363,7 @@ async fn a_stand_in_handed_out_for_another_configuration_or_line_too_long_is_tur
 
 #[tokio::test]
 async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
-    use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile, EXTENSION};
+    use nessa_agent_domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile, EXTENSION};
 
     struct WithSkills {
         catalog: SkillCatalog,
@@ -413,7 +419,7 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
     let (served_server, expected_uri, expected_ref_uri, expected_ref_needle) = {
         use crate::mcp_servers::conversation_tools::ConversationTools;
         let agents: Arc<dyn BuiltInServer> = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         (
             agents,
@@ -431,11 +437,12 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
     );
 
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("session-agents").unwrap());
     let token = grant.environment()[0].1.clone();
-    let relay =
-        Arc::new(Relay::new(servers, grants.clone(), key()).with_built_in(served_server.clone()));
+    let relay = Arc::new(
+        Relay::new(Arc::new(servers), grants.clone(), key()).with_built_in(served_server.clone()),
+    );
     let digest = built_in_digest(&key(), served_server.as_ref());
     let (client, server) = tokio::io::duplex(1 << 20);
     let served = tokio::spawn(async move { relay.serve(server).await });

@@ -4,7 +4,7 @@ EXTENDS Naturals
 \* What the window holds of work shared with the person, across the gateways
 \* it reaches: S, one it is signed in to (the Mac, the organization's
 \* gateway), and B, a colleague's own gateway reached through the Mac's guest
-\* bridge. Each gateway answers `share.received` for itself; the window keeps,
+\* bridge. Each gateway answers `shares.listReceived` for itself; the window keeps,
 \* per gateway, the newest read of that gateway's generation. A signed-in
 \* gateway's generation is its account, so a reconnect as the same account
 \* keeps what is held (saying away meanwhile); a bridged gateway's is its
@@ -25,7 +25,7 @@ G == {"S", "B"}
 VARIABLES
   live,      \* per gateway: its session is live (else away, or not held)
   gen,       \* per gateway: generations started (S: sign-ins, B: reaches)
-  seq,       \* share.received reads asked so far
+  seq,       \* shares.listReceived reads asked so far
   inflight,  \* reads asked and not answered
   held,      \* per gateway: the window's entry
   view,      \* the open view: on which gateway, from which read on

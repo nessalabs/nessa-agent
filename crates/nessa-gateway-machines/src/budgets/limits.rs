@@ -1,0 +1,216 @@
+use async_trait::async_trait;
+use nessa_auth::domain::{GroupId, PrincipalId};
+use nessa_contract_machines::methods::{
+    BudgetsDelete, BudgetsDeleteError, BudgetsList, BudgetsListError, BudgetsSet, BudgetsSetError,
+};
+use nessa_contract_machines::shapes::{
+    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListResult,
+    BudgetsSetParams,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_model_egress::application::{AccountsAt, EgressStoreError, LimitApplied};
+use nessa_model_egress::domain::{BudgetScope, CostLimit, CostMicros, LimitPeriod};
+use nessa_product_values::shapes::BudgetPeriod;
+use nessa_product_values::{NoParams, SharedRefusal};
+
+use super::refusals::{Unread, Unsaved};
+use nessa_product_values::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
+
+use super::{live_team, unread, BudgetsArea};
+
+fn invalid<E>() -> Refused<E> {
+    Refused::Shared(SharedRefusal::InvalidRequest)
+}
+
+#[async_trait]
+impl Handle<BudgetsList> for BudgetsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<BudgetsListResult, Refused<BudgetsListError>> {
+        let ledger = self.ledger()?;
+        let set = ledger.limits.list().await.map_err(unread)?;
+        let spend = ledger.usage.spend().await.map_err(unread)?;
+        let views = set.limits.iter().map(|limit| limit_view(limit, &spend));
+        Ok(BudgetsListResult {
+            revision: set.revision,
+            items: views.collect::<Option<Vec<_>>>().ok_or(Unread)?,
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<BudgetsSet> for BudgetsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: BudgetsSetParams,
+    ) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
+        let limits = &self.ledger()?.limits;
+        let limit = asked(&params, caller).ok_or_else(invalid)?;
+        let request = &params.request_id;
+        let repeated = limits.replayed(request, &limit.fingerprint()).await;
+        if let Some(repeated) = repeated.map_err(unsaved)? {
+            return set(Ok(repeated));
+        }
+        if !self.has_subject(caller, &limit.scope).await? {
+            return Err(Refused::Because(BudgetsSetError::BudgetSubjectNotFound));
+        }
+        set(limits.put(request, params.if_revision, &limit).await)
+    }
+}
+
+#[async_trait]
+impl Handle<BudgetsDelete> for BudgetsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: BudgetsDeleteParams,
+    ) -> Result<BudgetChangeResult, Refused<BudgetsDeleteError>> {
+        let limits = &self.ledger()?.limits;
+        let fits = command_fits(&params.request_id, params.if_revision);
+        let scope = scope_of(&params.scope)
+            .filter(|_| fits)
+            .ok_or_else(invalid)?;
+        let removed = limits
+            .remove(
+                &params.request_id,
+                params.if_revision,
+                &scope,
+                period_of(params.period),
+                caller.principal().as_str(),
+            )
+            .await;
+        match removed.map_err(unsaved)? {
+            LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
+            LimitApplied::Stale { revision } => {
+                Err(Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                }))
+            }
+            LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
+            LimitApplied::Full => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
+        }
+    }
+}
+
+fn set(
+    outcome: Result<LimitApplied, EgressStoreError>,
+) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
+    match outcome.map_err(unsaved)? {
+        LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
+        LimitApplied::Stale { revision } => Err(Refused::Shared(SharedRefusal::RevisionMoved {
+            revision: Some(revision),
+        })),
+        LimitApplied::Full => Err(Refused::Because(BudgetsSetError::BudgetLimitReached)),
+        LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
+    }
+}
+
+fn unsaved(error: EgressStoreError) -> Unsaved {
+    tracing::warn!(%error, "the egress ledger refused a budget change");
+    Unsaved
+}
+
+fn command_fits(request: &str, revision: u64) -> bool {
+    (1..=MAX_REQUEST_ID_BYTES).contains(&request.len()) && revision <= MAX_WIRE_INTEGER
+}
+
+fn asked(params: &BudgetsSetParams, caller: &Caller) -> Option<CostLimit> {
+    let fits = command_fits(&params.request_id, params.if_revision)
+        && params.limit_micros <= MAX_WIRE_INTEGER;
+    if !fits {
+        return None;
+    }
+    Some(CostLimit {
+        scope: scope_of(&params.scope)?,
+        period: period_of(params.period),
+        limit: CostMicros::new(i64::try_from(params.limit_micros).ok()?)?,
+        set_by: caller.principal().as_str().to_owned(),
+        set_at_ms: 0,
+        revision: 0,
+    })
+}
+
+impl BudgetsArea {
+    async fn has_subject(&self, caller: &Caller, scope: &BudgetScope) -> Result<bool, Unread> {
+        let organization = caller.organization();
+        match scope {
+            BudgetScope::Organization => Ok(true),
+            BudgetScope::Team(team) => {
+                let view = self.groups()?.groups(organization).await;
+                Ok(live_team(&view.map_err(|_| Unread)?, team))
+            }
+            BudgetScope::Person(person) => {
+                let Ok(person) = PrincipalId::new(person.clone()) else {
+                    return Ok(false);
+                };
+                match self.groups()?.owners(organization, &person).await {
+                    Ok(_) => Ok(true),
+                    Err(error) if error.is_momentary() => Err(Unread),
+                    Err(_) => Ok(false),
+                }
+            }
+        }
+    }
+}
+
+fn limit_view(limit: &CostLimit, spend: &AccountsAt) -> Option<BudgetLimitView> {
+    let key = limit.period.key(spend.now_ms);
+    let (spent, reserved) = spend
+        .accounts
+        .iter()
+        .find(|account| account.scope == limit.scope && account.period == key)
+        .map_or((0, 0), |account| {
+            (account.settled.get().max(0), account.reserved.get().max(0))
+        });
+    Some(BudgetLimitView {
+        scope: scope_ref(&limit.scope),
+        period: period_wire(limit.period),
+        limit_micros: u64::try_from(limit.limit.get()).ok()?,
+        spent_micros: u64::try_from(spent).ok()?,
+        reserved_micros: u64::try_from(reserved).ok()?,
+        period_end_ms: key.end_ms(),
+        set_by: Some(limit.set_by.clone()),
+        set_at_ms: Some(limit.set_at_ms),
+        revision: limit.revision,
+    })
+}
+
+fn scope_of(wire: &BudgetScopeRef) -> Option<BudgetScope> {
+    match (wire.kind.as_str(), wire.id.as_ref()) {
+        ("organization", None) => Some(BudgetScope::Organization),
+        ("team", Some(id)) if GroupId::new(id.clone()).is_ok() => {
+            Some(BudgetScope::Team(id.clone()))
+        }
+        ("person", Some(id)) if PrincipalId::new(id.clone()).is_ok() => {
+            Some(BudgetScope::Person(id.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn scope_ref(scope: &BudgetScope) -> BudgetScopeRef {
+    BudgetScopeRef {
+        kind: scope.kind().to_owned(),
+        id: match scope {
+            BudgetScope::Organization => None,
+            BudgetScope::Team(id) | BudgetScope::Person(id) => Some(id.clone()),
+        },
+    }
+}
+
+fn period_of(wire: BudgetPeriod) -> LimitPeriod {
+    match wire {
+        BudgetPeriod::Day => LimitPeriod::Day,
+        BudgetPeriod::Month => LimitPeriod::Month,
+    }
+}
+
+fn period_wire(period: LimitPeriod) -> BudgetPeriod {
+    match period {
+        LimitPeriod::Day => BudgetPeriod::Day,
+        LimitPeriod::Month => BudgetPeriod::Month,
+    }
+}

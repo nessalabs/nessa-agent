@@ -11,6 +11,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { useClock } from "../../../clock"
+import { composing } from "../../ui/composing"
 import { DesktopIcon } from "../../ui/icons"
 import { OwnerMark, ReadFailure, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"
@@ -30,7 +31,7 @@ import {
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
-import { shareChanged, shareRefusalText } from "./refusal-text"
+import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
 import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"
@@ -66,11 +67,6 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   ]
 }
 
-/**
- * Whether an offer answers what the person typed: its name or its id, the
- * same rule `share.candidates` searches by, so a match the gateway found is
- * never hidden here.
- */
 function matches(offer: Offer, needle: string): boolean {
   return (
     needle === "" ||
@@ -422,6 +418,7 @@ function Picker({
             setOpen(true)
           }}
           onKeyDown={(event) => {
+            if (composing(event)) return
             if (event.key === "Backspace" && text === "" && picked.length > 0)
               onUnpick(picked[picked.length - 1] as ShareSubject)
             if (event.key === "Enter") {

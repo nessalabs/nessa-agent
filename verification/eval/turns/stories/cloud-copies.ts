@@ -1,17 +1,34 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
 import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 const PASSPHRASE = "eval cloud copies vault passphrase"
 
+type Line = {
+  readonly event: string
+  readonly by?: string
+  readonly details?: { readonly cause?: string }
+}
+
+function toldOfCopies(namespace: string): Line[] {
+  return readFileSync(join(namespace, "logs", "runs.log"), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Line)
+    .filter(({ event }) => event.startsWith("copies."))
+}
+
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
-  const { NessaCopiesError } = await import("@nessa/client")
+  const { Refusal } = await import("@nessa/client/internal")
   return call.then(
     () => assert.fail("the copies must refuse"),
     (cause: unknown) => {
-      assert.ok(cause instanceof NessaCopiesError, String(cause))
-      return cause.refusal
+      assert.ok(cause instanceof Refusal, String(cause))
+      return cause.code
     },
   )
 }
@@ -32,11 +49,11 @@ export default story(
     }
     type Owner = Awaited<ReturnType<typeof restarted>>
     const signsIn = async (owner: Owner) => {
-      const { signIn } = await owner.nessaCloud.signIn()
+      const { signIn } = await owner.cloud.signIn()
       assert.ok(signIn?.url !== undefined)
       await walkThroughSignIn(signIn.url)
       await waitFor(
-        () => owner.nessaCloud.status(),
+        () => owner.cloud.getStatus(),
         (status) => status.state === "connected",
         abort,
         "the pretend Nessa Cloud to be connected",
@@ -44,7 +61,7 @@ export default story(
     }
     const settles = (owner: Owner, state: string) =>
       waitFor(
-        () => owner.copies.status(),
+        () => owner.cloud.getCopyStatus(),
         (status) => status.state === state,
         abort,
         `the copies to be ${state}`,
@@ -53,44 +70,78 @@ export default story(
     try {
       let owner = await restarted()
       const on = { requestId: "on", on: true }
-      assert.equal(await refusal(owner.copies.set(on)), "vault_locked")
-      await owner.vault.setup(PASSPHRASE)
-      assert.equal(await refusal(owner.copies.set(on)), "nessa_cloud_not_connected")
+      assert.equal(await refusal(owner.cloud.setCopy(...sameAsk(on))), "vault_locked")
+      await owner.account.createVault({ passphrase: PASSPHRASE })
+      assert.equal(
+        await refusal(owner.cloud.setCopy(...sameAsk(on))),
+        "cloud_not_connected",
+      )
       await signsIn(owner)
-      assert.equal(await refusal(owner.copies.set(on)), "account_key_missing")
-      const { code } = await owner.vault.makeRecoveryCode()
-      await owner.vault.confirmRecoveryCode(code)
-      await owner.accountKey.create({ requestId: "make" })
-      assert.equal((await owner.copies.status()).state, "off")
+      assert.equal(
+        await refusal(owner.cloud.setCopy(...sameAsk(on))),
+        "account_key_missing",
+      )
+      const { code } = await owner.account.createVaultRecoveryCode()
+      await owner.account.confirmVaultRecoveryCode({ code })
+      await owner.cloud.createAccountKey({}, { requestId: "make" })
+      assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.deepEqual(
         cloud.copies.calls.filter((call) => call.startsWith("POST")),
         [],
       )
 
       cloud.copies.isAway = true
-      await owner.copies.set(on)
+      await owner.cloud.setCopy(...sameAsk(on))
       await settles(owner, "waiting")
       cloud.copies.isAway = false
       await settles(owner, "up_to_date")
       assert.ok(cloud.copies.isOpen)
 
       owner = await restarted()
-      await owner.vault.unlock(PASSPHRASE)
+      await owner.account.unlockVault({ passphrase: PASSPHRASE })
       await settles(owner, "up_to_date")
-      assert.deepEqual((await owner.copies.computers()).computers, [])
+      assert.deepEqual((await owner.cloud.listCopyComputers()).items, [])
       const missing = "00000000000000000000000000000001"
-      assert.deepEqual((await owner.copies.find([missing])).copies, [])
+      assert.deepEqual(
+        (await owner.cloud.findCopies({ artifactIds: [missing] })).copies,
+        [],
+      )
 
-      await owner.nessaCloud.disconnect()
+      await owner.cloud.disconnect()
       assert.ok(!cloud.copies.isOpen)
-      assert.equal((await owner.copies.status()).state, "off")
+      assert.equal((await owner.cloud.getCopyStatus()).state, "off")
+      const told = await waitFor(
+        () => toldOfCopies(world.server.namespace),
+        (lines) => lines.some(({ event }) => event === "copies.stopped"),
+        abort,
+        "the end of the copies to be in the records",
+      )
+      const refused = "copies.change_refused"
+      assert.deepEqual(
+        told
+          .filter(({ event }) => event !== "copies.step_failed")
+          .map(({ event, by, details }) => [event, by, details?.cause]),
+        [
+          [refused, "copies.set", "vault_locked"],
+          [refused, "copies.set", "not_connected"],
+          [refused, "copies.set", "account_key_missing"],
+          ["copies.starting", "copies.set", "asked"],
+          ["copies.started", "copies", "cloud_answered"],
+          ["copies.stopping", "cloud.disconnect", "signed_out"],
+          ["copies.stopped", "cloud.disconnect", "cloud_answered"],
+        ],
+      )
+      assert.deepEqual(
+        told.filter(({ event }) => event === "copies.step_failed").map(({ by }) => by),
+        ["copies"],
+      )
       const sent = cloud.copies.calls.length
-      assert.equal(await refusal(owner.copies.computers()), "nessa_cloud_not_connected")
+      assert.equal(await refusal(owner.cloud.listCopyComputers()), "cloud_not_connected")
       assert.equal(cloud.copies.calls.length, sent)
 
       await signsIn(owner)
-      await owner.accountKey.status()
-      assert.equal((await owner.copies.status()).state, "off")
+      await owner.cloud.getAccountKeyStatus()
+      assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.ok(!cloud.copies.isOpen)
     } finally {
       await cloud.close()

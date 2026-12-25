@@ -1,16 +1,17 @@
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,
-  type NessaCloudHookCreateParams,
-  type NessaCloudHookCreateResult,
-  type NessaCloudHooksApi,
+  type WebhooksCreateParams,
+  type WebhooksCreateResult,
+  type ClientGroups,
   type NessaCloudHooksListResult,
-} from "@nessa/client"
+  failedRun,
+  refusalCode,
+} from "@nessa/client/internal"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
 import type { NessaCloudProblem } from "./nessa-cloud-gateway"
 
@@ -20,16 +21,7 @@ export function githubAppConnectUrl(hookUrl: string): string {
   return `${NESSA_CLOUD_WEB_ORIGIN}/integrations/github#hookUrl=${encodeURIComponent(hookUrl)}`
 }
 
-export interface NessaCloudWebhooksClient {
-  readonly nessaCloudHooks?: NessaCloudHooksApi
-}
-
-function requireWebhooks(client: NessaCloudWebhooksClient): NessaCloudHooksApi {
-  if (!client.nessaCloudHooks) {
-    throw new Error("Nessa Cloud webhooks unavailable")
-  }
-  return client.nessaCloudHooks
-}
+export type NessaCloudWebhooksClient = Pick<ClientGroups, "cloud">
 
 export interface WebhookProviderPreset {
   readonly id: NessaCloudHookProvider
@@ -123,7 +115,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
     "This webhook had already sent 10 messages in 15 minutes.",
   [NessaCloudDeadLetterReason.UnauthorizedCreator]:
     "The person who made this webhook no longer has access.",
-  [NessaCloudDeadLetterReason.ConversationUnavailable]:
+  [NessaCloudDeadLetterReason.SessionUnavailable]:
     "Its chat was deleted or can’t be written to.",
   [NessaCloudDeadLetterReason.TurnRefused]: "The chat didn’t take it.",
   [NessaCloudDeadLetterReason.TurnUnconfirmed]: mayHaveReached(undefined),
@@ -133,29 +125,26 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
   [NessaCloudHooksErrorCode.VaultLocked]: "Unlock Nessa to manage incoming webhooks.",
-  [NessaCloudHooksErrorCode.NessaCloudNotConfigured]:
+  [NessaCloudHooksErrorCode.CloudNotSetUp]:
     "Nessa Cloud webhooks are not configured on this gateway.",
-  [NessaCloudHooksErrorCode.NessaCloudNotConnected]:
+  [NessaCloudHooksErrorCode.CloudNotConnected]:
     "Sign in to Nessa Cloud before creating webhooks.",
-  [NessaCloudHooksErrorCode.InvalidRequest]:
-    "Nessa couldn’t use that. Check what you typed and try again.",
   [NessaCloudHooksErrorCode.HookLimitReached]:
     "You have as many webhooks as you can have. Remove one first.",
   [NessaCloudHooksErrorCode.HookNotFound]:
     "That webhook was already removed from this gateway.",
   [NessaCloudHooksErrorCode.DeadLetterNotFound]:
     "This list has changed since you opened it. This is the newest one.",
-  [NessaCloudHooksErrorCode.ConversationNotFound]:
-    "The selected chat could not be found.",
-  [NessaCloudHooksErrorCode.ConversationForbidden]:
+  [NessaCloudHooksErrorCode.SessionNotFound]: "The selected chat could not be found.",
+  [NessaCloudHooksErrorCode.NotAllowed]:
     "You do not have permission to deliver turns into that chat.",
   [NessaCloudHooksErrorCode.WebhooksPaused]:
     "Nessa Cloud isn’t making new webhooks right now. Try again later.",
-  [NessaCloudHooksErrorCode.NessaCloudUpstreamUnavailable]:
+  [NessaCloudHooksErrorCode.CloudUnreachable]:
     "Nessa Cloud could not be reached. Try again.",
-  [NessaCloudHooksErrorCode.NessaCloudStorageUnavailable]:
+  [NessaCloudHooksErrorCode.Unavailable]:
     "Nessa could not save webhook state in your encrypted vault.",
-  [NessaCloudHooksErrorCode.NessaCloudAuditUnavailable]:
+  [NessaCloudHooksErrorCode.AuditUnavailable]:
     "Nessa could not record the webhook audit entry.",
 }
 
@@ -191,11 +180,11 @@ export function deadLetterDetail(entry: NessaCloudDeadLetter, chat?: string): st
 }
 
 export function nessaCloudHooksErrorText(
-  refusal: NessaCloudHooksErrorCode | undefined,
+  refusal: string | undefined,
   fallback: string,
 ): string {
   if (refusal !== undefined && Object.hasOwn(refusals, refusal)) {
-    return refusals[refusal]
+    return refusals[refusal as NessaCloudHooksErrorCode]
   }
   return fallback
 }
@@ -204,8 +193,12 @@ export function nessaCloudHooksProblem(
   cause: unknown,
   fallback: string,
 ): NessaCloudProblem {
-  if (!(cause instanceof NessaCloudHooksError)) return { text: fallback }
-  return { text: nessaCloudHooksErrorText(cause.refusal, fallback), runId: cause.runId }
+  const code = refusalCode(cause)
+  const text =
+    code === "invalid_request"
+      ? "Nessa couldn’t use that. Check what you typed and try again."
+      : nessaCloudHooksErrorText(code, fallback)
+  return { text, runId: failedRun(cause) }
 }
 
 export function deadLetterTitle(entry: NessaCloudDeadLetter): string {
@@ -229,9 +222,7 @@ curl -X POST '${url}' \\
 
 export interface NessaCloudWebhooksGateway {
   readonly list: () => Promise<NessaCloudHooksListResult>
-  readonly create: (
-    params: NessaCloudHookCreateParams,
-  ) => Promise<NessaCloudHookCreateResult>
+  readonly create: (params: WebhooksCreateParams) => Promise<WebhooksCreateResult>
   readonly setSigningSecret: (
     hookId: string,
     signingSecret: string,
@@ -245,13 +236,13 @@ export function nessaCloudWebhooksGateway(
   connected: () => Promise<NessaCloudWebhooksClient>,
 ): NessaCloudWebhooksGateway {
   return {
-    list: async () => requireWebhooks(await connected()).list(),
-    create: async (params) => requireWebhooks(await connected()).create(params),
+    list: async () => (await connected()).cloud.listWebhooks(),
+    create: async (params) => (await connected()).cloud.createWebhook(params),
     setSigningSecret: async (hookId, signingSecret) =>
-      requireWebhooks(await connected()).setSigningSecret({ hookId, signingSecret }),
-    revoke: async (hookId) => requireWebhooks(await connected()).revoke({ hookId }),
-    deadLetters: async () => requireWebhooks(await connected()).deadLetters(),
+      (await connected()).cloud.setWebhookSigningSecret({ hookId, signingSecret }),
+    revoke: async (hookId) => (await connected()).cloud.revokeWebhook({ hookId }),
+    deadLetters: async () => (await connected()).cloud.listWebhookDeadLetters(),
     dismissDeadLetter: async (id) =>
-      requireWebhooks(await connected()).dismissDeadLetter({ id }),
+      (await connected()).cloud.removeWebhookDeadLetter({ deadLetterId: id }),
   }
 }

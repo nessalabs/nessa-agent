@@ -14,7 +14,7 @@ import {
 
 test("domain rejects outward imports, grouped effects and runtime dependencies", () => {
   for (const source of [
-    "use crate::application::ConversationView;",
+    "use crate::application::SessionView;",
     "use crate::{domain::Id, infrastructure::Repository};",
     "use tokio::sync::Mutex;",
     "use std::{path::PathBuf, fs::File};",
@@ -344,4 +344,35 @@ test("domain may import pure address values but no net module or socket effects"
   ]) {
     assert.ok(rustBoundaryViolations("src/domain/endpoint.rs", source).length, source)
   }
+})
+
+test("a crate that is one whole layer obeys that layer's rules without a layer folder", () => {
+  const domain = "crates/nessa-agent-domain/src/agent_execution/sessions/mod.rs"
+  const engine = "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  const ports = "crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs"
+  for (const source of [
+    "use nessa_agent_engine::agent_execution::agents::Agent;",
+    "use tokio::sync::Mutex;",
+    "use serde::Serialize;",
+    'fn read() { std::fs::read("file"); }',
+  ])
+    assert.ok(rustBoundaryViolations(domain, source).length, source)
+  for (const adapter of [
+    "nessa_acp",
+    "nessa_mcp_client",
+    "nessa_session_records",
+    "nessa_session_store",
+  ]) {
+    const source = `use ${adapter}::Adapter;`
+    assert.ok(rustBoundaryViolations(domain, source).length, source)
+    assert.ok(rustBoundaryViolations(engine, source).length, source)
+    assert.ok(rustBoundaryViolations(ports, source).length, source)
+  }
+  assert.deepEqual(
+    rustBoundaryViolations(
+      engine,
+      "use nessa_agent_domain::agent_execution::sessions::SessionId;",
+    ),
+    [],
+  )
 })

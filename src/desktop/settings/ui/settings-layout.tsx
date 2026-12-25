@@ -15,6 +15,7 @@ import {
   type RefObject,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
+import { composing } from "../../ui/composing"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
@@ -193,8 +194,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       >
         <DesktopAmbient />
 
-        {/* The drag strip and its stationary controls, where the app keeps its own. */}
-        <div className="settings-titlebar" data-tauri-drag-region>
+        <div className="settings-titlebar">
           <button
             ref={toggleRef}
             type="button"
@@ -254,6 +254,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
+                    if (composing(event)) return
                     const firstDisplayed = groupedResults[0]?.items[0]?.match
                     if (event.key === "Enter" && firstDisplayed) {
                       go(firstDisplayed)
@@ -355,7 +356,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             )}
 
             {/* Where "nessa Studio" opened Settings, the way back to the app. */}
-            <IdentityRow as="div" mark="none" className="settings-footer">
+            <IdentityRow as="div" mark="none">
               <IdentityButton
                 product="Studio"
                 back
@@ -371,8 +372,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           className="settings-content"
           aria-labelledby={settingsHeadingId}
         >
-          {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
-          <div className="settings-bar" data-tauri-drag-region>
+          <div className="settings-bar">
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>

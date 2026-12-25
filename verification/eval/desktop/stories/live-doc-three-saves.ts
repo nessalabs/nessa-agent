@@ -12,7 +12,7 @@ export default story(
   {
     rule: "LIVEDOC-017",
     scenario: "the-three-saves-reach-an-open-window",
-    needs: ["world.local", "agent.mock", "artifact.versions"],
+    needs: ["world.local", "agent.mock", "artifacts.listVersions"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -34,7 +34,7 @@ export default story(
     const id = plan.artifactId
 
     const socket = await openSocket({
-      url: `${served.url.replace(/^http/, "ws")}/session`,
+      url: `${served.url.replace(/^http/, "ws")}/connection`,
       credential: readFileSync(served.appTokenFile, "utf8").trim(),
       clientId: "nessa-desktop",
       surfaceKind: "desktop",

@@ -7,8 +7,8 @@ provider key (Anthropic for Claude, OpenAI for Codex), sees which providers
 each group holds a key for, and removes a key. A team chat is billed to its
 owning team's key when that team has one for the agent's provider, and to the
 organization's key otherwise. The egress reads the key when it forwards a
-request (P2-5a PR 1); this feature is the admin's side, `modelAccount.get`,
-`modelAccount.setKey` and `modelAccount.clearKey`, and the payer rule the turn
+request (P2-5a PR 1); this feature is the admin's side, `modelKeys.list`,
+`modelKeys.set` and `modelKeys.delete`, and the payer rule the turn
 admission uses (next PR).
 
 The key change order is the ModelAccountKeys model
@@ -24,11 +24,11 @@ The key change order is the ModelAccountKeys model
   Required scenarios: account-store-sqlite, account-store-postgres
 - **MACC-003**: A key is probed once with its provider before anything is saved. A key the provider refuses (401, or 403 from Anthropic) is refused `model_key_rejected`; no answer, or any other answer, is refused `model_provider_unanswered`. Neither writes a key or moves the revision.
   Required scenarios: a-key-the-provider-refuses-is-not-saved, a-key-probe-reads-only-the-answer-status
-- **MACC-004**: Only a live group of the caller's organization has an account (the root group is the organization's), and only an active admin who manages the gateway's credentials reads or changes one (Cedar `credential.manage`). A group that holds a key cannot be deleted, and `clearKey` takes any group id, so a key left behind by a crash for a deleted group can still be removed. A key is 1 to 512 visible ASCII characters and is never returned.
+- **MACC-004**: Only a live group of the caller's organization has an account (the root group is the organization's), and only an active admin who holds `account.manage` reads or changes one. A group that holds a key cannot be deleted, and `clearKey` takes any group id, so a key left behind by a crash for a deleted group can still be removed. A key is 1 to 512 visible ASCII characters and is never returned.
   Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused, an-orphaned-key-of-a-deleted-team-is-cleared
 - **MACC-005**: The payer of a team turn is the owning team when it has a key for the provider, otherwise the organization (`fallback: true`), otherwise none (`model_account_missing`). It never depends on who started the turn and never walks through a parent group. `fallsBackToOrganization` says a team lacks a key the organization holds.
   Required scenarios: payer-is-the-team-or-the-root, a-parent-key-never-pays-for-a-child-team, a-team-falls-back-only-for-a-key-the-organization-holds
-- **MACC-006**: A message refused `model_account_missing` says "No model key" under it, not "Couldn't send", and where Settings has Teams it offers "Add a key", which opens Settings › Teams. Each team's page there (the top team is the organization) has a Model keys section, one row per provider the wire names (`ModelProviderName`), saying whether this group holds a key, as one `modelAccount.get` answers it, and, when that answer's `fallsBackToOrganization` is set, that the organization's key pays where the team has none. The window never works out who pays itself. Add or Replace sends the key once through `modelAccount.setKey` at the later of the revision last read and the one the window's last change answered, and says a refusal in words (the provider refused the key, did not answer, the keys changed); Remove sends `clearKey`; the section is read again after either. A member who follows "Add a key" is told on Settings › Teams that only an admin manages teams (the gateway refuses them `group.list` and `modelAccount.get` alike, both admin grants). A read that fails after a change says so and offers Try again rather than showing the keys as they were. The window keeps no key after its sheet closes.
+- **MACC-006**: A message refused `model_account_missing` says "No model key" under it, not "Couldn't send", and where Settings has Teams it offers "Add a key", which opens Settings › Teams. Each team's page there (the top team is the organization) has a Model keys section, one row per provider the wire names (`ModelProviderName`), saying whether this group holds a key, as one `modelKeys.list` answers it, and, when that answer's `fallsBackToOrganization` is set, that the organization's key pays where the team has none. The window never works out who pays itself. Add or Replace sends the key once through `modelKeys.set` at the later of the revision last read and the one the window's last change answered, and says a refusal in words (the provider refused the key, did not answer, the keys changed); Remove sends `clearKey`; the section is read again after either. A member who follows "Add a key" is told on Settings › Teams that only an admin manages teams (the gateway refuses them `groups.list` and `modelKeys.list` alike, both admin grants). A read that fails after a change says so and offers Try again rather than showing the keys as they were. The window keeps no key after its sheet closes.
   Required scenarios: no-key-says-where-to-add-one
   Tier: pr
 
@@ -72,7 +72,7 @@ zeroized (the gateway is the key's only reader until `SecretStore`).
 ## Verification
 
 - `spec_macc_001_set_read_and_clear_a_team_key`, `spec_macc_001_a_failed_commit_puts_the_key_back`, `spec_macc_003_a_key_the_provider_refuses_is_not_saved`, `spec_macc_004_only_live_groups_and_well_formed_commands`, `spec_macc_004_members_are_refused`, `spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared` in `crates/nessa-gateway/tests/product/model_accounts.rs`.
-- `spec_macc_002_account_store_sqlite`, `spec_macc_002_account_store_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
+- `spec_macc_002_account_store_sqlite`, `spec_macc_002_account_store_postgres` in `crates/nessa-conversation-stores/tests/conversation/agent_profiles_store.rs`.
 - `spec_macc_005_payer_is_the_team_or_the_root`, `spec_macc_005_a_parent_key_never_pays_for_a_child_team`, `spec_macc_005_a_team_falls_back_only_for_a_key_the_organization_holds` in `crates/nessa-conversation/tests/conversation/model_accounts.rs`.
 - `spec_macc_003_a_key_probe_reads_only_the_answer_status`, `the_key_file_keeps_each_key_until_it_is_cleared` in `crates/nessa-model-egress/tests/gateways.rs`.
 - Model `gateway-model-account-keys` with probes in `scripts/state-docs/probes/model-account-keys.mjs`.

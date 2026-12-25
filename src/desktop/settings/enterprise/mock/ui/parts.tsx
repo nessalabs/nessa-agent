@@ -12,9 +12,10 @@ import { DesktopIcon } from "../../../../ui/icons"
 import type { Refusal } from "../model/enterprise-mock"
 import "../../../../teams/ui/teams.css"
 import "./enterprise-mock.css"
+import { composing } from "../../../../ui/composing"
 
 const refusals: Readonly<Record<Refusal, string>> = {
-  forbidden: "Only an admin can change this.",
+  not_allowed: "Only an admin can change this.",
   name_empty: "Give it a name.",
   enterprise_last_admin: "The enterprise needs an admin.",
   enterprise_of_one: "Create an enterprise first.",
@@ -142,7 +143,7 @@ export function NameField({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => onRename(draft)}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
+        if (composing(event)) return
         if (event.key === "Enter") {
           onRename(draft)
           returnFocus()

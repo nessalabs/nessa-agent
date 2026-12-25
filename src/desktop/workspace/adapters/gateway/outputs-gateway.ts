@@ -1,47 +1,30 @@
-import { NessaRpcError, type ArtifactsApi } from "@nessa/client"
+import { refusalCode, type ClientGroups } from "@nessa/client/internal"
 import type { PublishedOutputs } from "../../application/ports"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { parseQualifiedId } from "../../model/gateway-id"
 
-export interface OutputsClient {
-  readonly artifacts: Pick<ArtifactsApi, "delete" | "unlink">
-}
-
-export class OutputsNotOffered extends Error {
-  constructor() {
-    super("This gateway cannot delete published files")
-    this.name = "OutputsNotOffered"
-  }
-}
-
-export function asOutputsClient(client: object): OutputsClient {
-  const candidate = client as Partial<OutputsClient>
-  if (typeof candidate.artifacts?.delete !== "function") throw new OutputsNotOffered()
-  return candidate as OutputsClient
+export type OutputsCalls = {
+  readonly artifacts: Pick<ClientGroups["artifacts"], "delete" | "unlinkSession">
 }
 
 export function outputsGateway({
-  local,
-  remote,
+  connected,
   newId,
 }: {
-  local: () => Promise<OutputsClient>
-  remote?: (gatewayId: string) => Promise<object>
+  connected: (gatewayId: string) => Promise<OutputsCalls>
   newId: () => string
 }): PublishedOutputs {
   return {
     async delete({ gatewayId, artifactId, sessionId }) {
-      const client =
-        gatewayId === LOCAL_GATEWAY_ID
-          ? await local()
-          : remote
-            ? asOutputsClient(await remote(gatewayId))
-            : undefined
-      if (!client) throw new OutputsNotOffered()
-      const { artifacts } = client
-      if (await found(artifacts.delete({ requestId: newId(), artifactId }))) return
+      const { artifacts } = await connected(gatewayId)
+      if (await found(artifacts.delete({ artifactId }, { requestId: newId() }))) return
       if (sessionId === undefined) return
       const conversationId = parseQualifiedId(sessionId).rawId
-      await found(artifacts.unlink({ requestId: newId(), artifactId, conversationId }))
+      await found(
+        artifacts.unlinkSession(
+          { artifactId, sessionId: conversationId },
+          { requestId: newId() },
+        ),
+      )
     },
   }
 }
@@ -51,8 +34,7 @@ async function found(change: Promise<unknown>): Promise<boolean> {
     await change
     return true
   } catch (error) {
-    if (error instanceof NessaRpcError && error.code === "artifact_not_found")
-      return false
+    if (refusalCode(error) === "artifact_not_found") return false
     throw error
   }
 }

@@ -27,7 +27,7 @@ They can sign out here, or remove this computer from another device. Either way 
 
 ## Plan
 
-- [x] `protocol` `nessaCloud.{status,signIn,cancelSignIn,disconnect}` under `credential.manage`, and the addresses in `protocol/defaults/nessa-cloud.json`.
+- [x] `protocol` `cloud.{status,signIn,cancelSignIn,disconnect}` under `cloud.manage`, and the addresses in `protocol/defaults/nessa-cloud.json`.
 - [x] `gateway` Sign in and out with the device's token through [the one client](../gateway/cloud-client.md); the sign-ins, the device and its keys in the vault; the local address that takes the answer.
 - [x] `desktop` `NessaCloudRow` and `NessaCloudSignInDialog` in `src/desktop/settings`.
 - [ ] `paste` Paste the answer from another computer's browser, for a computer without one.
@@ -40,5 +40,5 @@ They can sign out here, or remove this computer from another device. Either way 
 ## Verification
 
 - State and model: [Sign in to Nessa Cloud, and out of it](../../../docs/state/services/gateway/cloud-sign-in.md), with a control that breaks each rule.
-- `crates/nessa-gateway/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to three kept sign-ins, two of them by the same person.
+- `crates/nessa-gateway-cloud/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to three kept sign-ins, two of them by the same person.
 - `src/desktop/settings/ui/nessa-cloud-row.test.tsx`, and the window story `NCLOUD-003`.

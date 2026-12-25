@@ -22,10 +22,10 @@ room when there is none, or a switch that claims a change that did not happen.
   search. This feature adds no second state machine: what the group says and offers is one
   pure function of those reads and the open change (`account-cloud.ts`), checked
   over every combination of answers, refusals and changes.
-- In a window on a gateway, `UsageSource` is the gateway's `nessaCloud.usage`
+- In a window on a gateway, `UsageSource` is the gateway's `cloud.getUsage`
   (`src/desktop/cloud/adapters/gateway/usage.ts`), and the gateway asks Nessa
   Cloud for it each time ([its own rules](../gateway/nessa-cloud-usage.md)).
-- Which account is connected: `nessaCloud.status`
+- Which account is connected: `cloud.getStatus`
   ([sign-in](nessa-cloud-sign-in.md)).
 - The limits themselves are Nessa Cloud's and change there with no release.
 
@@ -70,5 +70,5 @@ room when there is none, or a switch that claims a change that did not happen.
 - [x] `model` Units, rounding, words and the switch in `cloud-usage.ts`, `cloud-sync.ts` and `account-cloud.ts` in `src/desktop/settings/model`.
 - [x] `accounts` The figures and the switch in `src/desktop/settings/ui/cloud-usage.tsx`, on the stand-ins.
 - [x] `library` Published and Storage open the Library's Artifacts with its Where filter set.
-- [x] `gateway` `nessaCloud.usage` answered from Nessa Cloud, its desktop adapter, and an end-to-end story through a real gateway against a stand-in cloud.
+- [x] `gateway` `cloud.getUsage` answered from Nessa Cloud, its desktop adapter, and an end-to-end story through a real gateway against a stand-in cloud.
 - [ ] `unlock` "Who can unlock my things" from the vault, under the sync switch.

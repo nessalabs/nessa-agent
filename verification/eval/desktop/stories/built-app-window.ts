@@ -41,7 +41,7 @@ export default story(
           { do: "end" },
         ],
       })
-      await window.type(`${DOCK} textarea`, "built app hello")
+      await window.type(`${DOCK} [data-composer-field]`, "built app hello")
       await window.read(
         `const [selector, png] = arguments;
          const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
@@ -49,7 +49,7 @@ export default story(
          data.items.add(new File([bytes], "built-app.png", { type: "image/png" }));
          document.querySelector(selector).dispatchEvent(
            new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));`,
-        `${DOCK} textarea`,
+        `${DOCK} [data-composer-field]`,
         PNG,
       )
       await window.until<number>(
@@ -64,15 +64,17 @@ export default story(
         (text) => text.includes("built app saw image/png"),
         "the agent's reply to show in the built app",
       )
-      const [chat] = (await client.conversation.list({})).conversations
+      const [chat] = (await client.sessions.list()).items
       const sent = await waitFor(
-        () => client.conversation.read(chat.conversationId),
+        () => client.sessions.get({ sessionId: chat.sessionId }),
         (view) => view.messages.at(-1)?.status === "completed",
         abort,
         "the built app's turn to complete",
       )
       assert.deepEqual(
-        sent.messages.at(-1)?.attachments?.map(({ mimeType, size }) => [mimeType, size]),
+        sent.messages
+          .at(-1)
+          ?.attachments?.map(({ mediaType: mimeType, size }) => [mimeType, size]),
         [["image/png", Buffer.from(PNG, "base64").length]],
       )
     } catch (error) {

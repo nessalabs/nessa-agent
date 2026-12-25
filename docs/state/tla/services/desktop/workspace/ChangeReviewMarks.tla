@@ -2,7 +2,7 @@
 \* Reviewed marks on the files of a change. A mark is kept per device under
 \* (gateway, root, path, oldBlob, newBlob); one gateway and one path stand
 \* for all here, and a too-large file's size:mtime stands in for its newBlob.
-\* The shown listing is whatever the latest applied changes.read said
+\* The shown listing is whatever the latest applied changes.list said
 \* (ChangeVersions.tla owns which answer that is). The base can move (a fetch
 \* or a rebase), the folder can move into another repository whose file has
 \* the same contents, and an edit can put back contents seen before.

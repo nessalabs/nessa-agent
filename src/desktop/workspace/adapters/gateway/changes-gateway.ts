@@ -1,9 +1,12 @@
 import {
-  NessaRpcError,
-  type ChangesApi,
-  type ChangesFileResult,
-  type ChangesReadResult,
-} from "@nessa/client"
+  fromBase64,
+  refusalCode,
+  refusalDetails,
+  type ChangesErrorDetails,
+  type ChangesReadFileResult,
+  type ChangesListResult,
+  type ClientGroups,
+} from "@nessa/client/internal"
 import type { ChangesSource } from "../../application/ports"
 import type {
   ChangedFile,
@@ -15,54 +18,52 @@ import type {
 } from "../../model/changes"
 import { parseQualifiedId } from "../../model/gateway-id"
 
-export interface ChangesClient {
-  readonly changes: Pick<ChangesApi, "read" | "file" | "guideRead">
+export type ChangesCalls = {
+  readonly sessions: Pick<
+    ClientGroups["sessions"],
+    "listChanges" | "readChangeFile" | "getChangeGuide"
+  >
 }
 
 export const rangeBytes = 32_768
 
-export function asChangesClient(client: object): ChangesClient {
-  const candidate = client as Partial<ChangesClient>
-  if (candidate.changes === undefined)
-    throw new Error("This gateway cannot read a chat's changes.")
-  return candidate as ChangesClient
-}
-
 export function changesGateway(
-  client: (gatewayId: string) => Promise<ChangesClient>,
+  connected: (gatewayId: string) => Promise<ChangesCalls>,
 ): ChangesSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = parseQualifiedId(sessionId)
-    return { changes: (await client(gatewayId)).changes, conversationId: rawId }
+    return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {
     async read(sessionId) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(() => readListing(changes, conversationId))
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return refused(() => readListing(sessions, conversationId))
     },
     async file(sessionId, version, file, side) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(() => readSide(changes, conversationId, version, file, side))
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return refused(() => readSide(sessions, conversationId, version, file, side))
     },
     async guide(sessionId) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(async () => guideFrom(await changes.guideRead({ conversationId })))
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return refused(async () =>
+        guideFrom(await sessions.getChangeGuide({ sessionId: conversationId })),
+      )
     },
   }
 }
 
 async function readListing(
-  changes: ChangesClient["changes"],
+  sessions: ChangesCalls["sessions"],
   conversationId: string,
 ): Promise<ReadAnswer> {
-  const first = await changes.read({ conversationId })
+  const first = await sessions.listChanges({ sessionId: conversationId })
   if (first.state !== "ready") return { state: first.state }
   const head = readyPage(first)
   const files: ChangedFile[] = [...head.files]
   let next = first.next
   while (next !== undefined) {
-    const page = await changes.read({
-      conversationId,
+    const page = await sessions.listChanges({
+      sessionId: conversationId,
       page: { version: head.version, offset: next },
     })
     if (page.state !== "ready" || page.version !== head.version) return { state: "moved" }
@@ -80,8 +81,8 @@ async function readListing(
   }
 }
 
-function readyPage(page: ChangesReadResult) {
-  const { version, root, repository, files, totals, truncated } = page
+function readyPage(page: ChangesListResult) {
+  const { version, root, repository, items: files, totals, truncated } = page
   if (
     version === undefined ||
     root === undefined ||
@@ -90,12 +91,12 @@ function readyPage(page: ChangesReadResult) {
     totals === undefined ||
     truncated === undefined
   )
-    throw new TypeError("Invalid changes.read answer")
+    throw new TypeError("Invalid changes.list answer")
   return { version, root, repository, files, totals, truncated }
 }
 
 async function readSide(
-  changes: ChangesClient["changes"],
+  sessions: ChangesCalls["sessions"],
   conversationId: string,
   version: string,
   file: ChangedFile,
@@ -104,8 +105,8 @@ async function readSide(
   const chunks: Uint8Array[] = []
   let offset = 0
   for (;;) {
-    const range = await changes.file({
-      conversationId,
+    const range = await sessions.readChangeFile({
+      sessionId: conversationId,
       version,
       path: file.path,
       side,
@@ -118,7 +119,7 @@ async function readSide(
     const bytes = fromBase64(range.data ?? "")
     const size = range.size ?? 0
     if (range.offset !== offset || (bytes.length === 0 && offset < size))
-      throw new TypeError("Invalid changes.file answer")
+      throw new TypeError("Invalid changes.readFile answer")
     chunks.push(bytes)
     offset += bytes.length
     if (offset >= size) break
@@ -126,7 +127,7 @@ async function readSide(
   return textOf(chunks)
 }
 
-function sideFrom(range: ChangesFileResult): SideAnswer {
+function sideFrom(range: ChangesReadFileResult): SideAnswer {
   switch (range.state) {
     case "tooLarge":
       return { state: "tooLarge", limit: range.limit ?? 0 }
@@ -136,7 +137,7 @@ function sideFrom(range: ChangesFileResult): SideAnswer {
     case "moved":
       return { state: range.state }
     case "ready":
-      throw new TypeError("Invalid changes.file answer")
+      throw new TypeError("Invalid changes.readFile answer")
   }
 }
 
@@ -157,13 +158,6 @@ function textOf(chunks: readonly Uint8Array[]): SideAnswer {
   }
 }
 
-function fromBase64(data: string): Uint8Array {
-  const raw = atob(data)
-  const bytes = new Uint8Array(raw.length)
-  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index)
-  return bytes
-}
-
 function guideFrom(answer: {
   root?: string
   guide?: ChangeGuide
@@ -181,10 +175,18 @@ async function refused<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read()
   } catch (error) {
-    if (error instanceof NessaRpcError && error.code === "changes_git_unavailable")
+    if (refusalCode(error) === "changes_git_unavailable")
       throw new Error("Git 2.44 or newer is not installed where this chat's folder is.", {
         cause: error,
       })
+    const said = saidOf(refusalDetails(error))
+    if (said !== undefined) throw new Error(said, { cause: error })
     throw error
   }
+}
+
+function saidOf(details: unknown): string | undefined {
+  if (typeof details !== "object" || details === null) return undefined
+  const { message } = details as Partial<ChangesErrorDetails>
+  return typeof message === "string" && message !== "" ? message : undefined
 }

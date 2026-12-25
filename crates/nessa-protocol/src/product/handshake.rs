@@ -1,15 +1,11 @@
-use super::generated::{SessionTermination, PRODUCT_VERSION};
-use crate::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
+use nessa_product_values::{limits::PRODUCT_VERSION, shapes::ConnectionEnded, SharedRefusal};
 use serde_json::Value;
 
-/// `SessionTermination.retryAfterMs` maximum from `protocol/product/v1.json`.
 pub const MAX_TERMINATION_RETRY_AFTER_MS: u64 = 60_000;
 
-/// A `session.terminated` payload both ends accept: the schema shape, a
-/// `retryable` flag that matches the reason, and a delay inside the published
-/// maximum. Anything else is not a termination.
-pub fn accepted_termination(payload: &Value) -> Option<SessionTermination> {
-    let termination: SessionTermination = serde_json::from_value(payload.clone()).ok()?;
+pub fn accepted_termination(payload: &Value) -> Option<ConnectionEnded> {
+    let termination: ConnectionEnded = serde_json::from_value(payload.clone()).ok()?;
     if termination.retryable != termination.code.retryable() {
         return None;
     }
@@ -28,11 +24,11 @@ pub fn supports_product_version(minimum: u64, maximum: u64) -> bool {
 }
 
 /// Existing handshake refusal-to-close policy, shared by both wire directions.
-pub fn authentication_close_reason(code: &str) -> SessionCloseReason {
+pub fn authentication_close_reason(code: &str) -> ConnectionCloseReason {
     match code {
-        "protocol_incompatible" => SessionCloseReason::ProtocolIncompatible,
-        "temporarily_unavailable" => SessionCloseReason::TemporaryUnavailable,
-        "handshake_timeout" => SessionCloseReason::HandshakeTimeout,
-        _ => SessionCloseReason::AuthenticationFailed,
+        "protocol_incompatible" => ConnectionCloseReason::ProtocolIncompatible,
+        code if SharedRefusal::passes(code) => ConnectionCloseReason::TemporaryUnavailable,
+        "handshake_timeout" => ConnectionCloseReason::HandshakeTimeout,
+        _ => ConnectionCloseReason::AuthenticationFailed,
     }
 }

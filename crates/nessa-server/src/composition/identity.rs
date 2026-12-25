@@ -25,7 +25,7 @@ use nessa_deployment::application::Scheduler;
 use nessa_gateway::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
-use nessa_gateway::product::HostedPeopleRoutes;
+use nessa_gateway_people::Roster;
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -376,7 +376,7 @@ impl HostedSignIn {
         self.hosted.set_enterprise(enterprise);
     }
 
-    pub(super) fn people(&self) -> HostedPeopleRoutes {
+    pub(super) fn people(&self) -> Roster {
         let nudge = self.follow.as_ref().and_then(|follow| follow.nudge.clone());
         let people: Arc<dyn HostedPeople> = match (&self.managed, nudge) {
             (Some(provider), Some(nudge)) => Arc::new(ManagedPeople {
@@ -386,7 +386,7 @@ impl HostedSignIn {
             }),
             _ => self.members.clone(),
         };
-        HostedPeopleRoutes {
+        Roster {
             people,
             source: self.source,
             epoch: self.epoch,
@@ -422,7 +422,7 @@ impl HostedSignIn {
         clock: Arc<dyn Clock>,
         enterprise_id: nessa_enterprise::domain::EnterpriseId,
         sync: Arc<dyn nessa_enterprise::application::EnterpriseDirectorySync>,
-        link: Arc<nessa_gateway::enterprise::application::EnterpriseLink>,
+        link: Arc<nessa_enterprise::link::application::EnterpriseLink>,
         initial_cursor: Option<String>,
     ) {
         let Some(follow) = &self.follow else {
@@ -702,9 +702,9 @@ impl HostedSignIn {
                     }
                     if pending_refresh {
                         match link.refresh().await {
-                            nessa_gateway::enterprise::application::Refreshed::Applied
-                            | nessa_gateway::enterprise::application::Refreshed::Kept
-                            | nessa_gateway::enterprise::application::Refreshed::Dropped(
+                            nessa_enterprise::link::application::Refreshed::Applied
+                            | nessa_enterprise::link::application::Refreshed::Kept
+                            | nessa_enterprise::link::application::Refreshed::Dropped(
                                 nessa_enterprise::domain::Dropped::NotNewer,
                             ) => {
                                 pending_refresh = false;

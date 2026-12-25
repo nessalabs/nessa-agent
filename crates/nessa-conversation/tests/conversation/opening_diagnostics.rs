@@ -1,6 +1,7 @@
 //! The gateway log must describe the opening that actually failed.
-use super::{opening_failure_report, report_opening_failure, AgentError, ConversationId};
-use nessa_sdk::application::agent_execution::{
+use super::{opening_failure_report, report_opening_failure, ConversationId, StartFault};
+use nessa_agent_engine::handles::ProviderFault;
+use nessa_agent_ports::agent_execution::{
     agents::{AgentStartupContext, AgentStartupPhase, AgentStartupStep},
     sessions::StorageError,
 };
@@ -49,7 +50,7 @@ fn a_startup_deadline_names_its_step_and_whether_context_was_restored() {
             "restored",
         ),
     ] {
-        let report = opening_failure_report(&AgentError::StartupDeadline(AgentStartupStep::new(
+        let report = opening_failure_report(&StartFault::TookTooLong(AgentStartupStep::new(
             phase, context,
         )));
         assert_eq!(report.message, "agent startup exceeded its budget");
@@ -61,10 +62,10 @@ fn a_startup_deadline_names_its_step_and_whether_context_was_restored() {
 #[test]
 fn other_opening_failures_do_not_claim_a_restoration_that_never_ran() {
     for error in [
-        AgentError::Deadline,
-        AgentError::Transport("pipe closed".into()),
-        AgentError::Storage(StorageError::IdentityMismatch),
-        AgentError::Configuration("bad executable".into()),
+        StartFault::Provider(ProviderFault::Silent),
+        StartFault::Provider(ProviderFault::Lost("pipe closed".into())),
+        StartFault::Store(StorageError::IdentityMismatch),
+        StartFault::Settings("bad executable".into()),
     ] {
         let report = opening_failure_report(&error);
         assert_eq!(report.message, "conversation agent opening failed");
@@ -86,13 +87,16 @@ fn the_logged_event_carries_the_step_and_context_it_reports() {
     tracing::subscriber::with_default(subscriber, || {
         report_opening_failure(
             &id,
-            &AgentError::StartupDeadline(AgentStartupStep::new(
+            &StartFault::TookTooLong(AgentStartupStep::new(
                 AgentStartupPhase::Initialize,
                 AgentStartupContext::Restored,
             )),
         );
         // A failure that names no step must not emit empty or invented fields.
-        report_opening_failure(&id, &AgentError::Transport("pipe closed".into()));
+        report_opening_failure(
+            &id,
+            &StartFault::Provider(ProviderFault::Lost("pipe closed".into())),
+        );
     });
     let text = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
     let (deadline, other) = text
@@ -108,7 +112,7 @@ fn the_logged_event_carries_the_step_and_context_it_reports() {
     );
     assert!(deadline.contains("phase=\"initialize\""), "{deadline}");
     assert!(deadline.contains("session=\"restored\""), "{deadline}");
-    assert!(deadline.contains("StartupDeadline"), "{deadline}");
+    assert!(deadline.contains("took too long to start"), "{deadline}");
     assert!(!other.contains("phase="), "{other}");
     assert!(!other.contains("session="), "{other}");
 }

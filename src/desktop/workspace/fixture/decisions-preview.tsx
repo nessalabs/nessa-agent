@@ -4,7 +4,7 @@ import { Provider } from "react-redux"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import described from "../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
@@ -33,7 +33,7 @@ import { DecisionAnswersProvider } from "../ui/decisions/decision-answers"
 import { DecisionPortsProvider } from "../ui/decisions/decision-ports"
 import { DecisionsHost } from "../ui/decisions/decisions-opening"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const params = new URLSearchParams(location.search)
 const state = params.get("state") ?? "queue"

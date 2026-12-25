@@ -7,6 +7,7 @@ import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
 import { openAppPage, settledApps, switchedOn } from "./pages/apps.ts"
+import { sentPackage } from "../src/client-steps.ts"
 
 type Engine = "chromium" | "webkit"
 
@@ -31,16 +32,24 @@ export async function saveStudySheetInWindow(
   const owner = await people.owner.app()
   const installs = installer ?? owner
   const pkg = await loadStudentWorkspacePackage()
-  const review = await installs.apps.review(pkg)
+  const review = await installs.plugins.review({
+    transfer: await sentPackage(installs, pkg),
+  })
   assert.deepEqual([...review.requestedCapabilities].sort(), [
     "artifacts.change",
-    "chats.change",
     "issues.change",
+    "sessions.change",
   ])
-  await installs.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-  await installs.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
-  const own = (await installs.apps.installed()).find(
-    (app) => app.appId === "student-workspace",
+  await installs.plugins.install(
+    { transfer: await sentPackage(installs, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  await installs.plugins.setPinned(
+    { pluginId: "student-workspace", sidebar: true },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  const own = (await installs.plugins.list()).items.find(
+    (app) => app.pluginId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")
 
@@ -62,7 +71,7 @@ export async function saveStudySheetInWindow(
   await app.getByRole("status").filter({ hasText: "Saved." }).waitFor()
 
   const listed = await waitFor(
-    () => libraryRows(owner, { channelId: own }),
+    () => libraryRows(owner, { projectId: own }),
     (found) => found.rows.length === 1,
     abort,
     "PLUGIN-003 save-study-sheet-without-asking: one artifact in the app's own project, nothing asked",
@@ -70,8 +79,8 @@ export async function saveStudySheetInWindow(
   const [sheet] = listed.rows
   assert.ok(sheet)
   assert.match(sheet.name, /study sheet\.md$/)
-  assert.ok(sheet.conversationId)
-  return { owner, opened, sheet: { ...sheet, conversationId: sheet.conversationId } }
+  assert.ok(sheet.sessionId)
+  return { owner, opened, sheet: { ...sheet, sessionId: sheet.sessionId } }
 }
 
 export async function mountedAppSidebar(
@@ -80,8 +89,13 @@ export async function mountedAppSidebar(
 ): Promise<void> {
   const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
+  const review = await owner.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.plugins.install(
+    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
 
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened

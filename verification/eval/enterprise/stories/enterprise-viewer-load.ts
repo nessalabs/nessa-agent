@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor, type Window } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const VIEWERS = 3
 const SAMPLES = 3
@@ -18,18 +19,16 @@ export default story(
     const consoleErrors: string[] = []
     try {
       const codex = world.agent("codex")
-      const created = await client.conversation.create({ agent: "codex" })
-      const conversationId = created.conversationId
+      const created = await newChat(client, { agent: "codex" })
+      const conversationId = created.sessionId
       const opener = `viewer-load-open-${seed}`
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [opener] }, { do: "end" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, opener),
-      )
+      await sendText(client, conversationId, opener)
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId)).messages.some(
+          (await client.sessions.get({ sessionId: conversationId })).messages.some(
             (each) => each.status === "completed",
           ),
         (done) => done,
@@ -65,7 +64,7 @@ export default story(
         await codex.queueTurn({
           steps: [{ do: "text", chunks: [reply] }, { do: "end" }],
         })
-        const field = focusedPane().locator("textarea").first()
+        const field = focusedPane().locator("[data-composer-field]").first()
         await waitFor(
           async () => (await field.count()) > 0 && (await field.isVisible()),
           (ready) => ready,

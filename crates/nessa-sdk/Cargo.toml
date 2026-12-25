@@ -7,50 +7,41 @@ description = "Reusable agent application contracts for Nessa"
 publish = false
 
 [features]
+default = ["acp", "mcp", "sessions"]
+# Agent programs over the Agent Client Protocol.
+acp = ["dep:nessa-acp"]
+# The MCP client.
+mcp = ["dep:nessa-mcp-client"]
+# Saved sessions: SQLite files, or memory.
+sessions = ["dep:nessa-session-records", "dep:nessa-session-store"]
 # Unmarked session-record bytes and the append that plants them. Production
 # builds leave this off. Server and client tests enable it from their
-# dev-dependencies. This crate's own tests compile the same items.
-test-support = []
+# dev-dependencies.
+test-support = [
+    "nessa-agent-domain/test-support",
+    "nessa-agent-engine/test-support",
+    "nessa-session-records?/test-support",
+    "nessa-session-store?/test-support",
+]
 # The shared Postgres record store of a hosted deployment (ADR 1705).
-postgres = ["event-stream/postgres"]
+postgres = ["sessions", "nessa-session-store/postgres"]
 
 [dependencies]
-async-trait = "=0.1.92"
-data-encoding = "2.11"
-sha2 = "0.10"
-base64 = "0.22"
-nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
-nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
-nessa-types = { path = "../nessa-types" }
-nessa-agent-launch = { path = "../nessa-agent-launch" }
-nessa-local-database = { path = "../nessa-local-database" }
-tracing = "0.1"
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
-nessa-sync.workspace = true
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-url = "2"
-uuid = { version = "1", features = ["v4"] }
-tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "sync", "time", "net"] }
-tempfile = "3"
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Pipes"] }
+nessa-acp = { path = "../nessa-acp", optional = true }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
+nessa-session-records = { path = "../nessa-session-records", optional = true }
+nessa-session-store = { path = "../nessa-session-store", optional = true }
 
 [dev-dependencies]
 nessa-agent-launch = { path = "../nessa-agent-launch" }
-# Terminal discovery tests move a stream's retention floor.
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite", "retention"] }
-nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
-markdown = "1.0"
-percent-encoding = "2"
-rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
-tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
+nessa-types = { path = "../nessa-types" }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "sync", "time", "net", "rt-multi-thread"] }
+tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]

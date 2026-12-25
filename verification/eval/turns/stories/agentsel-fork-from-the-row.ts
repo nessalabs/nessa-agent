@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, chooseRowAction, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -12,14 +13,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
-    const sourceId = created.conversationId
+    const created = await newChat(client, { agent: "codex" })
+    const sourceId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["first answer in source"] }, { do: "end" }],
     })
     const firstPrompt = "first turn in source"
-    await client.conversation.submit(client.conversation.prepare(sourceId, firstPrompt))
+    await sendText(client, sourceId, firstPrompt)
     const first = await waitForTurn(
       client,
       sourceId,
@@ -34,8 +35,8 @@ export default story(
       steps: [{ do: "text", chunks: ["second answer in source"] }, { do: "end" }],
     })
     const secondPrompt = "second turn in source"
-    const seenAfterFirst = new Set(first.view.messages.map((each) => each.executionId))
-    await client.conversation.submit(client.conversation.prepare(sourceId, secondPrompt))
+    const seenAfterFirst = new Set(first.view.messages.map((each) => each.turnId))
+    await sendText(client, sourceId, secondPrompt)
     const second = await waitForTurn(
       client,
       sourceId,
@@ -52,23 +53,21 @@ export default story(
     await openChat(page, sourceId)
 
     const beforeForkIds = new Set(
-      (await client.conversation.list({})).conversations.map(
-        (each) => each.conversationId,
-      ),
+      (await client.sessions.list()).items.map((each) => each.sessionId),
     )
     await chooseRowAction(page, sourceId, "Fork", abort)
     const forkId = await waitFor(
       async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => !beforeForkIds.has(each.conversationId),
-        )?.conversationId,
+        (await client.sessions.list()).items.find(
+          (each) => !beforeForkIds.has(each.sessionId),
+        )?.sessionId,
       (id) => id !== undefined,
       abort,
       "the forked conversation to be listed",
     )
     assert.ok(forkId !== undefined)
 
-    const forked = await client.conversation.read(forkId)
+    const forked = await client.sessions.get({ sessionId: forkId })
     assert.equal(forked.model, sourceModel)
     const copied = forked.handoffs.find((each) => each.kind === "fork")
     assert.equal(copied?.turns?.length, 2)
@@ -111,7 +110,7 @@ export default story(
       .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
 
-    const sourceAfter = await client.conversation.read(sourceId)
+    const sourceAfter = await client.sessions.get({ sessionId: sourceId })
     assert.equal(sourceAfter.messages.length, 2)
     assert.deepEqual(window.errors(), [])
   },

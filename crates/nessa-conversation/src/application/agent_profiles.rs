@@ -1,11 +1,11 @@
 use crate::domain::ProfileId;
 use async_trait::async_trait;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{ConnectorId, TeamStoreError};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use nessa_mcp_authorization::application::team_connectors::base32_letters;
@@ -78,19 +78,6 @@ pub enum ProfileRefusal {
     InUse,
     Capacity,
     ConnectorNotFound,
-}
-
-impl ProfileRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::NotFound => "profile_not_found",
-            Self::AgentUnsupported => "profile_agent_unsupported",
-            Self::OwnerFixed => "invalid_request",
-            Self::InUse => "profile_in_use",
-            Self::Capacity => "profile_capacity",
-            Self::ConnectorNotFound => "connector_not_found",
-        }
-    }
 }
 
 /// Whether a team chat can run `agent`: one a sandbox runs behind the model

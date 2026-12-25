@@ -41,9 +41,9 @@ fn agents_where(fact: impl Fn(&AgentDescriptor) -> bool) -> BTreeSet<String> {
 #[test]
 fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
     for (definition_name, field) in [
-        ("AgentsListResult", "agents"),
-        ("AgentsRuntimeStatusResult", "agents"),
-        ("AgentsDescribeResult", "agents"),
+        ("AgentsListResult", "items"),
+        ("AgentsListRuntimesResult", "items"),
+        ("AgentsListDetailsResult", "items"),
         ("AgentsListResult", "launchSources"),
         ("AgentsListResult", "runtimes"),
     ] {
@@ -69,7 +69,7 @@ fn spec_agent_001_registries_match_descriptors_native_hooks() {
 #[test]
 fn spec_agent_001_registries_match_descriptors_usage_limit_providers() {
     assert_eq!(
-        strings(&definition("ConversationUsageLimit")["properties"]["provider"]["enum"]),
+        strings(&definition("SessionUsageLimit")["properties"]["provider"]["enum"]),
         agents_where(|agent| agent.reports_usage_limits)
     );
 }
@@ -111,7 +111,7 @@ fn spec_agent_001_registries_match_descriptors_negative_control() {
 #[test]
 fn spec_agent_001_registries_match_descriptors_profile_agents() {
     let running = agents_where(|agent| agent.runs_team_profiles());
-    for definition_name in ["AgentProfile", "ProfileSaveParams"] {
+    for definition_name in ["AgentProfile", "AgentProfilesSaveParams"] {
         assert_eq!(
             strings(&definition(definition_name)["properties"]["agent"]["enum"]),
             running,
@@ -143,7 +143,7 @@ fn account_states_on_the_wire_are_active_and_removing() {
 
 #[test]
 fn spec_model_070_schema_rejects_invalid_switch_result() {
-    let schema = json!({"$defs":{"ApprovalMode":definition("ApprovalMode"),"ConversationSwitchAgentResult":definition("ConversationSwitchAgentResult")},"$ref":"#/$defs/ConversationSwitchAgentResult"});
+    let schema = json!({"$defs":{"ApprovalMode":definition("ApprovalMode"),"SessionsSetAgentResult":definition("SessionsSetAgentResult")},"$ref":"#/$defs/SessionsSetAgentResult"});
     let validator = jsonschema::validator_for(&schema).unwrap();
     for applied in [true, false] {
         let mut receipt = json!({"requestId":"switch","applied":applied});

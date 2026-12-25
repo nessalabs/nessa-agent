@@ -4,7 +4,7 @@ import { chatRow } from "../pages/rows.ts"
 import { openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const ATTACHMENT_CHIP = ".desktop-composer-image"
 const TRANSCRIPT = ".workspace-transcript"
 
@@ -96,14 +96,16 @@ export default story(
     let chatId = ""
     await waitFor(
       async () => {
-        const listed = await client.conversation.list()
-        for (const item of listed.conversations) {
-          const view = await client.conversation.read(item.conversationId)
+        const listed = await client.sessions.list()
+        for (const item of listed.items) {
+          const view = await client.sessions.get({
+            sessionId: item.sessionId,
+          })
           if (
             view.messages.at(-1)?.status === "completed" &&
             JSON.stringify(view.messages).includes("input files received")
           ) {
-            chatId = item.conversationId
+            chatId = item.sessionId
             return true
           }
         }
@@ -114,7 +116,7 @@ export default story(
       "uploaded input files turn to complete on gateway",
     )
 
-    const saved = await client.conversation.read(chatId)
+    const saved = await client.sessions.get({ sessionId: chatId })
     const savedJson = JSON.stringify(saved.messages)
     for (const file of files) {
       assert.ok(

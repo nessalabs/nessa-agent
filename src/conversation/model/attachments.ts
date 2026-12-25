@@ -48,7 +48,7 @@ export const STORED_IMAGE_EXTENSION: Readonly<Record<StoredImageType, string>> =
  * encoding, and size are of the stored image — not of the file that was
  * attached, and not anything this window could have computed.
  */
-export type ImageReference = { digest: string; mimeType: StoredImageType; size: number }
+export type ImageReference = { digest: string; mediaType: StoredImageType; size: number }
 
 export type OpenedImage =
   | {
@@ -178,7 +178,7 @@ export type LinkedFileReferencePart = { type: "file-reference"; path: string }
 /** Original stored input from another surface, independent of its agent-side path. */
 export type UploadedFileReference = {
   digest: string
-  mimeType: string
+  mediaType: string
   size: number
   name: string
 }
@@ -204,6 +204,7 @@ export const MAX_DRAFT_ATTACHMENTS = 20
 export const MAX_SENT_PREVIEW_BYTES = 64 * 1024 * 1024
 
 /** Message rules, counted over stored references. The gateway enforces the same. */
+export const MAX_SEND_TEXT_BYTES = 8192
 export const MAX_SEND_IMAGES = 10
 // Ten, not twenty: the agent is handed base64, a third larger, in one 16 MiB frame.
 export const MAX_SEND_TOTAL_IMAGE_BYTES = 10 * 1024 * 1024
@@ -342,13 +343,13 @@ export function isImageFile(mimeType: string): boolean {
 /** Whether a value is a reference a message could name. Its size is the gateway's business. */
 export function validImageReference(value: {
   digest: unknown
-  mimeType: unknown
+  mediaType: unknown
   size: unknown
 }): value is ImageReference {
   return (
     typeof value.digest === "string" &&
     digestPattern.test(value.digest) &&
-    (STORED_IMAGE_TYPES as readonly unknown[]).includes(value.mimeType) &&
+    (STORED_IMAGE_TYPES as readonly unknown[]).includes(value.mediaType) &&
     Number.isSafeInteger(value.size) &&
     (value.size as number) >= 1
   )
@@ -389,7 +390,7 @@ export function storedImages(content: MessageContent): ImageReference[] {
           ? part.upload.image
           : undefined
     return image
-      ? [{ digest: image.digest, mimeType: image.mimeType, size: image.size }]
+      ? [{ digest: image.digest, mediaType: image.mediaType, size: image.size }]
       : []
   })
 }

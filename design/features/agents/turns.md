@@ -46,7 +46,7 @@ still works. The sources:
   once, not refused as closed
   ([cleanup proof](../../../docs/state/services/sdk/cleanup-proof.md), #1720).
 - A client signed in as the owner connects to the gateway over the product
-  profile and is answered `server.health` ready, and does so again after the
+  profile and is answered `gateway.getHealth` ready, and does so again after the
   gateway restarts
   ([local-auth gateway review](../../../docs/reviews/local-auth-gateway.md):
   "authenticated product connection and health request"; the restart half is
@@ -59,8 +59,9 @@ still works. The sources:
   smoke-connect check never restarted.
 - Checked against mock-agents playing each agent's wire (ACP for Claude,
   Codex, OpenCode and Kiro; the native Codex app-server and Claude stream-json
-  under the real adapters). The real CLIs are checked nightly where
-  `agent.realCli` is present.
+  under the real adapters). The pinned Claude CLI also runs wherever
+  `pnpm eval:prepare` installed it (`agent.realCli`), against a scripted model,
+  so no check signs in or spends a plan.
 - Durations that a person would wait (idle parking, retry backoff) are set
   short in the world's configuration until the sim clock can warp the gateway;
   the outcome a person sees does not depend on the length.
@@ -81,7 +82,7 @@ still works. The sources:
 - **TURN-004**: A gateway that crashes, shuts down or starts on moved files mid-turn finishes that turn once after it starts again, the agent's resume notice is never shown as the person's message, and the next message is answered.
   Required scenarios: crash-mid-turn, shutdown-mid-turn, restart-with-a-changed-agent-environment
   Tier: merge
-- **TURN-018**: How a turn ended is several saves, and the gateway can die after any of them. A turn the agent finished is shown finished and never runs again; a turn a shutdown or a passing failure cut goes on; and either way the turn gets an ending. State page [stop-recovery](../../../docs/state/services/sdk/stop-recovery.md) (model `StopRecovery.tla`).
+- **TURN-020**: How a turn ended is several saves, and the gateway can die after any of them. A turn the agent finished is shown finished and never runs again; a turn a shutdown or a passing failure cut goes on; and either way the turn gets an ending. State page [stop-recovery](../../../docs/state/services/sdk/stop-recovery.md) (model `StopRecovery.tla`).
   Required scenarios: killed-after-the-agent-finished, killed-after-a-cut-turns-result
   Tier: merge
 - **TURN-005**: Outside a cloud workspace, an idle chat nobody looks at has its agent stopped, keeps everything it holds, and its next message is answered on the agent's own session; a chat a window shows is never parked; a thread its agent closed is parked once its turn ends and opens again on the next message.
@@ -122,6 +123,12 @@ still works. The sources:
   Tier: nightly
 - **TURN-017**: While the window can't yet say which agent runs a chat, as just after a restart, or a change of its model is on its way, Send is off and says the chat isn't connected yet, in the chat and in the Agents overview. The words stay in their box, and Send comes back by itself.
   Required scenarios: send-waits-for-the-agent
+  Tier: pr
+- **TURN-018**: A message the agent was never given, and that a newer one or a usage limit left behind, reads "Not sent" under it. When it was words alone, Send again sends it.
+  Required scenarios: not-sent-can-be-sent-again
+  Tier: pr
+- **TURN-019**: The menu-bar panel says "Not sent" under a message as the desktop window does (TURN-018), in place of "Cancelled", and Send again sends its words beside whatever is in the composer.
+  Required scenarios: panel-knows-what-to-send-again, panel-says-not-sent, panel-sends-again, only-a-persons-own-words, a-nudge-is-not-sent-again
   Tier: pr
 
 ## Plan

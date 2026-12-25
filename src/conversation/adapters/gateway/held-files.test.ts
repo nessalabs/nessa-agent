@@ -1,42 +1,49 @@
-import { NessaHeldFileError, type AttachmentApi } from "@nessa/client"
+import {
+  CallFailed,
+  FileMismatch,
+  Refusal,
+  type ClientFiles,
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { ConversationUnavailableError, HeldFileReadError } from "../../application/ports"
 import type { PublishedFile } from "../../model"
 import { heldFileReader } from "./held-files"
 
-const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
 
-function attachments(fetch: AttachmentApi["fetch"]): AttachmentApi {
-  return { fetch } as AttachmentApi
-}
+const refused = (code: string) =>
+  new Refusal("artifacts.read", code, "no", { message: code, listed: true })
+const failed = (reason: CallFailed["reason"], cause?: Error) =>
+  new CallFailed("artifacts.read", reason, "no", { cause })
 
 describe("heldFileReader", () => {
   it("hands back what the client verified, asked for exactly the file named", async () => {
     const bytes = new Blob(["abc"], { type: "image/png" })
-    const fetch = vi.fn(async () => bytes)
+    const ask = vi.fn(async () => bytes)
     const signal = new AbortController().signal
-    const read = heldFileReader(() => attachments(fetch))
+    const read = heldFileReader(() => ({ read: ask }))
     // A published file's name and turn are for people; only what it is held as is asked.
-    const published: PublishedFile = { ...file, name: "x.png", executionId: "e" }
+    const published: PublishedFile = { ...file, name: "x.png", turnId: "e" }
     expect(await read("conversation", published, signal)).toBe(bytes)
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("conversation", file, { signal })
+    expect(ask).toHaveBeenLastCalledWith(
+      { sessionId: "conversation", ...file },
+      { signal },
+    )
+    await read({ artifactId: "a1" }, published, signal)
+    expect(ask).toHaveBeenLastCalledWith({ artifactId: "a1", ...file }, { signal })
   })
 
   it.each([
-    ["not_held", "not-held"],
-    ["conversation_deleted", "deleted"],
-    ["integrity", "damaged"],
-    ["temporarily_unavailable", "unavailable"],
-    ["unreachable", "unavailable"],
-    ["unexpected_response", "unavailable"],
-    ["aborted", "unavailable"],
-  ] as const)("says the client's %s as %s", async (code, reason) => {
-    const cause = new NessaHeldFileError(code)
-    const read = heldFileReader(() =>
-      attachments(async () => {
-        throw cause
-      }),
-    )
+    ["a file not held", refused("attachment_not_found"), "not-held"],
+    ["a deleted chat", refused("session_deleted"), "deleted"],
+    ["other bytes", failed("unreadable", new FileMismatch()), "damaged"],
+    ["a busy gateway", refused("busy"), "unavailable"],
+    ["an unknown code", refused("constructor"), "unavailable"],
+    ["a lost connection", failed("lost"), "unavailable"],
+    ["an answer it can't read", failed("unreadable"), "unavailable"],
+    ["a reader who left", failed("cancelled"), "unavailable"],
+  ] as const)("says %s as its own word", async (_name, cause, reason) => {
+    const read = heldFileReader(() => ({ read: () => Promise.reject(cause) }))
     const error = await read("c", file, new AbortController().signal).catch(
       (error: unknown) => error,
     )
@@ -55,7 +62,7 @@ describe("heldFileReader", () => {
 })
 
 it("stops waiting for a client still connecting once the read is abandoned", async () => {
-  const read = heldFileReader(() => new Promise<AttachmentApi>(() => {}))
+  const read = heldFileReader(() => new Promise<ClientFiles>(() => {}))
   const reading = new AbortController()
   const result = read("c", file, reading.signal).catch((error: unknown) => error)
   reading.abort()

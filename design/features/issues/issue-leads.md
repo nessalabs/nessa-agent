@@ -84,7 +84,7 @@ window (turn-progress: `docs/state/services/sdk/turn-progress.md`).
 | Old file | Outcome it asserted | Replaced by | Needs |
 |---|---|---|---|
 | stress-steps/issue.mjs | a new lead started with the issue, named after it, runs its brief once and finds the issue as led by it | ILEAD-001 new-lead-runs-its-brief-once, lead-thread-is-named-after-the-issue | agent turn |
-| stress-steps/issue.mjs | the lead finds, reads, plans, posts a 16 KiB update and moves to Review at the version it read; issue.read holds each write | ILEAD-002 lead-writes-show-on-the-issue, largest-update-is-answered-as-taken | agent turn |
+| stress-steps/issue.mjs | the lead finds, reads, plans, posts a 16 KiB update and moves to Review at the version it read; issues.get holds each write | ILEAD-002 lead-writes-show-on-the-issue, largest-update-is-answered-as-taken | agent turn |
 | stress-steps/issue.mjs | after the hand-off the new lead, sent its own brief, finds the issue; the old lead's late post and move are refused and change nothing | ILEAD-001 handed-thread-gets-its-brief, ILEAD-003 old-lead-late-write-is-refused, new-lead-finds-the-issue | agent turn |
 | stress-steps/issueDelivery.mjs | comments racing a hand-off and a running turn reach exactly one lead turn each; the old lead's untaken notes withdrawn, the new lead's taken | ILEAD-004 comment-reaches-the-lead-once, hand-off-moves-untaken-comments | agent turn |
 | stress-steps/issueDelivery.mjs | a comment just before a gateway kill still reaches the lead once | ILEAD-005 comment-before-a-kill-reaches-the-lead-once | agent turn, gateway kill (nightly) |

@@ -16,10 +16,8 @@ use nessa_auth::{
     },
     domain::{Action, CredentialId, OwnerRef, Resource},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::{
-    CatalogueReadScope, ReadRefusal, ReceiverReadScope,
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::{CatalogueReadScope, ReadRefusal, ReceiverReadScope};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 /// Server-owned authority accompanies a published scope without changing its wire ABI.
@@ -281,15 +279,6 @@ impl AdmitPassiveRead<'_> {
         // the session's principal: a paired device signs in as its owner, a
         // peer gateway as itself (`docs/design/auth/peer-gateways.md`), and
         // both read only what was granted to the binding's receiver.
-        //
-        // The grantor's liveness is not checked here. The grantor is the
-        // pairing initiator: an active admin holding `credential.manage` when
-        // it paired, and no runtime operation disables a membership or takes
-        // that role away. A device stops with its owner because it signs in
-        // as them; a peer would not. A change that lets a membership be
-        // disabled or demoted at runtime, or gives another admin a way to
-        // pair, must add the pairing initiator's membership to this admission
-        // in the same change.
         if binding.credential_id != *session.context().credential_id()
             || binding.organization_id != *session.context().organization_id()
         {

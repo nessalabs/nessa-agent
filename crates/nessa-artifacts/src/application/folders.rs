@@ -1,11 +1,11 @@
 use super::Changed;
 use crate::domain::{FolderId, Place, ProjectId};
-use nessa_auth::domain::Owner;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName},
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_auth::domain::Owner;
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

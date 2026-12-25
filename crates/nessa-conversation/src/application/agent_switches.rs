@@ -2,13 +2,12 @@ use super::{
     ConversationError, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState,
 };
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationAgentSwitchState {
@@ -33,7 +32,7 @@ pub struct ConversationAgentSwitch {
     pub origin: SwitchOrigin,
     pub prior_mode: ConversationApprovalMode,
     pub target_mode: ConversationApprovalMode,
-    pub failure_code: Option<ConversationErrorCode>,
+    pub failure_code: Option<SessionErrorCode>,
     pub prior_identity: ProviderIdentity,
     pub catalog_identity: ProviderIdentity,
     pub requested_identity: Option<ProviderIdentity>,

@@ -1,6 +1,6 @@
 import { boardGateway } from "../../model/board-key"
 import { createSelector } from "@reduxjs/toolkit"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { boardCards } from "../../model/issue-copy"
 import { isEveryProject } from "../../model/feed-key"
@@ -58,9 +58,9 @@ const byThread = createSelector(
           status: card.status,
           role,
         })
-        if (card.lead) add(qualifyEntityId(gatewayId, card.lead.threadId), at("lead"))
+        if (card.lead) add(qualifyEntityId(gatewayId, card.lead.sessionId), at("lead"))
         for (const helper of card.helpers)
-          add(qualifyEntityId(gatewayId, helper.threadId), at("helper"))
+          add(qualifyEntityId(gatewayId, helper.sessionId), at("helper"))
       }
     }
     for (const listed of index.values()) listed.sort((a, b) => a.number - b.number)

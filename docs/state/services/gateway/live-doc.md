@@ -15,8 +15,8 @@ sources:
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
   - crates/nessa-docs/src/application/tending.rs
-  - crates/nessa-gateway/src/live_docs/desk.rs
-  - crates/nessa-gateway/src/live_docs/access.rs
+  - crates/nessa-gateway-cloud/src/live_docs/desk.rs
+  - crates/nessa-gateway-cloud/src/live_docs/access.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -77,7 +77,7 @@ stateDiagram-v2
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
 | Someone joins or leaves | The others are told who, and the person joining is told of each person there. The connection that carries edits to and from people outside is not a person and is not shown; each person outside is shown while their cursor is. Where someone's cursor is is passed on and never saved. |
-| A computer keeps a copy (`doc.keep`) | Access is asked. Someone who may write gets writer numbers nobody has, for typing without a connection. The session is opened for it when it has to be. Nobody joins, and the text doesn't change. |
+| A computer keeps a copy (`docs.keep`) | Access is asked. Someone who may write gets writer numbers nobody has, for typing without a connection. The session is opened for it when it has to be. Nobody joins, and the text doesn't change. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. The gateway asks again for everyone when a team's members change, and each minute for whatever else changed. |
 | The session is lost (`reload`) and nobody comes back | The gateway opens the document again within a minute, and each minute until what is owed has a version or there is no room for one. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. A session nobody told finds it within a minute: when it asks access again, or once more after everyone has left. |
@@ -86,7 +86,7 @@ A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.
 
 A window reaches a session through its socket's desk
-(`crates/nessa-gateway/src/live_docs`). The desk gives each join its own live
+(`crates/nessa-gateway-cloud/src/live_docs`). The desk gives each join its own live
 id, good only on that socket, and leaves every document when the socket
 closes. Who is there is not in the
 model. Neither are sizes: a change that would make the text, or the text with

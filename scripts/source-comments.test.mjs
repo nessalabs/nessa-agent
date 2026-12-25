@@ -94,7 +94,7 @@ test("a prose comment on an added line is found, and an SDK doc comment is not",
 test("a doc comment outside the SDK is prose, including one merged with the account row", () => {
   const source =
     "    /// The row of `agent`'s account `id`, whoever owns it.\n    fn row() {}\n"
-  const gateway = "crates/nessa-gateway/src/agents/application/accounts.rs"
+  const gateway = "crates/nessa-gateway-machines/src/agents/application/accounts.rs"
   assert.equal(keepsDocumentation(gateway, source), false)
   assert.deepEqual(addedProse(source, gateway, new Set([1])), [1])
   assert.deepEqual(
@@ -113,13 +113,13 @@ test("a doc comment outside the SDK is prose, including one merged with the acco
 test("the client's documented surface keeps the explanations its docs gate requires", () => {
   const source =
     "export class C {\n  /** A chat's artifacts. */\n  readonly artifacts = 1\n}\n"
-  const client = "packages/nessa-client/src/presentation/nessa-client.ts"
+  const client = "packages/nessa-client/src/entrances/connected-client.ts"
   assert.equal(keepsDocumentation(client, source), true)
   assert.deepEqual(addedProse(source, client, new Set([2])), [])
   assert.deepEqual(
     addedProse(
       source,
-      "packages/nessa-client/src/presentation/artifacts-api.ts",
+      "packages/nessa-client/src/presentation/client-follows.ts",
       new Set([2]),
     ),
     [2],
@@ -153,7 +153,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
   assert.deepEqual(
     addedProse(
       cedar,
-      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      "crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar",
       new Set([1]),
     ),
     [1],
@@ -193,7 +193,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
   assert.deepEqual(
     addedProse(
       cedarInline,
-      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      "crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar",
       new Set([1, 2]),
     ),
     [1],
@@ -250,7 +250,7 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
   )
   assert.equal(
     keepsDocumentation(
-      "crates/nessa-gateway/src/external_events/application/extra.rs",
+      "crates/nessa-gateway-cloud/src/external_events/application/extra.rs",
       "/// child\n",
     ),
     true,
@@ -411,6 +411,95 @@ test("a comment that was already there is not called added when lines come in ar
     const added = check()
     assert.equal(added.status, 1)
     assert.match(added.stderr, new RegExp(`${path}:14$`, "m"))
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test("a comment that moves to another file of its crate is not a new one, and a copy or a move to another crate is", () => {
+  const repo = mkdtempSync(join(tmpdir(), "source-comments-"))
+  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" })
+  const write = (path, lines) => writeFileSync(join(repo, path), `${lines.join("\n")}\n`)
+  const check = () => {
+    git("add", "-A")
+    return spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./source-comments.mjs", import.meta.url)),
+        "check",
+        "--base",
+        "HEAD",
+      ],
+      { cwd: repo, encoding: "utf8" },
+    )
+  }
+  const kept = Array.from({ length: 20 }, (_, index) => `const K${index}: u8 = 0;`)
+  const moved = ["    /// Why this one waits.", "    fn waits() {}"]
+  try {
+    for (const crate of ["one", "two"])
+      mkdirSync(join(repo, `crates/${crate}/src/part`), { recursive: true })
+    git("init", "-q")
+    write("crates/one/src/lib.rs", [...kept, "impl A {", ...moved, "}"])
+    write("crates/two/src/lib.rs", kept)
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base")
+    write("crates/one/src/lib.rs", kept)
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    pub(super) fn waits() {}",
+      "}",
+    ])
+    const inTheCrate = check()
+    assert.equal(inTheCrate.status, 0, inTheCrate.stderr)
+    write("crates/one/src/part/copied.rs", ["impl B {", ...moved, "}"])
+    const copied = check()
+    assert.equal(copied.status, 1)
+    assert.match(copied.stderr, /^crates\/one\/src\/part\/copied\.rs:2$/mu)
+    rmSync(join(repo, "crates/one/src/part/copied.rs"))
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    fn other() {}",
+      "}",
+    ])
+    const onOtherCode = check()
+    assert.equal(onOtherCode.status, 1)
+    assert.match(onOtherCode.stderr, /^crates\/one\/src\/part\/waiting\.rs:2$/mu)
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    /// And a line more.",
+      moved[1],
+      "}",
+    ])
+    const longer = check()
+    assert.equal(longer.status, 1)
+    assert.match(longer.stderr, /^crates\/one\/src\/part\/waiting\.rs:3$/mu)
+    rmSync(join(repo, "crates/one/src/part/waiting.rs"))
+    const field = "    /// Who is asked first."
+    write("crates/one/src/lib.rs", [
+      "struct A {",
+      field,
+      "    asked: part::state::Asked,",
+      "}",
+    ])
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "field")
+    write("crates/one/src/lib.rs", kept)
+    const state = "crates/one/src/part/state.rs"
+    write(state, ["struct B {", field, "    asked: Asked,", "}"])
+    const movedField = check()
+    assert.equal(movedField.status, 0, movedField.stderr)
+    write(state, ["struct B {", field, "    answered: Asked,", "}"])
+    const otherField = check()
+    assert.equal(otherField.status, 1)
+    assert.match(otherField.stderr, /^crates\/one\/src\/part\/state\.rs:2$/mu)
+    rmSync(join(repo, state))
+    write("crates/two/src/part/waiting.rs", ["impl A {", ...moved, "}"])
+    const elsewhere = check()
+    assert.equal(elsewhere.status, 1)
+    assert.match(elsewhere.stderr, /^crates\/two\/src\/part\/waiting\.rs:2$/mu)
   } finally {
     rmSync(repo, { recursive: true, force: true })
   }

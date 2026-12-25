@@ -3,7 +3,7 @@ import type {
   ShortcutBinding,
   ShortcutsDocument,
   ShortcutSurface,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 import { chordMatches, host, parseAccelerator, type KeyChord } from "../../host"
 

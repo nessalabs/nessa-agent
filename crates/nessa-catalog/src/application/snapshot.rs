@@ -1,6 +1,6 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
-use nessa_sdk::application::dto::ModelMetadataDto;
-use nessa_sdk::application::model_catalog::{ModelCatalog, ModelChoices};
+use nessa_agent_ports::dto::ModelMetadataDto;
+use nessa_agent_ports::model_catalog::{ModelCatalog, ModelChoices};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, AgentRegistry};
 use std::collections::{BTreeMap, BTreeSet};

@@ -4,8 +4,8 @@ use crate::application::{
     Marked, OpenedMark, RecordsError,
 };
 use crate::domain::{FoldedName, Refusal};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_conversation_core::ConversationId;
 use std::collections::{HashMap, HashSet};
 
 impl State {

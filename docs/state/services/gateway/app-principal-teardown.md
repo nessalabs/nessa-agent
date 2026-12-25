@@ -9,14 +9,15 @@ summary: The owner's revoke fences an app and stops everything it has at work,
   keeps.
 sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
 sources:
-  - crates/nessa-conversation/src/application/service/principals.rs
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/ending/delete.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-conversation/tests/conversation/resumption.rs
   - crates/nessa-conversation/tests/conversation/background_tasks.rs
-  - crates/nessa-gateway/src/installed_apps/application.rs
-  - crates/nessa-gateway/src/product/app_conversations.rs
+  - crates/nessa-installed-apps/src/application.rs
+  - crates/nessa-gateway-work/src/installed_apps/conversations.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPrincipalTeardown.tla
@@ -24,9 +25,9 @@ model:
 modelCheck:
   sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
   checker: tlc-1.7.4
-  date: 2026-12-20T18:36:00.460Z
+  date: 2026-12-23T13:05:43.932Z
   config: tla/services/gateway/AppPrincipalTeardown.cfg
-  modelDigest: ce670e73063cbab56d4869c4521574d2320214d3e95cf584f09f26281dedfee3
+  modelDigest: 4376ed071f00a5a540940be35f1b007724592d5f71e8aa48cffdad4b95fe5f3d
   states: 327
   held:
     - TypeOK
@@ -95,7 +96,7 @@ its way finishes landing first and settles on the stopped agent, and what
 was queued goes with it.
 
 If a stop or delete fails partway, the owner's request is answered
-`app_conversations_unavailable` and nothing is recorded yet. An uninstall
+`unavailable` and nothing is recorded yet. An uninstall
 leaves the app installed, and the fence stays up. A retry asks again: a stop
 finds only what is still at work, a delete finds only what is still kept.
 Nothing remembers what an earlier attempt did, so nothing can be counted

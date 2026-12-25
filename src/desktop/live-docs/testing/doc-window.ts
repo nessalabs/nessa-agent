@@ -1,4 +1,4 @@
-import type { ConnectionState, DocsApi } from "@nessa/client"
+import type { ConnectionState } from "@nessa/client/internal"
 import {
   copies,
   outboxes,
@@ -18,6 +18,7 @@ import type {
   PersonKeys,
 } from "../application/kept"
 import { gatewayDocLink } from "../adapters/gateway/doc-link"
+import type { GatewayDocs } from "../adapters/gateway/gateway-docs"
 import { gatewayDocSession, sendWhatIsLeft } from "../adapters/gateway/doc-session"
 import type { DocConnection, Lost } from "../application/ports"
 import { joinBytes } from "../model/delivery"
@@ -185,7 +186,7 @@ export function clock() {
 
 export type Clock = ReturnType<typeof clock>
 
-export function connection(docs: DocsApi) {
+export function connection(docs: GatewayDocs) {
   let state: ConnectionState = { status: "connected" }
   const handlers = new Set<(state: ConnectionState) => void>()
   return {

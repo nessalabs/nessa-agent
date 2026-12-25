@@ -25,7 +25,7 @@ use nessa_cloud_client::{
 };
 use nessa_cloud_sealing::{signing_half, SigningSecret};
 use nessa_device_pairing::infrastructure::NativeEnrollmentConnections;
-use nessa_gateway::nessa_cloud::directory::application::{AccountDevices, NewDescription};
+use nessa_gateway_cloud::nessa_cloud::directory::application::{AccountDevices, NewDescription};
 use nessa_protocol::{
     clock::Clock as ElapsedClock, pairing::wire::NativePairingStatus, relay::RelayAddress,
 };

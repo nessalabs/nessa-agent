@@ -11,6 +11,7 @@ pub const MAX_PAGE_RECORDS: usize = 100;
 pub const MAX_PAGE_WIRE_BYTES: usize = 56 * 1024;
 
 const RECORD_FRAME_BYTES: usize = 160;
+const MAX_FIRST_DELETIONS: u64 = 1 << 48;
 
 const _: () = assert!(
     MAX_PAGE_WIRE_BYTES
@@ -35,7 +36,7 @@ fn signed(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::RecordsExhausted)
 }
 
-fn shelf(connection: &Connection, app: &ExtensionAppId) -> Result<Shelf, StoreError> {
+fn shelf(connection: &Connection, app: &ExtensionAppId) -> Result<Option<Shelf>, StoreError> {
     let installed: bool = connection.query_row(
         "SELECT EXISTS (SELECT 1 FROM installed_apps WHERE app_id = ?1)",
         [app.as_str()],
@@ -58,8 +59,16 @@ fn shelf(connection: &Connection, app: &ExtensionAppId) -> Result<Shelf, StoreEr
                 })
             },
         )
-        .optional()?
-        .unwrap_or_default())
+        .optional()?)
+}
+
+fn begun(connection: &Connection) -> Result<Shelf, StoreError> {
+    let deletions = connection.query_row(
+        "SELECT abs(random() % ?1)",
+        [signed(MAX_FIRST_DELETIONS)?],
+        |row| unsigned(row, 0),
+    )?;
+    Ok(Shelf::begun(deletions))
 }
 
 fn held(
@@ -119,7 +128,11 @@ impl InstalledAppStore {
         writer: &RecordWriter,
     ) -> Result<u64, StoreError> {
         let transaction = self.connection.transaction()?;
-        let next = shelf(&transaction, app)?
+        let shelf = match shelf(&transaction, app)? {
+            Some(shelf) => shelf,
+            None => begun(&transaction)?,
+        };
+        let next = shelf
             .write(held(&transaction, app, key)?, expected, value.bytes())
             .map_err(StoreError::Record)?;
         let chat = match writer {
@@ -153,6 +166,7 @@ impl InstalledAppStore {
         let transaction = self.connection.transaction()?;
         let held = held(&transaction, app, key)?;
         let next = shelf(&transaction, app)?
+            .unwrap_or_default()
             .delete(held, expected)
             .map_err(StoreError::Record)?;
         let (Some(next), Some(held)) = (next, held) else {
@@ -190,7 +204,7 @@ impl InstalledAppStore {
         cursor: Option<nessa_apps_core::record::Cursor>,
     ) -> Result<RecordPage, StoreError> {
         let transaction = self.connection.transaction()?;
-        let shelf = shelf(&transaction, app)?;
+        let shelf = shelf(&transaction, app)?.unwrap_or_default();
         let (after, restarted) = match shelf.resume(cursor) {
             Resume::After(revision) => (revision, false),
             Resume::Restart => (0, true),

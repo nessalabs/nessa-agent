@@ -1,54 +1,66 @@
-import { NessaRpcError, type ArtifactLibraryParams } from "@nessa/client"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { LibraryRefused, type LibraryAsk } from "../../model/artifact-library"
 import { artifactIn } from "../../model/artifacts"
-import { artifactsGateway, type ArtifactsClient } from "./artifacts-gateway"
+import type { ClientGroups } from "@nessa/client/internal"
+import { artifactsGateway } from "./artifacts-gateway"
 import { gatewayChannel } from "./gateway-views"
 
+const chatId = "00000000-0000-4000-8000-000000000001"
+const reportId = "a".repeat(32)
+const threadId = "b".repeat(32)
+const digest = `sha256:${"d".repeat(64)}`
+
 const row = {
-  conversationId: "c1",
-  artifactId: "a1",
+  sessionId: chatId,
+  artifactId: reportId,
   name: "report.md",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   kind: "document",
   size: 10,
   version: 1,
-  digest: "d",
-  recordedAt: 1,
+  digest,
+  recordedAtMs: 1,
   publisher: "agent",
   reach: "own",
+  revision: 1,
 } as const
 
-function gatewayAnswering(answer: (params: ArtifactLibraryParams) => Promise<unknown>) {
-  const asked: ArtifactLibraryParams[] = []
-  const client = {
-    artifacts: {
-      library: (params: ArtifactLibraryParams) => {
-        asked.push(params)
-        return answer(params)
-      },
-    },
-    attachments: {},
-  } as unknown as ArtifactsClient
-  const source = artifactsGateway(
-    () => Promise.resolve(client),
-    () => Promise.resolve(),
-  )
-  return { source, asked }
+type ArtifactCommentResult = Awaited<ReturnType<ClientGroups["artifacts"]["addComment"]>>
+type ConversationArtifact = Awaited<
+  ReturnType<ClientGroups["artifacts"]["get"]>
+>["artifact"]
+
+const refuses = (code: string) => () => {
+  throw refusing(code)
 }
+
+function over(answers: Answers) {
+  const { calls, asked } = answeringClient(answers)
+  const source = artifactsGateway(
+    async () => ({ ...calls, files: { upload: unused } }),
+    async () => {},
+  )
+  return { source, asked: () => asked.map(({ params }) => params) }
+}
+
+async function unused(): Promise<never> {
+  throw new Error("nothing is uploaded here")
+}
+
+const library = (answer: NonNullable<Answers["artifacts.list"]>) =>
+  over({ "artifacts.list": answer })
 
 const first: LibraryAsk = { sort: "newest", limit: 60 }
 
 describe("library through the gateway adapter", () => {
   it("[LIBRARY-021] names the default project by the gateway's id and gives rows the index's", async () => {
-    const { source, asked } = gatewayAnswering(() =>
-      Promise.resolve({
-        rows: [row, { ...row, artifactId: "a2", channelId: "ch_abcdefghij" }],
-        whole: true,
-      }),
-    )
+    const { source, asked } = library(() => ({
+      items: [row, { ...row, artifactId: "2".repeat(32), projectId: "ch_abcdefghij" }],
+      whole: true,
+    }))
     const page = await source.library("local", { ...first, channelId: gatewayChannel.id })
-    expect(asked[0]?.channelId).toBe("default")
+    expect(asked()[0]).toMatchObject({ projectId: "default" })
     expect(page.rows.map((each) => each.channelId)).toEqual([
       gatewayChannel.id,
       "ch_abcdefghij",
@@ -56,32 +68,28 @@ describe("library through the gateway adapter", () => {
   })
 
   it("[LIBRARY-021] passes a project channel through unchanged", async () => {
-    const { source, asked } = gatewayAnswering(() =>
-      Promise.resolve({ rows: [], whole: true }),
-    )
+    const { source, asked } = library(() => ({ items: [], whole: true }))
     await source.library("local", { ...first, channelId: "ch_abcdefghij" })
     await source.library("local", first)
-    expect(asked.map((each) => each.channelId)).toEqual(["ch_abcdefghij", undefined])
+    expect(asked()).toEqual([{ ...first, projectId: "ch_abcdefghij" }, first])
   })
 
   it("[PLUGIN-010|unit|library-filters-by-app] asks for an app's artifacts and keeps each row's app and the apps that exist", async () => {
-    const { source, asked } = gatewayAnswering(() =>
+    const { source, asked } = library(() =>
       Promise.resolve({
-        rows: [{ ...row, publisher: "person", app: "student-workspace" }, row],
+        items: [{ ...row, publisher: "person", plugin: "student-workspace" }, row],
         whole: true,
-        apps: ["notes", "student-workspace"],
+        plugins: ["notes", "student-workspace"],
       }),
     )
     const page = await source.library("local", { ...first, app: "student-workspace" })
-    expect(asked[0]?.app).toBe("student-workspace")
+    expect(asked()[0]).toMatchObject({ plugin: "student-workspace" })
     expect(page.rows.map((each) => each.app)).toEqual(["student-workspace", undefined])
     expect(page.apps).toEqual(["notes", "student-workspace"])
   })
 
   it("[LIBRARY-024] reads invalid_request as a stale cursor only when a cursor was sent", async () => {
-    const { source } = gatewayAnswering(() =>
-      Promise.reject(new NessaRpcError("invalid_request", "bad")),
-    )
+    const { source } = library(refuses("invalid_request"))
     const refusalOf = (ask: LibraryAsk) =>
       source.library("local", ask).then(
         () => "answered",
@@ -93,22 +101,18 @@ describe("library through the gateway adapter", () => {
     )
   })
 
-  it("[LIBRARY-024] reads method_unavailable from a shared store as unavailable", async () => {
-    const { source } = gatewayAnswering(() =>
-      Promise.reject(new NessaRpcError("method_unavailable", "shared")),
-    )
+  it("[LIBRARY-024] reads not_supported from a shared store as unavailable", async () => {
+    const { source } = library(refuses("not_supported"))
     await expect(source.library("local", first)).rejects.toMatchObject({
       refusal: "unavailable",
     })
   })
 
-  it("[LIBRARY-025|unit|a-recent-row-without-its-key-fails-the-page] takes a recent page with a row missing recentAt as failed", async () => {
-    const { source } = gatewayAnswering((params) =>
-      Promise.resolve({
-        rows: [params.sort === "recent" ? row : { ...row, recentAt: 5 }],
-        whole: true,
-      }),
-    )
+  it("[LIBRARY-025|unit|a-recent-row-without-its-key-fails-the-page] takes a recent page with a row missing recentAtMs as failed", async () => {
+    const { source } = library((params) => ({
+      items: [params.sort === "recent" ? row : { ...row, recentAtMs: 5 }],
+      whole: true,
+    }))
     await expect(
       source.library("local", { ...first, sort: "recent" }),
     ).rejects.toMatchObject({ refusal: "failed" })
@@ -116,106 +120,85 @@ describe("library through the gateway adapter", () => {
   })
 
   it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the artifact's gateway and swallows a refusal", async () => {
-    const asked: unknown[] = []
-    const client = {
-      artifacts: {
-        opened: (params: unknown) => {
-          asked.push(params)
-          return Promise.reject(new NessaRpcError("forbidden", "no"))
-        },
-      },
-      attachments: {},
-    } as unknown as ArtifactsClient
-    const source = artifactsGateway(
-      () => Promise.resolve(client),
-      () => Promise.resolve(),
-    )
-    await expect(source.opened(artifactIn("c1", "a1"))).resolves.toBeUndefined()
-    expect(asked).toEqual([{ conversationId: "c1", artifactId: "a1" }])
+    const { source, asked } = over({ "artifacts.markOpened": refuses("not_allowed") })
+    await expect(source.opened(artifactIn(chatId, reportId))).resolves.toBeUndefined()
+    expect(asked()).toEqual([{ sessionId: chatId, artifactId: reportId }])
   })
 
   it("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] asks again without the chat only when the chat is what is missing", async () => {
     const asked: unknown[] = []
-    const refusing = (code: string, alone: () => Promise<unknown>) =>
-      artifactsGateway(
-        () =>
-          Promise.resolve({
-            artifacts: {
-              comment: (params: { conversationId?: string }) => {
-                asked.push(params.conversationId)
-                return params.conversationId === undefined
-                  ? alone()
-                  : Promise.reject(new NessaRpcError(code, "no"))
-              },
-            },
-            attachments: {},
-          } as unknown as ArtifactsClient),
-        () => Promise.resolve(),
-      )
+    const failing = (code: string, alone: () => ArtifactCommentResult) =>
+      over({
+        "artifacts.addComment": (params) => {
+          asked.push(params.sessionId)
+          return params.sessionId === undefined ? alone() : refuses(code)()
+        },
+      }).source
     const comment = { version: 1, text: "Shorter" }
-    const written = {
+    const written: ArtifactCommentResult = {
+      requestId: "r1",
       comment: {
-        commentId: "m1",
+        commentId: threadId,
+        artifactId: reportId,
         version: 1,
-        author: { kind: "person", person: "p" },
+        outdated: false,
+        author: { kind: "person", person: "p", surface: "s" },
+        text: "Shorter",
+        createdAtMs: 1,
         replies: [],
+        replyCount: 0,
+        resolved: false,
       },
-      change: 4,
+      revision: 4,
     }
-    const kept = refusing("conversation_deleted", () => Promise.resolve(written))
-    expect(await kept.comment(artifactIn("c1", "a1"), "r1", comment)).toEqual({
-      commentId: "m1",
+    const kept = failing("session_deleted", () => written)
+    expect(await kept.comment(artifactIn(chatId, reportId), "r1", comment)).toEqual({
+      commentId: threadId,
       change: 4,
     })
-    expect(asked.splice(0)).toEqual(["c1", undefined])
-    const busy = refusing("rate_limited", () => Promise.resolve(written))
-    expect(await busy.comment(artifactIn("c1", "a1"), "r2", comment)).toEqual({
+    expect(asked.splice(0)).toEqual([chatId, undefined])
+    const busy = failing("rate_limited", () => written)
+    expect(await busy.comment(artifactIn(chatId, reportId), "r2", comment)).toEqual({
       refused: "rate-limited",
     })
-    expect(asked.splice(0)).toEqual(["c1"])
-    const gone = refusing("artifact_not_found", () =>
-      Promise.reject(new NessaRpcError("invalid_request", "guests may not")),
-    )
-    expect(await gone.comment(artifactIn("c1", "a1"), "r3", comment)).toEqual({
+    expect(asked.splice(0)).toEqual([chatId])
+    const gone = failing("artifact_not_found", refuses("invalid_request"))
+    expect(await gone.comment(artifactIn(chatId, reportId), "r3", comment)).toEqual({
       refused: "not-found",
     })
-    const unsure = refusing("conversation_deleted", () =>
-      Promise.reject(new NessaRpcError("rate_limited", "later")),
-    )
-    expect(await unsure.comment(artifactIn("c1", "a1"), "r5", comment)).toEqual({
+    const unsure = failing("session_deleted", refuses("rate_limited"))
+    expect(await unsure.comment(artifactIn(chatId, reportId), "r5", comment)).toEqual({
       refused: "rate-limited",
     })
     asked.splice(0)
-    await kept.comment({ gatewayId: "local", artifactId: "a1" }, "r4", comment)
+    await kept.comment({ gatewayId: "local", artifactId: reportId }, "r4", comment)
     expect(asked).toEqual([undefined])
   })
 })
 
 describe("an artifact's newest version through the gateway adapter", () => {
-  const record = (version: number, commentId?: string) => ({
-    artifactId: "a1",
+  const record = (version: number, commentId?: string): ConversationArtifact => ({
+    artifactId: reportId,
     version,
     name: "plan.md",
-    digest: `d${version}`,
-    mimeType: "text/markdown",
+    digest,
+    mediaType: "text/markdown",
     size: 10,
     source: { kind: "lease", lease: "l1" },
-    actor: { kind: "agent", person: "p", executionId: "e1" },
-    recordedAt: version,
+    actor: { kind: "agent", person: "p", surface: "s", turnId: "e1" },
+    recordedAtMs: version,
     ...(commentId ? { commentId } : {}),
   })
-  const reading = (versions: unknown[]) =>
-    artifactsGateway(
-      () =>
-        Promise.resolve({
-          artifacts: {
-            versions: () => Promise.resolve({ artifactId: "a1", versions, change: 7 }),
-          },
-          attachments: {},
-        } as unknown as ArtifactsClient),
-      () => Promise.resolve(),
-    )
-  const key = artifactIn("c1", "a1")
+  const reading = (versions: ConversationArtifact[]) =>
+    over({
+      "artifacts.listVersions": () => ({
+        artifactId: reportId,
+        items: versions,
+        revision: 7,
+        more: false,
+      }),
+    }).source
+  const key = artifactIn(chatId, reportId)
 
   it("[ARTIFACT-018] reads the newest version and every version made for a thread", async () => {
     const answer = await reading([
@@ -229,11 +212,27 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(answer.change).toBe(7)
   })
 
+  it("[ARTIFACT-024|test|reads-every-page] reads every page of the versions, and shows the last one of the last page", async () => {
+    const every = [record(1, "c".repeat(32)), record(2), record(3), record(4), record(5)]
+    const { source } = over({
+      "artifacts.listVersions": ({ after = 0 }) => ({
+        artifactId: reportId,
+        items: every.slice(after, after + 2),
+        revision: 7 + after,
+        more: after + 2 < every.length,
+      }),
+    })
+    const answer = await source.newest(key)
+    expect(answer.version.version).toBe(5)
+    expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 1 }])
+    expect(answer.change).toBe(11)
+  })
+
   it("[PLUGIN-010] reads an app's version as the person with the app beside them", async () => {
     const answer = await reading([
       {
         ...record(1),
-        source: { kind: "app", app: "student-workspace" },
+        source: { kind: "plugin", plugin: "student-workspace" },
         actor: { kind: "person", person: "p", surface: "s" },
       },
     ]).newest(key)
@@ -246,50 +245,40 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(agent.version.author.app).toBeUndefined()
   })
 
-  it.each(["conversation_not_found", "conversation_deleted", "artifact_not_found"])(
+  it.each(["session_not_found", "session_deleted", "artifact_not_found"])(
     "[LIBTAB-010|unit|an-artifact-gone-with-its-chat] reads %s as an artifact that is not there",
     async (code) => {
-      const source = artifactsGateway(
-        () =>
-          Promise.resolve({
-            artifacts: { versions: () => Promise.reject(new NessaRpcError(code, "no")) },
-            attachments: {},
-          } as unknown as ArtifactsClient),
-        () => Promise.resolve(),
-      )
+      const { source } = over({ "artifacts.listVersions": refuses(code) })
       await expect(source.newest(key)).rejects.toMatchObject({ refusal: "not-found" })
     },
   )
 
   it("[APPRIGHT-009|test|named-with-its-person] reads an app's comment and reply as the person with the app beside them", async () => {
-    const author = { kind: "person", person: "p", surface: "app:notes", app: "notes" }
-    const written = { author, text: "Say more.", createdAt: 1 }
-    const source = artifactsGateway(
-      () =>
-        Promise.resolve({
-          artifacts: {
-            comments: () =>
-              Promise.resolve({
-                artifactId: "a1",
-                comments: [
-                  {
-                    commentId: "c1",
-                    artifactId: "a1",
-                    version: 1,
-                    outdated: false,
-                    replies: [{ replyId: "r1", ...written }],
-                    replyCount: 1,
-                    resolved: false,
-                    ...written,
-                  },
-                ],
-                change: 1,
-              }),
+    const author = {
+      kind: "person",
+      person: "p",
+      surface: "app:notes",
+      plugin: "notes",
+    } as const
+    const written = { author, text: "Say more.", createdAtMs: 1 }
+    const { source } = over({
+      "artifacts.listComments": () => ({
+        artifactId: reportId,
+        items: [
+          {
+            commentId: threadId,
+            artifactId: reportId,
+            version: 1,
+            outdated: false,
+            replies: [{ replyId: "e".repeat(32), ...written }],
+            replyCount: 1,
+            resolved: false,
+            ...written,
           },
-          attachments: {},
-        } as unknown as ArtifactsClient),
-      () => Promise.resolve(),
-    )
+        ],
+        revision: 1,
+      }),
+    })
     const { comments } = await source.comments(key)
     const shown = { kind: "person", person: "p", app: "notes" }
     expect(comments[0]?.author).toEqual(shown)

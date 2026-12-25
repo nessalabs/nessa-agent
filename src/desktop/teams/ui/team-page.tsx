@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, type ReactNode } from "react"
-import { groupRefusal, personRefusal } from "@nessa/client"
+import { groupRefusal, personRefusal } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import {
   DropdownMenu,
@@ -27,6 +27,7 @@ import { refusalText } from "./refusal-text"
 import { PeopleSection, type PeopleList } from "./people-section"
 import { TeamMark } from "./team-marks"
 import "./teams.css"
+import { composing } from "../../ui/composing"
 
 type TeamPageProps = {
   tree: TeamTree
@@ -242,9 +243,9 @@ function OneTeamPage({
             Teams
           </button>
           {above.slice(1).map((each) => (
-            <span key={each.id} className="teams-crumb-step">
+            <span key={each.groupId} className="teams-crumb-step">
               <DesktopIcon name="chevronRight" />
-              <button type="button" onClick={() => onOpenTeam(each.id)}>
+              <button type="button" onClick={() => onOpenTeam(each.groupId)}>
                 {each.name}
               </button>
             </span>
@@ -264,7 +265,7 @@ function OneTeamPage({
                   if (document.hasFocus()) commit()
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return
+                  if (composing(event)) return
                   if (event.key === "Enter") commit()
                   if (event.key === "Escape") {
                     event.preventDefault()
@@ -362,7 +363,7 @@ function OneTeamPage({
                   if (document.hasFocus()) commit()
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return
+                  if (composing(event)) return
                   if (event.key === "Enter") commit()
                   if (event.key === "Escape") {
                     event.preventDefault()
@@ -418,10 +419,10 @@ function OneTeamPage({
           <div className="teams-card">
             {inside.map((child) => (
               <button
-                key={child.id}
+                key={child.groupId}
                 type="button"
                 className="teams-item"
-                onClick={() => onOpenTeam(child.id)}
+                onClick={() => onOpenTeam(child.groupId)}
               >
                 <TeamMark name={child.name} />
                 <span className="teams-row-text">

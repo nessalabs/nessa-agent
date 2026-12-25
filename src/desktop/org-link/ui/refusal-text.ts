@@ -1,11 +1,11 @@
-import { orgLinkRefusal, orgRefusal } from "@nessa/client"
+import { orgLinkRefusal, orgRefusal } from "@nessa/client/internal"
 
 const retry = "That didn't go through. Try again."
 
 /** The words for a refused link or unlink, by the code of whichever gateway refused it. */
 export function linkRefusalText(error: unknown): string {
   const link = orgLinkRefusal(error)
-  if (link === "org_mismatch")
+  if (link === "organization_mismatch")
     return "This Mac is linked to another organization. Unlink it there first."
   if (link === "person_mismatch")
     return "Someone else linked this Mac. Only they can link it again."

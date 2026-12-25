@@ -23,9 +23,10 @@ export function useAppFolder(): (() => void) | undefined {
           const pkg = { ...chosen, assets: [...chosen.assets] }
           const review = await from.review(pkg)
           const held = (await from.installed()).find(
-            ({ appId }) => appId === review.appId,
+            ({ pluginId: appId }) => appId === review.pluginId,
           )
-          if (held && !setupIsLive(held.setup)) throw new AppUnfinishedError(held.appId)
+          if (held && !setupIsLive(held.setup))
+            throw new AppUnfinishedError(held.pluginId)
           const placed = held
             ? await update(gateway, pkg)
             : await setUp(gateway, pkg, review)

@@ -4,6 +4,7 @@ import type { Page } from "playwright"
 import type { CheckContext } from "../src/index.ts"
 import { chat } from "../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../turns/turns.ts"
+import { newChat, sendText } from "../src/client-steps.ts"
 
 const ASK = {
   question: "Ship the payments release on Friday?",
@@ -231,29 +232,26 @@ export async function runDecisionOverviewStory(
   const client = await people.owner.app()
   const codex = world.agent("codex")
   const catalog = await client.agents.list()
-  const codexAgent = catalog.agents.find((each) => each.agent === "codex")
+  const codexAgent = catalog.items.find((each) => each.agent === "codex")
   const model =
     codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-  const createdChannel = await client.channels.create({
-    requestId: `payments-${browser}-${randomUUID()}`,
-    name: "payments",
-    agent: "codex",
-    model,
-    coordinator: false,
-  })
-  const created = await client.conversation.create({
-    conversationId: randomUUID(),
+  const createdChannel = (
+    await client.projects.create(
+      { name: "payments", agent: "codex", model, coordinator: false },
+      { requestId: `payments-${browser}-${randomUUID()}` },
+    )
+  ).project
+  const created = await newChat(client, {
+    sessionId: randomUUID(),
     requestId: randomUUID(),
     agent: "codex",
-    channelId: createdChannel.channelId,
+    projectId: createdChannel.projectId,
   })
-  const conversationId = created.conversationId
+  const conversationId = created.sessionId
   await codex.queueTurn({
     steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }],
   })
-  await client.conversation.submit(
-    client.conversation.prepare(conversationId, "chat asking about Friday release"),
-  )
+  await sendText(client, conversationId, "chat asking about Friday release")
   await waitForTurn(
     client,
     conversationId,
@@ -276,12 +274,12 @@ export async function runDecisionOverviewStory(
     ],
   })
   const before = new Set(
-    (await client.conversation.read(conversationId)).messages.map(
-      (each) => each.executionId,
+    (await client.sessions.get({ sessionId: conversationId })).messages.map(
+      (each) => each.turnId,
     ),
   )
   const prompt = "ask about Friday release"
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+  await sendText(client, conversationId, prompt)
   const { view: asked } = await waitForTurn(
     client,
     conversationId,
@@ -291,8 +289,8 @@ export async function runDecisionOverviewStory(
     "ask_owner turn to complete",
   )
 
-  const ask = (await client.conversation.list({})).conversations.find(
-    (each) => each.conversationId === conversationId,
+  const ask = (await client.sessions.list()).items.find(
+    (each) => each.sessionId === conversationId,
   )?.ask
   assert.ok(ask, "conversation row carries the ask")
 
@@ -315,7 +313,7 @@ export async function runDecisionOverviewStory(
       .click({ timeout: STEP_MS })
     await decidePage.locator("[data-decisions-send]").click({ timeout: STEP_MS })
 
-    const seen = new Set(asked.messages.map((each) => each.executionId))
+    const seen = new Set(asked.messages.map((each) => each.turnId))
     await waitForTurn(
       client,
       conversationId,
@@ -396,7 +394,7 @@ export async function runDecisionOverviewStory(
     await window.page.keyboard.press("Enter")
 
     const scopedOverview = view.locator(
-      `[data-decisions-overview="${createdChannel.channelId}"]`,
+      `[data-decisions-overview="${createdChannel.projectId}"]`,
     )
     await scopedOverview.waitFor({ state: "visible", timeout: STEP_MS })
     const recentText = await scopedOverview.locator("[data-decisions-recent]").innerText()

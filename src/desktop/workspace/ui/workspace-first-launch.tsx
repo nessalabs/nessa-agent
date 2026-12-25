@@ -50,7 +50,6 @@ export function WorkspaceFirstLaunch({
       className="workspace-first-launch"
       data-cover="workspace-first-launch"
       data-workspace-first-launch={step}
-      data-tauri-drag-region
       aria-label="Choose your workspace"
     >
       <div className="workspace-first-launch-body">

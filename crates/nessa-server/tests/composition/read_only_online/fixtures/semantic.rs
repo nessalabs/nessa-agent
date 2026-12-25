@@ -7,29 +7,25 @@ use crate::conversation::application::{
     ConversationService, ProviderSessionErasers, RequestedConversation, SubmissionMode,
     SubmittedMessage,
 };
-use crate::conversation::infrastructure::LocalConversationStore;
 use crate::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, MemorySummaries,
     Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
     DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_projection::retained_view;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationView;
-use nessa_protocol::product::generated::AgentsListResult;
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionSnapshot, SessionStorage, SubmissionAcknowledgement,
-};
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionOutcome, InvocationStage, MessageChunk,
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::{
+use nessa_sdk::executions::ExecutionUpdate;
+use nessa_sdk::executions::{ExecutionOutcome, InvocationStage, MessageChunk};
+use nessa_sdk::permissions::PermissionCaller;
+use nessa_sdk::session_storage::{
     RecordStorage, RuntimeMessageCommitClock, TranscriptCheckpoint, TranscriptFold,
 };
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::sessions::{SessionSnapshot, SessionStorage, SubmissionAcknowledgement};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationView;
 use nessa_sync::replication::application::RecordSource;
 use nessa_sync::replication::domain::{Id, PageRequest};
 use nessa_sync::replication::infrastructure::MAX_PAGE_PAYLOAD;
@@ -120,7 +116,7 @@ fn service(
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         None,
@@ -138,7 +134,7 @@ pub(super) fn catalog() -> AgentsListResult {
 /// As [`catalog`], with Claude's one model named `model`.
 pub(super) fn catalog_for(model: &str) -> AgentsListResult {
     serde_json::from_value(json!({
-        "agents": [{
+        "items": [{
             "agent": "claude",
             "launchSource": "default",
             "defaultModel": model,

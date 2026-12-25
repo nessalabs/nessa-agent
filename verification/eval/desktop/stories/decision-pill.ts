@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ASK = {
   question: "Retry failed webhooks in place, or through a queue?",
@@ -59,7 +60,7 @@ export default story(
       socket.on("framesent", (frame) => {
         const text =
           typeof frame.payload === "string" ? frame.payload : frame.payload.toString()
-        if (text.includes("expectedAskId")) answers.push(text)
+        if (text.includes("ifAskId")) answers.push(text)
       })
     })
     try {
@@ -81,14 +82,12 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       const prompt = "ask how to retry webhooks"
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       const { view: asked } = await waitForTurn(
         client,
         conversationId,
@@ -98,8 +97,8 @@ export default story(
         "ask_owner turn to complete",
       )
       const rowAsk = async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
+        (await client.sessions.list()).items.find(
+          (each) => each.sessionId === conversationId,
         )?.ask
       const ask = await waitFor(
         rowAsk,
@@ -150,7 +149,7 @@ export default story(
       })
       await window.page.keyboard.press("a")
       await page.locator("[data-decisions-send]").click({ timeout: STEP_MS })
-      const seen = new Set(asked.messages.map((each) => each.executionId))
+      const seen = new Set(asked.messages.map((each) => each.turnId))
       const { turn } = await waitForTurn(
         client,
         conversationId,

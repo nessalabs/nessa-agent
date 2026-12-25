@@ -13,7 +13,7 @@ one of a rule's required scenarios only through a tag in
 
 ```json
 "usageSummary": [
-  { "rule": "USESUM-003", "scenario": "member-refused", "says": "a member reading usage.summary answered" }
+  { "rule": "USESUM-003", "scenario": "member-refused", "says": "a member reading usage.getSummary answered" }
 ]
 ```
 

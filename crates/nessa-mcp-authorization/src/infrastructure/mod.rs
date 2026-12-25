@@ -5,7 +5,6 @@
 //! ```text
 //! AuthorizationOwner ──▶ LoopbackCallback / HttpsOAuth / FileRecords
 //! FileRecords / FileAuthorizationAudit -> instance admission -> owned blocking job
-//! TransportAuthorization ──bearer──▶ HttpSession
 //! ```
 //!
 //! LoopbackCallback owns bounded, concurrently framed socket readers and a
@@ -27,7 +26,6 @@ mod memory;
 #[path = "../../../nessa-local-storage/tests/support/physical_operation.rs"]
 mod physical_tests;
 mod records;
-mod transport;
 
 pub use audit::FileAuthorizationAudit;
 pub use callback::LoopbackCallback;
@@ -35,4 +33,3 @@ pub use clock::{OsEntropy, SystemAuthClock};
 pub use https::HttpsOAuth;
 pub use memory::{MemoryAuthorization, ScriptedCallback};
 pub use records::{FileRecords, SecretStore};
-pub use transport::TransportAuthorization;

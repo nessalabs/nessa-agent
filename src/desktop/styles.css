@@ -68,6 +68,11 @@ body {
   --desktop-radius-md: 12px;
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
   --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
+  --desktop-control-edge: calc(var(--desktop-gutter) + var(--desktop-control-inset));
+  --desktop-titlebar-height: calc(
+    2 * var(--desktop-control-edge) + var(--desktop-control-size)
+  );
+  --nessa-viewer-top: calc(var(--desktop-titlebar-height) + 10px);
 }
 
 /*
@@ -82,15 +87,6 @@ body {
    */
   --desktop-page-top: 24px;
   --desktop-page-width: 720px;
-  /*
-   * Corner controls sit the same distance from a pane's top and side edges,
-   * and their corners are concentric with the pane's: inner radius is the
-   * pane's radius minus that distance. Everything below derives from these.
-   */
-  --desktop-control-edge: calc(var(--desktop-gutter) + var(--desktop-control-inset));
-  --desktop-titlebar-height: calc(
-    2 * var(--desktop-control-edge) + var(--desktop-control-size)
-  );
   --desktop-window-controls-inset: var(--desktop-control-edge);
   /*
    * The titlebar's safe area: where the window's own controls end — the
@@ -809,8 +805,8 @@ html:not(.dark) [data-surface] {
 /* Customize waits in the header's corner, quiet until the header is pointed at. */
 .desktop-header-controls {
   position: absolute;
-  top: 10px;
   right: 24px;
+  bottom: calc(28px + 14px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -826,13 +822,16 @@ html:not(.dark) [data-surface] {
   opacity: 1;
 }
 
-.desktop-header-customize {
+.desktop-header-customize,
+.desktop-header-refusal {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   background: color-mix(in oklab, var(--background) 45%, transparent);
 }
 
 .desktop-header-refusal {
+  padding: 6px 10px;
+  border-radius: var(--desktop-radius-pill);
   font-size: 12px;
   color: color-mix(in oklab, var(--foreground) 60%, transparent);
 }
@@ -1142,6 +1141,7 @@ html:not(.dark) [data-surface] {
 }
 
 .desktop-composer {
+  --desktop-composer-field-height: 40vh;
   container-type: inline-size;
   border-radius: 24px;
   /* Logical sides, so a notice's mark hangs in the start padding either way. */
@@ -1209,7 +1209,7 @@ html:not(.dark) [data-surface] {
   height: 16px;
 }
 
-.desktop-composer textarea {
+.desktop-composer [data-composer-field] {
   display: block;
   width: 100%;
   resize: none;
@@ -1222,9 +1222,10 @@ html:not(.dark) [data-surface] {
   letter-spacing: -0.005em;
   line-height: 1.55;
   min-height: 72px;
+  padding: 0;
   /* Grows with what is typed, then scrolls. */
   field-sizing: content;
-  max-height: 40vh;
+  max-height: var(--desktop-composer-field-height);
 }
 
 /*
@@ -1240,11 +1241,11 @@ html:not(.dark) [data-surface] {
   border-radius: var(--desktop-radius-xl);
 }
 
-.desktop-composer[data-size="compact"] textarea {
+.desktop-composer[data-size="compact"] [data-composer-field] {
   flex: 1;
   min-width: 0;
   min-height: 32px;
-  max-height: none;
+  --desktop-composer-field-height: none;
   padding: 7px 0;
   font-size: var(--desktop-text-read);
   line-height: 18px;
@@ -1289,6 +1290,7 @@ html:not(.dark) [data-surface] {
 }
 
 .desktop-home[data-page] .desktop-composer {
+  --desktop-composer-field-height: none;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -1316,8 +1318,7 @@ html:not(.dark) [data-surface] {
   );
 }
 
-.desktop-home[data-page] .desktop-composer textarea {
-  max-height: none;
+.desktop-home[data-page] .desktop-composer [data-composer-field] {
   padding-top: 20px;
   padding-bottom: 32px;
   font-size: 16.5px;
@@ -1335,34 +1336,41 @@ html:not(.dark) [data-surface] {
  * no track, brightening under the pointer.
  */
 .desktop-composer-body,
-.desktop-composer textarea {
+.desktop-composer [data-composer-field] {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
 }
 
 .desktop-composer-body::-webkit-scrollbar,
-.desktop-composer textarea::-webkit-scrollbar {
+.desktop-composer [data-composer-field]::-webkit-scrollbar {
   width: 10px;
 }
 
 .desktop-composer-body::-webkit-scrollbar-track,
-.desktop-composer textarea::-webkit-scrollbar-track {
+.desktop-composer [data-composer-field]::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .desktop-composer-body::-webkit-scrollbar-thumb,
-.desktop-composer textarea::-webkit-scrollbar-thumb {
+.desktop-composer [data-composer-field]::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: var(--desktop-radius-pill);
   background: color-mix(in oklab, var(--foreground) 20%, transparent) padding-box;
 }
 
 .desktop-composer-body::-webkit-scrollbar-thumb:hover,
-.desktop-composer textarea::-webkit-scrollbar-thumb:hover {
+.desktop-composer [data-composer-field]::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
-.desktop-composer textarea::placeholder {
+.desktop-composer [data-slot="chat-composer-chip"] {
+  --accent: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --nessa-text-selection: color-mix(in oklab, var(--desktop-light-edge) 32%, transparent);
+  --nessa-text-selection-foreground: var(--foreground);
+}
+
+.desktop-composer [data-composer-field]::placeholder,
+.desktop-composer [data-composer-field][data-empty="true"]::before {
   color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 

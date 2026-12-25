@@ -1,17 +1,11 @@
+import { productAreas } from "./areas.mjs"
+
 export const pairingDirectory = "crates/nessa-auth/src/domain/pairing/value_objects"
 
 export const protocolOutputs = {
   typescript: {
     path: "packages/nessa-client/src/generated/protocol.ts",
     envKey: "NESSA_PROTOCOL_OUT",
-  },
-  typescriptCatalog: {
-    path: "packages/nessa-client/src/generated/catalog.ts",
-    envKey: "NESSA_PROTOCOL_CATALOG_TS_OUT",
-  },
-  rustCatalog: {
-    path: "crates/nessa-protocol/src/protocol/generated_catalog.rs",
-    envKey: "NESSA_PROTOCOL_CATALOG_RS_OUT",
   },
   rustTypes: {
     path: "crates/nessa-protocol/src/protocol/generated_types.rs",
@@ -27,7 +21,24 @@ export const productOutputs = {
   schema: "protocol/product/v1.json",
   typescript: "packages/nessa-client/src/generated/product.ts",
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
-  rust: "crates/nessa-protocol/src/product/generated.rs",
+  methodMap: "packages/nessa-client/src/generated/product-methods.ts",
+  methodRules: "packages/nessa-client/src/generated/product-method-rules.ts",
+  methodGroups: "packages/nessa-client/src/generated/product-groups.ts",
+  gatewayMethods: "crates/nessa-gateway/src/product/method_list.rs",
+  rustValues: "crates/nessa-product-values/src/generated.rs",
   appRights: "crates/nessa-types/src/app_rights.rs",
-  rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
+  permissions: "crates/nessa-types/src/permissions.rs",
 }
+
+export const contractSource = (area) => `crates/nessa-contract-${area}/src`
+
+export const sharedContractSource = "crates/nessa-product-values/src"
+
+const contractFile = /\/(shapes|methods|events|limits)\.rs$/
+
+export const isGeneratedContract = (path) =>
+  path === productOutputs.gatewayMethods ||
+  (contractFile.test(path) &&
+    [...productAreas.map(contractSource), sharedContractSource].some(
+      (folder) => path === `${folder}/${path.split("/").at(-1)}`,
+    ))

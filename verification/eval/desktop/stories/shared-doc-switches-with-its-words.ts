@@ -21,11 +21,11 @@ export default story(
       await world.server.restart({ env })
       const person = await people.owner.client()
       await signInToPages(person, abort)
-      const { code } = await person.vault.makeRecoveryCode()
-      await person.vault.confirmRecoveryCode(code)
-      await person.accountKey.create({ requestId: "make" })
+      const { code } = await person.account.createVaultRecoveryCode()
+      await person.account.confirmVaultRecoveryCode({ code })
+      await person.cloud.createAccountKey({}, { requestId: "make" })
       await waitFor(
-        () => person.accountKey.status(),
+        () => person.cloud.getAccountKeyStatus(),
         (status) => status.state === "ready",
         abort,
         "the account key to be ready",
@@ -40,17 +40,19 @@ export default story(
       await runTurn(owner, agent, chat, "write the plan", steps, "written", abort)
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
-      const { page } = await owner.pages.publish({
-        requestId: "publish-the-plan",
-        artifactId: plan.artifactId,
-        version: 1,
-        first: {
-          name: "plan",
-          access: "public",
-          options: { copies: false, searchable: false },
-          together: false,
+      const { page } = await owner.cloud.publishPage(
+        {
+          artifactId: plan.artifactId,
+          version: 1,
+          first: {
+            name: "plan",
+            access: "public",
+            options: { copies: false, searchable: false },
+            together: false,
+          },
         },
-      })
+        { requestId: "publish-the-plan" },
+      )
       const { pageId } = page.summary
       const wordsArrive = (room: string) =>
         waitFor(
@@ -60,20 +62,16 @@ export default story(
           "the words to be in the page's room",
         )
       const first = cloud.roomOf(pageId)
-      const shared = await owner.pages.setLive({
-        requestId: "together",
-        pageId,
-        expectedLiveChange: page.live.change,
-        together: true,
-      })
+      const shared = await owner.cloud.setPageLive(
+        { pageId, ifLiveRevision: page.live.revision, together: true },
+        { requestId: "together" },
+      )
       await wordsArrive(first)
 
-      const hidden = await owner.pages.setAccess({
-        requestId: "hide",
-        pageId,
-        expectedChange: shared.page.summary.change,
-        access: "private",
-      })
+      const hidden = await owner.cloud.setPageAccess(
+        { pageId, ifRevision: shared.page.summary.revision, access: "private" },
+        { requestId: "hide" },
+      )
       const second = cloud.roomOf(pageId)
       assert.notEqual(second, first, "a switch gives the page a new room")
       assert.notEqual(cloud.rooms.text(second), "", "the new room is filled")
@@ -81,13 +79,15 @@ export default story(
       assert.equal(cloud.live(pageId)?.mode, "private")
       assert.ok(!cloud.served(pageId, "index.html")?.includes(WORDS))
 
-      await owner.pages.setAccess({
-        requestId: "show",
-        pageId,
-        expectedChange: hidden.page.summary.change,
-        access: "public",
-        name: "plan",
-      })
+      await owner.cloud.setPageAccess(
+        {
+          pageId,
+          ifRevision: hidden.page.summary.revision,
+          access: "public",
+          name: "plan",
+        },
+        { requestId: "show" },
+      )
       const third = cloud.roomOf(pageId)
       assert.ok(![first, second].includes(third))
       await wordsArrive(third)

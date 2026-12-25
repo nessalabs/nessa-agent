@@ -89,7 +89,7 @@ const file: FilePart = {
   version: 1,
   name: "notes.md",
   digest: "notes-1",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   size: 9,
 }
 const words = "# One\n\n## Two\n"
@@ -136,7 +136,7 @@ async function shown({
         about: {
           ...file,
           name: "Kept notes.md",
-          recordedAt: 1,
+          recordedAtMs: 1,
           openedAt: 2,
           publisher: "agent",
         },
@@ -546,11 +546,11 @@ it("[DOCAWAY-005|test|listed-while-away] keeps a document's name once it is open
       about: {
         name: "notes.md",
         title: "One",
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         size: words.length,
         version: 1,
         digest: "notes-1",
-        recordedAt: expect.any(Number),
+        recordedAtMs: expect.any(Number),
         publisher: "agent",
         conversationId: "local:chat",
       },

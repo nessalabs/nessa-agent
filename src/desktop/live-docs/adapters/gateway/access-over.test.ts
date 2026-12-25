@@ -1,14 +1,14 @@
-import { DocErrorCode } from "@nessa/client"
+import { DocErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { refused } from "../../testing/docs-room"
 import { isAccessOver } from "./access-over"
 
 it.each([
   [DocErrorCode.ArtifactNotFound, true],
-  ["forbidden", true],
-  [DocErrorCode.TemporarilyUnavailable, false],
-  [DocErrorCode.NotAvailableYet, false],
-  ["unknown_method", false],
+  ["not_allowed", true],
+  ["busy", false],
+  [DocErrorCode.NotSupported, false],
+  ["not_supported", false],
 ])(
   "[DOCAWAY-003|test|can-not-tell] takes %s for the end of access: %s",
   (code, isOver) => {

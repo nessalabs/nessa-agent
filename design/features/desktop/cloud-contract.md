@@ -22,7 +22,7 @@ not say that a change is done and then show the old state.
   reads of `src/desktop/teams/model/team-reads.ts`.
 - Stand-ins: `src/desktop/{cloud,publish}/adapters/in-memory`.
 - The gateway's side: the `page.*`, `copies.*`, `accountKey.*` and
-  `nessaCloud.usage` methods. `src/desktop/cloud/adapters/gateway` reads usage,
+  `cloud.getUsage` methods. `src/desktop/cloud/adapters/gateway` reads usage,
   copies and the account key; `src/desktop/publish/adapters/gateway` connects
   `PublishSource` to `page.*`.
 
@@ -89,7 +89,7 @@ stateDiagram-v2
   Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, down-other-mode, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
 - **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
   Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
-- **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A read follows a change made here, a return to the window and a timer. The list of published pages is one computer's: at the page limit it is the list of the computer that holds the artifact.
+- **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A change that was sent again after a lost connection and then refused may still have happened. A read follows a change made here, a return to the window and a timer. The list of published pages is one computer's: at the page limit it is the list of the computer that holds the artifact.
   Required scenarios: pages-of-one-computer, refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat, merge-just-asked, one-answer
@@ -132,9 +132,9 @@ and the screens do not depend on how:
   computer is heard. There is no event for it yet, so an adapter asks again on a
   timer until there is one. `changed-elsewhere` in the shared checks holds it to
   that.
-- **Merging two versions.** The adapter turns `merge` into a `page.checkOut`
+- **Merging two versions.** The adapter turns `merge` into a `pages.createArtifact`
   over the newest version here and an ordinary message to the app's chat, both
-  under the press's id. `page.standing` names your version in `merging` until a
+  under the press's id. `pages.getStanding` names your version in `merging` until a
   newer one is saved, also when the window closed before the message went. The
   chat's own run then says which it is: working or waiting for the person is
   merging, idle is failed. A chat has 10 seconds to start after it was asked. `clash.change` is
@@ -144,41 +144,41 @@ and the screens do not depend on how:
   newer version is saved, the page has an ordinary version ready to publish.
 - **One answer about versions.** `building(page)` takes a page already read and
   answers the version ready to publish together with the clash. The gateway's
-  adapter takes both from one `page.standing`, so a version is never shown with
+  adapter takes both from one `pages.getStanding`, so a version is never shown with
   the clash of another one.
-- **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. A
+- **Bringing an app here.** `bring` is `pages.copy` or `pages.createArtifact`. A
   checkout, for `merge` too, sends the `access` that the change carries, which
   is what the screen showed, and never one read again at the press. Until
-  `page.checkOut` takes it, the adapter reads the page first and refuses with
+  `pages.createArtifact` takes it, the adapter reads the page first and refuses with
   `changed_since` when the two differ. The same
   request answers with the same artifact and version however often it is sent.
 - **Who published first.** `clash` names both people by id as well as by name, so
   their pictures match the ones in the list of people.
 - **Drafts.** `hasLive` says whether the version people see is in the draft.
 - **What an offer suggests.** No method answers it. An adapter makes the name
-  from the title, takes the longest name from the schema of `page.publish`, and
+  from the title, takes the longest name from the schema of `pages.publish`, and
   starts with the mock's first rules. Whether another computer is awake is
   optional, because no method says that either.
 - **One artifact by its id.** No method reads it, so the adapter walks
-  `artifact.library` until it finds it: O(artifacts) at worst for each read.
+  `artifacts.list` until it finds it: O(artifacts) at worst for each read.
 - **Whole lists.** `standing().computers`, `publishedAmong` and `statesOf` are
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.
-- **Refusal codes.** `stale_change` and `already_published` are `changed_since`: another window or
+- **Refusal codes.** `page_changed` and `already_published` are `changed_since`: another window or
   computer was first. `publish_unconfirmed` and
   a socket that closed before its answer are `unanswered`.
-  `nessa_cloud_upstream_unavailable` and storage or audit failures are
+  `cloud_unreachable` and storage or audit failures are
   `unavailable`. Both count as "may have happened". For copies and
   the key the cloud saves some changes before it can confirm them. For pages
-  `nessa_cloud_upstream_unavailable` says that nothing was sent, and sending the
-  same press again is right there too. `nessa_cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
-  `*_not_found` is `gone`, `not_available_yet` is `not_available`, and an address
+  `cloud_unreachable` says that nothing was sent, and sending the
+  same press again is right there too. `cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
+  `*_not_found` is `gone`, `not_supported` is `not_available`, and an address
   refused as `invalid_request` is `address_not_allowed`.
-  `version_cap` and `library_limit_reached` are `limit_reached`.
+  `version_limit_reached` and `library_limit_reached` are `limit_reached`.
   `not_publishable`, `unpublished_versions` and `copies_off` keep their names.
   `not_live` and `account_key_exists` are `not_allowed`, and
   the next read shows why. `not_copyable` and `copy_unreadable` are
-  `not_available`. `request_conflict` is `not_allowed`: a press never reuses an id.
+  `not_available`. `request_reused` is `not_allowed`: a press never reuses an id.
 - **Changing between public and private.** The cloud takes the page down and
   removes every version. The person asked for the same page in the other mode, so
   the port promises that the version people see is up again when the change is

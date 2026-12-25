@@ -14,20 +14,50 @@ export default story(
   },
   async ({ people }) => {
     const client = await people.owner.app()
-    const accounts = client.agentAccounts
+    const accounts = client.agents
     const attempt = randomUUID()
-    const first = await accounts.add("codex", "Home", "folder", attempt)
-    const retried = await accounts.add("codex", "Home", "folder", attempt)
-    assert.equal(retried.id, first.id, "a retry of one add made a second account")
-    await accounts.rename("codex", first.id, "Personal", first.revision)
-    const late = await accounts.add("codex", "Home", "folder", attempt)
-    assert.equal(late.id, first.id, "a retry after a rename made another account")
-    assert.equal(late.label, "Personal", "a retry after a rename undid the rename")
-    await assert.rejects(accounts.add("codex", "Personal", "folder", attempt), {
-      code: "invalid_request",
+    const first = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: attempt },
+    )
+    const retried = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: attempt },
+    )
+    assert.equal(
+      retried.accountId,
+      first.accountId,
+      "a retry of one add made a second account",
+    )
+    await accounts.renameAccount({
+      agent: "codex",
+      accountId: first.accountId,
+      label: "Personal",
+      ifRevision: first.revision,
     })
-    const codex = (await accounts.list()).accounts.filter((row) => row.agent === "codex")
-    assert.equal(codex.filter((row) => row.id === first.id).length, 1)
+    const late = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: attempt },
+    )
+    assert.equal(
+      late.accountId,
+      first.accountId,
+      "a retry after a rename made another account",
+    )
+    assert.equal(late.label, "Personal", "a retry after a rename undid the rename")
+    await assert.rejects(
+      accounts.addAccount(
+        { agent: "codex", label: "Personal", kind: "folder" },
+        { requestId: attempt },
+      ),
+      {
+        code: "invalid_request",
+      },
+    )
+    const codex = (await accounts.listAccounts()).items.filter(
+      (row) => row.agent === "codex",
+    )
+    assert.equal(codex.filter((row) => row.accountId === first.accountId).length, 1)
     assert.equal(codex.length, 2, "only default and the one added account are listed")
   },
 )

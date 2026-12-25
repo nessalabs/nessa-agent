@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
+import type { AgentDescription, AgentsListDetailsResult } from "@nessa/client/internal"
 import compiled from "../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
@@ -268,16 +268,16 @@ describe("the environment picker", () => {
   })
 
   it("Installed agents lists and enables the picked environment's own agents, not this Mac's", async () => {
-    const answer = compiled as AgentsDescribeResult
+    const answer = compiled as AgentsListDetailsResult
     const quokka = (enabled: boolean, mark: string): AgentDescription => ({
-      ...(answer.agents[0] as AgentDescription),
+      ...(answer.items[0] as AgentDescription),
       name: "quokka",
       displayName: "Quokka",
       kind: "standard-acp",
       enabled,
       launch: { program: "quokka", arguments: ["acp"], launchDigest: mark.repeat(64) },
     })
-    learnAgents({ ...answer, agents: [...answer.agents, quokka(false, "a")] })
+    learnAgents({ ...answer, items: [...answer.items, quokka(false, "a")] })
     const setEnabled = vi.fn(async (_id: string, _agent: string, _digest?: string) => ({
       ok: true as const,
       enabled: true,
@@ -295,7 +295,7 @@ describe("the environment picker", () => {
       act(async () =>
         fixture
           .descriptionsOf("box")
-          .learn({ gatewayEpoch: "box", snapshotId, agents: [agent] }),
+          .learn({ gatewayEpoch: "box", snapshotId, items: [agent] }),
       )
     await boxSays(1, quokka(false, "b"))
     await open(fixture, "agents")

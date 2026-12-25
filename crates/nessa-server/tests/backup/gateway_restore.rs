@@ -11,14 +11,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Barrier};
 use std::thread;
+use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
     lead_locally, merge_published_session, run_backup_restore, startup_authority,
-    GatewayDeferredOpen, ARTIFACTS,
+    GatewayDeferredOpen, Merged, ARTIFACTS,
 };
 use crate::conversation::application::{
     ConversationCaller, ConversationCatalogue, ConversationCreationDisposition, ConversationError,
@@ -26,7 +27,6 @@ use crate::conversation::application::{
     Reader, RequestedConversation,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::LocalConversationStore;
 use crate::core::RunError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
@@ -36,10 +36,10 @@ use nessa_backup::application::{
 use nessa_backup::domain::{credentials_imported_on_restore, IDENTITY_BODY, REPLAY_BODY};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{CedarInventoryPolicy, DirectoryPublisher, FileDeletionLog};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_telemetry::testing::Told;
+use nessa_types::agents::AgentId;
 
 struct Clock(u64);
 
@@ -274,8 +274,20 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert!(startup_authority(&gateway).is_err());
     assert!(!gateway.join("conversations/metadata.sqlite3").exists());
     fs::write(&deferred_path, sealed).unwrap();
+    let accepted = fs::read_to_string(gateway.join("deployment.incarnation")).unwrap();
+    let leader = lead_locally(Some(&gateway), None, Duration::from_secs(3600))
+        .await
+        .unwrap();
+    let led = leader.store_incarnation().to_string();
+    leader.release().await.unwrap();
+    assert_ne!(led, accepted, "the first start replaced the stores");
     let binding = startup_authority(&gateway).unwrap().unwrap();
     assert_eq!(binding.live, live);
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        led,
+        "a later start keeps the stores' name"
+    );
     let metadata = nessa_local_database::rusqlite::Connection::open(
         gateway.join("conversations/metadata.sqlite3"),
     )
@@ -326,7 +338,14 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert!(opened.iter().any(|line| line["status"] == "progress"));
     let session = live.join("sessions/conv-bulk.sqlite3");
     assert!(session.is_file());
-    open_served(&gateway, &binding, "conv-bulk").unwrap();
+    let told = Told::new();
+    let request = told.begin();
+    request.within(|| open_served(&gateway, &binding, "conv-bulk").unwrap());
+    request.within(|| open_served(&gateway, &binding, "conv-bulk").unwrap());
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_restored conversation=conv-bulk"]
+    );
     let serving = nessa_local_database::rusqlite::Connection::open(
         gateway.join("conversations/sessions/records.sqlite3"),
     )
@@ -350,10 +369,32 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 1, "{text}");
     assert_eq!(lines(&text).last().unwrap()["reason"], "source-missing");
+    let request = told.begin();
     assert_eq!(
-        open_served(&gateway, &binding, "conv-kept").unwrap_err(),
+        request.within(|| open_served(&gateway, &binding, "conv-kept").unwrap_err()),
         DeferredOpenFailure::SourceMissing
     );
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_not_restored conversation=conv-kept failure=source-missing"]
+    );
+    let deletions = gateway.join("conversations/metadata.sqlite3");
+    let readable = fs::read(&deletions).unwrap();
+    fs::write(
+        &deletions,
+        b"not a database, so nobody knows what was deleted",
+    )
+    .unwrap();
+    let request = told.begin();
+    assert_eq!(
+        request.within(|| open_served(&gateway, &binding, "conv-kept").unwrap_err()),
+        DeferredOpenFailure::Unavailable
+    );
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_not_restored conversation=conv-kept failure=deletions_unreadable"]
+    );
+    fs::write(&deletions, readable).unwrap();
     open_served(&gateway, &binding, "conv-bulk").unwrap();
     assert!(!live.join("sessions/conv-kept.sqlite3").exists());
     assert!(
@@ -419,6 +460,47 @@ fn a_read_of_a_conversation_that_was_not_deferred_does_not_walk_the_restore() {
         CedarInventoryPolicy::new().unwrap(),
     );
     opener.open("00000000-0000-4000-8000-0000000000aa").unwrap();
+}
+
+#[test]
+fn spec_follow_027_every_restore_renames_the_stores_before_it_replaces_one() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live");
+    let metadata = live.join("records/conversation-metadata");
+    fs::create_dir_all(&metadata).unwrap();
+    fs::write(
+        metadata.join("conversation-conv-real"),
+        br#"{"id":"conv-real","organizationId":"acme","owner":{"kind":"person","id":"ada"},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
+    )
+    .unwrap();
+    fs::write(live.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
+    let namespace = root.path().join("gateway");
+    fs::create_dir(&namespace).unwrap();
+    let named = || fs::read_to_string(namespace.join("deployment.incarnation")).unwrap();
+    let first = nessa_gateway::env::write_fresh_incarnation(&namespace)
+        .unwrap()
+        .to_string();
+
+    let next = namespace.join("deployment.incarnation.next");
+    fs::create_dir(&next).unwrap();
+    assert!(install_serving_stores(&namespace, &live).is_err());
+    let begun = namespace.join("conversations/restore-installing.txt");
+    assert!(!begun.exists(), "nothing is replaced under the old name");
+    fs::remove_dir(&next).unwrap();
+
+    fs::write(live.join("deferred.txt"), b"not a deferred list\n").unwrap();
+    assert!(install_serving_stores(&namespace, &live).is_err());
+    let halfway = named();
+    assert_ne!(halfway, first, "a restore that stopped halfway");
+    fs::remove_file(live.join("deferred.txt")).unwrap();
+    install_serving_stores(&namespace, &live).unwrap();
+    let installed = named();
+    assert_ne!(installed, halfway, "the restore that went on");
+    install_serving_stores(&namespace, &live).unwrap();
+    assert_eq!(named(), installed, "a restart after the restore");
+    fs::remove_dir_all(namespace.join("conversations")).unwrap();
+    install_serving_stores(&namespace, &live).unwrap();
+    assert_ne!(named(), installed, "the same copy once more");
 }
 
 #[test]
@@ -492,7 +574,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
             issued_at: 1,
             expires_at: None,
             grants: vec![nessa_auth::application::dto::CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: nessa_auth::application::dto::ResourceDto {
                     organization_id: "org-new".into(),
                     id: "gateway".into(),
@@ -647,7 +729,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         .open_events(
             id.clone(),
             caller.clone(),
-            nessa_sdk::application::agent_execution::sessions::EventStart::Beginning,
+            nessa_sdk::sessions::EventStart::Beginning,
         )
         .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
@@ -656,11 +738,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         .read_at(id.clone(), caller.clone(), ReadOpening::LiveOnly)
         .await;
     let _ = service
-        .open_events(
-            id,
-            caller,
-            nessa_sdk::application::agent_execution::sessions::EventStart::Beginning,
-        )
+        .open_events(id, caller, nessa_sdk::sessions::EventStart::Beginning)
         .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
@@ -741,14 +819,20 @@ fn a_fenced_conversation_is_not_committed_into_the_serving_database() {
     let published = live.join(format!("sessions/{deleted}.sqlite3"));
     fs::create_dir_all(published.parent().unwrap()).unwrap();
     write_one_stream(&published, deleted, b"deleted-history");
-    merge_published_session(&namespace, &live, deleted).unwrap();
+    assert_eq!(
+        merge_published_session(&namespace, &live, deleted),
+        Ok(Merged::Deleted)
+    );
     assert!(
         serving_lacks(&namespace, deleted),
         "a conversation already deleted is not published"
     );
     let kept = live.join("sessions/conv-kept.sqlite3");
     write_one_stream(&kept, "conv-kept", b"kept-history");
-    merge_published_session(&namespace, &live, "conv-kept").unwrap();
+    assert_eq!(
+        merge_published_session(&namespace, &live, "conv-kept"),
+        Ok(Merged::Kept)
+    );
     assert!(serving_lacks(&namespace, deleted));
     let connection = nessa_local_database::rusqlite::Connection::open(
         namespace.join("conversations/sessions/records.sqlite3"),
@@ -1127,7 +1211,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1155,7 +1239,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("person-other").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1706,11 +1790,9 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
     };
     use nessa_auth::domain::{AppNamespace, Owner};
     use nessa_sdk::{
-        application::agent_execution::{
-            permissions::ActionContext,
-            sessions::{ArtifactId, ArtifactName, ArtifactSource},
-        },
-        domain::common::value_objects::MediaType,
+        permissions::ActionContext,
+        sessions::{ArtifactId, ArtifactName, ArtifactSource},
+        values::MediaType,
     };
     let namespace = tempfile::tempdir().unwrap();
     let root = namespace.path();
@@ -1737,7 +1819,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
         OrganizationId::new("org-old").unwrap(),
         PrincipalId::new("person-old").unwrap(),
     );
-    let grants = crate::conversation::infrastructure::access_grants_path(root);
+    let grants = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(grants.parent().unwrap()).unwrap();
     let chats =
         LocalConversationStore::open_with_grants(&conversations.join("metadata.sqlite3"), &grants)
@@ -1753,7 +1835,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
                     owner.clone(),
                     PrincipalId::new("person-old").unwrap(),
                     "panel".into(),
-                    "conversation.create".into(),
+                    "sessions.create".into(),
                     1,
                 )
                 .unwrap(),

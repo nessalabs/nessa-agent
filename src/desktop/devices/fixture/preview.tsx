@@ -57,7 +57,7 @@ const gateway: DevicesGateway = {
   cloud: async () => ({ ok: true, value: "connected" }),
   linked: async () => ({
     ok: true,
-    value: [{ credentialId: "c1", issuedAt: 1_700_000_000, fullAccess: true }],
+    value: [{ credentialId: "c1", issuedAt: 1_700_000_000, access: "full" }],
   }),
   introduced: async () => ({ ok: true, value: [phone] }),
   allow: () =>

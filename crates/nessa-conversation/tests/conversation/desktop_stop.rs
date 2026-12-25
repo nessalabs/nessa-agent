@@ -4,6 +4,9 @@
 //! stop and a submission". Multi-threaded, so a stop and a submission really
 //! do run at once, except where a paused clock measures the budget.
 use super::*;
+use crate::application::session_key::conversation_session;
+use crate::application::ConversationFileLinkAuditRecord;
+use crate::application::StopCause;
 use crate::application::{
     ConversationAgentFuture, ConversationAgentSource, ConversationFuture, RuntimeReadiness,
     SubmittedFile, SubmittedMessage,
@@ -12,12 +15,16 @@ use crate::conversation_test_support::{
     mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
     MemorySummaries, ProviderFactory, RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
+use nessa_agent_engine::handles::CloseError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderMode;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationMessageStatus;
+use nessa_session_view::view::ConversationView;
+use nessa_session_view::view::SubmissionReceipt;
+use nessa_types::agents::AgentId;
 use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::sync::atomic::AtomicUsize;
@@ -25,6 +32,7 @@ use std::sync::Mutex as StdMutex;
 use std::task::Poll;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose. Every wait
 /// polls with a sleep rather than a yield, so the bound also ends a wait under
@@ -160,7 +168,7 @@ impl Fixture {
                 },
                 environment: crate::infrastructure::in_process_environment().into(),
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
             },
@@ -250,10 +258,9 @@ impl Fixture {
         live
     }
 
-    /// Poll until `Agent::idle_for_approval_change` is true (#563).
     async fn wait_until_idle(&self, live: &LiveConversation) {
         tokio::time::timeout(BOUND, async {
-            while !live.agent.idle_for_approval_change().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })
@@ -452,14 +459,14 @@ async fn a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again() {
         )
         .await
         .expect("a read does not wait for the close"),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(matches!(
         fixture
             .send("during-stop", "During the stop", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(
         fixture.audit.recorded.load(Ordering::SeqCst),
@@ -502,7 +509,7 @@ async fn an_owner_marked_as_stopping_is_handed_no_message() {
             .send("marked", "To a marked owner", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(fixture.audit.recorded.load(Ordering::SeqCst), 0);
     assert!(fixture.provider.executions.lock().unwrap().is_empty());
@@ -511,7 +518,7 @@ async fn an_owner_marked_as_stopping_is_handed_no_message() {
             .service
             .read(fixture.id.clone(), caller("read"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(fixture.settled_committed().await.is_empty());
     fixture.service.shutdown().await.unwrap();
@@ -564,10 +571,13 @@ async fn a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue() {
         let live = live.clone();
         async move {
             live.agent
-                .set_approval_mode(
-                    ProviderMode::Ask,
-                    ActionContext::new("person", "desktop", "mode-after-stop").unwrap(),
+                .acting_as(
+                    ActionContext::new("person", "desktop", "mode-after-stop")
+                        .unwrap()
+                        .into(),
                 )
+                .settings()
+                .set_approval_mode(ApprovalMode::Ask)
                 .await
         }
     });
@@ -639,7 +649,7 @@ async fn a_desktop_stop_after_the_enqueue_settles_the_message() {
     let stopping = fixture.stop();
     // The close detaches the agent first, and only then waits for the turn.
     tokio::time::timeout(BOUND, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
@@ -683,7 +693,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
             Err(ConversationError::Retirement(failures))
                 if failures.len() == 1
                     && failures[0].0 == fixture.id.to_string()
-                    && matches!(failures[0].1, AgentError::Deadline)
+                    && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -704,7 +714,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
             .service
             .read(fixture.id.clone(), caller("read"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     let settled = fixture.settled_committed().await;
     assert!(
@@ -723,7 +733,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
                 .send("during-close", "During the close", false)
                 .await
                 .unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ),
         "a send before the slot is released is closed"
     );
@@ -795,7 +805,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         },
         SubmissionMode::Queue,
         Writer::Person(
-            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+            nessa_agent_domain::agent_execution::executions::Initiation::owner(),
             true,
         ),
         false,
@@ -921,7 +931,7 @@ async fn the_wait_for_the_lock_and_the_stop_share_one_budget() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::Deadline)
+                if failures.len() == 1 && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -950,7 +960,7 @@ async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::Deadline)
+                if failures.len() == 1 && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -962,14 +972,14 @@ async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
         )
         .await
         .expect("a read does not wait for the stop carrying on"),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(matches!(
         fixture
             .send("after-budget", "After the budget", false)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     release_close.send(()).unwrap();
     fixture.wait_until_slot_released().await;
@@ -996,7 +1006,7 @@ async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::CleanupUncertain)
+                if failures.len() == 1 && matches!(failures[0].1.first(), StopCause::Close(CloseError::Kept { .. }))
         ),
         "{stopped:?}"
     );
@@ -1012,7 +1022,7 @@ async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
             .send("after-failure", "After the failure", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(fixture.audit.recorded.load(Ordering::SeqCst), 0);
     *fixture.provider.close_failure.lock().unwrap() = None;
@@ -1089,7 +1099,7 @@ async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
     *fixture.provider.close_gate.lock().unwrap() = Some(close_gate);
     let stopping = fixture.stop();
     tokio::time::timeout(BOUND, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
@@ -1101,17 +1111,28 @@ async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
             .send("during-stop", "During the stop", false)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     release_close.send(()).unwrap();
     stopping.await.unwrap().unwrap();
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Record subscriptions row S28 (`docs/design/record-subscriptions.md`): an
-/// opening that failed and still holds its slot is read by a follower as the
-/// committed history, read-only, so resubscribing does not refuse in a loop;
-/// `conversation.read` still reports the failure.
+fn slot_holding(value: OnceCell<Result<Arc<LiveConversation>, OpeningFailure>>) -> Arc<Slot> {
+    Arc::new(Slot {
+        acquisition: Arc::new(crate::application::service::OpeningResources::default()),
+        value,
+        ready: Notify::new(),
+        started: AtomicBool::new(true),
+        stopping: AtomicBool::new(false),
+        touched: std::sync::atomic::AtomicU64::new(0),
+        closing: std::sync::atomic::AtomicBool::new(false),
+        closing_changes: tokio::sync::Mutex::new(()),
+        asking_again: AtomicBool::new(false),
+        offered: std::sync::Mutex::new(None),
+    })
+}
+
 #[tokio::test]
 async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -1120,22 +1141,11 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
     fixture.wait_until_slot_released().await;
     fixture.service.inner.conversations.lock().await.insert(
         fixture.id.clone(),
-        Arc::new(Slot {
-            acquisition: Arc::new(crate::application::service::OpeningResources::default()),
-            value: OnceCell::new_with(Some(Err(OpeningFailure {
-                pending_diagnostic: None,
-                cause: ConversationError::Unavailable,
-                holds: true,
-            }))),
-            ready: Notify::new(),
-            started: AtomicBool::new(true),
-            stopping: AtomicBool::new(false),
-            touched: std::sync::atomic::AtomicU64::new(0),
-            closing: std::sync::atomic::AtomicBool::new(false),
-            closing_changes: tokio::sync::Mutex::new(()),
-            asking_again: AtomicBool::new(false),
-            offered: std::sync::Mutex::new(None),
-        }),
+        slot_holding(OnceCell::new_with(Some(Err(OpeningFailure {
+            pending_diagnostic: None,
+            cause: ConversationError::Unavailable,
+            holds: true,
+        })))),
     );
     let (view, cursor) = fixture
         .service
@@ -1155,13 +1165,43 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
     );
 }
 
+#[tokio::test]
+async fn spec_follow_033_an_opening_agent_is_not_waited_for() {
+    let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
+    fixture.live().await;
+    fixture.stop().await.unwrap().unwrap();
+    fixture.wait_until_slot_released().await;
+    let service = &fixture.service;
+    let follow = || {
+        let read = service.read_at(fixture.id.clone(), caller("follow"), ReadOpening::LiveOnly);
+        tokio::time::timeout(BOUND, read)
+    };
+    let sending = service.inner.records.mode_changes().lock(&fixture.id).await;
+    let waiting = async {
+        tokio::task::yield_now().await;
+        service
+            .inner
+            .conversations
+            .lock()
+            .await
+            .insert(fixture.id.clone(), slot_holding(OnceCell::new()));
+        service.inner.live_changes.publish(&fixture.id);
+    };
+    let (read, ()) = tokio::join!(follow(), waiting);
+    let (view, _) = read.expect("not held by the send").unwrap();
+    assert_eq!(view.lifecycle.phase, ConversationLifecyclePhase::Absent);
+    drop(sending);
+    let (view, _) = follow().await.expect("not held by the opening").unwrap();
+    assert_eq!(view.lifecycle.phase, ConversationLifecyclePhase::Absent);
+}
+
 /// A chat already at the access asked for, or more, is not asked: the
 /// request is `Held`, decided before any card is written. This fixture's agent offers
 /// Auto, which the agent-tools fixture's does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_access_request_for_access_the_chat_has_is_not_asked() {
     use crate::application::AccessRequestOutcome;
-    use nessa_protocol::conversation::view::RaisedAccess;
+    use nessa_session_view::view::RaisedAccess;
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
     let live = fixture.live().await;
     fixture.wait_until_idle(&live).await;

@@ -1,7 +1,7 @@
 import { pickedCommands } from "../adapters/picked-commands"
 import type { Feature, State } from "@nessalabs/lightbox"
 import { Provider } from "react-redux"
-import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { NessaRpcError, type CheckedAppPackage } from "@nessa/client/internal"
 import { ClipboardProvider } from "../../../conversation"
 import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
@@ -47,7 +47,7 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
   return {
     package: { manifest: toBase64(manifest), assets: [] },
     review: {
-      appId: "local-server-app",
+      pluginId: "local-server-app",
       packageVersion: "1.0.0",
       entrypoint: "index.html",
       assetCount: 0,
@@ -75,7 +75,7 @@ function makeTamperedPackage(): CheckedAppPackage {
       assets: [{ path: "index.html", bytes: toBase64("<h1>tampered</h1>") }],
     },
     review: {
-      appId: "tampered-app",
+      pluginId: "tampered-app",
       packageVersion: "1.0.0",
       entrypoint: "index.html",
       assetCount: 1,
@@ -114,7 +114,7 @@ function frame(
                 kind: "ready",
                 apps: [
                   {
-                    appId,
+                    pluginId: appId,
                     packageVersion: "1.0.0",
                     digest: "0".repeat(64),
                     views: [wholeAppView],
@@ -125,7 +125,7 @@ function frame(
               },
               mountedApps: [
                 {
-                  appId,
+                  pluginId: appId,
                   packageVersion: "1.0.0",
                   digest: "0".repeat(64),
                   views: [wholeAppView],
@@ -185,7 +185,7 @@ export const Unavailable = frame("student-workspace", {
 export const NotInstalled = frame("removed-app", {
   gateway: {
     read: async () => {
-      throw new NessaRpcError("app_not_installed", "App is no longer installed")
+      throw new NessaRpcError("plugin_not_installed", "App is no longer installed")
     },
   },
 })

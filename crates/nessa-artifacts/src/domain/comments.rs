@@ -1,5 +1,5 @@
-use nessa_sdk::domain::agent_execution::prompts::ArtifactId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::agent_execution::prompts::ArtifactId;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -173,15 +173,6 @@ pub struct CommentAuthor {
 const APP_SURFACE_PREFIX: &str = "app:";
 
 impl CommentAuthor {
-    pub fn for_app(person: &str, app: &ExtensionAppId) -> Self {
-        Self {
-            kind: CommentAuthorKind::Person,
-            person: person.to_owned(),
-            surface: Self::app_surface(app),
-            execution: None,
-        }
-    }
-
     pub fn app_surface(app: &ExtensionAppId) -> String {
         format!("{APP_SURFACE_PREFIX}{}", app.as_str())
     }

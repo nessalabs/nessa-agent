@@ -516,7 +516,7 @@ describe("[SPACE-005|property] where a new chat is filed", () => {
           ...index.channels,
           {
             id: "gateway-conversations",
-            name: "Conversations",
+            name: "No project",
             sectionId: "labs",
             private: false,
             topic: "",

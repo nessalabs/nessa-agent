@@ -13,9 +13,9 @@ summary: "git in a team chat's sandbox asks the leader for a credential
   the token is in hand, so a detach during the mint is not answered with a
   token."
 sources:
-  - crates/nessa-gateway/src/github/infrastructure/installation_tokens.rs
+  - crates/nessa-github-access/src/installation_tokens.rs
   - crates/nessa-gateway/src/sandbox_runner/mints.rs
-  - crates/nessa-conversation/src/application/service/team_connector_use.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_connector_use.rs
   - docs/design/logical-gateway/enterprise-contracts.md
 sourceRevision: "58b718f5914bf5764451af846f89842187c8c1b8"
 diagramLinks: {}

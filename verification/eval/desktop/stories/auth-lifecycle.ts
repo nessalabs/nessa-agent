@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
+import { everyCredential } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,15 +21,15 @@ export default story(
     )
 
     const client = await people.owner.client()
-    const health = await client.server.health()
+    const health = await client.connection.getGatewayHealth()
     assert.equal(health.ok, true)
 
-    const session = await client.auth.session()
+    const session = await client.connection.get()
     assert.ok(session.organizationId.length > 0)
     assert.ok(session.gatewayId.length > 0)
 
     const principalId = `eval-auth-${randomUUID().slice(0, 8)}`
-    const issued = await client.credentials.issue({
+    const issued = await client.organization.issueCredential({
       principal: { id: principalId, kind: "integration" },
       membership: {
         id: `${principalId}-membership`,
@@ -37,10 +38,10 @@ export default story(
         role: "member",
         state: "active",
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         {
-          action: "conversation.read",
+          action: "sessions.history",
           resource: {
             organizationId: session.organizationId,
             id: session.gatewayId,
@@ -48,10 +49,10 @@ export default story(
         },
       ],
     })
-    const listedBefore = await client.credentials.list()
+    const listedBefore = await everyCredential(client)
     assert.ok(
       listedBefore.credentials.some((cred) => cred.id === issued.credential.id),
-      "issued credential must appear in credential.list",
+      "issued credential must appear in credentials.list",
     )
 
     assert.ok(
@@ -61,19 +62,21 @@ export default story(
     const issuedSecret = issued.secret
     const issuedClient = await connectPerson(served, principalId, issuedSecret)
     try {
-      const issuedSession = await issuedClient.auth.session()
+      const issuedSession = await issuedClient.connection.get()
       assert.equal(issuedSession.principalId, principalId)
     } finally {
       issuedClient.close()
     }
 
-    await client.credentials.revoke(issued.credential.id)
-    const listedAfter = await client.credentials.list()
+    await client.organization.revokeCredential({
+      credentialId: issued.credential.id,
+    })
+    const listedAfter = await everyCredential(client)
     const revoked = listedAfter.credentials.find(
       (cred) => cred.id === issued.credential.id,
     )
     assert.ok(
-      revoked === undefined || revoked.revokedAt !== null,
+      revoked === undefined || revoked.revokedAtSeconds !== null,
       "revoked credential must be absent or marked revoked",
     )
 
@@ -98,12 +101,12 @@ export default story(
 
     await world.server.restart()
     const afterRestart = await people.owner.client()
-    const restartedList = await afterRestart.credentials.list()
+    const restartedList = await everyCredential(afterRestart)
     const stillRevoked = restartedList.credentials.find(
       (cred) => cred.id === issued.credential.id,
     )
     assert.ok(
-      stillRevoked === undefined || stillRevoked.revokedAt !== null,
+      stillRevoked === undefined || stillRevoked.revokedAtSeconds !== null,
       "revoked credential state must persist across gateway restart",
     )
   },

@@ -55,16 +55,11 @@ impl SettingLevel {
 /// [`Setting::level`] then makes them give it a level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Setting {
-    /// How agents talk, at any level (`replyStyle.set`).
     ReplyStyle,
-    /// A chat's model (`conversation.setModel`).
     Model,
-    /// Whether a chat carries on by itself after a usage limit
-    /// (`conversation.setUsageLimitAutoContinue`).
     UsageLimitAutoContinue,
     /// The MCP servers agents can use (`mcpServers.save`, `.remove`).
     McpServers,
-    /// Whether a channel has a coordinator (`channel.setCoordinator`).
     ChannelCoordinator,
     /// Which computers a channel's chats run on first (`channel.setPlacement`).
     ChannelPlacement,
@@ -73,25 +68,16 @@ pub enum Setting {
     Devices,
     /// When an idle cloud computer stops (`boat.setRuntimeSettings`).
     CloudRuntime,
-    /// An API key for voice (`voice.saveKey`).
     VoiceKey,
     /// The GitHub account agents act as (`github.connect`).
     GitHub,
-    /// Credentials issued to other apps and devices (`credential.issue`).
     Credentials,
     /// A sign-in an MCP server holds for the owner (`mcpServers.authorize`).
     McpSignIn,
-    /// A chat's access: Ask, Auto or Full (`conversation.setApprovalMode`).
     Access,
-    /// Commands the owner allowed for good from an approval
-    /// (`conversation.permissionRules`).
     PermissionRules,
-    /// Apps trusted to act without asking (`apps.trusted`).
     AppTrust,
-    /// Who a chat is shared with (`conversation.share`).
     Shares,
-    /// Whether other devices may link to this computer, and the tunnel that
-    /// reaches it from outside (`pairing.setLinking`, `pairing.setTunnel`).
     Linking,
     /// The hooks an agent's own app runs (`agents.setNativeHooks`).
     AgentHooks,

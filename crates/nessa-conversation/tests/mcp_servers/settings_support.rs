@@ -19,11 +19,9 @@ use crate::mcp_servers::domain::{
 use crate::mcp_servers::infrastructure::{
     ConfigCheck, ConfigFiles, ConfigJsonStore, LaunchSettings, LiveMcpServers, Published,
 };
+use nessa_agent_ports::clock::{Clock, ClockInstant, ClockSleep, RuntimeClock};
 use nessa_mcp_authorization::application::PermissiveHandoff;
-use nessa_sdk::infrastructure::{
-    clock::{Clock, ClockInstant, ClockSleep, RuntimeClock},
-    mcp::McpServers,
-};
+use nessa_mcp_client::McpServers;
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
@@ -403,9 +401,6 @@ pub fn settings_through(
 /// past it is cheap to build.
 const CONFIG_LIMIT: usize = 4096;
 
-/// [`settings_for`] over a store bounded as the gateway's is (64 KiB), so
-/// a stored list can outgrow a frame
-/// (`w1_a_save_whose_list_would_not_fit_is_refused_and_a_remove_recovers`).
 #[cfg(unix)]
 pub fn settings_at_full_size(
     files: Arc<MemoryFiles>,
@@ -424,9 +419,6 @@ pub fn settings_at_full_size(
     )
 }
 
-/// Whether a list fits one wire frame is the product route's question
-/// (`product::mcp_servers::list_fits`, in nessa-server); a store held to
-/// [`CONFIG_LIMIT`] can never outgrow one, so every list fits.
 fn live_through(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
@@ -491,7 +483,7 @@ fn live_through_fitting(
     let settings = McpServerSettings::new(
         Arc::new(store),
         audit,
-        live(LiveMcpServers::new(servers.clone(), launches)),
+        live(LiveMcpServers::new(Arc::new(servers.clone()), launches)),
         inspector,
         list_fits,
         Arc::new(PermissiveHandoff),

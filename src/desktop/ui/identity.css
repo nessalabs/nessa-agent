@@ -1,21 +1,13 @@
-/*
- * The window's name at a sidebar's foot (`identity.tsx`): "nessa Studio",
- * and in Settings "‹ nessa Studio" in the same place. The row is one corner
- * control tall, the pill the corner controls' size and radius, concentric
- * with the card's corner (`styles.css`).
- */
-
 .desktop-identity {
   display: flex;
   min-width: 200px;
   flex: none;
   align-items: center;
-  /* One place in every sidebar, from its content edge: the mark's slot 6px
-     in, the pill's foot 13px above the edge, the row 52px tall with it. */
-  /* The mark's slot is a corner control wide. */
+  gap: var(--desktop-control-inset);
   --desktop-identity-mark: var(--desktop-control-size);
-  --desktop-identity-inset: 6px;
-  padding: 11px 10px 13px var(--desktop-identity-inset);
+  height: var(--desktop-titlebar-height);
+  padding: 0 10px 0 var(--desktop-control-inset);
+  margin-bottom: calc(-1 * var(--desktop-gutter));
   font-size: var(--desktop-row-text);
   letter-spacing: -0.01em;
 }
@@ -33,9 +25,9 @@
  * the slot does, so "nessa" stands exactly where it does beside the mark.
  */
 .desktop-identity-button[data-back] {
-  margin-left: calc(-1 * var(--desktop-identity-mark));
-  /* The chevron (18px) and its 2px gap end where the slot and the pill's 8px do. */
-  padding-left: calc(var(--desktop-identity-mark) - 12px);
+  gap: calc(var(--desktop-control-inset) + 8px);
+  padding-left: 0;
+  margin-left: calc(-1 * (var(--desktop-identity-mark) + var(--desktop-control-inset)));
 }
 
 .desktop-identity-button {
@@ -44,7 +36,6 @@
   height: var(--desktop-control-size);
   flex: 0 1 auto;
   align-items: center;
-  gap: 2px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--desktop-control-radius);
@@ -88,6 +79,7 @@
   width: 18px;
   height: 16px;
   flex: none;
+  margin-inline: calc((var(--desktop-identity-mark) - 18px) / 2);
   color: var(--desktop-muted);
   transition:
     transform var(--desktop-medium) var(--desktop-out),

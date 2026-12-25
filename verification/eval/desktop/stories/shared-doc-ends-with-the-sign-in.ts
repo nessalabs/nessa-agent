@@ -26,24 +26,28 @@ export default story(
       await runTurn(owner, agent, chat, "write the plan", steps, "written", abort)
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
-      const { page } = await owner.pages.publish({
-        requestId: "publish-the-plan",
-        artifactId: plan.artifactId,
-        version: 1,
-        first: {
-          name: "plan",
-          access: "public",
-          options: { copies: false, searchable: false },
-          together: false,
+      const { page } = await owner.cloud.publishPage(
+        {
+          artifactId: plan.artifactId,
+          version: 1,
+          first: {
+            name: "plan",
+            access: "public",
+            options: { copies: false, searchable: false },
+            together: false,
+          },
         },
-      })
+        { requestId: "publish-the-plan" },
+      )
       const room = cloud.roomOf(page.summary.pageId)
-      await owner.pages.setLive({
-        requestId: "together",
-        pageId: page.summary.pageId,
-        expectedLiveChange: page.live.change,
-        together: true,
-      })
+      await owner.cloud.setPageLive(
+        {
+          pageId: page.summary.pageId,
+          ifLiveRevision: page.live.revision,
+          together: true,
+        },
+        { requestId: "together" },
+      )
       await waitFor(
         () => cloud.rooms.text(room),
         (text) => text.includes("Trip plan"),
@@ -52,11 +56,13 @@ export default story(
       )
       assert.equal(cloud.rooms.joined(room), 1)
 
-      await person.vault.lock()
+      await person.account.lockVault()
       assert.equal(cloud.rooms.joined(room), 1, "a locked vault keeps it shared")
-      await person.vault.unlock("eval-pages-vault-passphrase")
+      await person.account.unlockVault({
+        passphrase: "eval-pages-vault-passphrase",
+      })
 
-      await person.nessaCloud.disconnect()
+      await person.cloud.disconnect()
       await waitFor(
         () => cloud.rooms.joined(room),
         (lines) => lines === 0,

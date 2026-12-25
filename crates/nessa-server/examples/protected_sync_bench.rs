@@ -29,16 +29,14 @@ use nessa_auth::adapters::pairing::{
 };
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::{
     executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
     permissions::ActionContext,
     providers::ProviderIdentity,
@@ -47,16 +45,16 @@ use nessa_sdk::application::agent_execution::{
         SubmissionAcknowledgement,
     },
 };
-use nessa_sdk::domain::agent_execution::{
+use nessa_sdk::{
     executions::{ExecutionId, ExecutionOutcome, Initiation, MessageChunk, SubmissionMode},
     prompts::{PromptText, UserMessage},
     sessions::{ExecutionSessionId, ProviderContext, SessionId},
 };
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_server::conversation::application::ConversationRepository;
 use nessa_server::conversation::domain::Conversation;
 use nessa_server::conversation::domain::Creation;
-use nessa_server::conversation::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -274,7 +272,7 @@ fn run(arguments: &Arguments, size: usize, probes: bool, checks: &mut Checks) ->
     // Revoke B: its next command reads Terminal and purges, A keeps reading.
     let credential_b = b.credential.lock().unwrap().clone().unwrap_or_default();
     gateway.owner().ok(
-        "credential.revoke",
+        "credentials.revoke",
         json!({"requestId": uuid(), "credentialId": credential_b}),
     );
     let revoked = b.timed(
@@ -446,7 +444,7 @@ fn probe(
     let replayed = second.authenticate(&credential, &first.nonce);
     checks.check(
         "probe.replayed_authentication_refused",
-        code(&replayed) == "unauthorized",
+        code(&replayed) == "not_signed_in",
         replayed.clone().unwrap_or_default(),
     );
     // A frame cut short, then a scope naming B's receiver or a stale epoch.
@@ -465,11 +463,11 @@ fn probe(
     let nonce = scoped.nonce.clone();
     scoped.authenticate(&credential, &nonce);
     let other = scoped.call(
-        "conversation.catalogueHead",
+        "sessions.getCatalogHead",
         json!({"receiverId": receiver_b, "accessEpoch": epoch.to_string()}),
     );
     let stale = scoped.call(
-        "conversation.catalogueHead",
+        "sessions.getCatalogHead",
         json!({"receiverId": receiver_a, "accessEpoch": (epoch + 1).to_string()}),
     );
     checks.check(
@@ -644,7 +642,7 @@ struct Owner {
 }
 impl Owner {
     fn connect(address: SocketAddr, credential: &str) -> Self {
-        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
         let challenge = read_frame(&mut socket);
         let mut owner = Self {
             socket,
@@ -652,7 +650,7 @@ impl Owner {
             next: 0,
         };
         owner.ready = owner.ok(
-            "session.authenticate",
+            "connection.authenticate",
             json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],
                 "credential":credential,"client":{"id":"bench-owner"},"surface":{"kind":"cli","instance":"bench-owner"}}),
         );
@@ -735,7 +733,7 @@ impl Device {
     /// and `status` commands; returns the issued receiver.
     fn pair(&self, gateway: &Gateway) -> Option<String> {
         let mut owner = gateway.owner();
-        let created = owner.ok("pairing.create", json!({}));
+        let created = owner.ok("pairings.create", json!({}));
         let id = created["status"]["invitationId"].clone();
         let mut child = Command::new(&self.client)
             .args(["pair", &self.profile_arg()])
@@ -756,9 +754,9 @@ impl Device {
             tracing::error!(%paired, "pair did not claim");
             return None;
         }
-        let status = owner.ok("pairing.status", json!({"invitationId": id}));
+        let status = owner.ok("pairings.get", json!({"invitationId": id}));
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": status["claimedDeviceKey"]}),
         );
         if approved["status"]["phase"] != "active" {
@@ -1019,7 +1017,7 @@ impl Probe {
     }
     fn authenticate(&mut self, credential: &str, nonce: &str) -> Option<Value> {
         self.call(
-            "session.authenticate",
+            "connection.authenticate",
             json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"credential":credential,
                 "client":{"id":"bench-probe"},"surface":{"kind":"cli","instance":"bench-probe"}}),
         )
@@ -1182,6 +1180,7 @@ fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
         cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),

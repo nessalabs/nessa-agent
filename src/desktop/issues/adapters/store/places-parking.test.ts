@@ -289,7 +289,7 @@ describe("parked tabs stay one copy", () => {
             version: 1,
             name: "notes.md",
             digest: "a1",
-            mimeType: "text/markdown",
+            mediaType: "text/markdown",
             size: 1,
           },
         },

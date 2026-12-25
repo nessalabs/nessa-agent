@@ -5,13 +5,15 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: When the session store or Cedar cannot answer now, every admission
-  answers temporarily_unavailable, which windows and subscriptions wait out;
+  answers busy, which windows and subscriptions wait out;
   only a standing refusal answers unauthorized. One classifier,
   AccessError::refusal, decides which is which.
 sourceRevision: "6c8d311f2396da86aee1edb60705f4e12b32b28c"
 sources:
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/standing.rs
+  - crates/nessa-gateway/src/product/socket/writer.rs
   - crates/nessa-gateway/src/product/pairing.rs
   - crates/nessa-gateway/src/product/session_refresh.rs
   - crates/nessa-auth/src/adapters/cedar/evaluator.rs
@@ -68,20 +70,20 @@ other error on. A reader that needs finer
 answers matches on `AccessRefusal`, so it cannot put a passing failure on the
 refused side by itself.
 
-`admission_code` turns that into the wire: `temporarily_unavailable` for a
-passing failure and `unauthorized` for a refusal. `forbidden` is a policy
+`admission_code` turns that into the wire: `busy` for a
+passing failure and `not_signed_in` for a refusal. `not_allowed` is a policy
 decision that refused the action, not an error.
 
 A live connection also rechecks its own standing, which reads the store and asks
 Cedar. When that recheck cannot be answered, the connection closes with
 `temporary_unavailable`, marked retryable. The window connects again with the
 same credential, so a request during an outage sees either that close or the
-`temporarily_unavailable` answer. Both mean wait.
+`busy` answer. Both mean wait.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Live
-    Live --> Waiting: admission answered temporarily_unavailable (store or Cedar could not answer now)
+    Live --> Waiting: admission answered busy (store or Cedar could not answer now)
     Waiting --> Live: asked again and admitted
     Waiting --> Waiting: asked again, store still down
     Live --> SignedOut: admission answered unauthorized (credential refused)
@@ -91,18 +93,18 @@ stateDiagram-v2
 
 ## What each surface does with the answer
 
-The desktop treats `unauthorized` as an authentication failure and signs the
-window out. Subscriptions (`subscription::target`, `subscription::events`) and
-the owner's `pairing.waiting` forwarder retry only `temporarily_unavailable`,
+The desktop treats `not_signed_in` as an authentication failure and signs the
+window out. Follows (`following::access`) and
+the owner's `pairings.waitingChanged` forwarder retry only `busy`,
 with a growing wait ([pairing waiting](pairing-waiting.md)). Before #2295 a
-store that could not answer was answered `unauthorized` at request time, so a
+store that could not answer was answered `not_signed_in` at request time, so a
 store hiccup looked like a sign-out and a phone's pairing stream ended. The
-handshake, `session.refresh` and the passive read path already answered a wait;
+handshake, `connection.refresh` and the passive read path already answered a wait;
 they now ask the same classifier.
 
 A store that is down hides whether the credential is still good, so admission
 asks the store first and answers a wait; a revoked credential is answered
-`unauthorized` on the first ask after the store is back.
+`not_signed_in` on the first ask after the store is back.
 
 `AccessError::Unsupported` ("this adapter cannot do this") is gone: no adapter
 made it, and the readers disagreed about it, some waiting forever and some
@@ -116,7 +118,7 @@ be revoked. It checks that a surface signs out only for a credential that
 really was refused (`NoFalseSignOut`), that two surfaces that met the same
 error did the same thing (`SurfacesAgree`), and that a surface waits only
 after an authority that could not answer (`WaitsOnlyForTheStore`). Two
-negative controls break them: answering a store outage `unauthorized`, as
+negative controls break them: answering a store outage `not_signed_in`, as
 before #2295, and a second classifier on one surface that counts only
 `Unavailable` as passing, as the Nessa Cloud webhook turn admitter, external
 events and the browser login page did.
@@ -141,7 +143,7 @@ request it admits, so no answer can arrive for an older ask.
 `socket.rs`); and the eval story
 `verification/eval/desktop/stories/admission-store-outage.ts`, which turns
 the eval binary's `policy-unavailable` and `access-unavailable` flags on
-and off and fails when a Cedar outage is answered `unauthorized`; and
+and off and fails when a Cedar outage is answered `not_signed_in`; and
 `admission-store-outage-window.ts`, which holds a store outage under the
 desktop window and checks that the window stays signed in, offers Send again
 for the message it could not send, and answers it once the store is back. The

@@ -130,8 +130,10 @@ pub enum AppCallAsk {
     /// A new conversation in `full` approval mode.
     FullAccess,
     StartLead,
+    NamedChat,
     StartChat,
     StartCall,
+    DecisionsCall,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -146,8 +148,10 @@ impl AppCallAsk {
         match self {
             Self::FullAccess => "fullAccess",
             Self::StartLead => "startLead",
+            Self::NamedChat => "namedChat",
             Self::StartChat => "startChat",
             Self::StartCall => "startCall",
+            Self::DecisionsCall => "decisionsCall",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
             Self::WebPage => "webPage",
@@ -274,9 +278,9 @@ impl AdmitAppUsage<'_> {
         )
         .with_app_call(AppCall {
             method: if usage.creates {
-                "conversation.create"
+                AppCall::CREATES
             } else {
-                "conversation.send"
+                AppCall::SENDS
             }
             .to_owned(),
             rights: binding.rights().iter().collect(),

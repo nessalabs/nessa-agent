@@ -6,12 +6,10 @@ use crate::read_only_sync::{
     },
     domain::CacheReset,
 };
+use nessa_agent_ports::agent_execution::sessions::CommittedTranscript;
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use nessa_sdk::{
-    application::agent_execution::sessions::CommittedTranscript,
-    infrastructure::session_storage::TranscriptFold,
-};
+use nessa_session_records::TranscriptFold;
 
 impl CacheResets for ReadOnlyCache {
     fn reset_records(&mut self, request: &CacheReset) -> Result<ResetReceipt, CacheError> {

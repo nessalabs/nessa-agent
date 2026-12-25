@@ -2,8 +2,8 @@
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { ArtifactSaveResult, Issue } from "@nessa/client"
-import { openNessaPage } from "../../../src/composition/page"
+import type { ArtifactsCreateResult, Issue } from "@nessa/client"
+import { openNessaPage } from "../../../src/entrances/page-client"
 import { askForHelp, saveStudySheet, useHost, type Host } from "./host"
 
 const PROJECT = "ch_abcdefgh27"
@@ -18,21 +18,21 @@ const issue: Issue = {
   priority: "none",
   labels: [],
   external: [],
-  createdBy: { kind: "app", id: "student-workspace", person: "p-1" },
-  createdAt: 1,
-  updatedAt: 1,
-  version: 1,
+  createdBy: { kind: "plugin", id: "student-workspace", person: "p-1" },
+  createdAtMs: 1,
+  updatedAtMs: 1,
+  revision: 1,
   changeSeq: 1,
   helpers: [],
   childCount: 0,
   doneChildren: 0,
   entryCount: 1,
-  lastEntryAt: 1,
+  lastEntryAtMs: 1,
 }
 
-const sheet: ArtifactSaveResult = {
+const sheet: ArtifactsCreateResult = {
   requestId: "r-1",
-  conversationId: "0b7f0f0e-3c3e-4b8e-9d5a-3f1f0a1b2c3d",
+  sessionId: "0b7f0f0e-3c3e-4b8e-9d5a-3f1f0a1b2c3d",
   artifactId: "0".repeat(32),
   version: 1,
 }
@@ -113,22 +113,24 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
       expect.objectContaining({
         method: "nessa/call",
         params: {
-          method: "issue.create",
+          method: "issues.create",
           params: {
+            requestId: expect.any(String),
             projectId: PROJECT,
             title: "Help with Systems & Algorithms",
             startLead: {},
           },
+          atLeastMs: 368_000,
         },
       }),
     ])
     answer({ issue })
-    await expect(asked).resolves.toEqual(issue)
+    await expect(asked).resolves.toEqual({ issue })
 
     const again = askForHelp(host, issue.title)
-    refuse("forbidden")
+    refuse("not_allowed")
     const error = await again.catch((cause: unknown) => cause)
-    expect(nessa.refusal(error)).toBe("forbidden")
+    expect(nessa.refusal(error)).toBe("not_allowed")
   })
 
   it("saves a study sheet as markdown in its own project (PLUGIN-010)", async () => {
@@ -144,7 +146,8 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
       expect.objectContaining({
         method: "nessa/call",
         params: {
-          method: "artifact.save",
+          atLeastMs: expect.any(Number),
+          method: "artifacts.create",
           params: {
             projectId: PROJECT,
             requestId: "r-1",

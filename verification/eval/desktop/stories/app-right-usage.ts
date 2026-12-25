@@ -25,14 +25,16 @@ export default story(
       by: "organization" as const,
     }
     const set = async (by: PersonClient) =>
-      by.budgets.set(
-        randomUUID(),
-        (await by.budgets.list()).revision,
-        { kind: "organization" },
-        "month",
-        MONTHLY_MICROS,
+      by.account.setBudget(
+        {
+          ifRevision: (await by.account.listBudgets()).revision,
+          scope: { kind: "organization" },
+          period: "month",
+          limitMicros: MONTHLY_MICROS,
+        },
+        { requestId: randomUUID() },
       )
-    const { app: none } = await installedApp(world, owner, "none", ["chats.read"])
+    const { app: none } = await installedApp(world, owner, "none", ["sessions.read"])
     const { app: reader } = await installedApp(world, owner, "reader", [
       "usage.read.everywhere",
     ])
@@ -40,18 +42,18 @@ export default story(
       "usage.change.everywhere",
     ])
     try {
-      assert.equal(await refusal(none.usage.summary(window)), "forbidden")
+      assert.equal(await refusal(none.account.getUsageSummary(window)), "not_allowed")
       assert.deepEqual(
-        (await reader.usage.summary(window)).total,
-        (await owner.usage.summary(window)).total,
+        (await reader.account.getUsageSummary(window)).total,
+        (await owner.account.getUsageSummary(window)).total,
         "a plugin reads what the person reads",
       )
-      const before = await reader.budgets.list()
-      assert.equal(await refusal(set(reader)), "forbidden")
-      assert.deepEqual((await owner.budgets.list()).limits, before.limits)
+      const before = await reader.account.listBudgets()
+      assert.equal(await refusal(set(reader)), "not_allowed")
+      assert.deepEqual((await owner.account.listBudgets()).items, before.items)
 
       await set(writer)
-      const kept = (await owner.budgets.list()).limits
+      const kept = (await owner.account.listBudgets()).items
       assert.equal(kept.length, 1)
       assert.equal(kept[0]?.limitMicros, MONTHLY_MICROS)
       assert.match(

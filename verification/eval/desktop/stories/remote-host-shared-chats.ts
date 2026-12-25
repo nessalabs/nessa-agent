@@ -28,7 +28,7 @@ const PANE_HOME = ".workspace-pane-home"
 const SESSION_LIST = ".workspace-list"
 
 type RemoteRow = {
-  readonly id: string
+  readonly remoteGatewayId: string
   readonly sshAlias: string
   readonly gatewayId: string
 }
@@ -275,7 +275,7 @@ rl.on("line", (line) => {
         "restarted box service to answer /health",
       )
 
-      const rows = (call("remote.list").items ?? []) as readonly RemoteRow[]
+      const rows = (call("remoteGateways.list").items ?? []) as readonly RemoteRow[]
       assert.equal(rows.length, 1)
       const boxGatewayId = rows[0].gatewayId
       const laptopPanelToken = readFileSync(
@@ -283,7 +283,7 @@ rl.on("line", (line) => {
         "utf8",
       ).trim()
       const laptopSession = await openSocket({
-        url: `ws://127.0.0.1:${port}/session`,
+        url: `ws://127.0.0.1:${port}/connection`,
         credential: laptopPanelToken,
         clientId: "nessa-desktop",
         surfaceKind: "desktop",
@@ -292,12 +292,18 @@ rl.on("line", (line) => {
       let desktopCredential: unknown
       try {
         desktopCredential = (
-          await laptopSession.request("remote.credential", { id: rows[0].id })
+          await laptopSession.request("remoteGateways.getCredential", {
+            remoteGatewayId: rows[0].remoteGatewayId,
+          })
         ).credential
       } finally {
         laptopSession.close()
       }
-      assert.equal(typeof desktopCredential, "string", "remote.credential returns secret")
+      assert.equal(
+        typeof desktopCredential,
+        "string",
+        "remoteGateways.getCredential returns secret",
+      )
 
       const opener = processes.spawn({
         command: nessa,
@@ -337,7 +343,7 @@ rl.on("line", (line) => {
         )
 
         const boxSession = await openSocket({
-          url: `ws://${openUrl.host}/session`,
+          url: `ws://${openUrl.host}/connection`,
           credential: desktopCredential as string,
           clientId: "nessa-desktop-remote",
           surfaceKind: "desktop",
@@ -392,19 +398,19 @@ rl.on("line", (line) => {
           await browserPage.keyboard.press("ControlOrMeta+KeyN")
           const browserHome = browserPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
           await waitFor(
-            () => browserHome.locator("textarea").count(),
+            () => browserHome.locator("[data-composer-field]").count(),
             (count) => count > 0,
             abort,
             "new session composer in host open browser",
           )
-          await browserHome.locator("textarea").fill(browserPrompt)
+          await browserHome.locator("[data-composer-field]").fill(browserPrompt)
           await browserHome.getByRole("button", { name: "Send" }).click()
 
           const browserChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
-                .conversations as readonly {
-                readonly conversationId: string
+              const listed = (await boxSession.request("sessions.list", {}))
+                .items as readonly {
+                readonly sessionId: string
                 readonly title?: string | null
                 readonly preview?: string | null
               }[]
@@ -413,7 +419,7 @@ rl.on("line", (line) => {
                   (each) =>
                     (each.title ?? "").includes(browserPrompt) ||
                     (each.preview ?? "").includes(browserPrompt),
-                )?.conversationId ?? null
+                )?.sessionId ?? null
               )
             },
             (id) => id !== null,
@@ -480,48 +486,48 @@ rl.on("line", (line) => {
             async () =>
               (await boxSection.count()) > 0 &&
               (await boxSection.locator(".workspace-section-status").count()) === 0 &&
-              (await boxSection.getByText("Conversations", { exact: true }).count()) > 0,
+              (await boxSection.getByText("No project", { exact: true }).count()) > 0,
             (ready) => ready,
             abort,
-            "desktop sidebar to show connected box host with Conversations",
+            "desktop sidebar to show the connected box host",
           )
-          await boxSection.getByText("Conversations", { exact: true }).first().click()
+          await boxSection.getByText("No project", { exact: true }).first().click()
 
           const qualifiedBrowserChat = `gw:${boxGatewayId}:${browserChatId}`
           await waitFor(
             () => chatRow(desktopPage, qualifiedBrowserChat).count(),
             (count) => count > 0,
             abort,
-            "desktop host Conversations to list chat started in host open",
+            "the desktop host to list chat started in host open",
           )
 
           const desktopPrompt = "hello from desktop app"
           await desktopPage.keyboard.press("ControlOrMeta+KeyN")
           const desktopHome = desktopPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
           await waitFor(
-            () => desktopHome.locator("textarea").count(),
+            () => desktopHome.locator("[data-composer-field]").count(),
             (count) => count > 0,
             abort,
-            "new session composer in desktop host Conversations",
+            "new session composer on the desktop host",
           )
-          await desktopHome.locator("textarea").fill(desktopPrompt)
+          await desktopHome.locator("[data-composer-field]").fill(desktopPrompt)
           await desktopHome.getByRole("button", { name: "Send" }).click()
 
           const desktopChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
-                .conversations as readonly {
-                readonly conversationId: string
+              const listed = (await boxSession.request("sessions.list", {}))
+                .items as readonly {
+                readonly sessionId: string
                 readonly title?: string | null
                 readonly preview?: string | null
               }[]
               return (
                 listed.find(
                   (each) =>
-                    each.conversationId !== browserChatId &&
+                    each.sessionId !== browserChatId &&
                     ((each.title ?? "").includes(desktopPrompt) ||
                       (each.preview ?? "").includes(desktopPrompt)),
-                )?.conversationId ?? null
+                )?.sessionId ?? null
               )
             },
             (id) => id !== null,
@@ -537,11 +543,11 @@ rl.on("line", (line) => {
             "host open browser to list chat started in desktop app",
           )
 
-          const listedCredentials = (await boxSession.request("credential.list", {}))
-            .credentials as readonly {
+          const listedCredentials = (await boxSession.request("credentials.list", {}))
+            .items as readonly {
             readonly id: string
             readonly principalId: string
-            readonly revokedAt: number | null
+            readonly revokedAtSeconds: number | null
           }[]
           assert.equal(
             listedCredentials.some((entry) =>
@@ -551,7 +557,8 @@ rl.on("line", (line) => {
             "re-adding the host leaves no separate host-client principal",
           )
           const liveHostCredentials = listedCredentials.filter(
-            (entry) => entry.id.startsWith("host-client:") && entry.revokedAt === null,
+            (entry) =>
+              entry.id.startsWith("host-client:") && entry.revokedAtSeconds === null,
           )
           assert.equal(
             liveHostCredentials.length,

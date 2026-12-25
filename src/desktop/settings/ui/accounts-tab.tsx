@@ -1,3 +1,4 @@
+import { AwayKeyRows } from "./away-key-rows"
 import { Agent37Row } from "./agent37-row"
 import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
@@ -28,6 +29,7 @@ export function AccountsTab() {
         <BoatRow onChange={changed} />
         <Agent37Row onChange={changed} />
         <DefaultCloudRow seen={clouds} />
+        {isLocal ? <AwayKeyRows /> : null}
       </Group>
       <RentedMachinesRows />
     </>

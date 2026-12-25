@@ -20,7 +20,7 @@ Sources, each quoted where a rule below rests on it:
 - [Guest bridge](../../../docs/state/services/auth/auth-guest-bridge.md):
   "L's guest methods and bridges are for the one principal of L that made the
   link [...] a call from any other credential, even one that may manage
-  credentials, is refused `forbidden`".
+  credentials, is refused `not_allowed`".
 - [Guest session](../../../docs/state/services/auth/auth-guest-session.md):
   paths only a registry credential can use "are not offered to guests [...]
   the rest are outside the guest method set", and a session that `ended`
@@ -49,7 +49,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: registered-owner-offers, someone-else-cannot-offer, sender-withdraws, someone-else-cannot-withdraw
 - **GUEST-004**: An offer reaches the person it names and the people in the team it names, and nobody else.
   Required scenarios: person-reached, team-member-reached, nobody-else-reached
-- **GUEST-005**: `org.keys` publishes the organization's signing keys; `org.attestGateway` accepts only a fresh possession proof for the caller (refusing wrong-person or ten-minute-old proofs with `gateway_proof_invalid`), signs the registration with an `org.keys` key, and `org.attestSession` signs a five-minute guest session only while a live `share.offer` reaches the caller (`no_offer` before or after withdrawal, `offer_not_found` for non-sender withdrawal) (`docs/state/services/auth/auth-org-attest.md`).
+- **GUEST-005**: `organization.listKeys` publishes the organization's signing keys; `organization.attestGateway` accepts only a fresh possession proof for the caller (refusing wrong-person or ten-minute-old proofs with `gateway_proof_invalid`), signs the registration with an `organization.listKeys` key, and `organization.attestGuest` signs a five-minute guest session only while a live `shareOffers.create` reaches the caller (`no_offer` before or after withdrawal, `offer_not_found` for non-sender withdrawal) (`docs/state/services/auth/auth-org-attest.md`).
   Required scenarios: org-offers-attest-and-withdraw
 - **GUEST-006**: Linking a personal gateway to an organization from Devices confirms the organization's name and key fingerprint, posts a single offer for a teammate when sharing a chat from the window (without duplicating on refocus), withdraws the offer when the share is revoked, re-offers on re-share, and clears remaining offers on Unlink (`docs/state/services/auth/auth-org-attest.md`, `docs/state/services/auth/auth-guest-bridge.md`).
   Required scenarios: org-link-window-and-offer-lifecycle
@@ -63,7 +63,7 @@ No row needed a decision: every one follows from a source above.
 
 | Row | Who asks what | Today | Source |
 | --- | --- | --- | --- |
-| G1 | An admin of the gateway (credential.manage) that did not make the link uses it | refused | Guest bridge: "even one that may manage credentials" |
+| G1 | An admin of the gateway (sharing.manage) that did not make the link uses it | refused | Guest bridge: "even one that may manage credentials" |
 | G2 | A team offer when the person is in a child of the named team | reached (the closure is handed in) | Org attest `SignFor`: "an active member whom a live offer [...] reaches"; teams are transitive in O's registry |
 | G3 | An offer whose subject is a person with the same id as a team the caller is in | not reached | the subject's kind is part of what it names |
 

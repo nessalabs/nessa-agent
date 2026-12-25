@@ -5,6 +5,7 @@ import {
   messageImages,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
+  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   type CommandFailure,
   type Conversation,
@@ -63,7 +64,7 @@ export function beginSend(
     from: "user",
     content: input.content,
     receipt: "sending",
-    executionId: input.executionId,
+    turnId: input.executionId,
     actionId: input.actionId,
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,
@@ -78,6 +79,7 @@ export function beginSend(
       ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
       : [...conv.turns, userTurn],
     draft: input.besideDraft ? conv.draft : [],
+    draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     phase: "thinking",
     pending: "",
     draftTurn: undefined,
@@ -388,11 +390,10 @@ export function declineReason(
   // with none of the three is empty.
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
-  if (new TextEncoder().encode(text).length > 8192)
+  if (new TextEncoder().encode(text).length > MAX_SEND_TEXT_BYTES)
     return {
       kind: "message-too-large",
-      message:
-        "This gateway accepts up to 8 KiB of text per message. Your draft has been kept.",
+      message: `This gateway accepts up to ${MAX_SEND_TEXT_BYTES / 1024} KiB of text per message. Your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
   // Whether the agent takes images is the gateway's fact, reported in a view,
@@ -444,9 +445,7 @@ export function failSend(
   if (!conv) return tabs
   const failedTurn = conv.turns.find(
     (turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "sending",
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending",
   )
   if (!failedTurn) return tabs
   const recoveredDraft =
@@ -461,7 +460,7 @@ export function failSend(
     conv.turns.some(
       (turn) =>
         turn.from === "user" &&
-        turn.executionId !== executionId &&
+        turn.turnId !== executionId &&
         ["sending", "accepted", "queued", "unknown"].includes(turn.receipt),
     )
   return replaceConversation(tabs, {
@@ -474,9 +473,7 @@ export function failSend(
     draftReset:
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "sending"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending"
         ? {
             ...turn,
             receipt: uncertain ? "unknown" : "failed",
@@ -501,9 +498,7 @@ export function reattemptSend(
   return replaceConversation(tabs, {
     ...conv,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "unknown"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "unknown"
         ? { ...turn, observedInput: conv.remote?.latestInputId ?? null }
         : turn,
     ),

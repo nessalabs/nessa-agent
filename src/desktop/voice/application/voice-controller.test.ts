@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
+  VoiceCallUnknown,
   VoiceStartRefused,
   type AgentReply,
   type CallCheck,
@@ -27,7 +28,7 @@ const grant: VoiceCall = {
   transport: "scripted",
   callUrl: "ws://127.0.0.1:1/realtime",
   clientSecret: "ek_1",
-  expiresAt: 60_000,
+  expiresAtMs: 60_000,
   model: "gpt-realtime",
 }
 
@@ -143,21 +144,36 @@ class FakeConversation implements VoiceConversation {
 }
 
 function manualTimers() {
-  const pending = new Map<number, () => void>()
+  const pending = new Map<number, { run: () => void; at: number }>()
   let next = 0
+  let now = 0
   return {
     timers: {
-      setTimeout: (run: () => void) => {
-        pending.set(++next, run)
+      setTimeout: (run: () => void, ms: number) => {
+        pending.set(++next, { run, at: now + ms })
         return next
       },
       clearTimeout: (handle: unknown) => void pending.delete(handle as number),
     },
     fire() {
-      for (const [handle, run] of [...pending]) {
+      for (const [handle, { run }] of [...pending]) {
         pending.delete(handle)
         run()
       }
+    },
+    async advance(ms: number) {
+      const until = now + ms
+      for (;;) {
+        const due = [...pending]
+          .filter(([, timer]) => timer.at <= until)
+          .sort(([, a], [, b]) => a.at - b.at)[0]
+        if (!due) break
+        now = due[1].at
+        pending.delete(due[0])
+        due[1].run()
+        await settle()
+      }
+      now = until
     },
     pending,
   }
@@ -271,7 +287,7 @@ class FakeDecisionsSession implements VoiceDecisionsSession {
 const decisionGrant: VoiceCall = {
   ...grant,
   grantId: "11111111-1111-4111-8111-111111111111",
-  leaseExpiresAt: 60_000,
+  leaseExpiresAtMs: 60_000,
 }
 
 /** The voice sends what it heard, and the agent starts on it. */
@@ -1354,12 +1370,65 @@ describe("VoiceController", () => {
       const { controller, clock, renewCall, endCall } = decisionSetup()
       await controller.startDecisions(new FakeDecisionsSession())
       expect(CALL_LEASE_RENEW_MS).toBe(10_000)
-      clock.fire()
-      await settle()
+      await clock.advance(CALL_LEASE_RENEW_MS)
       expect(renewCall).toHaveBeenCalledWith(decisionGrant.grantId)
       controller.end()
       await settle()
       expect(endCall).toHaveBeenCalledWith(decisionGrant.grantId)
+    })
+
+    it("DVOICE-006: one failed renewal is asked again and the call goes on", async () => {
+      const renew = vi.fn(async () => 60_000).mockRejectedValueOnce(new Error("offline"))
+      const { controller, clock, renewCall, endCall } = setup({
+        startDecisions: async () => decisionGrant,
+        renewCall: renew,
+      })
+      await controller.startDecisions(new FakeDecisionsSession())
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      expect(renewCall).toHaveBeenCalledTimes(1)
+      expect(controller.snapshot().phase).toBe("speaking")
+      await clock.advance(2_000)
+      expect(renewCall).toHaveBeenCalledTimes(2)
+      await clock.advance(25_000)
+      expect(controller.snapshot().phase).toBe("speaking")
+      expect(endCall).not.toHaveBeenCalled()
+    })
+
+    it("DVOICE-006: the call ends once no renewal has succeeded for a whole lease", async () => {
+      const renewals = [
+        async () => Promise.reject(new Error("offline")),
+        () => new Promise<number>(() => {}),
+      ]
+      for (const renew of renewals) {
+        const { controller, clock } = setup({
+          startDecisions: async () => decisionGrant,
+          renewCall: renew,
+        })
+        await controller.startDecisions(new FakeDecisionsSession())
+        await clock.advance(29_000)
+        expect(controller.snapshot().phase).toBe("speaking")
+        await clock.advance(1_000)
+        expect(controller.snapshot()).toMatchObject({
+          phase: "dropped",
+          notice: "The call timed out.",
+        })
+        expect(clock.pending.size).toBe(0)
+      }
+    })
+
+    it("DVOICE-006: a call the gateway no longer knows ends at once", async () => {
+      const { controller, clock, renewCall } = setup({
+        startDecisions: async () => decisionGrant,
+        renewCall: async () => Promise.reject(new VoiceCallUnknown()),
+      })
+      await controller.startDecisions(new FakeDecisionsSession())
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      expect(controller.snapshot()).toMatchObject({
+        phase: "dropped",
+        notice: "The call timed out.",
+      })
+      await clock.advance(60_000)
+      expect(renewCall).toHaveBeenCalledTimes(1)
     })
 
     it("DVOICE-004: captures transcript lines and forwards tellDecisions notices", async () => {
@@ -1427,10 +1496,8 @@ describe("VoiceController", () => {
       })
       const started = controller.startDecisions(new FakeDecisionsSession())
       await settle()
-      clock.fire()
-      await settle()
-      clock.fire()
-      await settle()
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      await clock.advance(CALL_LEASE_RENEW_MS)
       expect(renewCall).toHaveBeenCalledTimes(2)
       finishConnect(connection)
       expect(await started).toBe("started")

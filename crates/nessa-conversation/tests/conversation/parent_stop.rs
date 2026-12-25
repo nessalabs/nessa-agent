@@ -8,28 +8,30 @@ use crate::application::{
 };
 use crate::domain::Creation;
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
-use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, resumed_turn_id, Resumed};
-use nessa_sdk::application::agent_execution::commands;
-use nessa_sdk::application::agent_execution::executions::{
-    ExecutionRequest, ExecutionUpdate, Submitter,
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, Resumption};
+use nessa_agent_domain::agent_execution::leases::{
+    LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms,
 };
-use nessa_sdk::application::agent_execution::providers::{
-    AgentProvider, CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
-    ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
-};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
-use nessa_sdk::application::agent_execution::subagents::{
-    CloseCommand, LiveCapacity, OwnershipAudit, OwnershipCoordinator, OwnershipDependencies,
-    OwnershipStore, PortFailure,
-};
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, Resumption};
-use nessa_sdk::domain::agent_execution::leases::{LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms};
-use nessa_sdk::domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::subagents::{
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::subagents::{
     HostActor, Initiator, LifetimeCause, LifetimeState, OwnershipEvidence, OwnershipMeaning,
     OwnershipSnapshot, SpawnProgress,
 };
-use nessa_sdk::infrastructure::session_storage::SqliteOwnershipStore;
+use nessa_agent_engine::agent_execution::commands;
+use nessa_agent_engine::agent_execution::subagents::{
+    CloseCommand, LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
+};
+use nessa_agent_engine::handles::InputRefusal;
+use nessa_agent_engine::handles::{Close, NewTurn, Resume};
+use nessa_agent_ports::agent_execution::agents::{owed_turn_ids, resumed_turn_id};
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_agent_ports::agent_execution::providers::{
+    AgentProvider, CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
+    ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
+};
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::subagents::{OwnershipAudit, OwnershipStore, PortFailure};
+use nessa_session_store::SqliteOwnershipStore;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
@@ -88,10 +90,11 @@ fn source(parent: &ConversationId, execution: &str, request: &str) -> AgentToolS
     AgentToolSource {
         asked_of: caller(request).principal_id,
         made_for: None,
+        owned_by: None,
         caller: caller(request),
         source: parent.clone(),
         execution: ExecutionId::new(execution).unwrap(),
-        lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
+        lease: nessa_agent_domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
     }
 }
 async fn child(
@@ -133,7 +136,8 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
     let (mut service, storage, metadata) = fixture(&root, provider.clone());
     Arc::get_mut(&mut service.inner)
         .expect("fixture is not shared yet")
-        .creation_audit = Arc::new(RejectChildCreationAudit);
+        .creating
+        .replace_audit(Arc::new(RejectChildCreationAudit));
     let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
@@ -332,7 +336,9 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
                 .await
                 .unwrap()
                 .agent
-                .active_execution_id()
+                .state()
+                .running()
+                .cloned()
                 .unwrap()
                 .as_str(),
             "unrelated"
@@ -393,7 +399,7 @@ async fn parent_stop_default_override_grandchildren_and_unrelated_execution() {
                 .await
                 .unwrap();
             tokio::time::timeout(Duration::from_secs(5), async {
-                while !live.agent.is_idle().await {
+                while !live.agent.state().unfinished().is_empty() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
             })
@@ -475,7 +481,7 @@ async fn parent_stop_during_its_queue_handoff_still_captures_the_owned_child() {
     drop(first);
     let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while !live.agent.is_idle().await {
+        while !live.agent.state().unfinished().is_empty() {
             tokio::task::yield_now().await;
         }
     })
@@ -491,9 +497,9 @@ async fn parent_stop_during_its_queue_handoff_still_captures_the_owned_child() {
     tokio::time::timeout(Duration::from_secs(5), preparing)
         .await
         .unwrap();
-    assert!(live.agent.queued_ids().await.is_empty());
-    assert!(live.agent.active_execution_id().is_none());
-    let stopping = tokio::spawn({
+    assert!(live.agent.queue().list().await.is_empty());
+    assert!(live.agent.state().running().is_none());
+    let mut stopping = tokio::spawn({
         let service = service.clone();
         let storage = storage.clone();
         let parent = parent.clone();
@@ -503,14 +509,14 @@ async fn parent_stop_during_its_queue_handoff_still_captures_the_owned_child() {
                 .await
         }
     });
-    // Same held provider-preparation prefix as the upstream moving-turn test.
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let waited = !stopping.is_finished();
+    let answer = tokio::time::timeout(Duration::from_secs(5), &mut stopping).await;
+    let answered = answer.is_ok();
     prepare.send(()).unwrap();
-    let receipt = tokio::time::timeout(Duration::from_secs(5), stopping)
-        .await
-        .unwrap()
-        .unwrap();
+    let receipt = match answer {
+        Ok(answer) => answer,
+        Err(_) => stopping.await,
+    }
+    .unwrap();
     drop((execution, child_work, live));
     let cancelled = provider.cancel_turns.lock().unwrap().clone();
     let child_lifetime = coordinator
@@ -518,12 +524,12 @@ async fn parent_stop_during_its_queue_handoff_still_captures_the_owned_child() {
         .unwrap();
     let state = coordinator.lifetime_state(&child_lifetime);
     retire(service, storage, metadata).await;
-    assert!(waited, "Stop waits for the exact parent's selected turn");
-    assert!(matches!(
-        receipt.unwrap().outcome(),
-        Some(MutationOutcome::Cancelled | MutationOutcome::AlreadyFinal)
-    ));
-    assert!(cancelled.contains(&"moving-root".into()));
+    assert!(
+        answered,
+        "a turn that the agent does not have yet is stopped at once"
+    );
+    assert_eq!(receipt.unwrap().outcome(), Some(MutationOutcome::Cancelled));
+    assert!(!cancelled.contains(&"moving-root".into()));
     assert!(cancelled.contains(&"child".into()));
     assert_eq!(state, Some(LifetimeState::Open));
 }
@@ -635,9 +641,10 @@ async fn parent_stop_cancels_owned_active_and_queued_turns_and_keeps_threads_reu
             let live = service.resolve(target, &caller("inspect")).await.unwrap();
             assert_eq!(
                 live.agent
-                    .queued_ids()
+                    .queue()
+                    .list()
                     .await
-                    .contains(&ExecutionId::new(execution).unwrap()),
+                    .contains(&execution.to_owned()),
                 !cascade,
                 "recursive Stop leaves no captured descendant turn pending in the queue"
             );
@@ -685,7 +692,7 @@ async fn parent_stop_cancels_owned_active_and_queued_turns_and_keeps_threads_reu
                     .await
                     .unwrap();
                 tokio::time::timeout(TURN_HOLD_HANG, async {
-                    while !live.agent.is_idle().await {
+                    while !live.agent.state().unfinished().is_empty() {
                         tokio::task::yield_now().await;
                     }
                 })
@@ -719,13 +726,7 @@ async fn a_stale_parent_stop_does_not_stop_its_child_or_fence_new_reports() {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
-            if live
-                .agent
-                .active_execution_id()
-                .as_ref()
-                .map(ExecutionId::as_str)
-                == Some("new-parent")
-            {
+            if live.agent.state().running().map(ExecutionId::as_str) == Some("new-parent") {
                 break;
             }
             tokio::task::yield_now().await;
@@ -851,7 +852,7 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
                 .await
                 .unwrap()
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .unwrap();
@@ -943,7 +944,7 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
         .await
         .unwrap();
     let live = service.resolve(&parent, &caller("read")).await.unwrap();
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let automated_record = history
         .invocations
         .iter()
@@ -961,7 +962,7 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
         Initiation::agent(automated_author)
     );
     {
-        let _admission = service.inner.thread_admission.clone().lock_owned().await;
+        let _admission = service.thread_admission(&parent).await;
         assert!(
             service
                 .reports_paused(&parent, &caller("read"), &history.invocations)
@@ -1003,7 +1004,7 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
         1,
         "one new delivery after explicit person admission"
     );
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let old = history
         .invocations
         .iter()
@@ -1016,10 +1017,11 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
     assert!(
         !live
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| matches!(turn.execution_id().as_str(), "parent" | "child-report")),
+            .any(|turn| matches!(turn.run(), "parent" | "child-report")),
         "person Stop has not become suspended/owed work"
     );
     drop((a, live));
@@ -1290,8 +1292,8 @@ async fn an_accepted_selection_recovers_without_replaying_work_or_reinterpreting
     assert!(completed.is_ok(), "last lookup: {last}");
     for target in [&parent, &c_id] {
         let live = service.resolve(target, &caller("inspect")).await.unwrap();
-        assert!(live.agent.owed_turns().await.is_empty());
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        assert!(live.agent.recovery().list().await.is_empty());
+        let history = live.agent.session().snapshot().await.unwrap();
         assert!(
             history.invocations[0].result.is_some(),
             "recovery preserves the provider's original final outcome"
@@ -1351,7 +1353,7 @@ async fn a_peer_send_reusing_a_stop_request_id_releases_report_pause() {
         .unwrap();
     drop(held);
     let live = service.resolve(&parent, &caller("read")).await.unwrap();
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     assert!(
         !service
             .reports_paused(&parent, &caller("read"), &history.invocations)
@@ -1360,14 +1362,6 @@ async fn a_peer_send_reusing_a_stop_request_id_releases_report_pause() {
         "a peer send after the stop releases the pause when it reuses the stop request id"
     );
     retire(service, storage, metadata).await;
-}
-
-#[tokio::test]
-async fn an_ordinary_resume_shaped_person_submit_releases_report_pause() {
-    let execution = Resumption::of(&ExecutionId::new("arbitrary-person-input").unwrap())
-        .successor()
-        .unwrap();
-    person_input_releases_report_pause(execution.as_str()).await;
 }
 
 async fn person_input_releases_report_pause(later_person: &str) {
@@ -1448,7 +1442,7 @@ async fn person_input_releases_report_pause(later_person: &str) {
     .await
     .unwrap();
     let live = service.resolve(&parent, &caller("read")).await.unwrap();
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     assert!(
         service
             .reports_paused(&parent, &caller("read"), &history.invocations)
@@ -1478,7 +1472,7 @@ async fn person_input_releases_report_pause(later_person: &str) {
         submitted.progress.outcome(),
         Some(MutationOutcome::Dispatched)
     );
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let record = history
         .invocations
         .iter()
@@ -1549,29 +1543,29 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     let (service, storage, metadata) = fixture(&root, provider.clone());
     bind(&service, &storage, &root, true).await;
     // Prevent automatic gateway resume from winning the deliberate SDK call.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let owed = live
         .agent
-        .owed_turns()
+        .recovery()
+        .list()
         .await
         .into_iter()
-        .find(|turn| turn.execution_id() == &source)
+        .find(|turn| turn.run() == source.as_str())
         .unwrap();
     let (release, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     let started = provider.execution_started.notified();
-    let Resumed::Continued(resumed) = live
+    let resumed = live
         .agent
-        .resume_turn(&owed, caller("sdk-resume").actor().unwrap())
+        .acting_as(caller("sdk-resume").actor().unwrap().into())
+        .recovery()
+        .resume(Resume::new(owed.id()))
         .await
-        .unwrap()
-    else {
-        panic!("the saved SDK source must resume")
-    };
+        .unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-    let successor = resumed.id().clone();
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let successor = ExecutionId::new(resumed.run()).unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let saved = history
         .invocations
         .iter()
@@ -1591,8 +1585,20 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     );
     drop(admission);
 
-    acknowledge_report_delivery(&service, &storage, &parent, successor.as_str()).await;
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    service
+        .submit_command(
+            storage.clone(),
+            parent.clone(),
+            caller("later-person"),
+            Initiation::owner(),
+            false,
+            "later-person".into(),
+            message("continue"),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     assert!(
         !service
             .reports_paused(&parent, &caller("read"), &history.invocations)
@@ -1876,10 +1882,11 @@ async fn stopping_owed_parent_work_cascades_only_after_command_attempt_is_durabl
     tokio::time::timeout(Duration::from_secs(5), async {
         while !live
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == "parent")
+            .any(|turn| turn.run() == "parent")
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1904,10 +1911,11 @@ async fn stopping_owed_parent_work_cascades_only_after_command_attempt_is_durabl
         .is_err());
     assert!(
         live.agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == "parent"),
+            .any(|turn| turn.run() == "parent"),
         "failed Attempted persistence cannot perform the root decline"
     );
     assert!(
@@ -1923,7 +1931,7 @@ async fn stopping_owed_parent_work_cascades_only_after_command_attempt_is_durabl
         .await
         .unwrap();
     assert_eq!(receipt.outcome(), Some(MutationOutcome::Withdrawn));
-    assert!(live.agent.owed_turns().await.is_empty());
+    assert!(live.agent.recovery().list().await.is_empty());
     drop((c, live));
     retire(service, storage, metadata).await;
 }
@@ -2002,10 +2010,11 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
                     asked_of: recovery_caller_in_org(org, &format!("create-child-{org}"))
                         .principal_id,
                     made_for: None,
+                    owned_by: None,
                     caller: recovery_caller_in_org(org, &format!("create-child-{org}")),
                     source: parent.clone(),
                     execution: ExecutionId::new(parent_execution.clone()).unwrap(),
-                    lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1")
+                    lease: nessa_agent_domain::agent_execution::leases::LeaseId::new("lease-1")
                         .unwrap(),
                 },
                 child.clone(),
@@ -2098,7 +2107,7 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
         );
         for target in [parent, child] {
             let live = service.resolve(target, stopper).await.unwrap();
-            assert!(live.agent.owed_turns().await.is_empty());
+            assert!(live.agent.recovery().list().await.is_empty());
         }
     }
     assert!(provider.executions.lock().unwrap().is_empty());
@@ -2121,7 +2130,7 @@ async fn owned_creation_retry_cannot_report_a_sealed_child_as_ready() {
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.attachment_status().phase() != AttachmentPhase::Attached {
+        while live.agent.state().phase() != Phase::Ready {
             tokio::task::yield_now().await;
         }
     })
@@ -2226,7 +2235,14 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
     let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
     let queued = ExecutionId::new("queued-report").unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while !live.agent.queued_ids().await.contains(&queued) {
+        while !live
+            .agent
+            .queue()
+            .list()
+            .await
+            .iter()
+            .any(|id| id == queued.as_str())
+        {
             tokio::task::yield_now().await;
         }
     })
@@ -2240,8 +2256,7 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
             if committed.snapshot().is_some_and(|history| {
                 history.invocations.iter().any(|record| {
                     record.request.execution_id.as_str() == "independent"
-                        && owed_turn_ids(&history.invocations)
-                            .contains(&record.request.execution_id)
+                        && owed_turn_ids(history).contains(&record.request.execution_id)
                 })
             }) {
                 break;
@@ -2363,14 +2378,17 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
         panic!("root cancellation executed its queued report after withdrawal failed");
     }
     assert_eq!(
-        live.agent
-            .active_execution_id()
-            .as_ref()
-            .map(ExecutionId::as_str),
+        live.agent.state().running().map(ExecutionId::as_str),
         Some("parent"),
         "an unconfirmed report withdrawal must not release the root invocation slot"
     );
-    assert!(live.agent.queued_ids().await.contains(&queued));
+    assert!(live
+        .agent
+        .queue()
+        .list()
+        .await
+        .iter()
+        .any(|id| id == queued.as_str()));
     // Background report polling uses the original storage, not this wrapper.
     // With root withheld, this next command open proves the independent attempt.
     assert_eq!(opens.lock().unwrap().len(), 1);
@@ -2558,7 +2576,7 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
         assert_eq!(metadata.load(&unrelated).await.unwrap().unwrap(), original);
         let live = service.resolve(&unrelated, &foreign).await.unwrap();
         assert_eq!(
-            live.agent.active_execution_id().unwrap().as_str(),
+            live.agent.state().running().cloned().unwrap().as_str(),
             "foreign-active"
         );
         drop(live);
@@ -2591,9 +2609,9 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
                 .await
                 .unwrap()
                 .agent
-                .attachment_status()
+                .state()
                 .phase()
-                == AttachmentPhase::Attached
+                == Phase::Ready
         );
         retire(service, storage, metadata).await;
     }
@@ -2976,20 +2994,19 @@ async fn parent_stop_captures_the_last_permitted_running_successor() {
             .resolve(&child_id, &caller("read-child"))
             .await
             .unwrap();
-        let owed = live.agent.owed_turns().await.remove(0);
+        let owed = live.agent.recovery().list().await.remove(0);
         let (release, gate) = oneshot::channel();
         *provider.execution_gate.lock().unwrap() = Some(gate);
         let started = provider.execution_started.notified();
-        let Resumed::Continued(admission) = live
+        let admission = live
             .agent
-            .resume_turn(&owed, caller("resume").actor().unwrap())
+            .acting_as(caller("resume").actor().unwrap().into())
+            .recovery()
+            .resume(Resume::new(owed.id()))
             .await
-            .unwrap()
-        else {
-            panic!("successor is owed")
-        };
+            .unwrap();
         tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-        let current = admission.id().clone();
+        let current = ExecutionId::new(admission.run()).unwrap();
         assert_eq!(Resumption::of(&current).attempt(), attempt);
         if attempt == Resumption::MAX_RESUMES {
             let p = hold_turn(&service, &provider, &parent, "parent-current").await;
@@ -3014,7 +3031,7 @@ async fn parent_stop_captures_the_last_permitted_running_successor() {
                 coordinator.lifetime_state(&lifetime),
                 Some(LifetimeState::Open)
             );
-            assert!(live.agent.owed_turns().await.is_empty());
+            assert!(live.agent.recovery().list().await.is_empty());
             drop(p);
         }
         if attempt < Resumption::MAX_RESUMES {
@@ -3048,12 +3065,13 @@ pub(super) async fn suspend_child_turn(
         let live = live.clone();
         tokio::spawn(async move {
             live.agent
-                .suspend(caller("host-shutdown").actor().unwrap())
+                .acting_as(caller("host-shutdown").actor().unwrap().into())
+                .close(Close::ForRestart)
                 .await
         })
     };
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::task::yield_now().await;
         }
     })
@@ -3183,7 +3201,7 @@ async fn parent_stop_rejects_a_saved_selection_that_repeats_its_root_turn() {
         .await
         .unwrap();
     let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
-    let active = live.agent.active_execution_id();
+    let active = live.agent.state().running().cloned();
     let cancelled = provider.cancel_turns.lock().unwrap().clone();
     drop((work, live));
     retire(service, storage, metadata).await;
@@ -3236,7 +3254,14 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
     let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
     let report_id = ExecutionId::new("requested-report").unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while !live.agent.queued_ids().await.contains(&report_id) {
+        while !live
+            .agent
+            .queue()
+            .list()
+            .await
+            .iter()
+            .any(|id| id == report_id.as_str())
+        {
             tokio::task::yield_now().await;
         }
     })
@@ -3248,7 +3273,10 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
         let started = provider.execution_started.notified();
         parent_work.take().unwrap().send(()).unwrap();
         tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-        assert_eq!(live.agent.active_execution_id(), Some(report_id.clone()));
+        assert_eq!(
+            live.agent.state().running().cloned(),
+            Some(report_id.clone())
+        );
     } else {
         drop(report_gate);
     }
@@ -3282,7 +3310,7 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
         .collect();
     let cancelled = provider.cancel_turns.lock().unwrap().clone();
     let report_retained = retained.pending().await.unwrap().len();
-    let unrelated_active = live.agent.active_execution_id();
+    let unrelated_active = live.agent.state().running().cloned();
     drop((parent_work, report_work, live));
     retire(service, storage, metadata).await;
     assert_eq!(root_stops.len(), 1, "one binding owns the requested turn");
@@ -3307,28 +3335,25 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
         "the cancelled report obligation remains durable"
     );
 }
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn parent_stop_captures_correlated_report_after_dequeue_active() {
     correlated_report_after_dequeue(ReportPhase::Active).await;
 }
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn parent_stop_captures_correlated_report_after_dequeue_handoff() {
     correlated_report_after_dequeue(ReportPhase::Handoff).await;
 }
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn parent_stop_captures_correlated_report_owed_after_dequeue() {
     correlated_report_after_dequeue(ReportPhase::Owed).await;
 }
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn parent_stop_bounds_a_captured_reports_stalled_handoff_and_retries_its_selection() {
-    correlated_report_after_dequeue(ReportPhase::StalledHandoff).await;
-}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReportPhase {
     Active,
     Handoff,
-    StalledHandoff,
     Owed,
 }
 async fn correlated_report_after_dequeue(phase: ReportPhase) {
@@ -3355,12 +3380,6 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     let p = hold_turn(&service, &provider, &parent, "parent").await;
     let child_id = child(&service, &parent, "parent", "create-reporter").await;
     let c = hold_turn(&service, &provider, &child_id, "child").await;
-    let independent_work = if phase == ReportPhase::StalledHandoff {
-        let independent = child(&service, &parent, "parent", "create-independent").await;
-        Some(hold_turn(&service, &provider, &independent, "independent").await)
-    } else {
-        None
-    };
     service
         .report_thread_turn(
             child_id.clone(),
@@ -3377,7 +3396,14 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     let live = service.resolve(&parent, &caller("inspect")).await.unwrap();
     let report_id = ExecutionId::new("correlated-report").unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while !live.agent.queued_ids().await.contains(&report_id) {
+        while !live
+            .agent
+            .queue()
+            .list()
+            .await
+            .iter()
+            .any(|id| id == report_id.as_str())
+        {
             tokio::task::yield_now().await;
         }
     })
@@ -3386,7 +3412,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     let (entered, waiting) = oneshot::channel();
     let (continue_selection, gate) = oneshot::channel();
     *reports.gate.lock().unwrap() = Some((entered, gate));
-    let mut stopping = {
+    let stopping = {
         let service = service.clone();
         let storage = observed.clone();
         let parent = parent.clone();
@@ -3436,10 +3462,12 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         tokio::time::timeout(TURN_HOLD_HANG, async {
             while !live
                 .agent
-                .owed_turns()
+                .recovery()
+                .list()
                 .await
                 .iter()
-                .any(|turn| turn.execution_id() == &report_id)
+                .any(|turn| turn.run() == report_id.as_str())
+                || !live.agent.state().unfinished().is_empty()
             {
                 tokio::task::yield_now().await;
             }
@@ -3447,12 +3475,19 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         .await
         .unwrap();
     }
-    assert!(!live.agent.queued_ids().await.contains(&report_id));
+    assert!(!live
+        .agent
+        .queue()
+        .list()
+        .await
+        .iter()
+        .any(|id| id == report_id.as_str()));
     assert_eq!(
         live.agent
-            .unsettled_execution_ids()
-            .await
-            .contains(&report_id),
+            .state()
+            .unfinished()
+            .iter()
+            .any(|turn| turn.run() == &report_id),
         phase != ReportPhase::Owed
     );
     let (captured, after_capture) = oneshot::channel();
@@ -3466,97 +3501,15 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     // This observation occurs after the unfinished-ID snapshot. Keep
     // provider preparation paused until capture has actually happened.
     if phase == ReportPhase::Handoff {
-        assert!(live.agent.active_execution_id().is_none());
+        assert!(live.agent.state().running().is_none());
         continue_prepare.take().unwrap().send(()).unwrap();
         tokio::time::timeout(TURN_HOLD_HANG, began).await.unwrap();
     }
     allow_control.send(()).unwrap();
-    let mut stalled = None;
-    let stopped = if phase == ReportPhase::StalledHandoff {
-        // The real observation barrier is after capture, and preparation stays
-        // held until Stop's existing mutation owner must have answered.
-        // The handoff stays held until this wait returns, so a stop that waits
-        // for it still fails. The extra time is only so a busy runner can
-        // deliver the bounded answer; the production bound is unchanged.
-        let first = tokio::time::timeout(
-            super::super::MOVING_TURN_WAIT + Duration::from_secs(30),
-            &mut stopping,
-        )
-        .await;
-        let bounded = matches!(
-            &first,
-            Ok(Ok(Err(MutationFailure::Target(ConversationError::Agent(
-                AgentError::SubmissionUnresolved
-            )))))
-        );
-        let exact_still_owned = live
-            .agent
-            .unsettled_execution_ids()
-            .await
-            .contains(&report_id)
-            && live.agent.active_execution_id().is_none()
-            && !live.agent.queued_ids().await.contains(&report_id);
-        let receipts = storage
-            .mutations(caller("stop-parent").principal_id.as_str().into())
-            .await
-            .unwrap();
-        let original_accepted = receipts.iter().any(|receipt| {
-            receipt.binding().turn_id() == &report_id && receipt.stage() == MutationStage::Accepted
-        });
-        let report_retained = retained.pending().await.unwrap().len() == 1;
-        let independent_attempted = provider
-            .cancel_turns
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|turn| turn == "independent");
-        let admission_free = if bounded {
-            tokio::time::timeout(Duration::from_secs(1), service.hold_for_export())
-                .await
-                .is_ok_and(|hold| hold.is_ok())
-        } else {
-            false
-        };
-        // Release and join even under the original unbounded-loop regression.
-        // Late preparation never authorizes a newly captured Stop selection.
-        let late_began = provider.execution_started.notified();
-        continue_prepare.take().unwrap().send(()).unwrap();
-        tokio::time::timeout(TURN_HOLD_HANG, late_began)
-            .await
-            .unwrap();
-        match first {
-            Ok(joined) => {
-                let _original = joined.unwrap();
-            }
-            Err(_) => {
-                let _late = tokio::time::timeout(TURN_HOLD_HANG, &mut stopping)
-                    .await
-                    .unwrap()
-                    .unwrap();
-            }
-        }
-        stalled = Some((
-            bounded,
-            exact_still_owned,
-            original_accepted,
-            report_retained,
-            admission_free,
-            independent_attempted,
-        ));
-        service
-            .stop_command(
-                observed.clone(),
-                parent.clone(),
-                caller("stop-parent"),
-                "parent".into(),
-            )
-            .await
-    } else {
-        tokio::time::timeout(TURN_HOLD_HANG, stopping)
-            .await
-            .unwrap()
-            .unwrap()
-    };
+    let stopped = tokio::time::timeout(TURN_HOLD_HANG, stopping)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         stopped.is_ok(),
         "exact report stop must settle: {stopped:?}"
@@ -3566,10 +3519,11 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         assert!(
             !live
                 .agent
-                .owed_turns()
+                .recovery()
+                .list()
                 .await
                 .iter()
-                .any(|turn| turn.execution_id() == &report_id),
+                .any(|turn| turn.run() == report_id.as_str()),
             "owed correlated report escaped Stop"
         );
         assert!(
@@ -3583,7 +3537,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         );
     }
     if phase == ReportPhase::Owed {
-        assert_report_poll_retains(&service, &observed, &reports, &retained).await;
+        assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
     }
     assert_eq!(
         retained.pending().await.unwrap().len(),
@@ -3591,32 +3545,8 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         "cancelled report remains durable"
     );
     drop(finish_report);
-    drop(independent_work);
     drop(live);
     retire(service, storage, metadata).await;
-    if let Some((bounded, owned, accepted, retained, admission_free, independent)) = stalled {
-        assert!(
-            bounded,
-            "stop did not answer SubmissionUnresolved while the handoff stayed held"
-        );
-        assert!(
-            independent,
-            "a stalled report does not skip the independent captured child"
-        );
-        assert!(owned, "a bounded refusal preserves the exact held SDK work");
-        assert!(
-            accepted,
-            "bounded classification cannot authorize an Attempted effect"
-        );
-        assert!(
-            retained,
-            "the durable report obligation survives bounded refusal"
-        );
-        assert!(
-            admission_free,
-            "bounded Stop releases service admission before preparation ends"
-        );
-    }
     if phase == ReportPhase::Owed {
         let provider = Arc::new(ProviderFactory::default());
         let (service, storage, metadata) = fixture(&root, provider.clone());
@@ -3634,7 +3564,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         });
         service.bind_thread_reports(reports.clone());
         assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
-        assert_report_poll_retains(&service, &observed, &reports, &retained).await;
+        assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
         assert!(
             provider.executions.lock().unwrap().is_empty(),
             "restart does not dispatch the stopped report"
@@ -3660,7 +3590,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
             .resolve(&parent, &caller("inspect-preserved-result"))
             .await
             .unwrap();
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         let original = history
             .invocations
             .iter()
@@ -3695,6 +3625,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
 
 async fn assert_report_poll_retains(
     service: &ConversationService,
+    parent: &ConversationId,
     observed: &PausedMutationObservation,
     reports: &PausedPendingReports,
     retained: &LocalThreadReports,
@@ -3712,7 +3643,7 @@ async fn assert_report_poll_retains(
     }).await.unwrap();
     continue_poll.send(()).unwrap();
     // Delivery owns admission through its decision; join the next owner.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(parent).await;
     assert_eq!(
         retained.pending().await.unwrap().len(),
         1,
@@ -3742,21 +3673,6 @@ async fn parent_stop_preserves_a_canonical_successor_with_an_explicit_person_com
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn parent_stop_preserves_a_later_successor_after_an_intermediate_person_submit() {
-    restored_report_successor(false, Some(ReportPersonCommand::Intermediate)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn parent_stop_preserves_an_active_later_successor_after_an_intermediate_person_submit() {
-    restored_report_successor(true, Some(ReportPersonCommand::Intermediate)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn parent_stop_preserves_a_report_successor_with_its_own_person_submit() {
-    restored_report_successor(false, Some(ReportPersonCommand::Current)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn parent_stop_captures_a_report_successor_after_a_conflicting_person_submit() {
     restored_report_successor(false, Some(ReportPersonCommand::RejectedCurrent)).await;
 }
@@ -3774,8 +3690,6 @@ async fn a_person_cannot_reauthor_a_typed_report_by_replaying_its_actor_and_text
 #[derive(Clone, Copy)]
 enum ReportPersonCommand {
     Original,
-    Intermediate,
-    Current,
     RejectedCurrent,
     RejectedOrigin,
 }
@@ -3790,7 +3704,7 @@ async fn acknowledge_report_delivery(
         .resolve(parent, &caller("inspect-report"))
         .await
         .unwrap();
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let record = history
         .invocations
         .iter()
@@ -3833,18 +3747,11 @@ async fn acknowledge_report_delivery(
 }
 
 async fn restored_report_successor(active: bool, person_command: Option<ReportPersonCommand>) {
-    let command_collision = matches!(
-        person_command,
-        Some(
-            ReportPersonCommand::Original
-                | ReportPersonCommand::Intermediate
-                | ReportPersonCommand::Current
-        )
-    );
+    let command_collision = matches!(person_command, Some(ReportPersonCommand::Original));
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let parent = id();
-    let mut owed_report = "restored-report".to_owned();
+    let owed_report = "restored-report";
     {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
@@ -3924,7 +3831,8 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         tokio::time::timeout(TURN_HOLD_HANG, async {
             while !live
                 .agent
-                .queued_ids()
+                .queue()
+                .list()
                 .await
                 .iter()
                 .any(|id| id.as_str() == "restored-report")
@@ -3946,43 +3854,6 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         drop(live);
         retire(service, storage, metadata).await;
     }
-    if matches!(person_command, Some(ReportPersonCommand::Intermediate)) {
-        let provider = Arc::new(ProviderFactory::default());
-        provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        bind(&service, &storage, &root, true).await;
-        service.bind_thread_reports(Arc::new(
-            LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap(),
-        ));
-        let live = service
-            .resolve(&parent, &caller("reopen-first-successor"))
-            .await
-            .unwrap();
-        let owed = live
-            .agent
-            .owed_turns()
-            .await
-            .into_iter()
-            .find(|turn| turn.execution_id().as_str() == owed_report)
-            .unwrap();
-        let (release, gate) = oneshot::channel();
-        *provider.execution_gate.lock().unwrap() = Some(gate);
-        let started = provider.execution_started.notified();
-        let Resumed::Continued(first) = live
-            .agent
-            .resume_turn(&owed, caller("resume-first").actor().unwrap())
-            .await
-            .unwrap()
-        else {
-            panic!("the original report resumes through the SDK")
-        };
-        tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-        owed_report = first.id().as_str().to_owned();
-        acknowledge_report_delivery(&service, &storage, &parent, &owed_report).await;
-        suspend_child_turn(&service, &provider, &parent, release).await;
-        drop((first, live));
-        retire(service, storage, metadata).await;
-    }
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let (service, storage, metadata) = fixture(&root, provider.clone());
@@ -3996,55 +3867,45 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
     service.bind_thread_reports(reports.clone());
     // The ordinary SDK owns both admissions. Hold gateway admission to make
     // the valid person-before-auto-resume order deterministic after reopening.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let (release_parent, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     let started = provider.execution_started.notified();
     let person = live
         .agent
-        .enqueue(
-            ExecutionRequest {
-                execution_id: ExecutionId::new("person-current").unwrap(),
-                user_message: UserMessage::text_only(PromptText::new("new person input").unwrap()),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 100,
-            },
-            Submitter::owner(caller("person-current").actor().unwrap()),
-        )
+        .acting_as(caller("person-current").actor().unwrap().into())
+        .send(NewTurn::new("new person input").id("person-current"))
         .await
         .unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
     let owed = live
         .agent
-        .owed_turns()
+        .recovery()
+        .list()
         .await
         .into_iter()
-        .find(|turn| turn.execution_id().as_str() == owed_report)
+        .find(|turn| turn.run() == owed_report)
         .unwrap();
-    let Resumed::Continued(successor) = live
+    let successor = live
         .agent
-        .resume_turn(&owed, caller("resume-report").actor().unwrap())
+        .acting_as(caller("resume-report").actor().unwrap().into())
+        .recovery()
+        .resume(Resume::new(owed.id()))
         .await
-        .unwrap()
-    else {
-        panic!("the real suspended report must resume")
-    };
-    let next = successor.id().clone();
-    assert!(live.agent.queued_ids().await.contains(&next));
+        .unwrap();
+    let next = ExecutionId::new(successor.run()).unwrap();
+    assert!(live
+        .agent
+        .queue()
+        .list()
+        .await
+        .iter()
+        .any(|id| id == successor.id()));
     let unrelated = live
         .agent
-        .enqueue(
-            ExecutionRequest {
-                execution_id: ExecutionId::new("unrelated-person").unwrap(),
-                user_message: UserMessage::text_only(
-                    PromptText::new("unrelated queued person").unwrap(),
-                ),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 100,
-            },
-            Submitter::owner(caller("unrelated-person").actor().unwrap()),
-        )
+        .acting_as(caller("unrelated-person").actor().unwrap().into())
+        .send(NewTurn::new("unrelated queued person").id("unrelated-person"))
         .await
         .unwrap();
     let mut release_parent = Some(release_parent);
@@ -4057,16 +3918,13 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         pending = Some((waiting, resume_capture));
     }
     drop(admission);
-    if matches!(person_command, Some(ReportPersonCommand::Current)) {
-        acknowledge_report_delivery(&service, &storage, &parent, next.as_str()).await;
-    }
     if matches!(
         person_command,
         Some(ReportPersonCommand::RejectedCurrent | ReportPersonCommand::RejectedOrigin)
     ) {
         let mut conflicting = caller("conflicting-person");
         let text = if matches!(person_command, Some(ReportPersonCommand::RejectedOrigin)) {
-            let history = live.agent.session_manager().snapshot().await.unwrap();
+            let history = live.agent.session().snapshot().await.unwrap();
             let record = history
                 .invocations
                 .iter()
@@ -4098,9 +3956,9 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
             .await;
         assert!(matches!(
             refused,
-            Err(commands::MutationFailure::Target(ConversationError::Agent(
-                AgentError::SubmissionConflict
-            )))
+            Err(commands::MutationFailure::Target(
+                ConversationError::Refused(InputRefusal::Invalid(_))
+            ))
         ));
         let receipts = commands::CreationStorage::mutations(storage.as_ref(), "person".into())
             .await
@@ -4115,7 +3973,13 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
             .unwrap();
         assert_eq!(rejected.stage(), commands::MutationStage::Attempted);
         assert_eq!(rejected.outcome(), None);
-        assert!(live.agent.queued_ids().await.contains(&next));
+        assert!(live
+            .agent
+            .queue()
+            .list()
+            .await
+            .iter()
+            .any(|id| id == successor.id()));
     }
     // The provider's cancellation acknowledgement and terminal result are
     // separate: hold the real result until after gateway Stop has selected.
@@ -4154,7 +4018,7 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         *provider.execution_reply.lock().unwrap() = None;
         release_parent.take().unwrap().send(()).unwrap();
         tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-        assert_eq!(live.agent.active_execution_id(), Some(next.clone()));
+        assert_eq!(live.agent.state().running().cloned(), Some(next.clone()));
         if !command_collision {
             *provider.execution_updates.lock().unwrap() =
                 vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
@@ -4211,20 +4075,19 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         );
     }
     assert_eq!(
-        tokio::time::timeout(TURN_HOLD_HANG, successor.wait())
+        tokio::time::timeout(TURN_HOLD_HANG, successor.result())
             .await
-            .unwrap(),
+            .unwrap()
+            .map_err(|ended| ended.to_string()),
         if command_collision {
             Ok(ExecutionOutcome::Completed)
-        } else if active {
-            Ok(ExecutionOutcome::Cancelled)
         } else {
-            Err(AgentError::Closed)
+            Ok(ExecutionOutcome::Cancelled)
         },
         "canonical successor follows report provenance and explicit command authority"
     );
     assert!(
-        live.agent.owed_turns().await.is_empty(),
+        live.agent.recovery().list().await.is_empty(),
         "person Stop must not become owed report work"
     );
     assert_eq!(
@@ -4233,7 +4096,7 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         "ordinary Stop keeps the provider lifetime reusable"
     );
     assert_eq!(
-        tokio::time::timeout(TURN_HOLD_HANG, unrelated.wait())
+        tokio::time::timeout(TURN_HOLD_HANG, unrelated.result())
             .await
             .unwrap()
             .unwrap(),
@@ -4285,6 +4148,170 @@ impl commands::CreationStorage for PausedMutationObservation {
             self.inner.mutations(principal).await
         })
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_waiting_for_its_machine_holds_up_no_other_chats_send_or_stop() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let environment = Arc::new(PausedOwnedOpening {
+        inner: crate::infrastructure::in_process_environment(),
+        pause: AtomicBool::new(false),
+        entered: Notify::new(),
+        release: Notify::new(),
+    });
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture_in(
+        &root,
+        provider.clone(),
+        (environment.clone() as Arc<dyn Environment>).into(),
+    );
+    bind(&service, &storage, &root, true).await;
+    let ready = id();
+    opened(&service, &provider, &ready).await;
+    let held = hold_turn(&service, &provider, &ready, "ready-turn").await;
+
+    let waking = id();
+    environment.pause.store(true, Ordering::SeqCst);
+    let creating = tokio::spawn({
+        let (service, waking) = (service.clone(), waking.clone());
+        async move {
+            service
+                .create(
+                    waking,
+                    caller("create-waking"),
+                    RequestedConversation::default(),
+                )
+                .await
+        }
+    });
+    tokio::time::timeout(TURN_HOLD_HANG, environment.entered.notified())
+        .await
+        .unwrap();
+    let send = |chat: &ConversationId, name: &'static str| {
+        let (service, storage, chat) = (service.clone(), storage.clone(), chat.clone());
+        tokio::spawn(async move {
+            service
+                .submit_command(
+                    storage,
+                    chat,
+                    caller(name),
+                    Initiation::owner(),
+                    false,
+                    name.into(),
+                    message(name),
+                    SubmissionMode::Queue,
+                )
+                .await
+        })
+    };
+    let waiting = send(&waking, "waking-send");
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while !storage_attempted(&storage, "waking-send").await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let prompt = tokio::time::timeout(Duration::from_secs(5), async {
+        send(&ready, "ready-send").await.unwrap().map(drop).unwrap();
+        service
+            .stop_command(
+                storage.clone(),
+                ready.clone(),
+                caller("ready-stop"),
+                "ready-turn".into(),
+            )
+            .await
+            .unwrap()
+    })
+    .await;
+    let still_waiting = !waiting.is_finished();
+    environment.release.notify_one();
+    tokio::time::timeout(TURN_HOLD_HANG, creating)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, waiting)
+        .await
+        .unwrap()
+        .unwrap()
+        .map(drop)
+        .unwrap();
+    assert!(still_waiting);
+    assert_eq!(
+        prompt
+            .expect("another chat's machine held up this chat's send and Stop")
+            .outcome(),
+        Some(MutationOutcome::Cancelled)
+    );
+    drop(held);
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn every_thread_of_a_family_shares_one_admission_and_no_other_chat_does() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let coordinator = bind(&service, &storage, &root, true).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let p = hold_turn(&service, &provider, &parent, "parent").await;
+    let thread = child(&service, &parent, "parent", "create-child").await;
+    let c = hold_turn(&service, &provider, &thread, "child").await;
+    let nested = child(&service, &thread, "child", "create-nested").await;
+    let unrelated = id();
+    let family = [&parent, &thread, &nested];
+    let waits = |chat: &ConversationId| {
+        let (service, chat) = (service.clone(), chat.clone());
+        async move {
+            let mut admission = Box::pin(service.thread_admission(&chat));
+            futures_util::poll!(&mut admission).is_pending()
+        }
+    };
+    for held in family {
+        let admission = service.thread_admission(held).await;
+        for other in family {
+            assert!(waits(other).await, "{other} ran beside {held}");
+        }
+        assert!(!waits(&unrelated).await);
+        drop(admission);
+    }
+    drop(c);
+    let lifetime = coordinator
+        .active_lifetime_for_session(&conversation_session(&thread))
+        .unwrap();
+    coordinator
+        .end_lifetime(CloseCommand {
+            lifetime,
+            cause: LifetimeCause::HostClose,
+            initiator: Initiator::Host(HostActor::new("person", "panel", "close").unwrap()),
+            external_attachment: false,
+            timeout: Some(Duration::from_secs(5)),
+        })
+        .await
+        .unwrap();
+    let admission = service.thread_admission(&parent).await;
+    assert!(waits(&thread).await, "a closed thread left its family");
+    assert!(waits(&nested).await, "a closed thread left its family");
+    drop((admission, p));
+    retire(service, storage, metadata).await;
+}
+
+async fn storage_attempted(storage: &Arc<RecordStorage>, request: &str) -> bool {
+    commands::CreationStorage::mutations(storage.as_ref(), "person".into())
+        .await
+        .unwrap()
+        .iter()
+        .any(|receipt| {
+            receipt.binding().actor().request_id() == request
+                && receipt.stage() == commands::MutationStage::Attempted
+        })
 }
 
 #[path = "parent_stop/confirmed_recovery.rs"]
@@ -4343,7 +4370,10 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             drop(other_live);
 
             let initial_reader = service.inner.admission.clone().read_owned().await;
-            let initial_thread = service.inner.thread_admission.clone().lock_owned().await;
+            let initial_threads = (
+                service.thread_admission(&parent).await,
+                service.thread_admission(&other).await,
+            );
             let mut submission = Box::pin(service.submit_command(
                 storage.clone(),
                 other.clone(),
@@ -4391,7 +4421,7 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             }
             let mut export = Box::pin(service.hold_for_export());
             assert!(futures_util::poll!(&mut export).is_pending());
-            drop(initial_thread);
+            drop(initial_threads);
             drop(initial_reader);
             let stalled = tokio::time::timeout(bound, async {
                 drop(export.as_mut().await.unwrap());
@@ -4484,7 +4514,14 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
                 provider.cancel_turns.lock().unwrap().as_slice(),
                 ["order-parent"]
             );
-            assert!(service.inner.thread_admission.try_lock().is_ok());
+            for chat in [&parent, &other] {
+                assert!(service
+                    .inner
+                    .records
+                    .thread_families()
+                    .try_lock(chat)
+                    .is_some());
+            }
             assert!(service.inner.admission.try_write().is_ok());
             drop(held);
             tokio::time::timeout_at(completion_deadline, retire(service, storage, metadata))

@@ -1,10 +1,3 @@
-/**
- * Project settings › Access: who owns a made project, Change… to give it to
- * another owner, and who can use it. Every answer is the gateway's: the
- * owners it lists (`owner.choices`), the people who reach the owner
- * (`owner.people`), and whether a move lands (`owner.transfer`). Moved, the
- * index is read again, so the owner shown is the one the gateway holds.
- */
 import { personName } from "../../../../conversation"
 import { useCallback } from "react"
 import {
@@ -86,7 +79,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
           : {
               shared: (
                 <SharedWithSection
-                  work={{ kind: "channel", id: shareId }}
+                  work={{ kind: "project", id: shareId }}
                   workName={channel.name}
                 />
               ),

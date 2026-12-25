@@ -9,11 +9,12 @@ pub mod writes;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
+use crate::core::local_programs::LocalPrograms;
 use jsonschema::{Registry, Resource, Validator};
+use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::protocol::unique_value;
-use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -46,11 +47,17 @@ pub struct Probe {
     pub(crate) mcp: Option<McpSource>,
 }
 
+#[derive(Clone)]
+pub struct McpConnections {
+    pub over: Arc<dyn nessa_agent_ports::agent_execution::mcp_servers::McpOverStreams>,
+    pub clock: Arc<dyn nessa_agent_ports::clock::Clock>,
+}
+
 pub(crate) struct McpSource {
     pub(crate) scopes: Vec<String>,
     pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
     pub(crate) journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
-    pub(crate) clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(crate) connections: McpConnections,
     pub(crate) run: String,
 }
 
@@ -81,7 +88,7 @@ pub(crate) enum ClosePhase {
     Started,
     Pending(String),
     Receipt(String),
-    Finished(nessa_protocol::product::generated::ProviderCloseOutcome),
+    Finished(nessa_contract_work::shapes::ProviderCloseOutcome),
     Denied,
 }
 
@@ -180,6 +187,7 @@ impl Probe {
         organization: String,
         principal: String,
         audit: PathBuf,
+        programs: Arc<dyn LocalPrograms>,
     ) -> Option<Self> {
         if !cfg!(unix)
             || !executable.is_absolute()
@@ -196,7 +204,11 @@ impl Probe {
             scope,
             slot: Arc::new(Mutex::new(Slot::Idle)),
             replies: validator("#/$defs/reply")?,
-            host: Arc::new(Local { executable, audit }),
+            host: Arc::new(Local {
+                executable,
+                audit,
+                programs,
+            }),
             mcp: None,
         })
     }
@@ -206,7 +218,7 @@ impl Probe {
         scopes: Vec<String>,
         mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
         journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
-        clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+        connections: McpConnections,
     ) -> Option<Self> {
         let unique: std::collections::BTreeSet<&String> = scopes.iter().collect();
         if scopes.is_empty()
@@ -221,7 +233,7 @@ impl Probe {
             scopes,
             mirrors,
             journal,
-            clock,
+            connections,
             run: Uuid::new_v4().to_string(),
         });
         Some(self)

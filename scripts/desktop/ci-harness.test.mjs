@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
-import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
+import { packageGroups, workspacePackages } from "../rust-packages.mjs"
 import { RELEASE_TARGETS, releaseBundles } from "./release-assets.mjs"
 import { checkLinuxBuildPrerequisites } from "./workflow-prerequisites.mjs"
 
@@ -29,53 +29,26 @@ test("local-auth integration harness is locked to its declared tools", () => {
   }
 })
 
-test("gateway staging covers canonical source paths consumed by protocol generation fixtures", () => {
+test("the gateway harness holds the whole tree, so no file a check reads can be missing", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const start = workflow.indexOf("      - name: Prepare gateway contract harness")
   const end = workflow.indexOf("      - run: npm install --ignore-scripts", start)
   assert.ok(start >= 0 && end > start, "gateway staging boundary is present")
   const stage = workflow.slice(start, end)
-  const trees = [...stage.matchAll(/shutil\.copytree\('([^']+)'/g)].map(
-    (match) => match[1],
-  )
-  const files = new Set([...stage.matchAll(/'([^'\r\n]+)'/g)].map((match) => match[1]))
-  const inputs = new Set()
-  for (const name of [
-    "scripts/generate-product-protocol.mjs",
-    "scripts/product-protocol/protocol-generation.test.mjs",
-  ])
-    for (const match of readFileSync(name, "utf8").matchAll(
-      /["'](crates\/[^"'\r\n]+\.(?:rs|json))["']/g,
-    ))
-      inputs.add(match[1])
-  assert.ok(inputs.size > 0, "generation declares canonical source inputs")
-  for (const input of [
-    ...inputs,
-    ...Object.values(protocolOutputs).map(({ path }) => path),
-    ...Object.values(productOutputs),
-  ])
-    assert.ok(
-      files.has(input) || trees.some((tree) => input.startsWith(`${tree}/`)),
-      `gateway cut is missing ${input}`,
-    )
+  assert.match(stage, /\['git', 'archive', '--output', str\(tree\), 'HEAD'\]/)
+  assert.doesNotMatch(stage, /copytree|copy2|'crates\//)
 })
 
 test("local and CI aggregate the same named frontend and native checks", () => {
   const root = JSON.parse(readFileSync("package.json", "utf8"))
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   assert.match(root.scripts.check, /pnpm frontend:check/)
-  for (const script of ["server:fmt:check", "server:clippy", "server:test"]) {
-    assert.ok(
-      root.scripts[script].includes("-p nessa-device-client"),
-      `${script} covers native bindings`,
-    )
-    assert.ok(
-      root.scripts[script].includes("-p nessa-vault"),
-      `${script} covers the vault security contract`,
-    )
-  }
+  const { server } = packageGroups(workspacePackages())
+  assert.ok(server.includes("nessa-device-client"), "native bindings")
+  assert.ok(server.includes("nessa-vault"), "the vault security contract")
   for (const [aggregate, script, command] of [
     ["sdk:check", "sdk:docs:check", "node scripts/check-sdk-docs.mjs"],
+    ["sdk:check", "sdk:features:check", "node scripts/check-sdk-features.mjs"],
     ["check", "mcp:check", "node scripts/check-mcp.mjs"],
     ["check", "desktop:check", "node scripts/check-desktop.mjs"],
   ]) {
@@ -96,11 +69,11 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     )
   assert.match(
     workflow,
-    /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke -- --check/,
+    /node scripts\/rust-packages\.mjs tested cargo fmt CRATES -- --check/,
   )
   assert.equal(
     root.scripts.architecture,
-    "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
+    "node --test scripts/architecture/*.test.mjs verification/eval/census/*.test.mjs && node scripts/check-architecture.mjs",
   )
   assert.match(workflow, /node --test scripts\/architecture\/\*\.test\.mjs/)
   assert.match(workflow, /node scripts\/check-architecture\.mjs/)
@@ -108,17 +81,14 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   // limit (#366). The package list is one build; the runner overlaps binaries.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke\r?\n\s+timeout-minutes: \d+\r?\n/,
+    /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
-  assert.doesNotMatch(
-    workflow,
-    /run: cargo test -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke\b/,
-  )
+  assert.doesNotMatch(workflow, /rust-packages\.mjs tested cargo test\b/)
   // Both Windows partitions compile the same package graph; the remaining
   // partition owns dependency crates' tests, including the vault's regressions.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke\r?\n/,
+    /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n/,
   )
   // The coverage gate runs the same SDK tests again, instrumented, in its own job.
   assert.match(
@@ -127,7 +97,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   )
   assert.match(
     workflow,
-    /cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke --all-targets -- -D warnings/,
+    /node scripts\/rust-packages\.mjs tested cargo clippy CRATES --all-targets -- -D warnings/,
   )
   // The database opener's privacy checks answer differently on each OS, so
   // they run in the matrix, as `pnpm check` runs them locally.

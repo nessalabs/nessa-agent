@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
+import { ADAPTER_METADATA } from "./architecture/vendor-placement.mjs"
+import { workspaceMembers } from "./rust-packages.mjs"
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url))
@@ -32,13 +34,6 @@ function crateRoots(member, manifest) {
   return roots.map((root) => `${member}/${root}`)
 }
 
-/** The `members` array of the root `[workspace]` table. */
-function workspaceMembers(manifest) {
-  const block = manifest.match(/^\[workspace\][^[]*?members\s*=\s*\[([^\]]*)\]/ms)
-  if (!block) return null
-  return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
-}
-
 /** Whether a member's manifest takes its lints from the workspace table. */
 function inheritsWorkspaceLints(manifest) {
   return /^\[lints\]\s*\n(?:\s*#[^\n]*\n)*\s*workspace\s*=\s*true\s*$/m.test(manifest)
@@ -47,8 +42,8 @@ function inheritsWorkspaceLints(manifest) {
 test("every workspace crate inherits the root lints table", () => {
   const root = read("Cargo.toml")
   assert.match(root, /^\[workspace\.lints\.clippy\]$/m)
-  const members = workspaceMembers(root)
-  assert.ok(members && members.length > 0, "root Cargo.toml lists no members")
+  const members = workspaceMembers()
+  assert.ok(members.length > 0, "root Cargo.toml lists no members")
   const missing = members.filter(
     (member) => !inheritsWorkspaceLints(read(`${member}/Cargo.toml`)),
   )
@@ -65,7 +60,7 @@ test("every workspace crate inherits the root lints table", () => {
 // the clock directly, so every root carries it and nessa_timer::clock alone
 // allows the calls.
 test("every crate root bans direct clock calls outside its tests", () => {
-  const members = workspaceMembers(read("Cargo.toml"))
+  const members = workspaceMembers()
   const roots = members.flatMap((member) =>
     crateRoots(member, read(`${member}/Cargo.toml`)),
   )
@@ -82,34 +77,34 @@ test("every crate root bans direct clock calls outside its tests", () => {
 const PROCESS_ADAPTERS = [
   "crates/nessa-app-package/src/infrastructure/server_process.rs",
   "crates/nessa-aws-setup/src/infrastructure/aws_cli.rs",
-  "crates/nessa-changes/src/infrastructure/git.rs",
+  "crates/nessa-away/src/infrastructure/worktrees.rs",
+  "crates/nessa-changes-git/src/reader.rs",
   "crates/nessa-compute/src/infrastructure/programs.rs",
-  "crates/nessa-conversation/src/infrastructure/folder_copies.rs",
-  "crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs",
-  "crates/nessa-gateway/src/agents/infrastructure/vendors/keychain.rs",
-  "crates/nessa-gateway/src/agents/infrastructure/accounts/sign_out.rs",
-  "crates/nessa-gateway/src/agents/infrastructure/credentials.rs",
-  "crates/nessa-gateway/src/agents/infrastructure/runtime_probe.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs",
+  "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs",
+  "crates/nessa-gateway-machines/src/agents/infrastructure/vendors/keychain.rs",
+  "crates/nessa-gateway-machines/src/agents/infrastructure/credentials.rs",
+  "crates/nessa-gateway-machines/src/agents/infrastructure/runtime_probe.rs",
   "crates/nessa-gateway/src/cell/infrastructure/process.rs",
-  "crates/nessa-gateway/src/host_client/infrastructure/browser.rs",
+  "crates/nessa-gateway-desk/src/host_client/infrastructure/browser.rs",
   "crates/nessa-gateway/src/host_install/infrastructure/files.rs",
   "crates/nessa-gateway/src/host_install/infrastructure/systemd.rs",
-  "crates/nessa-gateway/src/core/infrastructure/process.rs",
-  "crates/nessa-gateway/src/terminal/infrastructure/helper_process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/binding.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/codex/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/harness_process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/usage.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/kiro/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/mcp/process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/opencode/sessions/launch.rs",
+  "crates/nessa-gateway-desk/src/terminal/infrastructure/helper_process.rs",
+  "crates/nessa-acp/src/binding.rs",
+  "crates/nessa-acp/src/vendors/claude/sessions/launch.rs",
+  "crates/nessa-acp/src/vendors/codex/sessions/launch.rs",
+  "crates/nessa-acp/src/harness_process.rs",
+  "crates/nessa-acp/src/vendors/antigravity/launch.rs",
+  "crates/nessa-acp/src/vendors/antigravity/usage.rs",
+  "crates/nessa-acp/src/vendors/standard/mod.rs",
+  "crates/nessa-acp/src/vendors/kiro/sessions/launch.rs",
+  "crates/nessa-mcp-client/src/process.rs",
+  "crates/nessa-acp/src/vendors/opencode/sessions/launch.rs",
   "crates/nessa-sandbox-runner/src/infrastructure/firewall.rs",
   "crates/nessa-sandbox-runner/src/infrastructure/processes.rs",
-  "crates/nessa-sdk/src/infrastructure/process.rs",
+  "crates/nessa-acp/src/process.rs",
   "crates/nessa-sandbox/src/infrastructure/local_process/process.rs",
+  "crates/nessa-server/src/infrastructure/sign_out.rs",
   "crates/nessa-ssh-forward/src/infrastructure/master.rs",
   "crates/nessa-login-shell/src/infrastructure/account.rs",
   "crates/nessa-shared-docs/src/infrastructure/app_moving.rs",
@@ -123,6 +118,7 @@ const PROCESS_ADAPTERS = [
   "src-tauri/src/preview_pane/infrastructure/helper_process.rs",
   "src-tauri/src/ssh_hosts/infrastructure/process.rs",
   "src-tauri/src/vault/infrastructure/process.rs",
+  "crates/nessa-workflows-keel/src/infrastructure/scripts/process.rs",
 ]
 
 /**
@@ -239,7 +235,7 @@ function reachesChildModules(text) {
 }
 
 test("only the listed modules opt out of the clock and process lints", () => {
-  const members = workspaceMembers(read("Cargo.toml"))
+  const members = workspaceMembers()
   const found = {}
   const groups = []
   for (const file of members.flatMap(sources)) {
@@ -263,9 +259,11 @@ test("only the listed modules opt out of the clock and process lints", () => {
   )
 })
 
-test("a process adapter is an infrastructure or platform module", () => {
+test("a process adapter is an infrastructure or platform module, or in an adapter crate", () => {
   const misplaced = PROCESS_ADAPTERS.filter(
-    (file) => !/\/(infrastructure|platform)\//.test(file),
+    (file) =>
+      !/\/(infrastructure|platform)\//.test(file) &&
+      !ADAPTER_METADATA.test(read(`${file.split("/src/")[0]}/Cargo.toml`)),
   )
   assert.deepEqual(
     misplaced,
@@ -356,11 +354,7 @@ test("the opt-out readers see what clippy sees", () => {
   assert.deepEqual(groupOptOuts("#[allow(clippy::too_many_lines)]"), [])
 })
 
-test("the member and opt-in readers see what cargo sees", () => {
-  assert.deepEqual(
-    workspaceMembers('[workspace]\nresolver = "2"\nmembers = [\n  "a", "b/c"]\n'),
-    ["a", "b/c"],
-  )
+test("the opt-in reader sees what cargo sees", () => {
   assert.equal(inheritsWorkspaceLints("[lints]\nworkspace = true\n"), true)
   assert.equal(inheritsWorkspaceLints("[lints]\nworkspace = false\n"), false)
   assert.equal(inheritsWorkspaceLints('[lints.clippy]\ntodo = "warn"\n'), false)

@@ -14,8 +14,9 @@ test-support = []
 nessa-artifacts-core = { path = "../nessa-artifacts-core" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-protocol = { path = "../nessa-protocol" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"

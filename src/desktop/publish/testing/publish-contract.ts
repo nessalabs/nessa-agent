@@ -39,7 +39,7 @@ export function publishContract(
     await world.source.change(nextId(), { ...pressed, pageId, over } as OverPageChange)
   }
   const peopleOf = async (world: PublishWorld) =>
-    (await world.source.people((await pageOf(world)).pageId)).people
+    (await world.source.people((await pageOf(world)).pageId)).items
 
   partContract<PageChange>(name, () => {
     const world = make("published")
@@ -150,7 +150,7 @@ export function publishContract(
       expect((await pageOf(world)).change).toBe(over)
       const person = (await peopleOf(world)).find((each) => each.role === "edit")
       if (!person) throw new Error("The world has nobody who edits")
-      const over1 = { pageId, personId: person.personId, overPerson: person.change }
+      const over1 = { pageId, personId: person.personId, overPerson: person.revision }
       await source.change(nextId(), { kind: "set_role", role: "view", ...over1 })
       const removing = source.change(nextId(), { kind: "remove_person", ...over1 })
       expect((await refusalFrom(removing)).kind).toBe("changed_since")

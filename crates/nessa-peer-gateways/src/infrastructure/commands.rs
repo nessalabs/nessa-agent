@@ -1,37 +1,3 @@
-//! The owner's commands over this gateway's peers: enroll into another
-//! gateway's peer invitation, list what is kept, and forget a peer.
-//!
-//! ```text
-//! enroll: audit intent --> PeerConnector (bounded by the deadline clock)
-//!         --> NativeEnrollmentClient (PeerRead, PeerSlot)
-//!         --> peer gateway's listener --> PeerRecords (pending record) --> audit outcome
-//! forget: audit intent --> PeerRecords (before) --> remove --> audit outcome
-//! list:   PeerRecords
-//! ```
-//! Arrows are calls, in order. The product socket has already asked Cedar for
-//! `credential.manage`; nothing here decides who may ask. Every call of
-//! enroll and forget runs through one audited wrapper: its intent before
-//! anything, its outcome on every way it ends, and success answered only when
-//! both are kept.
-//!
-//! Each peer has its own turn, held by the cycle reading that peer or by the
-//! owner command that names it (`peer.forget`, `peer.relay`, `peer.follow`).
-//! The command stops that peer's cycle (its read's sockets shut, its waits
-//! woken) and takes the turn once given back; the read carries on at the
-//! next cycle. A cycle of any other peer is left running. Enroll, forget,
-//! relay, and follow share one separate turn, the record set, and the
-//! second is `Busy` at once: enroll and forget both change how many records
-//! are kept, and
-//! `MAX_PEERS` is checked against that set, and a relay that cannot take
-//! the set must not stop a read. A read does not hold the record set. Only
-//! another command already holding the turn being asked for makes it
-//! `Busy`. A cycle holds its peer's turn only for
-//! its own peer I/O and local writes: it hands each change's record to the
-//! audit under the turn, which queues it at once, and waits for it to be
-//! kept only after it gives the turn back, so a change the cycle made is
-//! ahead of the command that stopped it, and a slow audit never holds the
-//! turn. Records from cycles running side by side land in the order they
-//! were handed to the audit's one writer.
 use super::audit::AUDIT_HEADROOM;
 use super::connector::raced;
 use super::records::{
@@ -53,10 +19,10 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{FollowRule, ReadStop, HANDSHAKE};
+use nessa_contract_machines::shapes::PeerErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WAKE_TICK};
 use nessa_protocol::pairing::EnrollmentChannel;
-use nessa_protocol::product::generated::PeerErrorCode;
 use nessa_protocol::relay::{RelayAddress, DIRECT_HEAD_START};
 use nessa_timer::clock;
 use std::collections::HashMap;
@@ -123,8 +89,6 @@ pub enum PeerError {
     /// Storage, the key, or a worker failed, or the gateway is stopping;
     /// retrying may help.
     Unavailable,
-    /// The command's audit record could not be kept. Before the effect,
-    /// nothing changed; after it, the effect stands and `peer.list` shows it.
     AuditUnavailable,
 }
 impl PeerError {
@@ -133,16 +97,16 @@ impl PeerError {
     /// given a code.
     pub fn code(self) -> &'static str {
         match self {
-            Self::Busy => PeerErrorCode::PeerBusy,
+            Self::Busy => PeerErrorCode::Busy,
             Self::Unreachable => PeerErrorCode::PeerUnreachable,
             Self::InvitationRefused => PeerErrorCode::PeerInvitationRefused,
             Self::WrongInvitation => PeerErrorCode::PeerWrongInvitation,
             Self::OwnGateway => PeerErrorCode::PeerOwnGateway,
             Self::Exists => PeerErrorCode::PeerExists,
-            Self::Capacity => PeerErrorCode::PeerCapacity,
+            Self::Capacity => PeerErrorCode::PeerLimitReached,
             Self::NotFound => PeerErrorCode::PeerNotFound,
-            Self::Unavailable => PeerErrorCode::PeerUnavailable,
-            Self::AuditUnavailable => PeerErrorCode::PeerAuditUnavailable,
+            Self::Unavailable => PeerErrorCode::Unavailable,
+            Self::AuditUnavailable => PeerErrorCode::AuditUnavailable,
         }
         .as_str()
     }
@@ -171,7 +135,6 @@ pub enum SyncState {
     Quota,
 }
 
-/// A peer's sync, for `peer.list`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeerSync {
     /// How the last read went.
@@ -561,14 +524,6 @@ impl PeerCommands {
             },
         }
     }
-    /// Close the commands for shutdown, once the poller is joined: a command
-    /// asked from now is refused `peer_unavailable` before its intent; one
-    /// already past its intent no longer takes a turn (it answers
-    /// `peer_unavailable`, its outcome kept, before any effect); and every
-    /// command already between
-    /// its intent and its outcome is waited for, until the injected clock
-    /// has moved `limit` past now, so its outcome reaches the audit before
-    /// the audit closes. `true` when none was left running.
     pub async fn close(&self, limit: Duration) -> bool {
         self.running
             .send_modify(|admission| admission.closed = true);
@@ -947,7 +902,7 @@ impl PeerCommands {
         };
         let before = state_of(&found);
         let records = self.records.clone();
-        let removed = tokio::task::spawn_blocking(move || records.forget(&key))
+        let removed = nessa_telemetry::blocking(move || records.forget(&key))
             .await
             .unwrap_or(Err(ForgetFailure::Record(PrivateStateError::Unavailable)));
         let (after, outcome) = match removed {
@@ -1029,7 +984,7 @@ impl PeerCommands {
         };
         let records = self.records.clone();
         let rule_for_store = rule.clone();
-        let applied = tokio::task::spawn_blocking(move || {
+        let applied = nessa_telemetry::blocking(move || {
             let entry = records.get(&key).map_err(FollowFailure::Storage)?;
             let state = entry.as_ref().map(state_of);
             let result = records.apply_follow(&key, &rule_for_store)?;
@@ -1038,7 +993,7 @@ impl PeerCommands {
         .await
         .unwrap_or(Err(FollowFailure::Storage(PrivateStateError::Unavailable)));
         let records = self.records.clone();
-        let loaded = tokio::task::spawn_blocking(move || records.load_follow(&key))
+        let loaded = nessa_telemetry::blocking(move || records.load_follow(&key))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         let stored = match &loaded {
@@ -1178,7 +1133,7 @@ impl PeerCommands {
             Err(refused) => return (Err(refused), not_read),
         };
         let records = self.records.clone();
-        let set = tokio::task::spawn_blocking(move || records.set_relay(&key, relay))
+        let set = nessa_telemetry::blocking(move || records.set_relay(&key, relay))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         match set {
@@ -1375,7 +1330,7 @@ impl PeerCommands {
     /// there, each `Unknown` when storage cannot say.
     pub(super) async fn holding(&self, key: DeviceKey) -> PeerHolding {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || PeerHolding {
+        nessa_telemetry::blocking(move || PeerHolding {
             record: match records.get(&key) {
                 Ok(Some(entry)) => state_of(&entry),
                 Ok(None) => PeerState::Absent,
@@ -1525,7 +1480,7 @@ impl PeerCommands {
         work: impl FnOnce(&PeerRecords) -> Result<T, PrivateStateError> + Send + 'static,
     ) -> Result<T, PeerError> {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || work(&records))
+        nessa_telemetry::blocking(move || work(&records))
             .await
             .map_err(|_| PeerError::Unavailable)?
             .map_err(|_| PeerError::Unavailable)
@@ -1583,10 +1538,10 @@ enum Command {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Enroll { .. } => "peer.enroll",
-            Self::Forget { .. } => "peer.forget",
-            Self::Relay { .. } => "peer.relay",
-            Self::Follow { .. } => "peer.follow",
+            Self::Enroll { .. } => "peerGateways.add",
+            Self::Forget { .. } => "peerGateways.remove",
+            Self::Relay { .. } => "peerGateways.setRelay",
+            Self::Follow { .. } => "peerGateways.setCopied",
         }
     }
     /// What the owner named: the address dialed, or the peer forgotten,
@@ -1601,7 +1556,6 @@ impl Command {
     }
 }
 
-/// What `peer.follow` stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowChoice {
     pub rule: FollowRule,
@@ -1615,7 +1569,6 @@ struct Evidence {
     peer: Option<DeviceKey>,
     before: PeerState,
     after: PeerState,
-    /// Set by `peer.follow`: the rule before and after, when either was stored.
     follow: Option<FollowAudit>,
 }
 impl Evidence {
@@ -1662,7 +1615,6 @@ impl Evidence {
     }
 }
 
-/// The follow rule a `peer.follow` call found and left.
 #[derive(Clone)]
 struct FollowAudit {
     before: Option<FollowRule>,

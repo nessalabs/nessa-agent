@@ -25,6 +25,8 @@ export {
   type SubmissionDiagnostic,
 } from "./types"
 
+export { nudgeList, nudgeNames } from "./named-file-nudge"
+export { wordsAlone } from "./words-alone"
 export {
   contentText,
   referencedContent,
@@ -63,6 +65,7 @@ export {
   MAX_FILE_PATH_BYTES,
   MAX_SEND_FILES,
   MAX_SEND_IMAGES,
+  MAX_SEND_TEXT_BYTES,
   MAX_SEND_TOTAL_IMAGE_BYTES,
   STORED_IMAGE_EXTENSION,
   STORED_IMAGE_TYPES,

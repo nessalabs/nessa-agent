@@ -1,7 +1,3 @@
-//! The dialing side of a peer gateway over the real `/session` route, Cedar,
-//! and a real peer: gateway B enrolls, with its own native key, into gateway
-//! A's peer invitation, keeping a reference to that key and never a copy.
-//! Rows P1–P16 in `docs/design/auth/peer-gateways.md` ("The dialing side").
 use super::product_client::ProductClient;
 use super::support::{private_root, Fixture, Time, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -41,11 +37,9 @@ use nessa_peer_gateways::{
         TcpPeerConnector, AUDIT_DEADLINE, CONNECT,
     },
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayAddress;
 use nessa_server::{
-    agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
@@ -56,13 +50,6 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 
 /// A wall clock that moves one millisecond each time it is read, so the
 /// audit's observation times order its records.
@@ -225,7 +212,7 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
         ProductDependencies {
             owner_phone_purpose: fixture.registry.clone(),
             owner_phone_policy: Arc::new(
-                nessa_server::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: None,
@@ -234,12 +221,13 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
             clock: Arc::new(Time),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     );
-    if let Some(peers) = peers {
-        state = state.with_peers(Arc::new(peers));
-    }
+    let peers = peers.map(|peers| Arc::new(peers) as Arc<dyn nessa_gateway_machines::OwnersPeers>);
+    state = state.with_areas(nessa_gateway_machines::PeersArea { peers }.routes());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, http::router(state)).await });
@@ -286,7 +274,7 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
 
     let enrolled = blocking(|| {
         ProductClient::connect(dialing.product, &token).ok(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": native.to_string(), "code": code}),
         )
     });
@@ -391,15 +379,15 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
 
     blocking(|| {
         let mut owner = ProductClient::connect(dialing.product, &token);
-        let listed = owner.ok("peer.list", json!({}));
+        let listed = owner.ok("peerGateways.list", json!({}));
         assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
         assert_eq!(listed["items"][0]["phase"], "active");
         assert_eq!(listed["items"][0]["credentialId"], credential.as_str());
-        let forgotten = owner.ok("peer.forget", json!({"peerKey": &peer_key[12..]}));
+        let forgotten = owner.ok("peerGateways.remove", json!({"peerKey": &peer_key[12..]}));
         assert_eq!(forgotten["phase"], "active");
-        assert_eq!(owner.ok("peer.list", json!({}))["items"], json!([]));
+        assert_eq!(owner.ok("peerGateways.list", json!({}))["items"], json!([]));
         assert_eq!(
-            owner.refused("peer.forget", json!({"peerKey": &peer_key[12..]})),
+            owner.refused("peerGateways.remove", json!({"peerKey": &peer_key[12..]})),
             "peer_not_found"
         );
     });
@@ -408,10 +396,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
     listener.await.unwrap().unwrap();
 }
 
-/// Issue #266, slice R2b-2: `peer.enroll` keeps the relay it is given
-/// beside the address it dialed, and `peer.relay` sets and clears it, each
-/// audited with the relay before and after. A record without a relay keeps
-/// the shape it had before relays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_peer_keeps_its_relay_and_peer_relay_changes_it() {
     let fixture = Fixture::new().await;
@@ -428,7 +412,7 @@ async fn a_peer_keeps_its_relay_and_peer_relay_changes_it() {
 
     let enrolled = blocking(|| {
         ProductClient::connect(dialing.product, &token).ok(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": native.to_string(), "code": code, "relay": "relay.example:443"}),
         )
     });
@@ -438,14 +422,17 @@ async fn a_peer_keeps_its_relay_and_peer_relay_changes_it() {
     blocking(|| {
         let mut owner = ProductClient::connect(dialing.product, &token);
         let set = owner.ok(
-            "peer.relay",
+            "peerGateways.setRelay",
             json!({"peerKey": key, "relay": "[2001:db8::1]:47651"}),
         );
         assert_eq!(set["relay"], "[2001:db8::1]:47651", "{set}");
         assert_eq!(set["phase"], "pending");
-        let listed = owner.ok("peer.list", json!({}));
+        let listed = owner.ok("peerGateways.list", json!({}));
         assert_eq!(listed["items"][0]["relay"], "[2001:db8::1]:47651");
-        let cleared = owner.ok("peer.relay", json!({"peerKey": key, "relay": null}));
+        let cleared = owner.ok(
+            "peerGateways.setRelay",
+            json!({"peerKey": key, "relay": null}),
+        );
         assert!(cleared.get("relay").is_none(), "{cleared}");
     });
     let record = stored();
@@ -502,7 +489,7 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
         let code = code.to_owned();
         blocking(|| {
             ProductClient::connect(dialing.product, &token).call(
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": native.to_string(), "code": code}),
             )
         })
@@ -530,7 +517,7 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
     drop(closed);
     let frame = blocking(|| {
         ProductClient::connect(dialing.product, &token).call(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": nowhere.to_string(), "code": code}),
         )
     });
@@ -570,9 +557,6 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
     listener.await.unwrap().unwrap();
 }
 
-/// Row P8: without native pairing there is no key to enroll with, so every
-/// peer method answers `peer_not_configured`; with it, a member is refused by
-/// Cedar and malformed params are refused before any effect.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn peer_routes_refuse_before_any_effect() {
     let fixture = Fixture::new().await;
@@ -585,69 +569,74 @@ async fn peer_routes_refuse_before_any_effect() {
         let mut owner = ProductClient::connect(unconfigured, &token);
         for (method, params) in [
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD-2345"}),
             ),
-            ("peer.list", json!({})),
-            ("peer.relay", json!({"peerKey": key, "relay": null})),
-            ("peer.forget", json!({"peerKey": key})),
+            ("peerGateways.list", json!({})),
+            (
+                "peerGateways.setRelay",
+                json!({"peerKey": key, "relay": null}),
+            ),
+            ("peerGateways.remove", json!({"peerKey": key})),
         ] {
-            assert_eq!(
-                owner.refused(method, params),
-                "peer_not_configured",
-                "{method}"
-            );
+            assert_eq!(owner.refused(method, params), "not_supported", "{method}");
         }
         let mut client = ProductClient::connect(dialing.product, &member);
         for (method, params) in [
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD-2345"}),
             ),
-            ("peer.list", json!({})),
-            ("peer.relay", json!({"peerKey": key, "relay": null})),
-            ("peer.forget", json!({"peerKey": key})),
+            ("peerGateways.list", json!({})),
+            (
+                "peerGateways.setRelay",
+                json!({"peerKey": key, "relay": null}),
+            ),
+            ("peerGateways.remove", json!({"peerKey": key})),
         ] {
-            assert_eq!(client.refused(method, params), "forbidden", "{method}");
+            assert_eq!(client.refused(method, params), "not_allowed", "{method}");
         }
         let mut owner = ProductClient::connect(dialing.product, &token);
         for (method, params) in [
             // A name is never resolved; an address needs its port.
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "localhost:7443", "code": "ABCD-2345"}),
             ),
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1", "code": "ABCD-2345"}),
             ),
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD-234"}),
             ),
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD!2345"}),
             ),
-            ("peer.enroll", json!({"address": "127.0.0.1:1"})),
-            ("peer.list", json!({"all": true})),
-            ("peer.forget", json!({"peerKey": vec![7; 31]})),
-            ("peer.forget", json!({"peerKey": key, "remote": true})),
+            ("peerGateways.add", json!({"address": "127.0.0.1:1"})),
+            ("peerGateways.list", json!({"all": true})),
+            ("peerGateways.remove", json!({"peerKey": vec![7; 31]})),
+            (
+                "peerGateways.remove",
+                json!({"peerKey": key, "remote": true}),
+            ),
             // A relay is host:port.
             (
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD-2345", "relay": "relay.example"}),
             ),
             (
-                "peer.relay",
+                "peerGateways.setRelay",
                 json!({"peerKey": key, "relay": "relay.example:0"}),
             ),
             (
-                "peer.relay",
+                "peerGateways.setRelay",
                 json!({"peerKey": key, "relay": "relay example:443"}),
             ),
             // Clearing is said, not implied.
-            ("peer.relay", json!({"peerKey": key})),
+            ("peerGateways.setRelay", json!({"peerKey": key})),
         ] {
             assert_eq!(
                 owner.refused(method, params.clone()),
@@ -656,7 +645,10 @@ async fn peer_routes_refuse_before_any_effect() {
             );
         }
         assert_eq!(
-            owner.refused("peer.relay", json!({"peerKey": key, "relay": null})),
+            owner.refused(
+                "peerGateways.setRelay",
+                json!({"peerKey": key, "relay": null})
+            ),
             "peer_not_found"
         );
     });
@@ -704,8 +696,6 @@ async fn pin_at(native: SocketAddr) -> [u8; 44] {
     .unwrap()
 }
 
-/// A member's credential: active, but not an admin, so Cedar refuses it
-/// `credential.manage`.
 fn member_token(fixture: &Fixture) -> String {
     let IssueCredentialOutcome::Issued { evidence, .. } = fixture
         .registry
@@ -730,7 +720,7 @@ fn member_token(fixture: &Fixture) -> String {
             issued_at: 100,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -809,12 +799,12 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     let token = fixture.owner_token.clone();
     blocking(|| {
         let mut owner = ProductClient::connect(dialing.product, &token);
-        let listed = owner.ok("peer.list", json!({}));
+        let listed = owner.ok("peerGateways.list", json!({}));
         assert_eq!(
             listed["items"],
             json!([{"peerKey": &pin[12..], "phase": "unreadable"}])
         );
-        owner.ok("peer.forget", json!({"peerKey": &pin[12..]}));
+        owner.ok("peerGateways.remove", json!({"peerKey": &pin[12..]}));
     });
     assert!(dialing.files().is_empty());
 
@@ -852,7 +842,7 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     let (code, _) = invite(&fixture, ConsentClass::PeerRead).await;
     let frame = blocking(|| {
         ProductClient::connect(dialing.product, &token).call(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": native.to_string(), "code": code}),
         )
     });
@@ -872,11 +862,11 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     // Nor does a relay change touch it.
     let frame = blocking(|| {
         ProductClient::connect(dialing.product, &token).call(
-            "peer.relay",
+            "peerGateways.setRelay",
             json!({"peerKey": &a_pin[12..], "relay": "relay.example:443"}),
         )
     });
-    assert_eq!(frame["error"]["code"], "peer_unavailable", "{frame}");
+    assert_eq!(frame["error"]["code"], "unavailable", "{frame}");
     assert_eq!(std::fs::read(&path).unwrap(), tampered);
     let finished = dialing.audit.records().pop().unwrap();
     assert_eq!(finished["kind"], "peer_relay_finished");
@@ -886,14 +876,12 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     );
     assert_eq!(
         finished["outcome"],
-        json!({"result": "refused", "code": "peer_unavailable"})
+        json!({"result": "refused", "code": "unavailable"})
     );
     stop.send(()).unwrap();
     listener.await.unwrap().unwrap();
 }
 
-/// Row P11: forgetting while an enrollment runs is `peer_busy`, so it cannot
-/// remove the record that enrollment is saving; once it ends, forget runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn forgetting_waits_for_a_running_enrollment() {
     let fixture = Fixture::new().await;
@@ -907,7 +895,7 @@ async fn forgetting_waits_for_a_running_enrollment() {
         let token = token.clone();
         std::thread::spawn(move || {
             ProductClient::connect(product, &token).call(
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": address.to_string(), "code": "ABCD-2345"}),
             )
         })
@@ -915,14 +903,16 @@ async fn forgetting_waits_for_a_running_enrollment() {
     let (held, _) = blocking(|| silent.accept().unwrap());
     let key = vec![7; 32];
     let busy = blocking(|| {
-        ProductClient::connect(product, &token).refused("peer.forget", json!({"peerKey": key}))
+        ProductClient::connect(product, &token)
+            .refused("peerGateways.remove", json!({"peerKey": key}))
     });
-    assert_eq!(busy, "peer_busy");
+    assert_eq!(busy, "busy");
     drop(held);
     let ended = blocking(|| enrolling.join().unwrap());
     assert_eq!(ended["error"]["code"], "peer_unreachable", "{ended}");
     let after = blocking(|| {
-        ProductClient::connect(product, &token).refused("peer.forget", json!({"peerKey": key}))
+        ProductClient::connect(product, &token)
+            .refused("peerGateways.remove", json!({"peerKey": key}))
     });
     assert_eq!(after, "peer_not_found");
 }
@@ -950,11 +940,11 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     };
     let enroll = |code: &str| {
         call(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": native.to_string(), "code": code}),
         )
     };
-    let forget = || call("peer.forget", json!({"peerKey": &peer_key[12..]}));
+    let forget = || call("peerGateways.remove", json!({"peerKey": &peer_key[12..]}));
     let code_of = |frame: &Value| frame["error"]["code"].as_str().unwrap_or("ok").to_owned();
     let owner = json!({"kind": "principal", "principalId": "owner"});
     let address = native.to_string();
@@ -1023,26 +1013,26 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     // The intent cannot be kept: nothing is dialed, so the code stays usable.
     let (code, _) = invite(&fixture, ConsentClass::PeerRead).await;
     dialing.audit.refuse(Some("peer_enroll_requested"));
-    assert_eq!(code_of(&enroll(&code)), "peer_audit_unavailable");
+    assert_eq!(code_of(&enroll(&code)), "audit_unavailable");
     assert!(dialing.files().is_empty(), "nothing saved");
     assert_eq!(dialing.audit.records().len(), 6, "nothing else kept");
 
     // The outcome cannot be kept: the record stands, the answer is refused.
     dialing.audit.refuse(Some("peer_enroll_finished"));
-    assert_eq!(code_of(&enroll(&code)), "peer_audit_unavailable");
+    assert_eq!(code_of(&enroll(&code)), "audit_unavailable");
     assert_eq!(dialing.files().len(), 1, "the enrollment's record stands");
-    let listed = call("peer.list", json!({}));
+    let listed = call("peerGateways.list", json!({}));
     assert_eq!(listed["payload"]["items"][0]["phase"], "pending");
     assert_eq!(dialing.audit.records().len(), 7, "its intent is kept");
 
     // A forget whose intent cannot be kept removes nothing.
     dialing.audit.refuse(Some("peer_forget_requested"));
-    assert_eq!(code_of(&forget()), "peer_audit_unavailable");
+    assert_eq!(code_of(&forget()), "audit_unavailable");
     assert_eq!(dialing.files().len(), 1, "the record stays");
 
     // A forget whose outcome cannot be kept still removes the record.
     dialing.audit.refuse(Some("peer_forget_finished"));
-    assert_eq!(code_of(&forget()), "peer_audit_unavailable");
+    assert_eq!(code_of(&forget()), "audit_unavailable");
     assert!(dialing.files().is_empty(), "the removal stands");
     let kept = dialing.audit.records();
     assert_eq!(kept.last().unwrap()["kind"], "peer_forget_requested");
@@ -1346,11 +1336,6 @@ fn assert_pair(records: &[Value], operation: &str, expected: &Expected) {
     assert_eq!(finished["outcome"], outcome, "{row}");
 }
 
-/// Row P14: every way peer.enroll, peer.forget and peer.relay can answer, success and
-/// each typed refusal, keeps exactly one intent and one outcome under one
-/// operation id, naming the initiator, the target and the peer once known.
-/// The table must cover every answer, so a new path that skips the audit,
-/// or a new refusal left out of this table, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1436,7 +1421,7 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     cancel(&fixture, id).await;
 
     // As many peers as the list holds: one real, the rest placeholders.
-    let fillers: Vec<_> = (1..nessa_protocol::product::generated::MAX_PEERS)
+    let fillers: Vec<_> = (1..nessa_contract_machines::limits::MAX_PEERS)
         .map(|index| dialing.directory.join(format!("{:064x}.json", index)))
         .collect();
     for filler in &fillers {
@@ -1446,7 +1431,12 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     row!(
         dialing,
         commands.enroll(other, None, parse(&code), &owner).await,
-        enroll("peer_enroll", Some("peer_capacity"), other, Some(&b_hex))
+        enroll(
+            "peer_enroll",
+            Some("peer_limit_reached"),
+            other,
+            Some(&b_hex)
+        )
     );
     cancel(&other_fixture, id).await;
     for filler in &fillers {
@@ -1518,35 +1508,35 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
         commands
             .enroll(native, None, ManualCode::generate(&mut OsEntropy), &owner)
             .await,
-        enroll("peer_enroll", Some("peer_busy"), native, None)
+        enroll("peer_enroll", Some("busy"), native, None)
     );
     let a_key = DeviceKey::new(a[12..].try_into().unwrap());
     row!(
         dialing,
         commands.forget(a_key, &owner).await,
-        forget(Some("peer_busy"), &a_hex)
+        forget(Some("busy"), &a_hex)
     );
     row!(
         dialing,
         commands.relay(a_key, relay_at(), &owner).await,
-        relay(Some("peer_busy"), &a_hex)
+        relay(Some("busy"), &a_hex)
     );
     {
         let before = dialing.audit.records();
         let answer = commands.follow(a_key, FollowRule::none(), &owner).await;
-        assert_eq!(answer.unwrap_err().code(), "peer_busy");
+        assert_eq!(answer.unwrap_err().code(), "busy");
         let operation = new_operation(&before, &dialing.audit.records());
         assert_pair(
             &dialing.audit.records(),
             &operation,
             &Expected {
                 command: "peer_follow",
-                code: Some("peer_busy"),
+                code: Some("busy"),
                 address: None,
                 peer: Some(a_hex.clone()),
             },
         );
-        covered.insert("peer_follow/peer_busy".to_owned());
+        covered.insert("peer_follow/busy".to_owned());
     }
     drop(socket);
     let answer = tokio::time::timeout(WAIT, held).await.unwrap().unwrap();
@@ -1614,21 +1604,21 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     // the audit to fail (rows P12 and the store tests cover those).
     let answers: std::collections::BTreeSet<String> = [
         "peer_enroll/ok",
-        "peer_enroll/peer_busy",
+        "peer_enroll/busy",
         "peer_enroll/peer_unreachable",
         "peer_enroll/peer_invitation_refused",
         "peer_enroll/peer_wrong_invitation",
         "peer_enroll/peer_own_gateway",
         "peer_enroll/peer_exists",
-        "peer_enroll/peer_capacity",
+        "peer_enroll/peer_limit_reached",
         "peer_forget/ok",
-        "peer_forget/peer_busy",
+        "peer_forget/busy",
         "peer_forget/peer_not_found",
         "peer_relay/ok",
-        "peer_relay/peer_busy",
+        "peer_relay/busy",
         "peer_relay/peer_not_found",
         "peer_follow/ok",
-        "peer_follow/peer_busy",
+        "peer_follow/busy",
         "peer_follow/peer_not_found",
     ]
     .into_iter()
@@ -1678,9 +1668,6 @@ impl nessa_auth::adapters::pairing::RngCore for NoEntropy {
 }
 impl nessa_auth::adapters::pairing::CryptoRng for NoEntropy {}
 
-/// Row P15: each enrollment takes its entropy from the injected source. One
-/// that fails ends the enrollment `peer_unavailable`, saving nothing, with
-/// its intent and outcome kept like any other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1713,7 +1700,7 @@ async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
         &operation,
         &Expected {
             command: "peer_enroll",
-            code: Some("peer_unavailable"),
+            code: Some("unavailable"),
             address: Some(native.to_string()),
             peer: None,
         },
@@ -1735,10 +1722,6 @@ async fn until_hung(audit: &Audit) {
     .expect("the audit is handed the record");
 }
 
-/// Row P16: each audit record gets `AUDIT_DEADLINE` by the injected clock.
-/// An intent never acknowledged ends the call `peer_audit_unavailable` once
-/// the clock passes it, with nothing dialed; an outcome never acknowledged
-/// does the same while the effect stands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};

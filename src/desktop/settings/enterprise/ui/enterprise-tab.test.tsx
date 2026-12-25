@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
+import { NessaRpcError, type EnterpriseGetResult } from "@nessa/client/internal"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { statusEvery } from "../model/enterprise-page"
 import type { OrgRuleRead } from "../model/org-edit"
@@ -30,7 +30,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const served = (ageMs: number, fresh: boolean): EnterpriseStatusResult => ({
+const served = (ageMs: number, fresh: boolean): EnterpriseGetResult => ({
   enterpriseId: "ent-acme",
   name: "Acme Group",
   ofOne: false,
@@ -43,7 +43,7 @@ const served = (ageMs: number, fresh: boolean): EnterpriseStatusResult => ({
   view: { revision: 7, issuedAtMs: 0, ageMs, maxAgeMs: 600_000, fresh },
 })
 
-const ofOne: EnterpriseStatusResult = {
+const ofOne: EnterpriseGetResult = {
   enterpriseId: "ent-nessa",
   name: "Nessa",
   ofOne: true,
@@ -55,7 +55,7 @@ const ofOne: EnterpriseStatusResult = {
   view: { revision: 1, issuedAtMs: 0, ageMs: 0, maxAgeMs: 600_000, fresh: true },
 }
 
-const leaving = (): EnterpriseStatusResult => ({
+const leaving = (): EnterpriseGetResult => ({
   ...served(0, true),
   organizations: [
     { organizationId: "org-nessa", name: "Nessa", state: "leaving", yours: true },
@@ -70,7 +70,7 @@ const quietRule: OrgRuleRead = {
 }
 
 async function open(
-  status: () => Promise<EnterpriseStatusResult>,
+  status: () => Promise<EnterpriseGetResult>,
   more: Partial<Omit<EnterpriseGateway, "status">> = {},
 ) {
   const gateway: EnterpriseGateway = {
@@ -132,10 +132,10 @@ it("[ENTORG-015|test|reads-again] reads the status again each minute while open,
 })
 
 it("[ENTORG-015|test|reads-again] keeps one read at a time, and waits a minute after the first read settles", async () => {
-  let settle: (value: EnterpriseStatusResult) => void = () => undefined
+  let settle: (value: EnterpriseGetResult) => void = () => undefined
   const gateway = await open(
     () =>
-      new Promise<EnterpriseStatusResult>((resolve) => {
+      new Promise<EnterpriseGetResult>((resolve) => {
         settle = resolve
       }),
   )
@@ -159,13 +159,13 @@ it("[ENTORG-015|test|reads-again] keeps one read at a time, and waits a minute a
 })
 
 it("[ENTORG-015|test|reads-again] Try again joins the poll: no second read while one is pending, and the minute counts from it", async () => {
-  let settle: (value: EnterpriseStatusResult) => void = () => undefined
+  let settle: (value: EnterpriseGetResult) => void = () => undefined
   let calls = 0
   const gateway = await open(() => {
     calls += 1
     if (calls === 1)
-      return Promise.reject(new NessaRpcError("enterprise_unavailable", "no view yet"))
-    return new Promise<EnterpriseStatusResult>((resolve) => {
+      return Promise.reject(new NessaRpcError("unavailable", "no view yet"))
+    return new Promise<EnterpriseGetResult>((resolve) => {
       settle = resolve
     })
   })
@@ -190,7 +190,7 @@ it("[ENTORG-015|test|reads-again] Try again joins the poll: no second read while
 
 it("[ENTORG-015|test|refusals] says a gateway without an organization link is in no enterprise, and offers to try again before the first view", async () => {
   await open(async () => {
-    throw new NessaRpcError("enterprise_not_configured", "no link")
+    throw new NessaRpcError("not_supported", "no link")
   })
   expect(text()).toContain("This gateway isn’t set up for an enterprise yet.")
   act(() => root.unmount())
@@ -198,7 +198,7 @@ it("[ENTORG-015|test|refusals] says a gateway without an organization link is in
   let calls = 0
   await open(async () => {
     calls += 1
-    if (calls === 1) throw new NessaRpcError("enterprise_unavailable", "no view yet")
+    if (calls === 1) throw new NessaRpcError("unavailable", "no view yet")
     return ofOne
   })
   expect(text()).toContain("Can’t reach the enterprise right now.")
@@ -344,7 +344,7 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
 it("[ENTORG-015|test|rule-refused] says why a rule change was refused and reads the rule again", async () => {
   const gateway = await openOwnOrganization({
     setRule: vi.fn(async () => {
-      throw new NessaRpcError("revision_conflict", "moved")
+      throw new NessaRpcError("revision_moved", "moved")
     }),
   })
   await click(named("Show in people search"))
@@ -375,7 +375,7 @@ it("[ENTORG-015|test|leave-asked] leaves only after the confirmation, once, and 
 it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left and offers it again", async () => {
   const gateway = await openOwnOrganization({
     leave: vi.fn(async () => {
-      throw new NessaRpcError("enterprise_unavailable", "down")
+      throw new NessaRpcError("unavailable", "down")
     }),
   })
   await leaveFromMenu()
@@ -391,10 +391,10 @@ it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left an
 it("[ENTORG-015|test|leave-refused] shows the newest refusal when a refused save is followed by a refused leave", async () => {
   await openOwnOrganization({
     setRule: vi.fn(async () => {
-      throw new NessaRpcError("forbidden", "no")
+      throw new NessaRpcError("not_allowed", "no")
     }),
     leave: vi.fn(async () => {
-      throw new NessaRpcError("enterprise_unavailable", "down")
+      throw new NessaRpcError("unavailable", "down")
     }),
   })
   await click(named("Show in people search"))

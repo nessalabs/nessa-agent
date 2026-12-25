@@ -27,46 +27,46 @@ export default story(
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       const owner = await people.owner.client()
       const signsIn = async () => {
-        const { signIn } = await owner.nessaCloud.signIn()
+        const { signIn } = await owner.cloud.signIn()
         assert.ok(signIn?.url !== undefined)
         await walkThroughSignIn(signIn.url)
         await waitFor(
-          () => owner.nessaCloud.status(),
+          () => owner.cloud.getStatus(),
           (status) => status.state === "connected",
           abort,
           "the pretend Nessa Cloud to be connected",
         )
       }
-      await owner.vault.setup(PASSPHRASE)
+      await owner.account.createVault({ passphrase: PASSPHRASE })
       await signsIn()
-      const { code } = await owner.vault.makeRecoveryCode()
-      await owner.vault.confirmRecoveryCode(code)
+      const { code } = await owner.account.createVaultRecoveryCode()
+      await owner.account.confirmVaultRecoveryCode({ code })
 
       const save = cloud.keys.holdsNextSave()
-      const making = owner.accountKey.create({ requestId: "make" }).then(
+      const making = owner.cloud.createAccountKey({}, { requestId: "make" }).then(
         () => "made",
         (cause: unknown) => String(cause),
       )
       await save.arrived
       let isSignedOut = false
-      const leaving = owner.nessaCloud.disconnect().then(() => {
+      const leaving = owner.cloud.disconnect().then(() => {
         isSignedOut = true
       })
       await pause(STILL_WAITING_MS, undefined, { signal: abort })
       assert.ok(!isSignedOut, "signing out waits for the key that is being saved")
-      await assert.rejects(owner.accountKey.status(), /nessa_cloud_not_connected/)
+      await assert.rejects(owner.cloud.getAccountKeyStatus(), /cloud_not_connected/)
       save.release()
       const answer = await making
       await leaving
 
-      assert.equal((await owner.nessaCloud.status()).state, "disconnected")
+      assert.equal((await owner.cloud.getStatus()).state, "disconnected")
       assert.equal(cloud.keys.bodies.length, 1)
-      assert.ok(answer === "made" || answer.includes("nessa_cloud_not_connected"), answer)
+      assert.ok(answer === "made" || answer.includes("cloud_not_connected"), answer)
       assert.ok(records("-ended.json").length > 0)
       assert.equal(records("-ended.json").length, records("-requested.json").length)
 
       await signsIn()
-      assert.equal((await owner.accountKey.status()).state, "ready")
+      assert.equal((await owner.cloud.getAccountKeyStatus()).state, "ready")
     } finally {
       await cloud.close()
     }

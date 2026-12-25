@@ -7,7 +7,7 @@ const PROMPT = "Go on after the gateway dies while it shuts down."
 
 export default story(
   {
-    rule: "TURN-018",
+    rule: "TURN-020",
     scenario: "killed-after-a-cut-turns-result",
     needs: ["world.local", "agent.mock", "fault.kill"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -23,7 +23,8 @@ export default story(
       async (conversationId) => {
         const client = await people.owner.app()
         await waitFor(
-          async () => (await client.conversation.read(conversationId)).messages.at(-1),
+          async () =>
+            (await client.sessions.get({ sessionId: conversationId })).messages.at(-1),
           (message) => message !== undefined && replyText(message) === "Working.",
           abort,
           "the agent to work on the turn",
@@ -37,6 +38,6 @@ export default story(
     assert.equal(turn.status, "completed")
     assert.equal(turn.retried, true)
     assert.equal(replyText(turn), "Went on.")
-    assert.equal(timesAsked(await codex.frames(), PROMPT), 2)
+    assert.equal(timesAsked(await codex.frames(), turn.userText), 2)
   },
 )

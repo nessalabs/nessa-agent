@@ -5,6 +5,7 @@ import { waitFor } from "../src/index.ts"
 import { openSettingsTab } from "../src/window-settings.ts"
 import { startPersonalCloud } from "./personal-cloud.ts"
 import { walkThroughSignIn } from "./sign-in-answer.ts"
+import { sameAsk } from "../src/client-steps.ts"
 
 const PASSPHRASE = "eval two admins passphrase"
 const STEP_MS = 20_000
@@ -19,8 +20,8 @@ export async function anotherAdminsCloud(
     const config = cloud.writeConfig(world.server.directory)
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
     const owner = await people.owner.client()
-    await owner.vault.setup(PASSPHRASE)
-    const { signIn } = await owner.nessaCloud.signIn()
+    await owner.account.createVault({ passphrase: PASSPHRASE })
+    const { signIn } = await owner.cloud.signIn()
     assert.ok(signIn?.url !== undefined, "the person who signs in gets the address")
 
     const { page, errors, close } = await people.owner.window(engine)
@@ -30,7 +31,7 @@ export async function anotherAdminsCloud(
       await page.locator('[data-nessa-cloud="cancel"]').waitFor({ timeout: STEP_MS })
       assert.equal(await page.locator('[data-nessa-cloud="open-again"]').count(), 0)
       const other = await people.owner.app()
-      const seen = await other.nessaCloud.status()
+      const seen = await other.cloud.getStatus()
       assert.equal(seen.signIn?.state, "waiting")
       assert.equal(seen.signIn?.url, undefined)
 
@@ -45,9 +46,9 @@ export async function anotherAdminsCloud(
       const only = page.getByText("Only the person who signed in here can sync.")
       await only.first().waitFor({ timeout: STEP_MS })
       const asked = { requestId: "adas", on: true }
-      await assert.rejects(other.copies.set(asked))
-      await assert.rejects(other.accountKey.create({ requestId: "adas-key" }))
-      assert.equal((await owner.copies.status()).state, "off")
+      await assert.rejects(other.cloud.setCopy(...sameAsk(asked)))
+      await assert.rejects(other.cloud.createAccountKey({}, { requestId: "adas-key" }))
+      assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.ok(!cloud.copies.calls.some((call) => call.startsWith("POST")))
       const kept = readdirSync(world.server.directory, {
         recursive: true,

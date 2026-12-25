@@ -79,10 +79,10 @@ export function runningChange(state: AppChanges, appId: string): AppChange | und
 }
 
 export function chatsLine(app: {
-  readonly conversations?: number
+  readonly sessions?: number
   readonly running?: number
 }): string | undefined {
-  const kept = app.conversations ?? 0
+  const kept = app.sessions ?? 0
   if (kept === 0) return undefined
   const words = kept === 1 ? "1 chat" : `${kept} chats`
   return app.running ? `${words}, ${app.running} running` : words

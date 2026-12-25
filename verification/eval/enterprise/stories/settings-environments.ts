@@ -24,7 +24,7 @@ type EasyChoices = "you" | "wait"
 const LABEL = { you: "Wait for me", wait: "Pick after a wait" } as const
 
 const easyChoices = async (client: PersonClient) =>
-  (await client.conversation.decisionHelperSettings()).defaults.easyChoices
+  (await client.sessions.getDecisionHelper()).defaults.easyChoices
 
 async function choose(page: Page, trigger: string, label: string) {
   await page.locator(trigger).click({ timeout: UI_MS })
@@ -119,10 +119,10 @@ export default story(
       assert.ok(acmeName, "the organization has a name in the window")
 
       for (const client of [local, acme]) {
-        const { rev } = await client.conversation.decisionHelperSettings()
-        await client.conversation.setDecisionHelper({
+        const { revision: rev } = await client.sessions.getDecisionHelper()
+        await client.sessions.setDecisionHelper({
           change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
-          baseRev: rev,
+          ifRevision: rev,
         })
       }
       const both = async () => [await easyChoices(local), await easyChoices(acme)]

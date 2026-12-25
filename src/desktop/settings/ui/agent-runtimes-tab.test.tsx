@@ -2,8 +2,8 @@
 import type {
   AgentDescription,
   AgentRuntimeStatus,
-  AgentsDescribeResult,
-} from "@nessa/client"
+  AgentsListDetailsResult,
+} from "@nessa/client/internal"
 import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -404,7 +404,7 @@ describe("Settings › Connections › Agents", () => {
 describe("AGENT-042: enabling a catalog agent from Settings", () => {
   const digest = (mark: string) => mark.repeat(64)
   const quokka = (enabled: boolean, mark = "a"): AgentDescription => ({
-    ...(compiled.agents[0] as AgentDescription),
+    ...(compiled.items[0] as AgentDescription),
     name: "quokka",
     displayName: "Quokka",
     kind: "standard-acp",
@@ -414,10 +414,10 @@ describe("AGENT-042: enabling a catalog agent from Settings", () => {
   const describe = (gatewayEpoch: string, snapshotId: number, agent: AgentDescription) =>
     act(async () =>
       learnAgents({
-        ...(compiled as AgentsDescribeResult),
+        ...(compiled as AgentsListDetailsResult),
         gatewayEpoch,
         snapshotId,
-        agents: [...(compiled as AgentsDescribeResult).agents, agent],
+        items: [...(compiled as AgentsListDetailsResult).items, agent],
       }),
     )
   const offered = () => {
@@ -472,7 +472,7 @@ describe("AGENT-042: enabling a catalog agent from Settings", () => {
   it("turns into the member view when the gateway refuses a member", async () => {
     const setEnabled = vi.fn(async (): Promise<EnableAnswer> => ({
       ok: false,
-      problem: { kind: "forbidden" },
+      problem: { kind: "not_allowed" },
     }))
     await render({ ...idle, setEnabled })
     await describe("enable-c", 1, quokka(false))
@@ -546,7 +546,7 @@ describe("AGENT-042: enabling a catalog agent from Settings", () => {
     await click(
       button("Done", dialog() ?? document) ?? button("Close", dialog() ?? document),
     )
-    await act(async () => answer({ ok: false, problem: { kind: "forbidden" } }))
+    await act(async () => answer({ ok: false, problem: { kind: "not_allowed" } }))
     expect(dialog()).toBeNull()
     expect(host.textContent).toContain("Only an admin can change this.")
   })

@@ -1,4 +1,6 @@
 use super::support::*;
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, ArtifactStoreError, ArtifactWrite, FacetsBound, LibraryOrder,
@@ -6,8 +8,6 @@ use nessa_artifacts::{
     },
     domain::{FoldedName, Refusal},
 };
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
-use nessa_sdk::domain::common::value_objects::MediaType;
 
 fn markdown(mut write: ArtifactWrite) -> ArtifactWrite {
     write.version.media_type = MediaType::parse("text/markdown").unwrap();

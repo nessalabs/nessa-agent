@@ -16,17 +16,18 @@ export default story(
   async ({ people, agents, abort }) => {
     const agent = agents[LEAD_AGENT]
     await asOwner(people, async (client) => {
-      const parent = await client.issues.create({
-        projectId: "default",
-        title: "A real parent",
-      })
+      const parent = (
+        await client.issues.create({ projectId: "default", title: "A real parent" })
+      ).issue
       const beforeLed = await sessions(agent)
-      const led = await client.issues.create({
-        projectId: "default",
-        title: "Under a real parent",
-        parent: parent.issueId,
-        startLead: { agent: LEAD_AGENT },
-      })
+      const led = (
+        await client.issues.create({
+          projectId: "default",
+          title: "Under a real parent",
+          parentIssueId: parent.issueId,
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       const led1 = await sessionsThrough(agent, "Under a real parent", abort)
       const afterLed = led1.sessions
       const started = madeSince(beforeLed, afterLed)
@@ -38,12 +39,14 @@ export default story(
       assert.notEqual(led.lead, undefined)
       const title = "Under no parent"
       const opened = await refusal(
-        client.issues.create({
-          projectId: "default",
-          title,
-          parent: NO_SUCH_PARENT,
-          startLead: { agent: LEAD_AGENT },
-        }),
+        client.issues
+          .create({
+            projectId: "default",
+            title,
+            parentIssueId: NO_SUCH_PARENT,
+            startLead: { agent: LEAD_AGENT },
+          })
+          .then(({ issue }) => issue),
       )
       assert.equal(opened?.code, "issue_not_found")
       await client.issues.create({

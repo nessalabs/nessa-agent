@@ -9,7 +9,7 @@ import {
 } from "./attachment-validate.js"
 
 const upload = (name: string) => [
-  { digest: `sha256:${"a".repeat(64)}`, mimeType: "text/plain", size: 1, name },
+  { digest: `sha256:${"a".repeat(64)}`, mediaType: "text/plain", size: 1, name },
 ]
 
 const utf8 = new TextEncoder()

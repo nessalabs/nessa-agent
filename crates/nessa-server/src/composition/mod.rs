@@ -25,13 +25,18 @@
 
 mod account_key;
 mod account_name;
+mod areas;
+pub mod backup;
 mod backup_output;
 mod backup_verification;
+mod cloud_area;
 mod cloud_copies;
+pub mod conversation_receivers;
 mod restore_command;
 mod restore_planning;
 mod root;
 mod serving_restore;
+mod sessions_area;
 mod stress_restore;
 
 pub use backup_verification::run_backup_verifier;
@@ -43,7 +48,7 @@ pub use restore_planning::run_restore_planner;
 #[cfg(test)]
 pub(crate) use serving_restore::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    install_serving_stores_audited, merge_published_session,
+    install_serving_stores_audited, merge_published_session, Merged,
 };
 
 pub use root::CompositionRoot;
@@ -55,6 +60,9 @@ pub use eval_control::eval_control;
 
 mod app_credentials;
 mod auth_command;
+#[cfg(unix)]
+mod away;
+mod away_keys;
 mod aws;
 #[cfg(unix)]
 mod cloud_aws;
@@ -65,6 +73,8 @@ mod current_agent;
 mod github;
 mod github_app;
 mod github_issue_provider;
+#[cfg(unix)]
+mod github_live;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
@@ -72,6 +82,8 @@ mod github_tools;
 mod host_adapter;
 mod host_command;
 mod host_environment;
+#[cfg(unix)]
+mod host_registry;
 mod host_service;
 mod installed_apps;
 #[cfg(unix)]
@@ -115,6 +127,7 @@ mod hosted;
 mod identity;
 #[cfg(unix)]
 mod local_team;
+mod machines_area;
 mod operator_secret;
 mod profiles;
 mod runtime_config;
@@ -129,20 +142,22 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod browser_sessions;
 mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation
 // service's deletion budgets are both built only with Unix process supervision.
 #[cfg(unix)]
 mod agent_budgets;
-#[cfg(unix)]
 mod artifacts;
 #[cfg(unix)]
 mod attachments;
+mod auto_continue;
 #[cfg(unix)]
 mod live_docs;
 #[cfg(unix)]
 mod shared_docs;
+mod shown_agents;
 
 mod desktop;
 
@@ -150,8 +165,14 @@ mod desktop;
 mod background_tools;
 #[cfg(unix)]
 mod mcp_servers;
+#[cfg(unix)]
+mod mcp_transport_authorization;
+#[cfg(unix)]
+mod thread_machine_tools;
 
+mod previews;
 mod provisioning;
+mod references;
 
 #[cfg(unix)]
 mod warm_up;
@@ -179,4 +200,8 @@ mod webhooks;
 pub(crate) use root::cleanup_product;
 mod vault;
 
+mod desk_area;
 mod vault_session;
+mod windows;
+mod work_area;
+mod workflows;

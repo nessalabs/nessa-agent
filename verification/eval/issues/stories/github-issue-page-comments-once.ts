@@ -4,6 +4,7 @@ import { asOwner } from "../client.ts"
 import { FAKE_REPO, withFakeGithub } from "../fake-github.ts"
 import { secondProject } from "../projects.ts"
 import { GATEWAY_ONLY, agentWorld } from "../world.ts"
+import { openSlot } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -21,13 +22,13 @@ export default story(
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.issues.readSource(projectId),
+          () => client.issues.getSource({ projectId }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project sync to complete",
         )
         const listed = await client.issues.list({ projectId })
-        const issue = listed.issues.find(
+        const issue = listed.items.find(
           (each) => each.title === "Declare two gateways the same person",
         )
         assert.ok(issue, "the synced GitHub issue is listed")
@@ -37,15 +38,15 @@ export default story(
           "the mirror names its GitHub issue",
         )
 
-        const shown = await client.issues.slot({
-          issue: issue.issueId,
+        const shown = await openSlot(client, {
+          issueId: issue.issueId,
           slot: "issue.details",
         })
         assert.ok(
           shown.opened !== undefined,
           "the built-in GitHub provider's page is shown on a GitHub project's issue",
         )
-        const reply = await client.issues.slotCall({
+        const reply = await client.issues.callSlot({
           page: shown.opened.pageId,
           call: { tool: "provider_comment", body: "Seen from Nessa" },
         })

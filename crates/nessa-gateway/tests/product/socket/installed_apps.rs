@@ -1,12 +1,14 @@
-// The installed-app methods at the socket: refused without the manifest's
-// `credential.manage`, shape-checked before anything is kept,
-// `apps_not_configured` without a store, and a reviewed package installed,
-// read back byte for byte, listed and removed through the real SQLite store.
 use super::*;
-use crate::installed_apps::application::{
-    AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
+use nessa_gateway_frame::testing::StandInConnection;
+use nessa_gateway_frame::{ConnectionIds, OnConnection, OnConnections, UntilItEnds};
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, AppChats, CedarAppVersionPolicy, HeldTransfers,
+    InstalledAppsArea, ProjectDefaults, ServiceAppConversations, ServiceProjects,
+    ServiceTrustedApps, SqliteAppStore, StartsWith, TrustedApps, TrustedAppsArea,
 };
-use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_installed_apps::application::{
+    AppStore, AppsAudit, AppsRecord, AuditUnavailable, InstalledApps,
+};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -34,8 +36,8 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
             Box::new(store),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )),
         kept,
     )
@@ -55,51 +57,134 @@ fn payload(message: OutgoingMessage) -> Value {
     response.payload.unwrap()
 }
 
-/// The state one socket connection serves with: its own held transfers.
-fn connected(mut state: ProductRouteState) -> ProductRouteState {
-    crate::product::installed_apps::attach_transfers(&mut state);
-    state
+struct NoAgent;
+
+impl ProjectDefaults for NoAgent {
+    fn now(&self) -> Option<StartsWith> {
+        None
+    }
 }
 
-async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
+pub(super) fn with_apps_area(state: ProductRouteState) -> ProductRouteState {
+    let transfers = HeldTransfers::new(
+        state.accounts.apps.clone(),
+        state.accounts.held_transfers.clone(),
+    );
+    let service = state.conversation.service.clone();
+    let apps = InstalledAppsArea {
+        apps: state.accounts.apps.clone(),
+        chats: service.clone().map(|service| AppChats {
+            conversations: Arc::new(ServiceAppConversations(service.clone())),
+            projects: Arc::new(ServiceProjects {
+                service,
+                defaults: Arc::new(NoAgent),
+            }),
+        }),
+        transfers: transfers.clone(),
+    };
+    let trusted = TrustedAppsArea {
+        trusted: service
+            .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
+    };
+    state
+        .with_areas(apps.routes().join(trusted.routes()))
+        .with_connection_work(OnConnections::default().and("work", Arc::new(transfers)))
+}
+
+struct Window {
+    without_apps: ProductRouteState,
+    state: ProductRouteState,
+    ids: Arc<ConnectionIds>,
+    id: ConnectionId,
+    _open: UntilItEnds,
+}
+
+impl Window {
+    fn on(without_apps: ProductRouteState, ids: Arc<ConnectionIds>) -> Self {
+        let state = with_apps_area(without_apps.clone());
+        let opened = StandInConnection::with_room_for(1, &ids).opened("owner", "organization");
+        let transfers = HeldTransfers::new(
+            state.accounts.apps.clone(),
+            state.accounts.held_transfers.clone(),
+        );
+        Self {
+            without_apps,
+            state,
+            ids,
+            id: opened.id,
+            _open: transfers.opened(opened),
+        }
+    }
+
+    fn another(&self) -> Self {
+        Self::on(self.without_apps.clone(), self.ids.clone())
+    }
+}
+
+fn connected(state: ProductRouteState) -> Window {
+    Window::on(state, Arc::default())
+}
+
+async fn dispatch(
+    window: &Window,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    dispatch_on(
+        &window.state,
+        session,
+        Admitted::unmetered(Request::decode(frame)),
+        Places {
+            connection: Some(window.id),
+            ..Places::default()
+        },
+    )
+    .await
+}
+
+async fn owner(
+    grants: &[&str],
+    role: MembershipRole,
+) -> (Window, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
     let (folder, apps, kept) = apps();
     let (state, authority) = fixture(role);
-    *authority.snapshot.lock().unwrap() =
-        snapshot_with(role, MembershipStatus::Active, grants);
+    *authority.snapshot.lock().unwrap() = snapshot_with(role, MembershipStatus::Active, grants);
     let state = connected(state.with_apps(apps));
-    let session = authenticate(&state).await;
+    let session = authenticate(&state.state).await;
     (state, session, kept, folder)
 }
 
 #[test]
-fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
+fn every_apps_method_but_the_transfer_read_is_admitted_as_plugins_manage() {
     for method in [
-        "apps.starter",
-        "apps.review",
-        "apps.install",
-        "apps.installed",
-        "apps.read",
-        "apps.setMounted",
-        "apps.uninstall",
-        "apps.transferBegin",
-        "apps.transferWrite",
+        "plugins.createStarter",
+        "plugins.review",
+        "plugins.install",
+        "plugins.list",
+        "plugins.getPackage",
+        "plugins.setPinned",
+        "plugins.uninstall",
+        "plugins.listTrusted",
+        "plugins.revokeTrust",
+        "plugins.beginTransfer",
+        "plugins.writeTransfer",
     ] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
-            Some("credential.manage"),
+            crate::product::method_list::action_for_method(method),
+            Some("plugins.manage"),
             "{method}"
         );
     }
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("apps.transferRead"),
-        Some("conversation.read")
+        crate::product::method_list::action_for_method("plugins.readTransfer"),
+        Some("plugins.read")
     );
 }
 
 #[tokio::test]
 async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     assert_eq!(
         code_of(
             dispatch(
@@ -107,8 +192,8 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 &session,
                 with(
                     "1",
-                    "apps.setMounted",
-                    json!({ "requestId": "", "appId": "notes", "sidebar": true })
+                    "plugins.setPinned",
+                    json!({ "requestId": "", "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
@@ -122,8 +207,8 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 &session,
                 with(
                     "2",
-                    "apps.setMounted",
-                    json!({ "requestId": "x".repeat(257), "appId": "notes", "sidebar": true })
+                    "plugins.setPinned",
+                    json!({ "requestId": "x".repeat(257), "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
@@ -137,13 +222,13 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 &session,
                 with(
                     "3",
-                    "apps.setMounted",
-                    json!({ "requestId": "m1", "appId": "notes", "sidebar": true })
+                    "plugins.setPinned",
+                    json!({ "requestId": "m1", "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
         ),
-        "app_not_installed"
+        "plugin_not_installed"
     );
     let started = payload(
         dispatch(
@@ -151,8 +236,8 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             &session,
             with(
                 "4",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -163,7 +248,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             &session,
             with(
                 "5",
-                "apps.install",
+                "plugins.install",
                 json!({
                     "requestId": "i1",
                     "package": started["package"],
@@ -179,28 +264,28 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             &session,
             with(
                 "6",
-                "apps.setMounted",
-                json!({ "requestId": "m2", "appId": "notes", "sidebar": true }),
+                "plugins.setPinned",
+                json!({ "requestId": "m2", "pluginId": "notes", "sidebar": true }),
             ),
         )
         .await,
     );
-    assert_eq!(pinned["app"]["mountedSidebar"], json!(true));
-    let listed = payload(dispatch(&state, &session, request("7", "apps.installed")).await);
-    assert_eq!(listed["apps"][0]["mountedSidebar"], json!(true));
+    assert_eq!(pinned["plugin"]["mountedSidebar"], json!(true));
+    let listed = payload(dispatch(&state, &session, request("7", "plugins.list")).await);
+    assert_eq!(listed["items"][0]["mountedSidebar"], json!(true));
     let unpinned = payload(
         dispatch(
             &state,
             &session,
             with(
                 "8",
-                "apps.setMounted",
-                json!({ "requestId": "m3", "appId": "notes", "sidebar": false }),
+                "plugins.setPinned",
+                json!({ "requestId": "m3", "pluginId": "notes", "sidebar": false }),
             ),
         )
         .await,
     );
-    assert!(unpinned["app"].get("mountedSidebar").is_none());
+    assert!(unpinned["plugin"].get("mountedSidebar").is_none());
 }
 
 #[tokio::test]
@@ -209,50 +294,57 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage"],
+        &nessa_types::permissions::MANAGE,
     );
     let session = authenticate(&state).await;
+    let state = connected(state);
     assert_eq!(
-        code_of(dispatch(&state, &session, request("1", "apps.installed")).await),
-        "apps_not_configured"
+        code_of(dispatch(&state, &session, request("1", "plugins.list")).await),
+        "not_supported"
     );
 }
 
 #[tokio::test]
-async fn a_caller_without_credential_manage_installs_nothing() {
+async fn a_caller_without_plugins_manage_installs_nothing() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     let starter = with(
         "1",
-        "apps.starter",
-        json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+        "plugins.createStarter",
+        json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
     );
-    assert_eq!(code_of(dispatch(&state, &session, starter).await), "forbidden");
+    assert_eq!(
+        code_of(dispatch(&state, &session, starter).await),
+        "not_allowed"
+    );
     let install = with(
         "2",
-        "apps.install",
+        "plugins.install",
         json!({
             "requestId": "r1",
             "package": { "manifest": "e30=", "assets": [] },
             "reviewedDigest": "a".repeat(64),
         }),
     );
-    assert_eq!(code_of(dispatch(&state, &session, install).await), "forbidden");
+    assert_eq!(
+        code_of(dispatch(&state, &session, install).await),
+        "not_allowed"
+    );
     assert!(kept.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
             &session,
             with(
                 "1",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0", "server": "bun" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0", "server": "bun" }),
             ),
         )
         .await,
@@ -263,14 +355,14 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     );
     assert_eq!(
         made["review"]["requestedCapabilities"],
-        json!(["chats.change"])
+        json!(["sessions.change"])
     );
     // Its review says the same, and a static starter names no server.
     let reviewed = payload(
         dispatch(
             &state,
             &session,
-            with("2", "apps.review", json!({ "package": made["package"] })),
+            with("2", "plugins.review", json!({ "package": made["package"] })),
         )
         .await,
     );
@@ -281,8 +373,8 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
             &session,
             with(
                 "3",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -290,8 +382,8 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     assert!(plain["review"].get("server").is_none());
     let unknown = with(
         "4",
-        "apps.starter",
-        json!({ "appId": "notes", "packageVersion": "1.0.0", "server": "deno" }),
+        "plugins.createStarter",
+        json!({ "pluginId": "notes", "packageVersion": "1.0.0", "server": "deno" }),
     );
     assert_eq!(
         code_of(dispatch(&state, &session, unknown).await),
@@ -302,15 +394,15 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
 #[tokio::test]
 async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
             &session,
             with(
                 "1",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -321,7 +413,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         dispatch(
             &state,
             &session,
-            with("2", "apps.review", json!({ "package": package })),
+            with("2", "plugins.review", json!({ "package": package })),
         )
         .await,
     );
@@ -330,12 +422,12 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     // A digest the owner did not review installs nothing.
     let stale = with(
         "3",
-        "apps.install",
+        "plugins.install",
         json!({ "requestId": "r0", "package": package, "reviewedDigest": "0".repeat(64) }),
     );
     assert_eq!(
         code_of(dispatch(&state, &session, stale).await),
-        "app_review_stale"
+        "plugin_review_stale"
     );
     assert!(kept.0.lock().unwrap().is_empty());
 
@@ -345,7 +437,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             &session,
             with(
                 "4",
-                "apps.install",
+                "plugins.install",
                 json!({ "requestId": "r1", "package": package, "reviewedDigest": digest }),
             ),
         )
@@ -353,8 +445,8 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         installed,
-        json!({ "requestId": "r1", "app": {
-            "appId": "notes",
+        json!({ "requestId": "r1", "plugin": {
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
@@ -363,14 +455,14 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         } })
     );
     assert_eq!(
-        payload(dispatch(&state, &session, request("5", "apps.installed")).await),
-        json!({ "apps": [{
-            "appId": "notes",
+        payload(dispatch(&state, &session, request("5", "plugins.list")).await),
+        json!({ "items": [{
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
             "commands": [],
-            "conversations": 0,
+            "sessions": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
         }] })
@@ -379,11 +471,14 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         dispatch(
             &state,
             &session,
-            with("6", "apps.read", json!({ "appId": "notes" })),
+            with("6", "plugins.getPackage", json!({ "pluginId": "notes" })),
         )
         .await,
     );
-    assert_eq!(read["package"], package, "the bytes read are the bytes reviewed");
+    assert_eq!(
+        read["package"], package,
+        "the bytes read are the bytes reviewed"
+    );
     assert_eq!(read["review"]["digest"], digest.as_str());
 
     let removed = payload(
@@ -392,16 +487,16 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             &session,
             with(
                 "7",
-                "apps.uninstall",
-                json!({ "requestId": "u1", "appId": "notes" }),
+                "plugins.uninstall",
+                json!({ "requestId": "u1", "pluginId": "notes" }),
             ),
         )
         .await,
     );
-    assert_eq!(removed, json!({ "requestId": "u1", "appId": "notes" }));
+    assert_eq!(removed, json!({ "requestId": "u1", "pluginId": "notes" }));
     assert_eq!(
-        payload(dispatch(&state, &session, request("8", "apps.installed")).await),
-        json!({ "apps": [] })
+        payload(dispatch(&state, &session, request("8", "plugins.list")).await),
+        json!({ "items": [] })
     );
     assert_eq!(kept.0.lock().unwrap().len(), 4);
 }
@@ -413,15 +508,15 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let mut package = payload(
         dispatch(
             &state,
             &session,
             with(
                 "1",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -434,8 +529,8 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     )
     .unwrap();
     let commands = json!([
-        { "id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "main" },
-        { "id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "main" },
+        { "id": "side-chat", "title": "Start side chat", "on": ["session"], "view": "main" },
+        { "id": "quiz", "title": "Quiz me", "on": ["session"], "view": "main" },
     ]);
     manifest["commands"] = commands.clone();
     package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
@@ -443,13 +538,13 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
         dispatch(
             &state,
             &session,
-            with("2", "apps.review", json!({ "package": package })),
+            with("2", "plugins.review", json!({ "package": package })),
         )
         .await,
     );
     let install = with(
         "3",
-        "apps.install",
+        "plugins.install",
         json!({
             "requestId": "r1",
             "package": package,
@@ -457,7 +552,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
         }),
     );
     let installed = payload(dispatch(&state, &session, install).await);
-    assert_eq!(installed["app"]["commands"], commands);
+    assert_eq!(installed["plugin"]["commands"], commands);
 
     let app = ExtensionAppId::new("notes").unwrap();
     let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
@@ -465,14 +560,15 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     let (conversations, _, _, _) = crate::conversation_test_support::fixture(
         crate::conversation::application::ConversationLimits::default(),
     );
-    let state = state.with_conversations(Arc::new(conversations));
-    for (step, listed) in [
-        (SetupStep::Project, json!([])),
-        (SetupStep::Live, commands),
-    ] {
+    let state = connected(
+        state
+            .without_apps
+            .with_conversations(Arc::new(conversations)),
+    );
+    for (step, listed) in [(SetupStep::Project, json!([])), (SetupStep::Live, commands)] {
         store.record_step(&app, &install_id, step, None).unwrap();
-        let answer = payload(dispatch(&state, &session, request("4", "apps.installed")).await);
-        assert_eq!(answer["apps"][0]["commands"], listed, "{answer}");
+        let answer = payload(dispatch(&state, &session, request("4", "plugins.list")).await);
+        assert_eq!(answer["items"][0]["commands"], listed, "{answer}");
     }
 }
 
@@ -483,22 +579,22 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
             &session,
             with(
                 "1",
-                "apps.starter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                "plugins.createStarter",
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
     );
     let install = with(
         "2",
-        "apps.install",
+        "plugins.install",
         json!({
             "requestId": "r1",
             "package": made["package"],
@@ -508,29 +604,37 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
     payload(dispatch(&state, &session, install).await);
     let mounted = with(
         "3",
-        "apps.setMounted",
-        json!({ "requestId": "m1", "appId": "notes", "sidebar": true }),
+        "plugins.setPinned",
+        json!({ "requestId": "m1", "pluginId": "notes", "sidebar": true }),
     );
     payload(dispatch(&state, &session, mounted).await);
 
     let (conversations, _, _, _) =
         crate::conversation_test_support::fixture(ConversationLimits::default());
-    let state = state.with_conversations(Arc::new(conversations));
+    let state = connected(
+        state
+            .without_apps
+            .with_conversations(Arc::new(conversations)),
+    );
     let app = ExtensionAppId::new("notes").unwrap();
     let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
     let install_id = store.setup(&app).unwrap().unwrap().install_id;
     for (step, project, listed, sidebar) in [
         (SetupStep::Row, None, "row", Value::Null),
-        (SetupStep::Project, Some("project-1"), "project", Value::Null),
+        (
+            SetupStep::Project,
+            Some("project-1"),
+            "project",
+            Value::Null,
+        ),
         (SetupStep::Live, None, "live", json!(true)),
     ] {
         store
             .record_step(&app, &install_id, step, project.map(str::to_owned))
             .unwrap();
-        let answer = payload(
-            dispatch(&state, &session, with("4", "apps.installed", json!({}))).await,
-        );
-        let entry = &answer["apps"][0];
+        let answer =
+            payload(dispatch(&state, &session, with("4", "plugins.list", json!({}))).await);
+        let entry = &answer["items"][0];
         assert_eq!(entry["setup"]["step"], listed, "{answer}");
         assert_eq!(entry["mountedSidebar"], sidebar, "{answer}");
         let offered = entry["views"].as_array().unwrap().len();
@@ -549,8 +653,8 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
         .unwrap(),
     )
     .unwrap();
-    let view = &schema["$defs"]["AppView"]["properties"];
-    let shown = &schema["$defs"]["WorkspaceAppView"]["properties"]["view"];
+    let view = &schema["$defs"]["PluginView"]["properties"];
+    let shown = &schema["$defs"]["WorkspacePluginView"]["properties"]["view"];
     assert_eq!(
         view["title"]["maxLength"],
         nessa_app_package::MAX_VIEW_TITLE_CHARS
@@ -559,7 +663,13 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
         assert_eq!(id["maxLength"], MAX_APP_VIEW_ID_BYTES, "{id}");
         assert_eq!(id["pattern"], "^[a-z0-9][a-z0-9_-]*$", "{id}");
     }
-    for (id, parses) in [("a", true), ("0-_", true), ("-a", false), ("A", false), ("a.b", false)] {
+    for (id, parses) in [
+        ("a", true),
+        ("0-_", true),
+        ("-a", false),
+        ("A", false),
+        ("a.b", false),
+    ] {
         assert_eq!(AppViewId::new(id).is_ok(), parses, "{id}");
     }
 }
@@ -574,8 +684,8 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
         .unwrap(),
     )
     .unwrap();
-    let view = &schema["$defs"]["AppView"]["properties"];
-    let command = &schema["$defs"]["AppCommand"]["properties"];
+    let view = &schema["$defs"]["PluginView"]["properties"];
+    let command = &schema["$defs"]["PluginCommand"]["properties"];
     for (checked, against) in [("id", "id"), ("view", "id"), ("title", "title")] {
         for bound in ["maxLength", "pattern"] {
             assert_eq!(command[checked][bound], view[against][bound], "{checked}");
@@ -584,7 +694,7 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
 }
 
 /// Send `bytes` as a transfer in parts of 32 KiB; its id.
-async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: &[u8]) -> String {
+async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use sha2::{Digest, Sha256};
     let begun = payload(
@@ -593,7 +703,7 @@ async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: 
             session,
             with(
                 "b",
-                "apps.transferBegin",
+                "plugins.beginTransfer",
                 json!({ "size": bytes.len(), "digest": hex::encode(Sha256::digest(bytes)) }),
             ),
         )
@@ -609,7 +719,7 @@ async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: 
                 session,
                 with(
                     "w",
-                    "apps.transferWrite",
+                    "plugins.writeTransfer",
                     json!({ "transferId": id, "offset": offset, "data": STANDARD.encode(part), "last": last }),
                 ),
             )
@@ -622,11 +732,7 @@ async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: 
 }
 
 /// Read a held answer back whole, checking its size and digest.
-async fn read_back(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    transfer: &Value,
-) -> Value {
+async fn read_back(state: &Window, session: &AuthenticatedSession, transfer: &Value) -> Value {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use sha2::{Digest, Sha256};
     let id = transfer["transferId"].as_str().unwrap();
@@ -639,7 +745,7 @@ async fn read_back(
                 session,
                 with(
                     "r",
-                    "apps.transferRead",
+                    "plugins.readTransfer",
                     json!({ "transferId": id, "offset": bytes.len(), "maxBytes": 32 * 1024 }),
                 ),
             )
@@ -658,10 +764,13 @@ async fn read_back(
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await;
-    let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await;
+    let page = format!(
+        "<!doctype html><title>Big</title>{}",
+        "x".repeat(300 * 1024)
+    );
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
-    let another_connection = connected(state.clone());
+    let another_connection = state.another();
     assert_eq!(
         code_of(
             dispatch(
@@ -669,13 +778,13 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
                 &session,
                 with(
                     "0",
-                    "apps.starter",
-                    json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
                 ),
             )
             .await
         ),
-        "app_transfer_not_found",
+        "plugin_transfer_not_found",
         "another connection of the same owner cannot name it",
     );
     let made = payload(
@@ -684,8 +793,8 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
             &session,
             with(
                 "1",
-                "apps.starter",
-                json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                "plugins.createStarter",
+                json!({ "pluginId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
             ),
         )
         .await,
@@ -711,13 +820,13 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
                 &session,
                 with(
                     "2",
-                    "apps.install",
+                    "plugins.install",
                     json!({ "requestId": "r0", "transfer": swapped, "reviewedDigest": digest }),
                 ),
             )
             .await
         ),
-        "app_package_invalid"
+        "plugin_package_invalid"
     );
 
     let whole = sent(&state, &session, &serde_json::to_vec(&package).unwrap()).await;
@@ -725,7 +834,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         dispatch(
             &state,
             &session,
-            with("3", "apps.review", json!({ "transfer": whole })),
+            with("3", "plugins.review", json!({ "transfer": whole })),
         )
         .await,
     );
@@ -735,11 +844,11 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
             dispatch(
                 &state,
                 &session,
-                with("3b", "apps.review", json!({ "transfer": whole })),
+                with("3b", "plugins.review", json!({ "transfer": whole })),
             )
             .await
         ),
-        "app_transfer_not_found",
+        "plugin_transfer_not_found",
         "its one use ended it"
     );
     let whole = sent(&state, &session, &serde_json::to_vec(&package).unwrap()).await;
@@ -749,22 +858,25 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
             &session,
             with(
                 "4",
-                "apps.install",
+                "plugins.install",
                 json!({ "requestId": "r1", "transfer": whole, "reviewedDigest": digest }),
             ),
         )
         .await,
     );
-    assert_eq!(installed["app"]["appId"], "big");
+    assert_eq!(installed["plugin"]["pluginId"], "big");
     let read = payload(
         dispatch(
             &state,
             &session,
-            with("5", "apps.read", json!({ "appId": "big" })),
+            with("5", "plugins.getPackage", json!({ "pluginId": "big" })),
         )
         .await,
     );
-    assert_eq!(read_back(&state, &session, &read["transfer"]).await, package);
+    assert_eq!(
+        read_back(&state, &session, &read["transfer"]).await,
+        package
+    );
 
     // Both or neither of package and transfer is refused.
     for params in [
@@ -772,7 +884,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         json!({ "requestId": "r2", "transfer": whole, "package": package, "reviewedDigest": digest }),
     ] {
         assert_eq!(
-            code_of(dispatch(&state, &session, with("6", "apps.install", params)).await),
+            code_of(dispatch(&state, &session, with("6", "plugins.install", params)).await),
             "invalid_request"
         );
     }
@@ -782,33 +894,37 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
             dispatch(
                 &state,
                 &session,
-                with("7", "apps.review", json!({ "transfer": unknown })),
+                with("7", "plugins.review", json!({ "transfer": unknown })),
             )
             .await
         ),
-        "app_transfer_not_found"
+        "plugin_transfer_not_found"
     );
 }
 
 #[tokio::test]
 async fn shapes_are_checked_before_anything_is_kept() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
-        ("1", "apps.starter", json!({ "appId": "nessa", "packageVersion": "1" })),
-        ("2", "apps.starter", json!({ "appId": "notes" })),
-        ("3", "apps.read", json!({ "appId": "Not An Id" })),
-        ("4", "apps.uninstall", json!({ "appId": "notes" })),
-        ("5", "apps.installed", json!({ "extra": true })),
+        (
+            "1",
+            "plugins.createStarter",
+            json!({ "pluginId": "nessa", "packageVersion": "1" }),
+        ),
+        ("2", "plugins.createStarter", json!({ "pluginId": "notes" })),
+        ("3", "plugins.getPackage", json!({ "pluginId": "Not An Id" })),
+        ("4", "plugins.uninstall", json!({ "pluginId": "notes" })),
+        ("5", "plugins.list", json!({ "extra": true })),
         (
             "6",
-            "apps.install",
+            "plugins.install",
             json!({ "requestId": "r", "package": { "manifest": "!!", "assets": [] }, "reviewedDigest": "a".repeat(64) }),
         ),
     ] {
         let code = code_of(dispatch(&state, &session, with(id, method, params)).await);
         assert!(
-            ["invalid_request", "app_package_invalid"].contains(&code.as_str()),
+            ["invalid_request", "plugin_package_invalid"].contains(&code.as_str()),
             "{method}: {code}"
         );
     }
@@ -816,11 +932,11 @@ async fn shapes_are_checked_before_anything_is_kept() {
 }
 
 #[test]
-fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() {
-    for method in ["apps.approveVersion", "apps.blockSource"] {
+fn spec_plugin_006_approving_and_blocking_are_admitted_as_plugins_manage() {
+    for method in ["plugins.setVersionApproved", "plugins.setSourceBlocked"] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
-            Some("org.policy.set"),
+            crate::product::method_list::action_for_method(method),
+            Some("plugins.manage"),
             "{method}"
         );
     }
@@ -829,22 +945,22 @@ fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() 
 #[tokio::test]
 async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
-            "apps.approveVersion",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(64), "approved": true }),
+            "plugins.setVersionApproved",
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "a".repeat(64), "approved": true }),
         ),
         (
             "2",
-            "apps.blockSource",
+            "plugins.setSourceBlocked",
             json!({ "requestId": "b1", "source": "example.com", "blocked": true }),
         ),
     ] {
         assert_eq!(
             code_of(dispatch(&state, &session, with(id, method, params)).await),
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -854,31 +970,31 @@ async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
 #[tokio::test]
 async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refused() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
-            "apps.approveVersion",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "A".repeat(64), "approved": true }),
+            "plugins.setVersionApproved",
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "A".repeat(64), "approved": true }),
         ),
         (
             "2",
-            "apps.approveVersion",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(63), "approved": true }),
+            "plugins.setVersionApproved",
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "a".repeat(63), "approved": true }),
         ),
         (
             "3",
-            "apps.blockSource",
+            "plugins.setSourceBlocked",
             json!({ "requestId": "b1", "source": "example", "blocked": true }),
         ),
         (
             "4",
-            "apps.blockSource",
+            "plugins.setSourceBlocked",
             json!({ "requestId": "b1", "source": "https://example.com", "blocked": true }),
         ),
         (
             "5",
-            "apps.blockSource",
+            "plugins.setSourceBlocked",
             json!({ "requestId": "", "source": "example.com", "blocked": true }),
         ),
     ] {
@@ -893,24 +1009,24 @@ async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refuse
 
 mod credentials {
     use super::*;
-    use crate::installed_apps::application::{
+    use nessa_apps_core::source::AppSource;
+    use nessa_auth::application::app_credential::{
+        AppCredentialSnapshot, AppCredentials, AppRights,
+    };
+    use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
+    use nessa_auth::domain::{AudienceId, CredentialId};
+    use nessa_installed_apps::application::{
         AppCredentialAuthority, AppsCaller, AppsCause, AppsEvent, CredentialRefusal,
         IssuedAppCredential,
     };
-    use nessa_auth::application::app_credential::{
-        AppRights, AppCredentialSnapshot, AppCredentials,
-    };
-    use nessa_types::app_rights::AppRight;
-    use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
-    use nessa_apps_core::source::AppSource;
-    use nessa_auth::domain::{AudienceId, CredentialId};
     use nessa_types::app_identity::ExtensionAppId;
+    use nessa_types::app_rights::PluginRight;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     /// A credential store that records what it was asked.
     #[derive(Default)]
     struct Store {
-        issued: Mutex<Vec<(String, Vec<AppRight>)>>,
+        issued: Mutex<Vec<(String, Vec<PluginRight>)>>,
         revoked: Mutex<Vec<String>>,
         revoke_fails: AtomicBool,
     }
@@ -985,7 +1101,7 @@ mod credentials {
     }
 
     struct Fixture {
-        state: ProductRouteState,
+        state: Window,
         session: AuthenticatedSession,
         kept: Arc<Kept>,
         store: Arc<Store>,
@@ -1002,18 +1118,18 @@ mod credentials {
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let state = connected(state.with_apps(Arc::new(apps)));
-        let session = authenticate(&state).await;
+        let session = authenticate(&state.state).await;
         Fixture {
             state,
             session,
@@ -1046,8 +1162,8 @@ mod credentials {
         ) -> Value {
             let made = payload(
                 self.call(
-                    "apps.starter",
-                    json!({ "appId": app, "packageVersion": "1.0.0" }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": app, "packageVersion": "1.0.0" }),
                 )
                 .await,
             );
@@ -1064,10 +1180,13 @@ mod credentials {
             }
             let mut package = made["package"].clone();
             package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
-            let review = payload(self.call("apps.review", json!({ "package": package })).await);
+            let review = payload(
+                self.call("plugins.review", json!({ "package": package }))
+                    .await,
+            );
             payload(
                 self.call(
-                    "apps.install",
+                    "plugins.install",
                     json!({ "requestId": format!("i-{app}"), "package": package, "reviewedDigest": review["digest"], "turnedOff": off }),
                 )
                 .await,
@@ -1077,11 +1196,11 @@ mod credentials {
     }
 
     #[test]
-    fn the_credential_methods_are_admitted_as_credential_manage() {
-        for method in ["apps.issueCredential", "apps.revokeCredentials"] {
+    fn the_credential_methods_are_admitted_as_plugins_manage() {
+        for method in ["plugins.issueCredential", "plugins.revokeCredentials"] {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
-                Some("credential.manage"),
+                crate::product::method_list::action_for_method(method),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
@@ -1090,54 +1209,60 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["chats.read"]).await;
+        let review = fixture.install("notes", &["sessions.read"]).await;
         let issue = |request: &str, digest: Value| {
             fixture.call(
-                "apps.issueCredential",
-                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+                "plugins.issueCredential",
+                json!({ "requestId": request, "pluginId": "notes", "digest": digest }),
             )
         };
         assert_eq!(
             code_of(issue("c1", json!("0".repeat(64))).await),
-            "app_review_stale"
+            "plugin_review_stale"
         );
         assert!(fixture.store.issued.lock().unwrap().is_empty());
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         let issued = payload(issue("c2", review["digest"].clone()).await);
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
     }
 
     #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
         let fixture = fixture().await;
         fixture
-            .install_off("notes", &["chats.read", "chats.change"], &["chats.change", "issues.read"])
+            .install_off(
+                "notes",
+                &["sessions.read", "sessions.change"],
+                &["sessions.change", "issues.read"],
+            )
             .await;
         let issued = payload(
             fixture
                 .call(
-                    "apps.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    "plugins.issueCredential",
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
             &record.event,
-            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["chats.change"]
+            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["sessions.change"]
         )));
     }
 
     #[tokio::test]
     async fn spec_plugin_014_a_permission_change_whose_revoke_fails_is_recorded_failed() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read", "chats.change"]).await;
+        fixture
+            .install("notes", &["sessions.read", "sessions.change"])
+            .await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let refused = fixture
             .call(
-                "apps.setPermission",
-                json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
+                "plugins.setPermission",
+                json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change", "on": false }),
             )
             .await;
         assert!(!code_of(refused).is_empty());
@@ -1149,10 +1274,19 @@ mod credentials {
             .iter()
             .map(|record| record.event.clone())
             .collect();
-        assert!(kept.iter().any(|event| matches!(
-            event,
-            AppsEvent::PermissionChangeFailed { permission: "chats.change", before: true, on: false, stored: false, .. }
-        )), "{kept:?}");
+        assert!(
+            kept.iter().any(|event| matches!(
+                event,
+                AppsEvent::PermissionChangeFailed {
+                    permission: "sessions.change",
+                    before: true,
+                    on: false,
+                    stored: false,
+                    ..
+                }
+            )),
+            "{kept:?}"
+        );
         assert!(!kept
             .iter()
             .any(|event| matches!(event, AppsEvent::PermissionChanged { .. })));
@@ -1161,40 +1295,35 @@ mod credentials {
     #[tokio::test]
     async fn spec_appright_004_no_right_stays_on_without_what_it_gives() {
         let fixture = fixture().await;
-        let asked = ["chats.read", "chats.change", "chats.change.everywhere"];
-        fixture.install_off("notes", &asked, &["chats.read"]).await;
-        let off = json!(["chats.read", "chats.change", "chats.change.everywhere"]);
+        let asked = ["sessions.read", "sessions.change", "sessions.change.everywhere"];
+        fixture.install_off("notes", &asked, &["sessions.read"]).await;
+        let off = json!(["sessions.read", "sessions.change", "sessions.change.everywhere"]);
         let held = payload(
             fixture
-                .call("apps.permissions", json!({ "appId": "notes" }))
+                .call("plugins.getPermissions", json!({ "pluginId": "notes" }))
                 .await,
         );
         assert_eq!(held["turnedOff"], off);
         for (permission, on, left, also) in [
             (
-                "chats.change",
+                "sessions.change",
                 true,
-                json!(["chats.change.everywhere"]),
-                &["chats.read"][..],
+                json!(["sessions.change.everywhere"]),
+                &["sessions.read"][..],
             ),
+            ("sessions.change.everywhere", true, json!([]), &[][..]),
             (
-                "chats.change.everywhere",
-                true,
-                json!([]),
-                &[][..],
-            ),
-            (
-                "chats.read",
+                "sessions.read",
                 false,
                 off.clone(),
-                &["chats.change", "chats.change.everywhere"][..],
+                &["sessions.change", "sessions.change.everywhere"][..],
             ),
         ] {
             let answered = payload(
                 fixture
                     .call(
-                        "apps.setPermission",
-                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                        "plugins.setPermission",
+                        json!({ "requestId": permission, "pluginId": "notes", "permission": permission, "on": on }),
                     )
                     .await,
             );
@@ -1215,13 +1344,13 @@ mod credentials {
     async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
         let fixture = fixture().await;
         let review = fixture
-            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
+            .install_off("notes", &["sessions.read", "sessions.change"], &["sessions.change"])
             .await;
         let starter = payload(
             fixture
                 .call(
-                    "apps.starter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1232,41 +1361,43 @@ mod credentials {
                 .unwrap(),
         )
         .unwrap();
-        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
+        manifest["requestedCapabilities"] = json!(["sessions.read", "sessions.change"]);
         let mut package = starter["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         let other = fixture
             .call(
-                "apps.install",
+                "plugins.install",
                 json!({ "requestId": "i-again", "package": package, "reviewedDigest": review["digest"], "turnedOff": [] }),
             )
             .await;
-        assert_eq!(code_of(other), "app_already_installed");
+        assert_eq!(code_of(other), "plugin_exists");
         let same = payload(
             fixture
                 .call(
-                    "apps.install",
-                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["chats.change"] }),
+                    "plugins.install",
+                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["sessions.change"] }),
                 )
                 .await,
         );
-        assert_eq!(same["app"]["appId"], json!("notes"));
+        assert_eq!(same["plugin"]["pluginId"], json!("notes"));
     }
 
     #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read", "chats.change"]).await;
+        fixture
+            .install("notes", &["sessions.read", "sessions.change"])
+            .await;
         assert_eq!(
             payload(
                 fixture
                     .call(
-                        "apps.setPermission",
-                        json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
+                        "plugins.setPermission",
+                        json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change", "on": false }),
                     )
                     .await
             ),
-            json!({ "requestId": "p1", "turnedOff": ["chats.change"] })
+            json!({ "requestId": "p1", "turnedOff": ["sessions.change"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
         let kept: Vec<AppsEvent> = fixture
@@ -1280,7 +1411,7 @@ mod credentials {
         let asked = kept.iter().position(|event| {
             *event
                 == AppsEvent::PermissionChangeRequested {
-                    permission: "chats.change",
+                    permission: "sessions.change",
                     before: true,
                     on: false,
                     also: vec![],
@@ -1289,25 +1420,31 @@ mod credentials {
         let changed = kept.iter().position(|event| {
             matches!(
                 event,
-                AppsEvent::PermissionChanged { permission: "chats.change", before: true, on: false, generation: 1, .. }
+                AppsEvent::PermissionChanged {
+                    permission: "sessions.change",
+                    before: true,
+                    on: false,
+                    generation: 1,
+                    ..
+                }
             )
         });
         assert!(asked.is_some() && asked < changed, "{kept:?}");
         let issued = payload(
             fixture
                 .call(
-                    "apps.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    "plugins.issueCredential",
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
         assert_eq!(
             payload(
                 fixture
                     .call(
-                        "apps.setPermission",
-                        json!({ "requestId": "p2", "appId": "notes", "permission": "chats.change", "on": true }),
+                        "plugins.setPermission",
+                        json!({ "requestId": "p2", "pluginId": "notes", "permission": "sessions.change", "on": true }),
                     )
                     .await
             ),
@@ -1319,22 +1456,28 @@ mod credentials {
     async fn spec_plugin_019_permissions_answers_what_was_asked_for_and_what_is_off() {
         let fixture = fixture().await;
         fixture
-            .install_off("notes", &["chats.change", "chats.read", "chats.change.everywhere"], &["chats.change.everywhere"])
+            .install_off(
+                "notes",
+                &["sessions.change", "sessions.read", "sessions.change.everywhere"],
+                &["sessions.change.everywhere"],
+            )
             .await;
         fixture.install("quiet", &[]).await;
-        let read = |app: &'static str| {
-            fixture.call("apps.permissions", json!({ "appId": app }))
-        };
+        let read =
+            |app: &'static str| fixture.call("plugins.getPermissions", json!({ "pluginId": app }));
         assert_eq!(
             payload(read("notes").await),
-            json!({ "requested": ["chats.read", "chats.change", "chats.change.everywhere"], "turnedOff": ["chats.change.everywhere"] })
+            json!({ "requested": ["sessions.read", "sessions.change", "sessions.change.everywhere"], "turnedOff": ["sessions.change.everywhere"] })
         );
-        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["chats.change.everywhere"]))] {
+        for (request, on, off) in [
+            ("p1", true, json!([])),
+            ("p2", false, json!(["sessions.change.everywhere"])),
+        ] {
             payload(
                 fixture
                     .call(
-                        "apps.setPermission",
-                        json!({ "requestId": request, "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
+                        "plugins.setPermission",
+                        json!({ "requestId": request, "pluginId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                     )
                     .await,
             );
@@ -1342,35 +1485,35 @@ mod credentials {
             let issued = payload(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": format!("c-{request}"), "pluginId": "notes" }),
                     )
                     .await,
             );
-            let mut wanted = vec!["chats.read", "chats.change"];
-            wanted.extend(on.then_some("chats.change.everywhere"));
+            let mut wanted = vec!["sessions.read", "sessions.change"];
+            wanted.extend(on.then_some("sessions.change.everywhere"));
             assert_eq!(issued["capabilities"], json!(wanted));
         }
         assert_eq!(
             payload(read("quiet").await),
             json!({ "requested": [], "turnedOff": [] })
         );
-        assert_eq!(code_of(read("gone").await), "app_not_installed");
+        assert_eq!(code_of(read("gone").await), "plugin_not_installed");
     }
 
     #[tokio::test]
     async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         let recorded = fixture.kept.0.lock().unwrap().len();
         for on in [true, false] {
             let refused = fixture
                 .call(
-                    "apps.setPermission",
-                    json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
+                    "plugins.setPermission",
+                    json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                 )
                 .await;
-            assert_eq!(code_of(refused), "app_permission_not_requested");
+            assert_eq!(code_of(refused), "plugin_permission_not_requested");
         }
         assert_eq!(fixture.kept.0.lock().unwrap().len(), recorded);
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
@@ -1379,17 +1522,19 @@ mod credentials {
     #[tokio::test]
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["chats.change", "chats.read", "issues.read"]).await;
+        let review = fixture
+            .install("notes", &["sessions.change", "sessions.read", "issues.read"])
+            .await;
         // The review names them in a fixed order, as the owner approves them.
         assert_eq!(
             review["requestedCapabilities"],
-            json!(["chats.read", "chats.change", "issues.read"])
+            json!(["sessions.read", "sessions.change", "issues.read"])
         );
         let issued = payload(
             fixture
                 .call(
-                    "apps.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    "plugins.issueCredential",
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1397,18 +1542,22 @@ mod credentials {
             issued,
             json!({
                 "requestId": "c1",
-                "appId": "notes",
+                "pluginId": "notes",
                 "credentialId": "app-1",
                 "credential": "app-1.secret",
-                "expiresAt": 99,
-                "capabilities": ["chats.read", "chats.change", "issues.read"],
+                "expiresAtSeconds": 99,
+                "capabilities": ["sessions.read", "sessions.change", "issues.read"],
             })
         );
         assert_eq!(
             *fixture.store.issued.lock().unwrap(),
             vec![(
                 "notes".to_owned(),
-                vec![AppRight::ChatsRead, AppRight::ChatsChange, AppRight::IssuesRead]
+                vec![
+                    PluginRight::SessionsRead,
+                    PluginRight::SessionsChange,
+                    PluginRight::IssuesRead
+                ]
             )]
         );
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
@@ -1420,18 +1569,18 @@ mod credentials {
     #[tokio::test]
     async fn a_credential_whose_record_is_lost_is_taken_back_and_reported() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "apps_audit_unavailable"
+            "audit_unavailable"
         );
         // Issued, then revoked again: nobody holds a credential with no record.
         assert_eq!(fixture.store.issued.lock().unwrap().len(), 1);
@@ -1441,12 +1590,12 @@ mod credentials {
             code_of(
                 fixture
                     .call(
-                        "apps.revokeCredentials",
-                        json!({ "requestId": "r1", "appId": "notes" }),
+                        "plugins.revokeCredentials",
+                        json!({ "requestId": "r1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "apps_audit_unavailable"
+            "audit_unavailable"
         );
         assert_eq!(fixture.store.revoked.lock().unwrap().len(), 2);
     }
@@ -1458,24 +1607,24 @@ mod credentials {
             code_of(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "app_not_installed"
+            "plugin_not_installed"
         );
         fixture.install("notes", &[]).await;
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": "c2", "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": "c2", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "app_requests_nothing"
+            "plugin_requests_nothing"
         );
         assert!(fixture.store.issued.lock().unwrap().is_empty());
     }
@@ -1484,32 +1633,32 @@ mod credentials {
     async fn spec_plugin_006_registry_lists_source() {
         let fixture = fixture().await;
         let review = fixture
-            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
+            .install_with("notes", &["sessions.read"], &[], Some("apps.example.com"))
             .await;
         assert_eq!(review["source"], json!("apps.example.com"));
-        let local = fixture.install("calendar", &["chats.read"]).await;
+        let local = fixture.install("calendar", &["sessions.read"]).await;
         assert_eq!(local.get("source"), None);
         assert_eq!(
-            payload(fixture.call("apps.installed", json!({})).await),
-            json!({ "apps": [
+            payload(fixture.call("plugins.list", json!({})).await),
+            json!({ "items": [
                 {
-                    "appId": "calendar",
+                    "pluginId": "calendar",
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
-                    "conversations": 0,
+                    "sessions": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
                 },
                 {
-                    "appId": "notes",
+                    "pluginId": "notes",
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
                     "source": "apps.example.com",
-                    "conversations": 0,
+                    "sessions": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
                 },
@@ -1523,8 +1672,8 @@ mod credentials {
         let made = payload(
             fixture
                 .call(
-                    "apps.starter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1532,12 +1681,12 @@ mod credentials {
             code_of(
                 fixture
                     .call(
-                        "apps.approveVersion",
-                        json!({ "requestId": "a0", "appId": "notes", "digest": made["review"]["digest"], "approved": true, "package": made["package"] }),
+                        "plugins.setVersionApproved",
+                        json!({ "requestId": "a0", "pluginId": "notes", "digest": made["review"]["digest"], "approved": true, "package": made["package"] }),
                     )
                     .await
             ),
-            "app_source_missing"
+            "plugin_source_missing"
         );
         assert!(fixture.kept.0.lock().unwrap().is_empty());
         let engine = base64::engine::general_purpose::STANDARD;
@@ -1552,7 +1701,7 @@ mod credentials {
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         let review = payload(
             fixture
-                .call("apps.review", json!({ "package": package }))
+                .call("plugins.review", json!({ "package": package }))
                 .await,
         );
         let digest = review["digest"].clone();
@@ -1561,8 +1710,8 @@ mod credentials {
             payload(
                 fixture
                     .call(
-                        "apps.approveVersion",
-                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                        "plugins.setVersionApproved",
+                        json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
                     )
                     .await
             ),
@@ -1570,7 +1719,7 @@ mod credentials {
         );
         let reviewed = payload(
             fixture
-                .call("apps.review", json!({ "package": package }))
+                .call("plugins.review", json!({ "package": package }))
                 .await,
         );
         assert_eq!(reviewed["trust"], json!("team"));
@@ -1580,31 +1729,35 @@ mod credentials {
     async fn spec_plugin_006_block_ends_live_app() {
         let fixture = fixture().await;
         fixture
-            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
+            .install_with("notes", &["sessions.read"], &[], Some("apps.example.com"))
             .await;
-        fixture.install("calendar", &["chats.read"]).await;
+        fixture.install("calendar", &["sessions.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let block = json!({ "requestId": "b1", "source": "example.com", "blocked": true });
         assert_eq!(
-            code_of(fixture.call("apps.blockSource", block.clone()).await),
-            "app_credentials_unavailable"
+            code_of(
+                fixture
+                    .call("plugins.setSourceBlocked", block.clone())
+                    .await
+            ),
+            "unavailable"
         );
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "app_blocked",
+            "plugin_blocked",
             "an app its block has not yet ended is issued nothing"
         );
         assert!(fixture.store.issued.lock().unwrap().is_empty());
         fixture.store.revoke_fails.store(false, Ordering::SeqCst);
         assert_eq!(
-            payload(fixture.call("apps.blockSource", block).await),
+            payload(fixture.call("plugins.setSourceBlocked", block).await),
             json!({ "requestId": "b1", "ended": ["notes"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
@@ -1612,16 +1765,16 @@ mod credentials {
             code_of(
                 fixture
                     .call(
-                        "apps.blockSource",
+                        "plugins.setSourceBlocked",
                         json!({ "requestId": "b1", "source": "example.org", "blocked": true }),
                     )
                     .await
             ),
-            "app_request_conflict"
+            "request_reused"
         );
-        let listed = payload(fixture.call("apps.installed", json!({})).await);
-        assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
-        assert_eq!(listed["apps"][0]["appId"], json!("calendar"));
+        let listed = payload(fixture.call("plugins.list", json!({})).await);
+        assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["items"][0]["pluginId"], json!("calendar"));
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| {
             record.app_id == "notes"
                 && record.event == AppsEvent::Uninstalled
@@ -1635,46 +1788,46 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_006_half_removed_stays_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.uninstall",
-                        json!({ "requestId": "u1", "appId": "notes" }),
+                        "plugins.uninstall",
+                        json!({ "requestId": "u1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "apps_audit_unavailable"
+            "audit_unavailable"
         );
         fixture.kept.1.store(false, Ordering::SeqCst);
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        "plugins.issueCredential",
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "app_not_installed"
+            "plugin_not_installed"
         );
         assert!(fixture.store.issued.lock().unwrap().is_empty());
         payload(
             fixture
                 .call(
-                    "apps.uninstall",
-                    json!({ "requestId": "u1", "appId": "notes" }),
+                    "plugins.uninstall",
+                    json!({ "requestId": "u1", "pluginId": "notes" }),
                 )
                 .await,
         );
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         payload(
             fixture
                 .call(
-                    "apps.issueCredential",
-                    json!({ "requestId": "c2", "appId": "notes" }),
+                    "plugins.issueCredential",
+                    json!({ "requestId": "c2", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1683,28 +1836,28 @@ mod credentials {
     #[tokio::test]
     async fn uninstalling_revokes_first_and_a_failed_revoke_keeps_the_app() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["chats.read"]).await;
+        let review = fixture.install("notes", &["sessions.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.uninstall",
-                        json!({ "requestId": "u1", "appId": "notes" }),
+                        "plugins.uninstall",
+                        json!({ "requestId": "u1", "pluginId": "notes" }),
                     )
                     .await
             ),
-            "app_credentials_unavailable"
+            "unavailable"
         );
         assert_eq!(
-            payload(fixture.call("apps.installed", json!({})).await),
-            json!({ "apps": [{
-            "appId": "notes",
+            payload(fixture.call("plugins.list", json!({})).await),
+            json!({ "items": [{
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
-            "conversations": 0,
+            "sessions": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
         }] }),
@@ -1714,8 +1867,8 @@ mod credentials {
         payload(
             fixture
                 .call(
-                    "apps.uninstall",
-                    json!({ "requestId": "u2", "appId": "notes" }),
+                    "plugins.uninstall",
+                    json!({ "requestId": "u2", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1724,12 +1877,12 @@ mod credentials {
             payload(
                 fixture
                     .call(
-                        "apps.revokeCredentials",
-                        json!({ "requestId": "r1", "appId": "calendar" }),
+                        "plugins.revokeCredentials",
+                        json!({ "requestId": "r1", "pluginId": "calendar" }),
                     )
                     .await
             ),
-            json!({ "requestId": "r1", "appId": "calendar", "revoked": 1 })
+            json!({ "requestId": "r1", "pluginId": "calendar", "revoked": 1 })
         );
     }
 
@@ -1739,21 +1892,30 @@ mod credentials {
         let made = payload(
             fixture
                 .call(
-                    "apps.starter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
         let engine = base64::engine::general_purpose::STANDARD;
-        let first = json!(["chats.read", "chats.read.everywhere"]);
-        let next = json!(["chats.read", "chats.read.everywhere", "issues.read.everywhere"]);
+        let first = json!(["sessions.read", "sessions.read.everywhere"]);
+        let next = json!([
+            "sessions.read",
+            "sessions.read.everywhere",
+            "issues.read.everywhere"
+        ]);
         for (method, version, asks, off) in [
-            ("apps.install", "1.0.0", first, json!(["chats.read.everywhere"])),
             (
-                "apps.update",
+                "plugins.install",
+                "1.0.0",
+                first,
+                json!(["sessions.read.everywhere"]),
+            ),
+            (
+                "plugins.update",
                 "1.1.0",
                 next,
-                json!(["chats.read.everywhere", "issues.read.everywhere"]),
+                json!(["sessions.read.everywhere", "issues.read.everywhere"]),
             ),
         ] {
             let mut manifest: Value = serde_json::from_slice(
@@ -1768,7 +1930,7 @@ mod credentials {
             package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
             let review = payload(
                 fixture
-                    .call("apps.review", json!({ "package": package }))
+                    .call("plugins.review", json!({ "package": package }))
                     .await,
             );
             payload(
@@ -1781,7 +1943,7 @@ mod credentials {
             );
             let held = payload(
                 fixture
-                    .call("apps.permissions", json!({ "appId": "notes" }))
+                    .call("plugins.getPermissions", json!({ "pluginId": "notes" }))
                     .await,
             );
             assert_eq!(held["turnedOff"], off, "{method}");
@@ -1792,13 +1954,13 @@ mod credentials {
     async fn spec_plugin_005_local_update_asks_again() {
         let fixture = fixture().await;
         let first = fixture
-            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
+            .install_off("notes", &["sessions.read", "sessions.change"], &["sessions.change"])
             .await;
         let made = payload(
             fixture
                 .call(
-                    "apps.starter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    "plugins.createStarter",
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1810,14 +1972,14 @@ mod credentials {
         )
         .unwrap();
         manifest["packageVersion"] = json!("1.1.0");
-        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
+        manifest["requestedCapabilities"] = json!(["sessions.read", "sessions.change"]);
         let mut package = made["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         assert_eq!(
             code_of(
                 fixture
                     .call(
-                        "apps.update",
+                        "plugins.update",
                         json!({ "requestId": "u0", "package": package, "turnedOff": [] }),
                     )
                     .await
@@ -1828,30 +1990,30 @@ mod credentials {
         let asked = payload(
             fixture
                 .call(
-                    "apps.update",
+                    "plugins.update",
                     json!({ "requestId": "u1", "package": package }),
                 )
                 .await,
         );
         assert_eq!(asked["requestId"], json!("u1"));
         assert_eq!(asked["review"]["trust"], json!("local"));
-        assert_eq!(asked["turnedOff"], json!(["chats.change"]));
-        assert_eq!(asked.get("app"), None);
+        assert_eq!(asked["turnedOff"], json!(["sessions.change"]));
+        assert_eq!(asked.get("plugin"), None);
         let digest = asked["review"]["digest"].clone();
         assert_ne!(digest, first["digest"]);
         let updated = payload(
             fixture
                 .call(
-                    "apps.update",
+                    "plugins.update",
                     json!({ "requestId": "u2", "package": package, "reviewedDigest": digest, "turnedOff": [] }),
                 )
                 .await,
         );
-        assert_eq!(updated["app"]["digest"], digest);
-        assert_eq!(updated["app"]["packageVersion"], json!("1.1.0"));
+        assert_eq!(updated["plugin"]["digest"], digest);
+        assert_eq!(updated["plugin"]["packageVersion"], json!("1.1.0"));
         assert_eq!(updated.get("turnedOff"), None);
         assert_eq!(
-            payload(fixture.call("apps.installed", json!({})).await)["apps"][0]["digest"],
+            payload(fixture.call("plugins.list", json!({})).await)["items"][0]["digest"],
             digest
         );
         let events: Vec<AppsEvent> = fixture
@@ -1872,20 +2034,20 @@ mod credentials {
             code_of(
                 fixture
                     .call(
-                        "apps.update",
+                        "plugins.update",
                         json!({ "requestId": "u3", "package": package, "reviewedDigest": first["digest"] }),
                     )
                     .await
             ),
-            "app_review_stale"
+            "plugin_review_stale"
         );
     }
 
     #[test]
-    fn spec_plugin_005_an_update_is_admitted_as_credential_manage() {
+    fn spec_plugin_005_an_update_is_admitted_as_plugins_manage() {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method("apps.update"),
-            Some("credential.manage")
+            crate::product::method_list::action_for_method("plugins.update"),
+            Some("plugins.manage")
         );
     }
 }
@@ -1893,28 +2055,17 @@ mod credentials {
 mod catalogue {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
+    use nessa_apps_core::shipped::{
+        MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED,
+    };
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
-    async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
-        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await
-    }
-
-    #[tokio::test]
-    async fn spec_appref_001_a_persons_session_may_not_ask() {
-        let (state, session, _, _folder) = admin().await;
-        let asked = json!({
-            "kind": "chat",
-            "conversationId": "10000000-0000-4000-8000-000000000001",
-        });
-        assert_eq!(
-            code_of(call(&state, &session, "reference.open", asked).await),
-            "forbidden"
-        );
+    async fn admin() -> (Window, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await
     }
 
     async fn call(
-        state: &ProductRouteState,
+        state: &Window,
         session: &AuthenticatedSession,
         method: &str,
         params: Value,
@@ -1923,7 +2074,7 @@ mod catalogue {
     }
 
     async fn shaped(
-        state: &ProductRouteState,
+        state: &Window,
         session: &AuthenticatedSession,
         app: &str,
         version: &str,
@@ -1933,8 +2084,8 @@ mod catalogue {
             call(
                 state,
                 session,
-                "apps.starter",
-                json!({ "appId": app, "packageVersion": version }),
+                "plugins.createStarter",
+                json!({ "pluginId": app, "packageVersion": version }),
             )
             .await,
         );
@@ -1948,12 +2099,20 @@ mod catalogue {
         shape(&mut manifest);
         let mut package = made["package"].clone();
         package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
-        let review = payload(call(state, session, "apps.review", json!({ "package": package })).await);
+        let review = payload(
+            call(
+                state,
+                session,
+                "plugins.review",
+                json!({ "package": package }),
+            )
+            .await,
+        );
         (package, review["digest"].as_str().unwrap().to_owned())
     }
 
-    async fn catalogue(state: &ProductRouteState, session: &AuthenticatedSession) -> Vec<Value> {
-        payload(call(state, session, "apps.catalogue", json!({})).await)["entries"]
+    async fn catalogue(state: &Window, session: &AuthenticatedSession) -> Vec<Value> {
+        payload(call(state, session, "plugins.listCatalog", json!({})).await)["items"]
             .as_array()
             .unwrap()
             .clone()
@@ -1964,7 +2123,7 @@ mod catalogue {
             .iter()
             .map(|entry| {
                 (
-                    entry["appId"].as_str().unwrap().to_owned(),
+                    entry["pluginId"].as_str().unwrap().to_owned(),
                     entry["trust"].as_str().unwrap().to_owned(),
                 )
             })
@@ -1972,38 +2131,41 @@ mod catalogue {
     }
 
     fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
-        ["experiments", "side-chat", "student-workspace"]
+        ["experiments", "side-chat", "student-workspace", "workflows"]
             .iter()
             .map(|app| ((*app).to_owned(), "nessa".to_owned()))
-            .chain(team.iter().map(|app| ((*app).to_owned(), "team".to_owned())))
+            .chain(
+                team.iter()
+                    .map(|app| ((*app).to_owned(), "team".to_owned())),
+            )
             .collect()
     }
 
     #[test]
-    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_credential_manage() {
-        for method in ["apps.catalogue", "apps.catalogueRead"] {
+    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_plugins_manage() {
+        for method in ["plugins.listCatalog", "plugins.getCatalogPackage"] {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
-                Some("credential.manage"),
+                crate::product::method_list::action_for_method(method),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
     }
 
     #[tokio::test]
-    async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
+    async fn spec_plugin_018_a_session_without_plugins_manage_reads_no_catalogue() {
         let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Member).await;
+            owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
         for (method, params) in [
-            ("apps.catalogue", json!({})),
+            ("plugins.listCatalog", json!({})),
             (
-                "apps.catalogueRead",
-                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+                "plugins.getCatalogPackage",
+                json!({ "pluginId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
             ),
         ] {
             assert_eq!(
                 code_of(call(&state, &session, method, params).await),
-                "forbidden",
+                "not_allowed",
                 "{method}"
             );
         }
@@ -2020,23 +2182,34 @@ mod catalogue {
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
         assert_eq!(
             shipped["requestedCapabilities"],
-            json!(["chats.change", "issues.change", "artifacts.change"])
+            json!(["sessions.change", "issues.change", "artifacts.change"])
         );
         assert_eq!(shipped["desktop"], json!([]));
         let read = payload(
             call(
                 &state,
                 &session,
-                "apps.catalogueRead",
-                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+                "plugins.getCatalogPackage",
+                json!({ "pluginId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
             )
             .await,
         );
         assert_eq!(read["review"]["trust"], json!("nessa"));
         assert_eq!(read["review"]["digest"], json!(SHIPPED[0].digest));
-        assert!(read.get("package").is_none(), "a page past one frame is a transfer");
+        assert!(
+            read.get("package").is_none(),
+            "a page past one frame is a transfer"
+        );
         let package = read_back(&state, &session, &read["transfer"]).await;
-        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
+        let reviewed = payload(
+            call(
+                &state,
+                &session,
+                "plugins.review",
+                json!({ "package": package }),
+            )
+            .await,
+        );
         assert_eq!(reviewed["trust"], json!("nessa"));
         assert_eq!(reviewed["digest"], json!(SHIPPED[0].digest));
     }
@@ -2050,8 +2223,8 @@ mod catalogue {
                 call(
                     &state,
                     &session,
-                    "apps.approveVersion",
-                    json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                    "plugins.setVersionApproved",
+                    json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
                 )
                 .await
             ),
@@ -2064,8 +2237,8 @@ mod catalogue {
                 call(
                     &state,
                     &session,
-                    "apps.approveVersion",
-                    json!({ "requestId": "a2", "appId": "notes", "digest": next_digest, "approved": true, "transfer": transfer }),
+                    "plugins.setVersionApproved",
+                    json!({ "requestId": "a2", "pluginId": "notes", "digest": next_digest, "approved": true, "transfer": transfer }),
                 )
                 .await
             ),
@@ -2080,6 +2253,7 @@ mod catalogue {
                 .to_string()
         };
         let (workspace, experiments, side_chat) = (shipped(0), shipped(1), shipped(2));
+        let workflows = shipped(3);
         assert_eq!(
             entries
                 .iter()
@@ -2093,22 +2267,26 @@ mod catalogue {
                 (SHIPPED[1].name, experiments.as_str(), "nessa"),
                 (SHIPPED[2].name, side_chat.as_str(), "nessa"),
                 (SHIPPED[0].name, workspace.as_str(), "nessa"),
+                (SHIPPED[3].name, workflows.as_str(), "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
         );
-        assert!(entries[3].get("description").is_none());
-        assert_eq!(entries[3]["digest"], json!(digest));
+        assert!(entries[4].get("description").is_none());
+        assert_eq!(entries[4]["digest"], json!(digest));
         let read = payload(
             call(
                 &state,
                 &session,
-                "apps.catalogueRead",
-                json!({ "appId": "notes", "digest": digest }),
+                "plugins.getCatalogPackage",
+                json!({ "pluginId": "notes", "digest": digest }),
             )
             .await,
         );
-        assert_eq!(read["package"], package, "the bytes read are the bytes approved");
+        assert_eq!(
+            read["package"], package,
+            "the bytes read are the bytes approved"
+        );
         assert_eq!(read["review"]["trust"], json!("team"));
         assert_eq!(kept.0.lock().unwrap().len(), 4);
     }
@@ -2128,27 +2306,38 @@ mod catalogue {
                     call(
                         &state,
                         &session,
-                        "apps.approveVersion",
-                        json!({ "requestId": "a1", "appId": app, "digest": named, "approved": true, "package": bytes }),
+                        "plugins.setVersionApproved",
+                        json!({ "requestId": "a1", "pluginId": app, "digest": named, "approved": true, "package": bytes }),
                     )
                     .await
                 ),
-                "app_review_stale"
+                "plugin_review_stale"
             );
         }
         for params in [
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true }),
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": false, "package": package }),
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package, "transfer": "00000000-0000-0000-0000-000000000000" }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": false, "package": package }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package, "transfer": "00000000-0000-0000-0000-000000000000" }),
         ] {
             assert_eq!(
-                code_of(call(&state, &session, "apps.approveVersion", params).await),
+                code_of(call(&state, &session, "plugins.setVersionApproved", params).await),
                 "invalid_request"
             );
         }
         assert!(kept.0.lock().unwrap().is_empty());
-        assert_eq!(listed(&catalogue(&state, &session).await), with_shipped(&[]));
-        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
+        assert_eq!(
+            listed(&catalogue(&state, &session).await),
+            with_shipped(&[])
+        );
+        let reviewed = payload(
+            call(
+                &state,
+                &session,
+                "plugins.review",
+                json!({ "package": package }),
+            )
+            .await,
+        );
         assert_eq!(reviewed["trust"], json!("local"));
     }
 
@@ -2160,8 +2349,8 @@ mod catalogue {
             call(
                 &state,
                 &session,
-                "apps.approveVersion",
-                json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                "plugins.setVersionApproved",
+                json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
             )
             .await,
         );
@@ -2170,27 +2359,42 @@ mod catalogue {
                 call(
                     &state,
                     &session,
-                    "apps.approveVersion",
-                    json!({ "requestId": "a2", "appId": "notes", "digest": digest, "approved": false }),
+                    "plugins.setVersionApproved",
+                    json!({ "requestId": "a2", "pluginId": "notes", "digest": digest, "approved": false }),
                 )
                 .await
             ),
             json!({ "requestId": "a2", "changed": true })
         );
-        assert_eq!(listed(&catalogue(&state, &session).await), with_shipped(&[]));
-        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
-        assert_eq!(reviewed["trust"], json!("local"), "an approval is one record");
+        assert_eq!(
+            listed(&catalogue(&state, &session).await),
+            with_shipped(&[])
+        );
+        let reviewed = payload(
+            call(
+                &state,
+                &session,
+                "plugins.review",
+                json!({ "package": package }),
+            )
+            .await,
+        );
+        assert_eq!(
+            reviewed["trust"],
+            json!("local"),
+            "an approval is one record"
+        );
         assert_eq!(
             code_of(
                 call(
                     &state,
                     &session,
-                    "apps.catalogueRead",
-                    json!({ "appId": "notes", "digest": digest }),
+                    "plugins.getCatalogPackage",
+                    json!({ "pluginId": "notes", "digest": digest }),
                 )
                 .await
             ),
-            "app_not_installed"
+            "plugin_not_installed"
         );
     }
 
@@ -2212,8 +2416,8 @@ mod catalogue {
                 call(
                     &state,
                     &session,
-                    "apps.approveVersion",
-                    json!({ "requestId": request, "appId": app, "digest": digest, "approved": true, "package": package }),
+                    "plugins.setVersionApproved",
+                    json!({ "requestId": request, "pluginId": app, "digest": digest, "approved": true, "package": package }),
                 )
                 .await,
             );
@@ -2222,7 +2426,7 @@ mod catalogue {
             call(
                 &state,
                 &session,
-                "apps.blockSource",
+                "plugins.setSourceBlocked",
                 json!({ "requestId": "b1", "source": "example.com", "blocked": true }),
             )
             .await,
@@ -2235,7 +2439,7 @@ mod catalogue {
             call(
                 &state,
                 &session,
-                "apps.install",
+                "plugins.install",
                 json!({ "requestId": "i1", "package": notes, "reviewedDigest": notes_digest }),
             )
             .await,
@@ -2251,20 +2455,20 @@ mod catalogue {
                     call(
                         &state,
                         &session,
-                        "apps.catalogueRead",
-                        json!({ "appId": app, "digest": digest }),
+                        "plugins.getCatalogPackage",
+                        json!({ "pluginId": app, "digest": digest }),
                     )
                     .await
                 ),
-                "app_not_installed"
+                "plugin_not_installed"
             );
         }
         payload(
             call(
                 &state,
                 &session,
-                "apps.uninstall",
-                json!({ "requestId": "u1", "appId": "notes" }),
+                "plugins.uninstall",
+                json!({ "requestId": "u1", "pluginId": "notes" }),
             )
             .await,
         );
@@ -2276,8 +2480,8 @@ mod catalogue {
             call(
                 &state,
                 &session,
-                "apps.catalogueRead",
-                json!({ "appId": "notes", "digest": later_digest }),
+                "plugins.getCatalogPackage",
+                json!({ "pluginId": "notes", "digest": later_digest }),
             )
             .await,
         );
@@ -2290,18 +2494,24 @@ mod catalogue {
         let app = format!("a{}", "b".repeat(63));
         let mut approved = 0;
         let refused = loop {
-            assert!(approved < nessa_app_package::MAX_APPROVED_VERSIONS, "never refused");
+            assert!(
+                approved < nessa_app_package::MAX_APPROVED_VERSIONS,
+                "never refused"
+            );
             let version = format!("{approved:0>128}");
             let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
-                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()).to_vec());
+                manifest["requestedCapabilities"] =
+                    json!(nessa_types::app_rights::PluginRight::ALL
+                        .map(|right| right.as_str())
+                        .to_vec());
                 manifest["desktop"] = json!(["notifications", "tray"]);
             })
             .await;
             let answer = call(
                 &state,
                 &session,
-                "apps.approveVersion",
-                json!({ "requestId": format!("a{approved}"), "appId": app, "digest": digest, "approved": true, "package": package }),
+                "plugins.setVersionApproved",
+                json!({ "requestId": format!("a{approved}"), "pluginId": app, "digest": digest, "approved": true, "package": package }),
             )
             .await;
             match answer {
@@ -2309,32 +2519,36 @@ mod catalogue {
                 other => break (code_of(other), digest),
             }
         };
-        assert_eq!(refused.0, "app_team_rules_full");
+        assert_eq!(refused.0, "plugin_rule_limit_reached");
         assert!(approved > 0);
-        let answer = call(&state, &session, "apps.catalogue", json!({})).await;
+        let answer = call(&state, &session, "plugins.listCatalog", json!({})).await;
         let text = answer.to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
         let schema: Value =
             serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
-        let entry = &schema["$defs"]["AppCatalogueEntry"]["properties"];
+        let entry = &schema["$defs"]["PluginCatalogueEntry"]["properties"];
         let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
         assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
         assert_eq!(bound("description"), MAX_SHIPPED_DESCRIPTION_BYTES);
-        assert_eq!(bound("packageVersion"), nessa_app_package::MAX_PACKAGE_VERSION_BYTES);
-        let another = bound("appId") + bound("name") + bound("description") + bound("packageVersion");
+        assert_eq!(
+            bound("packageVersion"),
+            nessa_app_package::MAX_PACKAGE_VERSION_BYTES
+        );
+        let another =
+            bound("pluginId") + bound("name") + bound("description") + bound("packageVersion");
         assert!(
             text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another
                 <= MAX_PAYLOAD_BYTES as usize,
             "a full store leaves no room for the versions a later Nessa ships"
         );
         assert_eq!(
-            payload(answer)["entries"].as_array().unwrap().len(),
+            payload(answer)["items"].as_array().unwrap().len(),
             approved + SHIPPED.len()
         );
         let last = kept.0.lock().unwrap().last().unwrap().event.clone();
         assert!(matches!(
             &last,
-            crate::installed_apps::application::AppsEvent::ApprovalChangeFailed {
+            nessa_installed_apps::application::AppsEvent::ApprovalChangeFailed {
                 digest,
                 reason: "team_rules_full",
                 ..
@@ -2345,22 +2559,22 @@ mod catalogue {
                 call(
                     &state,
                     &session,
-                    "apps.catalogueRead",
-                    json!({ "appId": app, "digest": refused.1 }),
+                    "plugins.getCatalogPackage",
+                    json!({ "pluginId": app, "digest": refused.1 }),
                 )
                 .await
             ),
-            "app_not_installed"
+            "plugin_not_installed"
         );
     }
 }
 
 mod admission {
     use super::*;
-    use crate::installed_apps::application::{
-        AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
-        SetupChoice,
-    };
+    use nessa_contract_desk::shapes::{WindowShowParams, WindowShowResult};
+    use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
+    use nessa_product_values::shapes::EmptyResult;
+
     use super::super::session_journal_tests::Journal;
     use nessa_app_package::{
         AppEnding, AppVersionPolicyEvaluator, AppsRequester, InlinePackage, VersionAction,
@@ -2369,9 +2583,8 @@ mod admission {
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
-        AppReach, AppReaches, AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
+        AppCredentialSnapshot, AppCredentials, AppReach, AppReaches, AppRights, IssueAppCredential,
     };
-    use nessa_types::app_rights::AppRight;
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
     use nessa_auth::application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -2379,7 +2592,12 @@ mod admission {
     };
     use nessa_auth::application::ports::PortFuture;
     use nessa_auth::application::session::{SessionEvent, SessionRecord};
+    use nessa_installed_apps::application::{
+        AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
+        SetupChoice,
+    };
     use nessa_types::app_identity::ExtensionAppId;
+    use nessa_types::app_rights::PluginRight;
 
     struct Now;
     impl Clock for Now {
@@ -2387,6 +2605,11 @@ mod admission {
             100_000
         }
     }
+
+    use crate::product::issue_access::tests::{issues_area, with_work_areas};
+    use nessa_contract_work::methods::{IssuesGet, IssuesGetError};
+    use nessa_contract_work::shapes::{IssuesGetParams, IssuesGetResult};
+    use nessa_gateway_work::issues::IssuesArea;
 
     type Unreadable = Arc<std::sync::atomic::AtomicBool>;
 
@@ -2477,15 +2700,15 @@ mod admission {
                 Box::new(SqliteAppStore::open(&self.database()).unwrap()),
                 Arc::new(Kept::default()),
                 self.asked.clone(),
-                crate::product::listing_fits,
-                crate::product::catalogue_fits,
+                listing_fits,
+                catalogue_fits,
             )
             .with_credentials(Arc::new(Registry(
                 self.registry.clone(),
                 self.unreadable.clone(),
             )));
             let (state, _) = fixture(MembershipRole::Admin);
-            connected(
+            with_apps_area(
                 state
                     .with_apps(Arc::new(apps))
                     .with_session_journal(self.journal.clone()),
@@ -2522,12 +2745,14 @@ mod admission {
 
         fn turn_off(&self) {
             self.registry
-                .revoke_sync(nessa_auth::application::credential_admin::RevokeCredentialRequest {
-                    request_id: "turn-off".into(),
-                    issuer_principal_id: "owner".into(),
-                    credential_id: "app-notes".into(),
-                    revoked_at: 101,
-                })
+                .revoke_sync(
+                    nessa_auth::application::credential_admin::RevokeCredentialRequest {
+                        request_id: "turn-off".into(),
+                        issuer_principal_id: "owner".into(),
+                        credential_id: "app-notes".into(),
+                        revoked_at: 101,
+                    },
+                )
                 .unwrap();
         }
 
@@ -2536,13 +2761,14 @@ mod admission {
         }
 
         async fn sign_in_to(&self, state: ProductRouteState) -> (TestPeer, Value) {
+            let state = crate::product::chat_access::tests::with_sessions_area(&state);
             let (socket, mut peer) = test_socket(None);
             tokio::spawn(crate::product::socket::handle_socket(socket, state));
             let challenge = text(peer.message().await);
             peer.input
                 .send(Ok(Message::Text(
                     json!({
-                        "type": "req", "id": "auth", "method": "session.authenticate", "params": {
+                        "type": "req", "id": "auth", "method": "connection.authenticate", "params": {
                             "minVersion": 1, "maxVersion": 1,
                             "nonce": challenge["payload"]["nonce"],
                             "credential": self.secret, "client": {"id": "test"},
@@ -2574,14 +2800,14 @@ mod admission {
     }
 
     async fn with_an_app() -> Gateway {
-        with_an_app_that(AppRight::ChatsRead).await
+        with_an_app_that(PluginRight::SessionsRead).await
     }
 
-    async fn with_an_app_that(may: AppRight) -> Gateway {
+    async fn with_an_app_that(may: PluginRight) -> Gateway {
         with_an_app_given(may, &[]).await
     }
 
-    async fn with_an_app_given(may: AppRight, also: &[AppRight]) -> Gateway {
+    async fn with_an_app_given(may: PluginRight, also: &[PluginRight]) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2617,7 +2843,7 @@ mod admission {
                 issued_at: 99,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "credential.manage".into(),
+                    action: "plugins.manage".into(),
                     resource: ResourceDto {
                         organization_id: "organization".into(),
                         id: "gateway".into(),
@@ -2710,7 +2936,7 @@ mod admission {
         let ask = |peer: &TestPeer, id: &str| {
             peer.input
                 .send(Ok(Message::Text(
-                    json!({ "type": "req", "id": id, "method": "conversation.list", "params": {} })
+                    json!({ "type": "req", "id": id, "method": "sessions.list", "params": {} })
                         .to_string()
                         .into(),
                 )))
@@ -2741,7 +2967,7 @@ mod admission {
         );
         let (_, refused) = gateway.sign_in().await;
         assert_eq!(
-            refused["error"]["code"], "unauthorized",
+            refused["error"]["code"], "not_signed_in",
             "a gateway started after the block was stored admits it no more"
         );
         assert!(
@@ -2758,8 +2984,8 @@ mod admission {
                 && record.credential == Some(CredentialId::new("app-notes").unwrap())
                 && record.principal.is_some()
         }));
-        assert_eq!(denials(&records), ["conversation.list", "session.recheck"]);
-        assert_eq!(refusals(&records), ["app_blocked"]);
+        assert_eq!(denials(&records), ["session.recheck", "sessions.list"]);
+        assert_eq!(refusals(&records), ["plugin_blocked"]);
 
         gateway.rule("b2", false);
         let (_, ready) = gateway.sign_in().await;
@@ -2804,9 +3030,9 @@ mod admission {
             })
             .unwrap();
         let (_, refused) = gateway.sign_in().await;
-        assert_eq!(refused["error"]["code"], "unauthorized");
+        assert_eq!(refused["error"]["code"], "not_signed_in");
         let records = gateway.journal.settled(1).await;
-        assert_eq!(refusals(&records), ["app_not_installed"]);
+        assert_eq!(refusals(&records), ["plugin_not_installed"]);
     }
 
     #[tokio::test]
@@ -2819,10 +3045,9 @@ mod admission {
         else {
             panic!("the app signs in");
         };
-        let journal =
-            SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
-                .await
-                .unwrap();
+        let journal = SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
+            .await
+            .unwrap();
         gateway.rule("b1", true);
         let (socket, mut peer) = test_socket(None);
         crate::product::app_session::serve(
@@ -2836,7 +3061,7 @@ mod admission {
         .await;
         assert_eq!(closed_for(peer.message().await), "authorization_lost");
         let records = gateway.journal.settled(3).await;
-        assert_eq!(denials(&records), ["session.authenticate"]);
+        assert_eq!(denials(&records), ["connection.authenticate"]);
     }
 
     #[tokio::test]
@@ -2853,7 +3078,7 @@ mod admission {
         );
         peer.input
             .send(Ok(Message::Text(
-                json!({ "type": "req", "id": "one", "method": "conversation.list", "params": {} })
+                json!({ "type": "req", "id": "one", "method": "sessions.list", "params": {} })
                     .to_string()
                     .into(),
             )))
@@ -2861,15 +3086,15 @@ mod admission {
         assert_eq!(text(peer.message().await)["id"], "one");
         assert_eq!(asked(), [VersionAction::Install]);
 
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
         let asked = || std::mem::take(&mut *gateway.asked.actions.lock().unwrap());
         asked();
         for (method, params) in [
-            ("issue.list", json!({ "projectId": board.own })),
-            ("issue.read", json!({ "issue": board.in_own })),
+            ("issues.list", json!({ "projectId": board.own })),
+            ("issues.get", json!({ "issueId": board.in_own })),
         ] {
             let answered = asked_of(&mut peer, method, method, params).await;
             assert_eq!(answered["ok"], true, "{answered}");
@@ -2890,6 +3115,17 @@ mod admission {
         }
     }
 
+    struct HoldsNothing;
+
+    impl crate::conversation::application::AppHoldings for HoldsNothing {
+        fn holds<'a>(
+            &'a self,
+            _: &'a PrincipalId,
+        ) -> crate::conversation::application::ConversationFuture<'a, Vec<PluginRight>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
     struct Board {
         state: ProductRouteState,
         own: String,
@@ -2897,7 +3133,7 @@ mod admission {
         in_another: String,
         in_own: String,
         channels: Arc<dyn crate::conversation::application::ChannelStore>,
-        _folder: tempfile::TempDir,
+        folder: tempfile::TempDir,
     }
 
     async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
@@ -2905,17 +3141,17 @@ mod admission {
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{
-            CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
-        };
         use nessa_apps_core::setup::SetupStep;
         use nessa_auth::application::owner_moves::OwnerMoves;
+        use nessa_conversation_stores::infrastructure::{
+            CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
+        };
         use nessa_issues::application::{CreateIssue, IssuesService};
         use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
         use nessa_issues::infrastructure::{
             cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
         };
-        use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+        use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("gateway");
@@ -2936,9 +3172,9 @@ mod admission {
             crate::conversation_test_support::RecordingSettingsAudit::default(),
         ));
         conversations.bind_app_reaches(reaches);
+        conversations.bind_app_holdings(Arc::new(HoldsNothing));
         conversations.bind_commands(Arc::new(
-            nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
-                .unwrap(),
+            nessa_session_store::RecordStorage::new(root.join("records")).unwrap(),
         ));
         let person = ConversationCaller {
             organization_id: OrganizationId::new("organization").unwrap(),
@@ -2971,7 +3207,7 @@ mod admission {
                         name: ChannelName::new(name).unwrap(),
                         folder: None,
                         defaults: ChannelDefaults {
-                            agent: nessa_protocol::agents::AgentId::CLAUDE,
+                            agent: nessa_types::agents::AgentId::CLAUDE,
                             model: ConversationModelId::new("test").unwrap(),
                             mode: ConversationApprovalMode::Auto,
                         },
@@ -2991,6 +3227,7 @@ mod admission {
                     person.owner(),
                     Actor::Person(person.principal_id.clone()),
                     CreateIssue {
+                        named: None,
                         project: ProjectId::new(&project).unwrap(),
                         title: Title::new(name).unwrap(),
                         description: Description::default(),
@@ -3013,20 +3250,18 @@ mod admission {
             .record_step(&app, &install, SetupStep::Project, Some(made[0].0.clone()))
             .unwrap();
         Board {
-            state: state
-                .with_groups(
-                    gateway.registry.clone(),
-                    crate::product::groups::tests::owning_nothing(),
-                    gateway.registry.clone(),
-                )
-                .with_conversations(Arc::new(conversations))
-                .with_issues(issues),
+            state: with_work_areas(
+                state
+                    .with_groups(gateway.registry.clone(), gateway.registry.clone())
+                    .with_conversations(Arc::new(conversations))
+                    .with_issues(issues),
+            ),
             own: made[0].0.clone(),
             another: made[1].0.clone(),
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
             channels,
-            _folder: folder,
+            folder,
         }
     }
 
@@ -3045,126 +3280,125 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        let own = asked_of(&mut peer, "own", "issue.read", json!({ "issue": board.in_own })).await;
+        let own = asked_of(
+            &mut peer,
+            "own",
+            "issues.get",
+            json!({ "issueId": board.in_own }),
+        )
+        .await;
         assert_eq!(own["ok"], true, "{own}");
-        let other = json!({ "issue": board.in_another });
-        let refused = asked_of(&mut peer, "other", "issue.read", other).await;
-        assert_eq!(refused["error"]["code"], "issue_not_permitted", "{refused}");
+        let other = json!({ "issueId": board.in_another });
+        let refused = asked_of(&mut peer, "other", "issues.get", other).await;
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         let records = gateway.journal.settled(2).await;
-        assert_eq!(denials(&records), ["issue.read"]);
+        assert_eq!(denials(&records), ["issues.get"]);
         assert_eq!(records.last().unwrap().kind, SessionKind::App);
     }
 
-    async fn answered(
-        gateway: &Gateway,
-        state: &ProductRouteState,
-        between: impl FnOnce(),
-        method: &str,
-        params: Value,
-        own_project: Option<&str>,
-    ) -> String {
-        use crate::product::session_journal::SocketJournal;
-        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-        let Some(Ok(app)) = crate::product::app_session::authenticate(state, &evidence).await
-        else {
-            panic!("the app signs in");
-        };
-        let journal = SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
+    const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
+    const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
+
+    struct SeesItsOwn;
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_desk::methods::WindowShow> for SeesItsOwn {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: WindowShowParams,
+        ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>>
+        {
+            assert!(matches!(caller.admitted_as(), AdmittedAs::App { .. }));
+            if params.session_id != OWN_CHAT {
+                return Err(Refused::Because(
+                    nessa_contract_desk::methods::WindowShowError::NotFound,
+                ));
+            }
+            Ok(WindowShowResult {
+                kind: params.kind,
+                session_id: params.session_id,
+            })
+        }
+    }
+
+    async fn that_opens_references(gateway: &Gateway) -> ProductRouteState {
+        let state = with_a_board(gateway, gateway.started_unchecked())
             .await
-            .unwrap();
-        between();
-        code_of(
-            crate::product::app_session::answer(
-                state,
-                &app,
-                &journal,
-                with("one", method, params),
-                "test",
-                own_project,
-            )
-            .await,
+            .state;
+        state.with_areas(
+            Routes::new().on::<nessa_contract_desk::methods::WindowShow, _>(&Arc::new(SeesItsOwn)),
         )
     }
 
-    const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
-    const NOT_ITS_CHAT: &str = "10000000-0000-4000-8000-000000000002";
-    const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
-
-    async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
-        use crate::conversation::application::{ConversationCaller, RequestedConversation};
-        use nessa_protocol::conversation::domain::ConversationId;
-
-        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
-        let chats = state.conversation.service.clone().unwrap();
-        for (chat, principal) in [(OWN_CHAT, None), (NOT_ITS_CHAT, Some("owner"))] {
-            let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-            let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
-            else {
-                panic!("the app signs in");
-            };
-            let own = app.app_identity().context().principal_id().clone();
-            chats
-                .create(
-                    ConversationId::new(chat).unwrap(),
-                    ConversationCaller {
-                        organization_id: OrganizationId::new("organization").unwrap(),
-                        principal_id: principal
-                            .map_or(own, |person| PrincipalId::new(person).unwrap()),
-                        surface_id: "test".into(),
-                        action_id: chat.into(),
-                        person: None,
-                    },
-                    RequestedConversation::default(),
-                )
-                .await
-                .unwrap();
+    #[tokio::test]
+    async fn spec_contract_020_an_app_is_told_whether_a_refused_call_may_have_happened() {
+        let mut reached = 0;
+        for right in [PluginRight::WindowChange, PluginRight::IssuesChange] {
+            let gateway = with_an_app_that(right).await;
+            let (mut peer, ready) = gateway
+                .sign_in_to(that_opens_references(&gateway).await)
+                .await;
+            let granted = ready["payload"]["methods"].as_array().unwrap();
+            for method in ProductMethod::ALL {
+                let name = method.as_str();
+                let params = json!({ "nonsense": 1 });
+                let refused = asked_of(&mut peer, name, name, params).await;
+                if !method.changes() || !granted.contains(&json!(name)) {
+                    assert_eq!(refused["error"]["applied"], "no", "{refused}");
+                    reached += usize::from(granted.contains(&json!(name)));
+                }
+            }
+            if right == PluginRight::WindowChange {
+                let params = json!({ "kind": "session", "sessionId": NO_CHAT });
+                let refused = asked_of(&mut peer, "open", "window.show", params).await;
+                assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+                assert_eq!(refused["error"]["applied"], "no", "{refused}");
+            }
         }
-        state
+        assert!(reached >= 2, "{reached} reads were routed");
     }
 
     #[tokio::test]
-    async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
-        let state = with_two_chats(&gateway).await;
+    async fn spec_appref_001_an_admitted_app_is_answered_by_the_area_as_an_app() {
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["tab.open", "reference.open"])
+            json!(["connection.get", "window.openTab", "window.show"])
         );
-        let chat = |id: &str| json!({ "kind": "chat", "conversationId": id });
-        let own = asked_of(&mut peer, "own", "reference.open", chat(OWN_CHAT)).await;
+        let chat = |id: &str| json!({ "kind": "session", "sessionId": id });
+        let own = asked_of(&mut peer, "own", "window.show", chat(OWN_CHAT)).await;
         assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
         for (id, params, code) in [
-            ("persons", chat(NOT_ITS_CHAT), "not_found"),
             ("none", chat(NO_CHAT), "not_found"),
-            ("shape", chat("x"), "invalid_request"),
             (
                 "kind",
-                json!({ "kind": "file", "conversationId": OWN_CHAT }),
+                json!({ "kind": "file", "sessionId": OWN_CHAT }),
                 "invalid_request",
             ),
         ] {
-            let refused = asked_of(&mut peer, id, "reference.open", params).await;
+            let refused = asked_of(&mut peer, id, "window.show", params).await;
             assert_eq!(refused["error"]["code"], code, "{refused}");
         }
     }
 
     #[tokio::test]
     async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit() {
-        use crate::product::budgets::tests::{holding, ledger, spend};
-        use crate::product::BudgetRoutes;
+        use crate::product::budgets::{budgeted, holding, ledger, spend};
 
         let limit = json!({
-            "requestId": "limit-1", "revision": 0, "scope": { "kind": "organization" },
+            "requestId": "limit-1", "ifRevision": 0, "scope": { "kind": "organization" },
             "period": "month", "limitMicros": 5_000_000
         });
         for (may, changes) in [
-            (AppRight::UsageReadEverywhere, false),
-            (AppRight::UsageChangeEverywhere, true),
+            (PluginRight::UsageReadEverywhere, false),
+            (PluginRight::UsageChangeEverywhere, true),
         ] {
             let gateway = with_an_app_that(may).await;
             let directory = tempfile::tempdir().unwrap();
@@ -3174,14 +3408,17 @@ mod admission {
                 spend(&kept, n, "team", "person", 100).await;
             }
             let shared = Arc::new(kept);
-            let state = gateway.started_unchecked().with_budgets(Arc::new(BudgetRoutes {
-                limits: shared.clone(),
-                usage: shared,
-            }));
+            let state = budgeted(gateway.started_unchecked(), Some(shared));
+            let state = crate::product::usage::summing(state, None);
             let (mut peer, ready) = gateway.sign_in_to(state).await;
-            let mut offered = vec!["usage.summary", "budget.list", "modelUsage.list"];
+            let mut offered = vec![
+                "connection.get",
+                "usage.getSummary",
+                "budgets.list",
+                "usage.listModelRequests",
+            ];
             if changes {
-                offered.extend(["budget.set", "budget.remove"]);
+                offered.extend(["budgets.set", "budgets.delete"]);
             }
             let mut methods: Vec<String> =
                 serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
@@ -3189,20 +3426,29 @@ mod admission {
             offered.sort_unstable();
             assert_eq!(methods, offered);
 
-            let past = asked_of(&mut peer, "all", "modelUsage.list", json!({})).await;
-            assert_eq!(past["error"]["code"], "response_too_large", "{past}");
-            let rows =
-                asked_of(&mut peer, "rows", "modelUsage.list", json!({ "limit": 2 })).await;
-            assert_eq!(rows["payload"]["rows"].as_array().unwrap().len(), 2, "{rows}");
-            let window = json!({ "from": "2026-01-01", "to": "2026-01-02", "by": "organization" });
-            let summary = asked_of(&mut peer, "sum", "usage.summary", window).await;
+            let past = asked_of(&mut peer, "all", "usage.listModelRequests", json!({})).await;
+            assert_eq!(past["error"]["code"], "too_large", "{past}");
+            let rows = asked_of(
+                &mut peer,
+                "rows",
+                "usage.listModelRequests",
+                json!({ "limit": 2 }),
+            )
+            .await;
             assert_eq!(
-                summary["error"]["code"], "budget_store_unavailable",
+                rows["payload"]["items"].as_array().unwrap().len(),
+                2,
+                "{rows}"
+            );
+            let window = json!({ "from": "2026-01-01", "to": "2026-01-02", "by": "organization" });
+            let summary = asked_of(&mut peer, "sum", "usage.getSummary", window).await;
+            assert_eq!(
+                summary["error"]["code"], "unavailable",
                 "this gateway keeps no summary, and the call reached the one who says so: {summary}"
             );
-            let set = asked_of(&mut peer, "set", "budget.set", limit.clone()).await;
-            let kept = asked_of(&mut peer, "kept", "budget.list", json!({})).await;
-            let limits = kept["payload"]["limits"].as_array().unwrap();
+            let set = asked_of(&mut peer, "set", "budgets.set", limit.clone()).await;
+            let kept = asked_of(&mut peer, "kept", "budgets.list", json!({})).await;
+            let limits = kept["payload"]["items"].as_array().unwrap();
             if changes {
                 assert_eq!(set["payload"], json!({ "revision": 1 }), "{set}");
                 let by = limits[0]["setBy"].as_str().unwrap();
@@ -3210,14 +3456,14 @@ mod admission {
                 let mut gone = limit.clone();
                 gone.as_object_mut().unwrap().remove("limitMicros");
                 gone["requestId"] = json!("limit-2");
-                gone["revision"] = json!(1);
-                let removed = asked_of(&mut peer, "gone", "budget.remove", gone).await;
+                gone["ifRevision"] = json!(1);
+                let removed = asked_of(&mut peer, "gone", "budgets.delete", gone).await;
                 assert_eq!(removed["payload"], json!({ "revision": 2 }), "{removed}");
             } else {
-                assert_eq!(set["error"]["code"], "forbidden", "{set}");
+                assert_eq!(set["error"]["code"], "not_allowed", "{set}");
                 assert!(limits.is_empty(), "{kept}");
                 let records = gateway.journal.settled(2).await;
-                assert_eq!(denials(&records), ["budget.set"]);
+                assert_eq!(denials(&records), ["budgets.set"]);
                 let refused = records
                     .iter()
                     .find(|record| record.event == SessionEvent::Denied)
@@ -3230,15 +3476,98 @@ mod admission {
         }
     }
 
+    #[cfg(unix)]
+    mod boxes_stand_in {
+        use nessa_gateway_machines::workspaces::{
+            application::{
+                BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes, GatewayProbe, SetUp,
+            },
+            domain::{CloudBoxError, CloudBoxId, CloudBoxUrl, MadeFor},
+        };
+        use std::sync::{Arc, Mutex};
+        use workspace_sdk::ports::IConnection;
+
+        #[derive(Default)]
+        pub struct Kept(pub Mutex<Vec<CloudBoxAuditEvent>>);
+        impl CloudBoxAudit for Kept {
+            fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event.clone());
+                Ok(())
+            }
+        }
+        impl BoxHomes for Kept {
+            fn is_home<'a>(
+                &'a self,
+                _: &'a CloudBoxId,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+        }
+        impl GatewayProbe for Kept {
+            fn opens<'a>(&'a self, _: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
+                Box::pin(async { false })
+            }
+        }
+        #[async_trait::async_trait]
+        impl BoxSetup for Kept {
+            async fn check(&self) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            async fn install(&self, _: &dyn IConnection, _: MadeFor) -> Result<(), CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn start(&self, _: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn drain(&self, _: &dyn IConnection) -> Result<bool, CloudBoxError> {
+                Ok(true)
+            }
+            async fn reopen(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            fn port(&self) -> Option<u16> {
+                None
+            }
+        }
+
+        pub fn boxes_over(store: Arc<dyn CloudBoxStore>, kept: Arc<Kept>) -> Arc<CloudBoxes> {
+            let boxes = Arc::new(CloudBoxes::new(
+                Vec::new(),
+                store,
+                kept.clone(),
+                kept.clone(),
+                kept.clone(),
+            ));
+            boxes.bind_homes(kept);
+            boxes
+        }
+    }
+
+    #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
-        use crate::remote_gateways::{
+        use nessa_gateway_machines::remote_gateways::{
             application::{
                 AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
                 RemoteRecord, RemoteStore, StoreFailure,
             },
             domain::{NewRemote, RemoteList},
         };
+        use nessa_gateway_machines::{
+            devices::application::{Devices, MachineProbe},
+            workspaces::{
+                application::Workspaces,
+                infrastructure::{
+                    BoatProvider, FileCloudBoxAudit, FileCloudBoxStore, LocalBoxSettings,
+                },
+            },
+            CloudAccountsArea, CloudBoxesArea, KeptRemotesArea, ThisComputerArea,
+        };
+        use workspace_sdk::testing::MemoryRetiredKeys;
 
         #[derive(Default)]
         struct Kept(Mutex<RemoteList>, Mutex<Vec<RemoteRecord>>);
@@ -3263,26 +3592,34 @@ mod admission {
             }
         }
 
+        struct Unread;
+        impl MachineProbe for Unread {
+            fn read(&self) -> Option<nessa_protocol::lease::MachineReport> {
+                None
+            }
+        }
+
         let reads = [
-            "server.health",
-            "server.reach",
-            "server.activity",
-            "devices.list",
-            "remote.list",
-            "cloud.read",
-            "cloud.boxes.list",
+            "gateway.getHealth",
+            "gateway.getReach",
+            "gateway.getActivity",
+            "machines.getOverview",
+            "remoteGateways.list",
+            "boxes.getProvider",
+            "boxes.list",
         ];
         let changes = [
-            "remote.remove",
-            "cloud.choose",
-            "cloud.boxes.wake",
-            "cloud.boxes.sleep",
-            "cloud.boxes.rename",
-            "cloud.boxes.delete",
+            "remoteGateways.remove",
+            "boxes.setProvider",
+            "boxes.wake",
+            "boxes.sleep",
+            "boxes.rename",
+            "boxes.delete",
+            "boxes.remove",
         ];
         for (may, changing) in [
-            (AppRight::DevicesReadEverywhere, false),
-            (AppRight::DevicesChangeEverywhere, true),
+            (PluginRight::MachinesReadEverywhere, false),
+            (PluginRight::MachinesChangeEverywhere, true),
         ] {
             let gateway = with_an_app_that(may).await;
             let kept = Arc::new(Kept::default());
@@ -3308,11 +3645,39 @@ mod admission {
                     },
                 )
                 .unwrap();
+            let place = tempfile::tempdir().unwrap();
+            let clouds = CloudAccountsArea {
+                workspaces: Workspaces::new(
+                    Arc::new(LocalBoxSettings),
+                    Arc::new(BoatProvider {
+                        api_base: "https://boat.invalid".into(),
+                        image: None,
+                        retired: Arc::new(MemoryRetiredKeys::default()),
+                    }),
+                    Arc::new(FileCloudBoxAudit::new(place.path().into())),
+                ),
+            };
+            let computer = ThisComputerArea {
+                devices: Arc::new(Devices::new(Arc::new(Unread))),
+            };
+            let kept_remotes = KeptRemotesArea {
+                remotes: Arc::new(remotes),
+            };
+            let cloud_boxes = CloudBoxesArea {
+                boxes: boxes_stand_in::boxes_over(
+                    Arc::new(FileCloudBoxStore::new(place.path().join("cloud-boxes"))),
+                    Arc::default(),
+                ),
+            };
             let state = gateway
                 .started_unchecked()
-                .with_remote_gateways(Arc::new(remotes));
+                .with_areas(cloud_boxes.routes())
+                .with_areas(kept_remotes.routes())
+                .with_areas(clouds.routes())
+                .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
+            offered.push("connection.get");
             if changing {
                 offered.extend(changes);
             }
@@ -3322,261 +3687,242 @@ mod admission {
             methods.sort();
             assert_eq!(methods, offered);
 
-            for method in ["server.health", "server.reach", "server.activity"] {
+            for method in [
+                "gateway.getHealth",
+                "gateway.getReach",
+                "gateway.getActivity",
+                "machines.getOverview",
+            ] {
                 let read = asked_of(&mut peer, method, method, json!({})).await;
                 assert_eq!(read["ok"], true, "{read}");
             }
-            let far = asked_of(&mut peer, "far", "remote.list", json!({})).await;
-            assert_eq!(far["payload"]["items"][0]["id"], "box-1", "{far}");
+            let far = asked_of(&mut peer, "far", "remoteGateways.list", json!({})).await;
+            assert_eq!(far["payload"]["items"][0]["remoteGatewayId"], "box-1", "{far}");
             assert!(!far.to_string().contains("far-secret"), "{far}");
             let key = asked_of(
                 &mut peer,
                 "key",
-                "remote.credential",
-                json!({ "id": "box-1" }),
+                "remoteGateways.getCredential",
+                json!({ "remoteGatewayId": "box-1" }),
             )
             .await;
-            assert_eq!(key["error"]["code"], "forbidden", "{key}");
+            assert_eq!(key["error"]["code"], "not_allowed", "{key}");
 
             for method in &changes[1..] {
-                let answer = asked_of(&mut peer, method, method, json!({})).await;
-                let code = if changing {
-                    "cloud_not_configured"
-                } else {
-                    "forbidden"
+                let (params, admitted) = match method {
+                    &"boxes.setProvider" => {
+                        (json!({ "cloud": "agent37" }), "box_provider_not_connected")
+                    }
+                    _ => (json!({}), "invalid_request"),
                 };
+                let answer = asked_of(&mut peer, method, method, params).await;
+                let code = if changing { admitted } else { "not_allowed" };
                 assert_eq!(answer["error"]["code"], code, "{method}: {answer}");
             }
             let gone = asked_of(
                 &mut peer,
                 "gone",
-                "remote.remove",
-                json!({ "id": "box-1" }),
+                "remoteGateways.remove",
+                json!({ "remoteGatewayId": "box-1" }),
             )
             .await;
-            let after = asked_of(&mut peer, "after", "remote.list", json!({})).await;
+            let after = asked_of(&mut peer, "after", "remoteGateways.list", json!({})).await;
             let left = after["payload"]["items"].as_array().unwrap().len();
             let records = kept.1.lock().unwrap().clone();
             if changing {
-                assert_eq!(gone["payload"]["id"], "box-1", "{gone}");
+                assert_eq!(gone["payload"]["remoteGatewayId"], "box-1", "{gone}");
                 assert_eq!((left, records.len()), (0, 2));
                 assert!(records[1].caller.principal_id.starts_with("app:"));
             } else {
-                assert_eq!(gone["error"]["code"], "forbidden", "{gone}");
+                assert_eq!(gone["error"]["code"], "not_allowed", "{gone}");
                 assert_eq!((left, records.len()), (1, 1));
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_app_that_may_is_told_when_its_gateway_has_no_such_method() {
+        for (may, method) in [
+            (PluginRight::MachinesReadEverywhere, "boxes.list"),
+            (PluginRight::UsageReadEverywhere, "budgets.list"),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let state = gateway.started_unchecked();
+            let (mut peer, _) = gateway.sign_in_to(state).await;
+            let answer = asked_of(&mut peer, "none", method, json!({})).await;
+            assert_eq!(answer["error"]["code"], "not_supported", "{answer}");
         }
     }
 
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
-        use crate::workspaces::{
-            application::{
-                BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
-                CloudBoxes,
-            },
+        use boxes_stand_in::{boxes_over, Kept};
+        use nessa_cloud_box_core::Life;
+        use nessa_gateway_machines::workspaces::{
+            application::{CloudBoxAction, CloudBoxStore},
             domain::{
-                Admitted, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-                CloudConnection,
+                AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFor, MadeFrom,
+                Power,
             },
             infrastructure::FileCloudBoxStore,
         };
-
-        #[derive(Default)]
-        struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
-        impl CloudBoxAudit for Kept {
-            fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-                self.0.lock().unwrap().push(event);
-                Ok(())
-            }
-        }
-        impl BoxHomes for Kept {
-            fn is_home<'a>(
-                &'a self,
-                _: &'a CloudBoxId,
-            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-                Box::pin(async { Ok(true) })
-            }
-        }
-        impl BoxGateway for Kept {
-            fn drain<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-                Box::pin(async { Ok(true) })
-            }
-            fn reopen<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
-                Box::pin(async { Ok(()) })
-            }
-        }
 
         let id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
         let held = CloudBoxId::parse(id).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let store = Arc::new(FileCloudBoxStore::new(folder.path().join("cloud-boxes")));
         store
-            .append(
-                &held,
-                CloudBoxRecord::Provisioning {
-                    box_id: held.clone(),
-                    name: CloudBoxName::new("Cloud box").unwrap(),
-                    cloud: Cloud::Boat,
-                    created_at_ms: 1,
+            .save(&CloudBoxRecord {
+                box_id: held,
+                name: CloudBoxName::new("Cloud box").unwrap(),
+                cloud: Cloud::Boat,
+                account: AccountName::parse("login:saurav").unwrap(),
+                made_from: MadeFrom {
+                    template: "small".into(),
+                    environment: "nessa".into(),
                 },
-            )
+                life: Life::begun(),
+                url: None,
+                made_for: MadeFor::Person,
+                power: Power::MayRun,
+                created_at_ms: 1,
+                updated_at_ms: 1,
+            })
             .unwrap();
         let kept = Arc::new(Kept::default());
-        let boxes = Arc::new(CloudBoxes::new(
-            Vec::new(),
-            store,
-            kept.clone(),
-            kept.clone(),
-        ));
-        boxes.bind_homes(kept.clone());
+        let boxes = boxes_over(store, kept.clone());
 
-        let gateway = with_an_app_that(AppRight::DevicesChangeEverywhere).await;
-        let state = gateway.started_unchecked().with_cloud_boxes(boxes);
+        let gateway = with_an_app_that(PluginRight::MachinesChangeEverywhere).await;
+        let state = gateway.started_unchecked();
+        let area = nessa_gateway_machines::CloudBoxesArea { boxes };
+        let state = state.with_areas(area.routes());
         let (mut peer, _) = gateway.sign_in_to(state).await;
-        let listed = asked_of(&mut peer, "list", "cloud.boxes.list", json!({})).await;
+        let listed = asked_of(&mut peer, "list", "boxes.list", json!({})).await;
         assert_eq!(listed["payload"]["complete"], true, "{listed}");
-        let gone = asked_of(
-            &mut peer,
-            "gone",
-            "cloud.boxes.delete",
-            json!({ "boxId": id }),
-        )
-        .await;
-        assert_eq!(gone["error"]["code"], "cloud_box_in_use", "{gone}");
+        let gone = asked_of(&mut peer, "gone", "boxes.delete", json!({ "boxId": id })).await;
+        assert_eq!(gone["error"]["code"], "box_in_use", "{gone}");
         let records = kept.0.lock().unwrap();
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].action, "delete_refused");
+        assert_eq!(records[0].action, CloudBoxAction::RemoveRefused);
         assert!(records[0].initiator.starts_with("app:"), "{records:?}");
     }
 
-    struct CountingTerminals(Arc<std::sync::atomic::AtomicUsize>);
+    const OPEN_TERMINAL: &str = "t_cccccccccccccccccccccccccccccccc";
 
-    impl crate::terminal::TerminalEngine for CountingTerminals {
-        fn start(
+    #[derive(Default)]
+    struct OneTerminal {
+        told: std::sync::atomic::AtomicUsize,
+    }
+
+    impl OneTerminal {
+        fn tell<E>(
             &self,
-            _: &str,
-            _: &crate::terminal::StartSpec,
-            _: Arc<dyn crate::terminal::EngineEvents>,
-        ) -> Result<Box<dyn crate::terminal::RunningTerminal>, crate::terminal::TerminalError>
-        {
-            Ok(Box::new(CountingTerminals(self.0.clone())))
+            caller: &Caller,
+            terminal: &str,
+            unknown: E,
+        ) -> Result<EmptyResult, Refused<E>> {
+            assert!(matches!(
+                caller.admitted_as(),
+                AdmittedAs::App { person, .. } if person.as_str() == "owner"
+            ));
+            if terminal != OPEN_TERMINAL {
+                return Err(Refused::Because(unknown));
+            }
+            self.told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(EmptyResult {})
         }
     }
 
-    impl crate::terminal::RunningTerminal for CountingTerminals {
-        fn send(
-            &self,
-            _: crate::terminal::EngineCommand,
-        ) -> Result<(), crate::terminal::TerminalError> {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
-        }
+    macro_rules! told_of_the_terminal {
+        ($($method:ident $params:ident $error:ident)*) => {$(
+            #[async_trait::async_trait]
+            impl Handle<nessa_contract_desk::methods::$method> for OneTerminal {
+                async fn handle(
+                    &self,
+                    caller: &Caller,
+                    params: nessa_contract_desk::shapes::$params,
+                ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::$error>> {
+                    let unknown = nessa_contract_desk::methods::$error::TerminalNotFound;
+                    self.tell(caller, &params.terminal_id, unknown)
+                }
+            }
+        )*};
+    }
+
+    told_of_the_terminal! {
+        TerminalsWrite TerminalsWriteParams TerminalsWriteError
+        TerminalsRename TerminalsRenameParams TerminalsRenameError
+        TerminalsClose TerminalsCloseParams TerminalsCloseError
     }
 
     #[tokio::test]
     async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
-        use crate::terminal::{
-            GridSize, OpenRequest, SystemTerminalClock, SystemTerminalHost, TerminalHub,
-            TerminalKind, TerminalOwner,
-        };
+        use nessa_contract_desk::methods::{TerminalsClose, TerminalsRename, TerminalsWrite};
 
-        let gateway = with_an_app_that(AppRight::TerminalsChangeEverywhere).await;
-        let told = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let hub = TerminalHub::new(
-            Some(Arc::new(CountingTerminals(told.clone()))),
-            Arc::new(SystemTerminalClock),
-        );
-        let person = TerminalOwner {
-            organization: "organization".into(),
-            principal: "owner".into(),
-        };
-        let (window, _shown) = hub.connect(person.clone());
-        let live = window
-            .open(
-                OpenRequest {
-                    owner: person,
-                    request_id: "r1".into(),
-                    channel_id: None,
-                    conversation_id: None,
-                    folder: "/tmp".into(),
-                    runs_on: "here".into(),
-                    kind: TerminalKind::Shell,
-                    size: GridSize { cols: 80, rows: 24 },
-                    reopen: None,
-                },
-                "/bin/sh".into(),
-            )
-            .unwrap();
-        let state = gateway
-            .started_unchecked()
-            .with_terminals(hub, Arc::new(SystemTerminalHost));
+        let gateway = with_an_app_that(PluginRight::TerminalsChangeEverywhere).await;
+        let terminal = Arc::new(OneTerminal::default());
+        let routes = Routes::new()
+            .on::<TerminalsWrite, _>(&terminal)
+            .on::<TerminalsRename, _>(&terminal)
+            .on::<TerminalsClose, _>(&terminal);
+        let state = gateway.started_unchecked().with_areas(routes);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         let mut methods: Vec<String> =
             serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
         methods.sort();
         assert_eq!(
             methods,
+            ["connection.get", "terminals.close", "terminals.rename", "terminals.write"]
+        );
+        let changes = |id: &str| {
             [
-                "terminal.close",
-                "terminal.input",
-                "terminal.list",
-                "terminal.open",
-                "terminal.read",
-                "terminal.rename",
+                (
+                    "terminals.write",
+                    json!({ "terminalId": id, "data": "c2VjcmV0" }),
+                ),
+                (
+                    "terminals.rename",
+                    json!({ "terminalId": id, "title": "x" }),
+                ),
+                ("terminals.close", json!({ "terminalId": id })),
             ]
-        );
-        let named = json!({ "terminalId": format!("t_{}", "a".repeat(32)) });
-        let typed = json!({ "terminalId": named["terminalId"], "data": "c2VjcmV0" });
+        };
+        let unknown = format!("t_{}", "a".repeat(32));
+        let [typed, ..] = changes(&unknown);
         assert_eq!(
-            code_asked(&mut peer, "list", "terminal.list", json!({})).await,
-            "answered"
-        );
-        assert_eq!(
-            code_asked(&mut peer, "type", "terminal.input", typed).await,
+            code_asked(&mut peer, "type", typed.0, typed.1).await,
             "terminal_not_found"
         );
         let records = gateway.journal.settled(3).await;
         let kept = &records[1];
         assert_eq!(kept.event, SessionEvent::Allowed);
-        assert_eq!(kept.method.as_deref(), Some("terminal.input"));
+        assert_eq!(kept.method.as_deref(), Some("terminals.write"));
         let app = kept.app.as_ref().unwrap();
         assert_eq!(app.acts_for.as_str(), "owner");
-        assert_eq!(app.target.as_deref(), named["terminalId"].as_str());
+        assert_eq!(app.target.as_deref(), Some(unknown.as_str()));
         assert!(!format!("{records:?}").contains("c2VjcmV0"));
-        assert_eq!(denials(&records), ["terminal.input"]);
+        assert_eq!(denials(&records), ["terminals.write"]);
 
+        let told = || terminal.told.load(std::sync::atomic::Ordering::SeqCst);
+        for (method, params) in changes(OPEN_TERMINAL) {
+            assert_eq!(
+                code_asked(&mut peer, method, method, params).await,
+                "answered"
+            );
+        }
+        assert_eq!(told(), 3);
         gateway
             .journal
             .broken
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        let before = told.load(std::sync::atomic::Ordering::SeqCst);
-        let id = &live.id;
-        for (method, params) in [
-            ("terminal.input", json!({ "terminalId": id, "data": "bHM=" })),
-            ("terminal.rename", json!({ "terminalId": id, "title": "x" })),
-            ("terminal.close", json!({ "terminalId": id })),
-        ] {
+        for (method, params) in changes(OPEN_TERMINAL) {
             assert_eq!(
                 code_asked(&mut peer, method, method, params).await,
                 "audit_unavailable"
             );
         }
-        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), before);
-        assert_eq!(window.list().unwrap(), [live]);
+        assert_eq!(told(), 3);
     }
 
     async fn with_voice_and_chats(
@@ -3587,10 +3933,10 @@ mod admission {
         Arc<super::voice_tests::Kept>,
         String,
     ) {
-        use crate::conversation::infrastructure::CedarConversationAccessPolicy;
+        use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 
         let (calls, memory, kept) = super::voice_tests::voice();
-        let state = gateway.started_unchecked().with_voice(calls);
+        let state = gateway.started_unchecked();
         let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
         let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
         else {
@@ -3598,8 +3944,8 @@ mod admission {
         };
         let context = app.app_identity().context();
         let own = context.principal_id().as_str().to_owned();
-        let made_for =
-            owned_conversation(MADE_FOR_CHAT, "owner").in_project_made_for(Some(context.principal_id().clone()));
+        let made_for = owned_conversation(MADE_FOR_CHAT, "owner")
+            .in_project_made_for(Some(context.principal_id().clone()));
         let state = state.with_passive_read(
             Arc::new(UnpairedBinding),
             repository_of(vec![
@@ -3615,22 +3961,23 @@ mod admission {
                     .with_apps(Arc::new(ReachesNow(gateway.registry.clone()))),
             ),
         );
+        let state = crate::product::chat_access::tests::with_calls(&state, calls);
         (state, memory, kept, own)
     }
 
     #[tokio::test]
     async fn spec_appright_018_an_app_calls_about_a_chat_it_may_use_and_no_other() {
         let gateway =
-            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::ChatsChange]).await;
+            with_an_app_given(PluginRight::VoiceChangeEverywhere, &[PluginRight::SessionsChange]).await;
         let (state, memory, kept, own) = with_voice_and_chats(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
-        let about = |chat: &str| json!({ "conversationId": chat });
+        let about = |chat: &str| json!({ "sessionId": chat });
         assert_eq!(
             code_asked(&mut peer, "none", "voice.startCall", about(OWN_CHAT)).await,
             "voice_key_missing"
         );
         *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
-        let status = asked_of(&mut peer, "status", "voice.status", json!({})).await;
+        let status = asked_of(&mut peer, "status", "voice.getStatus", json!({})).await;
         assert_eq!(status["payload"]["keySaved"], true, "{status}");
         let call = asked_of(&mut peer, "call", "voice.startCall", about(OWN_CHAT)).await;
         assert_eq!(call["payload"]["clientSecret"], "ek_route", "{call}");
@@ -3653,13 +4000,13 @@ mod admission {
         for (id, params, code) in [
             (
                 "null-place",
-                json!({ "place": null, "conversationId": OWN_CHAT }),
-                "forbidden",
+                json!({ "place": null, "sessionId": OWN_CHAT }),
+                "not_allowed",
             ),
-            ("deleted", about(DELETED_CHAT), "conversation_not_found"),
-            ("persons", about(PERSONS_CHAT), "conversation_not_found"),
-            ("missing", about(missing), "conversation_not_found"),
-            ("place", json!({ "place": "decisions" }), "forbidden"),
+            ("deleted", about(DELETED_CHAT), "session_not_found"),
+            ("persons", about(PERSONS_CHAT), "session_not_found"),
+            ("missing", about(missing), "session_not_found"),
+            ("place", json!({ "place": "decisions" }), "not_allowed"),
         ] {
             assert_eq!(
                 code_asked(&mut peer, id, "voice.startCall", params).await,
@@ -3677,19 +4024,19 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_018_without_a_right_to_change_chats_no_call_is_about_one() {
-        for also in [&[][..], &[AppRight::ChatsReadEverywhere]] {
-            let gateway = with_an_app_given(AppRight::VoiceChangeEverywhere, also).await;
+        for also in [&[][..], &[PluginRight::SessionsReadEverywhere]] {
+            let gateway = with_an_app_given(PluginRight::VoiceChangeEverywhere, also).await;
             let (state, memory, kept, _) = with_voice_and_chats(&gateway).await;
             *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let offered = ready["payload"]["methods"].to_string();
-            assert!(offered.contains("voice.status"), "{offered}");
+            assert!(offered.contains("voice.getStatus"), "{offered}");
             assert!(!offered.contains("voice.startCall"), "{offered}");
             for chat in [OWN_CHAT, MADE_FOR_CHAT] {
-                let about = json!({ "conversationId": chat });
+                let about = json!({ "sessionId": chat });
                 assert_eq!(
                     code_asked(&mut peer, chat, "voice.startCall", about).await,
-                    "forbidden"
+                    "not_allowed"
                 );
             }
             assert!(kept.0.lock().unwrap().is_empty());
@@ -3699,8 +4046,8 @@ mod admission {
     #[tokio::test]
     async fn spec_appright_018_a_right_to_every_chat_calls_about_the_persons() {
         let gateway = with_an_app_given(
-            AppRight::VoiceChangeEverywhere,
-            &[AppRight::ChatsChangeEverywhere],
+            PluginRight::VoiceChangeEverywhere,
+            &[PluginRight::SessionsChangeEverywhere],
         )
         .await;
         let (state, memory, _, _) = with_voice_and_chats(&gateway).await;
@@ -3709,9 +4056,9 @@ mod admission {
         for (chat, answer) in [
             (PERSONS_CHAT, "answered"),
             (OWN_CHAT, "answered"),
-            (DELETED_CHAT, "conversation_not_found"),
+            (DELETED_CHAT, "session_not_found"),
         ] {
-            let about = json!({ "conversationId": chat });
+            let about = json!({ "sessionId": chat });
             assert_eq!(
                 code_asked(&mut peer, chat, "voice.startCall", about).await,
                 answer
@@ -3721,19 +4068,19 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
-        let gateway = with_an_app_that(AppRight::ChatsChange).await;
-        let state = with_two_chats(&gateway).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChange).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
             &mut peer,
             "own",
-            "reference.open",
-            json!({ "kind": "chat", "conversationId": OWN_CHAT }),
+            "window.show",
+            json!({ "kind": "session", "sessionId": OWN_CHAT }),
         )
         .await;
-        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         let records = gateway.journal.settled(2).await;
-        assert_eq!(denials(&records), ["reference.open"]);
+        assert_eq!(denials(&records), ["window.show"]);
     }
 
     const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";
@@ -3761,46 +4108,42 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
-        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        let chat = json!({ "conversationId": PERSONS_CHAT });
+        let chat = json!({ "sessionId": PERSONS_CHAT });
         assert_eq!(
-            code_asked(&mut peer, "read", "conversation.read", chat).await,
-            "conversation_not_found"
+            code_asked(&mut peer, "read", "sessions.get", chat).await,
+            "session_not_found"
         );
         let send = json!({
-            "conversationId": PERSONS_CHAT, "requestId": "s1", "executionId": "s1", "text": "hello",
+            "sessionId": PERSONS_CHAT, "requestId": "s1", "turnId": "s1", "text": "hello",
             "attachments": [], "files": []
         });
         assert_eq!(
-            code_asked(&mut peer, "send", "conversation.send", send).await,
-            "conversation_not_found"
+            code_asked(&mut peer, "send", "sessions.send", send).await,
+            "session_not_found"
         );
         let stop = json!({
-            "conversationId": PERSONS_CHAT, "requestId": "x1", "executionId": "s1"
+            "sessionId": PERSONS_CHAT, "requestId": "x1", "turnId": "s1"
         });
         assert_eq!(
-            code_asked(&mut peer, "stop", "conversation.stop", stop).await,
-            "conversation_not_found"
+            code_asked(&mut peer, "stop", "turns.stop", stop).await,
+            "session_not_found"
         );
         let fork = json!({
-            "conversationId": "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12",
-            "sourceConversationId": PERSONS_CHAT, "requestId": "f1"
+            "sessionId": "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12",
+            "sourceSessionId": PERSONS_CHAT, "requestId": "f1"
         });
         assert_eq!(
-            code_asked(&mut peer, "fork", "conversation.fork", fork).await,
-            "conversation_not_found"
+            code_asked(&mut peer, "fork", "sessions.fork", fork).await,
+            "session_not_found"
         );
         let records = gateway.journal.settled(4).await;
         assert_eq!(
             denials(&records),
-            [
-                "conversation.fork",
-                "conversation.send",
-                "conversation.stop"
-            ]
+            ["sessions.fork", "sessions.send", "turns.stop"]
         );
         for record in records
             .iter()
@@ -3820,28 +4163,27 @@ mod admission {
             }
         }
         let folder = gateway.folder.path().join("hooks");
-        let hooks = crate::agents::infrastructure::NativeHooksPreferences::open(
+        let hooks = nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
             folder.clone(),
             Arc::new(Now),
         )
         .unwrap();
-        let state = gateway
-            .started_unchecked()
-            .with_native_hooks(hooks)
-            .with_caller_kinds(gateway.registry.clone());
+        let state = gateway.started_unchecked();
+        let state = answering_agents(state, choosing(hooks), gateway.registry.clone());
         (state, folder.join("audit").join("native-hooks"))
     }
 
     #[tokio::test]
     async fn spec_appright_011_an_app_that_sees_agents_changes_none() {
-        let gateway = with_an_app_that(AppRight::AgentsRead).await;
+        let gateway = with_an_app_that(PluginRight::AgentsRead).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["agents.list", "agents.describe", "agents.runtimeStatus"])
+            json!(["connection.get", "agents.list", "agents.listDetails",
+                "agents.follow", "agents.listRuntimes"])
         );
-        for method in ["agents.describe", "agents.runtimeStatus"] {
+        for method in ["agents.listDetails", "agents.listRuntimes"] {
             assert_eq!(
                 code_asked(&mut peer, method, method, json!({})).await,
                 "answered"
@@ -3850,7 +4192,7 @@ mod admission {
         let on = json!({ "requestId": "h1", "agent": "claude", "enabled": true });
         assert_eq!(
             code_asked(&mut peer, "set", "agents.setNativeHooks", on).await,
-            "forbidden"
+            "not_allowed"
         );
         assert!(!audit.exists() || std::fs::read_dir(&audit).unwrap().next().is_none());
         let records = gateway.journal.settled(2).await;
@@ -3862,11 +4204,11 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_011_an_app_that_changes_agents_is_recorded_as_itself() {
-        let gateway = with_an_app_that(AppRight::AgentsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::AgentsChangeEverywhere).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        for method in ["agents.describe", "agents.setNativeHooks"] {
+        for method in ["agents.listDetails", "agents.setNativeHooks"] {
             assert!(
                 ready["payload"]["methods"]
                     .as_array()
@@ -3876,7 +4218,7 @@ mod admission {
             );
         }
         assert_eq!(
-            code_asked(&mut peer, "see", "agents.describe", json!({})).await,
+            code_asked(&mut peer, "see", "agents.listDetails", json!({})).await,
             "answered"
         );
         let on = json!({ "requestId": "h1", "agent": "claude", "enabled": true });
@@ -3895,8 +4237,7 @@ mod admission {
             .map(|entry| entry.unwrap().path())
             .filter(|path| path.extension().is_some_and(|kind| kind == "json"))
             .map(|path| {
-                let record: Value =
-                    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                let record: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
                 record["initiator"].clone()
             })
             .collect();
@@ -3912,33 +4253,34 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
-        let gateway = with_an_app_that(AppRight::ProjectsRead).await;
+        let gateway = with_an_app_that(PluginRight::ProjectsRead).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let state = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
-        let channels = listed["payload"]["channels"].as_array().unwrap();
+        let listed = asked_of(&mut peer, "list", "projects.list", json!({})).await;
+        let channels = listed["payload"]["items"].as_array().unwrap();
         assert_eq!(channels.len(), 1, "{listed}");
-        assert_eq!(channels[0]["channelId"], json!(board.own), "{listed}");
+        assert_eq!(channels[0]["projectId"], json!(board.own), "{listed}");
         for (id, project, answer) in [
             ("r1", &board.own, "answered"),
-            ("r2", &board.another, "forbidden"),
+            ("r2", &board.another, "not_allowed"),
         ] {
             let rules = json!({ "projectId": project });
             assert_eq!(
-                code_asked(&mut peer, id, "project.rules", rules).await,
+                code_asked(&mut peer, id, "projects.listRules", rules).await,
                 answer
             );
         }
-        let on = json!({ "requestId": "c1", "channelId": board.own, "on": true });
+        let on = json!({ "requestId": "c1", "projectId": board.own, "on": true });
         assert_eq!(
-            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
-            "forbidden"
+            code_asked(&mut peer, "c1", "projects.setCoordinator", on).await,
+            "not_allowed"
         );
         let records = gateway.journal.settled(3).await;
         assert_eq!(
             denials(&records),
-            ["channel.setCoordinator", "project.rules"]
+            ["projects.listRules", "projects.setCoordinator"]
         );
         let denied = records.last().unwrap().app.as_ref().unwrap();
         assert_eq!(denied.target.as_deref(), Some(board.own.as_str()));
@@ -3946,26 +4288,26 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_person() {
-        let gateway = with_an_app_that(AppRight::ProjectsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::ProjectsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        let on = json!({ "requestId": "c1", "channelId": board.another, "on": true });
+        let on = json!({ "requestId": "c1", "projectId": board.another, "on": true });
         assert_eq!(
-            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
+            code_asked(&mut peer, "c1", "projects.setCoordinator", on).await,
             "answered"
         );
         let new = json!({ "requestId": "n1", "name": "Made", "agent": "claude", "model": "test" });
-        let made = asked_of(&mut peer, "n1", "channel.create", new.clone()).await;
+        let made = asked_of(&mut peer, "n1", "projects.create", new.clone()).await;
         assert_eq!(made["ok"], true, "{made}");
         assert_eq!(
-            made["payload"]["channel"]["owner"],
+            made["payload"]["project"]["owner"],
             json!({ "kind": "person", "id": "owner" }),
             "{made}"
         );
-        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
+        let listed = asked_of(&mut peer, "list", "projects.list", json!({})).await;
         assert!(
-            listed["payload"]["channels"].as_array().unwrap().len() >= 3,
+            listed["payload"]["items"].as_array().unwrap().len() >= 3,
             "{listed}"
         );
         let mut team = new.clone();
@@ -3980,47 +4322,50 @@ mod admission {
         full["approvalMode"] = json!("full");
         for (id, params) in [("n2", team), ("n3", tracked), ("n4", full)] {
             assert_eq!(
-                code_asked(&mut peer, id, "channel.create", params).await,
-                "forbidden",
+                code_asked(&mut peer, id, "projects.create", params).await,
+                "not_allowed",
                 "{id}"
             );
         }
         let missing = json!({ "requestId": "n5", "name": "Gone", "agent": "claude", "model": "test", "folder": "/no/such/folder" });
         assert_eq!(
-            code_asked(&mut peer, "n5", "channel.create", missing).await,
-            "channel_folder_not_found"
+            code_asked(&mut peer, "n5", "projects.create", missing).await,
+            "project_folder_not_found"
         );
         let records = gateway.journal.settled(5).await;
-        assert_eq!(denials(&records), ["channel.create"; 4]);
+        assert_eq!(denials(&records), ["projects.create"; 4]);
         let denied = records.last().unwrap().app.as_ref().unwrap();
         assert_eq!(denied.target.as_deref(), Some("/no/such/folder"));
     }
 
     #[tokio::test]
     async fn spec_appright_013_everything_offers_each_open_method_and_none_of_the_persons_own() {
-        use nessa_protocol::product::generated::ProductMethod;
-        let gateway = with_an_app_that(AppRight::Everything).await;
+        use crate::product::method_list::ProductMethod;
+        let gateway = with_an_app_that(PluginRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let served = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let waiting = served.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
-            .filter(|method| method.right().is_some())
+            .filter(|method| method.right().is_some() || method.every_caller())
             .map(|method| method.as_str())
+            .filter(|method| !waiting.contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(
-            code_asked(&mut peer, "l", "channel.list", json!({})).await,
+            code_asked(&mut peer, "l", "projects.list", json!({})).await,
             "answered"
         );
         for method in [
-            "credential.list",
-            "apps.setPermission",
-            "agentAccount.list",
-            "conversation.answer",
+            "credentials.list",
+            "plugins.setPermission",
+            "agentAccounts.list",
+            "reviews.answer",
         ] {
             assert_eq!(
                 code_asked(&mut peer, method, method, json!({})).await,
-                "forbidden",
+                "not_allowed",
                 "{method}"
             );
         }
@@ -4028,11 +4373,11 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
-        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
-        for (id, method) in [("l1", "conversation.list"), ("o1", "conversation.observe")] {
+        for (id, method) in [("l1", "sessions.list"), ("o1", "sessions.listAll")] {
             assert_eq!(
                 code_asked(&mut peer, id, method, json!({})).await,
                 "answered"
@@ -4041,7 +4386,7 @@ mod admission {
         gateway.turn_off();
         peer.input
             .send(Ok(Message::Text(
-                json!({ "type": "req", "id": "o2", "method": "conversation.observe", "params": {} })
+                json!({ "type": "req", "id": "o2", "method": "sessions.listAll", "params": {} })
                     .to_string()
                     .into(),
             )))
@@ -4051,44 +4396,66 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
-        let state = gateway.started_unchecked();
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
+        let state = with_work_areas(gateway.started_unchecked());
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(&gateway, &state, || (), "issue.list", json!({}), None).await,
-            "forbidden"
+            code_asked(&mut peer, "list", "issues.list", json!({})).await,
+            "not_allowed"
         );
+        drop(peer);
         let records = gateway.journal.settled(3).await;
-        assert_eq!(denials(&records), ["issue.list"]);
+        assert_eq!(denials(&records), ["issues.list"]);
+    }
+
+    struct PolicyLostMeanwhile {
+        unreadable: Unreadable,
+        area: IssuesArea,
+    }
+
+    #[async_trait::async_trait]
+    impl Handle<IssuesGet> for PolicyLostMeanwhile {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: IssuesGetParams,
+        ) -> Result<IssuesGetResult, Refused<IssuesGetError>> {
+            self.unreadable
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            Handle::<IssuesGet>::handle(&self.area, caller, params).await
+        }
     }
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let unreadable = || {
-            gateway
-                .unreadable
-                .store(true, std::sync::atomic::Ordering::SeqCst)
+        let cut_off = PolicyLostMeanwhile {
+            unreadable: gateway.unreadable.clone(),
+            area: issues_area(&board.state),
         };
+        let state = board
+            .state
+            .with_only_area(Routes::new().on::<IssuesGet, _>(&Arc::new(cut_off)));
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(
-                &gateway,
-                &board.state,
-                unreadable,
-                "issue.read",
-                json!({ "issue": board.in_own }),
-                Some(&board.own),
+            code_asked(
+                &mut peer,
+                "read",
+                "issues.get",
+                json!({ "issueId": board.in_own })
             )
             .await,
-            "issues_unavailable"
+            "unavailable"
         );
+        drop(peer);
         let records = gateway.journal.settled(2).await;
         assert!(denials(&records).is_empty(), "{records:?}");
     }
 
     async fn placed(board: &Board, project: &str) -> String {
         use crate::conversation::domain::ChannelId;
-        use nessa_protocol::conversation::domain::ConversationId;
+        use nessa_session_view::domain::ConversationId;
         let chat = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
         board
             .channels
@@ -4099,7 +4466,7 @@ mod admission {
     }
 
     async fn tab_asked(peer: &mut TestPeer, params: Value) -> Value {
-        asked_of(peer, "tab", "tab.open", params).await
+        asked_of(peer, "tab", "window.openTab", params).await
     }
 
     fn page() -> Value {
@@ -4107,25 +4474,29 @@ mod admission {
     }
 
     fn chat(id: &str) -> Value {
-        json!({ "kind": "chat", "conversationId": id })
+        json!({ "kind": "session", "sessionId": id })
     }
 
     #[tokio::test]
     async fn spec_apptab_001_an_app_with_tabs_opens_a_page_and_its_own_projects_chat() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
         for params in [page(), chat(&own)] {
             let answered = tab_asked(&mut peer, params).await;
-            assert_eq!(answered["payload"], json!({ "opens": ["page", "chat"] }), "{answered}");
+            assert_eq!(
+                answered["payload"],
+                json!({ "opens": ["page", "session"] }),
+                "{answered}"
+            );
         }
     }
 
     #[tokio::test]
     async fn spec_apptab_001_another_projects_chat_and_a_missing_one_are_refused_alike() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let other = placed(&board, &board.another).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4133,31 +4504,34 @@ mod admission {
         let mut refused = Vec::new();
         for id in [other, missing] {
             let mut answered = tab_asked(&mut peer, chat(&id)).await;
-            assert_eq!(answered["error"]["code"], "app_tab_not_its_own", "{answered}");
+            assert_eq!(
+                answered["error"]["code"], "plugin_tab_not_its_own",
+                "{answered}"
+            );
             answered["id"] = Value::Null;
             refused.push(answered);
         }
         assert_eq!(refused[0], refused[1]);
         let records = gateway.journal.settled(3).await;
-        assert_eq!(denials(&records), ["tab.open", "tab.open"]);
+        assert_eq!(denials(&records), ["window.openTab", "window.openTab"]);
     }
 
     #[tokio::test]
     async fn spec_apptab_001_an_app_without_tabs_is_told_they_are_off() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let other = placed(&board, &board.another).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
         for params in [page(), chat(&own), chat(&other)] {
             let answered = tab_asked(&mut peer, params).await;
-            assert_eq!(answered["error"]["code"], "app_tabs_off", "{answered}");
+            assert_eq!(answered["error"]["code"], "plugin_tabs_off", "{answered}");
         }
     }
 
     #[tokio::test]
     async fn spec_apptab_001_an_ask_that_names_no_tab_is_invalid() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4169,8 +4543,8 @@ mod admission {
             json!({ "kind": "page", "url": "javascript:alert(1)" }),
             json!({ "kind": "page", "url": "https://ada:secret@example.com/" }),
             json!({ "kind": "page", "url": format!("https://example.com/{}", "a".repeat(8_192)) }),
-            json!({ "kind": "page", "url": "https://example.com/", "conversationId": own }),
-            json!({ "kind": "chat", "conversationId": "not-a-chat" }),
+            json!({ "kind": "page", "url": "https://example.com/", "sessionId": own }),
+            json!({ "kind": "session", "sessionId": "not-a-chat" }),
             json!({ "kind": "page", "url": "https://example.com/", "front": true }),
         ] {
             let answered = tab_asked(&mut peer, params.clone()).await;
@@ -4180,19 +4554,220 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_a_chat_that_cannot_be_looked_up_is_not_called_another_projects() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let (mut peer, _) = gateway.sign_in_to(gateway.started_unchecked()).await;
         let answered = tab_asked(&mut peer, chat(&uuid::Uuid::new_v4().to_string())).await;
-        assert_eq!(answered["error"]["code"], "temporarily_unavailable", "{answered}");
+        assert_eq!(answered["error"]["code"], "busy", "{answered}");
         let answered = tab_asked(&mut peer, page()).await;
-        assert_eq!(answered["payload"], json!({ "opens": ["page", "chat"] }), "{answered}");
+        assert_eq!(
+            answered["payload"],
+            json!({ "opens": ["page", "session"] }),
+            "{answered}"
+        );
     }
 
     #[tokio::test]
     async fn spec_apptab_001_a_persons_session_opens_no_apps_tab() {
-        let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Admin).await;
-        let refused = dispatch(&state, &session, with("one", "tab.open", page())).await;
-        assert_eq!(code_of(refused), "forbidden");
+        let (state, session, _kept, _folder) = owner(
+            &nessa_types::permissions::work_and(&[]),
+            MembershipRole::Admin,
+        )
+        .await;
+        let refused = dispatch(&state, &session, with("one", "window.openTab", page())).await;
+        assert_eq!(code_of(refused), "not_allowed");
+    }
+
+    use super::super::sessions_area::{stop, Handler, SessionsArea, STOP};
+
+    async fn app_on_an_area(
+        may: PluginRight,
+        does: Handler,
+    ) -> (Gateway, Board, Arc<SessionsArea>, TestPeer) {
+        let gateway = with_an_app_that(may).await;
+        let mut board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (area, routes) = SessionsArea::routes(does);
+        board.state = board.state.with_only_area(routes);
+        let (peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        (gateway, board, area, peer)
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_an_app_comes_in_with_its_right() {
+        let (gateway, board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
+        let done = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
+        assert_eq!(done["payload"]["stage"], "accepted", "{done}");
+        assert_eq!(
+            area.reached_by(),
+            [nessa_gateway_frame::AdmittedAs::App {
+                app: ExtensionAppId::new("notes").unwrap(),
+                person: PrincipalId::new("owner").unwrap(),
+                project: Some(board.own.clone()),
+            }]
+        );
+        assert!(denials(&gateway.journal.settled(1).await).is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_an_app_without_the_right() {
+        let (gateway, _board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsRead, Handler::Answers).await;
+        let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
+        assert_eq!(refused["error"]["applied"], "no", "{refused}");
+        assert!(area.reached_by().is_empty());
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), [STOP]);
+        let denied = records.last().unwrap();
+        let target = denied.app.as_ref().unwrap().target.as_deref();
+        assert_eq!(target, Some(OWN_CHAT));
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_what_a_handler_refuses_an_app_is_journaled_once() {
+        let (gateway, _board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Forbids).await;
+        let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
+        assert_eq!(area.reached_by().len(), 1);
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), [STOP]);
+        let denied = records.last().unwrap();
+        assert_eq!(
+            denied.app.as_ref().unwrap().target.as_deref(),
+            Some(OWN_CHAT)
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_a_blocked_app_ends_before_the_handler() {
+        let (gateway, _board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
+        gateway.rule("b1", true);
+        peer.input
+            .send(Ok(Message::Text(
+                json!({
+                    "type": "req", "id": "one", "method": STOP, "params": stop(OWN_CHAT)
+                })
+                .to_string()
+                .into(),
+            )))
+            .unwrap();
+        assert_eq!(closed_for(peer.message().await), "authorization_lost");
+        assert!(area.reached_by().is_empty());
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(denials(&records), [STOP]);
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_a_handler_that_breaks_leaves_the_app_connected() {
+        let (_gateway, _board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Breaks).await;
+        for id in ["one", "two"] {
+            let broke = asked_of(&mut peer, id, STOP, stop(OWN_CHAT)).await;
+            assert_eq!(broke["error"]["code"], "internal_error", "{broke}");
+            assert_eq!(broke["error"]["applied"], "unknown", "{broke}");
+        }
+        assert_eq!(area.reached_by().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_a_full_lane_refuses_an_app() {
+        let (gateway, board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
+        let controls = board.state.admission.controls().clone();
+        let every = u32::try_from(controls.available_permits()).unwrap();
+        let _taken = controls.acquire_many_owned(every).await.unwrap();
+        let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
+        assert_eq!(refused["error"]["code"], "busy", "{refused}");
+        assert!(area.reached_by().is_empty());
+        assert!(denials(&gateway.journal.settled(1).await).is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_gwcall_014_an_app_whose_access_cannot_be_read() {
+        let (gateway, _board, area, mut peer) =
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
+        gateway
+            .unreadable
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "one", "method": STOP, "params": stop(OWN_CHAT) })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        assert_eq!(closed_for(peer.message().await), "temporary_unavailable");
+        assert!(area.reached_by().is_empty());
+        assert!(denials(&gateway.journal.settled(2).await).is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_appright_001_a_quiet_apps_question_is_answered_and_not_journaled() {
+        let gateway = with_an_app_that(PluginRight::IssuesRead).await;
+        let (mut peer, ready) = gateway.sign_in().await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for id in ["first", "second"] {
+            let alive = asked_of(&mut peer, id, "connection.get", json!({})).await;
+            assert_eq!(alive["payload"], ready["payload"], "{alive}");
+        }
+        let more = json!({ "sessionId": OWN_CHAT });
+        let refused = asked_of(&mut peer, "more", "connection.get", more).await;
+        assert_eq!(refused["error"]["code"], "invalid_request", "{refused}");
+        let refused = asked_of(&mut peer, "denied", "connection.refresh", json!({})).await;
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["connection.refresh"]);
+    }
+
+    struct NeverDone(tokio::sync::Notify);
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_desk::methods::WindowShow> for NeverDone {
+        async fn handle(
+            &self,
+            _: &Caller,
+            _: WindowShowParams,
+        ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>>
+        {
+            self.0.notify_one();
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_001_an_apps_question_is_answered_while_a_call_runs() {
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
+        let slow = Arc::new(NeverDone(tokio::sync::Notify::new()));
+        let state = gateway.started_unchecked().with_areas(
+            Routes::new().on::<nessa_contract_desk::methods::WindowShow, _>(&slow),
+        );
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let params = json!({ "kind": "session", "sessionId": OWN_CHAT });
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "slow", "method": "window.show", "params": params })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        slow.0.notified().await;
+        let alive = asked_of(&mut peer, "alive", "connection.get", json!({})).await;
+        assert_eq!(alive["ok"], true, "{alive}");
+    }
+
+    mod following {
+        include!("installed_apps/following.rs");
+    }
+
+    mod managed_work {
+        include!("installed_apps/managed_work.rs");
+    }
+
+    mod answers {
+        include!("installed_apps/answers.rs");
     }
 }

@@ -146,7 +146,7 @@ test("git discovery includes the branch diff and untracked files", () => {
 })
 
 test("git discovery compares with the nearest of main and the build branches", () => {
-  const history = ["main-fork", "old-build", "build-fork", "head"]
+  const ownCommits = { "main-fork": 9, "old-build": 7, "other-build": 6, "build-fork": 2 }
   const git = (forks, head) => (args) => {
     assert.ok(args.every((arg) => typeof arg === "string"))
     if (args[0] === "symbolic-ref") return head === undefined ? null : `${head}\n`
@@ -154,8 +154,7 @@ test("git discovery compares with the nearest of main and the build branches", (
       return Object.keys(forks)
         .filter((branch) => branch.includes("/build/"))
         .join("\n")
-    if (args[1] === "--is-ancestor")
-      return history.indexOf(args[2]) <= history.indexOf(args[3]) ? "" : null
+    if (args[0] === "rev-list") return `${ownCommits[args[2].split("..")[0]]}\n`
     return Object.hasOwn(forks, args[2]) ? `${forks[args[2]]}\n` : null
   }
   const wave = "refs/remotes/origin/build/wave"
@@ -169,6 +168,11 @@ test("git discovery compares with the nearest of main and the build branches", (
   assert.equal(
     gitBase(git({ "origin/main": "build-fork", [old]: "old-build" })),
     "build-fork",
+  )
+  assert.equal(
+    gitBase(git({ ...main, [old]: "other-build", [wave]: "build-fork" })),
+    "build-fork",
+    "a branch that joins two build branches",
   )
   assert.equal(gitBase(git({ [wave]: "build-fork" })), "build-fork")
   assert.equal(gitBase(git({ main: "main-fork" })), "main-fork")

@@ -1,7 +1,9 @@
 use super::super::slot_reads::{SlotJob, SlotKey};
 use super::super::slots::{SlotError, SlotName};
 use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
+use super::super::McpConnections;
 use super::*;
+use crate::core::local_programs::ProgramStart;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{
     IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
@@ -10,6 +12,16 @@ use nessa_issues::domain::{IssueId, ProjectId, Status, WITHDRAWN_TITLE};
 use nessa_issues::infrastructure::LocalIssueStore;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub(crate) fn connections() -> McpConnections {
+    let clock = Arc::new(nessa_agent_ports::clock::RuntimeClock::new());
+    let over = nessa_mcp_client::McpServers::new(Vec::new(), clock.clone()).unwrap();
+    McpConnections {
+        over: Arc::new(over),
+        clock,
+    }
+}
 
 struct World {
     directory: tempfile::TempDir,
@@ -106,22 +118,19 @@ impl World {
     }
 
     async fn run(&self, node: &Path, scopes: &[String], check_only: bool) -> MirrorAudit {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
-        let client = Client::open(
-            input,
-            output,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-        )
-        .await
-        .unwrap();
+        let client = Client::open(input, output, connections().over.as_ref())
+            .await
+            .unwrap();
         let mut audit = MirrorAudit::default();
         MirrorRun {
             store: self.store.as_ref(),
@@ -163,28 +172,25 @@ impl World {
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
-        let client = Client::open(
-            input,
-            output,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-        )
-        .await
-        .unwrap();
+        let client = Client::open(input, output, connections().over.as_ref())
+            .await
+            .unwrap();
         let store = self.store.clone();
         let source = super::super::McpSource {
             scopes: self.scopes.clone(),
             mirrors: store,
             journal: journal.clone(),
-            clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            connections: connections(),
             run: "run-1".to_owned(),
         };
         let link = self.link("h1").await.unwrap();
@@ -237,22 +243,19 @@ impl World {
     }
 
     async fn slot(&self, node: &Path, mut job: SlotJob) -> SlotJob {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
-        let client = Client::open(
-            input,
-            output,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-        )
-        .await
-        .unwrap();
+        let client = Client::open(input, output, connections().over.as_ref())
+            .await
+            .unwrap();
         super::super::slot_reads::exchange(&client, &mut job).await;
         client.close().await;
         let _ = process

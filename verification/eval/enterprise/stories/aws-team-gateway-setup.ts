@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import type { AwsSetupView } from "@nessa/client/internal"
 import { gateway, person, story, waitFor } from "../../src/index.ts"
 import {
   AWS_PROFILE,
@@ -55,12 +56,13 @@ export default story(
       await world.server.restart({ env: account.environment() })
       assert.ok(world.gateway, "world has a gateway")
       const owner = await people.owner.client()
-      const aws = owner.awsSetup
+      const aws = owner.machines
+      const at = ({ setup, run }: AwsSetupView) => ({ setup, run })
 
       const reaches = async (steps: readonly string[], what: string) => {
         const view = await waitFor(
           async () => {
-            const current = await aws.read()
+            const current = (await aws.getAwsSetup()).setup
             return current && steps.includes(current.step) ? current : null
           },
           (found) => found !== null,
@@ -90,20 +92,30 @@ export default story(
       const beforeAudit = readAuditEvidence(world.gateway.directory).length
 
       await account.reset()
-      const { profiles } = await aws.profiles()
+      const { items: profiles } = await aws.listAwsSetupProfiles()
       const found = profiles.find((each) => each.name === AWS_PROFILE)
       assert.equal(found?.region, account.region)
       assert.equal(found?.kind, "keys")
-      assert.equal(await refusalOf(aws.begin("nobody")), "aws_profile_unknown")
-      assert.equal(await refusalOf(aws.begin("no-region")), "aws_region_needed")
+      assert.equal(
+        await refusalOf(
+          aws.beginAwsSetup({ profile: "nobody" }).then(({ setup }) => setup),
+        ),
+        "aws_profile_unknown",
+      )
+      assert.equal(
+        await refusalOf(
+          aws.beginAwsSetup({ profile: "no-region" }).then(({ setup }) => setup),
+        ),
+        "aws_region_needed",
+      )
 
-      const begun = await aws.begin(AWS_PROFILE)
+      const begun = (await aws.beginAwsSetup({ profile: AWS_PROFILE })).setup
       assert.equal(begun.release, AWS_RELEASE)
       assert.equal(begun.region, account.region)
       const offered = await reaches(["offering"], "the offer to create")
       assert.equal(offered.offer, "create")
 
-      const planned = await aws.plan(offered, FORM)
+      const planned = (await aws.planAwsSetup({ ...at(offered), form: FORM })).setup
       assert.equal(planned.step, "planning")
       const shown = await reaches(["shown"], "the change set")
       assert.ok(
@@ -111,20 +123,24 @@ export default story(
           shown.changes!.every((each) => each.action === "add"),
       )
       assert.equal(
-        await refusalOf(aws.approve({ ...shown, setup: shown.setup + 1 })),
+        await refusalOf(
+          aws
+            .approveAwsSetup(at({ ...shown, setup: shown.setup + 1 }))
+            .then(({ setup }) => setup),
+        ),
         "aws_setup_moved_on",
       )
       assert.equal((await account.state()).executions, 0)
 
-      await aws.approve(shown)
+      await aws.approveAwsSetup(at(shown))
       const first = await cloud((state) => state.executions === 1, "the first execution")
       assert.equal(first.planned?.HostedZoneId, AWS_ZONE.id)
       assert.equal(await account.settle("undone"), true)
       const undone = await reaches(["undone"], "the rolled-back creation")
-      await aws.again(undone)
+      await aws.retryAwsSetup(at(undone))
       const failed = await reaches(["removable"], "the removable failed stack")
       assert.notEqual(failed.run, undone.run)
-      await aws.remove(failed)
+      await aws.deleteAwsSetup(at(failed))
       const again = await reaches(["offering"], "the offer after removal")
       assert.equal(
         (await account.state()).stacks.some(
@@ -132,12 +148,15 @@ export default story(
         ),
         false,
       )
-      assert.equal(await refusalOf(aws.approve(shown)), "aws_setup_moved_on")
+      assert.equal(
+        await refusalOf(aws.approveAwsSetup(at(shown)).then(({ setup }) => setup)),
+        "aws_setup_moved_on",
+      )
 
       await account.point(FORM.gatewayAddress)
-      await aws.plan(again, FORM)
+      await aws.planAwsSetup({ ...at(again), form: FORM })
       const second = await reaches(["shown"], "the second change set")
-      await aws.approve(second)
+      await aws.approveAwsSetup(at(second))
       await cloud((state) => state.executions === 2, "the second execution")
       assert.equal(await account.settle("done"), true)
       const ready = await reaches(["ready"], "ready")
@@ -151,13 +170,16 @@ export default story(
       assert.equal(ready.trouble, undefined)
       assert.equal(made?.parameters?.HostedZoneId, "")
 
-      const served = await aws.gateway(ready)
+      const served = await aws.getAwsSetupGateway({ setup: ready.setup })
       assert.equal(served.pointAt, AWS_PUBLIC_ADDRESS)
       assert.equal(served.recorded, false)
 
-      const next = await aws.begin(AWS_PROFILE)
+      const next = (await aws.beginAwsSetup({ profile: AWS_PROFILE })).setup
       assert.notEqual(next.setup, ready.setup)
-      assert.equal(await refusalOf(aws.again(ready)), "aws_setup_moved_on")
+      assert.equal(
+        await refusalOf(aws.retryAwsSetup(at(ready)).then(({ setup }) => setup)),
+        "aws_setup_moved_on",
+      )
       await reaches(["ready"], "ready for existing stack")
       const after = await account.state()
       assert.equal(after.executions, 2)
@@ -184,11 +206,14 @@ export default story(
       assert.equal(said("remove_stack", "answered", "done").length, 1)
       assert.ok(said("protect_stack", "answered", "done").length >= 1)
 
-      const open = await aws.read()
+      const open = (await aws.getAwsSetup()).setup
       assert.ok(open)
-      await aws.close(open)
-      assert.equal(await aws.read(), undefined)
-      assert.equal(await refusalOf(aws.again(open)), "aws_setup_not_open")
+      await aws.closeAwsSetup({ setup: open.setup })
+      assert.equal((await aws.getAwsSetup()).setup, undefined)
+      assert.equal(
+        await refusalOf(aws.retryAwsSetup(at(open)).then(({ setup }) => setup)),
+        "aws_setup_not_open",
+      )
 
       await account.reset()
 
@@ -251,8 +276,8 @@ export default story(
         )
       } finally {
         try {
-          const openWindowSetup = await aws.read()
-          if (openWindowSetup) await aws.close(openWindowSetup)
+          const openWindowSetup = (await aws.getAwsSetup()).setup
+          if (openWindowSetup) await aws.closeAwsSetup({ setup: openWindowSetup.setup })
         } finally {
           try {
             await showTasksView(window.page).catch(() => {})

@@ -24,8 +24,11 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry.rs
   - crates/nessa-auth/tests/adapters/local/webhook_issue.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway-people/src/credentials/issuing.rs
+  - crates/nessa-gateway-people/src/credentials/revoking.rs
   - crates/nessa-gateway/src/product/state.rs
-  - crates/nessa-gateway/src/product/read_access.rs
+  - crates/nessa-gateway-people/src/chat_grants/changing.rs
+  - crates/nessa-server/src/composition/areas.rs
   - crates/nessa-server/src/composition/webhooks.rs
   - crates/nessa-server/src/composition/runtime_config.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -82,7 +85,7 @@ modelCheck:
 
 The auth boundary can issue a read-only integration credential through the
 existing registry. Private startup seeds select a principal on the existing
-owner `credential.issue` command. The runtime retains registration work and
+owner `credentials.issue` command. The runtime retains registration work and
 returns actual metadata with `secretUnavailable`, while ordinary principals keep
 their existing one-time-secret behavior. Application installation (#1052) remains
 separate. Canonical source, queue and signed sender are mounted with isolated
@@ -98,7 +101,7 @@ stateDiagram-v2
     Receipt --> Original: Matching committed request
     Receipt --> Validate: No earlier receipt
     Validate --> Refused: Invalid linkage, resource, capacity or Cedar refusal
-    Validate --> Commit: Cedar permits integration member and conversation.read
+    Validate --> Commit: Cedar permits integration member and sessions.history
     Commit --> Refused: Durable write unavailable
     Commit --> Issued: Credential, verifier, receipt and audit commit together
     Original --> [*]: Current metadata and original transitions without secret
@@ -109,7 +112,7 @@ stateDiagram-v2
 The server-selected `CredentialIssuePurpose::Webhook` maps to `WebhookIssue`.
 The existing `GrantPolicyEvaluator` asks Cedar who may receive the credential
 and which grants it may hold. The webhook forbids permit only an integration
-member with `conversation.read`; the existing member/admin policies own the role
+member with `sessions.history`; the existing member/admin policies own the role
 decision. The registry owns identity linkage, audience, resource validation,
 receipt capacity, durable mutation and transition evidence. Destination or MAC
 key possession supplies no authority.
@@ -187,7 +190,7 @@ admission. A lost auth or installation acknowledgement retains the
 intent for retry. Initial success and matching replay both return a secret-free
 RegisteredWebhook with registration ID and credential metadata. The auth port's
 new bearer is consumed and discarded inside registration. It is not returned,
-logged or stored in its intent. Ordinary credential.issue retains its existing
+logged or stored in its intent. Ordinary credentials.issue retains its existing
 one-time-secret and unavailable-on-replay behavior. Replaying a retired receipt
 cannot resurrect a destination; the auth owner must prove the newly proposed selected
 ID was not issued before that uninstalled proposal can be discarded.
@@ -203,6 +206,10 @@ The concrete runtime now supplies W1 serialization, retained credential work,
 actual revoke/stop coordination, original pending-command startup recovery and
 the private product configuration entry point. The inner use case alone does
 not establish those properties.
+
+At startup, an unfinished command that the credential owner refuses with a conflict is
+already discarded by this use case. The runtime logs it and starts. That covers a command
+saved with a permission the gateway no longer knows (AUTHZ-009).
 
 ## Evidence and limits
 
@@ -404,7 +411,7 @@ At source `c790639702213d79bad32aaa148e2744ca7a9d1d`, exact-delivery protection 
 installed under the native connection mutex before Sending and survives physical
 work, captured response/unposted reconciliation, publication and consumed
 acknowledgement. During that interval ordinary webhook-native mutations can
-promptly return Unavailable, except an ordinary person's credential.issue: it
+promptly return Unavailable, except an ordinary person's credentials.issue: it
 must read the retained intents to tell a person from a webhook principal, so it
 waits for the attempt to be acknowledged (bounded by two POST deadlines) rather
 than refuse the person's credential; canonical revoke and unshare independently retain

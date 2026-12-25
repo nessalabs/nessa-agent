@@ -1,13 +1,27 @@
 //! Current mode intent, terminal and retirement publication through public service APIs.
 use super::*;
+use crate::application::ConversationModeApplication;
+use crate::application::ConversationModeAuditPhase;
+use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
-    fixture, mode_agents, mode_fixture, mode_fixture_with_summaries, MemoryRepository,
-    MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault, ProviderFactory,
+    fixture, mode_agents, mode_fixture, mode_fixture_with_storage, mode_fixture_with_summaries,
+    MemoryRepository, MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault,
+    ProviderFactory,
 };
 use crate::domain::Creation;
+use nessa_agent_engine::handles::ReviewError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::view::ConversationApprovalModeChangeStatus;
+use nessa_session_view::view::ConversationView;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 fn caller() -> ConversationCaller {
     ConversationCaller {
@@ -462,11 +476,12 @@ async fn terminal_retry_rejects_each_foreign_query_identity_before_effects() {
         *repository.mode_readback_fault.lock().unwrap() = Some(ModeReadbackFault::Record(change));
         assert!(
             matches!(
-                service
-                    .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
-                    .await,
-                Err(ConversationError::RequestConflict)
-            ),
+                           service
+                               .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
+                               .await,
+                           Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
+                       ),
             "{change:?}"
         );
         assert_eq!(
@@ -557,6 +572,7 @@ async fn terminal_inverse_intent_cannot_claim_ask_over_an_actual_auto_provider()
             .await
             .unwrap()
             .agent
+            .settings()
             .approval_mode(),
         Some(ProviderApprovalMode::Auto)
     );
@@ -572,6 +588,7 @@ async fn terminal_inverse_intent_cannot_claim_ask_over_an_actual_auto_provider()
             .await
             .unwrap()
             .agent
+            .settings()
             .approval_mode(),
         Some(ProviderApprovalMode::Ask)
     );
@@ -786,7 +803,7 @@ async fn terminal_unconfirmed_cleanup_keeps_admission_closed_until_confirmed_clo
                 SubmissionMode::Queue
             )
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     *provider.close_failure.lock().unwrap() = None;
     service.close(id.clone(), caller()).await.unwrap();
@@ -1106,7 +1123,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
             for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
                 let read = service.read_at(id.clone(), caller(), opening).await;
                 match read {
-                    Err(ConversationError::Agent(AgentError::Closed)) => {}
+                    Err(ConversationError::Closed) => {}
                     Ok((view, _)) if !committed => {
                         assert!(view.approval_mode_change.is_some());
                         assert!(!view.capabilities.queue && !view.capabilities.steer);
@@ -1118,7 +1135,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
             }
             let follow_view = current(&service, id.clone(), caller()).await;
             match follow_view {
-                Err(ConversationError::Agent(AgentError::Closed)) => {}
+                Err(ConversationError::Closed) => {}
                 Ok(follow_view) if !committed => {
                     assert!(follow_view.approval_mode_change.is_some());
                     assert!(!follow_view.capabilities.queue && !follow_view.capabilities.steer);
@@ -1132,7 +1149,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
                     .unwrap();
                 assert!(matches!(
                     service.read(id.clone(), caller()).await,
-                    Err(ConversationError::Agent(AgentError::Closed))
+                    Err(ConversationError::Closed)
                 ));
             }
             assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
@@ -1193,7 +1210,7 @@ async fn a_pending_mode_view_rechecks_its_owner_after_the_title_wait() {
                 .await
                 .unwrap()
                 .unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
         *provider.close_failure.lock().unwrap() = None;
         service.close(id.clone(), caller()).await.unwrap();
@@ -1238,7 +1255,7 @@ async fn retained_stopping_publication_rechecks_owner_after_summary_wait() {
         release.send(()).unwrap();
         assert!(matches!(
             reading.await.unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
         *provider.close_failure.lock().unwrap() = None;
         service.stop_active_agents().await.unwrap();
@@ -1469,7 +1486,7 @@ mod unchanged;
 /// Found by the conversation stress check (`verification/desktop/scripts/conversation-stress.mjs`).
 #[tokio::test]
 async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
         ProviderSessionState,
     };
@@ -1480,7 +1497,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
         .unwrap();
     assert_eq!(
         *provider.mode_updates.lock().unwrap(),
-        vec![nessa_sdk::application::agent_execution::providers::ApprovalMode::Full]
+        vec![nessa_agent_ports::agent_execution::providers::ApprovalMode::Full]
     );
     let failure = AgentError::Protocol("the provider refused the prompt".into());
     *provider.execution_reply.lock().unwrap() =
@@ -1512,8 +1529,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
         loop {
             let view = service.read(id.clone(), caller()).await.unwrap();
             if view.messages.first().is_some_and(|message| {
-                message.status
-                    == nessa_protocol::conversation::view::ConversationMessageStatus::Failed
+                message.status == nessa_session_view::view::ConversationMessageStatus::Failed
             }) && provider.close_calls.load(Ordering::SeqCst) >= 1
             {
                 break;
@@ -1566,7 +1582,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
 /// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode() {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
         ProviderSessionState,
     };
@@ -1654,8 +1670,7 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
         assert!(
             !matches!(
                 sent,
-                Err(ConversationError::ApprovalModeNotApplied
-                    | ConversationError::Agent(AgentError::Closed))
+                Err(ConversationError::ApprovalModeNotApplied | ConversationError::Closed)
             ),
             "message {n} was refused: {sent:?}"
         );
@@ -1670,12 +1685,12 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
 /// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::providers::{
         ApprovalMode, CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply,
         ProviderSessionState,
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
     let (service, provider, _repository, _, _) = mode_fixture();
     provider.session_resume.store(true, Ordering::SeqCst);
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -1783,7 +1798,10 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
     // The new attachment was put at the mode in force before the turn ran.
     assert_eq!(*provider.mode_updates.lock().unwrap(), [ApprovalMode::Full]);
     let live = service.resolve(&id, &caller()).await.unwrap();
-    assert_eq!(live.agent.approval_mode(), Some(ApprovalMode::Full));
+    assert_eq!(
+        live.agent.settings().approval_mode(),
+        Some(ApprovalMode::Full)
+    );
     drop(live);
     let sent = tokio::time::timeout(
         Duration::from_secs(5),
@@ -1808,11 +1826,11 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
 /// the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply, ProviderSessionState,
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
     let (service, provider, _repository, _, _) = mode_fixture();
     provider.session_resume.store(true, Ordering::SeqCst);
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -1846,10 +1864,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
         .unwrap();
     let live = service.resolve(&id, &caller()).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while !matches!(
-            live.agent.attachment_status().phase(),
-            nessa_sdk::application::agent_execution::agents::AttachmentPhase::Absent
-        ) {
+        while live.agent.state().may_hold_program() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1870,10 +1885,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     assert!(
         matches!(
             answered,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                ..
-            })
+            Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
         ),
         "{answered:?}"
     );
@@ -1890,7 +1902,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     assert!(
         matches!(
             withdrawn,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{withdrawn:?}"
     );
@@ -1925,7 +1937,7 @@ async fn an_answer_to_a_conversation_with_no_agent_live_is_stale_and_opens_nothi
     assert!(
         matches!(
             answered,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{answered:?}"
     );
@@ -1942,7 +1954,7 @@ async fn an_answer_to_a_conversation_with_no_agent_live_is_stale_and_opens_nothi
     assert!(
         matches!(
             withdrawn,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{withdrawn:?}"
     );
@@ -1965,7 +1977,7 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
         .unwrap();
     let initial = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        initial.agent.approval_mode(),
+        initial.agent.settings().approval_mode(),
         Some(ProviderApprovalMode::Auto)
     );
     drop(initial);
@@ -1978,7 +1990,7 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
     assert_eq!(acknowledged, ConversationApprovalMode::Full);
     let reopened = service.read(id.clone(), caller()).await;
     let live = service.live_now(&id, &caller()).await.unwrap();
-    let actual = live.as_ref().map(|v| v.agent.approval_mode());
+    let actual = live.as_ref().map(|v| v.agent.settings().approval_mode());
     let updates = provider.mode_updates.lock().unwrap().clone();
     drop(live);
     service.shutdown().await.unwrap();
@@ -1994,8 +2006,8 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
 // initial model keeps its declared Full preset support, without widening that
 // fixture's deliberately Ask-only second model.
 async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
-    use nessa_protocol::conversation::domain::ConversationModelId;
-    use nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord;
+    use nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord;
+    use nessa_session_view::domain::ConversationModelId;
     let (mut service, provider, repository, execution_audit, mode_audit) = mode_fixture();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
@@ -2027,7 +2039,7 @@ async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
         .unwrap()
         .unwrap()
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -2052,9 +2064,11 @@ async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
         .await;
     let reopened = service.read(id.clone(), caller()).await;
     let live = service.live_now(&id, &caller()).await.unwrap();
-    let native = live.as_ref().map(|live| live.agent.approval_mode());
+    let native = live
+        .as_ref()
+        .map(|live| live.agent.settings().approval_mode());
     let snapshot = match live.as_ref() {
-        Some(live) => live.agent.session_manager().snapshot().await,
+        Some(live) => live.agent.session().snapshot().await,
         None => None,
     };
     drop(live);
@@ -2173,7 +2187,7 @@ async fn cold_preset_without_sdk_configuration_remains_deferred() {
         ConversationApprovalMode::Full
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-    let mode = live.agent.approval_mode();
+    let mode = live.agent.settings().approval_mode();
     drop(live);
     service.shutdown().await.unwrap();
     assert_eq!(mode, Some(ProviderApprovalMode::Full));
@@ -2291,6 +2305,61 @@ async fn raising_to_full_mid_turn_allows_each_waiting_review_once_as_the_modes_a
 }
 
 #[tokio::test]
+async fn a_full_raise_allows_a_review_that_is_still_being_saved() {
+    let (hold, held) = tokio::sync::watch::channel(true);
+    let storage = Arc::new(super::faulty_storage::FaultyStorage {
+        fault: super::faulty_storage::Fault::HoldsReviews { held },
+        inner: Arc::new(InMemoryStorage::new()),
+    });
+    let summaries = Arc::new(MemorySummaries::default());
+    let (service, provider, _, _, _) = mode_fixture_with_storage(summaries, storage);
+    provider.request_permission.store(1, Ordering::SeqCst);
+    provider.answer_succeeds.store(true, Ordering::SeqCst);
+    let (finish, gate) = oneshot::channel();
+    *provider.permission_gate.lock().unwrap() = Some(gate);
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    let created = service.create(id.clone(), caller(), RequestedConversation::default());
+    created.await.unwrap();
+    let asks = SubmittedMessage {
+        text: "change files".into(),
+        ..SubmittedMessage::default()
+    };
+    let sent = service.submit(
+        id.clone(),
+        caller(),
+        "saving".into(),
+        asks,
+        SubmissionMode::Queue,
+    );
+    sent.await.unwrap();
+    let live = service.resolve(&id, &caller()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while live.permissions().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let view = service.read(id.clone(), caller()).await.unwrap();
+    assert!(view.permissions.is_empty());
+    let raising = tokio::spawn({
+        let (service, id) = (service.clone(), id.clone());
+        async move {
+            let full = ConversationApprovalMode::Full;
+            service.set_approval_mode(id, caller(), full).await
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(provider.permission_answers.lock().unwrap().is_empty());
+    hold.send(false).unwrap();
+    raising.await.unwrap().unwrap();
+    assert_eq!(provider.permission_answers.lock().unwrap().len(), 1);
+    let _ = finish.send(());
+    drop(live);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_review() {
     let (service, provider, _, _, _) = mode_fixture();
     let (id, finish) = two_waiting_reviews(&service, &provider).await;
@@ -2298,7 +2367,7 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
     provider.answer_succeeds.store(false, Ordering::SeqCst);
     *provider.answer_failure.lock().unwrap() = Some((
         AgentError::AuditFailure,
-        nessa_sdk::application::agent_execution::permissions::PermissionSelectionState::Pending,
+        nessa_agent_ports::agent_execution::permissions::PermissionSelectionState::Pending,
     ));
     let raiser = caller();
     let raise =
@@ -2306,10 +2375,9 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
     let audit_failed = |raised: &Result<ConversationApprovalMode, ConversationError>| {
         matches!(
             raised,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::AuditFailure,
-                ..
-            })
+            Err(ConversationError::PermissionAnswer(
+                ReviewError::Unrecorded { .. }
+            ))
         )
     };
     let raised = raise().await;

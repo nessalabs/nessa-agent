@@ -9,6 +9,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { settleTurn } from "../group-turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const ASK_ARGS = {
   question: "Move this chat to the team?",
@@ -40,25 +41,29 @@ export default story(
     const bea = await people.bea.client()
     const carl = await people.carl.client()
 
-    const before = await owner.groups.list()
-    const root = before.groups.find((each) => each.parentId === null)
+    const before = await owner.organization.listGroups()
+    const root = before.items.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
     assert.ok(people.bea.membershipId && people.carl.membershipId)
-    const team = await owner.groups.create(before.revision, root.id, `ask-move-${seed}`)
-    const afterBea = await owner.groups.addMember(
-      team.revision,
-      team.groupId,
-      people.bea.membershipId,
-    )
-    await owner.groups.addMember(
-      afterBea.revision,
-      team.groupId,
-      people.carl.membershipId,
-    )
+    const team = await owner.organization.createGroup({
+      ifRevision: before.revision,
+      parentId: root.groupId,
+      name: `ask-move-${seed}`,
+    })
+    const afterBea = await owner.organization.addGroupMember({
+      ifRevision: team.revision,
+      groupId: team.groupId,
+      membershipId: people.bea.membershipId,
+    })
+    await owner.organization.addGroupMember({
+      ifRevision: afterBea.revision,
+      groupId: team.groupId,
+      membershipId: people.carl.membershipId,
+    })
 
     const conversationId = randomUUID()
-    await carl.conversation.create({
-      conversationId,
+    await newChat(carl, {
+      sessionId: conversationId,
       agent: agents.codex.kind,
     })
     const asking = `own ask before transfer ${seed}`
@@ -78,12 +83,12 @@ export default story(
         { do: "end" },
       ],
     })
-    await carl.conversation.submit(carl.conversation.prepare(conversationId, asking))
+    await sendText(carl, conversationId, asking)
     assert.equal(await settleTurn(carl, conversationId, asking, abort), "completed")
 
     const rowOf = async (client: PersonClient) =>
-      (await client.conversation.list({})).conversations.find(
-        (each) => each.conversationId === conversationId,
+      (await client.sessions.list()).items.find(
+        (each) => each.sessionId === conversationId,
       )
 
     const ownAsk = await waitFor(
@@ -94,11 +99,10 @@ export default story(
     )
     assert.ok(ownAsk, "a question in the person's own chat is on their row")
 
-    await carl.channels.transfer({
-      requestId: `${conversationId}-to-group`,
-      conversationId,
-      to: { kind: "group", id: team.groupId },
-    })
+    await carl.organization.setOwner(
+      { sessionId: conversationId, to: { kind: "group", id: team.groupId } },
+      { requestId: `${conversationId}-to-group` },
+    )
 
     assert.equal(
       (await rowOf(carl))?.ask?.askId,
@@ -106,7 +110,7 @@ export default story(
       "the question stays with its asker after moving the chat to the group",
     )
     assert.equal(
-      (await carl.conversation.decisions(conversationId)).decisions.length,
+      (await carl.sessions.listDecisions({ sessionId: conversationId })).items.length,
       1,
       "the asker still lists their decision after the chat moved",
     )

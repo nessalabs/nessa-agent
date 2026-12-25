@@ -17,7 +17,7 @@ Sources:
 
 ## Decisions
 
-- Cedar decides, through the policy every other app call meets. `tab.open` is
+- Cedar decides, through the policy every other app call meets. `window.openTab` is
   one more method of the app's own session. The window never decides that an
   app may open something; it opens only what an answer allowed.
 - An app opens a tab only from a press: each press in its page lets it open one
@@ -72,7 +72,7 @@ stateDiagram-v2
     NoPress --> NoPress: the page asks for a tab, refused
     Asking --> Opened: the gateway says yes, and the page is still there
     Asking --> Told: the gateway says no, and the person is told why
-    Asking --> Dropped: the page has gone
+    Asking --> Dropped: the page has gone, or gave the ask up before it was sent
     Opened --> [*]
     Told --> [*]
     Dropped --> [*]
@@ -84,6 +84,7 @@ stateDiagram-v2
 | Ask with no press, or a second ask on one press | refused, `app_tab_needs_press`, nothing sent |
 | Press, 30 seconds, ask | refused, `app_tab_needs_press`, nothing sent |
 | Press, ask, the page is replaced, yes | nothing opens |
+| Press, ask, the page gives it up while the session opens | the ask is dropped; nothing opens and nobody is told |
 | Yes to a chat the window hasn't listed, the page is replaced, the chat is listed | nothing opens |
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
@@ -92,7 +93,7 @@ stateDiagram-v2
 
 ## Requirements
 
-- **APPTAB-001**: `tab.open` runs only on an app's own session, and Cedar admits it only when the app holds the right `workspace.change` ([what a plugin may do](../gateway/plugin-rights.md)). A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `app_tab_not_its_own`. Without the right every opening is refused `app_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
+- **APPTAB-001**: `window.openTab` runs only on an app's own session, and Cedar admits it only when the app holds the right `window.change` ([what a plugin may do](../gateway/plugin-rights.md)). A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `plugin_tab_not_its_own`. Without the right every opening is refused `plugin_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
   Required scenarios: tab-allowed, tab-permission-off, tab-not-its-own, person-session-refused
 - **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a press going unused for its time, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
   Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why
@@ -100,7 +101,7 @@ stateDiagram-v2
   Required scenarios: person-told-why, unasked-is-quiet
 - **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page where one fits. A chat has one tab in the whole window. The app's page keeps running while another tab is in front. Asking for a new task there starts one on the list of all tasks.
   Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind, beside-the-pane, one-tab-per-chat, main-chat-stays, new-task
-- **APPTAB-005** [property]: What a place may open is the last answer the app's open session got. When the session ends, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
+- **APPTAB-005** [property]: What a place may open is the last answer the app's open session got, also while that session reconnects. When the session ends or does not come back, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
   Required scenarios: permission-off-forgets, uninstall-closes-the-place, link-after-the-session
 
 ## Cost

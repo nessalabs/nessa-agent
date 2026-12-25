@@ -413,13 +413,6 @@
   color: var(--foreground);
 }
 
-.settings-footer {
-  border-top: 1px solid var(--settings-hairline);
-  margin-inline: calc(-1 * var(--desktop-gutter)) 0;
-  padding-inline-start: calc(var(--desktop-gutter) + var(--desktop-identity-inset));
-  padding-top: 6px;
-}
-
 .settings-result {
   padding-top: 6px;
   padding-bottom: 6px;
@@ -915,6 +908,24 @@ html
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.settings-row-actions[data-working] {
+  position: relative;
+}
+
+.settings-row-actions[data-working] > button[data-row-control] {
+  color: transparent;
+}
+
+.settings-row-actions[data-working] > .desktop-working {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: max-content;
+  height: max-content;
+  margin: auto;
+  pointer-events: none;
 }
 
 /*
@@ -1746,11 +1757,13 @@ html
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
-.settings-boat-note a {
+.settings-boat-note a,
+.settings-machines-note a {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-[data-compute-dialog] .settings-boat-fields .settings-input {
+[data-compute-dialog] .settings-boat-fields .settings-input,
+[data-away-key-dialog] .settings-boat-fields .settings-input {
   flex: 1 1 0;
 }
 .settings-boat-note.settings-decisions-problem {
@@ -1762,7 +1775,8 @@ html
     flex-direction: column;
   }
   .settings-boat-fields .settings-input,
-  [data-compute-dialog] .settings-boat-fields .settings-input {
+  [data-compute-dialog] .settings-boat-fields .settings-input,
+  [data-away-key-dialog] .settings-boat-fields .settings-input {
     flex: none;
   }
 }

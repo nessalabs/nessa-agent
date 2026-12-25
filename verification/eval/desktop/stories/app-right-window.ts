@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld, installedApp } from "../apps.ts"
 import { refusal, settled } from "../conversations.ts"
 import { WINDOW_CONTROL_AUDIT, type AuditRecord } from "../records/audit.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SIDEBAR = "#workspace-sidebar"
 
@@ -17,26 +18,24 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const { page } = await people.owner.window("chromium")
-    const { app: opener } = await installedApp(world, owner, "opener", [
-      "workspace.change",
-    ])
+    const { app: opener } = await installedApp(world, owner, "opener", ["window.change"])
     const { app: reader } = await installedApp(world, owner, "reader", [
-      "workspace.read.everywhere",
+      "window.read.everywhere",
     ])
     const { app: arranger, principal } = await installedApp(world, owner, "arranger", [
-      "chats.change",
-      "workspace.change.everywhere",
+      "sessions.change",
+      "window.change.everywhere",
     ])
     try {
-      assert.equal(await refusal(opener.workspace.read()), "forbidden")
+      assert.equal(await refusal(opener.window.get()), "not_allowed")
       await waitFor(
-        async () => (await reader.workspace.read()).windows.length,
+        async () => (await reader.window.get()).windows.length,
         (open) => open === 1,
         abort,
         "the plugin to see the person's one window",
       )
       const fold = { kind: "sidebar", open: false } as const
-      assert.equal(await refusal(reader.workspace.arrange(fold)), "forbidden")
+      assert.equal(await refusal(reader.window.arrange({ action: fold })), "not_allowed")
 
       const hidden = () =>
         page.evaluate(
@@ -44,7 +43,7 @@ export default story(
           SIDEBAR,
         )
       assert.notEqual(await hidden(), "true")
-      await arranger.workspace.arrange(fold)
+      await arranger.window.arrange({ action: fold })
       await waitFor(
         hidden,
         (value) => value === "true",
@@ -53,41 +52,41 @@ export default story(
       )
 
       const chat = randomUUID()
-      const project = (await owner.apps.installed()).find(
-        (each) => each.appId === "arranger",
+      const project = (await owner.plugins.list()).items.find(
+        (each) => each.pluginId === "arranger",
       )?.setup?.projectId
       assert.ok(project, "setup made the plugin's own project")
-      await arranger.conversation.create({
-        conversationId: chat,
+      await newChat(arranger, {
+        sessionId: chat,
         agent: AGENT,
-        channelId: project,
+        projectId: project,
       })
-      await arranger.conversation.submit(
-        arranger.conversation.prepare(chat, "in my project"),
-      )
+      await sendText(arranger, chat, "in my project")
       assert.equal(await settled(arranger, chat, "in my project", abort), "completed")
       await waitFor(
         () =>
           refusal(
-            arranger.workspace.arrange({
-              kind: "open_conversation",
-              conversationId: chat,
-              place: "beside",
+            arranger.window.arrange({
+              action: {
+                kind: "open_session",
+                sessionId: chat,
+                place: "beside",
+              },
             }),
           ),
         (answer) => {
-          assert.ok(["allowed", "conversation_not_listed"].includes(answer), answer)
+          assert.ok(["allowed", "session_not_listed"].includes(answer), answer)
           return answer === "allowed"
         },
         abort,
         "the window to list the plugin's new chat and open it",
       )
       const shown = async () =>
-        (await reader.workspace.read()).windows
+        (await reader.window.get()).windows
           .flatMap(({ window }) => window.columns.flatMap((column) => column.panes))
-          .filter((pane) => pane.item.conversationId === chat).length
+          .filter((pane) => pane.item.sessionId === chat).length
       assert.equal(await shown(), 1, "the chat is on screen")
-      await arranger.workspace.closePane(chat)
+      await arranger.window.closePane({ sessionId: chat })
       assert.equal(await shown(), 0, "its pane is closed")
 
       const closed = (await world.records.read<AuditRecord>(WINDOW_CONTROL_AUDIT))

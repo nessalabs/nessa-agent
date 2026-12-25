@@ -15,6 +15,7 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-auth/src/application/session.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/sign_in.rs
   - protocol/defaults/hosted-sign-in-return.json
   - protocol/fixtures/hosted-redirect-refusals.json
   - src-tauri/src/hosted_sign_in.rs
@@ -86,9 +87,9 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
    - the desktop window in a browser: `hosted-return.html` on the window's own origin, which hands the address back on a `BroadcastChannel`. Every sign-in in the browser shares that channel, so each one takes only an address whose `state` is its own request's: a cancelled or parallel sign-in's answer never ends another;
    - the gateway's own web window: the window's address, `/?gateway`, which the gateway serves the window at with the provider's answer appended. The gateway serves its window only on loopback today (on this machine or over an SSH forward); serving it on a hosted gateway's public https origin is a later phase (P2-H), and this return needs no change there;
    - the CLI: the same documented loopback port from `protocol/defaults/hosted-sign-in-return.json` when free (falling back to an ephemeral loopback port if occupied), opened by `nessa login URL`. It keeps the tokens in a private file under the gateway's origin, and `nessa call --gateway URL` refreshes them on use, before it connects. A refresh holds that gateway's tokens from its read through the provider's answer to its write, so two processes never spend the same refresh token and a `nessa logout` or `nessa login` waits for the refresh rather than being undone by it ([holding a client's hosted tokens](auth-hosted-token-holder.md)). The desktop keeps a renewal only for the gateway entry that started it; a renewal that lands after that entry was removed or added again writes nothing. A desktop sign-in is one attempt, and a cancel stops it before it adds the gateway.
-   - the phone: the system's ephemeral web sign-in sheet, which returns on the app's own redirect address. The phone runs the CLI's Rust sign-in (`NativeHostedGateway` in nessa-device-client), keeps the tokens in a Keychain item under the gateway's origin, and connects over the gateway's `/session` WebSocket, which a loopback bridge (`nessa-client-core/src/hosted_link.rs`) turns into the same frames its paired-gateway session reads. `session.refresh` is an ordinary request on that session.
-3. It sends the token the discovery names (`presentedToken`) to `session.authenticate` on the same origin, and to nothing else. That is the ID token for plain OIDC. WorkOS names the organization (`org_id`) only in its access token, whose `aud` is the client id, so a WorkOS gateway asks for the access token. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
-4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued, and an older token handed in late never moves it earlier.
+   - the phone: the system's ephemeral web sign-in sheet, which returns on the app's own redirect address. The phone runs the CLI's Rust sign-in (`NativeHostedGateway` in nessa-device-client), keeps the tokens in a Keychain item under the gateway's origin, and connects over the gateway's `/connection` WebSocket, which a loopback bridge (`nessa-client-core/src/hosted_link.rs`) turns into the same frames its paired-gateway session reads. `connection.refresh` is an ordinary request on that session.
+3. It sends the token the discovery names (`presentedToken`) to `connection.authenticate` on the same origin, and to nothing else. That is the ID token for plain OIDC. WorkOS names the organization (`org_id`) only in its access token, whose `aud` is the client id, so a WorkOS gateway asks for the access token. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
+4. Before the token expires it signs in again silently (refresh token) and calls `connection.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued, and an older token handed in late never moves it earlier.
 
 The gateway verifies the token: the issuer exactly, the signature from the issuer's published keys, `aud` naming the audience the presented token is issued for (an ID token: the gateway's client id; a WorkOS access token: the environment's client id or the requested resource, set by `NESSA_IDENTITY_TOKEN_AUDIENCE`, with `client_id` naming the gateway's application), the organization claim naming this deployment's organization (`Tenancy::Claim`; a deployment that has the issuer to itself reads no such claim, `Tenancy::WholeIssuer`, see [membership sources](auth-membership-sources.md)), and the token not expired. A token whose `aud` also names other audiences must name the client id as `azp`. A provider environment shared by two deployments of different organizations is kept apart by the organization claim; two deployments of the same organization in one environment (staging and production) must each register their own client id: a token for one is never accepted by the other.
 
@@ -98,18 +99,18 @@ Then the registry decides, by the deployment's membership source (`MembershipSou
 
 Admin powers are not a property of the socket: every request is authorized by Cedar against the registry snapshot current at that request, so a role the feed changed applies to the next request after the write.
 
-`session.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it. If verification succeeds but the gateway cannot return the complete renewed session, it closes the connection. The client signs in again.
+`connection.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it. If verification succeeds but the gateway cannot return the complete renewed session, it closes the connection. The client signs in again.
 
 ```mermaid
 stateDiagram-v2
     [*] --> SignedOut
-    SignedOut --> Open: session.authenticate [token verified, membership active or unknown] / deadline = token expiry
-    SignedOut --> SignedOut: session.authenticate [membership removed] / refuse unauthorized
-    Open --> Open: session.refresh [token verified, membership active] / deadline = new token expiry
+    SignedOut --> Open: connection.authenticate [token verified, membership active or unknown] / deadline = token expiry
+    SignedOut --> SignedOut: connection.authenticate [membership removed] / refuse unauthorized
+    Open --> Open: connection.refresh [token verified, membership active] / deadline = new token expiry
     Open --> Closed: re-check each second [membership inactive] / close authorization_lost
     Open --> Closed: deadline passes / close credential_expired
     Open --> Closed: leader change / client reconnects with its token
-    Closed --> Open: session.authenticate on the new leader [token still valid]
+    Closed --> Open: connection.authenticate on the new leader [token still valid]
 ```
 
 ## How fast access ends

@@ -477,10 +477,6 @@ impl StandInPages {
         self.gate.add_permits(calls);
     }
 
-    pub async fn someone_waits(&self) {
-        self.waiting.notified().await;
-    }
-
     async fn serve<Out>(
         &self,
         method: &'static str,

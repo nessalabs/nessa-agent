@@ -234,7 +234,11 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     const project = Object.hasOwn(workspace.terminals, item.terminalId)
       ? workspace.terminals[item.terminalId]?.channelId
       : undefined
-    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+    if (
+      project === undefined ||
+      isDefaultChannel(project) ||
+      !workspace.channels.some((each) => each.id === project)
+    )
       return null
     return { kind: "terminal", project, terminalId: item.terminalId }
   }

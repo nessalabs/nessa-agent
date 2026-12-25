@@ -23,11 +23,11 @@ export default story(
       })
       const admin = await people.owner.client()
       await signInToPages(admin, abort)
-      const { code } = await admin.vault.makeRecoveryCode()
-      await admin.vault.confirmRecoveryCode(code)
-      await admin.accountKey.create({ requestId: "make" })
+      const { code } = await admin.account.createVaultRecoveryCode()
+      await admin.account.confirmVaultRecoveryCode({ code })
+      await admin.cloud.createAccountKey({}, { requestId: "make" })
       await waitFor(
-        () => admin.accountKey.status(),
+        () => admin.cloud.getAccountKeyStatus(),
         (status) => status.state === "ready",
         abort,
         "the account key to be ready",
@@ -60,13 +60,13 @@ export default story(
       assert.ok(made)
       assert.deepEqual(others, [], "one press makes one page")
       const read = async () => {
-        const { summary } = (await owner.pages.read({ pageId: made.page })).page
+        const { summary } = (await owner.cloud.getPage({ pageId: made.page })).page
         assert.equal(summary.access, "link")
         assert.ok(summary.link)
         const [address, key] = summary.link.split("#key=")
         assert.ok(address?.startsWith(`${made.url}_nessa/link/`), summary.link)
         assert.ok(key)
-        return { address, key, change: summary.change }
+        return { address, key, change: summary.revision }
       }
       const first = await read()
       const live = cloud.live(made.page)

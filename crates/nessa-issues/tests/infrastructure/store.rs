@@ -62,6 +62,7 @@ fn draft(title: &str) -> NewIssue {
             kind: EntryKind::Event(opened),
         },
         only_if: crate::application::Opening::InNessaProject,
+        asked: None,
     }
 }
 
@@ -303,7 +304,8 @@ async fn a_thread_appends_only_while_it_holds_the_place_it_was_permitted_on() {
             .append(
                 owner("a"),
                 post("t1"),
-                crate::application::Appender::Thread(lead_post("t1"))
+                crate::application::Appender::Thread(lead_post("t1")),
+                None
             )
             .await
             .unwrap(),
@@ -324,6 +326,7 @@ async fn a_thread_appends_only_while_it_holds_the_place_it_was_permitted_on() {
             owner("a"),
             post("t1"),
             crate::application::Appender::Thread(lead_post("t1")),
+            None,
         )
         .await
         .unwrap()
@@ -546,7 +549,13 @@ async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_
             });
         }
         let changed: std::collections::HashSet<_> = store
-            .changed_since(owner("a"), Some(project.clone()), start.change_seq, 10_000)
+            .changed_since(
+                owner("a"),
+                Some(project.clone()),
+                start.change_seq,
+                only(0, None),
+                10_000,
+            )
             .await
             .unwrap()
             .into_iter()
@@ -656,6 +665,7 @@ async fn a_comment_through_a_share_is_written_and_owes_the_lead_nothing() {
             owner("a"),
             entry.clone(),
             crate::application::Appender::Shared,
+            None,
         )
         .await
         .unwrap()
@@ -717,7 +727,7 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
     };
     let owed = comment("please look");
     store
-        .append(owner("a"), owed.clone(), surface.clone())
+        .append(owner("a"), owed.clone(), surface.clone(), None)
         .await
         .unwrap()
         .unwrap();
@@ -763,7 +773,7 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
         .await
         .unwrap());
     store
-        .append(owner("a"), comment("anyone?"), surface)
+        .append(owner("a"), comment("anyone?"), surface, None)
         .await
         .unwrap()
         .unwrap();
@@ -850,24 +860,33 @@ async fn a_closed_issue_commented_on_after_the_cutoff_is_in_the_closed_page() {
             crate::application::Appender::Person {
                 surface: "credential".to_owned(),
             },
+            None,
         )
         .await
         .unwrap()
         .unwrap();
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(50), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(50)),
+            10,
+        )
         .await
         .unwrap();
-    assert_eq!(
-        page.issues.len(),
-        1,
-        "closed before the cutoff, written after it"
-    );
+    assert_eq!(page.len(), 1, "closed before the cutoff, written after it");
     let later = store
-        .by_number(owner("a"), Some(project), 0, Some(101), 10)
+        .changed_since(
+            owner("a"),
+            Some(project),
+            0,
+            only(u64::from(u32::MAX), Some(101)),
+            10,
+        )
         .await
         .unwrap();
-    assert!(later.issues.is_empty());
+    assert!(later.is_empty());
 }
 
 async fn move_under(store: &LocalIssueStore, id: &IssueId, parent: Option<&IssueId>, now: i64) {
@@ -913,23 +932,39 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
         .await
         .unwrap()
         .unwrap();
-    let closed_in = |page: &crate::application::NumberPage| {
-        page.issues.iter().any(|issue| issue.id == parent.id)
-    };
+    let closed_in = |page: &[Issue]| page.iter().any(|issue| issue.id == parent.id);
     move_under(&store, &child.id, Some(&parent.id), 100).await;
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(50), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(50)),
+            10,
+        )
         .await
         .unwrap();
     assert!(closed_in(&page), "a child moved in after the cutoff");
     move_under(&store, &child.id, None, 200).await;
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(150), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(150)),
+            10,
+        )
         .await
         .unwrap();
     assert!(closed_in(&page), "a child moved out after the cutoff");
     let later = store
-        .by_number(owner("a"), Some(project), 0, Some(201), 10)
+        .changed_since(
+            owner("a"),
+            Some(project),
+            0,
+            only(u64::from(u32::MAX), Some(201)),
+            10,
+        )
         .await
         .unwrap();
     assert!(!closed_in(&later));
@@ -948,7 +983,7 @@ fn a_file_keyed_by_person_only_is_refused_by_its_version() {
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (3, 9));
+            assert_eq!((found, expected), (3, 10));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),
@@ -1019,7 +1054,8 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
             .append(
                 owner("a"),
                 comment(),
-                crate::application::Appender::Thread(post)
+                crate::application::Appender::Thread(post),
+                None
             )
             .await
             .unwrap(),
@@ -1052,6 +1088,7 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
             owner("a"),
             comment(),
             crate::application::Appender::Thread(decided(ThreadAction::Post, &led)),
+            None,
         )
         .await
         .unwrap()
@@ -1263,7 +1300,7 @@ async fn every_project_counts_its_open_issues_and_pages_and_follows_them_all() {
     );
 
     let changed: Vec<_> = store
-        .changed_since(owner("a"), None, start.change_seq, 64)
+        .changed_since(owner("a"), None, start.change_seq, only(0, None), 64)
         .await
         .unwrap()
         .into_iter()
@@ -1271,28 +1308,27 @@ async fn every_project_counts_its_open_issues_and_pages_and_follows_them_all() {
         .collect();
     assert_eq!(changed, ["One", "Two", "Three", "Four"]);
 
-    let open = store.by_number(owner("a"), None, 0, None, 2).await.unwrap();
-    assert_eq!(
-        open.issues
-            .iter()
-            .map(|issue| issue.title.as_str())
-            .collect::<Vec<_>>(),
-        ["One", "Two"]
-    );
-    assert!(!open.complete);
-    let rest = store
-        .by_number(owner("a"), None, open.issues[1].number.get(), Some(0), 10)
+    let head = store.head(owner("a")).await.unwrap().change_seq;
+    let titles = |issues: Vec<Issue>| -> Vec<String> {
+        issues
+            .into_iter()
+            .map(|issue| issue.title.as_str().to_owned())
+            .collect()
+    };
+    let open = store
+        .changed_since(owner("a"), None, start.change_seq, only(head, None), 2)
         .await
         .unwrap();
-    assert_eq!(
-        rest.issues
-            .iter()
-            .map(|issue| issue.title.as_str())
-            .collect::<Vec<_>>(),
-        ["Three", "Four"],
-        "a closed issue changed after the cutoff is paged too"
-    );
-    assert!(rest.complete);
+    let place = open[1].change_seq;
+    assert_eq!(titles(open), ["One", "Two"]);
+    for (old, rest) in [
+        (only(head, None), vec!["Three"]),
+        (only(head, Some(0)), vec!["Three", "Four"]),
+        (only(head - 1, None), vec!["Three", "Four"]),
+    ] {
+        let told = store.changed_since(owner("a"), None, place, old, 10).await;
+        assert_eq!(titles(told.unwrap()), rest, "{old:?}");
+    }
 }
 
 fn brief_states(store: &LocalIssueStore) -> Vec<(i64, String, String)> {
@@ -1698,7 +1734,7 @@ async fn spec_plugin_010_a_store_from_before_apps_keeps_its_issues_and_takes_an_
     nessa_local_database::rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch(
-            "ALTER TABLE issues DROP COLUMN created_by_app; \
+            "ALTER TABLE issues DROP COLUMN asked; ALTER TABLE entries DROP COLUMN asked; ALTER TABLE issues DROP COLUMN created_by_app; \
              ALTER TABLE entries DROP COLUMN author_app; \
              PRAGMA user_version = 8;",
         )
@@ -1755,4 +1791,101 @@ async fn spec_plugin_010_an_app_is_stored_only_beside_a_person() {
     assert!(insert("person", "p").is_ok());
     assert!(actor_via("thread", "t", Some("student-workspace")).is_err());
     assert!(actor_via("person", "p", Some("Not An App")).is_err());
+}
+
+fn only(until: u64, since: Option<i64>) -> crate::application::OldClosed {
+    crate::application::OldClosed { until, since }
+}
+
+fn named(id: &IssueId, asked: &[u8]) -> NewIssue {
+    let mut new = draft("Named by its caller");
+    new.issue.id = id.clone();
+    new.opened.issue = id.clone();
+    new.asked = Some(AskedFor::of(asked));
+    new
+}
+
+#[tokio::test]
+async fn spec_manage_001_the_same_named_issue_twice_is_one_issue() {
+    let (_directory, store) = store();
+    let id = IssueId::mint();
+    let lookup = |who: &'static str, asked: &'static [u8]| {
+        store.made_before(owner(who), id.clone(), AskedFor::of(asked))
+    };
+    assert_eq!(lookup("a", b"one").await.unwrap(), None);
+    let made = store.create(owner("a"), named(&id, b"one")).await.unwrap();
+    let made = made.unwrap();
+    let again = store.create(owner("a"), named(&id, b"one")).await.unwrap();
+    assert_eq!(again.unwrap(), made);
+    assert_eq!(lookup("a", b"one").await.unwrap(), Some(Ok(made.clone())));
+    for (who, asked) in [("a", b"two"), ("b", b"one")] {
+        assert_eq!(
+            store.create(owner(who), named(&id, asked)).await.unwrap(),
+            Err(CommitRefusal::Reused)
+        );
+        assert_eq!(
+            lookup(who, asked).await.unwrap(),
+            Some(Err(CommitRefusal::Reused))
+        );
+    }
+    let entries = store
+        .entries(owner("a"), id.clone(), None, 8)
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    let minted = draft("Named by Nessa");
+    let taken = minted.issue.id.clone();
+    store.create(owner("a"), minted).await.unwrap().unwrap();
+    assert_eq!(
+        store
+            .create(owner("a"), named(&taken, b"one"))
+            .await
+            .unwrap(),
+        Err(CommitRefusal::Reused)
+    );
+}
+
+#[tokio::test]
+async fn spec_manage_002_the_same_named_comment_twice_is_one_comment() {
+    let (_directory, store) = store();
+    let mut led = draft("Led");
+    led.issue.lead = Some(Assignment {
+        id: None,
+        thread: thread("t1"),
+        role: Role::Lead,
+        started_at: 10,
+    });
+    let issue = store.create(owner("a"), led).await.unwrap().unwrap();
+    let other = store.create(owner("a"), draft("Other")).await.unwrap();
+    let other = other.unwrap();
+    let id = EntryId::mint();
+    let say = |on: &Issue, at: i64, asked: &'static [u8]| {
+        let comment = Entry {
+            id: id.clone(),
+            issue: on.id.clone(),
+            at,
+            author: Actor::Person(PrincipalId::new("a").unwrap()),
+            kind: EntryKind::Comment {
+                body: crate::domain::CommentBody::new("Once").unwrap(),
+                intent: crate::domain::Intent::Note,
+                decision: None,
+            },
+        };
+        let person = crate::application::Appender::Person {
+            surface: "credential".to_owned(),
+        };
+        store.append(owner("a"), comment, person, Some(AskedFor::of(asked)))
+    };
+    let said = say(&issue, 50, b"one").await.unwrap().unwrap();
+    assert_eq!(say(&issue, 60, b"one").await.unwrap().unwrap(), said);
+    assert_eq!(said.at, 50);
+    for (on, asked) in [(&issue, b"two"), (&other, b"one")] {
+        assert_eq!(
+            say(on, 70, asked).await.unwrap(),
+            Err(CommitRefusal::Reused)
+        );
+    }
+    let kept = store.entries(owner("a"), issue.id.clone(), None, 8).await;
+    assert_eq!(kept.unwrap().len(), 2);
+    assert_eq!(outbox_states(&store).len(), 1);
 }

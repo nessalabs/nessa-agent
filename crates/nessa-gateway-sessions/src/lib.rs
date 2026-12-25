@@ -1,0 +1,60 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
+mod answering;
+mod area;
+mod attachments;
+mod changes;
+#[cfg(feature = "contract-tests")]
+pub mod contract_tests;
+mod conversation_service;
+mod decisions;
+mod door;
+mod failed;
+mod no_conversations;
+mod permission_rules;
+mod project_rules;
+mod projects;
+mod reading;
+mod refusals;
+mod reply_styles;
+mod room;
+mod running;
+mod sending;
+#[cfg(feature = "contract-tests")]
+pub mod stand_ins;
+mod standings;
+mod upkeep;
+pub mod voice;
+mod webhook_places;
+
+pub use answering::{AnsweringArea, Asked, Questions, Range, Reviews, Shown};
+pub use area::SessionsArea;
+pub use attachments::{AttachmentsArea, Piece, ServiceUploads, UploadDoor, Uploads};
+pub use changes::{ChangesArea, ChangesRefused, ChatChanges};
+pub use conversation_service::{
+    CatalogRules, ServiceAnswers, ServiceChanges, ServiceDecisions, ServiceHistory,
+    ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning, ServiceSending,
+    ServiceUpkeep, SourcesOfIssues,
+};
+pub use decisions::{
+    ChatDecisions, DecisionHelper, DecisionHistory, DecisionsArea, Explanation, LogPage,
+};
+pub use door::{ChatDoor, Commanded, Opened, Shut};
+pub use failed::Failed;
+pub use no_conversations::NoConversations;
+pub use permission_rules::{KeptRules, PermissionRulesArea, RulesFailed};
+pub use project_rules::{ProjectRulesArea, RulesAsked, RulesOfProjects};
+pub use projects::{
+    FitIcon, FolderCopies, IssueOrigins, KeptProjects, MadeProjects, NotDone, ProjectsArea, Turn,
+};
+pub use reading::{Between, ChatHistory, ChatViews, Pages, ReadingArea, Unread};
+pub use refusals::{Beside, NotRun};
+pub use reply_styles::{ReplyStyleArea, ReplyStyleChoices, StylesFailed};
+pub use running::{HowItRuns, RunningArea, WaitingTurns};
+pub use sending::{
+    Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SendingArea, SentTurn, Turns,
+};
+pub use standings::{PhoneDoor, Standings};
+pub use upkeep::{ChatUpkeep, UpkeepArea};
+pub use voice::{CallDoor, DecisionsUnread, VoiceArea, WaitingDecisions};
+pub use webhook_places::{Followed, NotPlaced, WebhookPlaces, WebhookPlacesArea};

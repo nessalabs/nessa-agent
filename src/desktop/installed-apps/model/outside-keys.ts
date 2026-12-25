@@ -15,8 +15,8 @@ export interface KeyGrant {
 export interface ListedCredential {
   readonly id: string
   readonly principalId: string
-  readonly revokedAt: number | null
-  readonly issuedAt: number
+  readonly revokedAtSeconds: number | null
+  readonly issuedAtSeconds: number
   readonly grants: readonly { readonly action: string }[]
 }
 
@@ -25,10 +25,7 @@ export type OutsideScope = "health" | "chats"
 
 export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
-const ACTIONS: Record<OutsideScope, readonly string[]> = {
-  health: ["server.read"],
-  chats: ["server.read", "conversation.read", "conversation.write"],
-}
+export type ScopeActions = Readonly<Record<OutsideScope, readonly string[]>>
 
 /** Principals of outside keys start with this; nothing else does. */
 export const OUTSIDE_PRINCIPAL = "outside-app:"
@@ -67,11 +64,11 @@ export function isOutsidePrincipal(principalId: string): boolean {
 }
 
 export function grantsFor(
-  scope: OutsideScope,
+  actions: readonly string[],
   organizationId: string,
   gatewayId: string,
 ): KeyGrant[] {
-  return ACTIONS[scope].map((action) => ({
+  return actions.map((action) => ({
     action,
     resource: { organizationId, id: gatewayId },
   }))
@@ -81,16 +78,21 @@ export function grantsFor(
 export interface OutsideKey {
   readonly credentialId: string
   readonly name: string
-  readonly scope: OutsideScope | "other"
+  readonly scope: OutsideScope | "other" | "outdated"
   readonly issuedAt: number
 }
 
 /** The live outside keys in a credential list, newest first. */
-export function outsideKeysOf(credentials: readonly ListedCredential[]): OutsideKey[] {
+export function outsideKeysOf(
+  credentials: readonly ListedCredential[],
+  outdated: ReadonlySet<string>,
+  scopes: ScopeActions,
+): OutsideKey[] {
   return credentials
     .filter(
       (credential) =>
-        credential.revokedAt === null && isOutsidePrincipal(credential.principalId),
+        credential.revokedAtSeconds === null &&
+        isOutsidePrincipal(credential.principalId),
     )
     .map((credential): OutsideKey => {
       const rest = credential.principalId.slice(OUTSIDE_PRINCIPAL.length)
@@ -99,14 +101,16 @@ export function outsideKeysOf(credentials: readonly ListedCredential[]): Outside
         .map((grant) => grant.action)
         .sort()
         .join(" ")
-      const scope =
-        OUTSIDE_SCOPES.find((each) => [...ACTIONS[each]].sort().join(" ") === actions) ??
-        "other"
+      const scope = outdated.has(credential.id)
+        ? "outdated"
+        : (OUTSIDE_SCOPES.find(
+            (each) => [...scopes[each]].sort().join(" ") === actions,
+          ) ?? "other")
       return {
         credentialId: credential.id,
         name: at < 0 ? "" : rest.slice(at + 1),
         scope,
-        issuedAt: credential.issuedAt,
+        issuedAt: credential.issuedAtSeconds,
       }
     })
     .sort(

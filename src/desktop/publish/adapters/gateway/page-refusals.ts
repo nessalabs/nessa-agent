@@ -1,10 +1,15 @@
 import {
-  NessaPagesError,
-  NessaSessionUnavailableError,
+  CallFailed,
+  cloudLimitOf,
+  failedRun,
   PageErrorCode,
+  publishingPausedForEveryone,
+  Refusal,
+  refusalAmong,
+  refusalCode,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   CloudRefused,
   inRun,
@@ -13,6 +18,7 @@ import {
   type LimitReached,
 } from "../../../cloud/model/refusal"
 import { aHigherPlanHelps } from "../../../cloud/model/usage"
+import { LibraryRefused } from "../../../workspace/model/artifact-library"
 
 type Plain = Exclude<
   CloudRefusal["kind"],
@@ -21,26 +27,25 @@ type Plain = Exclude<
 
 const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLimit }>> =
   {
-    [PageErrorCode.NotAvailableYet]: "not_available",
-    [PageErrorCode.InvalidRequest]: "not_allowed",
+    [PageErrorCode.NotSupported]: "not_available",
     [PageErrorCode.VaultLocked]: "locked",
-    [PageErrorCode.NessaCloudNotConfigured]: "not_available",
-    [PageErrorCode.NessaCloudNotConnected]: "signed_out",
-    [PageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
+    [PageErrorCode.CloudNotSetUp]: "not_available",
+    [PageErrorCode.CloudNotConnected]: "signed_out",
+    [PageErrorCode.CloudUnreachable]: "unavailable",
     [PageErrorCode.AccountKeyMissing]: "account_key_missing",
     [PageErrorCode.UsernameNeeded]: "username_needed",
     [PageErrorCode.ArtifactNotFound]: "gone",
     [PageErrorCode.FolderNotFound]: "place_gone",
     [PageErrorCode.ProjectNotFound]: "place_gone",
     [PageErrorCode.LibraryLimitReached]: { limit: "library" },
-    [PageErrorCode.VersionCap]: { limit: "saved_versions" },
+    [PageErrorCode.VersionLimitReached]: { limit: "saved_versions" },
     [PageErrorCode.UnpublishedVersions]: "unpublished_versions",
     [PageErrorCode.PageNotFound]: "gone",
     [PageErrorCode.ReleaseNotFound]: "gone",
     [PageErrorCode.SaveNotFound]: "gone",
     [PageErrorCode.PersonNotFound]: "gone",
     [PageErrorCode.DraftNotFound]: "gone",
-    [PageErrorCode.StaleChange]: "changed_since",
+    [PageErrorCode.PageChanged]: "changed_since",
     [PageErrorCode.AccessChanged]: "access_changed",
     [PageErrorCode.SharedContentStays]: "shared_content_stays",
     [PageErrorCode.AddressTaken]: "address_taken",
@@ -51,40 +56,59 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.PublishingPaused]: "paused",
     [PageErrorCode.PageStopped]: "page_stopped",
     [PageErrorCode.NotLive]: "not_allowed",
-    [PageErrorCode.NotAllowed]: "not_allowed",
+    [PageErrorCode.PageRoleTooLow]: "not_allowed",
     [PageErrorCode.AlreadyPublished]: "changed_since",
     [PageErrorCode.AlreadyInvited]: "already_invited",
-    [PageErrorCode.NotConfirmed]: "not_allowed",
     [PageErrorCode.PublishUnconfirmed]: "unanswered",
-    [PageErrorCode.RequestConflict]: "not_allowed",
-    [PageErrorCode.PageStorageUnavailable]: "unavailable",
-    [PageErrorCode.PageAuditUnavailable]: "unavailable",
+    [PageErrorCode.RequestReused]: "not_allowed",
+    [PageErrorCode.Unavailable]: "unavailable",
+    [PageErrorCode.AuditUnavailable]: "unavailable",
   }
 
 const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
-  ["forbidden", "not_allowed"],
-  ["unknown_method", "not_available"],
-  ["temporarily_unavailable", "unavailable"],
+  ["not_allowed", "not_allowed"],
+  ["invalid_request", "not_allowed"],
+  ["not_supported", "not_available"],
+  ["busy", "unavailable"],
+])
+
+const unanswered: CloudRefusal = { kind: "unanswered" }
+
+const failures: ReadonlyMap<CallFailed["reason"], CloudRefusal> = new Map([
+  ["not_connected", { kind: "offline" }],
+  ["unreadable", { kind: "malformed" }],
 ])
 
 export function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
-  return inRun(saidBy(cause), cause instanceof NessaPagesError ? cause.runId : undefined)
+  if (cause instanceof LibraryRefused) return libraryRefusal(cause.cause)
+  return inRun(saidBy(cause), failedRun(cause))
+}
+
+function libraryRefusal(cause: unknown): CloudRefusal {
+  const isAnswered = cause instanceof Refusal || cause instanceof CallFailed
+  return isAnswered ? refusalFrom(cause) : { kind: "offline" }
 }
 
 function plainly(kind: Plain): CloudRefusal {
   return { kind } as CloudRefusal
 }
 
+const pageRefusal = refusalAmong(PageErrorCode)
+
+function isRepeatInDoubt(cause: unknown): boolean {
+  return cause instanceof Refusal && cause.repeated && cause.applied === "unknown"
+}
+
 function saidBy(cause: unknown): CloudRefusal {
-  if (cause instanceof NessaSessionUnavailableError) return { kind: "offline" }
-  if (!(cause instanceof NessaPagesError)) return { kind: "unanswered" }
-  if (cause.failure === "not_sent") return { kind: "offline" }
-  if (cause.failure === "malformed") return { kind: "malformed" }
-  if (cause.refusal === undefined)
-    return plainly(beforePages.get(cause.code) ?? "unanswered")
-  if (cause.limit) {
-    const { allowed: most, limit, tierHelps, whileNew, resetsAt } = cause.limit
+  if (cause instanceof CallFailed) return failures.get(cause.reason) ?? unanswered
+  if (isRepeatInDoubt(cause)) return unanswered
+  const refused = pageRefusal(cause)
+  if (refused === undefined)
+    return plainly(beforePages.get(refusalCode(cause)) ?? "unanswered")
+  const reached = cloudLimitOf(cause)
+  if (reached) {
+    const { allowed: most, limit, tierHelps, whileNew, resetsAtMs: resetsAt } = reached
     return {
       kind: "limit_reached",
       limit,
@@ -94,20 +118,16 @@ function saidBy(cause: unknown): CloudRefusal {
       ...(resetsAt === undefined ? {} : { resetsAt }),
     }
   }
-  if (cause.pausedForEveryone !== undefined)
-    return { kind: "paused", forEveryone: cause.pausedForEveryone }
-  const said = refusals[cause.refusal]
+  const forEveryone = publishingPausedForEveryone(cause)
+  if (forEveryone !== undefined) return { kind: "paused", forEveryone }
+  const said = refusals[refused]
   return typeof said === "string"
     ? plainly(said)
     : { kind: "limit_reached", limit: said.limit }
 }
 
-export function isRefusedAs(cause: unknown, ...codes: readonly PageErrorCode[]): boolean {
-  return (
-    cause instanceof NessaPagesError &&
-    cause.refusal !== undefined &&
-    codes.includes(cause.refusal)
-  )
+export function isRefusedAs(cause: unknown, code: PageErrorCode): boolean {
+  return !isRepeatInDoubt(cause) && pageRefusal(cause) === code
 }
 
 function isFull({ used, limit }: NessaCloudUsageAmount): boolean {
@@ -120,7 +140,7 @@ export function firstPublishLimit({
   pages,
   publishesToday,
   tier,
-  readAt,
+  readAtMs: readAt,
 }: NessaCloudUsage): LimitReached | undefined {
   if (isFull(pages))
     return {

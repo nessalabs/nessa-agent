@@ -24,17 +24,17 @@ describe("an app's views", () => {
   it("[APPPANE-001|unit|views-listed] draws the view that asked for the sidebar, else the first", () => {
     expect(asksForSidebar([aside, home])).toBe(true)
     expect(asksForSidebar([aside])).toBe(false)
-    expect(sidebarView({ appId: "notes", views: [aside, home] })).toBe(home)
-    expect(sidebarView({ appId: "notes", views: [aside] })).toBe(aside)
-    expect(sidebarView({ appId: "notes", views: [] })).toBeUndefined()
+    expect(sidebarView({ pluginId: "notes", views: [aside, home] })).toBe(home)
+    expect(sidebarView({ pluginId: "notes", views: [aside] })).toBe(aside)
+    expect(sidebarView({ pluginId: "notes", views: [] })).toBeUndefined()
   })
 
   it("[APPPANE-002|unit|view-in-switcher] offers only what a pane can show, named by the app when untitled", () => {
     expect(
       paneViews([
-        { appId: "notes", views: [home, aside] },
-        { appId: "lab-notes", views: [wholeAppView] },
-        { appId: "runs-a-program", views: [] },
+        { pluginId: "notes", views: [home, aside] },
+        { pluginId: "lab-notes", views: [wholeAppView] },
+        { pluginId: "runs-a-program", views: [] },
       ]),
     ).toEqual([
       {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { PersonClient, RecordReader } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { NAMED_FILE_NUDGE_AUDIT, type AuditRecord } from "./records/audit.ts"
+import { sendText } from "../src/client-steps.ts"
 
 export async function nudgeDecisions(
   records: RecordReader,
@@ -38,8 +39,8 @@ export async function decisionFor(
 }
 
 export async function nudgeTurns(client: PersonClient, conversationId: string) {
-  return (await client.conversation.read(conversationId)).messages.filter((each) =>
-    each.executionId.startsWith("nudge-"),
+  return (await client.sessions.get({ sessionId: conversationId })).messages.filter(
+    (each) => each.turnId.startsWith("nudge-"),
   )
 }
 
@@ -48,11 +49,11 @@ export async function executionOf(
   conversationId: string,
   text: string,
 ): Promise<string> {
-  const turn = (await client.conversation.read(conversationId)).messages.find(
+  const turn = (await client.sessions.get({ sessionId: conversationId })).messages.find(
     (each) => each.userText === text,
   )
   assert.ok(turn, `the turn ${JSON.stringify(text)} is in the chat`)
-  return turn.executionId
+  return turn.turnId
 }
 
 export async function send(
@@ -60,9 +61,9 @@ export async function send(
   conversationId: string,
   text: string,
 ): Promise<ReadonlySet<string>> {
-  const before = await client.conversation.read(conversationId)
-  const seen = new Set(before.messages.map((each) => each.executionId))
-  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  const before = await client.sessions.get({ sessionId: conversationId })
+  const seen = new Set(before.messages.map((each) => each.turnId))
+  await sendText(client, conversationId, text)
   return seen
 }
 

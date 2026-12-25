@@ -5,11 +5,6 @@
 //! conversation is opening, or before, or across a close, is kept all the
 //! same (`docs/design/mcp-app-calls.md`, "A conversation's apps").
 //!
-//! The reviews are gateway-owned, shown in the conversation's `permissions`
-//! beside the agent's, answered through the same `conversation.answer` and
-//! `conversation.cancel`, and each ended exactly once — allowed, denied,
-//! expired, or withdrawn.
-//!
 //! Under the same lock (#390): the context each mount last gave the model,
 //! held until a message admitted while the conversation is idle takes it.
 //! Taken, it leaves the mount at once, and belongs to that message. A
@@ -38,15 +33,15 @@ use super::mcp_apps::{
     McpAppWithdrawal,
 };
 use crate::domain::BrowserTool;
+use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
+use nessa_agent_domain::agent_execution::prompts::{AppModelContext, UserMessage};
+use nessa_product_values::limits::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
     ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
     ConversationPublishAsk, ConversationReviewEntry, ConversationReviewKind,
 };
-use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
-use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
-use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
@@ -149,8 +144,6 @@ pub enum ReviewAsk {
 }
 
 impl ReviewAsk {
-    /// What the review says it asks, in the view (`ConversationPermission.ask`):
-    /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
             Self::RunTool

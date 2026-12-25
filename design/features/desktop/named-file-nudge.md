@@ -101,8 +101,8 @@ Sources, each quoted where a rule below rests on it:
 - [x] `unit` `crates/nessa-conversation/tests/conversation/named_file_nudge_paths.rs`
   (which words of a reply are paths, which created files are candidates, and
   the nudge text the desktop reads).
-- [x] `unit` `crates/nessa-protocol/src/conversation/nudge.rs` (ids and text).
-- [x] `unit` `src/desktop/workspace/model/named-file-nudge.test.ts` (the line
+- [x] `unit` `crates/nessa-session-view/src/nudge.rs` (ids and text).
+- [x] `unit` `src/conversation/model/named-file-nudge.test.ts` (the line
   the window shows, from the shared fixture).
 
 ## Verification
@@ -114,4 +114,4 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/named-file-nudge-failed-turn.ts`
 - `verification/eval/desktop/stories/named-file-nudge-created-document.ts`
 - `crates/nessa-conversation/tests/conversation/named_file_nudge_paths.rs`
-- `src/desktop/workspace/model/named-file-nudge.test.ts`
+- `src/conversation/model/named-file-nudge.test.ts`

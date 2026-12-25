@@ -2,9 +2,11 @@
 
 Two small corrections. Neither adds a state, a second decision about access, or a compatibility path.
 
+This note is from before the gateway said whether a refused command happened. Certainty now comes from the refusal's `applied` ([CALL-011](../../design/features/client/calls.md)), and `rejectedBeforeDispatch` is gone. The table and the sentences hold.
+
 ## #860 — what a caller is told
 
-`NessaConversationMutationError` already types a wire `revoked` and marks it certain (`uncertain` false), because `rejectedBeforeDispatch` says the gateway refused before dispatch. `REFUSALS` has sentences for `revoked_after_save` and `unavailable_after_save` and none for `revoked`, so the caller is told "Conversation command failed".
+A `Refusal` with code `revoked` is certain (`applied` is "no"), because the gateway refused before dispatch. `REFUSALS` has sentences for `revoked_after_save` and `unavailable_after_save` and none for `revoked`, so the caller is told "Conversation command failed".
 
 The sentence comes from the existing `REFUSALS` table, keyed by the typed code. The wire message is not shown. Whether the outcome is certain stays with `rejectedBeforeDispatch`.
 
@@ -19,13 +21,13 @@ The client does not move a grant. It explains the code the gateway already decid
 | `unavailable_after_save` | yes | no | true | The message was saved, then could not be checked because its access record could not be read. Sending it again needs a new message. |
 | unknown code, or a transport failure | unknown | unknown | true | Conversation command failed |
 
-`NessaConversationControlError` reads the same table. A control that arrives with one of these three codes gets that row's sentence and the same `uncertain` value.
+A control reads the same table. One that arrives with one of these three codes gets that row's sentence and the same `uncertain` value.
 
 ### Invariants
 
 1. `REFUSALS` chooses the sentence. `rejectedBeforeDispatch` chooses certainty. The sentence does not decide certainty.
 2. The three access sentences stay distinct. Each names its own timing.
-3. `conversationId`, `requestId`, and `executionId` are the values the caller passed. `retry()` runs that same closure.
+3. `sessionId`, `requestId`, and `turnId` are the values the caller passed. `retry()` runs that same closure.
 4. The wire text is not the sentence. The reproduction's cause message is `"access changed"`; the sentence is the row above.
 5. The desktop reason map stays. `revoked` remains `invalid-request` there. That reason has no panel sentence of its own, so a panel that met this error would show the client sentence. There is one copy of the words.
 

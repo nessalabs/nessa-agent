@@ -5,6 +5,7 @@ import { seededSearch } from "./seeded-load.mjs"
 import {
   costLimits,
   css,
+  githubIssuesPreview,
   keys,
   names,
   selectorFor,
@@ -92,6 +93,29 @@ const libraryActions = (name, act) => ({
   },
   sources: librarySources,
 })
+
+const githubIssues = (name, open) => ({
+  name: `github-issues-${name}`,
+  page: githubIssuesPreview.page,
+  ready: githubIssuesPreview.ready,
+  size: { width: 1200, height: 900 },
+  sources: [
+    "github-issues-preview.html",
+    "src/desktop/github-issues/fixture/",
+    "src/desktop/github-issues/ui/",
+    "nessa-ui-revision",
+  ],
+  open,
+})
+
+async function openGithubIssue(page) {
+  await page.locator(githubIssuesPreview.ready).first().click()
+  await page.locator(githubIssuesPreview.diagram).waitFor()
+  await page
+    .getByRole("button", { name: /expand/i })
+    .first()
+    .waitFor()
+}
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -534,6 +558,22 @@ export const screens = [
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
   },
   {
+    name: "issues-project-settings",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side .issues-side-row", { hasText: "desktop-app" })
+        .first()
+        .click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Project settings…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-settings/"],
+  },
+  {
     name: "chat-menu-plugin-commands",
     page: "/desktop.html",
     ready: css.workspace,
@@ -651,11 +691,13 @@ export const screens = [
         .getByRole("textbox", { name: "Comment on the selection" })
         .fill("Why this order?")
       await pill.getByRole("button", { name: "Add to message" }).click()
-      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().waitFor()
+      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().click()
+      await page.locator("[data-quote-card]").waitFor()
       await page.waitForTimeout(400)
     },
     sources: [
       "src/desktop/ui/composer-quotes.",
+      "src/desktop/ui/quote-card.",
       "src/desktop/workspace/ui/transcript/quote-selection.",
     ],
   },
@@ -1048,7 +1090,7 @@ export const screens = [
       "src/desktop/seeded-window.ts",
       "src/desktop/workspace/ui/transcript/message.tsx",
       "src/desktop/workspace/ui/transcript/chat-pill.css",
-      "src/desktop/workspace/model/named-file-nudge.ts",
+      "src/conversation/model/named-file-nudge.ts",
       "nessa-ui-revision",
     ],
   },
@@ -1072,6 +1114,24 @@ export const screens = [
       "src/desktop/ui/home.tsx",
       "src/desktop/workspace/adapters/in-memory/",
     ],
+  },
+  {
+    name: "composer-pills",
+    page: "/desktop.html",
+    ready: ".desktop-composer [data-composer-field][contenteditable=true]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(".desktop-composer [data-composer-field][contenteditable=true]")
+        .first()
+        .click()
+      await page.keyboard.type(
+        "/code-review @src/composer.tsx against https://github.com/nessalabs/nessa-agent/pull/2430 please",
+      )
+      await page.locator("[data-chip-id]").nth(2).waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/ui/composer-editor", "src/desktop/ui/composer-field."],
   },
   {
     name: "composer-menu",
@@ -1741,7 +1801,7 @@ export const screens = [
       await page
         .locator('[data-plugin="app:lab-notes"] [data-slot="plugin-tile"]')
         .click()
-      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
+      await page.locator('[data-app-permission="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1865,7 +1925,7 @@ export const screens = [
         .first()
         .click()
       await page.locator("[data-plugin-page] [data-plugin-add]").click()
-      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
+      await page.locator('[data-setup-critical="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
@@ -2180,6 +2240,28 @@ export const screens = [
     ],
   },
   {
+    name: "settings-accounts-connect-away-key",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-away-key-narrow",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 480, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
+  },
+  {
     name: "settings-accounts-connect-lambda",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-setting="lambda"][data-compute-state="disconnected"]',
@@ -2231,6 +2313,28 @@ export const screens = [
     ready: "[data-gateway-connect]",
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
+  },
+  ...[1440, 760].map((width) => ({
+    name: `settings-gateways-cloud-boxes-${width}`,
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/cloud-box-rows.tsx",
+      "src/desktop/settings/ui/row-actions.tsx",
+    ],
+  })),
+  {
+    name: "settings-gateways-delete-box",
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
+      await page.locator('[data-row-action="delete"]').click()
+      await page.locator("[data-row-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/question.tsx"],
   },
   {
     name: "settings-gateways-dialog",
@@ -2713,6 +2817,16 @@ export const screens = [
     size: { width: 760, height: 480 },
     sources: ["building-preview.html", "src/desktop/publish/ui/"],
   })),
+  githubIssues("list"),
+  githubIssues("opened", openGithubIssue),
+  githubIssues("diagram", async (page) => {
+    await openGithubIssue(page)
+    await page
+      .getByRole("button", { name: /expand/i })
+      .first()
+      .click()
+    await page.locator("dialog[open]").waitFor()
+  }),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
@@ -3162,6 +3276,19 @@ export const screens = [
     ],
   },
   {
+    name: "project-new-chat-header",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.getByRole("button", { name: "New chat", exact: true }).last().click()
+      await page.locator(css.homeCustomize).hover()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/styles.css", "src/desktop/ui/header-"],
+  },
+  {
     name: "project-new-tab-suggestions",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3303,6 +3430,7 @@ export const screens = [
     open: openIssuesLibrary,
     sources: [
       ...librarySources,
+      "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/issues-sidebar.tsx",
       "src/desktop/issues/ui/issue-glyphs.tsx",
     ],
@@ -3383,6 +3511,44 @@ export const screens = [
       "src/desktop/workspace/ui/link-preview/",
       "src/desktop/workspace/adapters/store/link-commands.ts",
     ],
+  },
+  {
+    name: "browser-site-window-sign-in",
+    page: "/__lightbox/?state=browser-site-window--sign-in",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
+  },
+  {
+    name: "browser-site-window-long-address",
+    page: "/__lightbox/?state=browser-site-window--long-address",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
+  },
+  {
+    name: "browser-swipe-back",
+    page: "/__lightbox/?state=browser-swipe-between-pages--back",
+    ready: '[data-page-swipe="pull"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
+  },
+  {
+    name: "browser-swipe-pages-before",
+    page: "/__lightbox/?state=browser-swipe-between-pages--pages-before",
+    ready: '[data-page-swipe="list"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
+  },
+  {
+    name: "browser-swipe-pages-after",
+    page: "/__lightbox/?state=browser-swipe-between-pages--pages-after",
+    ready: '[data-page-swipe="list"]',
+    size: { width: 1440, height: 900 },
+    open: (page) => page.waitForTimeout(2_400),
+    sources: ["src/desktop/browser/page-swipe"],
   },
   {
     name: "project-browser-split",
@@ -3743,6 +3909,54 @@ export const screens = [
       "src/desktop/workspace/ui/transcript/browser-approval.tsx",
       "src/desktop/workspace/ui/transcript/browser-approval.css",
       "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-notice",
+    page: "/__lightbox/?state=browser-notices--passkey",
+    ready: ".workspace-browser-notice",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/browser/browser-notices.tsx",
+      "src/desktop/browser/browser-notices.css",
+      "src/desktop/browser/browser-notices.states.tsx",
+    ],
+  },
+  {
+    name: "browser-notice-narrow",
+    page: "/__lightbox/?state=browser-notices--passkey",
+    ready: ".workspace-browser-notice",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-notice")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector("svg")
+          const text = row.querySelector(".workspace-browser-notice-text")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const first = range.getClientRects()[0]
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          const cross = row
+            .querySelector("[aria-label='Dismiss']")
+            ?.getBoundingClientRect()
+          const found = []
+          if (Math.abs(centre - (first.top + first.bottom) / 2) > 1)
+            found.push("The icon is not on the first line of the notice")
+          if (!cross || Math.abs(centre - (cross.top + cross.bottom) / 2) > 0.6)
+            found.push("Dismiss is not level with the icon")
+          return found
+        }),
+    sources: [
+      "src/desktop/browser/browser-notices.tsx",
+      "src/desktop/browser/browser-notices.css",
+      "src/desktop/browser/browser-notices.states.tsx",
     ],
   },
   {

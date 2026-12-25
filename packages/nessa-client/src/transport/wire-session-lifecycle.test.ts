@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { systemClock } from "./system-clock.js"
+import { WebSocketWire } from "./web-socket-wire.js"
 import { WireSession } from "./wire-session.js"
 
 beforeEach(() => {
@@ -14,41 +16,42 @@ function fixture() {
   const close = vi.fn()
   let asked = 0
   const socket = { readyState: 1, send() {}, addEventListener() {}, close }
-  const session = new WireSession(socket as unknown as WebSocket, {
-    newRunId: () => String(++asked),
-  })
+  const session = new WireSession(
+    new WebSocketWire(socket as unknown as WebSocket, systemClock),
+    { clock: systemClock, newRunId: () => String(++asked) },
+  )
   return { session, close }
 }
 
 it("a throwing event subscriber does not suppress another subscriber's update", () => {
   const { session } = fixture()
   const received = vi.fn()
-  session.onEvent("conversation.listed", () => {
+  session.onEvent("follows.changed", () => {
     throw new Error("consumer failed")
   })
-  session.onEvent("conversation.listed", received)
+  session.onEvent("follows.changed", received)
   expect(() =>
     session.dispatchFrame({
       type: "event",
-      event: "conversation.listed",
-      payload: { conversationId: "chat" },
+      event: "follows.changed",
+      payload: { sessionId: "chat" },
       seq: 1,
       stateVersion: 0,
     }),
   ).not.toThrow()
-  expect(received).toHaveBeenCalledWith({ conversationId: "chat" })
+  expect(received).toHaveBeenCalledWith({ sessionId: "chat" })
   session.close()
 })
 
 it("event subscriptions added during delivery start with the next event", () => {
   const { session } = fixture()
   const late = vi.fn()
-  session.onEvent("conversation.listed", () => {
-    session.onEvent("conversation.listed", late)
+  session.onEvent("follows.changed", () => {
+    session.onEvent("follows.changed", late)
   })
   const frame = {
     type: "event" as const,
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -63,11 +66,11 @@ it("event subscriptions added during delivery start with the next event", () => 
 it("an event subscriber removed before its turn does not receive the event", () => {
   const { session } = fixture()
   const received = vi.fn()
-  session.onEvent("conversation.listed", () => off())
-  const off = session.onEvent("conversation.listed", received)
+  session.onEvent("follows.changed", () => off())
+  const off = session.onEvent("follows.changed", received)
   session.dispatchFrame({
     type: "event",
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -81,18 +84,18 @@ it("a removed and re-added event callback starts with the next event in registra
   const received: string[] = []
   const later = () => received.push("later")
   let replace = true
-  session.onEvent("conversation.listed", () => {
+  session.onEvent("follows.changed", () => {
     received.push("first")
     if (!replace) return
     replace = false
     off()
-    session.onEvent("conversation.listed", later)
+    session.onEvent("follows.changed", later)
   })
-  const off = session.onEvent("conversation.listed", later)
-  session.onEvent("conversation.listed", () => received.push("last"))
+  const off = session.onEvent("follows.changed", later)
+  session.onEvent("follows.changed", () => received.push("last"))
   const frame = {
     type: "event" as const,
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -108,13 +111,13 @@ it("a removed and re-added event callback starts with the next event in registra
 it("an old unsubscribe handle cannot remove a replacement registration of the same function", () => {
   const { session } = fixture()
   const received = vi.fn()
-  const oldOff = session.onEvent("conversation.listed", received)
+  const oldOff = session.onEvent("follows.changed", received)
   oldOff()
-  const newOff = session.onEvent("conversation.listed", received)
+  const newOff = session.onEvent("follows.changed", received)
   oldOff()
   const frame = {
     type: "event" as const,
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -130,11 +133,11 @@ it("an old unsubscribe handle cannot remove a replacement registration of the sa
 it("duplicate active subscriptions of one function keep one delivery and share removal", () => {
   const { session } = fixture()
   const received = vi.fn()
-  const firstOff = session.onEvent("conversation.listed", received)
-  const secondOff = session.onEvent("conversation.listed", received)
+  const firstOff = session.onEvent("follows.changed", received)
+  const secondOff = session.onEvent("follows.changed", received)
   const frame = {
     type: "event" as const,
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -142,7 +145,7 @@ it("duplicate active subscriptions of one function keep one delivery and share r
   session.dispatchFrame(frame)
   expect(received).toHaveBeenCalledOnce()
   secondOff()
-  const replacementOff = session.onEvent("conversation.listed", received)
+  const replacementOff = session.onEvent("follows.changed", received)
   firstOff()
   secondOff()
   session.dispatchFrame(frame)
@@ -158,21 +161,21 @@ it("a replacement registration receives a nested event but not its interrupted o
   const received = vi.fn()
   const outer = {
     type: "event" as const,
-    event: "conversation.listed",
+    event: "follows.changed",
     payload: { name: "outer" },
     seq: 1,
     stateVersion: 0,
   }
   const nested = { ...outer, payload: { name: "nested" }, seq: 2 }
   let replace = true
-  session.onEvent("conversation.listed", () => {
+  session.onEvent("follows.changed", () => {
     if (!replace) return
     replace = false
     off()
-    session.onEvent("conversation.listed", received)
+    session.onEvent("follows.changed", received)
     session.dispatchFrame(nested)
   })
-  const off = session.onEvent("conversation.listed", received)
+  const off = session.onEvent("follows.changed", received)
   session.dispatchFrame(outer)
   expect(received.mock.calls).toEqual([[{ name: "nested" }]])
   session.close()
@@ -183,20 +186,20 @@ it.each(["client", "transport"] as const)(
   (closure) => {
     const { session } = fixture()
     const received = vi.fn()
-    session.onEvent("conversation.listed", () => {
+    session.onEvent("follows.changed", () => {
       if (closure === "client") session.close()
       else session.dispatchClose(1006, "connection lost")
     })
-    session.onEvent("conversation.listed", received)
+    session.onEvent("follows.changed", received)
     const frame = {
       type: "event" as const,
-      event: "conversation.listed",
+      event: "follows.changed",
       payload: {},
       seq: 1,
       stateVersion: 0,
     }
     session.dispatchFrame(frame)
-    session.onEvent("conversation.listed", received)
+    session.onEvent("follows.changed", received)
     session.dispatchFrame(frame)
     expect(received).not.toHaveBeenCalled()
     expect(session.termination?.code).toBe(closure === "client" ? 1000 : 1006)
@@ -210,9 +213,9 @@ it.each(["client", "transport"] as const)(
     const other = fixture()
     const otherClosed = vi.fn()
     other.session.onClose(otherClosed)
-    const otherPending = other.session.request("server.health", {})
+    const otherPending = other.session.request("gateway.getHealth", {})
     const result = Promise.allSettled(
-      Array.from({ length: 1000 }, () => session.request("server.health", {})),
+      Array.from({ length: 1000 }, () => session.request("gateway.getHealth", {})),
     )
     expect(vi.getTimerCount()).toBe(1001)
     const notified = vi.fn()
@@ -232,12 +235,12 @@ it.each(["client", "transport"] as const)(
     expect(other.close).not.toHaveBeenCalled()
     other.session.dispatchFrame({ type: "res", id: "1", ok: true, payload: { ok: true } })
     await expect(otherPending).resolves.toEqual({ ok: true })
-    const next = other.session.request("server.health", {})
+    const next = other.session.request("gateway.getHealth", {})
     other.session.dispatchFrame({ type: "res", id: "2", ok: true, payload: { ok: true } })
     await expect(next).resolves.toEqual({ ok: true })
     expect(vi.getTimerCount()).toBe(0)
     other.session.close()
-    await expect(session.request("server.health", {})).rejects.toMatchObject({
+    await expect(session.request("gateway.getHealth", {})).rejects.toMatchObject({
       code: closeCode,
     })
   },
@@ -245,8 +248,8 @@ it.each(["client", "transport"] as const)(
 
 it("ignores late and duplicate replies after a request has settled or the session has closed", async () => {
   const { session } = fixture()
-  const first = session.request("server.health", {})
-  const second = session.request("server.health", {})
+  const first = session.request("gateway.getHealth", {})
+  const second = session.request("gateway.getHealth", {})
   session.dispatchFrame({ type: "res", id: "2", ok: true, payload: { value: 2 } })
   session.dispatchFrame({ type: "res", id: "1", ok: true, payload: { value: 1 } })
   session.dispatchFrame({
@@ -273,7 +276,7 @@ it("ignores late and duplicate replies after a request has settled or the sessio
 
 it("a throwing or reentrant close observer cannot prevent pending-request or socket cleanup", async () => {
   const { session, close } = fixture()
-  const pending = session.request("server.health", {}).catch((error) => error)
+  const pending = session.request("gateway.getHealth", {}).catch((error) => error)
   const secondObserver = vi.fn(() => session.close())
   session.onClose(() => {
     throw new Error("consumer callback failed")
@@ -290,7 +293,7 @@ it("a late browser-agent subscriber is handed the tint the socket already receiv
   const { session } = fixture()
   const tint = (tabs: string[]) => ({
     type: "event" as const,
-    event: "browser.agent",
+    event: "window.agentTabsChanged",
     payload: { tab: "", active: false, reset: true, tabs },
     seq: 1,
     stateVersion: 0,
@@ -298,7 +301,7 @@ it("a late browser-agent subscriber is handed the tint the socket already receiv
   session.dispatchFrame(tint(["web:1"]))
   session.dispatchFrame(tint([]))
   const late = vi.fn()
-  session.onEvent("browser.agent", late)
+  session.onEvent("window.agentTabsChanged", late)
   expect(late).not.toHaveBeenCalled()
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ tab: "", active: false, reset: true, tabs: [] }]])
@@ -309,7 +312,7 @@ it("a late waiting-phones subscriber is handed the set the socket already receiv
   const { session } = fixture()
   const waiting = (items: unknown[]) => ({
     type: "event" as const,
-    event: "pairing.waiting",
+    event: "pairings.waitingChanged",
     payload: { items },
     seq: 1,
     stateVersion: 0,
@@ -317,7 +320,7 @@ it("a late waiting-phones subscriber is handed the set the socket already receiv
   session.dispatchFrame(waiting([{ phone: "first" }]))
   session.dispatchFrame(waiting([]))
   const late = vi.fn()
-  session.onEvent("pairing.waiting", late)
+  session.onEvent("pairings.waitingChanged", late)
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ items: [] }]])
   session.close()
@@ -327,7 +330,7 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   const { session } = fixture()
   const waiting = (permissionId: string) => ({
     type: "event" as const,
-    event: "permission.reviewWaiting",
+    event: "reviews.waitingChanged",
     payload: { reviews: [{ permissionId }] },
     seq: 1,
     stateVersion: 0,
@@ -337,7 +340,7 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   session.dispatchFrame(waiting("first"))
   session.dispatchFrame(waiting("second"))
   const late = vi.fn()
-  session.onEvent("permission.reviewWaiting", late)
+  session.onEvent("reviews.waitingChanged", late)
   expect(late).not.toHaveBeenCalled()
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ reviews: [{ permissionId: "second" }] }]])
@@ -345,10 +348,10 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   // A subscriber removed before the hand-over gets nothing; another event
   // is not kept.
   const removed = vi.fn()
-  session.onEvent("permission.reviewWaiting", removed)()
-  session.dispatchFrame({ ...waiting("x"), event: "conversation.listed" })
+  session.onEvent("reviews.waitingChanged", removed)()
+  session.dispatchFrame({ ...waiting("x"), event: "follows.changed" })
   const listed = vi.fn()
-  session.onEvent("conversation.listed", listed)
+  session.onEvent("follows.changed", listed)
   await Promise.resolve()
   expect(removed).not.toHaveBeenCalled()
   expect(listed).not.toHaveBeenCalled()

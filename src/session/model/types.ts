@@ -1,4 +1,4 @@
-import type { HealthResult, ProductSessionReady } from "@nessa/client"
+import type { ServerHealthResult, ConnectionReady } from "@nessa/client/internal"
 
 export type SessionPhase = "idle" | "connecting" | "reconnecting" | "ready" | "error"
 
@@ -8,13 +8,13 @@ export type SessionState = {
   phase: SessionPhase
   /** Human-readable detail for the empty state. */
   detail: string
-  hello: ProductSessionReady | null
-  health: HealthResult | null
+  hello: ConnectionReady | null
+  health: ServerHealthResult | null
 }
 
 type GatewayReadySession = SessionState & {
   phase: "ready"
-  hello: ProductSessionReady
+  hello: ConnectionReady
 }
 
 /** Gateway effects are available only while the authenticated session is ready. */

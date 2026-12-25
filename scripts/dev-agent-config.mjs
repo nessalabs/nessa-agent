@@ -69,7 +69,7 @@ const HARNESSES = "crates/nessa-sdk/harnesses"
  * start on one of those, and a missing agent should not cost a working one.
  */
 export const AGENTS = Object.fromEntries(
-  described.agents
+  described.items
     .filter((agent) => agent.bundledEntry && agent.bundledModel)
     .map((agent) => [
       agent.name,

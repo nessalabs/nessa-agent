@@ -1,4 +1,4 @@
-import type { ReplyStyles } from "@nessa/client"
+import type { ReplyStyles } from "@nessa/client/internal"
 import {
   createAgentDescriptions,
   windowAgents,
@@ -111,14 +111,14 @@ export function environmentsFixture(
   })
   const replies = inMemoryEnvironmentSettings<ReplyStyles["nessa"]>({
     local: {},
-    box: { thread: { mode: "custom", text: "Keep it short." } },
+    box: { session: { mode: "custom", text: "Keep it short." } },
     "org:acme": {},
   })
   const styles = (nessa: ReplyStyles["nessa"]): ReplyStyles => ({
     nessa,
     effective: {
       coordinator: nessa.coordinator ?? { mode: "plain" },
-      thread: nessa.thread ?? { mode: "plain" },
+      session: nessa.session ?? { mode: "plain" },
     },
   })
   const made = new Map<string, WorkspaceSettingsGateways>()

@@ -13,9 +13,10 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/pairing/introductions.rs
   - crates/nessa-device-pairing/src/application/introduction.rs
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
-  - crates/nessa-gateway/src/nessa_cloud/infrastructure/phone_introduction.rs
-  - crates/nessa-gateway/src/nessa_cloud/directory/application/directory.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/phone_introduction.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/directory/application/directory.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/standing.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs
   - crates/nessa-server/tests/device_pairing/device_introduction.rs
   - docs/state/tla/services/gateway/AccountIntroducedPhone.tla
@@ -116,9 +117,9 @@ audit could not be written) or an identical ask that lost a race and was
 answered with the winner's record.
 
 Each committed introduce, approve and deny bumps the introductions changed
-signal, and every owner socket hears it through its `pairing.waiting`
+signal, and every owner socket hears it through its `pairings.waitingChanged`
 forwarder ([who hears about waiting phones](pairing-waiting.md)). An
-owner-phone session is refused `pairing.pending` by the default Cedar deny and
+owner-phone session is refused `pairings.list` by the default Cedar deny and
 so never receives it.
 
 Every refusal is worded so it says nothing about whether, or to whom, the Mac

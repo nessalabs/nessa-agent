@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { emptyCopy } from "../../model/issue-copy"
@@ -32,11 +32,11 @@ const state = (projects: Record<string, IssuesCopy>) => ({
 describe("the issues a thread is on", () => {
   const projects = {
     default: copy(
-      card(3, { lead: { threadId: "c1", startedAt: 1 } }),
-      card(1, { helpers: [{ threadId: "c1", startedAt: 1 }] }),
-      card(2, { lead: { threadId: "c2", startedAt: 1 } }),
+      card(3, { lead: { sessionId: "c1", startedAtMs: 1 } }),
+      card(1, { helpers: [{ sessionId: "c1", startedAtMs: 1 }] }),
+      card(2, { lead: { sessionId: "c2", startedAtMs: 1 } }),
     ),
-    [remote]: copy(card(9, { lead: { threadId: "c1", startedAt: 1 } })),
+    [remote]: copy(card(9, { lead: { sessionId: "c1", startedAtMs: 1 } })),
   }
 
   it("lists each issue it leads or helps on, by number, with its role", () => {
@@ -56,7 +56,7 @@ describe("the issues a thread is on", () => {
   it("finds a thread on a board shared from a reached gateway by its id there", () => {
     const board = sharedBoard({ kind: "person", id: "p" }, "guest:k.1", "ch_b")
     const held = state({
-      [board]: copy(card(4, { lead: { threadId: "c1", startedAt: 1 } })),
+      [board]: copy(card(4, { lead: { sessionId: "c1", startedAtMs: 1 } })),
     })
     const listed = selectIssuesOfThread(held, qualifyEntityId("guest:k.1", "c1"))
     expect(listed.map((each) => [each.project, each.number])).toEqual([[board, 4]])
@@ -74,7 +74,7 @@ describe("the issues a thread is on", () => {
     const listed = selectIssuesOfThread(
       state({
         [every]: copy(
-          card(4, { projectId: "p1", lead: { threadId: "c7", startedAt: 1 } }),
+          card(4, { projectId: "p1", lead: { sessionId: "c7", startedAtMs: 1 } }),
         ),
       }),
       "c7",
@@ -86,7 +86,10 @@ describe("the issues a thread is on", () => {
   })
 
   it("lists an issue once when both its project's list and every project's feed hold it", () => {
-    const one = card(5, { projectId: "default", lead: { threadId: "c8", startedAt: 1 } })
+    const one = card(5, {
+      projectId: "default",
+      lead: { sessionId: "c8", startedAtMs: 1 },
+    })
     const listed = selectIssuesOfThread(
       state({ default: copy(one), [everyProject("local")]: copy(one) }),
       "c8",

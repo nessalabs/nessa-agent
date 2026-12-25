@@ -1,0 +1,6 @@
+pub const MAX_PEERS: usize = 64;
+pub const MAX_RUNTIME_REQUEST_ID_BYTES: usize = 256;
+pub const MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS: usize = 1;
+pub const MAX_NATIVE_HOOKS_REQUEST_ID_BYTES: usize = 256;
+pub const MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS: usize = 1;
+pub const MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES: usize = 256;

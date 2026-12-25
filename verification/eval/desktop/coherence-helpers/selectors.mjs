@@ -72,7 +72,7 @@ export const css = {
   paneTitle: "[data-drag-pane] .workspace-pane-title",
   titleText: ".workspace-pane-title",
   paneBody: ".workspace-pane-body",
-  composer: "[data-pane-key] textarea",
+  composer: "[data-pane-key] [data-composer-field]",
   sendFailure: "[data-send-failure]",
   unsent: "[data-unsent].workspace-unsent",
   transcript: ".workspace-transcript",
@@ -740,12 +740,18 @@ export const costLimits = {
   stop: "[data-usage-stop]",
 }
 
+export const githubIssuesPreview = {
+  page: "/github-issues-preview.html",
+  ready: ".gh-row",
+  diagram: ".gh-md svg[aria-roledescription]",
+}
+
 export const sharesPreview = {
   page: "/shares-preview.html",
   scenario: "/shares-preview.html?scenario=shared-work",
   activeScenario: "[data-shared-work-scenario]",
   otherGateway: '[data-shared-work-scenario][data-other-gateway="true"]',
-  taskSubscriptions: "[data-task-subscriptions]",
+  taskFollows: "[data-task-follows]",
   ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
   tasks: '[data-shared-project] [data-tab="tasks"]',
   taskRow: '[data-shared-project] [id^="issue-row-"]',

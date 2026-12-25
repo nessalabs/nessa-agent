@@ -12,7 +12,7 @@ export interface OutputHost {
 }
 
 export function installablePage(
-  file: Pick<FilePart, "name" | "mimeType" | "size">,
+  file: Pick<FilePart, "name" | "mediaType" | "size">,
 ): boolean {
   const extension = extensionOf(file.name)
   return (
@@ -23,7 +23,7 @@ export function installablePage(
 }
 
 export function outputActions(
-  file: Pick<FilePart, "name" | "mimeType" | "size"> | undefined,
+  file: Pick<FilePart, "name" | "mediaType" | "size"> | undefined,
   host: OutputHost,
 ): readonly (readonly OutputAction[])[] {
   const first: OutputAction[] = []

@@ -24,10 +24,11 @@ import {
   withEdits,
 } from "../records/built-pages.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { everyVersion, sameAsk } from "../../src/client-steps.ts"
 
 const FILE = "trip.html"
 const OTHERS = ["Maya", "Sam"] as const
-const SAID_AGAIN = new Set(["publish_unconfirmed", "nessa_cloud_upstream_unavailable"])
+const SAID_AGAIN = new Set(["publish_unconfirmed", "cloud_unreachable"])
 
 type Building = BuiltPage & { readonly chat: string; readonly artifactId: string }
 
@@ -39,14 +40,14 @@ const directoryOf = ({ world }: CheckContext): string => {
 async function unlocked({ people, abort }: CheckContext): Promise<PersonClient> {
   const client = await people.owner.client()
   const { state } = await waitFor(
-    () => client.vault.status().catch(() => undefined),
+    () => client.account.getVaultStatus().catch(() => undefined),
     (status) => status !== undefined,
     abort,
     "the gateway to answer",
   ).then((status) => status ?? assert.fail("the vault answered nothing"))
-  if (state === "locked") await client.vault.unlock(VAULT_PASSWORD)
+  if (state === "locked") await client.account.unlockVault({ passphrase: VAULT_PASSWORD })
   await waitFor(
-    () => client.nessaCloud.status(),
+    () => client.cloud.getStatus(),
     (status) => status.state === "connected",
     abort,
     "the gateway to be signed in again",
@@ -76,17 +77,19 @@ async function begin(context: CheckContext): Promise<Building> {
   const [made] = await artifactsNamed(owner, chat, FILE)
   assert.ok(made, "the chat keeps the page's artifact")
   const { artifactId } = made
-  await owner.pages.publish({
-    requestId: randomUUID(),
-    artifactId,
-    version: 1,
-    first: {
-      access: "public",
-      name: "trip",
-      options: { copies: false, searchable: false },
-      together: false,
+  await owner.cloud.publishPage(
+    {
+      artifactId,
+      version: 1,
+      first: {
+        access: "public",
+        name: "trip",
+        options: { copies: false, searchable: false },
+        together: false,
+      },
     },
-  })
+    { requestId: randomUUID() },
+  )
   const [page] = cloud.pages()
   assert.ok(page, "the first release makes the page")
   const building = { cloud, page: page.page, chat, artifactId }
@@ -102,7 +105,7 @@ async function building(
 }
 
 const codeOf = (error: unknown): string =>
-  (error as { refusal?: string }).refusal ?? String(error)
+  (error as { code?: string }).code ?? String(error)
 
 async function asked<Out>(
   ask: () => Promise<Out>,
@@ -124,13 +127,19 @@ async function editsOfVersion(
   { chat, artifactId }: Building,
   wanted: number,
 ): Promise<readonly string[]> {
-  const { versions } = await client.artifacts.versions({
-    conversationId: chat,
+  const { versions } = await everyVersion(client, {
+    sessionId: chat,
     artifactId,
   })
   const found = versions.find(({ version }) => version === wanted)
   assert.ok(found, `version ${wanted} is kept`)
-  const bytes = await client.attachments.fetch(chat, found)
+  const { digest, mediaType: mimeType, size } = found
+  const bytes = await client.files.read({
+    sessionId: chat,
+    digest,
+    mediaType: mimeType,
+    size,
+  })
   return editsIn(await bytes.text())
 }
 
@@ -146,7 +155,7 @@ const editHere: Action = {
   async run(context, random) {
     const { client, here } = await building(context)
     const { chat, page } = here
-    const { newest, merging } = await client.pages.standing({ pageId: page })
+    const { newest, merging } = await client.cloud.getPageStanding({ pageId: page })
     const now = editsIn(await readText(client, chat, FILE))
     const before =
       merging === undefined ? [] : await editsOfVersion(client, here, merging)
@@ -161,8 +170,8 @@ const publishHere: Action = {
   async run(context, random) {
     const { client, here } = await building(context)
     const { cloud, page, artifactId } = here
-    const { hasLive, newest } = await client.pages.standing({ pageId: page })
-    const read = await client.pages.read({ pageId: page })
+    const { hasLive, newest } = await client.cloud.getPageStanding({ pageId: page })
+    const read = await client.cloud.getPage({ pageId: page })
     assert.ok(newest, "the page is built from the artifact here")
     const raced = random.next() < 0.3
     if (raced)
@@ -173,9 +182,12 @@ const publishHere: Action = {
       artifactId,
       version: newest,
       pageId: page,
-      expectedChange: read.page.summary.change,
+      ifRevision: read.page.summary.revision,
     }
-    const live = await asked(() => client.pages.publish(params), ["stale_change"])
+    const live = await asked(
+      () => client.cloud.publishPage(...sameAsk(params)),
+      ["page_changed"],
+    )
     assert.equal(
       live !== undefined,
       hasLive && !raced,
@@ -201,7 +213,7 @@ const somebodyPublishes: Action = {
 
 async function takeLiveIn(context: CheckContext): Promise<void> {
   const { client, here } = await building(context)
-  const { newest } = await client.pages.standing({ pageId: here.page })
+  const { newest } = await client.cloud.getPageStanding({ pageId: here.page })
   assert.ok(newest, "the page is built from the artifact here")
   const params = {
     requestId: randomUUID(),
@@ -209,9 +221,9 @@ async function takeLiveIn(context: CheckContext): Promise<void> {
     access: "public" as const,
     over: newest,
   }
-  const taken = await asked(() => client.pages.checkOut(params), [])
+  const taken = await asked(() => client.cloud.createPageArtifact(...sameAsk(params)), [])
   assert.equal(taken?.artifactId, here.artifactId, "one page has one artifact here")
-  const again = await asked(() => client.pages.checkOut(params), [])
+  const again = await asked(() => client.cloud.createPageArtifact(...sameAsk(params)), [])
   assert.deepEqual(again, taken, "the same request takes it in once")
 }
 
@@ -222,12 +234,12 @@ async function putDraftLive(
   { cloud, page: pageId }: Building,
   random: { next(): number },
 ): Promise<void> {
-  const { page } = await client.pages.read({ pageId })
+  const { page } = await client.cloud.getPage({ pageId })
   assert.ok(page.draft, "the page has a draft")
   const params = {
     requestId: randomUUID(),
     pageId,
-    expectedChange: page.summary.change,
+    ifRevision: page.summary.revision,
     release: page.draft.release,
     fromDraft: true,
   }
@@ -235,7 +247,10 @@ async function putDraftLive(
   if (closed) cloud.closeDraftBeforeNextSwitch()
   else if (random.next() < 0.3) cloud.loseNextSwitchAnswer()
   const before = cloud.wentLive(pageId).length
-  const live = await asked(() => client.pages.restore(params), ["stale_change"])
+  const live = await asked(
+    () => client.cloud.restorePageRelease(...sameAsk(params)),
+    ["page_changed"],
+  )
   assert.equal(live !== undefined, !closed, "a closed draft does not go live")
   const now = cloud.wentLive(pageId).length
   assert.equal(now, before + (closed ? 0 : 1), "a draft goes live once, or not at all")
@@ -245,8 +260,10 @@ const tryOut: Action = {
   name: "try-out",
   async run(context, random) {
     const { client, here } = await building(context)
-    const { newest, hasLive } = await client.pages.standing({ pageId: here.page })
-    const { page } = await client.pages.read({ pageId: here.page })
+    const { newest, hasLive } = await client.cloud.getPageStanding({
+      pageId: here.page,
+    })
+    const { page } = await client.cloud.getPage({ pageId: here.page })
     assert.ok(newest, "the page is built from the artifact here")
     const { draft } = page
     if (draft?.hasLive === true) return putDraftLive(client, here, random)
@@ -255,9 +272,9 @@ const tryOut: Action = {
       pageId: here.page,
       artifactId: here.artifactId,
       version: newest,
-      ...(draft === undefined ? {} : { replaces: draft.release }),
+      ...(draft === undefined ? {} : { ifDraft: draft.release }),
     }
-    const tried = await asked(() => client.pages.publishDraft(params), [])
+    const tried = await asked(() => client.cloud.publishPageDraft(...sameAsk(params)), [])
     assert.equal(tried?.page.draft?.hasLive, hasLive, "a draft says what its version has")
     if (hasLive && random.next() < 0.5) await putDraftLive(client, here, random)
   },
@@ -272,39 +289,41 @@ const copyIntoFolder: Action = {
     assert.ok(url, "the page has a link")
     cloud.allowCopies(page)
     const name = `Trips ${random.int(1_000_000)}`
-    const { folder } = await client.library.createFolder({
-      requestId: randomUUID(),
-      name,
-      place: {},
-    })
+    const { folder } = await client.artifacts.createFolder(
+      { name, place: {} },
+      { requestId: randomUUID() },
+    )
     const { folderId } = folder
     const params = { requestId: randomUUID(), url, place: { folderId } }
     const deleteFolder = () =>
-      client.library.deleteFolder({ requestId: randomUUID(), folderId })
+      client.artifacts.deleteFolder({ folderId }, { requestId: randomUUID() })
     const gone = random.next() < 0.4
     if (gone) await deleteFolder()
-    const copy = await asked(() => client.pages.copy(params), ["folder_not_found"])
+    const copy = await asked(
+      () => client.cloud.copyPage(...sameAsk(params)),
+      ["folder_not_found"],
+    )
     assert.equal(copy === undefined, gone, "a copy goes into a folder that is there")
     if (copy === undefined) return
-    const { rows } = await client.artifacts.library({ folderId, sort: "newest" })
+    const { items: rows } = await client.artifacts.list({ folderId, sort: "newest" })
     assert.deepEqual(
       rows.map(({ artifactId }) => artifactId),
       [copy.artifactId],
       "the folder holds the copy and nothing else",
     )
     if (random.next() < 0.5) await deleteFolder()
-    const again = await asked(() => client.pages.copy(params), [])
+    const again = await asked(() => client.cloud.copyPage(...sameAsk(params)), [])
     assert.deepEqual(again, copy, "the same request makes one copy")
   },
 }
 
 async function atRest(context: CheckContext): Promise<void> {
   const { client, here } = await building(context)
-  const before = await client.pages.standing({ pageId: here.page })
+  const before = await client.cloud.getPageStanding({ pageId: here.page })
   assert.ok(before.newest, "the page is built from the artifact here")
   await save(client, here, before.newest, ["last"])
   await takeLiveIn(context)
-  const standing = await client.pages.standing({ pageId: here.page })
+  const standing = await client.cloud.getPageStanding({ pageId: here.page })
   const offered = [standing.newest, standing.merging].filter((each) => each !== undefined)
   const edits = await Promise.all(
     offered.map((version) => editsOfVersion(client, here, version)),
@@ -396,7 +415,7 @@ const ownWorkIsOffered: Invariant = {
 export default modelRun({
   name: "builders-publish-in-any-order",
   rules: ["PAGEBUILD-003", "PAGEBUILD-005", "PAGEBUILD-009"],
-  needs: ["world.local", "records.read", "agent.mock", "artifact.versions"],
+  needs: ["world.local", "records.read", "agent.mock", "artifacts.listVersions"],
   world: {
     gateway: gateway.local(),
     records: [builtPageRecords],

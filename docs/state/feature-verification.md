@@ -83,11 +83,11 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | Feature or index | Disposition | Model owner and saved result |
 | --- | --- | --- |
 | [Product client](services/client/README.md) | Component/feature index | Not a checked lifecycle |
+| [One call across a lost connection](services/client/call.md) | Direct model | 11 rules held; 1394 states |
 | [Wire requests and command uncertainty](services/client/commands.md) | Direct model | 4 rules held; 31 states |
 | [Managed connection](services/client/connection.md) | Direct model | 4 rules held; 15 states |
 | [Event handler registration generations](services/client/event-registration.md) | Direct model | 4 rules held; 13 states |
 | [Queue a native product submission](services/client/native-submissions.md) | Direct model | 6 rules held; 383 states |
-| [Subscription opening and bounded consumption](services/client/subscriptions.md) | Direct model | 4 rules held; 17 states |
 
 ## Credentials features
 
@@ -218,6 +218,8 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
 | [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Answer a store outage as a wait, not a sign-out](services/gateway/admission-answers.md) | Direct model | 4 rules held; 75 states |
+| [Carry one request through the gateway](services/gateway/gateway-call.md) | Direct model | 10 rules held; 1204 states |
+| [Keep work with the connection it belongs to](services/gateway/connection-work.md) | Direct model | 8 rules held; 608 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |

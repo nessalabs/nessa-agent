@@ -3,13 +3,10 @@
  * Generate protocol artifacts from protocol/ SSOT.
  *
  * SSOT:
- *   protocol/manifest.json     → method/event names
  *   protocol/schemas/v1/*.json → payload shapes
  *
  * Outputs (do not edit by hand):
  *   packages/nessa-client/src/generated/protocol.ts
- *   packages/nessa-client/src/generated/catalog.ts
- *   crates/nessa-protocol/src/protocol/generated_catalog.rs
  *   crates/nessa-protocol/src/protocol/generated_types.rs
  */
 import Ajv2020 from "ajv/dist/2020.js"
@@ -28,7 +25,6 @@ const outputPath = ({ path, envKey }) => process.env[envKey] ?? join(root, path)
 const protocolDir = join(root, "protocol")
 const schemaDir = join(protocolDir, "schemas/v1")
 const exportSchema = JSON.parse(readFileSync(join(schemaDir, "export.json"), "utf8"))
-const manifest = JSON.parse(readFileSync(join(protocolDir, "manifest.json"), "utf8"))
 
 // Publish presence agreement from the actual schema, including present JSON null.
 // Index: ok * 4 + payload-present * 2 + error-present.
@@ -56,7 +52,7 @@ for (const name of Object.keys(commonDefinitions))
 const responsePresence = Array.from({ length: 8 }, (_, index) => {
   const frame = { type: "res", id: "presence", ok: Boolean(index & 4) }
   if (index & 2) frame.payload = null
-  if (index & 1) frame.error = { code: "error", message: "" }
+  if (index & 1) frame.error = { code: "error", message: "", applied: "no" }
   return validateResponse(frame)
 })
 // Presence branches are consumed separately through the full schema-derived truth table.
@@ -70,15 +66,7 @@ const frameShapes = rustWireShapes(
   ),
 )
 
-const SCHEMA_FILES = ["common.json", "server.json", "shortcuts.json"]
-
-function constName(wireName) {
-  return wireName
-    .split(/[.\-/]/)
-    .filter(Boolean)
-    .map((part) => part.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase())
-    .join("_")
-}
+const SCHEMA_FILES = ["common.json", "shortcuts.json"]
 
 function tsKey(wireName) {
   return wireName
@@ -204,9 +192,6 @@ function emitStruct(name, schema, ctx) {
     const attrs = []
     if (optional)
       attrs.push('    #[serde(default, skip_serializing_if = "Option::is_none")]')
-    if (propSchema.description) {
-      attrs.push(`    /// ${propSchema.description.replace(/\n/g, " ")}`)
-    }
     fields.push(
       `${attrs.join("\n")}${attrs.length ? "\n" : ""}    pub ${snake}: ${rustTy},`,
     )
@@ -237,16 +222,6 @@ function generateRustTypes(schemasByFile) {
     }
   }
 
-  // Empty params object for methods with params: null in the manifest.
-  named.set("HealthParams", {
-    schema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {},
-    },
-    file: "server.json",
-  })
-
   const lines = [
     "//! Generated from `protocol/schemas/v1/*.json` — do not edit by hand.",
     "//!",
@@ -267,6 +242,10 @@ function generateRustTypes(schemasByFile) {
   const entries = [...named.entries()].sort(([a], [b]) => a.localeCompare(b))
   for (const [name, { schema, file }] of entries) {
     const ctx = { schemasByFile, currentFile: file }
+    if (schema["x-rust-type"]) {
+      lines.push(`use ${schema["x-rust-type"]};`, "")
+      continue
+    }
     if (schema.enum) {
       lines.push(emitEnum(name, schema))
       continue
@@ -295,7 +274,6 @@ const tsBanner =
   " * Generated from protocol/schemas/v1/*.json — do not edit by hand.\n" +
   " *\n" +
   " * **Source of truth:** `protocol/schemas/v1/` (payload shapes).\n" +
-  " * Method/event *names* → see `./catalog.ts` (from `protocol/manifest.json`).\n" +
   " * Regenerate: `pnpm protocol:generate`\n" +
   " */\n\n"
 
@@ -401,67 +379,6 @@ function dedupeNamedExports(source) {
   return `${source.slice(0, starts[0].index)}${kept.join("\n\n")}\n`
 }
 
-const methodEntries = Object.keys(manifest.methods ?? {}).sort()
-const eventEntries = Object.keys(manifest.events ?? {}).sort()
-
-const catalogTs = `/* eslint-disable */
-/**
- * Generated from protocol/manifest.json — do not edit by hand.
- *
- * **Source of truth:** \`protocol/manifest.json\` (method/event names).
- * Payload shapes → see \`./protocol.ts\` (from \`protocol/schemas/v1/\`).
- * Regenerate: \`pnpm protocol:generate\`
- *
- * To add a method: edit manifest + schemas, run \`pnpm protocol:generate\`,
- * wire the handler — do not invent string literals in client/server code.
- */
-
-export const Method = {
-${methodEntries.map((name) => `  ${tsKey(name)}: "${name}",`).join("\n")}
-} as const
-
-export type MethodName = (typeof Method)[keyof typeof Method]
-
-export const Event = {
-${eventEntries.map((name) => `  ${tsKey(name)}: "${name}",`).join("\n")}
-} as const
-
-export type EventName = (typeof Event)[keyof typeof Event]
-`
-
-const catalogTsContents = catalogTs.replace(
-  "export const Event = {\n\n}",
-  "export const Event = {}",
-)
-
-const catalogRs = `//! Generated from \`protocol/manifest.json\` — do not edit by hand.
-//!
-//! **Source of truth:** \`protocol/manifest.json\` (method/event names).
-//! Payload structs → \`generated_types.rs\` (from \`protocol/schemas/v1/\`).
-//! Regenerate: \`pnpm protocol:generate\`
-//!
-//! To add a method: edit manifest + schemas, run \`pnpm protocol:generate\`,
-//! wire the handler — do not invent string literals in client/server code.
-
-#![allow(dead_code)]
-
-/// RPC method names on \`type: "req"\` frames.
-pub mod method {
-${methodEntries
-  .map((name) => `    pub const ${constName(name)}: &str = "${name}";`)
-  .join("\n")}
-}
-
-/// Server push event names on \`type: "event"\` frames.
-pub mod event {
-${eventEntries
-  .map((name) => `    pub const ${constName(name)}: &str = "${name}";`)
-  .join("\n")}
-}
-`
-
-const catalogRsContents = catalogRs.replace("pub mod event {\n\n}", "pub mod event {}")
-
 const schemasByFile = Object.fromEntries(
   SCHEMA_FILES.map((file) => [
     file,
@@ -483,8 +400,6 @@ if (rustFormatted.status !== 0) throw new Error(rustFormatted.stderr)
 // Validate every output before beginning publication; compute failure writes nothing.
 for (const [output, contents] of [
   [protocolOutputs.typescript, formatted],
-  [protocolOutputs.typescriptCatalog, catalogTsContents],
-  [protocolOutputs.rustCatalog, catalogRsContents],
   [protocolOutputs.rustTypes, rustFormatted.stdout],
 ]) {
   const path = outputPath(output)

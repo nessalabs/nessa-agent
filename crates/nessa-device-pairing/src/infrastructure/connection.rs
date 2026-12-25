@@ -358,7 +358,7 @@ impl NativeEnrollmentConnections {
             discovery: self.discovery.clone(),
             record_carrier: self.record_carrier.clone(),
         };
-        let worker = tokio::task::spawn_blocking(move || {
+        let worker = nessa_telemetry::blocking(move || {
             let _permit = permit;
             // Locals unwind physical IO and its runtime before the original permit.
             let runtime = gateway;
@@ -401,21 +401,6 @@ impl NativeEnrollmentConnections {
     /// happened; as with [`Self::wake_report`], not evidence of a drain.
     pub fn product_wake_report(&self) -> Option<NativeWakeReport> {
         self.product.report()
-    }
-    /// The guest sessions' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn guest_wake_report(&self) -> Option<NativeWakeReport> {
-        self.guest.report()
-    }
-    /// The relayed connections' wake sweep from the first shutdown, if it
-    /// has happened; likewise not evidence of a drain.
-    pub fn relay_wake_report(&self) -> Option<NativeWakeReport> {
-        self.relay.report()
-    }
-    /// The tunnel connections' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn tunnel_wake_report(&self) -> Option<NativeWakeReport> {
-        self.tunnel.report()
     }
     /// Exclude new sockets and await actual blocked/unwinding closure drain,
     /// of connections, relayed connections and product sessions alike. A relay permit a gateway took for a reader it is

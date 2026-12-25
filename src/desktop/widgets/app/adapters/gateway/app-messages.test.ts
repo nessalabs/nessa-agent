@@ -1,32 +1,22 @@
-/**
- * `McpAppConversation` over a fake `client.mcpApps` (#390), each test named
- * after the row of the desktop's table on #390 it holds: a message is the
- * app's text blocks, sent as its mount; a context its text and structure,
- * or neither, which clears; what is outside the client's bounds is `invalid`
- * and unsent; what the gateway answers with a code is read through the same
- * `outcomes` table as the server port's calls; and one mount's updates go one
- * after another.
- */
 import {
-  ConversationErrorCode,
+  CallFailed,
+  SessionErrorCode,
   MAX_MCP_CONTEXT_BYTES,
   MAX_MCP_MESSAGE_BYTES,
   mcpAppDeadlines,
   mcpAppRequestProblem,
-  NessaConnectionClosedError,
-  NessaMcpAppError,
-  NessaRpcError,
+  Refusal,
   type McpAppReference,
-  type McpAppsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AppAddress } from "../../application/ports"
-import { gatewayAppConversation, type AppConversationApi } from "./app-messages"
+import type { AppGateway } from "./app-gateway"
+import { gatewayAppConversation, type AppConversationCalls } from "./app-messages"
 import { gatewayAppServer } from "./mcp-app-server"
 
 const conversationId = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 const app: McpAppReference = {
-  executionId: "execution-1",
+  turnId: "execution-1",
   toolId: "call-1",
   instanceId: "6f1d2c3b-4a5e-4f60-8172-839405a6b7c8",
 }
@@ -36,10 +26,12 @@ const otherMount: AppAddress = {
   app: { ...app, instanceId: "0d6c3e7a-1b2c-4d5e-8f90-a1b2c3d4e5f6" },
 }
 
-function fakeApps(overrides: Partial<AppConversationApi> = {}) {
+function fakeApps(overrides: Partial<AppConversationCalls> = {}) {
   const apps = {
-    sendMessage: vi.fn<McpAppsApi["sendMessage"]>(async () => ({ executionId: "turn" })),
-    updateModelContext: vi.fn<McpAppsApi["updateModelContext"]>(async () => ({
+    sendMcpAppMessage: vi.fn<AppGateway["sendMcpAppMessage"]>(async () => ({
+      turnId: "turn",
+    })),
+    setMcpAppModelContext: vi.fn<AppGateway["setMcpAppModelContext"]>(async () => ({
       requestId: "request-1",
       applied: true,
     })),
@@ -47,14 +39,11 @@ function fakeApps(overrides: Partial<AppConversationApi> = {}) {
   return Object.assign(apps, overrides)
 }
 
-/** The error `client.mcpApps` throws when the gateway refused the call with `code`. */
-function refusal(code: string): NessaMcpAppError {
-  return new NessaMcpAppError(
-    conversationId,
-    "request-1",
-    app,
-    new NessaRpcError(code, `refused: ${code}`),
-  )
+function refusal(code: string, applied: "no" | "unknown" = "no"): Refusal {
+  return new Refusal("mcpApps.sendMessage", code, applied, {
+    message: `refused: ${code}`,
+    listed: true,
+  })
 }
 
 const text = (value: string) => ({ type: "text", text: value })
@@ -77,12 +66,12 @@ describe("an app's message", () => {
         text("next to April"),
       ]),
     ).toEqual(taken)
-    expect(apps.sendMessage).toHaveBeenCalledExactlyOnceWith(
-      conversationId,
-      app,
-      "weather",
-      "Plot May\n\nnext to April",
-    )
+    expect(apps.sendMcpAppMessage).toHaveBeenCalledExactlyOnceWith({
+      sessionId: conversationId,
+      mountId: app,
+      server: "weather",
+      text: "Plot May\n\nnext to April",
+    })
   })
 
   it("D3: is invalid and unsent when its text is empty after the join, past its bound, or no Unicode text, in the client's words", async () => {
@@ -104,14 +93,14 @@ describe("an app's message", () => {
         reason: mcpAppRequestProblem.message(joined),
       })
     }
-    expect(apps.sendMessage).not.toHaveBeenCalled()
+    expect(apps.sendMcpAppMessage).not.toHaveBeenCalled()
     // Exactly at the bound, in UTF-8 bytes, is sent.
     expect(
       await conversation.sendMessage(address, [
         text("é".repeat(MAX_MCP_MESSAGE_BYTES / 2)),
       ]),
     ).toEqual(taken)
-    expect(apps.sendMessage).toHaveBeenCalledTimes(1)
+    expect(apps.sendMcpAppMessage).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -124,7 +113,9 @@ describe("an app's message", () => {
     ["mcp_app_unknown", "This app may not speak in this chat"],
     ["mcp_server_mismatch", "This app may not speak in this chat"],
   ])("D4: is refused when the gateway refuses it %s", async (code, reason) => {
-    const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(refusal(code))) })
+    const apps = fakeApps({
+      sendMcpAppMessage: vi.fn(() => Promise.reject(refusal(code))),
+    })
     expect(await gatewayAppConversation(apps).sendMessage(address, [text("hi")])).toEqual(
       {
         kind: "refused",
@@ -133,33 +124,30 @@ describe("an app's message", () => {
     )
   })
 
-  it("D5: is uncertain, not busy, for temporarily_unavailable: the client cannot say the agent does not have it", async () => {
-    const error = refusal("temporarily_unavailable")
-    expect(error.uncertain).toBe(true)
-    const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(error)) })
+  it("D5: is uncertain, not busy, for busy: the client cannot say the agent does not have it", async () => {
+    const error = refusal("busy", "unknown")
+    const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(error)) })
     expect(await gatewayAppConversation(apps).sendMessage(address, [text("hi")])).toEqual(
       { kind: "uncertain", serverGone: false },
     )
   })
 
-  it.each(["conversation_closed", "mcp_session_unavailable"])(
+  it.each(["session_closed", "mcp_server_unavailable"])(
     "D6: is uncertain, with the server gone, for %s: the turn may have been taken before it went",
     async (code) => {
-      const error = refusal(code)
-      expect(error.uncertain).toBe(true)
-      const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(error)) })
+      const error = refusal(code, "unknown")
+      const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(error)) })
       expect(
         await gatewayAppConversation(apps).sendMessage(address, [text("hi")]),
       ).toEqual({ kind: "uncertain", serverGone: true })
     },
   )
 
-  it.each(["conversation_not_found", "conversation_deleted"])(
+  it.each(["session_not_found", "session_deleted"])(
     "D6: finds the server gone, certainly, when the gateway answers %s before anything was taken",
     async (code) => {
       const error = refusal(code)
-      expect(error.uncertain).toBe(false)
-      const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(error)) })
+      const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(error)) })
       expect(
         await gatewayAppConversation(apps).sendMessage(address, [text("hi")]),
       ).toEqual({ kind: "server-gone" })
@@ -168,20 +156,10 @@ describe("an app's message", () => {
 
   it("D7: fails, logged, for no code, an answer the client did not believe, or a fault", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    const lost = new NessaMcpAppError(
-      conversationId,
-      "request-1",
-      app,
-      new NessaConnectionClosedError(1006, ""),
-    )
-    const unbelieved = new NessaMcpAppError(
-      conversationId,
-      "request-1",
-      app,
-      new Error("Invalid message executionId"),
-    )
+    const lost = new CallFailed("mcpApps.sendMessage", "lost", "unknown")
+    const unbelieved = new CallFailed("mcpApps.sendMessage", "unreadable", "unknown")
     for (const thrown of [lost, unbelieved, new Error("fault"), "a string"]) {
-      const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(thrown)) })
+      const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(thrown)) })
       expect(
         await gatewayAppConversation(apps).sendMessage(address, [text("hi")]),
       ).toEqual({ kind: "failed" })
@@ -191,21 +169,23 @@ describe("an app's message", () => {
 
   it("D-B: asks the client's certainty first, then reads every gateway code through the server port's one table: a certain code is the same outcome whatever the app asked, an uncertain one never a refusal", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    for (const code of Object.values(ConversationErrorCode)) {
-      const refused = () => Promise.reject(refusal(code))
+    for (const [code, applied] of Object.values(SessionErrorCode).flatMap((code) =>
+      (["no", "unknown"] as const).map((applied) => [code, applied] as const),
+    )) {
+      const refused = () => Promise.reject(refusal(code, applied))
       const message = await gatewayAppConversation(
-        fakeApps({ sendMessage: vi.fn(refused) }),
+        fakeApps({ sendMcpAppMessage: vi.fn(refused) }),
       ).sendMessage(address, [text("hi")])
       const context = await gatewayAppConversation(
-        fakeApps({ updateModelContext: vi.fn(refused) }),
+        fakeApps({ setMcpAppModelContext: vi.fn(refused) }),
       ).updateModelContext(address, {}, live)
       const call = await gatewayAppServer(
-        { callTool: vi.fn(refused) } as unknown as McpAppsApi,
+        { callMcpAppTool: vi.fn(refused) } as unknown as AppGateway,
         () => () => {},
         () => "release",
       ).callTool(address, "t", {})
       const expected =
-        refusal(code).uncertain && call.kind !== "failed"
+        applied === "unknown" && call.kind !== "failed"
           ? { kind: "uncertain", serverGone: call.kind === "server-gone" }
           : call
       // The same outcome; its words are by what was asked.
@@ -230,12 +210,13 @@ describe("an app's context", () => {
         live,
       ),
     ).toEqual(taken)
-    expect(apps.updateModelContext).toHaveBeenCalledExactlyOnceWith(
-      conversationId,
-      app,
-      "weather",
-      { text: "Showing April\n\nweek 2", structuredContentJson: '{"month":4}' },
-    )
+    expect(apps.setMcpAppModelContext).toHaveBeenCalledExactlyOnceWith({
+      sessionId: conversationId,
+      mountId: app,
+      server: "weather",
+      text: "Showing April\n\nweek 2",
+      structuredContentJson: '{"month":4}',
+    })
   })
 
   it("D12: is sent with neither part — a clear — for {}, no blocks, or blocks that say nothing", async () => {
@@ -243,11 +224,13 @@ describe("an app's context", () => {
     const conversation = gatewayAppConversation(apps)
     for (const context of [{}, { content: [] }, { content: [text(""), text("")] }])
       expect(await conversation.updateModelContext(address, context, live)).toEqual(taken)
-    expect(apps.updateModelContext.mock.calls.map((call) => call[3])).toEqual([
-      {},
-      {},
-      {},
-    ])
+    expect(apps.setMcpAppModelContext.mock.calls.map((call) => call[0])).toEqual(
+      Array.from({ length: 3 }, () => ({
+        sessionId: conversationId,
+        mountId: app,
+        server: "weather",
+      })),
+    )
   })
 
   it("D13: is invalid and unsent with a part past its bound or no Unicode text; each part within it goes, both together the gateway's to judge", async () => {
@@ -270,7 +253,7 @@ describe("an app's context", () => {
         kind: "invalid",
         reason: mcpAppRequestProblem.context(update),
       })
-    expect(apps.updateModelContext).not.toHaveBeenCalled()
+    expect(apps.setMcpAppModelContext).not.toHaveBeenCalled()
     expect(
       await conversation.updateModelContext(
         address,
@@ -281,7 +264,7 @@ describe("an app's context", () => {
         live,
       ),
     ).toEqual(taken)
-    expect(apps.updateModelContext).toHaveBeenCalledTimes(1)
+    expect(apps.setMcpAppModelContext).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -298,12 +281,12 @@ describe("an app's context", () => {
       "mcp_app_unknown",
       { kind: "refused", reason: "This app may not speak in this chat" },
     ],
-    ["conversation_not_found", { kind: "server-gone" }],
+    ["session_not_found", { kind: "server-gone" }],
   ])(
     "D14: is answered for %s as a tool's call would be: the client is certain",
     async (code, answer) => {
       const apps = fakeApps({
-        updateModelContext: vi.fn(() => Promise.reject(refusal(code))),
+        setMcpAppModelContext: vi.fn(() => Promise.reject(refusal(code))),
       })
       expect(
         await gatewayAppConversation(apps).updateModelContext(
@@ -316,14 +299,14 @@ describe("an app's context", () => {
   )
 
   it.each([
-    ["temporarily_unavailable", { kind: "uncertain", serverGone: false }],
-    ["conversation_closed", { kind: "uncertain", serverGone: true }],
-    ["mcp_session_unavailable", { kind: "uncertain", serverGone: true }],
+    ["busy", { kind: "uncertain", serverGone: false }],
+    ["session_closed", { kind: "uncertain", serverGone: true }],
+    ["mcp_server_unavailable", { kind: "uncertain", serverGone: true }],
   ])(
     "D14: is uncertain for %s, never a refusal: the client cannot say it was not held",
     async (code, answer) => {
       const apps = fakeApps({
-        updateModelContext: vi.fn(() => Promise.reject(refusal(code))),
+        setMcpAppModelContext: vi.fn(() => Promise.reject(refusal(code, "unknown"))),
       })
       expect(
         await gatewayAppConversation(apps).updateModelContext(
@@ -341,7 +324,7 @@ describe("a mount's context updates (D15)", () => {
     const sent: string[] = []
     const answers: (() => void)[] = []
     const apps = fakeApps({
-      updateModelContext: vi.fn(async (_conversation, _app, _server, context) => {
+      setMcpAppModelContext: vi.fn(async (context) => {
         sent.push(context.text ?? "(clear)")
         await new Promise<void>((resolve) => answers.push(resolve))
         return { requestId: "request-1", applied: true }
@@ -385,9 +368,9 @@ describe("a mount's context updates (D15)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     let calls = 0
     const apps = fakeApps({
-      updateModelContext: vi.fn(async () => {
+      setMcpAppModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 1) throw refusal("temporarily_unavailable")
+        if (calls === 1) throw refusal("busy", "unknown")
         if (calls === 2) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),
@@ -412,9 +395,9 @@ describe("a mount's context updates (D15)", () => {
     const set = vi.spyOn(Map.prototype, "set")
     let calls = 0
     const apps = fakeApps({
-      updateModelContext: vi.fn(async () => {
+      setMcpAppModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 2) throw refusal("temporarily_unavailable")
+        if (calls === 2) throw refusal("busy", "unknown")
         if (calls === 3) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),
@@ -450,7 +433,7 @@ describe("a context update whose request is over (D15, D-D)", () => {
     const sent: string[] = []
     const answers: (() => void)[] = []
     const apps = fakeApps({
-      updateModelContext: vi.fn(async (_conversation, _app, _server, context) => {
+      setMcpAppModelContext: vi.fn(async (context) => {
         sent.push(context.text ?? "(clear)")
         await new Promise<void>((resolve) => answers.push(resolve))
         return { requestId: "request-1", applied: true }

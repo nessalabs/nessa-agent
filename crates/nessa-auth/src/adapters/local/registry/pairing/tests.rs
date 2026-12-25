@@ -110,7 +110,9 @@ fn claim_fixture_with_invitation(
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
     let mut request = bootstrap();
-    request.grants.push(grant("org-1", "conversation.read"));
+    request
+        .grants
+        .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
     let bootstrap = store.bootstrap(request).unwrap();
     let audience = AudienceId::new("gateway-1").unwrap();
     let session = ready(
@@ -582,13 +584,13 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
     assert_eq!(
         ready(authorize.execute(
             &device,
-            &Action::new("conversation.read").unwrap(),
+            &Action::new("sessions.history").unwrap(),
             &fixture.gateway
         ))
         .unwrap(),
         Decision::Allow
     );
-    for action in ["conversation.write", "credential.manage"] {
+    for action in nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE) {
         assert_eq!(
             ready(authorize.execute(&device, &Action::new(action).unwrap(), &fixture.gateway))
                 .unwrap(),
@@ -661,7 +663,7 @@ fn owner_recovery_preserves_read_only_key_binding() {
         .store
         .recover_owner(
             "recovered-owner".into(),
-            &["credential.manage", "conversation.read"],
+            &["organization.manage", "sessions.history", "artifacts.read"],
             111,
             None,
         )
@@ -943,7 +945,9 @@ fn first_key_publication_holds_current_history_admission() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
     let mut request = bootstrap();
-    request.grants.push(grant("org-1", "conversation.read"));
+    request
+        .grants
+        .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
     let bootstrapped = store.bootstrap(request).unwrap();
     let audience = AudienceId::new("gateway-1").unwrap();
     let session = ready(
@@ -1101,7 +1105,7 @@ fn ordinary_issue(identity: &str) -> IssueCredentialRequest {
         audience_id: "gateway-1".into(),
         issued_at: 110,
         expires_at: None,
-        grants: vec![grant("org-1", "conversation.read")],
+        grants: vec![grant("org-1", "sessions.history")],
     }
 }
 #[test]
@@ -1119,7 +1123,7 @@ fn staged_identity_refuses_all_unrelated_issuance_and_exact_pairing_completes() 
             "reader",
             "surface-retry".into(),
             "native-device".into(),
-            vec!["conversation.read".into()],
+            vec!["sessions.history".into(), "artifacts.read".into()],
             110,
             None
         ),
@@ -1128,7 +1132,7 @@ fn staged_identity_refuses_all_unrelated_issuance_and_exact_pairing_completes() 
     assert!(matches!(
         fixture.store.recover_owner(
             "native-device".into(),
-            &["credential.manage", "conversation.read"],
+            &["organization.manage", "sessions.history", "artifacts.read"],
             110,
             None,
         ),
@@ -1389,7 +1393,7 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
                 "reader",
                 "surface-retry".into(),
                 "native-device".into(),
-                vec!["conversation.read".into()],
+                vec!["sessions.history".into(), "artifacts.read".into()],
                 110,
                 None
             ),
@@ -1398,7 +1402,7 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
         assert!(matches!(
             reopened.recover_owner(
                 "native-device".into(),
-                &["credential.manage", "conversation.read"],
+                &["organization.manage", "sessions.history", "artifacts.read"],
                 110,
                 None,
             ),
@@ -1905,7 +1909,7 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
             Err(AccessError::StaleRevision | AccessError::Unavailable)
         ));
     }
-    for action in ["credential.manage", "conversation.read"] {
+    for action in ["machines.manage", "sessions.history", "artifacts.read"] {
         for unavailable in [false, true] {
             let policy = CurrentPolicy {
                 cedar: CedarPolicyEvaluator::new().unwrap(),
@@ -1942,10 +1946,12 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
                 .execute(&fixture.session),
             )
             .unwrap();
-            let expected: &[&str] = if action == "credential.manage" {
-                &["credential.manage"]
+            let expected: &[&str] = if action == "machines.manage" {
+                &["machines.manage"]
+            } else if action == "sessions.history" {
+                &["machines.manage", "sessions.history"]
             } else {
-                &["credential.manage", "conversation.read"]
+                &["machines.manage", "sessions.history", "artifacts.read"]
             };
             let actions = policy.actions.lock().unwrap();
             assert_eq!(
@@ -2031,7 +2037,7 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
     .unwrap();
     assert_eq!(
         &*current_policy.actions.lock().unwrap(),
-        &["credential.manage", "conversation.read"]
+        &["machines.manage", "sessions.history", "artifacts.read"]
     );
     let new_intent = ConsentIntent::new(
         ConsentIntentId::new([92; 16]),
@@ -2189,7 +2195,7 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
             }
             3 => entry.metadata.audience_id = "another-audience".into(),
             4 => entry.metadata.expires_at = Some(entry.metadata.issued_at + 100),
-            5 => entry.metadata.grants[0].action = "conversation.write".into(),
+            5 => entry.metadata.grants[0].action = "sessions.change".into(),
             6 => entry.metadata.grants[0].resource.id = "another-resource".into(),
             7 => entry.metadata.grants.clear(),
             8 => entry.metadata.grants.push(entry.metadata.grants[0].clone()),
@@ -2203,6 +2209,20 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
                 *generation = 2;
             }
             _ => unreachable!(),
+        }
+        if [5, 8].contains(&field) {
+            std::fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+            let opened = open_store(&path).unwrap();
+            let verifier = opened.device_verifier(fixture.channel.device_proof());
+            assert_eq!(
+                ready(verifier.verify(
+                    &CredentialEvidence::new(b"native-device".to_vec()).unwrap(),
+                    &AudienceId::new("gateway-1").unwrap()
+                ))
+                .unwrap_err(),
+                AccessError::InvalidCredential
+            );
+            continue;
         }
         assert_public_registry_refusal(&path, &changed);
     }
@@ -2566,7 +2586,9 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
     .unwrap();
     let mut request = bootstrap();
     request.credential_id = issuer_id.as_str().to_owned();
-    request.grants.push(grant("org-1", "conversation.read"));
+    request
+        .grants
+        .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
     let issued = alternate.bootstrap(request).unwrap();
     let mut alternate_snapshot = ready(AccessReader::read(&alternate, &issuer_id)).unwrap();
     while alternate_snapshot.revision < original_snapshot.revision {
@@ -2680,10 +2702,14 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
     .unwrap();
     let mut request = bootstrap();
     request.gateway_id = "gateway-2".into();
-    request.grants[0].resource.id = "gateway-2".into();
-    let mut read = grant("org-1", "conversation.read");
-    read.resource.id = "gateway-2".into();
-    request.grants.push(read);
+    for held in &mut request.grants {
+        held.resource.id = "gateway-2".into();
+    }
+    for action in nessa_types::permissions::PAIRED_READER {
+        let mut read = grant("org-1", action);
+        read.resource.id = "gateway-2".into();
+        request.grants.push(read);
+    }
     let issued = alternate.bootstrap(request).unwrap();
     let issuer = fixture.session.context().credential_id();
     let mut alternate_snapshot = ready(AccessReader::read(&alternate, issuer)).unwrap();
@@ -2839,8 +2865,9 @@ fn owner_admission_authority(member: &str, organization: &str, issuer: &str) -> 
     request.credential_id = issuer.into();
     request.expires_at = None;
     request.grants = vec![
-        grant(organization, "credential.manage"),
-        grant(organization, "conversation.read"),
+        grant(organization, "machines.manage"),
+        grant(organization, "sessions.history"),
+        grant(organization, "artifacts.read"),
     ];
     admission_authority(request)
 }
@@ -2926,7 +2953,7 @@ fn align_admission_revision(authority: &AdmissionAuthority, target: &AdmissionAu
         request.membership.principal_id = request.principal.id.clone();
         let organization = authority.store.identity().unwrap().organization_ids[0].clone();
         request.membership.organization_id = organization.clone();
-        request.grants = vec![grant(&organization, "conversation.read")];
+        request.grants = vec![grant(&organization, "sessions.history")];
         authority.store.issue_sync(request).unwrap();
         assert_eq!(authority.store.identity().unwrap().revision, previous + 1);
     }
@@ -3107,7 +3134,9 @@ fn equal_revision_alternate_admission_requires_active_membership() {
     request.membership.principal_id = "reader".into();
     request.credential_id = "current-issuer".into();
     request.expires_at = None;
-    request.grants.push(grant("org-1", "conversation.read"));
+    request
+        .grants
+        .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
     let authorizer = admission_authority(request);
     align_admission_revision(&authorizer, &target);
     let record = admission_record("reader", "alternate-member", "org-1", 104);
@@ -3616,7 +3645,7 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
             .iter()
             .map(|grant| grant.action.as_str())
             .collect::<Vec<_>>(),
-        ["conversation.read"]
+        nessa_types::permissions::PAIRED_READER
     );
     assert!(matches!(credential.verifier, StoredProof::Device(_)));
     // The registry reopens with it: every invariant below holds.
@@ -3628,12 +3657,6 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     );
 }
 
-/// Rows H4, H6: a gateway principal comes from pairing alone, and its kind
-/// cannot express the conversation authority's grants. `credential.issue`
-/// refuses one; a registry in which a peer is an admin, holds a bearer
-/// credential, holds `conversation.write` or `credential.manage`, names
-/// another principal than its key's, or lost the class that named it is
-/// refused on open, and is never written.
 #[test]
 fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     let fixture = peer_claim();
@@ -3669,11 +3692,7 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
                     .role = MembershipRoleDto::Admin;
             }
             1..=3 => {
-                let action = [
-                    "conversation.read",
-                    "conversation.write",
-                    "credential.manage",
-                ][change - 1];
+                let action = ["sessions.history", "sessions.change", "machines.manage"][change - 1];
                 let mut bearer = changed
                     .credentials
                     .iter()
@@ -3725,14 +3744,6 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     assert!(open_store(&path).is_ok());
 }
 
-/// Row I1 (`docs/design/auth/peer-gateways.md`, "Environment peers"): an
-/// environment invitation is the same one-use pairing, and what it issues
-/// names the same gateway principal a reading enrollment of that key would,
-/// a member, holding `environment.serve` alone: it reads nothing. The owner
-/// needs `credential.manage` to create it and never holds the grant it hands
-/// out. A registry in which that credential also reads, or in which a
-/// person's credential serves, is refused on open; `credential.issue` refuses
-/// `environment.serve` to anyone, since only pairing makes a peer.
 #[test]
 fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
     let fixture = environment_claim();
@@ -3775,10 +3786,10 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
     drop(fixture.store);
-    // The environment credential reading too, or reading instead.
     for grants in [
-        vec!["environment.serve", "conversation.read"],
-        vec!["conversation.read"],
+        vec!["environment.serve", "sessions.history"],
+        vec!["sessions.history"],
+        vec!["nobody.used"],
     ] {
         let mut changed = original.clone();
         let credential = changed
@@ -3795,7 +3806,12 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
                 grant
             })
             .collect();
-        assert_public_registry_refusal(&path, &changed);
+        std::fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        let store = open_store(&path).unwrap();
+        assert!(!store
+            .device_verifier(fixture.channel.device_proof())
+            .holds_credential(&AudienceId::new("gateway-1").unwrap())
+            .unwrap());
     }
     // A person's credential that serves.
     let mut changed = original.clone();
@@ -3831,7 +3847,7 @@ fn the_kind_alone_refuses_a_gateway_any_conversation_authority() {
     // Only the grants change, so the credential's verifier, membership and
     // binding to its pairing stay valid: the kind's allowance, asked by
     // `validate_grants`, is the one check left to refuse it.
-    for action in ["conversation.write", "credential.manage"] {
+    for action in nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE) {
         let mut changed = original.clone();
         changed
             .credentials

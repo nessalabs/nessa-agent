@@ -3,11 +3,11 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeTransport},
     application::ports::AccessError,
 };
+use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
@@ -44,11 +44,11 @@ impl CountPolicy {
             .lock()
             .unwrap()
             .iter()
-            .any(|method| method == "pairing.pending")
+            .any(|method| method == "pairings.list")
         {
             assert!(
                 std::time::Instant::now() < deadline,
-                "the session's pairing.waiting feed asks its policy once at start"
+                "the session's pairings.waitingChanged feed asks its policy once at start"
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
@@ -116,8 +116,8 @@ impl Probe {
             next: 0,
         };
         let challenge = probe.frame();
-        assert_eq!(challenge["event"], "session.challenge");
-        let ready=probe.call("session.authenticate",json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":credential,"client":{"id":"app.nessa.mobile"},"surface":{"kind":"panel","instance":"app.nessa.mobile"}}));
+        assert_eq!(challenge["event"], "connection.challenged");
+        let ready=probe.call("connection.authenticate",json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":credential,"client":{"id":"app.nessa.mobile"},"surface":{"kind":"panel","instance":"app.nessa.mobile"}}));
         assert_eq!(
             ready["ok"], true,
             "actual issued native identity authenticates"
@@ -138,11 +138,14 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
         methods: Mutex::new(vec![]),
     });
     let health = Arc::new(HealthEffect(AtomicUsize::new(0)));
-    let mut state = product(registry.clone()).with_pairing(Arc::new(commands));
+    let mut state = paired(product(registry.clone()), Arc::new(commands));
     state.owner_phone.policy = policy.clone();
     state.reads.conversation_access = Some(crate::conversation_test_support::access_policy());
     state.owner_phone.receivers = Some(receivers.clone());
     state.uptime_clock = health.clone();
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    let desk = crate::composition::desk_area::desk(&state, None, terminal_host);
+    state = state.with_areas(desk.routes);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -162,7 +165,7 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
     let (params, active) = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 82);
-        let active = client.ok("phone.authorize", params.clone());
+        let active = client.ok("phones.authorize", params.clone());
         (params, active)
     });
     let original =
@@ -175,7 +178,7 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
         policy.session_started();
         policy.methods.lock().unwrap().clear();
         health.0.store(0, Ordering::SeqCst);
-        let allowed = probe.call("server.health", json!({}));
+        let allowed = probe.call("gateway.getHealth", json!({}));
         assert_eq!(allowed["ok"], true);
         assert_eq!(
             health.0.load(Ordering::SeqCst),
@@ -184,35 +187,32 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
         );
         assert_eq!(
             policy.methods.lock().unwrap().clone(),
-            vec!["server.health".to_owned()],
+            vec!["gateway.getHealth".to_owned()],
             "ordinary method policy is asked once"
         );
         policy.methods.lock().unwrap().clear();
-        let denied = probe.call("agentAccount.add", json!({}));
+        let denied = probe.call("agentAccounts.add", json!({}));
         assert_eq!(denied["ok"], false);
-        assert_eq!(denied["error"]["code"],"forbidden","canonical method policy precedes handler validation/effects despite its coarse conversation.write grant");
+        assert_eq!(denied["error"]["code"],"not_allowed","canonical method policy precedes handler validation/effects despite its work permissions");
         assert_eq!(
             policy.methods.lock().unwrap().clone(),
-            vec!["agentAccount.add".to_owned()]
+            vec!["agentAccounts.add".to_owned()]
         );
         assert_eq!(health.0.load(Ordering::SeqCst), 1);
         // The phone's card reads what a review or question asks before it is
         // answered: the method policy admits both reads, as it does the answers.
-        for (method, key) in [
-            ("conversation.permissionReview", "review"),
-            ("conversation.questionReview", "question"),
-        ] {
+        for (method, key) in [("reviews.read", "review"), ("questions.read", "question")] {
             policy.methods.lock().unwrap().clear();
             let read = probe.call(
                 method,
                 json!({
-                    "conversationId": "00000000-0000-4000-8000-000000000001",
+                    "sessionId": "00000000-0000-4000-8000-000000000001",
                     key: "0".repeat(32),
                     "offset": 0,
                     "maxBytes": 1024,
                 }),
             );
-            assert_ne!(read["error"]["code"], "forbidden", "{method}: {read}");
+            assert_ne!(read["error"]["code"], "not_allowed", "{method}: {read}");
             assert_eq!(
                 policy.methods.lock().unwrap().clone(),
                 vec![method.to_owned()]

@@ -1,6 +1,11 @@
 use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal, VersionsLeft};
 use crate::domain::{Author, AuthorKind, DocId, NoRoom, ThreadId};
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{
+    ArtifactId, ArtifactReplacement, ArtifactSource,
+};
 use nessa_artifacts::application::{
     Artifact, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
     VersionDraft, WriteRequest, WriteTarget,
@@ -8,11 +13,6 @@ use nessa_artifacts::application::{
 use nessa_artifacts::domain::{CommentAuthor, CommentId, Refusal, WholeWriter};
 use nessa_docs_core::admission::is_live_document;
 use nessa_docs_core::version_ledger::VersionBy;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactId, ArtifactReplacement, ArtifactSource,
-};
-use nessa_sdk::domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
 
 #[derive(Clone)]
 pub struct ArtifactVersions {

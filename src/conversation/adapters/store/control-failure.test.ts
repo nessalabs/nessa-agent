@@ -1,12 +1,7 @@
-import { executionTargets } from "@nessa/client"
-import { permissionTargets } from "@nessa/client"
-import {
-  ConversationErrorCode,
-  NessaConversationControlError,
-  NessaConversationMutationError,
-  NessaRpcError,
-  type NessaClient,
-} from "@nessa/client"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
+import { executionTargets } from "@nessa/client/internal"
+import { permissionTargets } from "@nessa/client/internal"
+import { SessionErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -17,7 +12,7 @@ import {
 } from "../../application/ports"
 import { textContent, type CommandFailure } from "../../model"
 import { conversationNotice } from "../../ui/notification"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { scenarioEffects } from "../scenario/effects"
 import { bindConversation, controlConversation, sendDraft } from "./slice"
 
@@ -31,6 +26,7 @@ import { bindConversation, controlConversation, sendDraft } from "./slice"
  * the tab in the panel's own words, and the sentence shown is one that is true
  * of what actually happened.
  */
+const conversationId = "00000000-0000-4000-8000-000000000001"
 const CLIENT_CONSTANT =
   "Conversation control did not return a trustworthy acknowledgement"
 
@@ -130,29 +126,26 @@ it("keeps the client's sentence where the outcome really is open", async () => {
   }
 })
 
+function withoutAView(answers: Answers) {
+  const { client } = answeringClient(answers)
+  const followView = () => {
+    throw new Error("no conversation")
+  }
+  return {
+    ...client,
+    sessions: { ...client.sessions, followView },
+  } as unknown as ChatConnection
+}
+
 it("carries a refused creation's reason through the control that asked for it", async () => {
   // A control opens the conversation first, so a cold agent stops it here, with
   // nothing sent and no failed turn. The whole path runs, through the real
   // adapter: the gateway's code, the client's error, the translation, the notice.
-  const client = {
-    conversation: {
-      create: () =>
-        Promise.reject(
-          new NessaConversationMutationError(
-            "server",
-            "action",
-            undefined,
-            new NessaRpcError(
-              ConversationErrorCode.AgentStartupDeadline,
-              "agent_startup_deadline",
-            ),
-            async () => undefined,
-          ),
-        ),
+  const client = withoutAView({
+    "sessions.create": () => {
+      throw refusing(SessionErrorCode.AgentStartupDeadline)
     },
-    // The read the control runs before reporting has nothing to read.
-    subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-  } as unknown as NessaClient
+  })
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -163,7 +156,7 @@ it("carries a refused creation's reason through the control that asked for it", 
     }),
   )
   // Bound but never sent into, so no failed turn can be what answers below.
-  store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
+  store.dispatch(bindConversation({ id: "c0", serverId: conversationId }))
   await store.dispatch(controlConversation({ id: "c0", control: { kind: "close" } }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.turns).toEqual([])
@@ -182,31 +175,20 @@ it.each([
   // The gateway attaches the review's state to an ordinary diagnostic code, so
   // the case that matters most is the one with no word for the reason at all.
   ["audit_unavailable", undefined],
-  ["conversation_not_found", "conversation-not-found"],
+  ["session_not_found", "conversation-not-found"],
 ] as const)(
   "never tells somebody the gateway left a review pending that it could not be trusted, under %s",
   async (code, reason) => {
     // The whole path: the gateway's answer, the client's typed error with its
     // selection state, the adapter's translation, the store, and the notice.
-    const client = {
-      conversation: {
-        create: async () => ({ conversationId: "server" }),
-        // Exactly what the client's own `mutate` builds for a failed permission
-        // answer: a control error flagged as one, so it reads the gateway's
-        // selection state out of the details.
-        answer: () =>
-          Promise.reject(
-            new NessaConversationControlError(
-              "server",
-              "action",
-              "execution",
-              new NessaRpcError(code, "answer failed", { selectionState: "pending" }),
-              true,
-            ),
-          ),
+    const client = withoutAView({
+      "sessions.create": ({ sessionId: conversationId }) => ({
+        sessionId: conversationId,
+      }),
+      "reviews.answer": () => {
+        throw refusing(code, { details: { selectionState: "pending" } })
       },
-      subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-    } as unknown as NessaClient
+    })
     const store = makeStore(
       createDependencies({
         conversation: gatewayEffects(
@@ -216,13 +198,13 @@ it.each([
         ),
       }),
     )
-    store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
+    store.dispatch(bindConversation({ id: "c0", serverId: conversationId }))
     await store.dispatch(
       controlConversation({
         id: "c0",
         control: {
           kind: "answer",
-          target: reviewTarget("server"),
+          target: reviewTarget(conversationId),
           optionId: "deny",
         },
       }),
@@ -304,16 +286,16 @@ it("does not tell a refused retry its message is back in the draft, because it i
   await store.dispatch(sendDraft({ content: textContent("hello") }))
   const turn = store.getState().conversation.conversations[0]!.turns[0]!
   expect(turn).toMatchObject({ receipt: "unknown" })
-  if (turn.from !== "user" || !turn.executionId) throw new Error("no submission identity")
+  if (turn.from !== "user" || !turn.turnId) throw new Error("no submission identity")
   await store.dispatch(
     controlConversation({
       id: "c0",
       control: {
         kind: "retry",
         target: executionTargets({
-          conversationId:
+          sessionId:
             store.getState().conversation.conversations[0]!.serverConversationId!,
-          messages: [{ executionId: turn.executionId }],
+          messages: [{ turnId: turn.turnId }],
           pending: [],
         })[0]!,
       },
@@ -332,11 +314,11 @@ it("does not tell a refused retry its message is back in the draft, because it i
 
 function reviewTarget(conversationId: string) {
   return permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "execution",
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
         options: [{ id: "deny" }],
       },

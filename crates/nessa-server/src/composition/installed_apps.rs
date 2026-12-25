@@ -4,14 +4,11 @@
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use crate::installed_apps::application::InstalledApps;
-use crate::installed_apps::infrastructure::{
-    CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore,
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore,
 };
+use nessa_installed_apps::application::InstalledApps;
 
-/// The installed apps kept under `namespace`, or `None` — logged — when the
-/// store cannot be opened. Without them the apps methods answer
-/// `apps_not_configured`, and nothing installed is lost.
 pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
     let root = conversation_root(namespace);
     if let Err(error) = nessa_local_storage::create_directory(&root) {
@@ -42,8 +39,8 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
             Arc::new(SystemClock),
         )),
         Arc::new(versions),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     );
     if let Err(error) = apps.settle_unrecorded() {
         tracing::error!(

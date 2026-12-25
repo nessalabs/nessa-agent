@@ -65,12 +65,12 @@ export default story(
     await button.click()
     assert.deepEqual(
       await told(2),
-      ["context aside", `note chat ${first}`],
+      ["context aside", `note session ${first}`],
       "PLUGCMD-005 button-picks-the-command: the button says which chat's header it is in",
     )
     await page
       .getByRole("article", { name: "The first chat." })
-      .locator("textarea")
+      .locator("[data-composer-field]")
       .click()
     await page.setViewportSize({ width: 1200, height: 900 })
     await button.first().waitFor({ state: "hidden" })
@@ -80,7 +80,7 @@ export default story(
     await page.keyboard.press(chord)
     assert.deepEqual(
       await told(3),
-      ["context aside", `note chat ${first}`, `note chat ${second}`],
+      ["context aside", `note session ${first}`, `note session ${second}`],
       "PLUGCMD-007 shortcut-acts-on-the-chat-in-front: the shortcut picks the command on the second chat",
     )
     assert.deepEqual(opened.errors(), [])

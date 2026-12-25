@@ -42,6 +42,20 @@ impl LinkedWorkNotifier for FeedWake {
     }
 }
 
+pub(super) fn provider_connections() -> Option<nessa_gateway::providers::McpConnections> {
+    let clock = Arc::new(nessa_sdk::clock::RuntimeClock::new());
+    match nessa_sdk::mcp::McpServers::new(Vec::new(), clock.clone()) {
+        Ok(servers) => Some(nessa_gateway::providers::McpConnections {
+            over: Arc::new(servers),
+            clock,
+        }),
+        Err(error) => {
+            tracing::error!(%error, "issue providers are off this run: no MCP client could be made");
+            None
+        }
+    }
+}
+
 pub(super) struct GithubProvider {
     pub(super) processes: Arc<dyn nessa_gateway::providers::github_host::ProviderProcesses>,
     pub(super) sign_ins: Arc<dyn nessa_gateway::providers::github_host::GithubSignIns>,
@@ -82,15 +96,17 @@ pub(super) fn compose(
     };
     let feed = Arc::new(FeedWake::default());
     let clock = Arc::new(SystemWallClock);
-    let github = github.map(|github| {
-        Arc::new(nessa_gateway::providers::github_host::BuiltInGithub::new(
-            github.processes,
-            github.sign_ins,
-            github.data,
-            store.clone(),
-            store.clone(),
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-            clock.clone(),
+    let github = github.and_then(|github| {
+        Some(Arc::new(
+            nessa_gateway::providers::github_host::BuiltInGithub::new(
+                github.processes,
+                github.sign_ins,
+                github.data,
+                store.clone(),
+                store.clone(),
+                provider_connections()?,
+                clock.clone(),
+            ),
         ))
     });
     let mirrors = github
@@ -133,8 +149,9 @@ pub(super) use github_source::GithubRepoNames;
 
 #[cfg(unix)]
 mod github_source {
-    use crate::github::application::{GithubConnections, GithubReadError, GithubReadFailure};
-    use crate::github::domain::{GithubReadKind, GithubRepository};
+    use nessa_github::application::GithubReadFailure;
+    use nessa_github::domain::{GithubReadKind, GithubRepository};
+    use nessa_github_access::{GithubConnections, GithubReadError};
     use nessa_issues::application::{GithubRepos, RepoIdentity, SourceError, SourceFuture};
     use nessa_issues::domain::GithubRepo;
     use serde_json::Value;
@@ -226,13 +243,13 @@ pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
 pub(super) struct IssueWebhookTargetResolver(pub(super) Arc<LocalIssueStore>);
 
 #[async_trait::async_trait]
-impl nessa_gateway::nessa_cloud::webhooks::application::WebhookTargetResolver
+impl nessa_gateway_cloud::nessa_cloud::webhooks::application::WebhookTargetResolver
     for IssueWebhookTargetResolver
 {
     async fn resolve_github_conversation(
         &self,
-        creator: &nessa_gateway::nessa_cloud::webhooks::domain::HookCreator,
-        refs: &[nessa_gateway::nessa_cloud::webhooks::application::GithubEventRef],
+        creator: &nessa_gateway_cloud::nessa_cloud::webhooks::domain::HookCreator,
+        refs: &[nessa_gateway_cloud::nessa_cloud::webhooks::application::GithubEventRef],
     ) -> Option<String> {
         let store = self.0.clone();
         let org = creator.organization_id.clone();

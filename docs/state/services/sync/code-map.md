@@ -10,8 +10,8 @@ sources:
   - Cargo.toml
   - crates/nessa-client-core/src/read_only_sync/mod.rs
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
-  - crates/nessa-conversation/src/infrastructure/catalogue_source.rs
+  - crates/nessa-session-store/src/record_source.rs
+  - crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
 diagramLinks: {}
@@ -41,18 +41,18 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 
 | Path | Symbol | Role |
 | --- | --- | --- |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs` | `RecordWriter` | Semantic save owner. Units stay private until a durable completion. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record.rs` | `append_encoded_batch` | Physical append of encoded records. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
-| `crates/nessa-conversation/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
+| `crates/nessa-session-store/src/record_writer.rs` | `RecordWriter` | Semantic save owner. Units stay private until a durable completion. |
+| `crates/nessa-session-store/src/record.rs` | `append_encoded_batch` | Physical append of encoded records. |
+| `crates/nessa-session-store/src/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
+| `crates/nessa-session-store/src/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
+| `crates/nessa-session-records/src/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
+| `crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
 | `crates/nessa-conversation/src/application/record_read/read.rs` | record read use case | Admission and the tracked physical read for a receiver. |
-| `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `conversation.recordsHead` and `conversation.recordsPage`. |
+| `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `sessions.getRecordsHead` and `sessions.listRecords`. |
 | `crates/nessa-gateway/src/product/catalogue_read/dispatch.rs` | product dispatch | Catalogue head, manifest, and resolve. |
-| `crates/nessa-protocol/src/product/generated.rs` | `CONVERSATION_RECORDS_HEAD`, `CONVERSATION_RECORDS_PAGE`, `CONVERSATION_CATALOGUE_*` | Method name constants. |
-| `crates/nessa-protocol/src/conversation/read_scope.rs` | `validate_record_selector`, `validate_catalogue_selector` | Owner, receiver, and epoch checks. |
-| `crates/nessa-protocol/src/product/record_read.rs` | page encode | Gateway-side `validate_page` before a response is written. |
+| `crates/nessa-contract-sessions/src/methods.rs` | `CONVERSATION_RECORDS_HEAD`, `CONVERSATION_RECORDS_PAGE`, `CONVERSATION_CATALOGUE_*` | Method name constants. |
+| `crates/nessa-session-view/src/read_scope.rs` | `validate_record_selector`, `validate_catalogue_selector` | Owner, receiver, and epoch checks. |
+| `crates/nessa-product-codecs/src/record_read.rs` | page encode | Gateway-side `validate_page` before a response is written. |
 
 ## Followers
 
@@ -60,7 +60,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 | --- | --- | --- |
 | `crates/nessa-client-core/src/read_only_sync/mod.rs` | module docs | Example client and the core the retained peer reader reuses. |
 | `crates/nessa-client-core/src/read_only_sync/application/driver.rs` | `run_records`, `run_catalogue` | Finite loops over `begin_pass` / `step` and `begin_or_resume` / `apply_next_page`. |
-| `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Subscribe, recheck, and copy when the cursor changes. |
+| `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Follow, recheck, and copy when the cursor changes. |
 | `crates/nessa-client-core/src/read_only_sync/entrypoint/arguments.rs` | `HELP` | `sync-records`, `check-records`, `follow`, `sync-catalogue`, `reset-records`, `reset-catalogue`. |
 | `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs` | `GatewayAuthorizer`, `RecordGatewaySource`, `CatalogueGatewaySource` | Port methods become product RPCs. |
 | `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | `GatewayConnection::run`, `keeps_connection` | One deadline per operation. Preparing and wrong-owner keep the socket. |
@@ -87,8 +87,8 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 ## Open questions
 
 - `crates/nessa-server` composition wires the gateway readers and the peer poller. The exact constructor that mounts `RetainedCache` for a peer was traced through `poller.rs` and `retained.rs`, and the server root's full dependency list was not re-walked for this map.
-- Tests under `crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs` drive `begin_pass` against a loopback. That probe is test-only. It is not a second production follower.
+- Tests under `crates/nessa-session-store/src/record_source.rs` drive `begin_pass` against a loopback. That probe is test-only. It is not a second production follower.
 
 ## Further reading
 
-[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-client-core/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs)
+[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-client-core/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-session-store/src/record_source.rs)

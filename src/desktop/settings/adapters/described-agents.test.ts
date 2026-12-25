@@ -1,4 +1,4 @@
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
+import type { AgentDescription, AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import compiled from "../../../../protocol/defaults/agents-described.json"
 import { windowAgents, type DescribedStamp } from "../../../onboarding/model/onboarding"
@@ -12,10 +12,10 @@ const answer = (gatewayEpoch: string, snapshotId: number, name: string) =>
   ({
     gatewayEpoch,
     snapshotId,
-    agents: [{ ...(compiled.agents[0] as AgentDescription), name, displayName: name }],
-  }) satisfies AgentsDescribeResult
+    items: [{ ...(compiled.items[0] as AgentDescription), name, displayName: name }],
+  }) satisfies AgentsListDetailsResult
 
-function mount(read: () => Promise<AgentsDescribeResult>) {
+function mount(read: () => Promise<AgentsListDetailsResult>) {
   const listings = new Set<(stamp: DescribedStamp) => void>()
   return {
     list: (stamp: DescribedStamp) => {
@@ -23,7 +23,7 @@ function mount(read: () => Promise<AgentsDescribeResult>) {
     },
     source: {
       followClient(listener: (client: object) => void) {
-        listener({ agents: { describe: read } })
+        listener({ agents: { listDetails: read } })
         return () => undefined
       },
       followListings(listener: (stamp: DescribedStamp) => void) {
@@ -72,7 +72,7 @@ describe("each environment's own agents", () => {
     const waiting: (() => void)[] = []
     const world = gateways()
     const read = vi
-      .fn<() => Promise<AgentsDescribeResult>>()
+      .fn<() => Promise<AgentsListDetailsResult>>()
       .mockRejectedValueOnce(new Error("reconnecting"))
       .mockResolvedValue(answer("box", 1, "quokka"))
     world.put(mount(read))

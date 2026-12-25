@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import type { RecordRow, RecordSnapshot } from "../../src/api.ts"
 import { ISSUE_CARDS } from "../records/issues.ts"
 

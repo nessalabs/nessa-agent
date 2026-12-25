@@ -29,12 +29,6 @@ use crate::domain::{
     Resource, ResourceId,
 };
 
-/// A session's exclusive deadline, shared by every copy of one session.
-///
-/// A socket holds its session across many concurrent reads; `session.refresh`
-/// moves the deadline for all of them at once. Only [`RefreshSession`] sets
-/// it, and only to the expiry of an identity token it just verified for the
-/// same credential, so nothing outside this module can extend a session.
 #[derive(Debug, Clone)]
 pub struct SessionDeadline(Option<std::sync::Arc<std::sync::atomic::AtomicU64>>);
 
@@ -91,8 +85,6 @@ impl AuthenticatedSession {
         &self.context
     }
 
-    /// Exclusive session deadline in Unix seconds; callers cannot extend it.
-    /// Read it again after a wait: `session.refresh` can move it.
     pub fn expires_at(&self) -> Option<u64> {
         self.expires_at.get()
     }
@@ -366,12 +358,6 @@ impl AuthenticateSession<'_> {
     }
 }
 
-/// Renew an open session with a newer identity token (`session.refresh`),
-/// without reconnecting. The token must verify to the same credential the
-/// session was opened with; the session's deadline, shared by every copy of
-/// it, becomes that token's expiry: never later than a token the provider
-/// issued (`TokenPathBound` in `docs/state/tla/services/auth/HostedSignIn.tla`).
-/// A session with no deadline (an operator's) has nothing to refresh.
 pub struct RefreshSession<'a> {
     pub policy: &'a dyn PolicyEvaluator,
     pub verifier: &'a dyn CredentialVerifier,

@@ -6,6 +6,7 @@ import { openSettingsTab } from "../../src/window-settings.ts"
 import { settled } from "../conversations.ts"
 import { PretendWebhookInbox, signedGithubWebhook } from "../pretend-webhook-inbox.ts"
 import { cloudUser, startStandInCloud } from "../stand-in-cloud.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -31,19 +32,16 @@ export default story(
 
       const ownerApp = await people.owner.app()
       const ownerClient = await people.owner.client()
-      const vault = await ownerClient.vault.status()
+      const vault = await ownerClient.account.getVaultStatus()
       const passphrase = "eval-nessa-cloud-webhooks-passphrase"
       if (vault.state === "unconfigured") {
-        await ownerClient.vault.setup(passphrase)
+        await ownerClient.account.createVault({ passphrase })
       } else if (vault.state === "locked") {
-        await ownerClient.vault.unlock(passphrase)
+        await ownerClient.account.unlockVault({ passphrase })
       }
 
-      const conversationId = (await ownerApp.conversation.create({ agent: "codex" }))
-        .conversationId
-      await ownerApp.conversation.submit(
-        ownerApp.conversation.prepare(conversationId, "Webhook target chat"),
-      )
+      const conversationId = (await newChat(ownerApp, { agent: "codex" })).sessionId
+      await sendText(ownerApp, conversationId, "Webhook target chat")
       assert.equal(
         await settled(ownerApp, conversationId, "Webhook target chat", abort),
         "completed",
@@ -138,7 +136,7 @@ export default story(
 
       await waitFor(
         async () => {
-          const read = await ownerApp.conversation.read(conversationId)
+          const read = await ownerApp.sessions.get({ sessionId: conversationId })
           return JSON.stringify(read)
         },
         (serialized) => serialized.includes("Live webhook delivery"),
@@ -146,7 +144,9 @@ export default story(
         "the chat to have the webhook's message",
       )
 
-      const chat = JSON.stringify(await ownerApp.conversation.read(conversationId))
+      const chat = JSON.stringify(
+        await ownerApp.sessions.get({ sessionId: conversationId }),
+      )
       assert.ok(!chat.includes("Forged webhook"), "a forged webhook starts nothing")
 
       await openSettingsTab(page, abort, "Connections", "Accounts")

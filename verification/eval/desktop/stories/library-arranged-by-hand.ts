@@ -22,7 +22,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -93,7 +93,7 @@ export default story(
     await card(page, "Lisbon.md").waitFor()
     await waitForFocus(page, "More for Lisbon", abort, "focus to return to the card")
 
-    const { folders } = await owner.library.folders({})
+    const { items: folders } = await owner.artifacts.listFolders()
     assert.deepEqual(
       folders.map((folder) => folder.name),
       ["Trips"],
@@ -112,7 +112,7 @@ export default story(
     const { rows } = await libraryRows(owner, { folderId: trips.folderId })
     assert.deepEqual(rows.map((row) => row.name).sort(), ["Lisbon.md", "Untitled.md"])
     assert.equal(
-      rows.find((row) => row.name === "Untitled.md")?.conversationId,
+      rows.find((row) => row.name === "Untitled.md")?.sessionId,
       undefined,
       "it is in no chat",
     )

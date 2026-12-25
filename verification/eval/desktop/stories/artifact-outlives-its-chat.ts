@@ -8,6 +8,7 @@ import { libraryRows } from "../library.ts"
 import { waitForCards } from "../pages/library.ts"
 import { chatBeside, openCard, openLibraryPlace } from "../pages/library-tabs.ts"
 import { editArtifact, end, publish, say, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 const PLAN = "# The plan\n\nOne.\n"
 
@@ -20,8 +21,8 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.comments",
-      "artifact.library",
+      "artifacts.listComments",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -41,12 +42,12 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const { artifactId } = plan
-    await owner.conversation.delete(chat)
+    await owner.sessions.delete({ sessionId: chat })
 
-    const file = { digest: sha256(PLAN), mimeType: "text/markdown", size: plan.size }
-    const bytes = await owner.attachments.fetch({ artifactId }, file)
+    const file = { digest: sha256(PLAN), mediaType: "text/markdown", size: plan.size }
+    const bytes = await owner.files.read({ artifactId, ...file })
     assert.equal(await bytes.text(), PLAN, "its file is read without a chat")
-    assert.deepEqual((await owner.artifacts.chats({ artifactId })).chats, [])
+    assert.deepEqual((await owner.artifacts.listSessions({ artifactId })).items, [])
 
     const window = await people.owner.window("chromium", { host: "desktop" })
     const { page } = window
@@ -83,7 +84,7 @@ export default story(
     await page.getByRole("button", { name: "Show chat" }).click()
     const beside = chatBeside(page)
     await beside.getByText("Its first chat was deleted.").waitFor()
-    await beside.locator("textarea").fill("make it longer")
+    await beside.locator("[data-composer-field]").fill("make it longer")
     await beside.getByRole("button", { name: "Send", exact: true }).click()
     await beside.getByText("made version 3").waitFor()
     await tab.getByText("One, and two. Mine.").waitFor()
@@ -91,17 +92,21 @@ export default story(
       .map((frame) => JSON.stringify(frame.frame))
       .find((frame) => frame.includes("make it longer"))
     assert.ok(prompt?.includes(artifactId), "the new chat is asked about the plan")
-    const { chats } = await owner.artifacts.chats({ artifactId })
+    const { items: chats } = await owner.artifacts.listSessions({ artifactId })
     assert.equal(chats.length, 1, "asking links the new chat")
     assert.equal(chats[0]?.made, false)
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor()
 
     const removal = { requestId: randomUUID(), artifactId }
-    await owner.artifacts.delete(removal)
+    await owner.artifacts.delete(...sameAsk(removal))
     await tab.getByText("This was deleted.", { exact: true }).waitFor()
-    assert.equal((await owner.artifacts.delete(removal)).applied, true, "a lost answer")
     assert.equal(
-      await refusal(owner.artifacts.delete({ requestId: randomUUID(), artifactId })),
+      (await owner.artifacts.delete(...sameAsk(removal))).applied,
+      true,
+      "a lost answer",
+    )
+    assert.equal(
+      await refusal(owner.artifacts.delete({ artifactId }, { requestId: randomUUID() })),
       "artifact_not_found",
     )
     await waitFor(

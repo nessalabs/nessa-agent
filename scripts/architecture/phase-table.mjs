@@ -130,7 +130,11 @@ export function untitledViolations(table, changed) {
   const named = new Set()
   for (const path of changed)
     for (const row of Object.values(table.phases))
-      if (row.repository === HOME && row.creates.some((entry) => covers(entry, path)))
+      if (
+        row.repository === HOME &&
+        row.done !== true &&
+        row.creates.some((entry) => covers(entry, path))
+      )
         named.add(ownerOf(table, path))
   return [...named].map(
     (phase) =>
@@ -407,10 +411,17 @@ const git = (root, args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
 
 function diffOf(root, base) {
-  const files = changedFiles(git(root, ["diff", "--name-status", "-M", base, "HEAD"]))
+  const files = changedFiles(
+    git(root, ["diff", "--name-status", "-M", "-l0", base, "HEAD"]),
+  )
   return {
     changed: files.flatMap((file) => file.paths),
     added: newPaths(files),
+    renamedFrom: new Map(
+      files
+        .filter(({ status }) => status === "R")
+        .map(({ paths: [from, to] }) => [to, from]),
+    ),
   }
 }
 
@@ -464,11 +475,15 @@ export function phaseChecks(root, phase, base) {
 
 export function pullRequestChecks(root, title, base) {
   const phase = titlePhase(title)
+  const { changed, added, renamedFrom } = diffOf(root, base)
   const shrinks = hasTable(root, base)
-    ? addedAllowlistEntries(allowlistAt(root, base), allowlistAt(root, "HEAD"))
+    ? addedAllowlistEntries(
+        allowlistAt(root, base),
+        allowlistAt(root, "HEAD"),
+        renamedFrom,
+      )
     : []
   if (phase) return { phase, failures: [...phaseChecks(root, phase, base), ...shrinks] }
-  const { changed, added } = diffOf(root, base)
   return {
     phase,
     failures: [

@@ -36,7 +36,7 @@ stateDiagram-v2
     Committing --> Editing: stale / merged
     Committing --> Failed: no answer
     Failed --> Committing: commit again / same request id only for the same bytes and base
-    Committing --> Cap: version_cap
+    Committing --> Cap: version_limit_reached
 ```
 
 - **Autosave.** Every change is written at once: on the desktop to a file the

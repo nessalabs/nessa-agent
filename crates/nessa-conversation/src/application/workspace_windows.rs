@@ -1,41 +1,9 @@
-//! The desktop windows each person has open now, as each last published
-//! itself (`workspace.publish`), for their agents to read (`read_window`).
-//!
-//! ```text
-//! socket opens ──▶ WorkspaceWindows::open(org, principal) ──▶ WindowSlot
-//! workspace.publish ──▶ WindowSlot::publish(window id, revision, window)  (a lower revision changes nothing)
-//! socket closes ──▶ WindowSlot dropped ──▶ its window withdrawn
-//! read_window ──▶ WorkspaceWindows::of(org, principal)
-//!   ──▶ one per window id: its highest revision, on whichever connection
-//!   ──▶ newest publication first
-//! ```
-//!
-//! An agent's or a CLI's change to a window (`control_window`) goes to the
-//! connection that holds that window's latest word, and its answer comes back
-//! on the same connection:
-//!
-//! ```text
-//! WorkspaceWindows::command(owner, window id, action)
-//!   ──▶ the connection holding the window's highest revision
-//!   ──▶ its command lane (the socket sends `workspace.command`)  ── full ──▶ Busy
-//!   ──▶ oneshot answer, kept by command id on that connection
-//! workspace.answer ──▶ WindowSlot::answer(command id, answer) ──▶ oneshot
-//! socket closes ──▶ the answers it owed are dropped ──▶ the caller hears Gone
-//! ```
-//!
-//! A window that reconnects publishes under the same id, so the connection
-//! it left behind (a socket the gateway has not seen close yet, after a
-//! laptop sleeps) never reads as a second window.
-//!
-//! The window is the authority for what it shows; this keeps only what a
-//! connection that is open now last said. Nothing is written to disk on
-//! purpose: a window that is gone shows nothing, so a layout kept past its
-//! connection, or past a restart, would tell an agent about a screen nobody
-//! has. A window that connects again publishes again. A person's windows
-//! are bounded by their connections, so there is no count to keep here.
-use crate::domain::{PaneContent, WindowAction, WindowShowing, WorkspaceWindow};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_workspace_windows::{
+    PaneContent, PublishedWindow, WindowAction, WindowAnswer, WindowCommand, WindowPublished,
+    WindowShowing, WorkspaceWindow,
+};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{
@@ -49,28 +17,6 @@ use tokio::sync::{mpsc, oneshot, Notify};
 /// answers each at once, so more than this means it has stopped reading.
 pub const MAX_WINDOW_COMMANDS: usize = 8;
 
-/// A change for one window, sent to the connection that holds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WindowCommand {
-    /// Unique across the gateway's run, for the answer to name.
-    pub id: u64,
-    /// The window's own id: a connection may come to hold another window's.
-    pub window_id: String,
-    pub action: WindowAction,
-}
-
-/// What a window said of a command.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WindowAnswer {
-    /// Done. `revision` is the publication that shows it.
-    Applied { revision: u64 },
-    /// Already so: nothing changed. `revision` is the one that shows it.
-    Unchanged { revision: u64 },
-    /// The window could not do it, for `code` (a conversation it does not
-    /// list, a panel tab the focused chat does not have…).
-    Refused { code: String },
-}
-
 /// Why a command could not be handed to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandRefusal {
@@ -82,20 +28,9 @@ pub enum CommandRefusal {
 
 type Owner = (OrganizationId, PrincipalId);
 
-/// One window a person has open, as it last published itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PublishedWindow {
-    /// The window's own id, kept across its connections.
-    pub id: String,
-    /// Its publication number, as the window counts them.
-    pub revision: u64,
-    pub window: Arc<WorkspaceWindow>,
-}
-
 /// Every open window, by owner, then by the order its connection opened.
 #[derive(Default)]
 pub struct WorkspaceWindows {
-    next: AtomicU64,
     focus_holds: AtomicU64,
     /// Counts publications across every connection, so the latest is known.
     published: AtomicU64,
@@ -138,8 +73,9 @@ impl WorkspaceWindows {
         self: &Arc<Self>,
         organization: OrganizationId,
         principal: PrincipalId,
+        connection: u64,
     ) -> (WindowSlot, mpsc::Receiver<WindowCommand>) {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let id = connection;
         let owner = (organization, principal);
         let (commands, receiver) = mpsc::channel(MAX_WINDOW_COMMANDS);
         self.lock().entry(owner.clone()).or_default().insert(
@@ -161,6 +97,19 @@ impl WorkspaceWindows {
             },
             receiver,
         )
+    }
+
+    pub fn focus(
+        self: &Arc<Self>,
+        organization: OrganizationId,
+        principal: PrincipalId,
+        connection: u64,
+    ) -> WindowFocus {
+        WindowFocus {
+            windows: self.clone(),
+            owner: (organization, principal),
+            id: connection,
+        }
     }
 
     /// Hands `action` to the connection that holds `window_id`'s latest word,
@@ -299,15 +248,6 @@ fn latest_windows(owned: &BTreeMap<u64, Publication>) -> HashMap<&str, (u64, &Sa
     latest
 }
 
-/// What a publication did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WindowPublished {
-    /// The revision held now.
-    pub revision: u64,
-    /// False when a later revision was already held, so this changed nothing.
-    pub applied: bool,
-}
-
 /// One connection's window. Dropped with its connection, which withdraws it.
 pub struct WindowSlot {
     windows: Arc<WorkspaceWindows>,
@@ -436,15 +376,6 @@ impl WindowFocus {
 }
 
 impl WindowSlot {
-    /// Observe the focus reported over this same connection.
-    pub fn focus(&self) -> WindowFocus {
-        WindowFocus {
-            windows: self.windows.clone(),
-            owner: self.owner.clone(),
-            id: self.id,
-        }
-    }
-
     /// Holds `window` as this connection's, or withdraws it when `None`,
     /// unless a later revision of the window is held already, on this or
     /// another of its connections: requests may be answered out of order,

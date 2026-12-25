@@ -1,14 +1,12 @@
 use super::admission::Admission;
 use super::operational_limits::OperationalLimits;
 use super::turn_timing::TurnTimings;
-use crate::agents::application::{AgentProbe, AgentReadinessCache};
-use crate::agents::infrastructure::NativeHooksPreferences;
 use crate::attachments::http::UploadRoute;
 use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
     ConversationRepository, ConversationService, McpAppAudit, OwnerPhonePolicyEvaluator,
-    OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, ReviewNoticeAuditor,
-    ShareGrants, WatchCatalogue, WatchRecords,
+    OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
+    ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
 pub use crate::core::limit_log::note_limit;
 use crate::mcp_servers::{
@@ -19,32 +17,28 @@ use crate::providers::Probe;
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
-use nessa_attachments::{
-    application::{AttachmentService, HeldReads},
-    entrypoint::socket::SocketUploads,
-};
+use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, OwnerWorkStores},
+        group_admin::GroupAdmin,
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
-use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
-use nessa_protocol::product::generated::AgentsListResult;
+use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
-use serde_json::Value;
 use std::{sync::Arc, time::Duration};
-use tokio::sync::watch;
+
+use super::shown_agents::ShownAgents;
+use super::shown_workflows::ShownWorkflows;
 
 /// The receiver bindings, ownership and read grants a paired device's reads
 /// are admitted by.
@@ -54,12 +48,10 @@ pub type PassiveReadAuthorities = (
     Arc<dyn ShareGrants>,
 );
 
-/// The process's one wall timeline, the one every agent's `dueAtMs` is
-/// promised on (`nessa_sdk::infrastructure::clock::process_unix_ms`).
 struct ProcessTimeline;
 impl Clock for ProcessTimeline {
     fn unix_milliseconds(&self) -> u64 {
-        nessa_sdk::infrastructure::clock::process_unix_ms()
+        nessa_agent_ports::clock::process_unix_ms()
     }
 }
 
@@ -71,20 +63,17 @@ pub struct ProductRouteState {
     /// One capacity pool per lane; which lane a method waits in is the
     /// manifest's, how many permits it holds [`OperationalLimits`]'s.
     pub admission: Admission,
+    pub follow_name: Arc<nessa_gateway_follows::GatewayName>,
     /// Becomes true once host cleanup begins. Every authenticated socket
     /// then closes `temporary_unavailable`, so a client reconnects after the
     /// restart instead of reading from a gateway that is stopping.
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
-    /// Held through each `server.drain` and `server.reopen`, so a reopen
-    /// sent after a drain whose answer was lost waits for that drain and
-    /// then undoes it, instead of finding nothing to release and letting
-    /// the drain close admission after it.
-    pub(crate) drains: Arc<tokio::sync::Mutex<()>>,
     pub settings: SessionSettings,
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
+    pub(super) areas: Arc<super::areas::Areas>,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -100,7 +89,6 @@ pub struct ProductRouteState {
     /// deadlines are promised on, not [`Self::clock`]: the two answer the
     /// same question only until the operating system corrects its wall clock.
     pub view_clock: Arc<dyn Clock>,
-    pub agent_readiness: Arc<AgentReadinessCache>,
     // Each feature's dependencies, grouped by the methods that use them. A
     // field is `None` where composition did not set that feature up, and its
     // methods then answer `*_not_configured` or `*_unavailable`.
@@ -108,41 +96,29 @@ pub struct ProductRouteState {
     pub owner_phone: OwnerPhoneRoutes,
     pub conversation: ConversationRoutes,
     pub reads: ReadRoutes,
-    pub agents: AgentRoutes,
+    pub agents: Arc<dyn ShownAgents>,
+    pub(crate) workflows: Option<Arc<dyn ShownWorkflows>>,
     pub files: FileRoutes,
     pub mcp: McpRoutes,
     pub linking: LinkingRoutes,
-    pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
-    pub terminals: TerminalRoutes,
-    pub live_docs: Option<crate::live_docs::DocHub>,
+    pub(crate) connection_work: Arc<super::socket::connection_work::ConnectionWork>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
     #[cfg(test)]
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
-    pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
-    /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
-    /// `issues_unavailable`.
+    pub(super) provider_connections:
+        Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
+    pub(super) browsers: Arc<nessa_gateway_frame::PerConnection<BrowserRoutes>>,
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
-    pub(crate) preview_connections: Option<Arc<dyn super::preview::PreviewConnections>>,
-    pub(crate) previews: super::preview::Previews,
-}
-
-/// The person's terminals (`terminal.*`). Without a hub every method answers
-/// `terminal_unavailable`.
-#[derive(Clone, Default)]
-pub struct TerminalRoutes {
-    pub hub: Option<Arc<crate::terminal::TerminalHub>>,
-    /// The machine's folders and login shell, read before a terminal starts.
-    pub host: Option<Arc<dyn crate::terminal::TerminalHost>>,
 }
 
 /// The browser sign-in a socket or HTTP request arrived with, and the
 /// store that remembers browser sessions.
 #[derive(Clone, Default)]
 pub struct BrowserRoutes {
-    pub sessions: Option<Arc<dyn crate::browser_session::application::SessionStore>>,
-    pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
+    pub sessions: Option<Arc<dyn nessa_browser_sessions::application::SessionStore>>,
+    pub login_codes: Arc<nessa_browser_sessions::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
     /// On a hosted organization gateway, which identity provider signs
@@ -151,11 +127,13 @@ pub struct BrowserRoutes {
     pub served: crate::core::served_origin::ServedOrigin,
 }
 
-#[derive(Clone)]
-pub struct HostedPeopleRoutes {
-    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
-    pub source: nessa_auth::application::identity_verifier::MembershipSource,
-    pub epoch: u64,
+impl BrowserRoutes {
+    fn signed_out() -> Self {
+        Self {
+            session_id: Some(String::new()),
+            ..Self::default()
+        }
+    }
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -172,18 +150,12 @@ pub struct OwnerPhoneRoutes {
 pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
     /// Remembered permission rules, and the board a waiting review notifies.
-    pub permission_rules: Option<Arc<crate::conversation::infrastructure::PermissionMemory>>,
-    /// Reconciles the deletion inventory after `conversation.unshare`.
-    /// Absent, the grant is still revoked.
+    pub permission_rules: Option<Arc<dyn RememberedRules>>,
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
 }
 
-/// What a passive read or a subscription reads without opening an Agent,
-/// and what decides a paired party's access to it.
 #[derive(Clone, Default)]
 pub struct ReadRoutes {
-    /// What wakes a subscription: committed record changes and changes to
-    /// an owner's catalogue.
     pub record_watches: Option<Arc<dyn WatchRecords>>,
     pub catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
     /// Passive reads use these independent authorities without opening an Agent.
@@ -206,42 +178,11 @@ pub struct ReadRoutes {
     pub(crate) catalogue_owner: Option<Owner>,
 }
 
-#[derive(Clone, Default)]
-pub struct AgentRoutes {
-    pub runtimes: crate::agents::application::SharedHostRuntimes,
-    pub rechecks: Arc<crate::agents::application::RecheckCommands>,
-    pub gateway_catalog: crate::agents::application::GatewayCatalog,
-    pub catalog: Option<Arc<dyn crate::product::agents_listing::AgentsListing>>,
-    /// Claude and Codex native-hook choices. None when this route has no
-    /// conversation directory. OpenCode is not in the store.
-    pub native_hooks: Option<Arc<NativeHooksPreferences>>,
-    /// Which program each agent starts from at the next gateway start.
-    pub launch_sources: Option<Arc<crate::agents::infrastructure::LaunchSourcePreferences>>,
-    pub enablements: Option<Arc<crate::agents::application::EnablementCommands>>,
-    /// The run's own restart, which `agents.applyLaunchSources` schedules.
-    /// None where the gateway cannot start itself again.
-    pub restart: Option<Arc<crate::core::self_restart::SelfRestart>>,
-    /// One `agents.applyLaunchSources` at a time from its check of the held
-    /// restart to holding it, so two attempts of one command cannot both
-    /// find it unheld and both write a requested record.
-    pub restart_commands: Arc<tokio::sync::Mutex<()>>,
-    /// The registry's principal kinds, for the native-hooks audit. None in a
-    /// route that has no registry; a change then records `unknown`.
-    pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
-    /// The account registry, for `agentAccount.*`.
-    pub accounts: Option<Arc<crate::agents::application::AgentAccounts>>,
-    pub standard_sign_ins: Option<Arc<crate::agents::application::StandardSignIns>>,
-}
-
 /// Attachments: uploads in pieces, and held files read back.
 #[derive(Clone, Default)]
 pub struct FileRoutes {
     pub attachments: Option<AttachmentService>,
-    /// Where `artifact.read` reads a held file back, over the same store.
     pub held_reads: Option<HeldReads>,
-    /// Uploads `attachment.write` is receiving in pieces, gateway-wide, so a
-    /// piece is taken whichever connection it arrives on.
-    pub socket_uploads: SocketUploads,
 }
 
 /// Stored MCP servers, their remote authorization, and the MCP App
@@ -253,65 +194,31 @@ pub struct McpRoutes {
     /// redemption in the audit beside it before serving. `None` when no MCP server is
     /// composed, and then that route answers every ticket `404`.
     pub resource_tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
-    /// What `mcpServers.list`, `.save`, `.remove` and `.inspect` manage;
-    /// `None` where this gateway holds no live MCP server set — not Unix, no
-    /// agents configured, or MCP off this run because its relay socket could
-    /// not be bound, a path was not UTF-8 or no key for its digests could be
-    /// drawn — which they answer `mcp_servers_not_configured`.
     pub settings: Option<Arc<McpServerSettings>>,
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
-    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
-    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
+    pub github_app: Option<Arc<nessa_github_access::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn nessa_github_access::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
 #[derive(Clone, Default)]
 pub struct LinkingRoutes {
-    /// Owner pairing commands, composed only when `config.json` names a native
-    /// listen address. `None` answers every pairing method
-    /// `pairing_not_configured`.
     pub commands: Option<Arc<PairingOwnerCommands>>,
-    /// Turns native linking on or off (`pairing.setLinking`), composed
-    /// whether or not it is on now. `None` — not Unix — answers
-    /// `pairing_unavailable`.
-    pub native_linking: Option<Arc<dyn NativeLinking>>,
-    /// The web tunnel this run serves (`pairing.tunnel`, `server.reach`).
-    /// `None` when it runs none.
     pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
     pub relay: Option<nessa_protocol::relay::RelayAddress>,
     /// Paired devices' tunnel secrets. `None` when this gateway does not pair devices.
     pub tunnel_secrets:
         Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
-    /// This gateway's peer commands, composed with native pairing: a peer is
-    /// enrolled with the native key. `None` answers every peer method
-    /// `peer_not_configured`.
     pub peers: Option<Arc<PeerCommands>>,
     /// Granted chats, read from the peer cache. Composition injects the
     /// adapter. `None` shows no shared chats.
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
 }
 
-/// The hub's devices, the default device, and channel workspaces.
-#[derive(Clone, Default)]
-pub struct MachineRoutes {
-    /// The hub's devices (`devices.list`). `None` answers
-    /// `devices_unavailable`.
-    pub devices: Option<Arc<crate::devices::application::Devices>>,
-    #[cfg(unix)]
-    pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
-    #[cfg(unix)]
-    pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
-    pub compute: Option<Arc<crate::compute::application::ComputeDesk>>,
-    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
-    pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
-}
-
-/// Credentials and accounts: credential admin, webhooks, GitHub, voice and
-/// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     /// The session journal: sign-ins, refusals, ends and denied calls of
@@ -319,73 +226,35 @@ pub struct AccountRoutes {
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
-    /// The organization's groups (`group.*`). `None` answers
-    /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
-    pub hosted_people: Option<HostedPeopleRoutes>,
-    pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
-    pub usage: Option<Arc<super::usage::UsageRoutes>>,
-    pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
-    /// Every store that can own work, asked before a group is deleted.
-    pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
-    /// The GitHub sign-in (`github.*`). `None` — no agents run here —
-    /// answers `github_not_configured`.
-    pub github: Option<Arc<super::GithubRoutes>>,
-    /// The voice key and calls (`voice.*`). `None` answers
-    /// `voice_not_configured`.
-    pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
-    pub nessa_cloud: Option<Arc<crate::nessa_cloud::application::NessaCloudConnections>>,
-    pub nessa_cloud_directory:
-        Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
-    pub pages: Option<Arc<nessa_publish::application::Pages>>,
-    pub nessa_cloud_hooks:
-        Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
-    pub page_builders: Option<Arc<dyn super::PageBuilding>>,
-    pub account_key: Option<Arc<super::AccountKeyRoutes>>,
-    pub copies: Option<Arc<crate::nessa_cloud::copies::application::CopyKeeper>>,
-    pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
-    /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
-    /// `None` answers `apps_not_configured`.
-    pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
-    /// This socket's held app transfers (`apps.transfer*`), attached when
-    /// the connection opens and ended with it. `None` holds none.
-    pub app_transfers: Option<Arc<std::sync::Mutex<crate::installed_apps::transfer::Transfers>>>,
-    /// Shared vault; each socket attaches a distinct non-owning lease.
-    pub vault: Option<Arc<super::VaultRoutes>>,
-    pub vault_lease: Option<nessa_vault::application::Lease>,
-    pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
-    pub enterprise: Option<Arc<crate::enterprise::application::LinkedOrganization>>,
-    pub org_rules: Option<Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>>,
+    pub github: Option<Arc<nessa_github_access::GithubConnections>>,
+    pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
+    pub held_transfers: Arc<
+        nessa_gateway_frame::PerConnection<
+            std::sync::Mutex<nessa_installed_apps::transfer::Transfers>,
+        >,
+    >,
+    pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
     pub visitor: Option<Arc<super::visitor::VisitorRuntime>>,
 }
 
-pub trait GatewayProver: Send + Sync {
-    fn prove(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        person: &nessa_auth::domain::PrincipalId,
-        proved_at_ms: u64,
-    ) -> Option<[u8; 64]>;
-}
-
 pub struct GuestRoutes {
-    pub prover: Arc<dyn GatewayProver>,
     pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
     pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
-impl FromRef<ProductRouteState> for Arc<AgentReadinessCache> {
+impl FromRef<ProductRouteState> for Arc<dyn ShownAgents> {
     fn from_ref(state: &ProductRouteState) -> Self {
-        state.agent_readiness.clone()
+        state.agents.clone()
     }
 }
 
@@ -403,12 +272,6 @@ impl FromRef<ProductRouteState> for UploadRoute {
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
-    }
-}
-
-impl FromRef<ProductRouteState> for crate::agents::application::GatewayCatalog {
-    fn from_ref(state: &ProductRouteState) -> Self {
-        state.agents.gateway_catalog.clone()
     }
 }
 
@@ -438,7 +301,12 @@ pub struct ProductDependencies {
     pub owner_phone_receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
     /// Existing server clock used only to report health uptime.
     pub uptime_clock: Arc<dyn UptimeClock>,
-    pub agent_probe: Arc<dyn AgentProbe>,
+    pub agents: Arc<dyn ShownAgents>,
+}
+
+fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
+    nessa_gateway_follows::GatewayName::new(stores.simple().to_string())
+        .expect("an id has letters and digits")
 }
 
 impl ProductRouteState {
@@ -455,12 +323,6 @@ impl ProductRouteState {
         let _ = closing.wait_for(|closing| *closing).await;
     }
 
-    /// Admit no more `mcpServers.save`, `.remove` or `.inspect` — each later
-    /// one answers `mcp_servers_stopping` — and stop the inspections under
-    /// way now, as cleanup begins rather than after the conversations drain
-    /// ([`McpServerSettings::close`]). The changes admitted run on until the
-    /// MCP stop drains them before the servers stop
-    /// ([`McpServerSettings::shutdown`]).
     pub fn close_mcp_server_admission(&self) {
         if let Some(settings) = &self.mcp.settings {
             settings.close();
@@ -479,9 +341,10 @@ impl ProductRouteState {
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),
+            areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
+            follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
-            drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
             audience,
             verifier: dependencies.verifier,
@@ -497,35 +360,35 @@ impl ProductRouteState {
             browser: BrowserRoutes::default(),
             conversation: ConversationRoutes::default(),
             reads: ReadRoutes::default(),
-            agents: AgentRoutes::default(),
+            agents: dependencies.agents,
+            workflows: None,
             files: FileRoutes::default(),
             mcp: McpRoutes::default(),
             linking: LinkingRoutes::default(),
-            machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
-            terminals: TerminalRoutes::default(),
-            live_docs: None,
+            connection_work: Arc::default(),
             issues: None,
             provider_probe: None,
             github_provider: None,
             #[cfg(test)]
             provider_slots: None,
-            slot_pages: None,
-            preview_connections: None,
-            previews: Default::default(),
+            provider_connections: Arc::default(),
+            browsers: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
-            agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
     }
 
-    /// Supply the gateway's loopback dialer and the worker socket ownership authority.
-    pub fn with_preview_connections(
-        mut self,
-        connections: Arc<dyn super::preview::PreviewConnections>,
-    ) -> Self {
-        self.preview_connections = Some(connections);
-        self
+    pub(super) fn on(&self, caller: &nessa_gateway_frame::Caller) -> Self {
+        let mut here = self.clone();
+        if let nessa_gateway_frame::AdmittedAs::App { .. } = caller.admitted_as() {
+            return here;
+        }
+        here.browser = match self.browsers.find(caller.connection()) {
+            Some(browser) => browser.as_ref().clone(),
+            None => BrowserRoutes::signed_out(),
+        };
+        here
     }
 
     pub fn with_github_provider(
@@ -559,31 +422,28 @@ impl ProductRouteState {
             .filter(|probe| probe.matches(session))
     }
 
-    /// Serve `issue.*` from `service`.
     pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
         self.issues = Some(service);
         self
     }
 
-    /// Serve `terminal.*` from `hub`, starting terminals on `host`.
-    pub fn with_terminals(
-        mut self,
-        hub: Arc<crate::terminal::TerminalHub>,
-        host: Arc<dyn crate::terminal::TerminalHost>,
-    ) -> Self {
-        self.terminals.hub = Some(hub);
-        self.terminals.host = Some(host);
+    pub fn with_connection_work(mut self, areas: nessa_gateway_frame::OnConnections) -> Self {
+        self.connection_work = Arc::new(super::socket::connection_work::ConnectionWork::of(areas));
         self
     }
 
-    pub fn with_live_docs(mut self, hub: crate::live_docs::DocHub) -> Self {
-        self.live_docs = Some(hub);
+    pub fn with_areas(mut self, areas: nessa_gateway_frame::Routes) -> Self {
+        self.areas = Arc::new(super::areas::set_up(&self.areas, areas));
         self
+    }
+
+    pub fn methods_not_set_up(&self) -> Vec<&'static str> {
+        self.areas.routes().waiting()
     }
 
     pub fn with_browser_sessions(
         mut self,
-        store: Arc<dyn crate::browser_session::application::SessionStore>,
+        store: Arc<dyn nessa_browser_sessions::application::SessionStore>,
     ) -> Self {
         self.browser.sessions = Some(store);
         self
@@ -593,10 +453,8 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
-        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
-        self.accounts.hosted_people = Some(people);
         self
     }
 
@@ -620,6 +478,12 @@ impl ProductRouteState {
 
     pub fn with_runs(mut self, runs: Runs) -> Self {
         self.runs = runs;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_only_area(mut self, routes: nessa_gateway_frame::Routes) -> Self {
+        self.areas = Arc::new(super::areas::only(routes));
         self
     }
 
@@ -678,7 +542,7 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
-    pub(super) fn owner_moves(&self) -> OwnerMoves {
+    pub fn owner_moves(&self) -> OwnerMoves {
         self.conversation
             .service
             .as_ref()
@@ -757,17 +621,12 @@ impl ProductRouteState {
         Ok(Box::new((registry, moving, shares)))
     }
 
-    /// Register the organization's groups, and every store that can own
-    /// work, asked before a group is deleted; without them `group.*` fails
-    /// closed.
     pub fn with_groups(
         mut self,
         groups: Arc<dyn GroupAdmin>,
-        resources: OwnerWorkStores,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
         self.accounts.groups = Some(groups);
-        self.accounts.group_resources = Some(resources);
         self.accounts.group_admission = Some(admission);
         self
     }
@@ -780,24 +639,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_budgets(mut self, budgets: Arc<super::budgets::BudgetRoutes>) -> Self {
-        self.accounts.budgets = Some(budgets);
-        self
-    }
-
-    pub fn with_usage(mut self, usage: Arc<super::usage::UsageRoutes>) -> Self {
-        self.accounts.usage = Some(usage);
-        self
-    }
-
-    pub fn with_model_accounts(
-        mut self,
-        accounts: Arc<super::model_accounts::ModelAccountRoutes>,
-    ) -> Self {
-        self.accounts.model_accounts = Some(accounts);
-        self
-    }
-
     /// Record share revocations in the deletion inventory. Without it, an
     /// unshare still revokes the grant.
     pub fn with_fence_capture(mut self, capture: Arc<dyn FenceCapture>) -> Self {
@@ -805,15 +646,11 @@ impl ProductRouteState {
         self
     }
 
-    /// Register what manages this gateway's stored MCP servers. Without it
-    /// the `mcpServers.*` methods answer `mcp_servers_not_configured`.
     pub fn with_mcp_server_settings(mut self, settings: Arc<McpServerSettings>) -> Self {
         self.mcp.settings = Some(settings);
         self
     }
 
-    /// Register the remote authorization owner. Without it, authorize and
-    /// revoke answer `mcp_servers_not_configured`.
     pub fn with_mcp_authorization(
         mut self,
         authorization: Arc<nessa_mcp_authorization::application::AuthorizationOwner>,
@@ -834,30 +671,22 @@ impl ProductRouteState {
 
     pub fn with_github_app(
         mut self,
-        registrations: Arc<crate::github::application::AppRegistrations>,
-        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+        registrations: Arc<nessa_github_access::AppRegistrations>,
+        tokens: Arc<dyn nessa_github_access::GithubInstallationTokens>,
     ) -> Self {
         self.mcp.github_app = Some(registrations);
         self.mcp.github_tokens = Some(tokens);
         self
     }
 
-    /// Register the owner pairing commands of this gateway's native enrollment
-    /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
         self.linking.commands = Some(pairing);
         self
     }
 
-    /// Register the organization's `org.*` and `share.offer*` methods.
-    pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
-        self.accounts.org = Some(org);
-        self
-    }
-
     pub fn with_enterprise(
         mut self,
-        linked: Arc<crate::enterprise::application::LinkedOrganization>,
+        linked: Arc<nessa_enterprise::link::application::LinkedOrganization>,
     ) -> Self {
         self.accounts.enterprise = Some(linked);
         self
@@ -868,55 +697,17 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_org_rules(
-        mut self,
-        rules: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
-    ) -> Self {
-        self.accounts.org_rules = Some(rules);
-        self
-    }
-
-    /// Register what turns native linking on or off from Settings.
-    pub fn with_native_linking(mut self, linking: Arc<dyn NativeLinking>) -> Self {
-        self.linking.native_linking = Some(linking);
-        self
-    }
-
-    /// Register channel workspace allocation.
-    #[cfg(unix)]
-    pub fn with_workspaces(
-        mut self,
-        workspaces: Arc<crate::workspaces::application::Workspaces>,
-    ) -> Self {
-        self.machines.workspaces = Some(workspaces);
-        self
-    }
-    /// Register persistent cloud gateway VM orchestration.
-    #[cfg(unix)]
-    pub fn with_cloud_boxes(
-        mut self,
-        cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
-    ) -> Self {
-        self.machines.cloud_boxes = Some(cloud_boxes);
-        self
-    }
-    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
-        self.machines.cloud_aws = Some(desk);
-        self
-    }
-    pub fn with_remote_gateways(
-        mut self,
-        remotes: Arc<crate::remote_gateways::application::RemoteGateways>,
-    ) -> Self {
-        self.machines.remote_gateways = Some(remotes);
-        self
-    }
     /// Register the reusable vault independently of provider configuration.
     pub fn with_session_journal(
         mut self,
         journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
     ) -> Self {
         self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_store_incarnation(mut self, store: nessa_deployment::StoreIncarnation) -> Self {
+        self.follow_name = Arc::new(name_of(uuid::Uuid::from_bytes(*store.as_bytes())));
         self
     }
 
@@ -930,11 +721,6 @@ impl ProductRouteState {
         bridges: Arc<crate::guest_bridge::application::GuestBridges>,
     ) -> Self {
         self.accounts.bridges = Some(bridges);
-        self
-    }
-
-    pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
-        self.accounts.vault = Some(vault);
         self
     }
 
@@ -962,97 +748,20 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_compute(mut self, desk: Arc<crate::compute::application::ComputeDesk>) -> Self {
-        self.machines.compute = Some(desk);
-        self
-    }
-
-    pub fn with_devices(mut self, devices: Arc<crate::devices::application::Devices>) -> Self {
-        self.machines.devices = Some(devices);
-        self
-    }
-
-    /// Register the GitHub sign-in the github methods answer for.
-    pub fn with_github(mut self, github: Arc<super::GithubRoutes>) -> Self {
+    pub fn with_github(mut self, github: Arc<nessa_github_access::GithubConnections>) -> Self {
         self.accounts.github = Some(github);
-        self
-    }
-
-    /// Register the voice key and calls the voice methods answer for.
-    pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
-        if let Some(service) = self.conversation.service.as_ref() {
-            service.bind_voice_lease_authority(voice.clone());
-        }
-        self.accounts.voice = Some(voice);
-        self
-    }
-
-    pub fn with_nessa_cloud(
-        mut self,
-        nessa_cloud: Arc<crate::nessa_cloud::application::NessaCloudConnections>,
-    ) -> Self {
-        self.accounts.nessa_cloud = Some(nessa_cloud);
-        self
-    }
-
-    pub fn with_nessa_cloud_directory(
-        mut self,
-        directory: Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>,
-    ) -> Self {
-        self.accounts.nessa_cloud_directory = Some(directory);
-        self
-    }
-
-    pub fn with_pages(mut self, pages: Arc<nessa_publish::application::Pages>) -> Self {
-        self.accounts.pages = Some(pages);
-        self
-    }
-
-    pub fn with_page_builders(mut self, builders: Arc<dyn super::PageBuilding>) -> Self {
-        self.accounts.page_builders = Some(builders);
-        self
-    }
-
-    pub fn with_nessa_cloud_hooks(
-        mut self,
-        hooks: Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>,
-    ) -> Self {
-        self.accounts.nessa_cloud_hooks = Some(hooks);
-        self
-    }
-
-    pub fn with_copies(
-        mut self,
-        copies: Arc<crate::nessa_cloud::copies::application::CopyKeeper>,
-    ) -> Self {
-        self.accounts.copies = Some(copies);
-        self
-    }
-
-    pub fn with_account_key(mut self, account_key: Arc<super::AccountKeyRoutes>) -> Self {
-        self.accounts.account_key = Some(account_key);
-        self
-    }
-
-    pub fn with_nessa_cloud_usage(
-        mut self,
-        usage: Arc<crate::nessa_cloud::usage::CloudUsageReader>,
-    ) -> Self {
-        self.accounts.nessa_cloud_usage = Some(usage);
         self
     }
 
     /// Register the installed-app store the apps methods answer for.
     pub fn with_apps(
         mut self,
-        apps: Arc<crate::installed_apps::application::InstalledApps>,
+        apps: Arc<nessa_installed_apps::application::InstalledApps>,
     ) -> Self {
         self.accounts.apps = Some(apps);
         self
     }
 
-    /// Register this gateway's peer commands. Without them the peer methods
-    /// answer `peer_not_configured`.
     pub fn with_peers(mut self, peers: Arc<PeerCommands>) -> Self {
         self.linking.peers = Some(peers);
         self
@@ -1074,18 +783,12 @@ impl ProductRouteState {
 
     /// Share server-owned Agents across authenticated sockets. No socket owns cleanup.
     pub fn with_conversations(mut self, service: Arc<ConversationService>) -> Self {
-        if let Some(voice) = self.accounts.voice.as_ref() {
-            service.bind_voice_lease_authority(voice.clone());
-        }
         self.conversation.service = Some(service);
         self
     }
 
     /// Bind the remembered permission rules and the waiting-review notices.
-    pub fn with_permission_rules(
-        mut self,
-        rules: Arc<crate::conversation::infrastructure::PermissionMemory>,
-    ) -> Self {
+    pub fn with_permission_rules(mut self, rules: Arc<dyn RememberedRules>) -> Self {
         self.conversation.permission_rules = Some(rules);
         self
     }
@@ -1112,8 +815,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Compose the local producers of committed record and catalogue
-    /// changes that wake subscriptions.
     pub fn with_change_watches(
         mut self,
         records: Arc<dyn WatchRecords>,
@@ -1136,32 +837,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_host_runtimes(
-        mut self,
-        runtimes: Arc<dyn crate::agents::application::HostRuntimes>,
-    ) -> Self {
-        self.agents.runtimes = crate::agents::application::SharedHostRuntimes(runtimes);
-        self
-    }
-
-    pub fn with_standard_sign_ins(
-        mut self,
-        sign_ins: Arc<crate::agents::application::StandardSignIns>,
-    ) -> Self {
-        self.agents.rechecks.follow(sign_ins.clone());
-        self.agents.standard_sign_ins = Some(sign_ins);
-        self
-    }
-
-    pub fn with_gateway_catalog(
-        mut self,
-        catalog: crate::agents::application::GatewayCatalog,
-    ) -> Self {
-        self.agents.gateway_catalog = catalog;
-        self
-    }
-
-    /// Publish the validated choices composed for this gateway.
     /// Replace the clock a conversation view's `serverNowMs` is read from.
     /// Composition keeps the default, the agents' own timeline; a test
     /// injects a clock it controls.
@@ -1170,153 +845,14 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_agents_catalog(mut self, catalog: AgentsListResult) -> Self {
-        self.agents.catalog = Some(Arc::new(catalog));
+    pub fn with_shown_workflows(mut self, workflows: Option<Arc<dyn ShownWorkflows>>) -> Self {
+        self.workflows = workflows;
         self
     }
 
-    pub fn with_agents_listing(
-        mut self,
-        listing: Arc<dyn crate::product::agents_listing::AgentsListing>,
-    ) -> Self {
-        self.agents.catalog = Some(listing);
+    pub fn with_shown_agents(mut self, agents: Arc<dyn ShownAgents>) -> Self {
+        self.agents = agents;
         self
-    }
-
-    pub fn agents_listing(&self) -> Option<AgentsListResult> {
-        self.listed_now().map(|(_, listed)| listed)
-    }
-
-    fn listed_now(
-        &self,
-    ) -> Option<(
-        Arc<nessa_catalog::application::CatalogSnapshot>,
-        AgentsListResult,
-    )> {
-        let listing = self.agents.catalog.as_ref()?;
-        let snapshot = self.agents.gateway_catalog.current();
-        match listing.list(&snapshot) {
-            Ok(listed) => Some((snapshot, listed)),
-            Err(error) => {
-                tracing::error!(%error, snapshot = snapshot.id().get(), "the agent catalog could not be listed from the current catalog snapshot");
-                None
-            }
-        }
-    }
-
-    /// The stored launch sources `agents.setLaunchSource` changes.
-    pub fn with_launch_sources(
-        mut self,
-        launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
-    ) -> Self {
-        self.agents.launch_sources = Some(launch_sources);
-        self
-    }
-
-    pub fn with_agent_enablements(
-        mut self,
-        enablements: Arc<crate::agents::application::EnablementCommands>,
-    ) -> Self {
-        self.agents.enablements = Some(enablements);
-        self
-    }
-
-    /// The account registry, started before the gateway serves.
-    pub fn with_agent_accounts(
-        mut self,
-        accounts: Arc<crate::agents::application::AgentAccounts>,
-    ) -> Self {
-        self.agents.accounts = Some(accounts);
-        self
-    }
-
-    /// The run's restart, for `agents.applyLaunchSources`.
-    pub fn with_self_restart(
-        mut self,
-        restart: Arc<crate::core::self_restart::SelfRestart>,
-    ) -> Self {
-        self.agents.restart = Some(restart);
-        self
-    }
-
-    /// The native-hook choices Claude and Codex launches read.
-    pub fn with_native_hooks(mut self, native_hooks: Arc<NativeHooksPreferences>) -> Self {
-        self.agents.native_hooks = Some(native_hooks);
-        self
-    }
-
-    /// Where a native-hooks change reads the caller's kind.
-    pub fn with_caller_kinds(
-        mut self,
-        caller_kinds: Arc<dyn crate::agents::application::CallerKindSource>,
-    ) -> Self {
-        self.agents.caller_kinds = Some(caller_kinds);
-        self
-    }
-
-    pub fn agents_catalog_now(&self) -> Option<Value> {
-        let (snapshot, composed) = self.listed_now()?;
-        let mut catalog = serde_json::to_value(&composed).expect("generated catalog serializes");
-        // The stored hooks choice, read now. The composed catalog's own copy
-        // is never shown.
-        let selection = self
-            .agents
-            .native_hooks
-            .as_ref()
-            .map(|hooks| hooks.selection())
-            .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
-        catalog["nativeHooks"] = native_hooks_value(selection);
-        let wire = self.agents.gateway_catalog.wire_of(&snapshot);
-        catalog["snapshotId"] = wire.snapshot_id.into();
-        catalog["catalog"] = serde_json::to_value(catalog_status(&wire))
-            .expect("generated catalog status serializes");
-        catalog["gatewayEpoch"] = wire.gateway_epoch.into();
-        catalog["runtimes"] = serde_json::to_value(
-            self.agents
-                .runtimes
-                .0
-                .statuses()
-                .iter()
-                .map(super::agent_runtime::wire_status)
-                .collect::<Vec<_>>(),
-        )
-        .expect("generated runtime status serializes");
-        let sources = self
-            .agents
-            .launch_sources
-            .as_ref()
-            .map(|sources| sources.selection())
-            .unwrap_or_default();
-        catalog["launchSources"] = Value::Array(
-            sources
-                .choices()
-                .map(|(agent, choice)| serde_json::json!({ "agent": agent.name(), "source": choice.name() }))
-                .collect(),
-        );
-        Some(catalog)
-    }
-
-    /// A wake after each change of a stored choice the catalog shows.
-    pub fn agent_choice_changes(&self) -> Vec<watch::Receiver<u64>> {
-        self.native_hooks_changes()
-            .into_iter()
-            .chain(
-                self.agents
-                    .launch_sources
-                    .as_ref()
-                    .map(|sources| sources.changes()),
-            )
-            .collect()
-    }
-
-    pub fn runtime_status_changes(&self) -> watch::Receiver<()> {
-        self.agents.runtimes.0.changes()
-    }
-
-    /// A wake-up after each native hooks command, seen as of now; `None`
-    /// where hooks are not configured.
-    pub fn native_hooks_changes(&self) -> Option<watch::Receiver<u64>> {
-        Some(self.agents.native_hooks.as_ref()?.changes())
     }
 
     /// Share one attachment service between the socket that issues tickets and
@@ -1473,38 +1009,6 @@ impl Default for SessionSettings {
             Duration::from_secs(1),
         )
         .expect("the built-in deadlines are positive and representable")
-    }
-}
-
-fn native_hooks_value(selection: crate::agents::application::NativeHooksSelection) -> Value {
-    use nessa_protocol::product::generated::NativeHooksChoice;
-    let choice = |enabled| {
-        if enabled {
-            NativeHooksChoice::On
-        } else {
-            NativeHooksChoice::Off
-        }
-    };
-    Value::Object(
-        selection
-            .choices()
-            .map(|(agent, enabled)| {
-                let choice = serde_json::to_value(choice(enabled))
-                    .expect("generated hooks choice serializes");
-                (agent.name().to_owned(), choice)
-            })
-            .collect(),
-    )
-}
-
-pub fn catalog_status(
-    wire: &crate::agents::application::CatalogWire,
-) -> nessa_protocol::product::generated::AgentCatalogStatus {
-    nessa_protocol::product::generated::AgentCatalogStatus {
-        revision: wire.revision,
-        source: wire.source.into(),
-        override_state: wire.override_state.into(),
-        override_problem: wire.override_problem.clone(),
     }
 }
 

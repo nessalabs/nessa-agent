@@ -22,7 +22,6 @@ export type TunnelFailure =
 export type ServedRelay =
   { readonly kind: "nessa" } | { readonly kind: "other"; readonly address: string }
 
-/** What `pairing.tunnel` answered: the saved setting and the running tunnel. */
 export interface TunnelRead {
   readonly enabled: boolean
   readonly mode: TunnelMode

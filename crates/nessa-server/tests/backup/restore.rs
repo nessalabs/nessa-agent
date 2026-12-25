@@ -13,11 +13,10 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::composition::{install_serving_stores, install_serving_stores_audited};
 use crate::conversation::application::{ConversationCreationDisposition, ConversationRepository};
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accept_quarantine, current_staging_id, open_deferred_conversation, ordered_roots, root_posture,
@@ -42,10 +41,9 @@ use nessa_backup::infrastructure::{
     DirectoryVerificationSource, ExportFormat, FileDeletionLog, FileRestoreAudit, KeyedInventory,
     OsPublicationIds, OsStagingIds, SqliteDeferredSource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Roots {
     _keep: tempfile::TempDir,
@@ -1943,8 +1941,10 @@ async fn a_worker_fence_omits_the_environment_peer_credential() {
 
 #[tokio::test]
 async fn a_reissued_grant_is_kept_and_the_revoked_epoch_is_not() {
-    let revoked = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
-    let renewed = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
+    let revoked =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
+    let renewed =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
     let log = DeletionLog::default()
         .append(
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Read, 4).unwrap(),
@@ -2358,7 +2358,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),

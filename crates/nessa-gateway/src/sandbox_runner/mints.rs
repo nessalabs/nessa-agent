@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
-use crate::github::application::{wall_ms, GithubInstallationTokens};
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::{
     MintAnswer, MintRefusal, MintRequest, TurnFactsRecord, TurnTokenClaims,
 };
 use nessa_agent_launch::spec::LaunchAgent;
+use nessa_github_access::{wall_ms, GithubInstallationTokens};
 use nessa_model_egress::application::TurnTokenMint;
 use nessa_protocol::sandbox_runner::{
     GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Secret,

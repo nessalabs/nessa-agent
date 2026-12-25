@@ -1,5 +1,5 @@
 //! Actual conversation creation uses real control and session record storage.
-use super::super::LiveConversation;
+use super::super::super::LiveConversation;
 use super::*;
 use crate::domain::Creation;
 use crate::{
@@ -18,10 +18,10 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::subagents::TaskDigest;
+use nessa_agent_engine::handles::{Close, Phase, ProviderFault, StartFault};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     commands::{
         CreationReceipt, CreationStage, CreationStorage, CreationStorageError,
@@ -29,8 +29,10 @@ use nessa_sdk::application::agent_execution::{
     },
     sessions::{SessionSnapshot, SessionStorage, StorageError},
 };
-use nessa_sdk::domain::agent_execution::subagents::TaskDigest;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -249,10 +251,7 @@ async fn creation_waits_for_original_attachment_before_saving_ready() {
         })
         .await;
         assert!(!task.is_finished());
-        assert_eq!(
-            live.agent.attachment_status().phase(),
-            AttachmentPhase::Starting
-        );
+        assert_eq!(live.agent.state().phase(), Phase::Starting);
         let db =
             nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
                 .unwrap();
@@ -270,13 +269,10 @@ async fn creation_waits_for_original_attachment_before_saving_ready() {
     }
     let ready = task.await.unwrap().unwrap();
     assert_eq!(ready.stage(), CreationStage::Ready);
-    assert_eq!(
-        live.agent.attachment_status().phase(),
-        AttachmentPhase::Attached
-    );
+    assert_eq!(live.agent.state().phase(), Phase::Ready);
     assert!(live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -329,10 +325,7 @@ async fn dropping_an_attachment_join_waiter_keeps_the_original_running_owner() {
         replacement.await.unwrap();
     }
     assert_eq!(live.join_attachment_owner().await, Ok(()));
-    assert_eq!(
-        live.agent.attachment_status().phase(),
-        AttachmentPhase::Attached
-    );
+    assert_eq!(live.agent.state().phase(), Phase::Ready);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     drop(live);
     retire(service, storage, metadata).await;
@@ -429,18 +422,15 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
             assert!(
                 matches!(
                     &outcome,
-                    Err(CreationFailure::Target(ConversationError::Agent(
-                        AgentError::Protocol(_)
+                    Err(CreationFailure::Target(ConversationError::Start(
+                        StartFault::Provider(ProviderFault::BrokeProtocol(_))
                     )))
                 ),
                 "{outcome:?}"
             );
         } else {
             assert_eq!(outcome.unwrap().stage(), CreationStage::Ready);
-            assert_eq!(
-                live.agent.attachment_status().phase(),
-                AttachmentPhase::Attached
-            );
+            assert_eq!(live.agent.state().phase(), Phase::Ready);
         }
         let opens = usize::from(!panics);
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
@@ -718,8 +708,8 @@ async fn an_interrupted_creation_preserves_its_target_without_reinitialization()
     assert!(
         matches!(
             &refused,
-            Err(CreationFailure::Target(ConversationError::Agent(
-                AgentError::Protocol(_)
+            Err(CreationFailure::Target(ConversationError::Start(
+                StartFault::Provider(ProviderFault::BrokeProtocol(_))
             )))
         ),
         "original provider refusal must stay typed: {refused:?}"
@@ -1842,7 +1832,7 @@ async fn a_crash_after_provider_open_reopens_the_original_interrupted_receipt() 
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::creation::tests::creation_crash_child",
+                "application::service::creating::creation::tests::creation_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
@@ -2018,7 +2008,8 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
     tokio::time::timeout(
         Duration::from_secs(5),
         live.agent
-            .close(caller("close-before-attachment").actor().unwrap()),
+            .acting_as(caller("close-before-attachment").actor().unwrap().into())
+            .close(Close::Now),
     )
     .await
     .unwrap()
@@ -2027,10 +2018,10 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
         .await
         .unwrap()
         .unwrap();
-    let status = live.agent.attachment_status();
-    assert_ne!(status.phase(), AttachmentPhase::Attached);
-    assert!(status.failure().is_none());
-    assert!(status.evidence_failure().is_none());
+    let state = live.agent.state();
+    assert_eq!(state.phase(), Phase::Closed);
+    assert_eq!(state.start_fault(), None);
+    assert_eq!(state.unrecorded(), None);
     let outcome = tokio::time::timeout(Duration::from_secs(5), task)
         .await
         .unwrap()
@@ -2038,8 +2029,8 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
     assert!(
         matches!(
             outcome,
-            Err(CreationFailure::Target(ConversationError::Agent(
-                AgentError::AttachmentUnavailable(_)
+            Err(CreationFailure::Target(ConversationError::Start(
+                StartFault::Interrupted
             )))
         ),
         "{outcome:?}"
@@ -2157,7 +2148,7 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     };
     use crate::infrastructure::NessaRecordReadSource;
     use nessa_projection::retained_view;
-    use nessa_protocol::conversation::read_scope::ReceiverReadScope;
+    use nessa_session_view::read_scope::ReceiverReadScope;
     use nessa_sync::replication::domain::{Id, PageRequest};
 
     let directory = tempfile::tempdir().unwrap();
@@ -2262,10 +2253,8 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
                 after: 0,
                 target: head.head,
                 max_records: 16,
-                max_payload_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-                max_record_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_payload_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_record_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
             }),
             RecordReadLease::new(()),
         )

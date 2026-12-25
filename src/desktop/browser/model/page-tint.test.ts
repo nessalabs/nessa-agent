@@ -24,7 +24,14 @@ const colors = ["#ffffff", "#0d1117", null, "red"]
 const events: PageTintEvent[] = [
   { kind: "gone" },
   ...urls.flatMap((url) =>
-    colors.map((color): PageTintEvent => ({ kind: "read", url, color })),
+    colors.flatMap((color) =>
+      (["clock", "page"] as const).map((cause): PageTintEvent => ({
+        kind: "read",
+        url,
+        color,
+        cause,
+      })),
+    ),
   ),
 ]
 const valid = (color: string | null) => color !== null && inkOn(color) !== null
@@ -39,7 +46,9 @@ function step(world: World, event: PageTintEvent): World {
     known: answered
       ? { ...world.known, [event.url]: event.color as string }
       : world.known,
-    silent: own ? 0 : Math.min(world.silent + 1, heldReads),
+    silent: own
+      ? 0
+      : Math.min(world.silent + (event.cause === "clock" ? 1 : 0), heldReads),
     last: event.url,
   }
 }
@@ -85,8 +94,30 @@ describe("BROWSERTINT-001 the header's colour", () => {
     expect(checked.visited).toBeGreaterThan(20)
   })
 
+  it("keeps the last colour however often a silent page asks to be read", () => {
+    const shown = stepTint(noTint, {
+      kind: "read",
+      url: urls[0]!,
+      color: "#ffffff",
+      cause: "clock",
+    })
+    const silent = { kind: "read", url: urls[1]!, color: null } as const
+    let tint = shown
+    for (let at = 0; at < heldReads * 2; at += 1)
+      tint = stepTint(tint, { ...silent, cause: "page" })
+    expect(tint).toBe(shown)
+    for (let at = 0; at < heldReads; at += 1)
+      tint = stepTint(tint, { ...silent, cause: "clock" })
+    expect(tint).toBe(noTint)
+  })
+
   it("keeps the same state when nothing changed", () => {
-    const read: PageTintEvent = { kind: "read", url: urls[0]!, color: "#ffffff" }
+    const read: PageTintEvent = {
+      kind: "read",
+      url: urls[0]!,
+      color: "#ffffff",
+      cause: "clock",
+    }
     const once = stepTint(noTint, read)
     expect(stepTint(once, read)).toBe(once)
     expect(stepTint(once, { ...read, color: null })).toBe(once)

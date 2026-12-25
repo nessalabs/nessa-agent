@@ -38,15 +38,15 @@ test("phone wire preserves discovery, original, full consent and terminal cleanu
 })
 
 test("phone byte fields refuse shortened, extended and non-octet evidence", () => {
-  const authorization = fixtures.PhoneAuthorizeParams
-  const status = fixtures.PhoneStatusParams
+  const authorization = fixtures.PhonesAuthorizeParams
+  const status = fixtures.PhonesGetAuthorizationParams
   const paths = [
-    ["PhoneAuthorizeParams", authorization, ["signature"]],
-    ["PhoneAuthorizeParams", authorization, ["original", "requestId"]],
-    ["PhoneAuthorizeParams", authorization, ["original", "deviceKey"]],
-    ["PhoneAuthorizeParams", authorization, ["original", "discovery", "gatewayKey"]],
-    ["PhoneStatusParams", status, ["requestId"]],
-    ["PhoneStatusParams", status, ["originalDigest"]],
+    ["PhonesAuthorizeParams", authorization, ["signature"]],
+    ["PhonesAuthorizeParams", authorization, ["original", "requestId"]],
+    ["PhonesAuthorizeParams", authorization, ["original", "deviceKey"]],
+    ["PhonesAuthorizeParams", authorization, ["original", "discovery", "gatewayKey"]],
+    ["PhonesGetAuthorizationParams", status, ["ofRequestId"]],
+    ["PhonesGetAuthorizationParams", status, ["originalDigest"]],
     ["PhoneAuthorizationStatus", fixtures.PhoneAuthorizationStatus, ["invitationId"]],
     ["PhoneAuthorizationStatus", fixtures.PhoneAuthorizationStatus, ["consentId"]],
     ["PhoneAuthorizationStatus", fixtures.PhoneAuthorizationStatus, ["originalDigest"]],
@@ -95,13 +95,13 @@ test("phone envelopes require complete originals and refuse aliases or secret fi
     grant: original.discovery.consent.grants[0],
   }
   assert.equal(validate("PhoneOriginal", changed), false)
-  assert.equal(validate("PhoneEndpointParams", { endpoint: "127.0.0.1:1" }), false)
+  assert.equal(validate("PhonesGetEndpointParams", { endpoint: "127.0.0.1:1" }), false)
 })
 
 test("phone wire bounds grant capacity without copying Auth ordered-action policy", () => {
   const consent = fixtures.PhoneConsent
   assert.equal(validate("PhoneConsent", { ...consent, grants: [] }), false)
-  const capacity = schema.$defs.CredentialIssueParams.properties.grants.maxItems
+  const capacity = schema.$defs.CredentialsIssueParams.properties.grants.maxItems
   assert.equal(schema.$defs.PhoneConsent.properties.grants.maxItems, capacity)
   assert.equal(
     validate("PhoneConsent", {
@@ -118,8 +118,8 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
     false,
   )
   assert.equal(
-    validate("ProductSessionReady", {
-      ...fixtures.ProductSessionReady,
+    validate("ConnectionReady", {
+      ...fixtures.ConnectionReady,
       grants: Array(capacity + 1).fill(consent.grants[0]),
     }),
     true,
@@ -137,21 +137,21 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
 
 test("phone methods name their precise parameter, admission owners and lane", () => {
   const methods = read("manifest.json").methods
-  assert.deepEqual(methods["phone.endpoint"], {
-    params: "PhoneEndpointParams",
-    grant: "server.read",
+  assert.deepEqual(methods["phones.getEndpoint"], {
+    params: "PhonesGetEndpointParams",
+    grant: "machines.read",
     lane: "requests",
     result: "PhoneDiscovery",
   })
-  assert.deepEqual(methods["phone.authorize"], {
-    params: "PhoneAuthorizeParams",
-    grant: "credential.manage",
+  assert.deepEqual(methods["phones.authorize"], {
+    params: "PhonesAuthorizeParams",
+    grant: "machines.manage",
     lane: "requests",
     result: "PhoneAuthorizationStatus",
   })
-  assert.deepEqual(methods["phone.status"], {
-    params: "PhoneStatusParams",
-    grant: "credential.manage",
+  assert.deepEqual(methods["phones.getAuthorization"], {
+    params: "PhonesGetAuthorizationParams",
+    grant: "machines.manage",
     lane: "requests",
     result: "PhoneAuthorizationStatus",
   })

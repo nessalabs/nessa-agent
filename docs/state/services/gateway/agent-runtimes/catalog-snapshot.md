@@ -15,19 +15,19 @@ sources:
   - crates/nessa-catalog/src/application/snapshot.rs
   - crates/nessa-server/src/composition/host_adapter/discovery.rs
   - crates/nessa-server/src/composition/host_adapter/installed_models.rs
-  - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/discovery.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/launched_provider.rs
+  - crates/nessa-acp/src/vendors/discovery.rs
   - crates/nessa-catalog/src/application/catalog.rs
   - crates/nessa-catalog/src/infrastructure/baseline.rs
   - crates/nessa-catalog/src/infrastructure/files.rs
-  - crates/nessa-gateway/src/agents/application/gateway_catalog.rs
-  - crates/nessa-gateway/src/product/subscription/target.rs
+  - crates/nessa-gateway-machines/src/agents/application/gateway_catalog.rs
+  - crates/nessa-gateway/src/product/following/view.rs
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+  - crates/nessa-acp/src/vendors/mod.rs
   - crates/nessa-catalog/src/infrastructure/catalog_agents.rs
-  - crates/nessa-gateway/src/agents/application/enablement.rs
+  - crates/nessa-gateway-machines/src/agents/application/enablement.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CatalogSnapshot.tla
@@ -80,9 +80,9 @@ stateDiagram-v2
     Published --> Published: override.json bytes unchanged, or the result equals the current snapshot / nothing
     Published --> Merging: override.json changed
     Published --> Merging: installed choices changed or expired
-    Merging --> Published: local choices change members / audit, publish SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, send agents.listed
+    Merging --> Published: local choices change members / audit, publish SnapshotId+1, tell agents.follow
+    Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, tell agents.follow
+    Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, tell agents.follow
     Merging --> Published: audit write fails / publish nothing, retry next poll
     Merging --> Published: accepted copy write fails / audit the withdrawal, publish the failure as invalid, retry when override.json changes
     Published --> Down: process stops
@@ -174,7 +174,7 @@ unoffered and launches on that ID.
 | Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |
 |---|---|---|
 | Provider build (`provider_for_fixed`, managed adapter, keyed policy) | each build | that binding's `EffectiveCapabilities` |
-| `agents.list` / `agents.listed` | each answer, each change | one answer |
+| `agents.list` / `agents.follow` | each answer, each change | one answer |
 | Team profile model check, conversation view | each call | one call |
 | Image limits | each upload, for the conversation's agent and model | one upload |
 | `HostRuntimes` (resolution, admission) | each evaluation; a new `SnapshotId` bumps every agent's generation | one status |
@@ -207,7 +207,7 @@ reported in `agents.list` (`catalog.overrideState = "invalid"` and
 `PrivateTempFile::persist_beneath` + `sync_directory` before the publish)
 stays in force, across a restart too. A missing file is a valid empty
 override. The report itself is published as a snapshot with the same
-members and a new `SnapshotId`, so `agents.listed` carries it; a runtime
+members and a new `SnapshotId`, so `agents.follow` tells it; a runtime
 status re-evaluates under the new id and reaches the same answer.
 
 One step owns a change: it computes the next members and override state
@@ -249,8 +249,8 @@ layer agent's provider, and its runtime rules must name its program with a
 `direct` band. Anything invalid refuses the layer, audited
 (`agent_layer_changed`), and keeps the snapshot.
 
-`agents.setEnabled` (Cedar `runtime.manage`) enables one launch by name: the
-request carries the launch digest the admin saw in `agents.describe`
+`agents.setEnabled` (Cedar `agents.manage`) enables one launch by name: the
+request carries the launch digest the admin saw in `agents.listDetails`
 (`launch.launchDigest`, with the program and arguments), and the step refuses
 `launch_changed`, storing nothing, when the snapshot's digest for that agent
 is no longer that one. The digest is the sha256 of one canonical form (keys
@@ -283,7 +283,7 @@ and so is a layer giving one agent's runtime rules twice.
 The model and limits are configured values from then on: a later catalog
 change to that model does not move them, and nothing of the catalog enters a
 conversation's fingerprint. An entry whose launch digest differs from the
-recorded one is offered (in `agents.describe`, `enabled: false`) and not
+recorded one is offered (in `agents.listDetails`, `enabled: false`) and not
 listed, and its models and runtime rules leave the snapshot with it. The
 command's own records go to `<namespace>/audit/agent-enablement/`, keyed by
 principal, request id and attempt number, never replaced: a `requested`
@@ -308,8 +308,8 @@ the revision admits a now-outdated CLI (control S5).
 ## Restarts: SnapshotId is per process
 
 `SnapshotId` starts at 1 in every process, so it orders answers only within
-one process. Every answer that carries it (`agents.list`, `agents.describe`,
-`agents.runtimeStatus`) also carries `gatewayEpoch`, a random value chosen at
+one process. Every answer that carries it (`agents.list`, `agents.listDetails`,
+`agents.listRuntimes`) also carries `gatewayEpoch`, a random value chosen at
 start (contract N5). A window orders listings by `(gatewayEpoch, snapshotId)`
 and replaces what it holds when the epoch differs. A window that compared
 `snapshotId` alone would refuse the new process's listings until their id

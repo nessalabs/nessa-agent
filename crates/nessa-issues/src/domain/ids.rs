@@ -48,7 +48,7 @@ opaque_id!(
 opaque_id!(EntryId, "One timeline entry's identity.");
 opaque_id!(
     ProjectId,
-    "The project (channel) an issue is in. The built-in Conversations channel is `default`."
+    "The project (channel) an issue is in; `default` is no project."
 );
 opaque_id!(
     ThreadId,
@@ -59,11 +59,19 @@ impl IssueId {
     pub fn mint() -> Self {
         Self(format!("iss_{}", uuid::Uuid::new_v4().simple()))
     }
+
+    pub(super) fn requested(name: &str) -> Self {
+        Self(format!("iss_{name}"))
+    }
 }
 
 impl EntryId {
     pub fn mint() -> Self {
         Self(format!("ent_{}", uuid::Uuid::new_v4().simple()))
+    }
+
+    pub(super) fn requested(name: &str) -> Self {
+        Self(format!("ent_{name}"))
     }
 }
 

@@ -5,12 +5,13 @@ import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { libraryRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 export default story(
   {
     rule: "ARTIFACT-011",
     scenario: "chat-delete-keeps-or-takes-artifacts",
-    needs: ["world.local", "agent.mock", "artifact.comments", "artifact.library"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -33,27 +34,32 @@ export default story(
     const kept = await published("kept.md")
     const taken = await published("taken.md")
     const comment = {
-      conversationId: kept.chat,
+      sessionId: kept.chat,
       requestId: randomUUID(),
       artifactId: kept.artifactId,
       version: 1,
       text: "stays with the artifact",
     }
-    await owner.artifacts.comment(comment)
+    await owner.artifacts.addComment(...sameAsk(comment))
 
-    await owner.conversation.delete(kept.chat)
-    await owner.conversation.delete(taken.chat, { deleteArtifacts: true })
+    await owner.sessions.delete({ sessionId: kept.chat })
+    await owner.sessions.delete({
+      sessionId: taken.chat,
+      deleteArtifacts: true,
+    })
 
     const { rows, whole } = await libraryRows(owner)
     assert.equal(whole, true)
     assert.deepEqual(
-      rows.map((row) => [row.name, row.artifactId, row.conversationId, row.reach]),
+      rows.map((row) => [row.name, row.artifactId, row.sessionId, row.reach]),
       [["kept.md", kept.artifactId, undefined, "own"]],
       "the artifact outlives its chat, unless it was asked to go too",
     )
     assert.equal(
-      await refusal(owner.artifacts.comment({ ...comment, requestId: randomUUID() })),
-      "conversation_deleted",
+      await refusal(
+        owner.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
+      ),
+      "session_not_found",
       "no comment is written through a deleted chat",
     )
   },

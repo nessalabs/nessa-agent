@@ -10,9 +10,9 @@ summary: One pass says whether a sign-in to Nessa Cloud still counts. Signing
 sources:
   - crates/nessa-account-key-core/src/sign_in_door.rs
   - crates/nessa-account-key/src/application/signed_in.rs
-  - crates/nessa-gateway/src/nessa_cloud/application/connections.rs
-  - crates/nessa-gateway/src/nessa_cloud/application/held.rs
-  - crates/nessa-gateway/src/nessa_cloud/application/sign_ins.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/application/connections.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/application/held.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/application/sign_ins.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SignInDoor.tla

@@ -12,24 +12,48 @@ export default story(
   async ({ people }) => {
     const { groupRefusal } = await nessaClient()
     const owner = await people.owner.client()
-    const before = await owner.groups.list()
-    const root = before.groups.find((group) => group.parentId === null)
+    const before = await owner.organization.listGroups()
+    const root = before.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const parent = await owner.groups.create(before.revision, root.id, "parent")
-    const child = await owner.groups.create(parent.revision, parent.groupId, "child")
+    const parent = await owner.organization.createGroup({
+      ifRevision: before.revision,
+      parentId: root.groupId,
+      name: "parent",
+    })
+    const child = await owner.organization.createGroup({
+      ifRevision: parent.revision,
+      parentId: parent.groupId,
+      name: "child",
+    })
     assert.equal(
-      await refused(owner.groups.delete(child.revision, parent.groupId), groupRefusal),
+      await refused(
+        owner.organization.deleteGroup({
+          ifRevision: child.revision,
+          groupId: parent.groupId,
+        }),
+        groupRefusal,
+      ),
       "group_has_children",
     )
     assert.equal(
-      await refused(owner.groups.delete(child.revision, root.id), groupRefusal),
+      await refused(
+        owner.organization.deleteGroup({
+          ifRevision: child.revision,
+          groupId: root.groupId,
+        }),
+        groupRefusal,
+      ),
       "group_root_fixed",
     )
-    const kept = await owner.groups.list()
+    const kept = await owner.organization.listGroups()
     assert.equal(kept.revision, child.revision, "a refused delete changes nothing")
     assert.deepEqual(
-      kept.groups.map((group) => group.id).sort(),
-      [...before.groups.map((group) => group.id), parent.groupId, child.groupId].sort(),
+      kept.items.map((group) => group.groupId).sort(),
+      [
+        ...before.items.map((group) => group.groupId),
+        parent.groupId,
+        child.groupId,
+      ].sort(),
     )
   },
 )

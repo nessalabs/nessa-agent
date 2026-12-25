@@ -7,7 +7,7 @@ use nessa_auth::{
 };
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
 use nessa_device_pairing::infrastructure::{HostMachineName, IntroductionWiring};
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     application::{
         CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
         NessaCloudConnections,
@@ -120,7 +120,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         callbacks: Arc::new(LoopbackCloudCallbacks),
         audit: audit.clone(),
     }));
-    tokio::spawn(NessaCloudConnections::run(Arc::downgrade(&connections)));
+    tokio::spawn(nessa_telemetry::background(
+        "cloud_connection",
+        NessaCloudConnections::run(Arc::downgrade(&connections)),
+    ));
 
     let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
         access: vault_access.clone(),
@@ -169,7 +172,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     }));
     let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
+    tokio::spawn(nessa_telemetry::background(
+        "cloud_directory",
+        NessaCloudDirectory::run(Arc::downgrade(&directory)),
+    ));
 
     if let Some(native) = native {
         native.bind_introductions(IntroductionWiring {

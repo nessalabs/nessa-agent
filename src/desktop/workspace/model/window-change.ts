@@ -1,9 +1,3 @@
-/**
- * A change one of the person's agents, or their own CLI, asks this window
- * to make (`workspace.command` on the gateway): what a click or a shortcut
- * here would do, carried out by the same rules
- * (`adapters/store/window-commands.ts`).
- */
 import type { WidgetRef } from "../../widgets/model/widget-ref"
 
 /** Where a conversation opens, relative to the focused pane. */
@@ -25,11 +19,11 @@ export type WindowChange =
  * keeps it from being drawn.
  */
 export type WindowChangeRefusal =
-  | "conversation_not_listed"
+  | "session_not_listed"
   | "not_on_screen"
   | "tab_not_found"
   | "no_session_list"
-  | "no_chat_focused"
+  | "no_session_focused"
   | "no_room"
   | "covered"
 

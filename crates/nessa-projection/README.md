@@ -1,20 +1,20 @@
 # Conversation projection
 
 The one bounded fold of a conversation's committed SDK records into the view
-the gateway answers `conversation.read` with and a device shows offline.
+the gateway answers `sessions.get` with and a device shows offline.
 
 ```text
 nessa-server ──▶ nessa-projection ◀── nessa-client-core
                    │          │
                    ▼          ▼
-         nessa-protocol    nessa-sdk
+      nessa-session-view   nessa-agent-ports, nessa-agent-domain
 ```
 
 Arrows are compile-time dependencies.
 
-The view's shapes are `nessa-protocol`'s (`conversation::view`), so a client
-can read a view without the SDK. Reading SDK records into them is here, so the
-protocol does not depend on the SDK.
+The view's shapes are [`nessa-session-view`](../nessa-session-view/README.md)'s, so a client
+can read a view without the SDK. Reading SDK records into them is here, so that
+crate does not depend on the SDK.
 
 | Path | Responsibility |
 | --- | --- |

@@ -15,8 +15,8 @@ and make it their own.
 ## Sources
 
 - The port and its samples: [what the cloud screens read](cloud-contract.md).
-- The gateway's side: `page.people`, `page.publishDraft`, `page.closeDraft`,
-  `page.checkOut` and `page.copy`.
+- The gateway's side: `pages.listPeople`, `pages.publishDraft`, `pages.closeDraft`,
+  `pages.createArtifact` and `pages.copy`.
 - What a press does when its answer is lost: `src/desktop/cloud/model/held.ts`.
   These screens add no second rule for it.
 

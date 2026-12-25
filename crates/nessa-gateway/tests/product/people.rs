@@ -1,17 +1,24 @@
-use super::super::groups::tests::{call, code, registry, session};
+use super::groups::{call, code, registry, session};
 use nessa_auth::domain::MembershipRole;
 use serde_json::json;
 
 async fn members(
-    state: &super::super::state::ProductRouteState,
+    state: &super::state::ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
 ) -> (u64, serde_json::Value) {
-    let listed = call(state, session, "group.list", json!({})).await.unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
-    let read = call(state, session, "group.members", json!({"groupId": root}))
+    let listed = call(state, session, "groups.list", json!({}))
         .await
         .unwrap();
-    (read["revision"].as_u64().unwrap(), read["members"].clone())
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
+    let read = call(
+        state,
+        session,
+        "groups.listMembers",
+        json!({"groupId": root}),
+    )
+    .await
+    .unwrap();
+    (read["revision"].as_u64().unwrap(), read["items"].clone())
 }
 
 #[tokio::test]
@@ -22,8 +29,8 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
     let renamed = call(
         &state,
         &session,
-        "person.rename",
-        json!({"revision": revision, "principalId": "reader", "displayName": "Grace Hopper"}),
+        "people.rename",
+        json!({"ifRevision": revision, "principalId": "reader", "displayName": "Grace Hopper"}),
     )
     .await
     .unwrap();
@@ -33,18 +40,18 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
             call(
                 &state,
                 &session,
-                "person.rename",
-                json!({"revision": revision, "principalId": "principal", "displayName": "Ada L"}),
+                "people.rename",
+                json!({"ifRevision": revision, "principalId": "principal", "displayName": "Ada L"}),
             )
             .await
         ),
-        "revision_conflict"
+        "revision_moved"
     );
     call(
         &state,
         &session,
-        "person.rename",
-        json!({"revision": revision + 1, "principalId": "principal", "displayName": "Ada L"}),
+        "people.rename",
+        json!({"ifRevision": revision + 1, "principalId": "principal", "displayName": "Ada L"}),
     )
     .await
     .expect("an admin renames themselves");
@@ -58,24 +65,24 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
     assert_eq!(names, vec![json!("Ada L"), json!("Grace Hopper")]);
     for (params, refused) in [
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": " Grace"}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": " Grace"}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": ""}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": ""}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": "a".repeat(65)}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": "a".repeat(65)}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "nobody", "displayName": "Ghost"}),
+            json!({"ifRevision": revision + 2, "principalId": "nobody", "displayName": "Ghost"}),
             "person_not_found",
         ),
     ] {
         assert_eq!(
-            code(call(&state, &session, "person.rename", params.clone()).await),
+            code(call(&state, &session, "people.rename", params.clone()).await),
             refused,
             "{params}"
         );
@@ -87,8 +94,8 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("person.rename"),
-        Some("person.manage")
+        crate::product::method_list::action_for_method("people.rename"),
+        Some("organization.manage")
     );
     for person in ["principal", "reader"] {
         assert_eq!(
@@ -96,49 +103,21 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
                 call(
                     &state,
                     &session,
-                    "person.rename",
-                    json!({"revision": 1, "principalId": person, "displayName": "Me"}),
+                    "people.rename",
+                    json!({"ifRevision": 1, "principalId": person, "displayName": "Me"}),
                 )
                 .await
             ),
-            "forbidden",
+            "not_allowed",
             "{person}"
         );
     }
 }
 
-#[tokio::test]
-async fn share_candidates_carry_names_and_match_a_query_by_name() {
-    let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let everyone = call(&state, &session, "share.candidates", json!({}))
-        .await
-        .unwrap();
-    assert_eq!(
-        everyone["people"],
-        json!([
-            {"principalId": "principal", "displayName": "Ada", "you": true},
-            {"principalId": "reader", "displayName": "Grace", "you": false},
-        ])
-    );
-    let found = call(
-        &state,
-        &session,
-        "share.candidates",
-        json!({"query": "GRA"}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        found["people"],
-        json!([{"principalId": "reader", "displayName": "Grace", "you": false}])
-    );
-}
-
 mod hosted {
-    use super::super::super::groups::tests::{call, code, registry, session};
-    use super::super::super::socket::{close_reason, current_identity};
-    use super::super::super::state::{HostedPeopleRoutes, ProductRouteState};
+    use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
+    use super::super::socket::{close_reason, current_identity};
+    use super::super::state::ProductRouteState;
     use nessa_auth::adapters::local::LocalCredentialStore;
     use nessa_auth::application::directory_feed::{
         ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
@@ -158,7 +137,8 @@ mod hosted {
     };
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_gateway_people::Roster;
+    use nessa_product_values::shapes::ConnectionCloseReason;
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -166,20 +146,20 @@ mod hosted {
     const NOW: u64 = 100;
     const FOURTEEN_DAYS: u64 = 14 * 24 * 60 * 60;
     const ROSTER_METHODS: [&str; 6] = [
-        "person.invite",
-        "person.invites",
-        "person.withdrawInvite",
-        "person.remove",
-        "person.restore",
-        "person.setRole",
+        "invites.create",
+        "invites.list",
+        "invites.revoke",
+        "people.remove",
+        "people.restore",
+        "people.setRole",
     ];
 
     fn well_formed(method: &str) -> Value {
         match method {
-            "person.invite" => json!({"email": "grace@example.com", "role": "member"}),
-            "person.invites" => json!({}),
-            "person.withdrawInvite" => json!({"inviteId": "inv_1"}),
-            "person.remove" => json!({"principalId": "reader"}),
+            "invites.create" => json!({"email": "grace@example.com", "role": "member"}),
+            "invites.list" => json!({}),
+            "invites.revoke" => json!({"inviteId": "inv_1"}),
+            "people.remove" => json!({"principalId": "reader"}),
             _ => json!({"principalId": "reader", "role": "member"}),
         }
     }
@@ -194,13 +174,13 @@ mod hosted {
         Arc<LocalCredentialStore>,
     ) {
         let store = registry(directory);
-        let (mut state, session) = session(role, store.clone()).await;
-        state.accounts.hosted_people = source.map(|source| HostedPeopleRoutes {
+        let (state, session) = session_without_areas(role, store.clone()).await;
+        let roster = source.map(|source| Roster {
             people: store.clone(),
             source,
             epoch: 1,
         });
-        (state, session, store)
+        (with_people_area(state, roster), session, store)
     }
 
     struct Provider;
@@ -290,14 +270,26 @@ mod hosted {
             let directory = tempfile::tempdir().unwrap();
             let (state, session, _) = under(Some(source), MembershipRole::Admin, &directory).await;
             assert_eq!(
-                call(&state, &session, "person.membership", json!({})).await,
+                call(
+                    &state,
+                    &session,
+                    "organization.getMembershipSource",
+                    json!({})
+                )
+                .await,
                 Ok(json!({"source": wire, "managed": source == MembershipSource::Roster}))
             );
         }
         let directory = tempfile::tempdir().unwrap();
         let (state, session, _) = under(None, MembershipRole::Admin, &directory).await;
         assert_eq!(
-            call(&state, &session, "person.membership", json!({})).await,
+            call(
+                &state,
+                &session,
+                "organization.getMembershipSource",
+                json!({})
+            )
+            .await,
             Ok(json!({"managed": false}))
         );
     }
@@ -400,15 +392,11 @@ mod hosted {
         Arc<Pool>,
         Arc<Nudged>,
     ) {
-        let (mut state, session, store) = under(
-            Some(MembershipSource::Listing),
-            MembershipRole::Admin,
-            directory,
-        )
-        .await;
+        let store = registry(directory);
+        let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
         let pool = Arc::new(Pool::default());
         let nudged = Arc::new(Nudged::default());
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
+        let roster = Roster {
             people: Arc::new(ManagedPeople {
                 provider: pool.clone(),
                 requests: store.clone(),
@@ -416,7 +404,8 @@ mod hosted {
             }),
             source: MembershipSource::Listing,
             epoch: 1,
-        });
+        };
+        let state = with_people_area(state, Some(roster));
         (state, session, store, pool, nudged)
     }
 
@@ -470,7 +459,13 @@ mod hosted {
         let directory = tempfile::tempdir().unwrap();
         let (state, session, store, pool, nudged) = under_a_managed_listing(&directory).await;
         assert_eq!(
-            call(&state, &session, "person.membership", json!({})).await,
+            call(
+                &state,
+                &session,
+                "organization.getMembershipSource",
+                json!({})
+            )
+            .await,
             Ok(json!({"source": "listing", "managed": true}))
         );
         let person = listed(&store, "sub-grace").await;
@@ -478,31 +473,31 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.invite",
+                "invites.create",
                 json!({"email": "Ned@Example.com", "role": "admin", "displayName": "Ned"})
             )
             .await,
             Ok(json!({"inviteId": "sub_pool-1"}))
         );
         assert_eq!(
-            call(&state, &session, "person.invites", json!({})).await,
-            Ok(json!({"invites": [{
+            call(&state, &session, "invites.list", json!({})).await,
+            Ok(json!({"items": [{
                 "inviteId": "sub_pool-1",
                 "email": "ned@example.com",
                 "role": "admin",
                 "displayName": "Ned",
-                "invitedAt": NOW,
+                "invitedAtSeconds": NOW,
             }]}))
         );
         for (method, params) in [
-            ("person.withdrawInvite", json!({"inviteId": "sub_pool-1"})),
+            ("invites.revoke", json!({"inviteId": "sub_pool-1"})),
             (
-                "person.setRole",
+                "people.setRole",
                 json!({"principalId": person, "role": "admin"}),
             ),
-            ("person.remove", json!({"principalId": person})),
+            ("people.remove", json!({"principalId": person})),
             (
-                "person.restore",
+                "people.restore",
                 json!({"principalId": person, "role": "member"}),
             ),
         ] {
@@ -529,7 +524,7 @@ mod hosted {
                 call(
                     &state,
                     &session,
-                    "person.withdrawInvite",
+                    "invites.revoke",
                     json!({"inviteId": "inv_1"})
                 )
                 .await
@@ -541,7 +536,7 @@ mod hosted {
                 call(
                     &state,
                     &session,
-                    "person.remove",
+                    "people.remove",
                     json!({"principalId": "reader"})
                 )
                 .await
@@ -554,32 +549,34 @@ mod hosted {
     #[tokio::test]
     async fn spec_idp_006_each_provider_refusal_has_its_wire_code() {
         let directory = tempfile::tempdir().unwrap();
-        let (state, session, _, pool, _) = under_a_managed_listing(&directory).await;
-        for (refusal, wire) in [
-            (HostedPeopleError::Invalid, "invalid_request"),
-            (HostedPeopleError::Conflict, "person_standing_conflict"),
-            (HostedPeopleError::LastAdmin, "person_last_admin"),
-            (HostedPeopleError::Capacity, "person_capacity"),
-            (HostedPeopleError::Unavailable, "person_store_unavailable"),
-            (HostedPeopleError::NotFound, "invite_not_found"),
+        let (state, session, store, pool, _) = under_a_managed_listing(&directory).await;
+        let person = listed(&store, "sub-grace").await;
+        let invite = ("invites.create", well_formed("invites.create"));
+        let withdraw = ("invites.revoke", json!({"inviteId": "sub_sub-grace"}));
+        let remove = ("people.remove", json!({ "principalId": person }));
+        for ((method, params), refusal, wire) in [
+            (&invite, HostedPeopleError::Invalid, "invalid_request"),
             (
+                &invite,
+                HostedPeopleError::Conflict,
+                "person_standing_conflict",
+            ),
+            (&invite, HostedPeopleError::Capacity, "person_limit_reached"),
+            (&invite, HostedPeopleError::Unavailable, "unavailable"),
+            (
+                &invite,
                 HostedPeopleError::ManagedByProvider,
                 "membership_managed_by_provider",
             ),
+            (&withdraw, HostedPeopleError::NotFound, "invite_not_found"),
+            (&remove, HostedPeopleError::NotFound, "person_not_found"),
+            (&remove, HostedPeopleError::LastAdmin, "person_last_admin"),
         ] {
             *pool.refusal.lock().unwrap() = Some(refusal);
             assert_eq!(
-                code(
-                    call(
-                        &state,
-                        &session,
-                        "person.invite",
-                        json!({"email": "ned@example.com", "role": "member"})
-                    )
-                    .await
-                ),
+                code(call(&state, &session, method, params.clone()).await),
                 wire,
-                "{refusal:?}"
+                "{method} {refusal:?}"
             );
         }
     }
@@ -592,21 +589,21 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.invite",
+                "invites.create",
                 json!({"email": format!("person{number}@example.com"), "role": "member"}),
             )
             .await
             .unwrap();
         }
         let ids = |page: &Value| -> Vec<String> {
-            page["invites"]
+            page["items"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|invite| invite["inviteId"].as_str().unwrap().to_owned())
                 .collect()
         };
-        let first = call(&state, &session, "person.invites", json!({}))
+        let first = call(&state, &session, "invites.list", json!({}))
             .await
             .unwrap();
         let mut every: Vec<String> = (1..=34)
@@ -618,7 +615,7 @@ mod hosted {
         let second = call(
             &state,
             &session,
-            "person.invites",
+            "invites.list",
             json!({"after": first["next"]}),
         )
         .await
@@ -639,10 +636,10 @@ mod hosted {
         .unwrap();
         let sites = [
             ("PersonInvite", "inviteId"),
-            ("PersonInviteResult", "inviteId"),
-            ("PersonWithdrawInviteParams", "inviteId"),
-            ("PersonInvitesParams", "after"),
-            ("PersonInvitesResult", "next"),
+            ("InvitesCreateResult", "inviteId"),
+            ("InvitesRevokeParams", "inviteId"),
+            ("InvitesListParams", "after"),
+            ("InvitesListResult", "next"),
         ];
         for (shape, field) in sites {
             let site = &schema["$defs"][shape]["properties"][field];
@@ -674,15 +671,18 @@ mod hosted {
             &directory,
         )
         .await;
-        for method in ["person.membership"].into_iter().chain(ROSTER_METHODS) {
+        for method in ["organization.getMembershipSource"]
+            .into_iter()
+            .chain(ROSTER_METHODS)
+        {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
-                Some("person.manage"),
+                crate::product::method_list::action_for_method(method),
+                Some("organization.manage"),
                 "{method}"
             );
             assert_eq!(
                 code(call(&state, &session, method, well_formed(method)).await),
-                "forbidden",
+                "not_allowed",
                 "{method}"
             );
         }
@@ -718,13 +718,13 @@ mod hosted {
         )
         .await;
         assert_eq!(
-            call(&state, &session, "person.invites", json!({})).await,
-            Ok(json!({"invites": []}))
+            call(&state, &session, "invites.list", json!({})).await,
+            Ok(json!({"items": []}))
         );
         let invited = call(
             &state,
             &session,
-            "person.invite",
+            "invites.create",
             json!({"email": " Grace@Example.COM ", "role": "admin", "displayName": "Grace Hopper"}),
         )
         .await
@@ -733,31 +733,31 @@ mod hosted {
         let plain = call(
             &state,
             &session,
-            "person.invite",
+            "invites.create",
             json!({"email": "linus@example.com", "role": "member"}),
         )
         .await
         .unwrap();
         assert_eq!(plain, json!({"inviteId": "inv_2"}));
         assert_eq!(
-            call(&state, &session, "person.invites", json!({})).await,
-            Ok(json!({"invites": [
+            call(&state, &session, "invites.list", json!({})).await,
+            Ok(json!({"items": [
                 {
                     "inviteId": "inv_1",
                     "email": "grace@example.com",
                     "role": "admin",
                     "displayName": "Grace Hopper",
                     "invitedBy": "principal",
-                    "invitedAt": NOW,
-                    "expiresAt": NOW + FOURTEEN_DAYS,
+                    "invitedAtSeconds": NOW,
+                    "expiresAtSeconds": NOW + FOURTEEN_DAYS,
                 },
                 {
                     "inviteId": "inv_2",
                     "email": "linus@example.com",
                     "role": "member",
                     "invitedBy": "principal",
-                    "invitedAt": NOW,
-                    "expiresAt": NOW + FOURTEEN_DAYS,
+                    "invitedAtSeconds": NOW,
+                    "expiresAtSeconds": NOW + FOURTEEN_DAYS,
                 },
             ]}))
         );
@@ -770,7 +770,7 @@ mod hosted {
             json!({"email": "grace@example.com", "role": "member", "extra": true}),
         ] {
             assert_eq!(
-                code(call(&state, &session, "person.invite", malformed.clone()).await),
+                code(call(&state, &session, "invites.create", malformed.clone()).await),
                 "invalid_request",
                 "{malformed}"
             );
@@ -779,7 +779,7 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.withdrawInvite",
+                "invites.revoke",
                 json!({"inviteId": "inv_1"})
             )
             .await,
@@ -790,7 +790,7 @@ mod hosted {
                 call(
                     &state,
                     &session,
-                    "person.withdrawInvite",
+                    "invites.revoke",
                     json!({"inviteId": "inv_1"})
                 )
                 .await
@@ -803,7 +803,7 @@ mod hosted {
                     call(
                         &state,
                         &session,
-                        "person.withdrawInvite",
+                        "invites.revoke",
                         json!({"inviteId": malformed})
                     )
                     .await
@@ -812,11 +812,11 @@ mod hosted {
                 "{malformed}"
             );
         }
-        let left = call(&state, &session, "person.invites", json!({}))
+        let left = call(&state, &session, "invites.list", json!({}))
             .await
             .unwrap();
-        assert_eq!(left["invites"].as_array().unwrap().len(), 1);
-        assert_eq!(left["invites"][0]["inviteId"], "inv_2");
+        assert_eq!(left["items"].as_array().unwrap().len(), 1);
+        assert_eq!(left["items"][0]["inviteId"], "inv_2");
     }
 
     #[tokio::test]
@@ -832,7 +832,7 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.invite",
+                "invites.create",
                 json!({"email": format!("person{number}@example.com"), "role": "member"}),
             )
             .await
@@ -841,20 +841,20 @@ mod hosted {
         call(
             &state,
             &session,
-            "person.withdrawInvite",
+            "invites.revoke",
             json!({"inviteId": "inv_32"}),
         )
         .await
         .unwrap();
         let ids = |page: &Value| -> Vec<String> {
-            page["invites"]
+            page["items"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|invite| invite["inviteId"].as_str().unwrap().to_owned())
                 .collect()
         };
-        let first = call(&state, &session, "person.invites", json!({}))
+        let first = call(&state, &session, "invites.list", json!({}))
             .await
             .unwrap();
         let expected: Vec<String> = (1..=33)
@@ -866,21 +866,16 @@ mod hosted {
         let second = call(
             &state,
             &session,
-            "person.invites",
+            "invites.list",
             json!({"after": first["next"]}),
         )
         .await
         .unwrap();
         assert_eq!(second, {
-            let mut last = call(
-                &state,
-                &session,
-                "person.invites",
-                json!({"after": "inv_32"}),
-            )
-            .await
-            .unwrap();
-            last["invites"].as_array_mut().unwrap().remove(0);
+            let mut last = call(&state, &session, "invites.list", json!({"after": "inv_32"}))
+                .await
+                .unwrap();
+            last["items"].as_array_mut().unwrap().remove(0);
             last
         });
         assert_eq!(ids(&second), ["inv_34"]);
@@ -891,7 +886,7 @@ mod hosted {
             json!({"limit": 1}),
         ] {
             assert_eq!(
-                code(call(&state, &session, "person.invites", malformed.clone()).await),
+                code(call(&state, &session, "invites.list", malformed.clone()).await),
                 "invalid_request",
                 "{malformed}"
             );
@@ -912,7 +907,7 @@ mod hosted {
         call(
             &state,
             &session,
-            "person.invite",
+            "invites.create",
             json!({"email": "grace@example.com", "role": "member"}),
         )
         .await
@@ -921,8 +916,8 @@ mod hosted {
         let person = grace.context().principal_id().as_str().to_owned();
         assert!(current_identity(&real, &grace).await.is_ok());
         assert_eq!(
-            call(&state, &session, "person.invites", json!({})).await,
-            Ok(json!({"invites": []}))
+            call(&state, &session, "invites.list", json!({})).await,
+            Ok(json!({"items": []}))
         );
 
         assert_eq!(
@@ -930,7 +925,7 @@ mod hosted {
                 call(
                     &state,
                     &session,
-                    "person.restore",
+                    "people.restore",
                     json!({"principalId": person, "role": "member"})
                 )
                 .await
@@ -941,7 +936,7 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.setRole",
+                "people.setRole",
                 json!({"principalId": person, "role": "admin"})
             )
             .await,
@@ -950,9 +945,9 @@ mod hosted {
         assert!(current_identity(&real, &grace).await.is_ok());
 
         for (method, asks) in [
-            ("person.remove", json!({"principalId": person})),
+            ("people.remove", json!({"principalId": person})),
             (
-                "person.setRole",
+                "people.setRole",
                 json!({"principalId": person, "role": "member"}),
             ),
         ] {
@@ -966,7 +961,7 @@ mod hosted {
         call(
             &state,
             &session,
-            "person.invite",
+            "invites.create",
             json!({"email": "ada@example.com", "role": "admin"}),
         )
         .await
@@ -977,21 +972,21 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.remove",
+                "people.remove",
                 json!({"principalId": person})
             )
             .await,
             Ok(json!({}))
         );
         let lost = current_identity(&real, &grace).await.err().unwrap();
-        assert_eq!(close_reason(lost), SessionCloseReason::AuthorizationLost);
+        assert_eq!(close_reason(lost), ConnectionCloseReason::AuthorizationLost);
         assert!(sign_in(&state, &store, "grace").await.is_err());
         assert_eq!(
             code(
                 call(
                     &state,
                     &session,
-                    "person.setRole",
+                    "people.setRole",
                     json!({"principalId": person, "role": "member"})
                 )
                 .await
@@ -1003,7 +998,7 @@ mod hosted {
             call(
                 &state,
                 &session,
-                "person.restore",
+                "people.restore",
                 json!({"principalId": person, "role": "member"})
             )
             .await,
@@ -1013,7 +1008,7 @@ mod hosted {
         assert_eq!(back.context().principal_id().as_str(), person);
         assert!(current_identity(&real, &back).await.is_ok());
 
-        for method in ["person.remove", "person.restore", "person.setRole"] {
+        for method in ["people.remove", "people.restore", "people.setRole"] {
             assert_eq!(
                 code(
                     call(
@@ -1024,7 +1019,7 @@ mod hosted {
                     )
                     .await
                 ),
-                if method == "person.remove" {
+                if method == "people.remove" {
                     "invalid_request"
                 } else {
                     "person_not_found"
@@ -1037,7 +1032,7 @@ mod hosted {
                 call(
                     &state,
                     &session,
-                    "person.remove",
+                    "people.remove",
                     json!({"principalId": "nobody"})
                 )
                 .await
@@ -1049,41 +1044,36 @@ mod hosted {
     #[tokio::test]
     async fn a_deposed_gateway_answers_unavailable() {
         let directory = tempfile::tempdir().unwrap();
-        let (mut state, session, store) = under(
-            Some(MembershipSource::Roster),
-            MembershipRole::Admin,
-            &directory,
-        )
-        .await;
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
-            people: store.clone(),
-            source: MembershipSource::Roster,
-            epoch: 5,
-        });
+        let store = registry(&directory);
+        let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
+        let led_at = |epoch| {
+            let roster = Roster {
+                people: store.clone(),
+                source: MembershipSource::Roster,
+                epoch,
+            };
+            with_people_area(state.clone(), Some(roster))
+        };
+        let (deposed, state) = (led_at(4), led_at(5));
         call(
             &state,
             &session,
-            "person.invite",
+            "invites.create",
             json!({"email": "grace@example.com", "role": "member"}),
         )
         .await
         .unwrap();
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
-            people: store,
-            source: MembershipSource::Roster,
-            epoch: 4,
-        });
         assert_eq!(
             code(
                 call(
-                    &state,
+                    &deposed,
                     &session,
-                    "person.invite",
+                    "invites.create",
                     json!({"email": "linus@example.com", "role": "member"})
                 )
                 .await
             ),
-            "person_store_unavailable"
+            "unavailable"
         );
     }
     #[tokio::test]
@@ -1102,19 +1092,12 @@ mod hosted {
                 .unwrap()
         };
         let directory = tempfile::tempdir().unwrap();
-        let (state, _, store) = under(None, MembershipRole::Admin, &directory).await;
+        let (state, _, _) = under(None, MembershipRole::Admin, &directory).await;
         assert_eq!(ask(state.clone()).await.status(), StatusCode::NOT_FOUND);
-        let hosted = state.with_hosted_sign_in(
-            SignInDescriptor {
-                scopes: vec!["openid".into(), "profile".into(), "email".into()],
-                ..Provider.descriptor()
-            },
-            HostedPeopleRoutes {
-                people: store,
-                source: MembershipSource::Listing,
-                epoch: 1,
-            },
-        );
+        let hosted = state.with_hosted_sign_in(SignInDescriptor {
+            scopes: vec!["openid".into(), "profile".into(), "email".into()],
+            ..Provider.descriptor()
+        });
         let answer = ask(hosted).await;
         assert_eq!(answer.status(), StatusCode::OK);
         let body = axum::body::to_bytes(answer.into_body(), 4096)

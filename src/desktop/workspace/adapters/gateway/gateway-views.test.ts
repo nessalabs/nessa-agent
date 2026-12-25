@@ -1,11 +1,11 @@
 import { offersAuthenticationRecovery } from "../../../../provider-authentication/model/recovery"
 import {
   deadlinePendingLine,
-  type ConversationMessage,
-  type ConversationPermission,
-  type ConversationView,
-  type ConversationTool,
-} from "@nessa/client"
+  type SessionMessage,
+  type SessionPermission,
+  type SessionView,
+  type SessionTool,
+} from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
 import { fixtureListing } from "../in-memory/fixture-catalog"
@@ -54,8 +54,8 @@ function signInRuntime(agent: string) {
   }
 }
 
-const turn = (change: Partial<ConversationMessage> = {}): ConversationMessage => ({
-  executionId: "e1",
+const turn = (change: Partial<SessionMessage> = {}): SessionMessage => ({
+  turnId: "e1",
   turn: 0,
   userText: "Chart the sales",
   attachments: [],
@@ -65,8 +65,8 @@ const turn = (change: Partial<ConversationMessage> = {}): ConversationMessage =>
   ...change,
 })
 
-const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
-  executionId: "e1",
+const tool = (change: Partial<SessionTool> = {}): SessionTool => ({
+  turnId: "e1",
   toolId: "t1",
   title: "Draw a chart",
   kind: "other",
@@ -100,13 +100,13 @@ const reviewKey = (index: number) => index.toString(16).padStart(32, "0")
  * lists them by key, and `permissions` are what each shows.
  */
 function reviewedTranscript(
-  change: Omit<Partial<ConversationView>, "permissions"> & {
-    permissions: Unkeyed<ConversationPermission>[]
+  change: Omit<Partial<SessionView>, "permissions"> & {
+    permissions: Unkeyed<SessionPermission>[]
   },
   receivedAtMs = GATEWAY_NOW_MS,
 ) {
   const entries = change.permissions.map((permission, index) => ({
-    review: reviewKey(index),
+    reviewId: reviewKey(index),
     origin: permission.origin.kind,
     toolName: permission.toolName,
   }))
@@ -118,7 +118,7 @@ function reviewedTranscript(
     change.permissions.map((permission, index) => ({
       state: "loaded" as const,
       entry: entries[index]!,
-      shown: { ...permission, review: entries[index]!.review },
+      shown: { ...permission, reviewId: entries[index]!.reviewId },
     })),
   )
 }
@@ -176,7 +176,7 @@ describe("a conversation view as a transcript", () => {
   it("takes the plan the gateway gives and draws no step for a plan call", () => {
     const plan = {
       version: "e1/p1",
-      executionId: "e1",
+      turnId: "e1",
       steps: [
         { text: "Read the test", status: "done" as const },
         { text: "Write it", status: "skipped" as const, note: "Named already" },
@@ -215,17 +215,17 @@ describe("a conversation view as a transcript", () => {
     const planCall = (
       toolId: string,
       executionId: string,
-      status: ConversationTool["status"],
+      status: SessionTool["status"],
     ) =>
       tool({
         toolId,
-        executionId,
+        turnId: executionId,
         status,
         mcp: { server: "nessa-agents", tool: "update_plan" },
       })
     const plan = {
       version: "e2/2",
-      executionId: "e2",
+      turnId: "e2",
       steps: [{ text: "Write it", status: "in_progress" as const }],
       running: true,
     }
@@ -235,15 +235,13 @@ describe("a conversation view as a transcript", () => {
           transcriptState: "complete",
           messages: [
             turn({
-              executionId: "e1",
+              turnId: "e1",
               turn: 0,
               parts: [toolPart("a", 0)],
-              ...(shown
-                ? { plan: { ...shown, executionId: "e1", version: "e1/1" } }
-                : {}),
+              ...(shown ? { plan: { ...shown, turnId: "e1", version: "e1/1" } } : {}),
             }),
             turn({
-              executionId: "e2",
+              turnId: "e2",
               turn: 1,
               ...(shown ? { plan: shown } : {}),
               parts: [
@@ -259,7 +257,7 @@ describe("a conversation view as a transcript", () => {
             planCall("a", "e1", "completed"),
             planCall("b", "e2", "failed"),
             planCall("c", "e2", "completed"),
-            tool({ executionId: "e2" }),
+            tool({ turnId: "e2" }),
             planCall("d", "e2", "completed"),
           ],
           ...(shown ? { plan: shown } : {}),
@@ -292,7 +290,7 @@ describe("a conversation view as a transcript", () => {
         setup: [
           {
             state: "running",
-            executionId: "e2",
+            turnId: "e2",
             steps: [
               { step: "waking", startedAtMs: S - 9_000, endedAtMs: S - 4_000 },
               { step: "connecting", startedAtMs: S - 4_000 },
@@ -315,7 +313,7 @@ describe("a conversation view as a transcript", () => {
         setup: [
           {
             state: "ready",
-            executionId: "e1",
+            turnId: "e1",
             steps: [{ step: "creating", startedAtMs: S - 30_000, endedAtMs: S - 1_000 }],
           },
         ],
@@ -362,7 +360,7 @@ describe("a conversation view as a transcript", () => {
     const sent = "0b6a4f0e-2a1c-4f53-9a55-3f0f1a6d2b7c"
     const transcript = transcriptFrom(
       view("c", {
-        messages: [turn({ executionId: sent, parts: [textPart("Done", 0)] })],
+        messages: [turn({ turnId: sent, parts: [textPart("Done", 0)] })],
       }),
       1,
       at,
@@ -379,7 +377,7 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Ship it",
             status: "failed",
             error: "budget exhausted",
@@ -409,13 +407,13 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Ship it",
             status: "failed",
             error: "Provider overloaded (529).",
           }),
           turn({
-            executionId: "r1",
+            turnId: "r1",
             userText: "Ship it",
             retried: true,
             resumedFrom: "e1",
@@ -443,14 +441,14 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Refactor the parser",
             status: "failed",
             error: "Provider overloaded (529).",
             parts: [textPart("Reading the parser", 0)],
           }),
           turn({
-            executionId: "r1",
+            turnId: "r1",
             userText: "Refactor the parser",
             retried: true,
             resumedFrom: "e1",
@@ -458,7 +456,7 @@ describe("a conversation view as a transcript", () => {
             status: "completed",
             parts: [textPart("Done", 0)],
           }),
-          turn({ executionId: "e2", userText: "Thanks", status: "completed" }),
+          turn({ turnId: "e2", userText: "Thanks", status: "completed" }),
         ],
       }),
       1,
@@ -493,7 +491,7 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Refactor the parser",
             status: "failed",
             error: "Provider overloaded (529).",
@@ -525,7 +523,7 @@ describe("a conversation view as a transcript", () => {
           view("c", {
             messages: [
               turn({
-                executionId: "e1",
+                turnId: "e1",
                 userText: "Shorten this",
                 status,
                 error: "Provider overloaded (529).",
@@ -551,9 +549,9 @@ describe("a conversation view as a transcript", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "run", userText: "Write the plan", status: "running" }),
+          turn({ turnId: "run", userText: "Write the plan", status: "running" }),
           turn({
-            executionId: "ask",
+            turnId: "ask",
             turn: 1,
             userText: "Shorten this",
             status: "injected",
@@ -582,13 +580,13 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Refactor the parser",
             status: "failed",
             error: "Provider overloaded (529).",
           }),
           turn({
-            executionId: "r1",
+            turnId: "r1",
             userText: "Refactor the parser",
             retried: true,
             resumedFrom: "e1",
@@ -598,7 +596,7 @@ describe("a conversation view as a transcript", () => {
         ],
         pending: [
           {
-            executionId: "r1",
+            turnId: "r1",
             text: "Refactor the parser",
             attachments: [],
             files: [],
@@ -620,7 +618,7 @@ describe("a conversation view as a transcript", () => {
   it("says a spent chain's failure once, under the message, with Send again for words alone", () => {
     const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
       turn({
-        executionId,
+        turnId: executionId,
         userText: "Refactor the parser",
         status: "failed",
         error: "Provider overloaded (529).",
@@ -657,12 +655,38 @@ describe("a conversation view as a transcript", () => {
     })
   })
 
+  it("says a message was not sent under it, once, with the words to send again", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            turnId: "e1",
+            userText: "Use the other branch",
+            status: "cancelled",
+            notSent: true,
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "unsent",
+      tries: 1,
+      errors: [],
+      resend: "Use the other branch",
+    })
+    expect(user?.terminal?.onMessage).toBe(true)
+  })
+
   it("says a first try's failure under the message too, unless its own card says it", () => {
     const plain = transcriptFrom(
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Refactor the parser",
             status: "failed",
             error: "The agent provider reported an error.",
@@ -689,7 +713,7 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Sum up the week",
             plugin: "notes",
             status: "failed",
@@ -698,7 +722,7 @@ describe("a conversation view as a transcript", () => {
         ],
         pending: [
           {
-            executionId: "e2",
+            turnId: "e2",
             text: "And the next",
             plugin: "notes",
             attachments: [],
@@ -724,9 +748,9 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({
-            executionId: "e1",
+            turnId: "e1",
             userText: "Report from a thread",
-            agent: { conversationId: "t", executionId: "x" },
+            agent: { sessionId: "t", turnId: "x" },
             status: "failed",
             error: "The agent provider reported an error.",
             parts: [textPart("Before the failure.", 0)],
@@ -750,8 +774,8 @@ describe("a conversation view as a transcript", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "a", parts: [textPart("x", 0)] }),
-          turn({ executionId: "a/reply", parts: [textPart("y", 0)] }),
+          turn({ turnId: "a", parts: [textPart("x", 0)] }),
+          turn({ turnId: "a/reply", parts: [textPart("y", 0)] }),
         ],
       }),
       1,
@@ -906,17 +930,17 @@ describe("a conversation view as a transcript", () => {
   it("shows inputs still waiting after the turns, once each", () => {
     const transcript = transcriptFrom(
       view("c", {
-        messages: [turn({ executionId: "e1", status: "queued" })],
+        messages: [turn({ turnId: "e1", status: "queued" })],
         pending: [
           {
-            executionId: "e1",
+            turnId: "e1",
             text: "Chart the sales",
             attachments: [],
             files: [],
             mode: "queued",
           },
           {
-            executionId: "e2",
+            turnId: "e2",
             text: "And costs",
             attachments: [],
             files: [],
@@ -943,7 +967,7 @@ describe("a conversation view as a transcript", () => {
   it("offers no Send again for a failed Nessa nudge: its words are Nessa's, not the person's", () => {
     const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
       turn({
-        executionId,
+        turnId: executionId,
         userText:
           "[Unshown files] Your turn wrote or named `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
         status: "failed",
@@ -971,7 +995,7 @@ describe("a conversation view as a transcript", () => {
 
   it("draws a Nessa nudge waiting behind a turn as its quiet line, as it will be once listed", () => {
     const nudge = {
-      executionId: "nudge-e1",
+      turnId: "nudge-e1",
       text: "[Unshown files] Your turn wrote or named `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
       attachments: [],
       files: [],
@@ -979,7 +1003,7 @@ describe("a conversation view as a transcript", () => {
     }
     const transcript = transcriptFrom(
       view("c", {
-        messages: [turn({ executionId: "e1", status: "running" })],
+        messages: [turn({ turnId: "e1", status: "running" })],
         pending: [nudge],
       }),
       1,
@@ -992,23 +1016,23 @@ describe("a conversation view as a transcript", () => {
 
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {
     const file = (name: string, executionId?: string) => ({
-      ...(executionId === undefined ? {} : { executionId }),
+      ...(executionId === undefined ? {} : { turnId: executionId }),
       artifactId: Buffer.from(name).toString("hex").padEnd(32, "0").slice(0, 32),
       version: 1,
       source: { kind: "lease" as const, lease: "lease-1" },
       actor: { kind: "agent" as const, person: "owner", surface: "panel" },
-      recordedAt: 0,
+      recordedAtMs: 0,
       name,
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 3,
     })
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", parts: [textPart("Charted", 0)] }),
+          turn({ turnId: "e1", parts: [textPart("Charted", 0)] }),
           // A turn that said nothing but published a file still has a reply to hold it.
-          turn({ executionId: "e2", userText: "Again" }),
+          turn({ turnId: "e2", userText: "Again" }),
         ],
         artifacts: [
           file("chart.png", "e1"),
@@ -1018,7 +1042,7 @@ describe("a conversation view as a transcript", () => {
         ],
         pending: [
           {
-            executionId: "e3",
+            turnId: "e3",
             text: "Waiting",
             attachments: [],
             files: [],
@@ -1053,7 +1077,7 @@ describe("a conversation view as a transcript", () => {
       version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 3,
     })
     // No other message ever has the loose files' ids.
@@ -1075,12 +1099,12 @@ describe("a conversation view as a transcript", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", parts: [textPart("Charted", 0)] }),
-          turn({ executionId: "e2", userText: "Again" }),
+          turn({ turnId: "e1", parts: [textPart("Charted", 0)] }),
+          turn({ turnId: "e2", userText: "Again" }),
         ],
         artifacts: [
           {
-            executionId: "e1",
+            turnId: "e1",
             artifactId: "c".repeat(32),
             version: 1,
             source: { kind: "lease", lease: "lease-1" },
@@ -1088,23 +1112,23 @@ describe("a conversation view as a transcript", () => {
               kind: "agent",
               person: "owner",
               surface: "panel",
-              executionId: "e1",
+              turnId: "e1",
             },
-            recordedAt: 0,
+            recordedAtMs: 0,
             name: "chart.png",
             digest: `sha256:${"a".repeat(64)}`,
-            mimeType: "image/png",
+            mediaType: "image/png",
             size: 3,
           },
         ],
         notes: [
           note("first"),
           // Its turn is older than every turn the bounded view kept.
-          note("dropped", { afterExecutionId: "e0" }),
-          note("after-e1", { afterExecutionId: "e1" }),
-          note("unlisted", { afterExecutionId: "e3" }),
+          note("dropped", { afterTurnId: "e0" }),
+          note("after-e1", { afterTurnId: "e1" }),
+          note("unlisted", { afterTurnId: "e3" }),
           note("after-e2", {
-            afterExecutionId: "e2",
+            afterTurnId: "e2",
             delivery: "next_turn",
             deliveryState: "retired",
             retiredReason: "expired",
@@ -1113,7 +1137,7 @@ describe("a conversation view as a transcript", () => {
         ],
         pending: [
           {
-            executionId: "e3",
+            turnId: "e3",
             text: "Waiting",
             attachments: [],
             files: [],
@@ -1146,7 +1170,7 @@ describe("a conversation view as a transcript", () => {
       author: { kind: "grant", surface: "phone" },
       deliveryState: "retired",
       retiredReason: "expired",
-      afterExecutionId: "e2",
+      afterTurnId: "e2",
     })
     expect(shown?.parts).toEqual([])
     // A note is no turn's text: nothing reads it as what was said.
@@ -1157,8 +1181,8 @@ describe("a conversation view as a transcript", () => {
   it("shows a record it could not read as its own line after the turn it followed, and one with no turn first", () => {
     const transcript = transcriptFrom(
       view("c", {
-        messages: [turn({ executionId: "e1", parts: [textPart("Charted", 0)] })],
-        unreadable: [{ id: "3" }, { id: "9", afterExecutionId: "e1" }],
+        messages: [turn({ turnId: "e1", parts: [textPart("Charted", 0)] })],
+        unreadable: [{ id: "3" }, { id: "9", afterTurnId: "e1" }],
       }),
       1,
       at,
@@ -1180,10 +1204,10 @@ describe("a conversation view as a transcript", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", parts: [textPart("Charted", 0)] }),
-          turn({ executionId: "e2", parts: [textPart("Sailed", 0)] }),
+          turn({ turnId: "e1", parts: [textPart("Charted", 0)] }),
+          turn({ turnId: "e2", parts: [textPart("Sailed", 0)] }),
         ],
-        notes: [note("n1", { afterExecutionId: "e1" })],
+        notes: [note("n1", { afterTurnId: "e1" })],
         handoffs: [
           {
             handoffId: "fork",
@@ -1193,7 +1217,7 @@ describe("a conversation view as a transcript", () => {
               {
                 said: "Plan a trip",
                 reply: "Lisbon",
-                agent: { conversationId: "source-chat", executionId: "source-turn" },
+                agent: { sessionId: "source-chat", turnId: "source-turn" },
               },
               { reply: "Only a reply" },
               { said: "Sum it up", plugin: "semester-notes" },
@@ -1204,7 +1228,7 @@ describe("a conversation view as a transcript", () => {
             handoffId: "switch",
             kind: "switch",
             atMs: 2,
-            afterExecutionId: "e1",
+            afterTurnId: "e1",
             from: { agent: "claude", model: "claude-opus-5" },
             to: { agent: "codex", model: "gpt-6-astra" },
           },
@@ -1212,7 +1236,7 @@ describe("a conversation view as a transcript", () => {
             handoffId: "restart",
             kind: "restart",
             atMs: 3,
-            afterExecutionId: "e2",
+            afterTurnId: "e2",
             to: { model: "gpt-6-astra" },
           },
           // After a turn the bounded view left out: older than every turn shown.
@@ -1220,7 +1244,7 @@ describe("a conversation view as a transcript", () => {
             handoffId: "dropped",
             kind: "switch",
             atMs: 0,
-            afterExecutionId: "e0",
+            afterTurnId: "e0",
             from: { model: "old" },
             to: { agent: "claude", model: "claude-opus-5" },
           },
@@ -1232,7 +1256,7 @@ describe("a conversation view as a transcript", () => {
     )
     expect(transcript.messages[0]).toMatchObject({
       role: "user",
-      agent: { conversationId: "source-chat", executionId: "source-turn" },
+      agent: { sessionId: "source-chat", turnId: "source-turn" },
     })
     expect(transcript.messages[3]).toMatchObject({
       role: "user",
@@ -1277,7 +1301,7 @@ describe("a conversation view as a transcript", () => {
   it("ends with one line when more records could not be read than the view lists", () => {
     const transcript = transcriptFrom(
       view("c", {
-        messages: [turn({ executionId: "e1", parts: [textPart("Charted", 0)] })],
+        messages: [turn({ turnId: "e1", parts: [textPart("Charted", 0)] })],
         unreadable: [{ id: "3" }],
         unreadableTruncated: true,
       }),
@@ -1296,7 +1320,7 @@ describe("a conversation view as a transcript", () => {
 
   it("puts a note left between two inputs waiting right after the first, as the gateway lists them", () => {
     const queued = (executionId: string, text: string) => ({
-      executionId,
+      turnId: executionId,
       text,
       attachments: [],
       files: [],
@@ -1306,14 +1330,14 @@ describe("a conversation view as a transcript", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", parts: [textPart("Done", 0)] }),
-          turn({ executionId: "q1", userText: "First waiting", status: "queued" }),
-          turn({ executionId: "q2", userText: "Second waiting", status: "queued" }),
+          turn({ turnId: "e1", parts: [textPart("Done", 0)] }),
+          turn({ turnId: "q1", userText: "First waiting", status: "queued" }),
+          turn({ turnId: "q2", userText: "Second waiting", status: "queued" }),
         ],
         pending: [queued("q1", "First waiting"), queued("q2", "Second waiting")],
         notes: [
-          note("between", { afterExecutionId: "q1" }),
-          note("after-q2", { afterExecutionId: "q2" }),
+          note("between", { afterTurnId: "q1" }),
+          note("after-q2", { afterTurnId: "q2" }),
         ],
       }),
       1,
@@ -1332,7 +1356,7 @@ describe("a conversation view as a transcript", () => {
 
   it("draws an input waiting that the view lists apart from its turns after every turn, its note right after it, as the panel does", () => {
     const queued = (executionId: string, text: string) => ({
-      executionId,
+      turnId: executionId,
       text,
       attachments: [],
       files: [],
@@ -1345,11 +1369,11 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         truncated: true,
         messages: [
-          turn({ executionId: "e1", parts: [textPart("Done", 0)] }),
-          turn({ executionId: "q1", userText: "Listed waiting", status: "queued" }),
+          turn({ turnId: "e1", parts: [textPart("Done", 0)] }),
+          turn({ turnId: "q1", userText: "Listed waiting", status: "queued" }),
         ],
         pending: [queued("p0", "Unlisted waiting"), queued("q1", "Listed waiting")],
-        notes: [note("after-p0", { afterExecutionId: "p0" })],
+        notes: [note("after-p0", { afterTurnId: "p0" })],
       }),
       1,
       at,
@@ -1379,20 +1403,20 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("D17 (#390): says which app wrote a turn, waiting or not, and nothing of the person's own", () => {
-    const app = { executionId: "e0", toolId: "t0", server: "charts", tool: "show" }
+    const app = { turnId: "e0", toolId: "t0", server: "charts", tool: "show" }
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", app }),
-          turn({ executionId: "e2", userText: "mine" }),
+          turn({ turnId: "e1", mcpApp: app }),
+          turn({ turnId: "e2", userText: "mine" }),
         ],
         pending: [
           {
-            executionId: "e3",
+            turnId: "e3",
             text: "Plot May",
             attachments: [],
             files: [],
-            app,
+            mcpApp: app,
             mode: "queued",
           },
         ],
@@ -1442,7 +1466,7 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("marks a reply working while its turn runs or waits, and settled once it ended however it ended", () => {
-    const reply = (status: ConversationMessage["status"]) =>
+    const reply = (status: SessionMessage["status"]) =>
       transcriptFrom(
         view("c", {
           messages: [turn({ status, parts: [toolPart("t1", 0)] })],
@@ -1459,7 +1483,11 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("lists a review it has not read yet as loading, and offers no answer on it until it is read", () => {
-    const entry = { review: reviewKey(0), origin: "harness" as const, toolName: "Write" }
+    const entry = {
+      reviewId: reviewKey(0),
+      origin: "harness" as const,
+      toolName: "Write",
+    }
     const listed = view("c", {
       messages: [turn({ status: "running" })],
       permissions: [entry],
@@ -1483,7 +1511,7 @@ describe("a conversation view as a transcript", () => {
 
   it("projects every review the view lists, in its order, each loading on its own", () => {
     const entries = [0, 1, 2].map((index) => ({
-      review: reviewKey(index),
+      reviewId: reviewKey(index),
       origin: "harness" as const,
       toolName: `Tool${index}`,
     }))
@@ -1519,12 +1547,12 @@ describe("a conversation view as a transcript", () => {
       takenDown: true,
       note: "Added a packing list",
     } as const
-    const shown = (asked: ConversationPermission["publish"]) =>
+    const shown = (asked: SessionPermission["publish"]) =>
       reviewedTranscript({
         messages: [turn({ status: "running" })],
         permissions: [
           {
-            executionId: "e1",
+            turnId: "e1",
             permissionId: "p1",
             toolId: "t1",
             title: "Publish",
@@ -1549,7 +1577,7 @@ describe("a conversation view as a transcript", () => {
       messages: [turn({ status: "running" })],
       permissions: [
         {
-          executionId: "e/1",
+          turnId: "e/1",
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
@@ -1575,7 +1603,7 @@ describe("a conversation view as a transcript", () => {
       messages: [turn({ status: "running" })],
       permissions: [
         {
-          executionId: "e/1",
+          turnId: "e/1",
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
@@ -1615,7 +1643,7 @@ describe("a conversation view as a transcript", () => {
         {
           permissions: [
             {
-              executionId: "e1",
+              turnId: "e1",
               permissionId: "p1",
               toolId: "t1",
               title: "Tool permission",
@@ -1650,14 +1678,14 @@ describe("a conversation view as a transcript", () => {
 
 describe("who asks for an approval (#436)", () => {
   const asked = (
-    origin: ConversationPermission["origin"],
-    ask: ConversationPermission["ask"] = "tool",
+    origin: SessionPermission["origin"],
+    ask: SessionPermission["ask"] = "tool",
   ) =>
     reviewedTranscript({
       messages: [turn({ status: "completed" })],
       permissions: [
         {
-          executionId: "e1",
+          turnId: "e1",
           permissionId: "app-1",
           toolId: "t1",
           title: "An app asks to run app_delete_row on mcptest",
@@ -1679,7 +1707,7 @@ describe("who asks for an approval (#436)", () => {
       messages: [turn({ status: "completed" })],
       permissions: [
         {
-          executionId: "e1",
+          turnId: "e1",
           permissionId: "p",
           toolId: "t1",
           title: "Run it",
@@ -1725,7 +1753,7 @@ describe("who asks for an approval (#436)", () => {
       messages: [turn({ status: "completed" })],
       permissions: [
         {
-          executionId: "e1",
+          turnId: "e1",
           permissionId: "p",
           toolId: "t1",
           title: "Read issue",
@@ -1762,7 +1790,7 @@ describe("who asks for an approval (#436)", () => {
       messages: [turn({ status: "completed" })],
       permissions: [
         {
-          executionId: "e1",
+          turnId: "e1",
           permissionId: "p",
           toolId: "t1",
           title: "Run it",
@@ -1789,12 +1817,12 @@ describe("who asks for an approval (#436)", () => {
 
   it("O2: a review an app asked for is the app's, naming its server and the tool", () => {
     expect(
-      asked({ kind: "app", server: "mcptest", tool: "app_delete_row" })?.origin,
+      asked({ kind: "mcpApp", server: "mcptest", tool: "app_delete_row" })?.origin,
     ).toEqual({ kind: "app", server: "mcptest", tool: "app_delete_row" })
   })
 
   it("D19 (#390): carries what the review asks as the gateway says it", () => {
-    const app = { kind: "app", server: "mcptest", tool: "show_rows" } as const
+    const app = { kind: "mcpApp", server: "mcptest", tool: "show_rows" } as const
     expect(asked(app, "message")?.ask).toBe("message")
     expect(asked(app, "tool")?.ask).toBe("tool")
     expect(asked({ kind: "harness" }, "tool")?.ask).toBe("tool")
@@ -1803,7 +1831,7 @@ describe("who asks for an approval (#436)", () => {
 
 describe("approval ids", () => {
   it("read back only what they wrote", () => {
-    const id = approvalId({ review: reviewKey(7), origin: "harness", toolName: "bash" })
+    const id = approvalId({ reviewId: reviewKey(7), origin: "harness", toolName: "bash" })
     expect(reviewOf(id)).toBe(reviewKey(7))
     for (const foreign of [
       "",
@@ -1972,7 +2000,7 @@ describe("the model a session runs on", () => {
     ).toBeUndefined()
     expect(
       runningModel(
-        view("c", { model: listed.modelId, runtime: undefined }),
+        view("c", { agent: "codex", model: listed.modelId, runtime: undefined }),
         fixtureListing,
       ),
     ).toEqual({
@@ -2075,7 +2103,7 @@ describe("provider authentication recovery", () => {
     const source = view("auth")
     source.messages = [turn({ status: "failed", authenticationRequired: true })]
     expect(recovery(transcriptFrom(source, 1, at, GATEWAY_NOW_MS))).toBe(true)
-    source.messages.push(turn({ executionId: "later" }))
+    source.messages.push(turn({ turnId: "later" }))
     expect(recovery(transcriptFrom(source, 2, at, GATEWAY_NOW_MS))).toBe(false)
     source.messages = [turn({ status: "failed", error: "OAuth session expired" })]
     expect(recovery(transcriptFrom(source, 3, at, GATEWAY_NOW_MS))).toBe(false)
@@ -2091,7 +2119,7 @@ describe("provider authentication recovery", () => {
       turn({
         status: "failed",
         authenticationRequired: true,
-        files: [{ path: "/tmp/sales.csv" } as ConversationMessage["files"][number]],
+        files: [{ path: "/tmp/sales.csv" } as SessionMessage["files"][number]],
       }),
     ]
     expect(
@@ -2217,7 +2245,7 @@ it("keeps a Failed mark on an authentication refusal once another turn has follo
       messages: [
         refusal,
         turn({
-          executionId: "later",
+          turnId: "later",
           userText: "Try again",
           status: "completed",
           parts: [textPart("Ready", 0)],
@@ -2236,7 +2264,7 @@ it("keeps a Failed mark on an authentication refusal once another turn has follo
   const waiting = view("auth", { runtime: signInRuntime("claude"), messages: [refusal] })
   waiting.pending = [
     {
-      executionId: "retry",
+      turnId: "retry",
       text: "Try again",
       attachments: [],
       files: [],
@@ -2295,7 +2323,7 @@ it("keeps an authentication failure when sign-in cannot render", () => {
 it("recovery follows the latest mapped input across pending and dispatched turns", () => {
   const refusal = turn({ status: "failed", authenticationRequired: true })
   const pending = {
-    executionId: "retry",
+    turnId: "retry",
     text: "Try again",
     attachments: [],
     files: [],
@@ -2303,24 +2331,25 @@ it("recovery follows the latest mapped input across pending and dispatched turns
   }
   const source = view("auth", { messages: [refusal] })
   expect(recovery(transcriptFrom(source, 1, at, GATEWAY_NOW_MS))).toBe(true)
-  source.pending = [{ ...pending, executionId: refusal.executionId }]
+  source.pending = [{ ...pending, turnId: refusal.turnId }]
   expect(recovery(transcriptFrom(source, 2, at, GATEWAY_NOW_MS))).toBe(true)
   source.pending.push(pending)
   expect(recovery(transcriptFrom(source, 3, at, GATEWAY_NOW_MS))).toBe(false)
-  source.messages.push(turn({ executionId: pending.executionId, status: "running" }))
+  source.messages.push(turn({ turnId: pending.turnId, status: "running" }))
   expect(recovery(transcriptFrom(source, 4, at, GATEWAY_NOW_MS))).toBe(false)
   source.pending = []
   source.messages[1] = turn({
-    executionId: pending.executionId,
+    turnId: pending.turnId,
     status: "completed",
     parts: [textPart("Ready", 0)],
   })
   expect(recovery(transcriptFrom(source, 5, at, GATEWAY_NOW_MS))).toBe(false)
 })
 
-it("retains an unknown Codex runtime agent independently of catalogue fallback", () => {
+it("retains the chat's own Codex agent independently of catalogue fallback", () => {
   const source = view("auth")
-  source.runtime = { ...source.runtime!, agent: "codex", model: "unknown-codex-model" }
+  source.agent = "codex"
+  source.model = "unknown-codex-model"
   source.messages = [turn({ status: "failed", authenticationRequired: true })]
   expect(runningModel(source, fixtureListing)).toBeUndefined()
   expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS).agent).toBe("codex")
@@ -2438,7 +2467,7 @@ describe("questions and a withheld interaction", () => {
   }
 
   /** A transcript of `listed`, each question it lists read whole. */
-  const asked = (listed: ConversationView) =>
+  const asked = (listed: SessionView) =>
     transcriptFrom(
       listed,
       1,
@@ -2448,13 +2477,13 @@ describe("questions and a withheld interaction", () => {
       listed.questions.map((entry) => ({
         state: "loaded" as const,
         entry,
-        shown: shownQuestion(entry.question)!,
+        shown: shownQuestion(entry.questionSetId)!,
       })),
     )
 
   it("lists a question not read yet as loading, asking nothing, until it has been read", () => {
     const question = {
-      executionId: "e1",
+      turnId: "e1",
       questionId: "q1",
       message: "Where should this land?",
       questions: [field],
@@ -2495,7 +2524,7 @@ describe("questions and a withheld interaction", () => {
         messages: [turn({ status: "running" })],
         questions: [
           {
-            executionId: "e1",
+            turnId: "e1",
             questionId: "q1",
             message: "Where should this land?",
             questions: [field],
@@ -2506,7 +2535,7 @@ describe("questions and a withheld interaction", () => {
     )
     expect(transcript.questions).toEqual([
       {
-        key: questionKey({ executionId: "e1", questionId: "q1" }),
+        key: questionKey({ turnId: "e1", questionId: "q1" }),
         executionId: "e1",
         questionId: "q1",
         message: "Where should this land?",
@@ -2531,14 +2560,14 @@ describe("questions and a withheld interaction", () => {
         messages: [turn({ status: "running" })],
         questions: [
           {
-            executionId: "",
+            turnId: "",
             questionId: "q0",
             message: "Missing an execution",
             questions: [field],
           },
-          { executionId: "e1", questionId: "q1", message: "   ", questions: [field] },
+          { turnId: "e1", questionId: "q1", message: "   ", questions: [field] },
           {
-            executionId: "e1",
+            turnId: "e1",
             questionId: "q2",
             message: "No usable field",
             questions: [
@@ -2548,7 +2577,7 @@ describe("questions and a withheld interaction", () => {
             ],
           },
           {
-            executionId: "e1",
+            turnId: "e1",
             questionId: "q3",
             message: "Where should this land?",
             questions: [
@@ -2568,7 +2597,7 @@ describe("questions and a withheld interaction", () => {
     )
     expect(transcript.questions).toEqual([
       {
-        key: questionKey({ executionId: "e1", questionId: "q3" }),
+        key: questionKey({ turnId: "e1", questionId: "q3" }),
         executionId: "e1",
         questionId: "q3",
         message: "Where should this land?",
@@ -2617,7 +2646,7 @@ describe("a conversation view's lease", () => {
 })
 
 describe("user attachment references across conversation reads", () => {
-  const image = { digest: "a".repeat(64), mimeType: "image/png" as const, size: 2048 }
+  const image = { digest: "a".repeat(64), mediaType: "image/png" as const, size: 2048 }
   const file = { path: "/workspace/quarterly [report].csv" }
   for (const phase of ["committed", "pending", "restored"] as const) {
     for (const kind of ["image", "file", "mixed"] as const) {
@@ -2639,7 +2668,7 @@ describe("user attachment references across conversation reads", () => {
             phase === "pending"
               ? [
                   {
-                    executionId: "e1",
+                    turnId: "e1",
                     mode: "queued",
                     text: kind === "mixed" ? " Inspect `this`. " : "",
                     attachments,

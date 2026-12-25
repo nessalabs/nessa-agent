@@ -2,7 +2,6 @@
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 //! Product conversations bind authenticated owners to one SDK Agent.
-//! `application -> domain` enforces access; `infrastructure -> application` stores metadata.
 //! The SDK owns execution, queueing, permissions, and provider cleanup.
 //!
 //! Images and uploaded files retain their original stored references. Linked
@@ -37,37 +36,27 @@
 //! and a deletion that did not finish is finished from its tombstone when the
 //! gateway starts.
 pub mod application;
+pub mod artifact_wire;
+pub mod asks_wire;
 pub mod attachments;
+pub mod changes_wire;
 pub mod desktop_runtime;
-pub mod device_pairing;
 pub mod domain;
-pub mod infrastructure;
+pub mod for_stores;
+pub mod library_wire;
 pub mod limit_log;
 pub mod mcp_servers;
+pub mod refused_channel;
+pub mod refused_command;
 pub mod settings;
 pub mod timer;
-#[cfg(unix)]
-pub mod workspaces;
 
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/support.rs"]
-pub mod conversation_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/app_call_support.rs"]
-pub mod app_call_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/owner_phone_support.rs"]
-pub mod owner_phone_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/catalogue_receiver/store.rs"]
-pub mod catalogue_receiver_store;
-
+#[allow(unexpected_cfgs)]
 #[cfg(test)]
-#[path = "../tests/conversation/told_facts.rs"]
-mod told_facts;
+#[path = "../../nessa-conversation-stores/src/shared.rs"]
+pub mod stores;
+#[cfg(test)]
+pub use stores::*;
 
 #[cfg(test)]
 #[path = "../tests/conversation/agreement.rs"]

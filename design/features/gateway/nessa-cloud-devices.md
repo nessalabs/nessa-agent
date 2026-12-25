@@ -10,7 +10,7 @@ and introduces itself, signed with its own key. The Mac checks on the account's
 device list that the phone belongs to the account it is signed in to and records a Claimed pairing
 for the exact key the phone proved over TLS. The Mac then shows the request in
 Devices, and the phone is paired only after the person at the Mac approves it
-with the existing `pairing.approve`.
+with the existing `pairings.approve`.
 
 The shapes are the devices part of the copied contract,
 `crates/nessa-cloud-contract`. The decisions
@@ -97,25 +97,25 @@ owns the chart. The desktop approval is
   Required scenarios: a-failed-listing-is-recorded-and-tried-again-after-ten-minutes
 - **NDEV-051**: A listing whose `directory-listed` audit fails is reported `failed` and recorded at the next try.
   Required scenarios: a-listing-nobody-recorded-is-recorded-later
-- **NDEV-053**: End to end over real native TLS, a phone of the signed-in account introduces itself, the owner hears `pairing.waiting`, approves it with `pairing.approve`, and the phone becomes Active; the audit file records `phone-introduced`.
+- **NDEV-053**: End to end over real native TLS, a phone of the signed-in account introduces itself, the owner hears `pairings.waitingChanged`, approves it with `pairings.approve`, and the phone becomes Active; the audit file records `phone-introduced`.
   Required scenarios: an-account-phone-introduces-itself-and-the-owner-approves-it
-- **NDEV-054**: End to end, a phone of another account is refused `notThisAccount`; a reader session hears no `pairing.waiting` and the owner hears exactly the open introductions.
+- **NDEV-054**: End to end, a phone of another account is refused `notThisAccount`; a reader session hears no `pairings.waitingChanged` and the owner hears exactly the open introductions.
   Required scenarios: another-account-is-refused-and-only-an-owner-hears-of-waiting-phones
-- **NDEV-055**: `nessaCloud.status` names the directory listing state only while connected.
+- **NDEV-055**: `cloud.getStatus` names the directory listing state only while connected.
   Required scenarios: nessa-cloud-status-names-the-directory-listing-when-connected
 - **NDEV-056**: An introduction whose `phone-introduced` audit cannot be written commits no record; once the audit is available again the same introduction commits and is audited.
   Required scenarios: an-introduction-whose-evidence-fails-commits-nothing
-- **NDEV-057**: The `pairing.waiting` forwarder reads again after a passing failure and goes on sending snapshots; it stops only when the session is refused or the connection closes.
+- **NDEV-057**: The `pairings.waitingChanged` forwarder reads again after a passing failure and goes on sending snapshots; it stops only when the session is refused or the connection closes.
   Required scenarios: a-transient-read-failure-is-retried-and-the-stream-goes-on, a-permission-refusal-stops-the-stream, a-closed-connection-stops-the-stream
 - **NDEV-058**: `phone-introduced` carries the short fingerprint of the device key the owner compares, not the phone's account key.
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
 - **NDEV-059**: Two identical asks from the same phone and key at once are both answered with the one record that commits; neither is answered `unavailable` or audited as refused.
   Required scenarios: two-identical-asks-at-once-share-one-record
-- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, an owner authorization that could not be evaluated, or an admission answered `temporarily_unavailable`) and stops the stream on a standing refusal (a refused, revoked, expired or mismatched session, or a gateway shutting down).
+- **NDEV-060**: A failed `pairings.waitingChanged` read is retried when it can pass (a busy or stale registry, an owner authorization that could not be evaluated, or an admission answered `busy`) and stops the stream on a standing refusal (a refused, revoked, expired or mismatched session, or a gateway shutting down).
   Required scenarios: a-passing-store-or-policy-failure-is-retried, a-standing-refusal-stops, an-admission-that-could-not-be-verified-is-retried, a-refused-admission-stops
-- **NDEV-061**: Failed `pairing.waiting` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
+- **NDEV-061**: Failed `pairings.waitingChanged` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
   Required scenarios: failures-in-a-row-wait-longer-up-to-the-cap, a-good-read-starts-the-wait-again-from-one-second
-- **NDEV-062**: When the session store, the browser-session store or Cedar cannot answer now, request admission answers `temporarily_unavailable`, or a live connection whose standing cannot be rechecked closes `temporary_unavailable` to retry, so a window or a phone's pairing stream waits and asks again; a refused credential is still answered `unauthorized`.
+- **NDEV-062**: When the session store, the browser-session store or Cedar cannot answer now, request admission answers `busy`, or a live connection whose standing cannot be rechecked closes `temporary_unavailable` to retry, so a window or a phone's pairing stream waits and asks again; a refused credential is still answered `not_signed_in`.
   Required scenarios: a-store-outage-is-answered-as-a-wait, a-policy-outage-is-answered-as-a-wait, a-browser-session-store-outage-is-answered-as-a-wait, a-phone-check-that-could-not-be-verified-stays-a-wait-in-record-reads, a-refused-credential-is-answered-unauthorized, the-window-stays-signed-in-through-a-store-outage
 - **NDEV-063**: One classifier, `AccessError::refusal`, splits every access error into one that passes (the authority could not answer now) and one that stands; every admission code and connection close reason follows it.
   Required scenarios: the-classifier-splits-every-access-error, every-admission-code-comes-from-the-one-classifier
@@ -132,7 +132,7 @@ owns the chart. The desktop approval is
 - **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
   Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused
 
-- **NDEV-068**: `accountKey.devices` answers with the one list of what is signed in to the account, joined with the devices that can open the account's key. Each row says both: `signedIn` and `opens`. A device that signed out but still has the key stays on it. While this gateway doesn't hold the key it can't tell who does: the list is given without `opens`, and each device can still be signed out. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
+- **NDEV-068**: `accountKey.listDevices` answers with the one list of what is signed in to the account, joined with the devices that can open the account's key. Each row says both: `signedIn` and `opens`. A device that signed out but still has the key stays on it. While this gateway doesn't hold the key it can't tell who does: the list is given without `opens`, and each device can still be signed out. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
   Required scenarios: settings-shows-the-one-list-and-who-may-open-the-key
 
 - **NDEV-069**: Removing a device ends the sign-in it has on the list now, for good. It is on record before it is sent and after it ended. A device that is gone already is a success, and the record says it wasn't signed in. The device that asks can't remove itself this way. When the answer is lost, or the end can't be recorded, the caller hears that it may have been made and the record says no more than what is known. Asking again finds out.
@@ -149,14 +149,14 @@ owns the chart. The desktop approval is
 
 ## Plan
 
-- [x] `protocol` Freeze the introduction envelope, `pairing.waiting` and the directory status (NDEV-008 to NDEV-014).
+- [x] `protocol` Freeze the introduction envelope, `pairings.waitingChanged` and the directory status (NDEV-008 to NDEV-014).
 - [x] `auth` Add the account-introduced record kind, `admit_introduction` and the registry's `IntroductionStore` (NDEV-015 to NDEV-031).
 - [x] `device-pairing` Admit an introduction as a first envelope on native TLS, audit it and announce introductions changed (NDEV-032 to NDEV-038).
-- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` over [the one client](cloud-client.md), `pairing.waiting` and the directory status (NDEV-042 to NDEV-051, NDEV-055).
+- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` over [the one client](cloud-client.md), `pairings.waitingChanged` and the directory status (NDEV-042 to NDEV-051, NDEV-055).
 - [x] `server` Compose the directory and bind introductions when native pairing is composed (NDEV-053, NDEV-054).
-- [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
-- [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).
-- [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
+- [x] `model` Model racing introductions and the `pairings.waitingChanged` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
+- [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairings.waitingChanged` with a growing wait (NDEV-059 to NDEV-061; #2159).
+- [x] `admission` Answer a store or Cedar outage `busy` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
 - [x] `sign-in` Check a phone's introduction against the device list in place of its token (NDEV-064 to NDEV-067).
 - [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
 - [x] `one-list` Settings reads and removes from the one list (NDEV-068 to NDEV-072).
@@ -167,6 +167,6 @@ owns the chart. The desktop approval is
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/{vault,account_key}.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/methods/computer/account_key.rs`, `crates/nessa-gateway/tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

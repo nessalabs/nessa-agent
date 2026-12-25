@@ -12,12 +12,13 @@ summary: One voice session covers the person's whole Decisions queue. Every tool
   each wait in full when the call ends or the lease expires.
 sources:
   - docs/state/tla/services/desktop/workspace/DecisionVoiceSession.tla
-  - crates/nessa-gateway/src/voice/application.rs
-  - crates/nessa-gateway/src/voice/decision.rs
-  - crates/nessa-gateway/src/product/voice.rs
-  - crates/nessa-conversation/src/application/service/voice_reads.rs
-  - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-gateway-sessions/src/voice/application.rs
+  - crates/nessa-gateway-sessions/src/voice/decision.rs
+  - crates/nessa-gateway-sessions/src/voice/calls.rs
+  - crates/nessa-gateway-sessions/src/voice/reads.rs
+  - crates/nessa-conversation/src/application/service/reviewing/voice_reads.rs
+  - crates/nessa-conversation/src/application/service/reviewing/settle.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/ui/decisions/decisions-talk.tsx

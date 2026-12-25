@@ -3,7 +3,7 @@ import { vaultAt } from "../../../vault/testing/standing"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaBoatError, type BoatStatus } from "@nessa/client"
+import type { BoatStatus } from "@nessa/client/internal"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { VaultProvider, useVaultUnlock } from "../../../vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
@@ -131,7 +131,7 @@ it("says why a sign-in ended, and how a refused start reads", async () => {
     },
   ])
   gateway.signIn = async () => {
-    throw new NessaBoatError(new Error("unclassified"))
+    throw new Error("unclassified")
   }
   await act(async () =>
     root.render(

@@ -1,5 +1,9 @@
 import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
-import type { AppCatalogueEntry, AppPackage, AppReview } from "@nessa/client"
+import type {
+  PluginCatalogueEntry,
+  PluginPackage,
+  PluginReview,
+} from "@nessa/client/internal"
 import {
   GatewayReplacedError,
   addRefusalWords,
@@ -17,10 +21,10 @@ import { signInAfterInstall } from "../adapters/open-standalone-app"
 import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 
-function offerOf(entry: AppCatalogueEntry): AppOffer {
+function offerOf(entry: PluginCatalogueEntry): AppOffer {
   return {
-    appId: entry.appId,
-    name: entry.name === entry.appId ? appName(entry.appId) : entry.name,
+    appId: entry.pluginId,
+    name: entry.name === entry.pluginId ? appName(entry.pluginId) : entry.name,
     version: entry.packageVersion,
     digest: entry.digest,
     trust: entry.trust,
@@ -73,8 +77,8 @@ export function useAppCatalogue(): AppCatalogue {
       change: "add" | "update",
       place: (
         from: InstalledAppsGateway,
-        pkg: AppPackage,
-        review: AppReview,
+        pkg: PluginPackage,
+        review: PluginReview,
       ) => Promise<boolean>,
     ) =>
       changes.run(

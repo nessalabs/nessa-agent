@@ -3,6 +3,6 @@ mod run;
 mod sink;
 mod telemetry;
 
-pub use run::{blocking, spawn, OutsideCall, Run, Runs};
+pub use run::{background, blocking, spawn, Held, OutsideCall, Run, Runs};
 pub use sink::Sink;
 pub use telemetry::{Telemetry, DEFAULT_CAPACITY};

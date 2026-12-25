@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client"
-import { createCopiesApi } from "../../../../../packages/nessa-client/src/presentation/copies-api"
+import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client/internal"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type { CopiesChange } from "../../model/copies"
 import { CloudRefused } from "../../model/refusal"
@@ -11,7 +11,7 @@ import {
   type TestWeather,
 } from "../../testing/part-contract"
 import { standInWorld } from "../../testing/stand-in-world"
-import { askedAgainMs, gatewayCopies, type CopiesClient } from "./copies"
+import { askedAgainMs, gatewayCopies, type CopiesCalls } from "./copies"
 import { copiesWhenUsed } from "./copies-when-used"
 
 const id = (index: number) => index.toString(16).padStart(32, "0")
@@ -42,13 +42,13 @@ function scriptedGateway(count = 3) {
     copied: on ? count - kept.size : 0,
     onlyHere: kept.size,
     failed: 0,
-    lastCopiedAt: 5,
+    lastCopiedAtMs: 5,
   })
   const once = (params: Record<string, unknown>, run: () => void) => {
     const { requestId, ...wanted } = params
     const before = done.get(String(requestId))
     if (before !== undefined && before !== JSON.stringify(wanted))
-      throw new NessaRpcError("request_conflict", "No.")
+      throw new NessaRpcError("request_reused", "No.")
     if (before === undefined) run()
     done.set(String(requestId), JSON.stringify(wanted))
     return { requestId, status: status() }
@@ -57,12 +57,12 @@ function scriptedGateway(count = 3) {
     const from = Number(cursor ?? 0)
     const next = from + 50
     return {
-      rows: rows.slice(from, next),
+      items: rows.slice(from, next),
       ...(next < rows.length ? { next: String(next) } : {}),
     }
   }
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
-    "copies.status": status,
+    "copies.getStatus": status,
     "copies.set": (params) => once(params, () => (on = params["on"] === true)),
     "copies.setArtifact": (params) =>
       once(params, () => {
@@ -70,28 +70,28 @@ function scriptedGateway(count = 3) {
         if (params["copy"] === true) kept.delete(artifactId)
         else kept.add(artifactId)
       }),
-    "copies.computers": ({ cursor }) => {
+    "copies.listComputers": ({ after }) => {
       const all = Array.from({ length: 60 }, (_, index) => ({
         computerId: `device_${id(index + 1)}`,
         name: `Computer ${index}`,
         copies: index,
       }))
-      const { rows: computers, ...rest } = pageOf(all, cursor)
-      return { computers, ...rest }
+      const { items, ...rest } = pageOf(all, after)
+      return { items, ...rest }
     },
-    "copies.list": ({ cursor }) => {
+    "copies.list": ({ after }) => {
       const all = Array.from({ length: count }, (_, index) => ({
         artifactId: id(index),
         name: `note-${index}.md`,
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         kind: "document",
         size: text.length,
         version: 2,
-        recordedAt: 3,
-        copiedAt: 4,
+        recordedAtMs: 3,
+        copiedAtMs: 4,
       }))
-      const { rows: copies, ...rest } = pageOf(all, cursor)
-      return { copies, unreadable: 0, ...rest }
+      const { items, ...rest } = pageOf(all, after)
+      return { items, unreadable: 0, ...rest }
     },
     "copies.find": ({ artifactIds }) => ({
       copies: (artifactIds as string[])
@@ -116,17 +116,25 @@ function scriptedGateway(count = 3) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
+    if (weather.kind === "absent") throw refusing("cloud_not_set_up")
     const answer = answers[method]?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
-    if (weather.kind === "lost") throw new Error("the socket closed")
-    if (weather.kind === "outage")
-      throw new NessaRpcError("nessa_cloud_upstream_unavailable", "No.")
+    if (weather.kind === "lost") throw losing()
+    if (weather.kind === "outage") throw new NessaRpcError("cloud_unreachable", "No.")
     return answer
   }
-  const connect = async (): Promise<CopiesClient> => {
+  const { calls } = answeringClient(
+    Object.fromEntries(
+      Object.keys(answers).map((method) => [
+        method,
+        (params: object) => request(method, params),
+      ]),
+    ) as Answers,
+  )
+  const connect = async (): Promise<CopiesCalls> => {
     if (weather.kind === "offline") throw new Error("not connected")
     if (weather.kind === "refused") throw new CloudRefused(weather.refusal)
-    return weather.kind === "absent" ? {} : { copies: createCopiesApi({ request }) }
+    return calls
   }
   return {
     asked,
@@ -299,23 +307,26 @@ describe("the gateway's copies", () => {
   it.each([
     ["vault_locked", "locked"],
     ["account_key_missing", "locked"],
-    ["nessa_cloud_not_connected", "signed_out"],
-    ["nessa_cloud_not_configured", "not_available"],
-    ["not_available_yet", "not_available"],
+    ["cloud_not_connected", "signed_out"],
+    ["cloud_not_set_up", "not_available"],
     ["not_copyable", "not_available"],
     ["copy_unreadable", "not_available"],
     ["copy_not_found", "gone"],
     ["computer_not_found", "gone"],
     ["artifact_not_found", "gone"],
-    ["request_conflict", "changed_since"],
-    ["forbidden", "not_your_account"],
-    ["copies_storage_unavailable", "unavailable"],
+    ["request_reused", "changed_since"],
+    ["not_allowed", "not_your_account"],
+    ["invalid_request", "malformed"],
+    ["busy", "unavailable"],
+    ["unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {
-    const request = async () => {
-      throw new NessaRpcError(code, "No.", undefined, "R1")
-    }
-    const connect = async () => ({ copies: createCopiesApi({ request }) })
+    const connect = async () =>
+      answeringClient({
+        "copies.getStatus": () => {
+          throw new NessaRpcError(code, "No.", undefined, "R1")
+        },
+      }).calls
     const copies = gatewayCopies({
       connected: connect,
       clientOf: connect,
@@ -329,10 +340,12 @@ describe("the gateway's copies", () => {
 
   it("[CLOUDUI-014|test|gateway-refusals] every code the gateway has is told apart from a lost answer", async () => {
     for (const code of Object.values(CopiesErrorCode)) {
-      const request = async () => {
-        throw new NessaRpcError(code, "No.")
-      }
-      const connect = async () => ({ copies: createCopiesApi({ request }) })
+      const connect = async () =>
+        answeringClient({
+          "copies.getStatus": () => {
+            throw refusing(code)
+          },
+        }).calls
       const copies = gatewayCopies({
         connected: connect,
         clientOf: connect,

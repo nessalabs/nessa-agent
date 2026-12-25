@@ -10,43 +10,43 @@ use crate::conversation_test_support::{
     MemoryRepository, MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingModeAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_projection::tool_uis::McpToolUis;
-use nessa_projection::IntoView;
-use nessa_projection::{bound_view, Projection, MAX_VIEW_BYTES};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::ConversationTranscriptState;
-use nessa_protocol::conversation::view::{
-    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
-    ConversationView,
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, MessageChunk,
 };
-use nessa_sdk::application::agent_execution::agents::{AgentError, ProviderDiagnostic};
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::sessions::{
+    ExecutionSessionId, ProviderContext, SessionId,
+};
+use nessa_agent_domain::agent_execution::tools::{
+    McpTool, ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
+};
+use nessa_agent_domain::mcp_apps::UiResourceUri;
+use nessa_agent_ports::agent_execution::agents::{AgentError, ProviderDiagnostic};
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode as InvocationSubmissionMode,
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderSessionState,
 };
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
     MessageCommitClock, MessageCommitSleep, SessionSnapshot, SessionStorage,
     SubmissionAcknowledgement,
 };
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, Initiation, MessageChunk,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::domain::agent_execution::tools::{
-    McpTool, ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
-};
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::session_storage::{
-    InMemoryStorage, RecordStorage, RuntimeMessageCommitClock,
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_projection::tool_uis::McpToolUis;
+use nessa_projection::IntoView;
+use nessa_projection::{bound_view, Projection, MAX_VIEW_BYTES};
+use nessa_session_store::{InMemoryStorage, RecordStorage};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationTranscriptState;
+use nessa_session_view::view::{
+    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
+    ConversationView,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -336,6 +336,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }],

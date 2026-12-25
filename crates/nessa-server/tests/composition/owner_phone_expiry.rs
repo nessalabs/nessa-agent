@@ -27,7 +27,7 @@ impl PolicyEvaluator for ElapsedAfterAdmission {
         snapshot: &AccessSnapshot,
     ) -> Result<Decision, AccessError> {
         let result = self.canonical.evaluate(context, action, resource, snapshot);
-        if action.as_str() == "credential.manage"
+        if action.as_str() == "machines.manage"
             && self.management_calls.fetch_add(1, Ordering::SeqCst) + 1 == self.elapse_at
         {
             self.clock.0.fetch_add(86_400_000, Ordering::SeqCst);
@@ -51,7 +51,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         elapse_at,
     });
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
-    let state = product(registry.clone()).with_pairing(Arc::new(commands));
+    let state = paired(product(registry.clone()), Arc::new(commands));
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -70,7 +70,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 72 + elapse_at as u8);
         let initial_effects = super::refusals::receiver_effects(&namespace);
-        let prior = client.ok("phone.authorize", params.clone());
+        let prior = client.ok("phones.authorize", params.clone());
         assert_eq!(prior["phase"], expected_prior, "{prior}");
         assert_eq!(prior["activationStopped"], "permanent");
         assert!(prior["expiresAtMs"].as_u64().unwrap() < clock.unix_milliseconds());
@@ -91,8 +91,8 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         let before = std::fs::read(&path).unwrap();
         let before_effects = super::refusals::receiver_effects(&namespace);
         let status = client.ok(
-            "phone.status",
-            json!({"requestId": prior["original"]["requestId"],
+            "phones.getAuthorization",
+            json!({"ofRequestId": prior["original"]["requestId"],
             "originalDigest": prior["originalDigest"]}),
         );
         assert_eq!(status["phase"], expected_prior);
@@ -111,7 +111,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
                 Some(binding)
             );
         }
-        let resumed = client.ok("phone.authorize", params);
+        let resumed = client.ok("phones.authorize", params);
         assert_eq!(resumed["invitationId"], prior["invitationId"]);
         assert_eq!(resumed["originalDigest"], prior["originalDigest"]);
         assert_eq!(resumed["phase"], "terminal", "{resumed}");

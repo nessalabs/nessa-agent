@@ -10,6 +10,7 @@ import {
   waitForBrief,
 } from "../turns.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -28,12 +29,14 @@ export default story(
           { do: "end" },
         ],
       })
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Brief the new lead once",
-        startLead: { agent: LEAD_AGENT },
-      })
-      const leadId = created.lead?.threadId
+      const created = (
+        await client.issues.create({
+          projectId: "default",
+          title: "Brief the new lead once",
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
+      const leadId = created.lead?.sessionId
       assert.ok(leadId, "issue opened with startLead has no lead thread")
       assert.equal(created.status, "working")
       const view = await waitForBrief(client, leadId, created, abort)
@@ -50,15 +53,15 @@ export default story(
         `my_issues did not list ${created.issueId} as lead: ${JSON.stringify(mine)}`,
       )
       const helperId = randomUUID()
-      await client.conversation.create({ conversationId: helperId, agent: LEAD_AGENT })
-      const current = await client.issues.read(created.issueId)
+      await newChat(client, { sessionId: helperId, agent: LEAD_AGENT })
+      const current = await client.issues.get({ issueId: created.issueId })
       await client.issues.setHelper({
-        issue: created.issueId,
-        version: current.issue.version,
-        threadId: helperId,
+        issueId: created.issueId,
+        ifRevision: current.issue.revision,
+        sessionId: helperId,
         helping: true,
       })
-      const helperView = await client.conversation.read(helperId)
+      const helperView = await client.sessions.get({ sessionId: helperId })
       assert.equal(
         helperView.messages.filter((each) => each.userText.includes(ISSUE_BRIEF_HEAD))
           .length,

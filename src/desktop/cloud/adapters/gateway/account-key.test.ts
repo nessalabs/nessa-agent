@@ -1,22 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   AccountKeyErrorCode,
-  NessaAccountKeyError,
   NessaRpcError,
   type AccountApproval,
   type AccountDevice,
-  type AccountKeyChangeResult,
   type AccountKeyStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
+import { answeringClient, losing } from "@nessa/client/testing"
 import type { AccountKeyChange } from "../../model/account-key"
 import { mayHaveHappened, refusalOf } from "../../model/refusal"
-import {
-  askedPollMs,
-  gatewayAccountKey,
-  pageShown,
-  quietPollMs,
-  type CloudAccountKeyClient,
-} from "./account-key"
+import { askedPollMs, gatewayAccountKey, pageShown, quietPollMs } from "./account-key"
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -27,8 +20,8 @@ const approval = (approvalId: string): AccountApproval => ({
   deviceName: "MacBook Air",
   kind: "computer",
   number: "418207",
-  askedAt: 1,
-  expiresAt: 2,
+  askedAtMs: 1,
+  expiresAtMs: 2,
 })
 
 function pageAt<T>(pages: readonly T[][], cursor: string | undefined) {
@@ -45,53 +38,51 @@ function gateway(first: AccountKeyStatus) {
     pages: [[]] as AccountApproval[][],
     numberPending: false,
     devices: [[]] as AccountDevice[][],
-    refusal: undefined as unknown,
+    refusal: undefined as Error | undefined,
     visible: true,
     reads: 0,
   }
   const sent: unknown[] = []
-  const takes = (method: string) => async (params: object) => {
+  const takes = (method: string) => (params: { requestId: string }) => {
     sent.push([method, params])
     if (world.refusal) throw world.refusal
-    return {} as AccountKeyChangeResult
+    return { requestId: params.requestId, status: first }
   }
-  const client: CloudAccountKeyClient = {
-    accountKey: {
-      status: async () => {
-        world.reads += 1
-        if (world.refusal) throw world.refusal
-        return world.status()
-      },
-      approvals: async (cursor) => {
-        const { rows, ...next } = pageAt(world.pages, cursor)
-        return {
-          approvals: rows,
-          ...next,
-          ...(world.numberPending ? { numberPending: true } : {}),
-        }
-      },
-      devices: async (cursor) => {
-        if (world.refusal) throw world.refusal
-        const { rows, ...next } = pageAt(world.devices, cursor)
-        return { devices: rows, ...next }
-      },
-      create: takes("create"),
-      requestApproval: takes("requestApproval"),
-      confirmRequest: takes("confirmRequest"),
-      cancelRequest: takes("cancelRequest"),
-      approve: takes("approve"),
-      deny: takes("deny"),
-      recover: takes("recover"),
-      acceptReplaced: takes("acceptReplaced"),
-      replaceCode: takes("replaceCode"),
-      removeDevice: takes("removeDevice"),
-      signOutDevice: takes("signOutDevice"),
-      setServerAccess: takes("setServerAccess"),
+  const { calls } = answeringClient({
+    "accountKey.getStatus": async () => {
+      world.reads += 1
+      if (world.refusal) throw world.refusal
+      return world.status()
     },
-  }
+    "accountKey.listApprovals": ({ after: cursor }) => {
+      const { rows, ...next } = pageAt(world.pages, cursor)
+      return {
+        items: rows,
+        ...next,
+        ...(world.numberPending ? { numberPending: true } : {}),
+      }
+    },
+    "accountKey.listDevices": ({ after: cursor }) => {
+      if (world.refusal) throw world.refusal
+      const { rows, ...next } = pageAt(world.devices, cursor)
+      return { items: rows, ...next }
+    },
+    "accountKey.create": takes("create"),
+    "accountKey.requestApproval": takes("requestApproval"),
+    "accountKey.confirmRequest": takes("confirmRequest"),
+    "accountKey.cancelRequest": takes("cancelRequest"),
+    "accountKey.approve": takes("approve"),
+    "accountKey.deny": takes("deny"),
+    "accountKey.recover": takes("recover"),
+    "accountKey.acceptReplaced": takes("acceptReplaced"),
+    "accountKey.replaceCode": takes("replaceCode"),
+    "accountKey.removeDevice": takes("removeDevice"),
+    "accountKey.signOutDevice": takes("signOutDevice"),
+    "accountKey.setServerAccess": takes("setServerAccess"),
+  })
   const comesBack = new Set<() => void>()
   const source = gatewayAccountKey({
-    connected: async () => client,
+    connected: async () => calls,
     returns: [
       (changed) => {
         comesBack.add(changed)
@@ -117,7 +108,7 @@ function gateway(first: AccountKeyStatus) {
   }
 }
 const refusal = (code: string, runId?: string) =>
-  new NessaAccountKeyError(new NessaRpcError(code, code, undefined, runId))
+  new NessaRpcError(code, code, undefined, runId)
 const refused = async (asked: Promise<unknown>) =>
   refusalOf(await asked.catch((error: unknown) => error))
 
@@ -132,7 +123,7 @@ describe("the account key through the gateway", () => {
       {
         state: "waiting",
         serverAccess: false,
-        request: { approvalId: "a", number: "418207", confirmed: true, expiresAt: 9 },
+        request: { approvalId: "a", number: "418207", confirmed: true, expiresAtMs: 9 },
       },
       {
         kind: "waiting",
@@ -185,6 +176,7 @@ describe("the account key through the gateway", () => {
 
   it("[ACCOUNTKEY-008|test|every-page] reads every computer that has the key, each once", async () => {
     const { world, source } = gateway(ready)
+    const id = (letter: string) => `device_${letter.repeat(32)}`
     const device = (deviceId: string, more: Partial<AccountDevice> = {}) => ({
       deviceId,
       name: "Mac mini",
@@ -195,14 +187,17 @@ describe("the account key through the gateway", () => {
       ...more,
     })
     world.devices = [
-      [device("a"), device("b", { kind: "browser", opens: false })],
-      [device("b", { kind: "browser", opens: false }), device("c", { thisDevice: true })],
+      [device(id("a")), device(id("b"), { kind: "browser", opens: false })],
+      [
+        device(id("b"), { kind: "browser", opens: false }),
+        device(id("c"), { thisDevice: true }),
+      ],
     ]
     const shown = { name: "Mac mini", opens: true, signedIn: true }
     expect(await source.devices()).toEqual([
-      { ...shown, deviceId: "a", kind: "computer", here: false },
-      { ...shown, deviceId: "b", kind: "browser", here: false, opens: false },
-      { ...shown, deviceId: "c", kind: "computer", here: true },
+      { ...shown, deviceId: id("a"), kind: "computer", here: false },
+      { ...shown, deviceId: id("b"), kind: "browser", here: false, opens: false },
+      { ...shown, deviceId: id("c"), kind: "computer", here: true },
     ])
     world.refusal = refusal("account_key_missing")
     expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
@@ -269,9 +264,9 @@ describe("the account key through the gateway", () => {
       if (mayHaveHappened(said)) maybe.push(code)
     }
     expect(maybe.sort()).toEqual([
-      "account_key_audit_unavailable",
-      "account_key_storage_unavailable",
-      "nessa_cloud_upstream_unavailable",
+      "audit_unavailable",
+      "cloud_unreachable",
+      "unavailable",
     ])
     world.refusal = refusal("invalid_request")
     for (const change of [
@@ -281,7 +276,9 @@ describe("the account key through the gateway", () => {
     ] as const)
       expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
-    world.refusal = new Error("gone quiet")
+    world.refusal = refusal("busy")
+    expect(await refused(source.standing())).toEqual({ kind: "unavailable" })
+    world.refusal = losing()
     expect(await refused(source.standing())).toEqual({ kind: "unanswered" })
   })
 
@@ -321,7 +318,7 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     world.status = async () => ({ state: "waiting", serverAccess: false, request })
     await source.standing()
     world.status = async () => ({
@@ -339,7 +336,7 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_not_connected")
+    world.refusal = refusal("cloud_not_connected")
     await pass(3 * quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
     world.refusal = undefined
@@ -352,10 +349,10 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R1")
+    world.refusal = refusal("cloud_unreachable", "R1")
     await pass(quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
-    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R2")
+    world.refusal = refusal("cloud_unreachable", "R2")
     await pass(4 * quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
     expect(await refused(source.standing())).toEqual({ kind: "unavailable", runId: "R2" })
@@ -436,7 +433,7 @@ describe("the account key through the gateway", () => {
   })
 
   it("[ACCOUNTKEY-009|test|failing-reads] keeps looking for the number after one failure, and less often while failing", async () => {
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     const { world, source, pass } = gateway({
       state: "waiting",
       serverAccess: false,
@@ -445,13 +442,13 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_upstream_unavailable")
+    world.refusal = refusal("cloud_unreachable")
     await pass(askedPollMs)
     world.refusal = undefined
     told.mockClear()
     await pass(askedPollMs * 2)
     expect(told).toHaveBeenCalledTimes(1)
-    world.refusal = refusal("nessa_cloud_upstream_unavailable")
+    world.refusal = refusal("cloud_unreachable")
     await pass(3_600_000)
     const before = world.reads
     await pass(3_600_000)

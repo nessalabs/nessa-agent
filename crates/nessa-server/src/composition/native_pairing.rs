@@ -26,9 +26,8 @@
 //! ("Protected reads over the native channel").
 use super::peer_discovery::{LanTask, RegistryDiscovery};
 use super::runtime_config::{routable_advertised_host, NativeConfig, RelayAddress};
-use crate::conversation::infrastructure::LocalReceiverAuthority;
+use crate::composition::conversation_receivers::ConversationReceivers;
 use crate::core::{NativeFailure, NativeShutdownFailure, RunError};
-use crate::device_pairing::ConversationReceivers;
 use crate::product::{DeviceCredentials, NativeSessions, ProductRouteState};
 use crate::relay::gateway::{
     application::{Backoff, Relayed, ThroughRelay},
@@ -53,6 +52,7 @@ use nessa_auth::{
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
 use nessa_client_core::retained::TranscriptAdvanced;
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
@@ -62,13 +62,13 @@ use nessa_device_pairing::infrastructure::{
 #[cfg(unix)]
 use nessa_device_pairing::tunnel::infrastructure::ingress::TunnelIngress;
 use nessa_device_pairing::tunnel::infrastructure::ingress::{Tunneled, TunneledAccept};
-use nessa_gateway::nessa_cloud::directory::domain::Reached;
+use nessa_gateway_cloud::nessa_cloud::directory::domain::Reached;
 use nessa_peer_gateways::infrastructure::{
     DurablePeerAudit, EnrollmentEntropy, PeerCommands, PeerPoller, PeerRecords, PollInputs,
     PollPolicy, TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
+use nessa_session_view::fence_capture::FenceCapture;
 use std::{
     io::{ErrorKind, Result as IoResult},
     net::{IpAddr, SocketAddr},
@@ -185,7 +185,7 @@ impl PreparedNative {
     /// Record a pairing cancellation in the deletion inventory. The inventory
     /// is opened before `prepare`, and a cancellation commits inside Auth,
     /// which does not call the credential admin.
-    pub(super) fn gateway_prover(&self) -> Arc<dyn crate::product::GatewayProver> {
+    pub(super) fn gateway_prover(&self) -> Arc<dyn nessa_gateway_people::GatewayProver> {
         Arc::new(GatewayProof(self.gateway.clone()))
     }
 
@@ -405,7 +405,7 @@ pub(super) async fn prepare(
 
 struct GatewayProof(Arc<GatewayPairing>);
 
-impl crate::product::GatewayProver for GatewayProof {
+impl nessa_gateway_people::GatewayProver for GatewayProof {
     fn prove(
         &self,
         organization: &nessa_auth::domain::OrganizationId,

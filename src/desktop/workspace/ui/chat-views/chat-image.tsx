@@ -4,6 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { FilePreview, FilePreviewContent } from "@nessa-ui/react/file-preview"
 import {
+  agentFileRenderers,
   heldFileFailureText,
   useHeldFile,
   useRetryHeldFile,
@@ -90,7 +91,7 @@ function HeldImage({
   const retry = useRetryHeldFile(sessionId, image)
   if (shown?.state === "shown")
     return (
-      <Preview src={shown.url} name={name} mimeType={image.mimeType} size={image.size} />
+      <Preview src={shown.url} name={name} mimeType={image.mediaType} size={image.size} />
     )
   if (shown?.state === "failed")
     return (
@@ -127,7 +128,11 @@ function Preview({
   size: number
 }) {
   return (
-    <FilePreview file={{ src, name, mimeType, size }} className="chat-image-preview">
+    <FilePreview
+      file={{ src, name, mimeType, size }}
+      renderers={agentFileRenderers}
+      className="chat-image-preview"
+    >
       <FilePreviewContent />
     </FilePreview>
   )

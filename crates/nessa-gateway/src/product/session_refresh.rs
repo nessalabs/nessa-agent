@@ -1,15 +1,9 @@
-//! `session.refresh`: renew a hosted sign-in on the open socket with a newer
-//! identity token, without reconnecting (`docs/state/services/auth/auth-hosted-sign-in.md`).
-//!
-//! The token must verify to the credential the socket signed in with. The
-//! socket's deadline, shared by every read the socket has open, becomes the
-//! new token's expiry; the socket's expiry wait reads it again when it wakes.
-//! A refused token changes nothing: the socket still ends at its old deadline.
+use super::refusals::nothing_done;
 use super::socket::{bounded_success, failure, is_guest, session_ready, Standing};
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession, RefreshSession};
-use nessa_protocol::product::generated::SessionRefreshParams;
+use nessa_product_values::shapes::ConnectionRefreshParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) const UNCONFIRMED: &str = "session_refresh_unconfirmed";
@@ -19,14 +13,14 @@ pub(super) async fn answer(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<SessionRefreshParams>(frame.params.clone()) else {
-        return failure(&frame.id, "invalid_request");
+    let Ok(params) = serde_json::from_value::<ConnectionRefreshParams>(frame.params.clone()) else {
+        return nothing_done(&frame.id, "invalid_request");
     };
     if state.browser.session_id.is_some() || is_guest(session) {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     }
     let Ok(evidence) = CredentialEvidence::new(params.identity_token.into_bytes()) else {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     };
     let renewed = nessa_timer::clock::timeout(
         state.settings.handshake_timeout(),

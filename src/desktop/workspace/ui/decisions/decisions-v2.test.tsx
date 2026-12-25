@@ -213,7 +213,7 @@ async function open({
           askedAtMs: 1,
           outcome: {
             state: "decided" as const,
-            settledBy: "chat" as const,
+            settledBy: "session" as const,
             atMs: 2,
             text: sent.text.trim(),
           },

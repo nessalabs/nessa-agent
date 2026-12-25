@@ -1,4 +1,4 @@
-import type { WorkspaceAnswerParams, WorkspaceCommand } from "@nessa/client"
+import type { WindowAnswerParams, WindowAsk } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { settle } from "../../testing"
 import type { WindowChange, WindowChangeOutcome } from "../../model/window-change"
@@ -14,11 +14,11 @@ const OTHER = "1c4c9f1f-7054-4b62-8e66-1f8f5f8f9b22"
 const SESSION = "0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11"
 
 function inbox(outcome: (change: WindowChange) => Promise<WindowChangeOutcome>) {
-  let send: ((command: WorkspaceCommand) => void) | undefined
-  const answers: WorkspaceAnswerParams[] = []
+  let send: ((command: WindowAsk) => void) | undefined
+  const answers: WindowAnswerParams[] = []
   const carried: WindowChange[] = []
   const client: WindowCommandClient = {
-    workspace: {
+    window: {
       answer: async (answer) => {
         answers.push(answer)
         return { settled: true }
@@ -43,7 +43,7 @@ function inbox(outcome: (change: WindowChange) => Promise<WindowChangeOutcome>) 
     answers,
     carried,
     stop,
-    send: async (command: WorkspaceCommand) => {
+    send: async (command: WindowAsk) => {
       await settle()
       send?.(command)
       await settle()
@@ -66,7 +66,7 @@ describe("the changes asked of this window", () => {
     await window.send({
       windowId: WINDOW,
       commandId: 2,
-      action: { kind: "close_pane", conversationId: SESSION },
+      action: { kind: "close_pane", sessionId: SESSION },
     })
     expect(window.carried).toEqual([
       { kind: "panel", open: true },
@@ -95,23 +95,24 @@ describe("the changes asked of this window", () => {
       kind: "sessionList",
       open: false,
     })
-    expect(windowChange({ kind: "open_conversation", conversationId: SESSION })).toEqual({
+    expect(windowChange({ kind: "open_session", sessionId: SESSION })).toEqual({
       kind: "open",
       sessionId: SESSION,
       place: "beside",
     })
-    expect(windowChange({ kind: "focus_pane", conversationId: "sample-a" })).toBeNull()
+    expect(windowChange({ kind: "focus_pane", sessionId: "sample-a" })).toBeNull()
     expect(windowChange({ kind: "show" })).toBeNull()
   })
 })
 
 describe("the clients the window publishes on", () => {
   function client(name: string) {
-    const handlers: Array<(command: WorkspaceCommand) => void> = []
-    const answers: WorkspaceAnswerParams[] = []
+    const handlers: Array<(command: WindowAsk) => void> = []
+    const answers: WindowAnswerParams[] = []
     const value: WindowCommandClient & { name: string } = {
       name,
-      workspace: {
+
+      window: {
         answer: async (answer) => {
           answers.push(answer)
           return { settled: true }

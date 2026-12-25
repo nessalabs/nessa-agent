@@ -59,8 +59,8 @@ A terminal has one place for its whole life, fixed when it starts:
 | Run in a conversation | the gateway's machine | that agent's working folder |
 | Run again | same as the block's first run | same |
 
-A request never names a folder or a host. `terminal.open` names a
-`channelId` (⌘J) or a `conversationId` plus the block's message and index
+A request never names a folder or a host. `terminals.open` names a
+`projectId` (⌘J) or a `sessionId` plus the block's message and index
 (Run), and the gateway resolves the place exactly as it does for an agent in
 that channel or conversation. The shell is the account's login shell on that
 machine, started as a login shell, with `TERM=xterm-256color`.
@@ -79,22 +79,22 @@ emulator of its own, so both always show the same screen.
 ```mermaid
 sequenceDiagram
     participant Pane as Desktop pane
-    participant Gateway as Gateway (product/terminal.rs)
+    participant Gateway as Gateway (terminal_methods in nessa-gateway-desk)
     participant Cedar
     participant Helper as nessa-terminal-helper
-    Pane->>Gateway: terminal.open {requestId, channelId | conversationId+command, cols, rows}
+    Pane->>Gateway: terminals.open {requestId, projectId | sessionId+command, cols, rows}
     Gateway->>Cedar: terminal.use
     Gateway->>Helper: open
     Helper->>Helper: spawn the shell and the one Ghostty model
-    Gateway-->>Pane: {terminal} (and terminal.listed to every follower)
-    Pane->>Gateway: terminal.attach {terminalId, viewId, cols, rows}
+    Gateway-->>Pane: {terminal} (and terminals.listChanged to every follower)
+    Pane->>Gateway: terminals.attach {terminalId, viewId, cols, rows}
     Helper-->>Gateway: row frames
-    Gateway-->>Pane: terminal.output: checkpoint frame (seq n), then live frames
-    Pane->>Gateway: terminal.input {terminalId, bytes (base64, 32 KiB pieces)}
+    Gateway-->>Pane: terminals.outputAdded: checkpoint frame (seq n), then live frames
+    Pane->>Gateway: terminals.write {terminalId, bytes (base64, 32 KiB pieces)}
     Gateway->>Helper: input
     Helper-->>Gateway: frame (seq n+1)
     Gateway-->>Pane: frame (seq n+1)
-    Pane->>Gateway: terminal.focus {terminalId, viewId, cols, rows}
+    Pane->>Gateway: terminals.focus {terminalId, viewId, cols, rows}
     Gateway->>Helper: resize (only if this view owns the size and the fit differs)
 ```
 
@@ -120,8 +120,8 @@ sequenceDiagram
   the prepared Ghostty library automatically, build the helper and enable
   `nessa-server/terminals`, and print how to run `scripts/terminal/ghostty.sh`
   when Ghostty is not yet prepared. When a gateway starts without terminals
-  enabled or without its helper, it logs the typed reason on
-  `nessa::terminal` at startup and answers `terminal_unavailable`.
+  enabled or without its helper, it logs the typed reason as
+  a warning at startup and answers `unavailable`.
   `ghostty.sh --pin` prints only that rev. CI keys its `.vendor/pty-runtime`
   cache on it, because the build depends on the rev alone: a key that also
   hashed the gateway's Cargo.toml was thrown away by unrelated dependency
@@ -171,16 +171,16 @@ The state page with the TLA+ model is
 
 ## As built (T1 to T5)
 
-- Methods: `terminal.open`, `list`, `rename`, `attach`, `focus`, `fit`, `detach`,
-  `input`, `history`, `close`; events `terminal.output` (`{terminalId,
+- Methods: `terminals.open`, `list`, `rename`, `attach`, `focus`, `fit`, `detach`,
+  `input`, `history`, `close`; events `terminals.outputAdded` (`{terminalId,
   viewId, message}`, one pty-runtime protocol message as JSON) and
-  `terminal.listed` (the whole list on each change). The gateway forgets a
+  `terminals.listChanged` (the whole list on each change). The gateway forgets a
   connection's views and its listing when the connection goes; the window
   lists and attaches every view again on the next one
   (`adapters/gateway/terminal-gateway.ts`).
 - Each gateway runs terminals locally in `pty-runtime` for channels and
   conversations placed on its own machine (`Here`); non-local places are
-  refused with `terminal_place_unsupported` because remote machines run their
+  refused with `unavailable` because remote machines run their
   own `nessa-server` (ADR 1417).
 - A Run starts `$SHELL -l -i -c <command>` in the conversation's folder. The
   block finds its runs again by their open request id (`run <message> <part>
@@ -192,7 +192,7 @@ The state page with the TLA+ model is
   server restart does not end those shells and does not start their commands
   again. A program kept by OSC 7577 (below) is a command the helper starts
   again only after that session has actually ended.
-- Audit is the `nessa::terminal` tracing target (open, exit, close, refusals);
+- Audit is what `nessa_gateway_desk` logs (open, exit, close, refusals);
   input and output are never logged.
 
 ## Session lifecycle
@@ -307,17 +307,17 @@ sequenceDiagram
 
 ## Policy and audit
 
-- `terminal.open` is a Cedar action on the channel (⌘J) or the conversation
+- `terminals.open` is a Cedar action on the channel (⌘J) or the conversation
   (Run): only a person principal who may use that channel or conversation can
   open one. Agent principals are refused, so no agent tool can start a
   terminal.
 - An installed plugin the person allowed is let in on that person's terminals, never
   another's: Cedar `app_call.right` admits each method, and `app.terminal_*` where a
-  new one opens. It reads through `terminal.read`, which takes a view that never
+  new one opens. It reads through `terminals.getText`, which takes a view that never
   owns the size, asks for history and answers the lines as text
   ([plugin rights](../../design/features/gateway/plugin-rights.md), APPRIGHT-017).
-- `terminal.input`, `terminal.focus`, `terminal.subscribe` and
-  `terminal.close` are admitted only for the principal that opened the
+- `terminals.write`, `terminals.focus`, `terminal.subscribe` and
+  `terminals.close` are admitted only for the principal that opened the
   terminal (or the owner), and the first and last also for that person's plugins.
 - Every open, close and exit is audited under `terminals/` with the place,
   folder, who started it and, for Run, the conversation and block. Input bytes
@@ -328,7 +328,7 @@ sequenceDiagram
 | Slice | What lands |
 | --- | --- |
 | T0 | Build pty-runtime's projected mode in CI and the host builds; fallback raw mode plus xterm.js |
-| T1 | Gateway `terminal.*` methods for this Mac, Cedar action, audit, frame subscription |
+| T1 | Gateway `terminals.*` methods for this Mac, Cedar action, audit, frame subscription |
 | T2 | nessa_ui Terminal primitive that paints frames, selection and the copy shimmer |
 | T3 | Desktop terminal pane kind, session rows, ⌘J, details popover; stress step `terminal` |
 | T4 | Run blocks with inline output, terminal and stop icons; stress step `run` |

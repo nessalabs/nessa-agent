@@ -1,6 +1,6 @@
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     dto::{CredentialMetadataDto, CredentialTransitionDto, IssuanceCauseDto, TransitionCauseDto},
     ports::{AccessAdmission, AccessError, AccessHold, PortFuture},
 };
@@ -39,7 +39,7 @@ impl CredentialAdmin for ChangedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -65,7 +65,7 @@ async fn contradictory_auth_reply_installs_nothing_and_preserves_original_retry(
         }),
         ("issued_at", |m, _| m.issued_at += 1),
         ("expiry", |m, _| m.expires_at = Some(99)),
-        ("grants", |m, _| m.grants.push(grant("conversation.write"))),
+        ("grants", |m, _| m.grants.push(grant("sessions.change"))),
         ("journal_sequence", |_, t| t[0].sequence += 1),
         ("journal_revision", |_, t| t[0].revision += 1),
         ("transition_target", |_, t| {
@@ -186,7 +186,7 @@ impl CredentialAdmin for FailedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -414,9 +414,7 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
             i.issue.audience_id = "different-gateway".into()
         }),
         ("expiry", |i| i.issue.expires_at = Some(99)),
-        ("grants", |i| {
-            i.issue.grants.push(grant("conversation.write"))
-        }),
+        ("grants", |i| i.issue.grants.push(grant("sessions.change"))),
         ("purpose", |i| {
             i.issue.purpose = CredentialIssuePurpose::Product
         }),
@@ -450,7 +448,8 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
                     organization_id: "org".into(),
                 })
                 .await
-                .unwrap();
+                .unwrap()
+                .credentials;
             assert_eq!(current.len(), 1, "no auth issuance for {field}");
             assert_eq!(current[0].id, "owner-key");
         }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page, WebSocketRoute } from "playwright"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
@@ -48,8 +49,9 @@ export default story(
     world: agentWorld(),
   },
   async ({ people }) => {
+    const projectId = await asApp(people, secondProject)
     const opened = await asApp(people, (client) =>
-      client.issues.create({ projectId: "default", title: TITLE }),
+      client.issues.create({ projectId, title: TITLE }).then(({ issue }) => issue),
     )
     const window = await ownerWindow(people)
     const page = window.page
@@ -68,11 +70,9 @@ export default story(
     await codex.waitFor()
     feed.hold()
     const renamed = await asApp(people, (client) =>
-      client.issues.update({
-        issue: opened.issueId,
-        version: opened.version,
-        title: RENAMED,
-      }),
+      client.issues
+        .update({ issueId: opened.issueId, ifRevision: opened.revision, title: RENAMED })
+        .then(({ issue }) => issue),
     )
     await codex.click()
     feed.release()
@@ -80,14 +80,16 @@ export default story(
     await notice.first().waitFor({ timeout: 10_000 })
     await settledIn(page, RENAMED, "todo")
     assert.equal(await notice.count(), 1, "the refusal is said more than once")
-    assert.equal(await notice.getAttribute("data-notice"), "issue_stale")
+    assert.equal(await notice.getAttribute("data-notice"), "revision_moved")
     assert.equal(
       await notice.textContent(),
       "It changed since you moved it. It is back where it is now.",
     )
-    const stored = await asApp(people, (client) => client.issues.read(opened.issueId))
+    const stored = await asApp(people, (client) =>
+      client.issues.get({ issueId: opened.issueId }),
+    )
     assert.equal(stored.issue.status, "todo")
-    assert.equal(stored.issue.version, renamed.version)
+    assert.equal(stored.issue.revision, renamed.revision)
     assert.equal(stored.issue.lead, undefined)
     assert.deepEqual(window.errors(), [])
   },

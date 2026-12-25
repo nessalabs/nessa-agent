@@ -11,13 +11,13 @@ use crate::domain::{
 };
 use futures_util::future::FutureExt;
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use nessa_timer::clock::timeout;
 use std::{
     any::Any,
@@ -65,7 +65,7 @@ const _: () = assert!(Caller::MAX_BYTES == ActionContext::MAX_IDENTITY_BYTES);
 // The largest file an environment may publish is the largest storage keeps:
 // one bound, stated by the protocol both ends read, and checked here against
 // storage's, so neither stages what the other would refuse.
-const _: () = assert!(nessa_protocol::lease::MAX_ARTIFACT_BYTES == Attachment::MAX_BYTES);
+const _: () = assert!(nessa_types::leases::MAX_PUBLISHED_FILE_BYTES == Attachment::MAX_BYTES);
 
 /// Verified session identity supplied by the gateway boundary.
 #[derive(Clone, Debug)]
@@ -75,7 +75,6 @@ pub struct AttachmentCaller {
     pub surface_id: String,
 }
 
-/// One `attachment.begin`, exactly as submitted. Nothing here has been checked.
 #[derive(Clone, Debug)]
 pub struct BeginUpload {
     pub conversation_id: String,
@@ -318,7 +317,7 @@ impl AttachmentService {
         let budget = self.inner.limits.audit_budget;
         let admission = self.inner.audit_admission;
         let tally_task = Arc::clone(&tally);
-        let supervisor = tokio::spawn(async move {
+        let supervisor = nessa_telemetry::spawn(async move {
             let mut pending = records.into_iter();
             let mut in_flight = FuturesUnordered::new();
             let mut panic_payload = None;
@@ -548,13 +547,6 @@ impl AttachmentService {
         unacknowledged
     }
 
-    /// Answer `attachment.begin`: either the conversation already has this
-    /// file, or here is a single-use ticket to upload it.
-    ///
-    /// Repeating the same request (caller, action identifier, conversation and
-    /// file) does not add a ticket. It replaces the earlier one, which stops
-    /// working; only a fingerprint of a secret is kept, so the earlier ticket
-    /// could not be handed out again.
     pub async fn begin(
         &self,
         caller: AttachmentCaller,
@@ -705,7 +697,7 @@ impl AttachmentService {
         let pending: Arc<PendingHold> = Arc::default();
         let service = self.clone();
         let written = pending.clone();
-        let work = tokio::spawn(async move {
+        let work = nessa_telemetry::spawn(async move {
             let _permit = permit;
             service
                 .redeem(redemption, now_ms, declared_length, body, &written)
@@ -1240,8 +1232,6 @@ enum TakenBack {
     Stranded,
 }
 
-/// One `attachment.begin` as this context understands it: a conversation, the
-/// file, and the verified caller every later record of it will name.
 struct DescribedUpload {
     conversation_id: ConversationId,
     uploaded: Attachment,

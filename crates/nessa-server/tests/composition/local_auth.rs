@@ -5,8 +5,6 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::infrastructure::ConversationDirectory;
 use nessa_auth::{
     adapters::local::BootstrapRequest,
     application::dto::{
@@ -16,8 +14,11 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
-use nessa_gateway::{enterprise::infrastructure::RandomIds, env::MockEnv};
+use nessa_enterprise::link::infrastructure::RandomIds;
+use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
     sync::Mutex,
@@ -110,13 +111,13 @@ fn listed(
     )
     .and_then(|listing| listing.compiled_defaults(snapshot))
     .unwrap();
-    crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&listing, snapshot).unwrap()
 }
 
 #[test]
 fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    use nessa_sdk::providers::ApprovalMode;
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
         "models": [{
@@ -149,12 +150,11 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .map(|choice| choice.id)
             .collect::<Vec<_>>()
     };
-    assert!(nessa_sdk::infrastructure::acp::vendors::approval_modes(
-        AgentId::ANTIGRAVITY,
-        "gemini-test-1"
-    )
-    .iter()
-    .any(|choice| choice.id == ApprovalMode::Auto));
+    assert!(
+        nessa_sdk::acp::vendors::approval_modes(AgentId::ANTIGRAVITY, "gemini-test-1")
+            .iter()
+            .any(|choice| choice.id == ApprovalMode::Auto)
+    );
     assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
     let baseline = catalog
         .models()
@@ -223,7 +223,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
         &catalog.current(),
     );
     let modes = |id: &str| {
-        offered.agents[0]
+        offered.items[0]
             .models
             .iter()
             .find(|model| model.model_id == id)
@@ -276,9 +276,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
             &nessa_catalog::infrastructure::baseline().unwrap(),
         ),
     );
-    assert_eq!(offered.agents.len(), 2);
+    assert_eq!(offered.items.len(), 2);
     assert_eq!(offered.default_agent, "codex");
-    for agent in &offered.agents {
+    for agent in &offered.items {
         let selected = agent
             .models
             .iter()
@@ -289,9 +289,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         assert_eq!(selected.approval_modes[1].id, WireApprovalMode::Auto);
         assert_eq!(selected.approval_modes[2].id, WireApprovalMode::Full);
     }
-    assert_eq!(offered.agents[0].agent, "claude");
-    assert_eq!(offered.agents[1].agent, "codex");
-    for agent in &offered.agents {
+    assert_eq!(offered.items[0].agent, "claude");
+    assert_eq!(offered.items[1].agent, "codex");
+    for agent in &offered.items {
         for model in &agent.models {
             let ids: Vec<_> = model
                 .approval_modes
@@ -352,7 +352,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
             credential_id: "credential".into(),
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: ["credential.manage".into()]
+            grants: ["organization.manage".into()]
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action,
@@ -473,7 +473,7 @@ async fn startup_records_offline_credential_rotations_once() {
             issued_at: now - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -487,14 +487,14 @@ async fn startup_records_offline_credential_rotations_once() {
                 "panel",
                 request.into(),
                 credential.into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 now,
                 None,
             )
             .unwrap();
     }
     store
-        .recover_owner("owner-new".into(), &["credential.manage"], now, None)
+        .recover_owner("owner-new".into(), &["organization.manage"], now, None)
         .unwrap();
     nessa_local_storage::create_directory(&namespace.join("receiver-access")).unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
@@ -1075,7 +1075,7 @@ fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
             &catalog,
         );
         let image_input = |id: &str| {
-            offered.agents[0]
+            offered.items[0]
                 .models
                 .iter()
                 .find(|model| model.model_id == id)
@@ -1092,7 +1092,7 @@ struct StoredCredential(std::sync::Mutex<Option<crate::agents::application::Agen
 impl crate::agents::application::AgentCredentialSource for StoredCredential {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -1111,8 +1111,8 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
         AgentCredentialKind::ApiKey,
     ))));
@@ -1168,8 +1168,8 @@ fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
@@ -1329,9 +1329,9 @@ fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats
     );
 }
 
-fn uncaptured() -> nessa_gateway::agents::application::Capture {
-    use nessa_gateway::agents::application::HostEnvironment;
-    nessa_gateway::agents::application::UncapturedEnvironment::default().current()
+fn uncaptured() -> nessa_gateway_machines::agents::application::Capture {
+    use nessa_gateway_machines::agents::application::HostEnvironment;
+    nessa_gateway_machines::agents::application::UncapturedEnvironment::default().current()
 }
 
 #[test]
@@ -1370,7 +1370,7 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CLAUDE, AgentId::CODEX]),
     );
     let names: Vec<&str> = both
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
@@ -1383,7 +1383,7 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CODEX]),
     );
     let names: Vec<&str> = retired
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
@@ -1429,7 +1429,11 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("nessa-terminal-helper");
     let runtime = tracing::subscriber::with_default(subscriber, || {
-        prepare_terminal_runtime(dir.path(), Some(missing.clone()))
+        prepare_terminal_runtime(
+            dir.path(),
+            Some(missing.clone()),
+            &Arc::new(crate::terminal::SystemTerminalHost),
+        )
     });
     assert!(runtime.is_none());
     let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
@@ -1457,6 +1461,61 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     assert!(
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
+    );
+}
+
+async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static str> {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    if let Some(settings) = settings {
+        let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+        let path = namespace.join("config.json");
+        let mut file =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
+        std::io::Write::write_all(&mut file, settings.as_bytes()).unwrap();
+    }
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let bound = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
+    let team = super::super::team_connectors::compose;
+    let served = team(product.routes, &leader, &config, bound, None, None);
+    let waiting = served.await.unwrap().methods_not_set_up();
+    leader.release().await.unwrap();
+    waiting
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_only_a_lent_key_waits_in_a_composed_server_that_pairs() {
+    let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
+    let waiting = waiting_in_a_composed_server(Some(pairs)).await;
+    assert_eq!(waiting, ["awayKeys.lend"]);
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without_pairing() {
+    assert_eq!(
+        waiting_in_a_composed_server(None).await,
+        [
+            "awayKeys.lend",
+            "organization.attestGateway",
+            "organization.attestGuest",
+            "organization.listKeys",
+            "shareOffers.create",
+            "shareOffers.list",
+            "shareOffers.revoke",
+        ]
     );
 }
 
@@ -1600,7 +1659,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "server.read".into(),
+                action: "machines.read".into(),
                 resource: ResourceDto {
                     organization_id: "org_local_restore".into(),
                     id: "gw_local_restore".into(),
@@ -1625,7 +1684,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1634,7 +1693,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         {"value":"new-choice","name":"New choice"}
     ]}]});
     let native = json!({"data":[{"model":"new-choice","inputModalities":["text","image"]}]});
-    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -1652,13 +1711,13 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let ids: Vec<&str> = offered.agents[0]
+    let ids: Vec<&str> = offered.items[0]
         .models
         .iter()
         .map(|m| m.model_id.as_str())
         .collect();
     assert_eq!(ids, ["gpt-6-astra", "new-choice"]);
-    let choice = offered.agents[0]
+    let choice = offered.items[0]
         .models
         .iter()
         .find(|m| m.model_id == "new-choice")
@@ -1680,7 +1739,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1690,7 +1749,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
         {"value":"global.openai.gpt-6.2-astra","name":"GPT-6.2-Astra"},
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -1708,7 +1767,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let codex = &offered.agents[0];
+    let codex = &offered.items[0];
     assert_eq!(codex.default_model, "global.openai.gpt-6.2-astra");
     let ids: Vec<&str> = codex.models.iter().map(|m| m.model_id.as_str()).collect();
     assert_eq!(ids, ["gpt-6-astra", "global.openai.gpt-6.2-astra"]);
@@ -1718,4 +1777,30 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     };
     let launched = super::super::agent::model(agent, &snapshot, &runtime).unwrap();
     assert_eq!(launched.key().model_id(), "global.openai.gpt-6.2-astra");
+}
+
+#[tokio::test]
+async fn spec_follow_027_places_carry_the_stores_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let stores = leader.store_incarnation().to_string().replace('-', "");
+    let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+    let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
+    assert_eq!(kept.replace('-', ""), stores);
+    let name = format!("{:?}", product.routes.follow_name);
+    assert!(name.contains(&format!("\"{stores}\"")), "{name}");
 }

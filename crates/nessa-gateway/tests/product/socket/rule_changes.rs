@@ -107,7 +107,7 @@ fn rule_change_authorized_fixture() -> (ProductRouteState, Arc<Authority>) {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["server.read", "conversation.write"],
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
     );
     (state, authority)
 }
@@ -175,7 +175,7 @@ async fn forward_rule_changes_delivers_notices_buffered_before_paired_binding_re
             WireResponse::RuleChanged { payload } => {
                 assert_eq!(payload.project_id, expected.project_id);
                 assert_eq!(payload.rule_id, expected.rule_id);
-                assert_eq!(payload.rev, expected.rev);
+                assert_eq!(payload.revision, expected.rev);
             }
             _ => panic!("expected RuleChanged"),
         }
@@ -333,7 +333,7 @@ async fn forward_rule_changes_emits_coalesced_refresh_on_lag_for_authorized_sess
                 crate::conversation::domain::ChannelId::DEFAULT
             );
             assert_eq!(payload.rule_id, None);
-            assert_eq!(payload.rev, 0);
+            assert_eq!(payload.revision, 0);
         }
         _ => panic!("expected RuleChanged"),
     }
@@ -395,7 +395,10 @@ async fn forward_rule_changes_drops_updates_on_lag_after_revocation() {
 
 #[tokio::test]
 async fn forward_rule_changes_denies_credential_without_conversation_write() {
-    for actions in [&["server.read"][..], &["conversation.read"][..]] {
+    for actions in [
+        &["machines.read", "agents.read"][..],
+        &["sessions.history", "artifacts.read"][..],
+    ] {
         let (service, _, _, _) = conversation_support::fixture(
             crate::conversation::application::ConversationLimits::default(),
         );
@@ -494,7 +497,7 @@ async fn forward_rule_changes_stops_after_revocation_deactivation_or_browser_log
                 *authority.snapshot.lock().unwrap() = snapshot_with(
                     MembershipRole::Member,
                     MembershipStatus::Disabled,
-                    &["server.read", "conversation.write"],
+                    &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 );
             }
             Invalidation::LogoutBrowserSession => {
@@ -530,7 +533,7 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
         }
     }
 
-    let phone = nessa_conversation::owner_phone_test_support::fixture().await;
+    let phone = nessa_conversation_stores::owner_phone_test_support::fixture().await;
     let (service, _, _, _) = conversation_support::fixture(
         crate::conversation::application::ConversationLimits::default(),
     );
@@ -547,17 +550,16 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(
-                nessa_conversation::owner_phone_test_support::ActualHolding(
+                nessa_conversation_stores::owner_phone_test_support::ActualHolding(
                     phone.receivers.clone(),
                 ),
             )),
             uptime_clock: clock,
-            agent_probe: Arc::new(crate::agents_test_support::StubAgentProbe::answering(
-                false, false,
-            )),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::clone(&service));
@@ -625,7 +627,7 @@ pub(super) fn stored_conversations() -> (
                 provider_sessions: conversation_support::claude_erasers(),
                 deletion_budgets: conversation_support::DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(conversation_support::TestClock),
                 environment: conversation_support::in_process_environment(),
@@ -666,7 +668,7 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
             json!({
                 "type": "req",
                 "id": "auth",
-                "method": "session.authenticate",
+                "method": "connection.authenticate",
                 "params": {
                     "minVersion": 1,
                     "maxVersion": 1,
@@ -723,20 +725,41 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
 
     let Message::Text(frame) = timeout(Duration::from_secs(2), peer.message())
         .await
-        .expect("rule.changed arrives on websocket")
+        .expect("projects.ruleChanged arrives on websocket")
     else {
         panic!("event frame expected");
     };
     let event: Value = serde_json::from_str(&frame).unwrap();
     assert_eq!(event["type"], "event");
-    assert_eq!(event["event"], "rule.changed");
+    assert_eq!(event["event"], "projects.ruleChanged");
     assert_eq!(event["payload"]["projectId"], "default");
     assert_eq!(event["payload"]["ruleId"], expected_rule_id);
-    assert_eq!(event["payload"]["rev"], 1);
+    assert_eq!(event["payload"]["revision"], 1);
 
     drop(peer);
     timeout(Duration::from_secs(2), task)
         .await
         .expect("socket exits cleanly")
         .unwrap();
+}
+
+#[test]
+fn rule_changed_push_event_stays_bounded_within_frame() {
+    let worst_event = nessa_protocol::protocol::EventFrame::push(
+        nessa_contract_sessions::events::PROJECTS_RULE_CHANGED,
+        &nessa_contract_sessions::shapes::RuleChanged {
+            project_id: "\"".repeat(128),
+            rule_id: Some("\"".repeat(64)),
+            revision: 9_007_199_254_740_991,
+        },
+        u64::MAX,
+        0,
+    )
+    .expect("projects.ruleChanged event encodes");
+    let wire_len = OutgoingMessage::Event(worst_event)
+        .to_wire_text()
+        .unwrap()
+        .len();
+    assert!(wire_len < 1_024);
+    assert!(wire_len <= MAX_PAYLOAD_BYTES as usize);
 }

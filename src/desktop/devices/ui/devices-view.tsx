@@ -34,7 +34,7 @@ import { Dot, Tile } from "./device-tile"
 import { IntroducedPhoneTile } from "./introduced-phone-tile"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
-import type { AwsSetupView } from "@nessa/client"
+import type { AwsSetupView } from "@nessa/client/internal"
 import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
 import { useMacLinkStatus } from "../../org-link"
@@ -53,6 +53,7 @@ import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import { newestRead } from "../model/newest-read"
 import {
   useActiveWorkspace,
   useActiveWorkspaceController,
@@ -84,7 +85,10 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
       return
     }
     let live = true
+    const reads = newestRead()
+    let heard = 0
     const load = async () => {
+      const turn = reads.ask()
       const [list, cloud, linked, introduced, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
@@ -92,23 +96,25 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         gateway.introduced(),
         gateway.awsSetup?.read(),
       ])
-      if (!live) return
+      if (!live || !reads.take(turn)) return
       setRead((last) => ({
         // A list that could not read the hub this time keeps the last one.
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        introduced: introduced.ok ? introduced.value : last.introduced,
+        introduced: introduced.ok && turn > heard ? introduced.value : last.introduced,
         listening: list.ok ? list.value.listening : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
     }
+    const stopWaiting = gateway.onWaiting((introduced) => {
+      if (!live) return
+      heard = reads.ask()
+      setRead((last) => ({ ...last, introduced }))
+    })
     loadRef.current = () => void load()
     void load()
-    const stopWaiting = gateway.onWaiting((introduced) => {
-      if (live) setRead((last) => ({ ...last, introduced }))
-    })
     return () => {
       live = false
       loadRef.current = () => undefined
@@ -494,6 +500,12 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
   )
 }
 
+const linkedAccess: Record<LinkedDevice["access"], string> = {
+  full: "Full access",
+  shared: "Reads shared chats",
+  outdated: "Set it up again",
+}
+
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
   const now = useNow(60_000)
   if (!linked) return null
@@ -501,8 +513,8 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
     <Tile
       key={device.credentialId}
       art="phone"
-      name={device.fullAccess ? "Your phone" : "Linked device"}
-      kind={`${device.fullAccess ? "Full access" : "Reads shared chats"} · since ${dayOf(device.issuedAt * 1000, now)}`}
+      name={device.access === "shared" ? "Linked device" : "Your phone"}
+      kind={`${linkedAccess[device.access]} · since ${dayOf(device.issuedAt * 1000, now)}`}
       status="online"
       data-devices-linked={device.credentialId}
     />

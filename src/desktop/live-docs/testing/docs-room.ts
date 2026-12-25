@@ -1,12 +1,13 @@
 import {
+  CallFailed,
   DocEndReason,
   DocErrorCode,
   DocPersonKind,
-  NessaDocError,
   NessaRpcError,
-  type DocsApi,
+  Refusal,
   type DocsListener,
-} from "@nessa/client"
+} from "@nessa/client/internal"
+import type { GatewayDocs } from "../adapters/gateway/gateway-docs"
 
 interface Desk {
   readonly liveId: string
@@ -17,8 +18,13 @@ interface Desk {
   readonly waiting: (() => void)[]
 }
 
-export const refused = (code: string) => new NessaDocError(new NessaRpcError(code, code))
-export const unanswered = () => new NessaDocError(new Error("The answer was lost"))
+export const refused = (code: string) =>
+  new Refusal("doc", code, "no", {
+    message: code,
+    listed: true,
+    cause: new NessaRpcError(code, code),
+  })
+export const unanswered = () => new CallFailed("doc", "lost", "unknown")
 
 export type Fault = "refuse" | "lose_answer" | "fail"
 
@@ -26,12 +32,12 @@ export class DocsRoom {
   readonly log: number[] = []
   readonly calls: string[] = []
   desks: Desk[] = []
-  gone: DocErrorCode | undefined
+  gone: DocErrorCode | "busy" | undefined
   canWrite = true
   private writers = 0
   private faults: { method: string; fault: Fault; code: string }[] = []
 
-  next(method: string, fault: Fault, code: string = DocErrorCode.TemporarilyUnavailable) {
+  next(method: string, fault: Fault, code: string = "busy") {
     this.faults.push({ method, fault, code })
   }
 
@@ -56,7 +62,7 @@ export class DocsRoom {
     for (const desk of ended) desk.listener()?.ended(desk.liveId, reason)
   }
 
-  client(name: string): DocsApi {
+  client(name: string): GatewayDocs {
     let listener: DocsListener | undefined
     const find = (liveId: string) => {
       const desk = this.desks.find((one) => one.liveId === liveId)

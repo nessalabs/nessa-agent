@@ -1,5 +1,5 @@
 use crate::domain::{CommentAuthor, CommentAuthorKind, CommentChange, CommentReply, CommentThread};
-use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentWrite {

@@ -43,7 +43,7 @@ async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_eff
     let receivers = inputs.receivers.clone();
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -91,11 +91,11 @@ async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_eff
                 }
             }
             assert_eq!(
-                client.refused("phone.authorize", changed),
+                client.refused("phones.authorize", changed),
                 if field == "source" {
-                    "forbidden"
+                    "not_allowed"
                 } else {
-                    "pairing_unavailable"
+                    "unavailable"
                 },
                 "{field}"
             );
@@ -119,7 +119,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -166,7 +166,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
                 saved.device_key(),
             )
             .unwrap();
-            let params = PhoneAuthorizeParams {
+            let params = PhonesAuthorizeParams {
                 original: owner_phone::original(&changed).unwrap(),
                 signature: identity
                     .sign_owner_phone_request(&changed)
@@ -176,7 +176,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
                     .collect(),
             };
             assert_eq!(
-                client.refused("phone.authorize", serde_json::to_value(params).unwrap()),
+                client.refused("phones.authorize", serde_json::to_value(params).unwrap()),
                 "pairing_conflict"
             );
             unchanged(&path, &before);
@@ -194,7 +194,7 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -218,12 +218,11 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
         let before = std::fs::read(&path).unwrap();
         let journal_before = receiver_effects(&namespace);
         let close = client
-            .call_response_or_close("phone.authorize", params)
+            .call_response_or_close("phones.authorize", params)
             .expect_err("revocation closes the socket");
-        let reason =
-            nessa_protocol::product_contract::generated::SessionCloseReason::CredentialRevoked;
+        let reason = nessa_product_values::shapes::ConnectionCloseReason::CredentialRevoked;
         assert_eq!(u16::from(close.code), reason.web_socket_code());
-        let termination: nessa_protocol::product::generated::SessionTermination =
+        let termination: nessa_product_values::shapes::ConnectionEnded =
             serde_json::from_str(&close.reason).unwrap();
         assert_eq!(termination.code, reason);
         assert!(!termination.retryable);
@@ -245,7 +244,7 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
     let receivers = inputs.receivers.clone();
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -257,7 +256,7 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
     let initial = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 66);
-        client.ok("phone.authorize", params)
+        client.ok("phones.authorize", params)
     });
     let device = CredentialId::new(initial["credentialId"].as_str().unwrap()).unwrap();
     let original = receivers.binding(&device).unwrap().unwrap();
@@ -290,7 +289,7 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
     let journal_before = receiver_effects(&namespace);
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
-        assert_eq!(client.refused("phone.status",json!({"requestId":initial["original"]["requestId"],"originalDigest":initial["originalDigest"]})),"pairing_unavailable");
+        assert_eq!(client.refused("phones.getAuthorization",json!({"ofRequestId":initial["original"]["requestId"],"originalDigest":initial["originalDigest"]})),"unavailable");
     });
     unchanged(&path, &before);
     assert_eq!(receiver_effects(&namespace), journal_before);

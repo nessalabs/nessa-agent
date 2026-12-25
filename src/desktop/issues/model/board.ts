@@ -95,7 +95,7 @@ export function syncText(sync: {
 
 export function refusalText(code: string | undefined): string {
   switch (code) {
-    case "issue_stale":
+    case "revision_moved":
       return "It changed since you moved it. It is back where it is now."
     case "issue_status_move":
       return "That move does not exist from there."
@@ -103,21 +103,23 @@ export function refusalText(code: string | undefined): string {
       return "It is closed."
     case "issue_mirror_field":
       return "GitHub owns that."
-    case "issue_not_permitted":
+    case "not_allowed":
       return "You no longer have this project."
     case "issue_project_not_found":
       return "This project was deleted."
-    case "issue_thread_not_found":
+    case "session_not_found":
       return "That thread is gone."
-    case "issue_thread_not_started":
+    case "session_not_started":
       return "Its agent could not start a thread. Nothing changed."
-    case "issue_too_many_helpers":
+    case "issue_helper_limit_reached":
       return "It already has 16 helpers."
     case "issues_not_offered":
+    case "not_supported":
       return "This gateway does not keep tasks."
     case "not_movable":
       return "The board changed while you chose. Nothing was moved."
-    case "issues_unavailable":
+    case "unavailable":
+    case "busy":
       return "The gateway could not read its tasks."
     case undefined:
       return "The gateway did not answer. Nothing was sent again."

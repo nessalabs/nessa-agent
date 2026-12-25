@@ -1,13 +1,10 @@
-//! `owner.choices` and `owner.people` against a real registry: the caller
-//! first, then each group their closure reaches, and people only for an
-//! owner listed.
-use super::super::groups::tests::{call, code, registry};
-use super::super::socket::route_fixture::{fixture, snapshot_with};
-use super::*;
+use super::groups::{call, code, registry, with_people_area};
+use super::socket::route_fixture::{fixture, snapshot_with};
+use super::state::ProductRouteState;
 use nessa_auth::application::ports::CredentialEvidence;
-use nessa_auth::application::session::AuthenticateSession;
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{MembershipRole, MembershipStatus};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// An admin's session that may also write conversations, as a window's does.
 async fn session(
@@ -17,15 +14,14 @@ async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::owner(),
     );
-    let mut state = state.with_groups(
-        store.clone(),
-        crate::product::groups::tests::owning_nothing(),
-        store.clone(),
-    );
+    let state = state
+        .with_groups(store.clone(), store.clone())
+        .with_people(store.clone());
+    let mut state = with_people_area(state, None);
     state.reads.conversation_access = Some(std::sync::Arc::new(
-        crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
+        nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
             .with_groups(store),
     ));
@@ -48,25 +44,25 @@ async fn session(
 async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(registry(&directory)).await;
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let revision = listed["revision"].as_u64().unwrap();
     let design = call(
         &state,
         &session,
-        "group.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        "groups.create",
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
     let added = call(
         &state,
         &session,
-        "group.addMember",
+        "groups.addMember",
         json!({
-            "revision": design["revision"],
+            "ifRevision": design["revision"],
             "groupId": design["groupId"],
             "membershipId": "reader-membership",
         }),
@@ -74,12 +70,12 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     .await
     .unwrap();
 
-    let choices = call(&state, &session, "owner.choices", Value::Null)
+    let choices = call(&state, &session, "owners.list", Value::Null)
         .await
         .unwrap();
     assert_eq!(choices["revision"], added["revision"]);
     assert_eq!(
-        choices["owners"],
+        choices["items"],
         json!([
             {"owner": {"kind": "person", "id": "principal"}, "name": null, "people": 1},
             {"owner": {"kind": "group", "id": root}, "name": "Everyone", "people": 2},
@@ -90,7 +86,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let everyone = call(
         &state,
         &session,
-        "owner.people",
+        "owners.listPeople",
         json!({"owner": {"kind": "group", "id": root}}),
     )
     .await
@@ -98,7 +94,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     assert_eq!(
         everyone,
         json!({
-            "people": [
+            "items": [
                 {"principalId": "principal", "displayName": "Ada", "you": true},
                 {"principalId": "reader", "displayName": "Grace", "you": false},
             ],
@@ -108,13 +104,13 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let yours = call(
         &state,
         &session,
-        "owner.people",
+        "owners.listPeople",
         json!({"owner": {"kind": "person", "id": "principal"}}),
     )
     .await
     .unwrap();
     assert_eq!(
-        yours["people"],
+        yours["items"],
         json!([{"principalId": "principal", "displayName": "Ada", "you": true}])
     );
 
@@ -123,17 +119,25 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         json!({"kind": "person", "id": "reader"}),
     ] {
         assert_eq!(
-            code(call(&state, &session, "owner.people", json!({ "owner": owner })).await),
-            "forbidden",
+            code(
+                call(
+                    &state,
+                    &session,
+                    "owners.listPeople",
+                    json!({ "owner": owner })
+                )
+                .await
+            ),
+            "not_allowed",
             "{owner} is not an owner the caller is in"
         );
     }
     assert_eq!(
-        code(call(&state, &session, "owner.choices", json!({"extra": 1})).await),
+        code(call(&state, &session, "owners.list", json!({"extra": 1})).await),
         "invalid_request"
     );
     assert_eq!(
-        code(call(&state, &session, "owner.people", json!({})).await),
+        code(call(&state, &session, "owners.listPeople", json!({})).await),
         "invalid_request"
     );
 }
@@ -155,9 +159,9 @@ impl crate::conversation::application::ConversationAccessPolicyEvaluator for Ref
 async fn who_reaches_an_owner_is_the_access_policys_to_show() {
     let directory = tempfile::tempdir().unwrap();
     let (mut state, session) = session(registry(&directory)).await;
-    let root = call(&state, &session, "group.list", json!({}))
+    let root = call(&state, &session, "groups.list", json!({}))
         .await
-        .unwrap()["groups"][0]["id"]
+        .unwrap()["items"][0]["groupId"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -167,8 +171,16 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
         json!({"kind": "person", "id": "principal"}),
     ] {
         assert_eq!(
-            code(call(&state, &session, "owner.people", json!({ "owner": owner })).await),
-            "forbidden",
+            code(
+                call(
+                    &state,
+                    &session,
+                    "owners.listPeople",
+                    json!({ "owner": owner })
+                )
+                .await
+            ),
+            "not_allowed",
             "{owner} is reached through the closure, but the policy refuses it"
         );
     }
@@ -178,51 +190,11 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
             call(
                 &state,
                 &session,
-                "owner.people",
+                "owners.listPeople",
                 json!({"owner": {"kind": "group", "id": root}})
             )
             .await
         ),
-        "temporarily_unavailable"
+        "unavailable"
     );
-}
-
-#[test]
-fn the_largest_people_and_team_pages_fit_one_frame() {
-    use nessa_protocol::product::generated::{
-        OwnerPeopleResult, OwnerPerson, ShareCandidateTeam, ShareCandidatesResult,
-    };
-    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-    let escaped = "\\".repeat(256);
-    let person = || OwnerPerson {
-        principal_id: escaped.clone(),
-        display_name: Some("\u{1F600}".repeat(64)),
-        you: false,
-    };
-    let team = || ShareCandidateTeam {
-        id: escaped.clone(),
-        name: "\u{1F600}".repeat(64),
-        people: u64::MAX,
-    };
-    let (people, complete) =
-        super::within_frame((0..300).map(|_| person()).collect(), 128, super::FRAME_ROOM);
-    assert!(!complete);
-    assert!(!people.is_empty());
-    let page = OwnerPeopleResult { people, complete };
-    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
-    let (teams, _) = super::within_frame(
-        (0..300).map(|_| team()).collect(),
-        256,
-        super::FRAME_ROOM / 2,
-    );
-    let room = super::FRAME_ROOM - serde_json::to_vec(&teams).unwrap().len();
-    let (people, _) = super::within_frame((0..300).map(|_| person()).collect(), 128, room);
-    let page = ShareCandidatesResult {
-        people,
-        teams,
-        complete: false,
-    };
-    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
-    let (all, complete) = super::within_frame(vec![1_u8; 3], 128, super::FRAME_ROOM);
-    assert_eq!((all.len(), complete), (3, true));
 }

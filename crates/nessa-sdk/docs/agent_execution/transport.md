@@ -115,7 +115,7 @@ delivery time. With no execution timeout, the one-second write bound still appli
 Actual write failures still require cleanup because partial delivery is uncertain.
 
 Every one of these deadlines, and the audit record's bound, is a moment on
-`AcpConfig::clock` (`infrastructure::clock`): composition supplies
+`AcpConfig::clock` (`clock`): composition supplies
 `RuntimeClock`, and tests a clock that moves only when the test moves it, so a
 deadline passes exactly where a test says and never because the machine was
 slow. Waiting for the process to exit and reaping it stay on real time, since
@@ -232,7 +232,7 @@ port migration remains separate work.
 | Spends the cooperative budget and returns success | Reached in the same poll | Success; operation is polled first |
 | Still pending when its caller is dropped | Not reached | Drop the audit future; no acknowledged audit |
 
-Regression owner: `tests/infrastructure/acp/executions/worker/audit_deadlines.rs`.
+Regression owner: `nessa-acp/tests/acp/executions/worker/audit_deadlines.rs`.
 
 Cooperative shutdown starts one `shutdown_grace` deadline. Initial cancellation,
 fallback cancellation after failure, and waiting for process exit consume that same

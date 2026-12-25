@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! PhoneOutbox::open --> schema.sql
-//! send params ------> conversation.send / conversation.receipt
+//! send params ------> sessions.send / sessions.getReceipt
 //! ```
 //!
 //! Arrows are calls. The session adapter asks those two methods and does not

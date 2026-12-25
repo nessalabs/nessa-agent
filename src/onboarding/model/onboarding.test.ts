@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
 import {
@@ -462,13 +462,13 @@ describe("going back a step", () => {
 describe("agent descriptions in snapshot order", () => {
   const answer = (gatewayEpoch: string, snapshotId: number, names: string[]) =>
     ({
-      ...(described as AgentsDescribeResult),
+      ...(described as AgentsListDetailsResult),
       gatewayEpoch,
       snapshotId,
-      agents: (described as AgentsDescribeResult).agents.filter((agent) =>
+      items: (described as AgentsListDetailsResult).items.filter((agent) =>
         names.includes(agent.name),
       ),
-    }) satisfies AgentsDescribeResult
+    }) satisfies AgentsListDetailsResult
 
   it("drops an older snapshot's answer that lands after a newer one", () => {
     learnAgents(answer("order-a", 4, ["claude", "codex"]))

@@ -1,4 +1,4 @@
-import { errorCode } from "@nessa/client"
+import { errorCode } from "@nessa/client/internal"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
 import "./error-code.css"
 

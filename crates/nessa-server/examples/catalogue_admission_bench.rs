@@ -1,38 +1,6 @@
-//! Time per-entry access admission on a paired reader's catalogue and on
-//! the owner's list, against the same reads with admission bypassed. Not run
-//! in CI.
-//!
-//! ```text
-//! cargo run --release -p nessa-server --example catalogue_admission_bench -- \
-//!     [--sizes 500,5000] [--repeats 20] [--evaluations 20000]
-//! ```
-//!
-//! For each size N it seeds a throwaway `LocalConversationStore` with N of
-//! one owner's conversations, each with a summary and shared with one
-//! receiver (Read and Comment in turn, every tenth one then deleted), and
-//! then:
-//!
-//! - reads the receiver's whole catalogue manifest through
-//!   `NessaCatalogueSource`, the adapter behind
-//!   `conversation.catalogueManifest`, page by page at the published page
-//!   size, once with each entry admitted by the checked-in Cedar policy and
-//!   once by an evaluator that allows everything (admission bypassed), and
-//!   reports p50/p99 per page and the evaluations each page asked;
-//! - lists the owner's conversations as `ConversationService::list` does at
-//!   its bound (the store's listing, one past `MAX_LISTED_CONVERSATIONS`,
-//!   then `OwnerAccess::admits_each`), with Cedar, with admission bypassed,
-//!   and asking Cedar row by row as the list did before. The service itself
-//!   is not built: its environment is crate-private, and the list's own work
-//!   past admission (live state of open conversations) is none here.
-//!
-//! Finally it times single Cedar evaluations of `catalogue.entry` and
-//! `conversation.act`. The report is plain text on stdout; diagnostics go
-//! to stderr.
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
-    ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
 };
 use nessa_server::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject, CatalogueEntryAccess,
@@ -44,13 +12,15 @@ use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
-use nessa_server::conversation::infrastructure::{
-    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
+use nessa_session_view::domain::{
+    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
+    ConversationId, ConversationModelId, ConversationSummary,
 };
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, ManifestRequest, MAX_CATALOGUE_ENTRIES,
 };
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_types::agents::AgentId;
 use std::error::Error;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;

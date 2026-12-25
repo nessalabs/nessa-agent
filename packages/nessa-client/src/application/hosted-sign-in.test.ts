@@ -341,7 +341,7 @@ describe("hosted sign-in", () => {
     expect(await first.tokens()).toBeUndefined()
   })
 
-  it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {
+  it("keeps a session fresh: refresh at the provider, then connection.refresh", async () => {
     const { fetcher } = provider()
     const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
     await signIn.hold({ token: jwt(1_000), refreshToken: "r", expiresAt: 1_000 })
@@ -349,7 +349,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })
@@ -376,7 +376,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })

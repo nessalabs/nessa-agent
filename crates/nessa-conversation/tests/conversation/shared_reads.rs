@@ -1,7 +1,7 @@
 //! A chat shared with a person (phase 8A): they read it as a follower, so
 //! the read never opens its agent, and every command stays the owner's.
+use super::super::*;
 use super::shared_use::SharedToolCall;
-use super::*;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,
     ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
@@ -9,12 +9,12 @@ use crate::application::{
 };
 use crate::conversation_test_support::fixture_with_policy;
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_agent_domain::agent_execution::executions::{Initiator, SharedInitiator};
+use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::{Initiator, SharedInitiator};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -124,9 +124,7 @@ async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_
 #[tokio::test]
 async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
     use crate::conversation_test_support::{bind_memory_artifacts, publish_named};
-    use nessa_sdk::application::agent_execution::{
-        permissions::ActionContext, sessions::ArtifactId,
-    };
+    use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
     let policy = CedarConversationAccessPolicy::new()
         .unwrap()
         .with_groups(Arc::new(Members))
@@ -142,7 +140,7 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
         )
         .await
         .unwrap();
-    let record = super::super::load_conversation(service.inner.metadata.as_ref(), &id)
+    let record = super::super::super::load_conversation(service.inner.metadata.as_ref(), &id)
         .await
         .unwrap()
         .unwrap();
@@ -485,7 +483,9 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
         "a comment share's note is saved and never passed to the agent"
     );
 
-    let writing = Arc::clone(&service.inner.share_guard).write_owned().await;
+    let writing = Arc::clone(&service.inner.sharing.share_guard)
+        .write_owned()
+        .await;
     let waiting = {
         let service = service.clone();
         let id = id.clone();
@@ -565,7 +565,7 @@ impl crate::application::AgentBillings for OnApiKey {
         &self,
         _: Option<&ConversationId>,
         _: &nessa_auth::domain::Owner,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<crate::application::AgentBilling, AccessError> {
         Ok(crate::application::AgentBilling::ApiKey)
     }
@@ -606,7 +606,7 @@ async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_gua
     let hold = service.shared_effect(&id, &shared).await.unwrap();
     assert!(hold.is_some());
     let write = {
-        let guard = Arc::clone(&service.inner.share_guard);
+        let guard = Arc::clone(&service.inner.sharing.share_guard);
         tokio::spawn(async move { drop(guard.write_owned().await) })
     };
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;

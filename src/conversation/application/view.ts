@@ -17,6 +17,8 @@ import type { AgentPart } from "../model/types"
 import type { OwnerAskView } from "../model/owner-ask"
 /** Authorized bounded gateway projection. It does not own execution scheduling. */
 export type ConversationView = {
+  agent: string
+  model: string
   runtime?: ConversationRuntime
   /** The latest lease, absent before any was recorded. */
   lease?: ConversationLease
@@ -34,7 +36,7 @@ export type ConversationView = {
    * Records this read could not apply, oldest first. Each is one line in the
    * transcript. Empty when every record applied.
    */
-  unreadable: { id: string; afterExecutionId?: string }[]
+  unreadable: { id: string; afterTurnId?: string }[]
   /**
    * More records could not be read than `unreadable` lists. The transcript
    * ends with one line for that.
@@ -57,20 +59,22 @@ export type ConversationView = {
    * Shared by every conversation. Absent on a view that did not say.
    */
   usageLimitAutoContinue?: boolean
-  conversationId: string
+  sessionId: string
   revision: string
   queueComplete: boolean
   /** Physical committed history status, separate from the bounded display window. */
   transcriptState: ConversationTranscriptState
   truncated: boolean
   messages: {
-    executionId: string
+    turnId: string
     steeringTarget?: string
     steeringOffset?: number
     parts: AgentPart[]
     userText: string
     agent?: AgentSource
     plugin?: string
+    mcpApp?: { server: string }
+    notSent?: boolean
     /** Images sent with this turn, by reference. The view never carries bytes. */
     attachments: ImageReference[]
     /** Files this turn pointed the agent at, by path. */
@@ -88,7 +92,7 @@ export type ConversationView = {
     status: string
   }[]
   pending: {
-    executionId: string
+    turnId: string
     text: string
     agent?: AgentSource
     plugin?: string
@@ -101,12 +105,12 @@ export type ConversationView = {
    * Reviews the view lists whose content has not been read yet: no answer
    * is offered on one until it has. `failed` while a read is being retried.
    */
-  reviewsWaiting: { review: string; toolName: string; failed: boolean }[]
+  reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
   /** Waiting reviews, each read whole from its live owner. */
   permissions: {
     /** The key the view lists it under; an answer names it. */
-    review: string
-    executionId: string
+    reviewId: string
+    turnId: string
     permissionId: string
     toolName: string
     /** The whole input, read from the review\'s live owner. */
@@ -132,15 +136,15 @@ export type ConversationView = {
    * Questions the view lists whose content has not been read yet: no answer
    * is offered to one until it has. `failed` while a read is being retried.
    */
-  questionsWaiting: { question: string; message: string; failed: boolean }[]
+  questionsWaiting: { questionSetId: string; message: string; failed: boolean }[]
   /**
    * Questions the agent is waiting on, each read whole from its live owner.
    * Nothing is authorised by answering.
    */
   questions: {
     /** The key the view lists it under; an answer names it. */
-    question: string
-    executionId: string
+    questionSetId: string
+    turnId: string
     questionId: string
     message: string
     questions: {
@@ -154,7 +158,7 @@ export type ConversationView = {
     }[]
   }[]
   tools: {
-    executionId: string
+    turnId: string
     toolId: string
     title: string
     /** What the call does, as the provider categorised it; empty until it says. */
@@ -191,8 +195,8 @@ export type ConversationView = {
 }
 
 export type SubmissionReceipt = {
-  readonly conversationId: string
-  readonly executionId: string
+  readonly sessionId: string
+  readonly turnId: string
   readonly disposition: string
 }
 
@@ -213,7 +217,7 @@ export type ConversationListing = {
  */
 export type ConversationSummary = {
   /** The gateway's identity for the conversation, not a tab id. */
-  conversationId: string
+  sessionId: string
   /** Derived by the gateway from the first message; null before anything was said. */
   title: string | null
   /** The last thing said, as one plain line; null when there is none on record. */

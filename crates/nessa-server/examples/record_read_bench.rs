@@ -1,49 +1,23 @@
-//! Time cold and warm record reads through the gateway's record read adapter,
-//! and the SDK saves that wrote them. Not run in CI.
-//!
-//! ```text
-//! cargo run --release -p nessa-server --example record_read_bench -- \
-//!     [--sizes 20,200,2000] [--turns-per-save 1] [--assistant-bytes N]
-//! ```
-//!
-//! For each conversation size N (messages; half user, half assistant, with
-//! realistic lengths, or every answer `--assistant-bytes` long) it writes one
-//! session through the public SDK `RecordStorage` lease, one save per
-//! `--turns-per-save` turns, timing each save. It then shuts that storage down
-//! and opens a fresh one on the same files, as a gateway restart does, and reads
-//! through `NessaRecordReadSource`, the adapter behind `conversation.recordsHead`
-//! and `conversation.recordsPage`, without the socket or admission in front of
-//! it. Reads repeat immediately while the answer is `source_preparing`; the
-//! example never sleeps between them, so the cold numbers are gateway work, not
-//! a client's poll interval. A first page at that head follows, then warm head
-//! and page repeats.
-//!
-//! The report is one JSON document on stdout; diagnostics go to stderr.
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReceiverReadScope};
+use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::{
-    application::agent_execution::{
-        executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
-        permissions::ActionContext,
-        providers::ProviderIdentity,
-        sessions::{
-            InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage,
-            SubmissionAcknowledgement,
-        },
+    executions::{
+        ExecutionEvent, ExecutionId, ExecutionOutcome, ExecutionRequest, ExecutionUpdate,
+        Initiation, MessageChunk, SubmissionMode,
     },
-    domain::agent_execution::{
-        executions::{ExecutionId, ExecutionOutcome, Initiation, MessageChunk, SubmissionMode},
-        prompts::{PromptText, UserMessage},
-        sessions::{ExecutionSessionId, ProviderContext, SessionId},
+    permissions::ActionContext,
+    prompts::{PromptText, UserMessage},
+    providers::ProviderIdentity,
+    session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
+    sessions::{
+        ExecutionSessionId, InvocationRecord, ProviderContext, SessionChange, SessionId,
+        SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
-    infrastructure::session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
 };
-use nessa_server::conversation::{
-    application::{
-        RecordReadError, RecordReadLease, RecordReadOperation, RecordReadSource, RecordReadValue,
-    },
-    infrastructure::NessaRecordReadSource,
+use nessa_server::conversation::application::{
+    RecordReadError, RecordReadLease, RecordReadOperation, RecordReadSource, RecordReadValue,
 };
+use nessa_session_view::{domain::ConversationId, read_scope::ReceiverReadScope};
 use nessa_sync::replication::domain::{Id, PageRequest, Scope};
 use serde_json::{json, Value};
 use std::{
@@ -347,6 +321,7 @@ fn turn_record(
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
         cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),

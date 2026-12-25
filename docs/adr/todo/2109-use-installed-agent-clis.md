@@ -39,7 +39,7 @@ one snapshot of runtime rules (and, from P1-C, models and prices), compiled in
 as a baseline, tightened by an admin override, and later refreshed from a
 signed remote catalog. The product protocol drops `agents.install*`, adds
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`
-(Cedar action `runtime.manage`, an active admin), and every agent answer carries
+(Cedar action `agents.manage`, an active admin), and every agent answer carries
 the `snapshotId` it read and the `gatewayEpoch` of the process that answered.
 
 ## Alternatives considered
@@ -52,9 +52,6 @@ the `snapshotId` it read and the `gatewayEpoch` of the process that answered.
 - **Let Nessa run each vendor's updater.** Modelled (the runtime update page
   keeps the design) and deferred: it needs a maintenance fence around running
   chats and per-install-method writability checks, and alpha does not need it.
-- **A separate `runtime.manage` grant.** Every admin action already requires
-  an active admin holding `credential.manage`; a new grant would leave existing
-  admin credentials without it, and alpha does not migrate credentials.
 - **Every agent defined in JSON.** Rejected for the five shipped agents, whose
   differences are behaviour; a plain-ACP data kind behind per-host enablement
   is the later Phase 2.

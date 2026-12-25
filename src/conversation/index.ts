@@ -5,8 +5,6 @@
  *   queries/roster -> the Messages list joined to the open tabs
  * adapters/store -> supervised UI commands and stale-read fences; the gateway's
  *                   conversation list, paired catalogue follows, archive and delete (history.ts)
- * adapters/gateway -> injected NessaClient operations, attachment staging,
- *                     conversation and catalogue follows
  * ui -> transcript with sent-image tiles, exact permission choices, queue/stop/retry controls;
  *       the Messages list of every conversation written in; files the agent
  *       published, and referenced images, read back verified (held-files.tsx)
@@ -40,6 +38,13 @@ export { ConversationQueue } from "./ui/conversation-queue"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
+export {
+  AgentMarkdown,
+  AgentMessageMarkdown,
+  agentDocumentImage,
+  agentFileRenderers,
+  agentMarkdownElements,
+} from "./ui/agent-markdown"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 // A decision an agent asked the person: the panel's and the desktop window's card.
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
@@ -74,7 +79,11 @@ export { PublishedFiles, SaveButton as SavePublishedFile } from "./ui/published-
 export { heldFileReader } from "./adapters/gateway/held-files"
 export { shownNote } from "./adapters/gateway/notes"
 // Staging an image into a conversation: every surface that sends one uploads it here.
-export { stageFile, stageImage } from "./adapters/gateway/stage-image"
+export {
+  stageFile,
+  stageImage,
+  type UploadingClient,
+} from "./adapters/gateway/stage-image"
 export { sha256Digest } from "./adapters/browser/sha256"
 export { AttachmentStagingError } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
@@ -95,6 +104,9 @@ export {
 } from "./ui/unreadable-part"
 export {
   referencedContent,
+  nudgeList,
+  nudgeNames,
+  wordsAlone,
   historyExtent,
   historyNotices,
   placeNotes,
@@ -109,6 +121,7 @@ export {
 } from "./model"
 export { useConversation } from "./ui/use-conversation"
 
+export { composerChips } from "./ui/composer-chips"
 export { fromEditor, toEditor, pastedTextLabel } from "./ui/composer-content"
 
 export {

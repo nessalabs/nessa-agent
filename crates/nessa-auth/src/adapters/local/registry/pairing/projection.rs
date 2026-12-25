@@ -263,6 +263,9 @@ impl StoredPairing {
         // restore owns source/approval/key/digest agreement with the stored original.
         let record = self.restore(canonical)?;
         let original = self.owner_phone_request()?.ok_or(PairingError::Conflict)?;
+        if !self.still_signed() {
+            return Err(PairingError::Conflict);
+        }
         let (_, _, digest) = record
             .owner_phone_approval()
             .ok_or(PairingError::Conflict)?;
@@ -278,6 +281,22 @@ impl StoredPairing {
         self.history
             .iter()
             .any(|step| matches!(step.event, StoredEvent::Activate { .. }))
+    }
+    pub(super) fn still_signed(&self) -> bool {
+        self.owner_phone_original
+            .as_ref()
+            .is_none_or(StoredOwnerPhoneOriginal::still_signed)
+    }
+    pub(crate) fn still_given(
+        &self,
+        intent: &ConsentIntent,
+        metadata: &CredentialMetadataDto,
+    ) -> bool {
+        self.still_signed()
+            && intent
+                .grants()
+                .map(|grant| grant.action().as_str())
+                .eq(metadata.grants.iter().map(|grant| grant.action.as_str()))
     }
     pub(crate) fn credential_binding_matches(
         &self,
@@ -319,11 +338,9 @@ impl StoredPairing {
                 && credential.organization_id() == intent.resource().organization_id()
                 && metadata.audience_id == intent.audience().as_str()
                 && metadata.expires_at.is_none()
-                && metadata.grants.len() == intent.grants().count()
-                && metadata.grants.iter().zip(intent.grants()).all(|(stored, grant)| {
-                    stored.action == grant.action().as_str()
-                        && stored.resource.organization_id == grant.resource().organization_id().as_str()
-                        && stored.resource.id == grant.resource().id().as_str()
+                && metadata.grants.iter().all(|stored| {
+                    stored.resource.organization_id == intent.resource().organization_id().as_str()
+                        && stored.resource.id == intent.resource().id().as_str()
                 })
         })
     }

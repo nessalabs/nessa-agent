@@ -49,12 +49,12 @@ export default story(
       const ownerA = sessionA.client
       const ownerB = sessionB.client
 
-      const beforeA = await ownerA.enterprise.status()
-      const beforeB = await ownerB.enterprise.status()
-      const keysA = await ownerA.org.keys()
-      const keysB = await ownerB.org.keys()
-      const keyA = keysA.keys[0]
-      const keyB = keysB.keys[0]
+      const beforeA = await ownerA.organization.getEnterprise()
+      const beforeB = await ownerB.organization.getEnterprise()
+      const keysA = await ownerA.organization.listKeys()
+      const keysB = await ownerB.organization.listKeys()
+      const keyA = keysA.items[0]
+      const keyB = keysB.items[0]
       assert.ok(keyA, "org A exposes a signing key")
       assert.ok(keyB, "org B exposes a signing key")
 
@@ -68,13 +68,17 @@ export default story(
         key: keyB,
         ofOne: beforeB.enterpriseId,
       })
-      const joinedA = await ownerA.enterprise.join({ token: inviteA.token })
+      const joinedA = await ownerA.organization.joinEnterprise({
+        token: inviteA.token,
+      })
       assert.equal(joinedA.state, "joined")
-      const joinedB = await ownerB.enterprise.join({ token: inviteB.token })
+      const joinedB = await ownerB.organization.joinEnterprise({
+        token: inviteB.token,
+      })
       assert.equal(joinedB.state, "joined")
 
       const statusA = await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.organization.getEnterprise(),
         (status) =>
           status.ofOne === false &&
           status.view.fresh &&
@@ -86,41 +90,42 @@ export default story(
       assert.ok(orgB, "org A sees sibling organization B")
 
       const freshSearch = await waitFor(
-        () => ownerA.enterprise.searchPeople({ query: "" }),
-        (page) => page.people.length > 0,
+        () => ownerA.organization.searchEnterprisePeople({ query: "" }),
+        (page) => page.items.length > 0,
         abort,
         "directory search lists joined people while the enterprise view is fresh",
       )
-      assert.ok(freshSearch.people.length > 0)
+      assert.ok(freshSearch.items.length > 0)
 
       await harness.authorityDown()
 
       const staleStatus = await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.organization.getEnterprise(),
         (status) => status.view.fresh === false,
         abort,
         "held enterprise view ages past maxAgeMs while authority is paused",
       )
       assert.ok(staleStatus.view.ageMs > staleStatus.view.maxAgeMs)
 
-      const ownChoices = await ownerA.channels.ownerChoices()
+      const ownChoices = await ownerA.organization.listOwners()
       assert.ok(
-        ownChoices.owners.length > 0,
+        ownChoices.items.length > 0,
         "own members keep working while the authority is unreachable",
       )
 
-      const { DirectoryErrorCode, NessaRpcError } = await nessaClient()
+      const { DirectoryErrorCode, Refusal } = await nessaClient()
       const isDirectoryViewTooOld = (error: unknown): boolean =>
-        error instanceof NessaRpcError &&
-        error.code === DirectoryErrorCode.DirectoryViewTooOld
+        error instanceof Refusal && error.code === DirectoryErrorCode.DirectoryViewTooOld
 
       await assert.rejects(
-        ownerA.enterprise.searchPeople({ query: "" }),
+        ownerA.organization.searchEnterprisePeople({ query: "" }),
         isDirectoryViewTooOld,
         "cross-organization people search is refused with directory_view_too_old",
       )
       await assert.rejects(
-        ownerA.enterprise.teams({ organization: orgB.organizationId }),
+        ownerA.organization.listEnterpriseTeams({
+          organization: orgB.organizationId,
+        }),
         isDirectoryViewTooOld,
         "cross-organization team listing is refused with directory_view_too_old",
       )
@@ -129,15 +134,17 @@ export default story(
       await harness.issueFreshViews()
 
       await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.organization.getEnterprise(),
         (status) => status.view.fresh === true,
         abort,
         "org A recovers a fresh signed view once the authority returns",
       )
 
-      const recovered = await ownerA.enterprise.searchPeople({ query: "" })
+      const recovered = await ownerA.organization.searchEnterprisePeople({
+        query: "",
+      })
       assert.ok(
-        recovered.people.length > 0,
+        recovered.items.length > 0,
         "cross-organization directory search recovers on the next signed view",
       )
     } finally {

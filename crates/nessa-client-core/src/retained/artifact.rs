@@ -17,9 +17,9 @@ use crate::read_only_sync::application::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::{HeldFile, MAX_HELD_FILE_BYTES};
 use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationId;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -293,17 +293,17 @@ fn file_step(step: FileStep) -> ArtifactFileStep {
 }
 
 /// A range that stayed busy through every retry is unreachable, the same
-/// outcome as a subscription that answers `temporarily_unavailable`.
+/// outcome as a follow that answers `busy`.
 /// `fetch_held_file` has already asked the range again for each busy pause.
 /// Every other recognized conversation product code stays that code: a
 /// released file, an unreadable artifact, a missing conversation, and any
-/// other code `artifact.read` is taught. They are not this device's authority
-/// being refused, so pinned status is not asked again. `forbidden` and
-/// `unauthorized` are not conversation codes and still use [`failure`].
+/// other code `artifacts.read` is taught. They are not this device's authority
+/// being refused, so pinned status is not asked again. `not_allowed` and
+/// `not_signed_in` are not conversation codes and still use [`failure`].
 pub(super) fn held_file_failure(error: GatewayError) -> ReadFailure {
     match error {
         GatewayError::HeldFile(HeldFileRefusal::Conversation(code)) => match code {
-            ConversationErrorCode::TemporarilyUnavailable => ReadFailure::Unreachable,
+            SessionErrorCode::Busy | SessionErrorCode::Unavailable => ReadFailure::Unreachable,
             code => ReadFailure::Product(code),
         },
         other => failure(other),

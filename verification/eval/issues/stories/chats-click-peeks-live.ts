@@ -13,6 +13,7 @@ import {
   openProjectTab,
   waitForFront,
 } from "../window/projects.ts"
+import { everyProject, newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -26,18 +27,18 @@ export default story(
       const id = await secondProject(client)
       for (const word of ["Beta", "Alpha"]) {
         const chatId = randomUUID()
-        await client.conversation.create({
-          conversationId: chatId,
+        await newChat(client, {
+          sessionId: chatId,
           agent: LEAD_AGENT,
-          channelId: id,
+          projectId: id,
         })
         await sendAndSettle(client, chatId, `Peek chat ${word}`, new Set(), abort)
       }
       return id
     })
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
-      return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
+      const listed = await everyProject(client)
+      return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page
@@ -56,7 +57,7 @@ export default story(
     await peek.waitFor({ timeout: 10_000 })
     assert.equal(await frontTab(page), "chats", "peeking must keep Chats in front")
     await page
-      .locator(".project-peek-chat .desktop-composer textarea")
+      .locator(".project-peek-chat .desktop-composer [data-composer-field]")
       .first()
       .waitFor({ timeout: 10_000 })
 

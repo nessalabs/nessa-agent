@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
 import { windowAgents } from "../model/onboarding"
@@ -254,12 +254,12 @@ describe("the readiness request deadline", () => {
 describe("learning agent descriptions from the gateway", () => {
   const answer = (gatewayEpoch: string, snapshotId: number) =>
     ({
-      ...(described as AgentsDescribeResult),
+      ...(described as AgentsListDetailsResult),
       gatewayEpoch,
       snapshotId,
-    }) satisfies AgentsDescribeResult
+    }) satisfies AgentsListDetailsResult
   type Stamp = { gatewayEpoch: string; snapshotId: number }
-  type Client = { agents: { describe(): Promise<AgentsDescribeResult> } }
+  type Client = { agents: { listDetails(): Promise<AgentsListDetailsResult> } }
 
   function harness() {
     let adopt: (client: Client) => void = () => undefined
@@ -287,11 +287,11 @@ describe("learning agent descriptions from the gateway", () => {
     }
   }
 
-  function answering(...answers: (AgentsDescribeResult | Error)[]) {
-    const pending: ((value: AgentsDescribeResult | Error) => void)[] = []
+  function answering(...answers: (AgentsListDetailsResult | Error)[]) {
+    const pending: ((value: AgentsListDetailsResult | Error) => void)[] = []
     const describe = vi.fn(
       () =>
-        new Promise<AgentsDescribeResult>((resolve, reject) => {
+        new Promise<AgentsListDetailsResult>((resolve, reject) => {
           const next = answers.shift()
           if (next) return next instanceof Error ? reject(next) : resolve(next)
           pending.push((value) =>
@@ -299,7 +299,7 @@ describe("learning agent descriptions from the gateway", () => {
           )
         }),
     )
-    return { client: { agents: { describe } }, describe, pending }
+    return { client: { agents: { listDetails: describe } }, describe, pending }
   }
 
   const held = (gatewayEpoch: string, snapshotId: number) =>

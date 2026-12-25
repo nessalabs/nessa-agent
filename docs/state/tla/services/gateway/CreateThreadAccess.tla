@@ -73,7 +73,7 @@ Admit(c) ==
 
 \* Creation: the first one saves the thread at the chosen access; a replay
 \* with the same arguments answers it (another access under the request is
-\* refused as request_conflict, since the access is in the creation's digest).
+\* refused as request_reused, since the access is in the creation's digest).
 Create(c) ==
     /\ pc[c] = "admitted"
     /\ IF made

@@ -14,7 +14,7 @@ describe("an artifact's title", () => {
 
   it("[LIBRARY-029|test|one-title-everywhere] is the heading as it was written, when there is one", () => {
     const title = "follow-up_notes v1.2"
-    const file = { name: "doc.md", title, mimeType: "text/markdown" }
+    const file = { name: "doc.md", title, mediaType: "text/markdown" }
     expect(artifactTitleOf(file)).toBe(title)
     const part: FilePart = {
       ...{ kind: "file", artifactId: "a", version: 1, digest: "d", size: 1 },

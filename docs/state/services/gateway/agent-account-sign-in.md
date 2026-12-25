@@ -17,13 +17,13 @@ summary: Proposed for phase 1 of several accounts per agent. Readiness is asked
 sources:
   - docs/design/agent-accounts.md
   - docs/state/tla/services/gateway/AgentAccountSignIn.tla
-  - crates/nessa-gateway/src/agents/domain/value_objects/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/application/readiness_cache.rs
-  - crates/nessa-gateway/src/agents/infrastructure/local.rs
-  - crates/nessa-gateway/src/agents/infrastructure/claude.rs
-  - crates/nessa-gateway/src/agents/infrastructure/credentialed_claude.rs
-  - crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs
+  - crates/nessa-gateway-machines/src/agents/domain/value_objects/sign_in_evidence.rs
+  - crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs
+  - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/local.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/claude.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/credentialed_claude.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/agent_credentials.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
 model:
@@ -150,7 +150,7 @@ to be signed in, since finding that out is its job. Each account is asked with
 its own environment, never the gateway's:
 
 - Claude: `claude auth status` with `CLAUDE_CONFIG_DIR` set to the account's
-  folder. It gives only yes or no and `loginExpiresAt`. Phase 1 first checks
+  folder. It gives only yes or no and `loginExpiresAtMs`. Phase 1 first checks
   that the CLI the harness ships has it.
 - Codex: `codex login status` with `CODEX_HOME` set to the account's folder.
 - An API key account: its own key exists in the Nessa keychain.

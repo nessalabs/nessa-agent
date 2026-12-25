@@ -1,4 +1,4 @@
-import type { VaultState, VaultStatus } from "@nessa/client"
+import type { VaultState, VaultStatus } from "@nessa/client/internal"
 /** Shared local-vault UI seam. Implementations retain the appropriate owner
  * connection, without exposing a key or any stored credential to the UI. */
 export interface VaultSource {
@@ -26,7 +26,7 @@ export interface VaultBiometrics {
   unlock(): Promise<VaultState>
   forget(): Promise<BiometricStatus>
 }
-export type { VaultState, VaultStatus } from "@nessa/client"
+export type { VaultState, VaultStatus } from "@nessa/client/internal"
 /** Why Touch ID did not unlock; the passphrase form is the way in after each. */
 export const biometricFailures = [
   "biometric_unavailable",
@@ -35,7 +35,8 @@ export const biometricFailures = [
   "biometric_missing",
 ] as const
 export type BiometricFailure = (typeof biometricFailures)[number]
-export type VaultFailure = import("@nessa/client").VaultErrorCode | BiometricFailure
+export type VaultFailure =
+  import("@nessa/client/internal").VaultErrorCode | "vault_forbidden" | BiometricFailure
 /** Only a known redacted code crosses the UI port. */
 export class VaultRefusal extends Error {
   constructor(readonly code: VaultFailure) {

@@ -1,6 +1,6 @@
 //! Which SDK session a conversation's agent runs in: the one rule.
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_conversation_core::ConversationId;
 
 /// The SDK session a conversation's agent runs in, named by the
 /// conversation's id. Every key the SDK is given for a conversation — its

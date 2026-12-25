@@ -1,20 +1,39 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRequestTooLargeError, NessaRpcError } from "@nessa/client"
-import { appSessions, type AppSessionClient, type AppSessions } from "./app-sessions"
+import {
+  NessaConnectionClosedError,
+  NessaRequestTooLargeError,
+  NessaRpcError,
+  NessaSessionUnavailableError,
+  type AppFollowTold,
+  type ConnectionState,
+} from "@nessa/client/internal"
+import {
+  appSessions,
+  AppSessionClosed,
+  type AppSessionClient,
+  type AppSessions,
+} from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
-import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
+import { frameBridge, isFollow, pressLastsMs, type After } from "./frame-bridge-driver"
 import { pickedCommands } from "./picked-commands"
 
 const shown = { view: "main", place: "pane" } as const
 
 const SECRET = "app-secret-never-posted"
 
+const staysConnected = {
+  connectionState: { status: "connected" },
+  onConnectionStateChange: () => () => {},
+} as const
+
 function world(issue?: () => Promise<{ credential: string }>) {
   const clients: {
     credential: string
     closed: boolean
     close: (error: Error) => void
+    turn: (state: ConnectionState) => void
+    tell: (told: AppFollowTold) => void
     calls: [string, unknown][]
   }[] = []
   let issued = 0
@@ -27,15 +46,34 @@ function world(issue?: () => Promise<{ credential: string }>) {
   )
   const connect = vi.fn(async (credential: string): Promise<AppSessionClient> => {
     const handlers: ((error: Error) => void)[] = []
+    const observers: ((state: ConnectionState) => void)[] = []
+    const followers: ((told: AppFollowTold) => void)[] = []
+    let connectionState: ConnectionState = { status: "connected" }
     const record = {
       credential,
       closed: false,
       close: (error: Error) => handlers.forEach((handler) => handler(error)),
+      turn: (state: ConnectionState) => {
+        connectionState = state
+        observers.forEach((observer) => observer(state))
+      },
+      tell: (told: AppFollowTold) => followers.forEach((follower) => follower(told)),
       calls: [] as [string, unknown][],
     }
     clients.push(record)
     return {
+      get connectionState() {
+        return connectionState
+      },
+      onConnectionStateChange: (observer) => {
+        observers.push(observer)
+        return () => {}
+      },
       appRelay: {
+        onFollowTold: (follower) => {
+          followers.push(follower)
+          return () => {}
+        },
         call: async (method, params) => {
           record.calls.push([method, params])
           return { method, credentialSeen: false }
@@ -77,7 +115,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("[APPREF-001|test|gateway-admits-before-the-window-shows] asks on the app's session before the window shows a reference", async () => {
     const { sessions, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    const reference = { kind: "chat", conversationId: "c1" }
+    const reference = { kind: "session", sessionId: "c1" }
     const shows: number[] = []
     const show = (id: number, code?: string) =>
       bridge.open(id, reference, () => {
@@ -87,13 +125,13 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     show(1)
     expect(shows).toEqual([])
     await settle()
-    expect(clients[0]?.calls).toEqual([["reference.open", reference]])
+    expect(clients[0]?.calls).toEqual([["window.show", reference]])
     expect(posted).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }])
     show(2, "not_focused")
     await settle()
     expect(posted.at(-1)).toMatchObject({ id: 2, error: { message: "not_focused" } })
     expect(shows).toEqual([1, 2])
-    bridge.heard({ id: 3, method: "reference.open", params: { ...reference } })
+    bridge.heard({ id: 3, method: "window.show", params: { ...reference } })
     await settle()
     expect(shows).toEqual([1, 2])
     show(4)
@@ -117,7 +155,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       noTabs,
     )
     bridge.opened((message) => posted.push(message))
-    bridge.open(1, { kind: "chat", conversationId: "c1" }, show)
+    bridge.open(1, { kind: "session", sessionId: "c1" }, show)
     await settle()
     expect(posted).toMatchObject([{ id: 1, error: { message: "not_found" } }])
     expect(show).not.toHaveBeenCalled()
@@ -126,15 +164,15 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("issues the app's credential, relays the call on the app's session, and posts the answer", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard({ id: 1, method: "issue.create", params: { title: "Help" } })
+    bridge.heard({ id: 1, method: "issues.create", params: { title: "Help" } })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(1)
-    expect(clients[0]?.calls).toEqual([["issue.create", { title: "Help" }]])
+    expect(clients[0]?.calls).toEqual([["issues.create", { title: "Help" }]])
     expect(posted).toEqual([
       {
         jsonrpc: "2.0",
         id: 1,
-        result: { method: "issue.create", credentialSeen: false },
+        result: { method: "issues.create", credentialSeen: false },
       },
     ])
     expect(JSON.stringify(posted)).not.toContain(SECRET)
@@ -144,8 +182,8 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     const { sessions, issueCredential, clients } = world()
     const one = frame(sessions, "a")
     const two = frame(sessions, "b")
-    one.bridge.heard({ id: 1, method: "issue.list", params: {} })
-    two.bridge.heard({ id: 1, method: "issue.list", params: {} })
+    one.bridge.heard({ id: 1, method: "issues.list", params: {} })
+    two.bridge.heard({ id: 1, method: "issues.list", params: {} })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(1)
     expect(clients).toHaveLength(1)
@@ -160,19 +198,34 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("answers a superseded session's calls as closed and opens again on the next call", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
     await settle()
     clients[0]?.close(new Error("credential revoked"))
-    bridge.heard({ id: 2, method: "issue.list", params: {} })
+    bridge.heard({ id: 2, method: "issues.list", params: {} })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(2)
     expect(posted).toHaveLength(2)
   })
 
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] sends no call the page gave up while the session opened, and answers one that was sent", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.create", params: { title: "Late" } })
+    bridge.heard({ id: 2, method: "issues.list", params: {} })
+    bridge.forgotten(1)
+    await settle()
+    expect(clients[0]?.calls).toEqual([["issues.list", {}]])
+    expect(posted).toMatchObject([{ id: 2 }])
+    bridge.heard({ id: 3, method: "issues.list", params: {} })
+    bridge.forgotten(3)
+    await settle()
+    expect(posted).toMatchObject([{ id: 2 }, { id: 3 }])
+  })
+
   it("never answers a document that has gone", async () => {
     const { sessions } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
     bridge.left()
     bridge.opened((message) => posted.push(message))
     await settle()
@@ -181,10 +234,10 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
 
   it("answers app_unavailable when the app is no longer installed", async () => {
     const { sessions, clients } = world(async () => {
-      throw new NessaRpcError("app_not_installed", "gone")
+      throw new NessaRpcError("plugin_not_installed", "gone")
     })
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard({ id: 7, method: "issue.create", params: {} })
+    bridge.heard({ id: 7, method: "issues.create", params: {} })
     await settle()
     expect(clients).toHaveLength(0)
     expect(posted).toEqual([
@@ -194,7 +247,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
         error: {
           code: -32000,
           message: "app_unavailable",
-          data: { code: "app_unavailable" },
+          data: { code: "app_unavailable", applied: "no" },
         },
       },
     ])
@@ -205,10 +258,12 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       gateway: { issueCredential: async () => ({ credential: "x" }) as never },
       connect: async () => ({
         appRelay: {
+          onFollowTold: () => () => {},
           call: async () => {
-            throw new NessaRpcError("forbidden", "no")
+            throw new NessaRpcError("not_allowed", "no")
           },
         },
+        ...staysConnected,
         onClose: () => () => {},
         close: () => {},
       }),
@@ -217,7 +272,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     const refused = frameBridge("student-workspace", shown, refusing, "b", noTabs)
     const answers: unknown[] = []
     refused.opened((message) => answers.push(message))
-    refused.heard({ id: "x", method: "issue.create", params: { startLead: {} } })
+    refused.heard({ id: "x", method: "issues.create", params: { startLead: {} } })
     await settle()
     expect(answers).toEqual([
       {
@@ -225,8 +280,8 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
         id: "x",
         error: {
           code: -32000,
-          message: "forbidden",
-          data: { code: "forbidden", message: "no" },
+          message: "not_allowed",
+          data: { code: "not_allowed", message: "no", applied: "unknown" },
         },
       },
     ])
@@ -257,21 +312,23 @@ describe("what a page's client needs of the bridge", () => {
       gateway: { issueCredential: async () => ({ credential: SECRET }) as never },
       connect: async () => ({
         appRelay: {
+          onFollowTold: () => () => {},
           call: async (_method, _params, deadline) => {
             deadlines.push(deadline)
             return {}
           },
         },
+        ...staysConnected,
         onClose: () => () => {},
         close: () => {},
       }),
       requestId: () => "r",
     })
     const { bridge } = frame(sessions, "a")
-    bridge.heard({ id: 1, method: "conversation.create", params: {}, atLeastMs: 9_000 })
+    bridge.heard({ id: 1, method: "sessions.create", params: {}, atLeastMs: 9_000 })
     await settle()
-    bridge.heard({ id: 2, method: "conversation.create", params: {}, atLeastMs: 8_000 })
-    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    bridge.heard({ id: 2, method: "sessions.create", params: {}, atLeastMs: 8_000 })
+    bridge.heard({ id: 3, method: "issues.list", params: {} })
     await settle()
     expect(deadlines).toEqual([{ atLeastMs: 9_000 }, { atLeastMs: 8_000 }, undefined])
   })
@@ -279,10 +336,10 @@ describe("what a page's client needs of the bridge", () => {
   it("[PAGECLIENT-003|test|refusal-reaches-the-page] posts the gateway's message and details beside the code", async () => {
     const { bridge, posted } = answering(() =>
       Promise.reject(
-        new NessaRpcError("app_record_conflict", "Changed", { revision: 7 }),
+        new NessaRpcError("revision_moved", "Changed", { revision: 7 }, "r", "no"),
       ),
     )
-    bridge.heard({ id: 1, method: "record.write", params: {} })
+    bridge.heard({ id: 1, method: "records.set", params: {} })
     await settle()
     expect(posted).toEqual([
       {
@@ -290,11 +347,12 @@ describe("what a page's client needs of the bridge", () => {
         id: 1,
         error: {
           code: -32000,
-          message: "app_record_conflict",
+          message: "revision_moved",
           data: {
-            code: "app_record_conflict",
+            code: "revision_moved",
             message: "Changed",
             details: { revision: 7 },
+            applied: "no",
           },
         },
       },
@@ -303,12 +361,30 @@ describe("what a page's client needs of the bridge", () => {
 
   it("[PAGECLIENT-003|test|refusal-reaches-the-page] says a request was too large, so the page does not ask it again", async () => {
     const { bridge, posted } = answering(() =>
-      Promise.reject(new NessaRequestTooLargeError("record.write", 70_000)),
+      Promise.reject(new NessaRequestTooLargeError("records.set", 70_000)),
     )
-    bridge.heard({ id: 1, method: "record.write", params: {} })
+    bridge.heard({ id: 1, method: "records.set", params: {} })
     await settle()
-    expect(posted).toMatchObject([{ error: { data: { code: "request_too_large" } } }])
+    expect(posted).toMatchObject([
+      { error: { data: { code: "request_too_large", applied: "no" } } },
+    ])
   })
+
+  it.each([
+    [new NessaConnectionClosedError(1006, "lost"), "app_session_closed", "unknown"],
+    [new AppSessionClosed(), "app_session_closed", "no"],
+    [new NessaSessionUnavailableError(), "unavailable", "no"],
+    [new NessaRpcError("busy", "Busy"), "busy", "unknown"],
+    [new Error("timed out"), "unavailable", "unknown"],
+  ] as const)(
+    "[PAGECLIENT-008|test|refusal-says-applied] says of %s whether it may have happened",
+    async (cause, code, applied) => {
+      const { bridge, posted } = answering(() => Promise.reject(cause))
+      bridge.heard({ id: 1, method: "records.set", params: {} })
+      await settle()
+      expect(posted).toMatchObject([{ error: { data: { code, applied } } }])
+    },
+  )
 })
 
 describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
@@ -318,7 +394,7 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     error: {
       code: -32000,
       message: "too_many_requests",
-      data: { code: "too_many_requests" },
+      data: { code: "too_many_requests", applied: "no" },
     },
   })
 
@@ -332,7 +408,7 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     )
     const { bridge, posted } = frame(sessions, "a")
     for (let id = 0; id < 1_000; id++)
-      bridge.heard({ id: id, method: "issue.list", params: { id } })
+      bridge.heard({ id: id, method: "issues.list", params: { id } })
     expect(posted).toEqual(
       Array.from({ length: 1_000 - pendingLimit }, (_, at) => tooMany(pendingLimit + at)),
     )
@@ -340,12 +416,12 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     await settle()
     expect(clients[0]?.calls).toHaveLength(pendingLimit)
     expect(posted).toHaveLength(1_000)
-    bridge.heard({ id: 1_000, method: "issue.list", params: {} })
+    bridge.heard({ id: 1_000, method: "issues.list", params: {} })
     await settle()
     expect(posted.at(-1)).toEqual({
       jsonrpc: "2.0",
       id: 1_000,
-      result: { method: "issue.list", credentialSeen: false },
+      result: { method: "issues.list", credentialSeen: false },
     })
   })
 
@@ -353,10 +429,110 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     const { sessions } = world(() => new Promise(() => {}))
     const { bridge, posted } = frame(sessions, "a")
     const half = "x".repeat(retainedBytesLimit / 2)
-    bridge.heard({ id: 1, method: "issue.create", params: { body: half } })
+    bridge.heard({ id: 1, method: "issues.create", params: { body: half } })
     expect(posted).toEqual([])
-    bridge.heard({ id: 2, method: "issue.create", params: { body: half } })
+    bridge.heard({ id: 2, method: "issues.create", params: { body: half } })
     expect(posted).toEqual([tooMany(2)])
+  })
+})
+
+describe("a session that reconnects (PLUGIN-015)", () => {
+  const lost = new NessaConnectionClosedError(1012, "restarting")
+  const reconnecting = { status: "reconnecting", attempt: 1, error: lost } as const
+  const closedWith = (id: number, applied: string) =>
+    expect.objectContaining({
+      id,
+      error: expect.objectContaining({ data: { code: "app_session_closed", applied } }),
+    })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps a page's calls until it is back, and sends them on the same session", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.turn({ ...reconnecting, attempt: 2 })
+    bridge.heard({ id: 2, method: "issues.list", params: { again: true } })
+    await settle()
+    expect(posted).toHaveLength(1)
+    expect(clients[0]?.calls).toHaveLength(1)
+    clients[0]?.turn({ status: "connected" })
+    await settle()
+    expect(clients[0]?.calls[1]).toEqual(["issues.list", { again: true }])
+    expect(posted).toHaveLength(2)
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] answers at once for a call that was out, and once", async () => {
+    let settleCall: (value: unknown) => void = () => {}
+    let turn: (state: ConnectionState) => void = () => {}
+    const sessions = appSessions({
+      gateway: { issueCredential: async () => ({ credential: "x" }) as never },
+      connect: async () => ({
+        connectionState: { status: "connected" },
+        onConnectionStateChange: (observer) => {
+          turn = observer
+          return () => {}
+        },
+        appRelay: {
+          onFollowTold: () => () => {},
+          call: () => new Promise((resolve) => (settleCall = resolve)),
+        },
+        onClose: () => () => {},
+        close: () => {},
+      }),
+      requestId: () => "r",
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
+    await settle()
+    turn(reconnecting)
+    expect(posted).toEqual([closedWith(1, "unknown")])
+    settleCall({})
+    await settle()
+    expect(posted).toHaveLength(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] says a held call never left when the session does not come back", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    bridge.heard({ id: 2, method: "issues.create", params: {} })
+    clients[0]?.close(lost)
+    expect(posted.at(-1)).toEqual(closedWith(2, "no"))
+    bridge.heard({ id: 3, method: "issues.list", params: {} })
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps the first call when the client dropped before it was handed over", async () => {
+    const { sessions, connect, clients } = world()
+    const made = connect.getMockImplementation()
+    connect.mockImplementation(async (credential) => {
+      const client = await (made as NonNullable<typeof made>)(credential)
+      clients[0]?.turn(reconnecting)
+      return client
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
+    await settle()
+    expect(clients[0]?.calls).toEqual([])
+    clients[0]?.turn({ status: "connected" })
+    await settle()
+    expect(clients[0]?.calls).toHaveLength(1)
+    expect(posted).toHaveLength(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] closes the client when the last page leaves while it reconnects", async () => {
+    const { sessions, clients } = world()
+    const { bridge } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    bridge.end()
+    expect(clients[0]?.closed).toBe(true)
   })
 })
 
@@ -376,11 +552,13 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         connected.push(record)
         return {
           appRelay: {
+            onFollowTold: () => () => {},
             call: async (method) => {
               record.calls += 1
               return { method }
             },
           },
+          ...staysConnected,
           onClose: (handler) => {
             if (record.closed) handler(new Error("closed"))
             return () => {}
@@ -393,7 +571,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
       requestId: () => "r",
     })
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    bridge.heard({ id: 1, method: "issues.list", params: {} })
     await settle()
     expect(posted).toEqual([
       {
@@ -402,15 +580,19 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         error: {
           code: -32000,
           message: "app_session_closed",
-          data: { code: "app_session_closed" },
+          data: { code: "app_session_closed", applied: "no" },
         },
       },
     ])
-    bridge.heard({ id: 2, method: "issue.list", params: {} })
+    bridge.heard({ id: 2, method: "issues.list", params: {} })
     await settle()
     expect(issued).toBe(2)
     expect(connected[1]?.calls).toBe(1)
-    expect(posted[1]).toEqual({ jsonrpc: "2.0", id: 2, result: { method: "issue.list" } })
+    expect(posted[1]).toEqual({
+      jsonrpc: "2.0",
+      id: 2,
+      result: { method: "issues.list" },
+    })
   })
 })
 
@@ -418,7 +600,7 @@ describe("a command the person picked", () => {
   const page = { appId: "student-workspace", view: "main" }
   const picked = (conversationId: string) => ({
     id: "side-chat",
-    reference: { kind: "chat" as const, conversationId },
+    reference: { kind: "session" as const, sessionId: conversationId },
   })
   const told = (conversationId: string) => ({
     jsonrpc: "2.0",
@@ -511,33 +693,33 @@ describe("the app's own context", () => {
   const askedPage = { kind: "page", url: "https://example.com/" }
 
   it("[APPTAB-002|unit|opens-only-on-yes] opens the tab the gateway allowed, once, and forgets it when the page goes", async () => {
-    const { bridge, told } = pressedPage(async () => ({ opens: ["page", "chat"] }))
+    const { bridge, told } = pressedPage(async () => ({ opens: ["page", "session"] }))
     bridge.pressed()
-    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
+    bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     expect(told).toEqual([])
     await settle()
-    expect(told).toEqual([{ tab: askedPage, opens: ["page", "chat"] }])
+    expect(told).toEqual([{ tab: askedPage, opens: ["page", "session"] }])
     bridge.end()
     expect(told.at(-1)).toBe("ended")
   })
 
   it("[APPTAB-002|unit|refusal-names-why] tells the page and the person the gateway's reason", async () => {
     const { bridge, told, posted } = pressedPage(async () => {
-      throw new NessaRpcError("app_tab_not_its_own", "no")
+      throw new NessaRpcError("plugin_tab_not_its_own", "no")
     })
     bridge.pressed()
-    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
+    bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     await settle()
-    expect(told).toEqual(["app_tab_not_its_own"])
+    expect(told).toEqual(["plugin_tab_not_its_own"])
     expect(posted).toMatchObject([
-      { id: 1, error: { data: { code: "app_tab_not_its_own" } } },
+      { id: 1, error: { data: { code: "plugin_tab_not_its_own" } } },
     ])
   })
 
   it("[APPTAB-003|unit|unasked-is-quiet] refuses a tab nobody pressed for without telling the person", async () => {
     const calls: string[] = []
     const { bridge, told, posted } = pressedPage(async (method) => calls.push(method))
-    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
+    bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     await settle()
     expect(calls).toEqual([])
     expect(told).toEqual([])
@@ -563,7 +745,7 @@ describe("the app's own context", () => {
       { ms: pressLastsMs, stopped: false },
     ])
     timers[1]?.run()
-    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
+    bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     await settle()
     expect(posted).toMatchObject([
       { id: 1, error: { data: { code: "app_tab_needs_press" } } },
@@ -576,7 +758,7 @@ describe("the app's own context", () => {
   it("[APPTAB-002|unit|replaced-page-opens-nothing] opens nothing for a page that was replaced", async () => {
     const { bridge, told } = pressedPage(async () => ({ opens: ["page"] }))
     bridge.pressed()
-    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
+    bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     bridge.left()
     await settle()
     expect(told).toEqual(["dropped"])
@@ -634,4 +816,134 @@ describe("the app's own context", () => {
       told({ view: "aside", place: "pane", projectId: "ch_abcdefgh27" }),
     ])
   })
+})
+
+describe("following through the frame bridge (PAGECLIENT-011)", () => {
+  it("passes on as a follow only what a plugin may follow", () => {
+    expect(isFollow("records.follow")).toBe(true)
+    for (const method of ["records.list", "grants.follow", "sessions.answer", 7])
+      expect(isFollow(method)).toBe(false)
+  })
+
+  const revoked = new NessaConnectionClosedError(4002, "")
+  const lost = new NessaConnectionClosedError(1012, "restarting")
+  const reconnecting = { status: "reconnecting", attempt: 1, error: lost } as const
+  const follow = (id: string, followId: string) => ({
+    id,
+    method: "records.follow",
+    params: { followId, prefix: "todo/" },
+  })
+  const ended = (followId: string) => ({
+    jsonrpc: "2.0",
+    method: "nessa/follow",
+    params: { ended: true, payload: { followId, again: true } },
+  })
+
+  it("[PAGECLIENT-011|test|one-session-many-pages] gives each page its own changes under its own names", async () => {
+    const { sessions, clients } = world()
+    const one = frame(sessions, "one")
+    const two = frame(sessions, "two")
+    one.bridge.heard(follow("1", "f1"))
+    two.bridge.heard(follow("1", "f1"))
+    await settle()
+    const ids = clients[0]?.calls.map(
+      ([, params]) => (params as { followId: string }).followId,
+    )
+    expect(ids).toEqual(["one.0.f1", "two.0.f1"])
+    expect(clients[0]?.calls[0]?.[1]).toMatchObject({ prefix: "todo/" })
+    const payload = { followId: "two.0.f1", place: "7", change: { key: "todo/a" } }
+    clients[0]?.tell({ ended: false, payload })
+    clients[0]?.tell({ ended: false, payload: { followId: "gone.0.f1" } })
+    clients[0]?.tell({ ended: false, payload: { followId: "f1" } })
+    expect(one.posted).toHaveLength(1)
+    expect(two.posted.slice(1)).toEqual([
+      {
+        jsonrpc: "2.0",
+        method: "nessa/follow",
+        params: { ended: false, payload: { ...payload, followId: "f1" } },
+      },
+    ])
+  })
+
+  it("[PAGECLIENT-011|test|stops-when-it-goes] stops what a page followed when it is replaced or closed", async () => {
+    const { sessions, clients } = world()
+    const kept = frame(sessions, "kept")
+    const gone = frame(sessions, "gone")
+    kept.bridge.heard(follow("1", "f1"))
+    gone.bridge.heard(follow("1", "f1"))
+    await settle()
+    gone.bridge.left()
+    expect(clients[0]?.calls.at(-1)).toEqual(["follows.stop", { followId: "gone.0.f1" }])
+    gone.bridge.heard(follow("1", "f1"))
+    gone.bridge.end()
+    expect(clients[0]?.calls.slice(-2)).toEqual([
+      ["records.follow", { followId: "gone.1.f1", prefix: "todo/" }],
+      ["follows.stop", { followId: "gone.1.f1" }],
+    ])
+    expect(clients[0]?.closed).toBe(false)
+  })
+
+  it("[PAGECLIENT-011|test|ended-when-the-session-goes] tells a page its follow ended when the session drops", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(follow("1", "f1"))
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.close(lost)
+    expect(posted.slice(1)).toEqual([ended("f1")])
+  })
+
+  it("[PAGECLIENT-012|test|yields-while-it-reconnects] leaves the session to the window that took it while this one was away", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const nobody = () => false
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      sessions,
+      "a",
+      noTabs,
+      undefined,
+      undefined,
+      nobody,
+    )
+    bridge.opened(() => {})
+    bridge.heard(follow("1", "f1"))
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.close(new NessaRpcError("not_signed_in", "not_signed_in"))
+    bridge.heard(follow("2", "f2"))
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+    bridge.attended()
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([true, false])(
+    "[PAGECLIENT-012|test|yields-to-the-window-in-use] takes a revoked session back only where the person is (there: %s)",
+    async (there) => {
+      const { sessions, clients, issueCredential } = world()
+      const bridge = frameBridge(
+        "notes",
+        shown,
+        sessions,
+        "a",
+        noTabs,
+        undefined,
+        undefined,
+        () => there,
+      )
+      bridge.opened(() => {})
+      bridge.heard(follow("1", "f1"))
+      await settle()
+      clients[0]?.close(revoked)
+      bridge.heard(follow("2", "f2"))
+      await settle()
+      expect(issueCredential).toHaveBeenCalledTimes(there ? 2 : 1)
+      bridge.attended()
+      await settle()
+      expect(issueCredential).toHaveBeenCalledTimes(2)
+      expect(clients[1]?.calls).toHaveLength(1)
+    },
+  )
 })

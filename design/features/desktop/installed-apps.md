@@ -36,7 +36,7 @@ Sources, each quoted where a rule below rests on it:
   bytes and runs `nessa-app-host` is its own unit tests' and the Linux
   native smoke's, not these rules'.
 - What the gateway kept is read through the owner's client
-  (`apps.installed`, `apps.read`), and what it recorded through the apps
+  (`plugins.list`, `plugins.getPackage`), and what it recorded through the apps
   audit journal (`audit.apps`), as written.
 
 ## Requirements

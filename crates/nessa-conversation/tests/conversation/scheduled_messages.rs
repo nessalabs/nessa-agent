@@ -1,11 +1,12 @@
 //! Scheduler application and durable-adapter recovery regressions.
 
-use super::super::{mutation::SubmissionPermit, records::SelectionHeld};
+use super::super::super::{records::SelectionHeld, sending::mutation::SubmissionPermit};
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
+use nessa_agent_engine::handles::Phase;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use tokio::sync::Notify;
 
 #[test]
@@ -44,18 +45,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::executions::Initiation;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::commands::{
     CreationFuture, CreationReceipt, CreationStorage, CreationStorageError, CreationStorageLease,
     MutationFailure, MutationOutcome, MutationReceipt, MutationStage,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionStorage, StorageError, StorageFuture,
-};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
+use nessa_auth::application::ports::{AccessError, Clock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_local_database::rusqlite::Connection;
 
 use super::{
     renew_while_held, schedule_caller, HistoryGeneration, PlanToken, PreferenceCommandOutcome,
@@ -79,13 +78,13 @@ use crate::conversation_test_support::{
 };
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::ConversationModelChangeEffect;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::view::ConversationModelChangeEffect;
 use std::path::Path;
 
 fn caller_as(action: &str) -> ConversationCaller {
@@ -109,7 +108,7 @@ fn facts(role: &str) -> UsageLimitPreferenceFacts {
         role: role.into(),
         active: true,
         grants: vec![UsageLimitPreferenceGrant {
-            action: "credential.manage".into(),
+            action: "machines.manage".into(),
             resource_id: "gateway".into(),
             organization_id: "org".into(),
         }],
@@ -686,6 +685,13 @@ impl ScheduledMessageStore for RecordingStore {
             }
         })
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -791,7 +797,7 @@ struct TwoOwners {
 impl ConversationListing for TwoOwners {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -802,7 +808,7 @@ impl ConversationListing for TwoOwners {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -838,6 +844,13 @@ impl ConversationListing for TwoOwners {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -987,6 +1000,13 @@ impl ScheduledMessageStore for NotifyOnDue {
         _: u64,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
+    }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
     }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
@@ -1237,7 +1257,7 @@ async fn a_continuation_accepted_during_the_scan_wakes_the_loop() {
     );
     let scans = Arc::new(AtomicUsize::new(0));
     service.bind_scheduled_messages(Arc::new(NotifyOnDue {
-        wakeup: service.inner.schedule_wakeup.clone(),
+        wakeup: service.inner.sending.schedule_wakeup.clone(),
         scans: scans.clone(),
     }));
     let retired = service.inner.retired.clone();
@@ -1302,7 +1322,9 @@ async fn the_outcome_clock_is_read_after_submission() {
             Arc::new(SubmissionPermit {
                 profile: Default::default(),
                 _outer: Some((
-                    service.inner.thread_admission.clone().lock_owned().await,
+                    service
+                        .thread_admission(&ConversationId::new(conversation).unwrap())
+                        .await,
                     service.inner.admission.clone().read_owned().await,
                 )),
                 _selection: service
@@ -1327,10 +1349,8 @@ impl SessionStorage for UnreadableSessions {
     fn read_committed(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Option<nessa_sdk::application::agent_execution::sessions::CommittedSession>,
-    > {
+    ) -> StorageFuture<'_, Option<nessa_agent_ports::agent_execution::sessions::CommittedSession>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -1341,10 +1361,8 @@ impl SessionStorage for UnreadableSessions {
     fn open(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Box<dyn nessa_sdk::application::agent_execution::sessions::SessionStorageLease>,
-    > {
+    ) -> StorageFuture<'_, Box<dyn nessa_agent_ports::agent_execution::sessions::SessionStorageLease>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -1399,7 +1417,9 @@ async fn a_failed_execution_read_does_not_settle_the_submission() {
             Arc::new(SubmissionPermit {
                 profile: Default::default(),
                 _outer: Some((
-                    service.inner.thread_admission.clone().lock_owned().await,
+                    service
+                        .thread_admission(&ConversationId::new(conversation).unwrap())
+                        .await,
                     service.inner.admission.clone().read_owned().await,
                 )),
                 _selection: service
@@ -1561,6 +1581,28 @@ async fn a_failed_outcome_waits_out_its_backoff_and_the_replay_records_it() {
         )]
     );
     assert_eq!(store.defers.lock().unwrap().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes() {
+    let five_hours = 5 * 60 * 60 * 1_000;
+    let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
+    let store = Arc::new(RecordingStore::new(true));
+    let service = delivering(&clock, &store, "owner");
+    store
+        .retry_at_ms
+        .store(5_000 + five_hours, Ordering::SeqCst);
+    let retired = service.inner.retired.clone();
+    let task = tokio::spawn(async move { service.run_scheduled_messages().await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 0);
+
+    clock.0.fetch_add(five_hours, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sent = store.submits.load(Ordering::SeqCst);
+    retired.send_replace(true);
+    task.await.unwrap();
+    assert_eq!(sent, 1, "the due continuation still waits for the timer");
 }
 
 #[tokio::test]
@@ -2224,7 +2266,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 1,
             )
             .unwrap(),
-            Some(nessa_protocol::agents::AgentId::CLAUDE),
+            Some(nessa_types::agents::AgentId::CLAUDE),
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -2436,7 +2478,7 @@ struct SettleThenFail {
 impl ConversationListing for SettleThenFail {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2447,7 +2489,7 @@ impl ConversationListing for SettleThenFail {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2480,6 +2522,13 @@ impl ConversationListing for SettleThenFail {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -2693,6 +2742,13 @@ impl ScheduledMessageStore for ScriptedSchedule {
     ) -> ConversationFuture<'_, bool> {
         store_error()
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -2872,7 +2928,7 @@ struct FailThenPlan {
 impl ConversationListing for FailThenPlan {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2883,7 +2939,7 @@ impl ConversationListing for FailThenPlan {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2934,6 +2990,13 @@ impl ConversationListing for FailThenPlan {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -4187,7 +4250,7 @@ async fn a_thread_admission_precedes_the_scheduled_selection_permit() {
     let service = delivering(&clock, &store, "owner");
     let row = store.due_row.lock().unwrap().clone().unwrap();
     let id = ConversationId::new(&row.conversation).unwrap();
-    let threads = service.inner.thread_admission.clone().lock_owned().await;
+    let threads = service.thread_admission(&id).await;
     let delivery = service.deliver_due_scheduled();
     tokio::pin!(delivery);
     assert!(futures_util::poll!(&mut delivery).is_pending());
@@ -4255,7 +4318,7 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     let permit = Arc::new(SubmissionPermit {
         profile: Default::default(),
         _outer: Some((
-            service.inner.thread_admission.clone().lock_owned().await,
+            service.thread_admission(&id).await,
             service.inner.admission.clone().read_owned().await,
         )),
         _selection: service.inner.records.mode_changes().lock(&id).await,
@@ -4289,7 +4352,12 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     drop(waiting);
     assert!(service.inner.records.mode_changes().try_lock(&id).is_none());
     assert!(service.inner.admission.try_write().is_err());
-    assert!(service.inner.thread_admission.try_lock().is_err());
+    assert!(service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none());
     commands.release.notify_one();
     let _released = tokio::time::timeout(
         Duration::from_secs(5),
@@ -4298,7 +4366,12 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     .await
     .unwrap();
     assert!(service.inner.admission.try_write().is_ok());
-    assert!(service.inner.thread_admission.try_lock().is_ok());
+    assert!(service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some());
 }
 
 #[tokio::test]
@@ -4347,7 +4420,7 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
     .unwrap()
     .unwrap();
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4431,7 +4504,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     assert_eq!(dispatched.outcome(), Some(MutationOutcome::Dispatched));
 
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4442,7 +4515,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .expect("the scheduled command was actually saved in the SDK history");
     assert_eq!(
         automatic.request.user_message.sender(),
-        &nessa_sdk::domain::agent_execution::prompts::MessageSender::Person
+        &nessa_agent_domain::agent_execution::prompts::MessageSender::Person
     );
     let classified_after_automatic = service
         .person_turns(&id, &automatic_caller, &history)
@@ -4475,7 +4548,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
             .unwrap();
     }
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4595,11 +4668,9 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         .await
         .unwrap()
         .unwrap();
-    assert!(!live.agent.awaits_close());
     assert!(matches!(
-        live.agent.attachment_status().phase(),
-        nessa_sdk::application::agent_execution::agents::AttachmentPhase::Attached
-            | nessa_sdk::application::agent_execution::agents::AttachmentPhase::Absent
+        live.agent.state().phase(),
+        Phase::Ready | Phase::NotStarted | Phase::Recovering
     ));
     // Observe the same full slot precondition without widening the private
     // resumption helper's production visibility for this test.
@@ -4610,7 +4681,7 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
                 && matches!(slot.value.get(), Some(Ok(open)) if Arc::ptr_eq(open, &live))
         }));
     }
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     let marks = Arc::new(AdmissionOrderMarks::default());
     service.bind_unfinished_turns(marks.clone(), crate::application::FailureBackoff::default());
     service.mark_unfinished(&id).await.unwrap();
@@ -4620,15 +4691,34 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let waker = waker_ref(&wake);
     let mut context = Context::from_waker(&waker);
     let mut recovery = Box::pin(service.resume_owed(&id, live.clone()));
-    assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
-    let recovery_owned_thread_before_delivery = service.inner.thread_admission.try_lock().is_err();
+    while service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some()
+    {
+        assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
+        tokio::task::yield_now().await;
+    }
+    let recovery_owned_thread_before_delivery = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none();
     // Writer FIFO is essential to the reported cycle: queue this writer after
     // recovery's reader and before delivery's reader.
     let mut export = Box::pin(service.hold_for_export());
     assert!(futures_util::poll!(&mut export).is_pending());
     let mut delivery = Box::pin(service.deliver_due_scheduled());
     assert!(futures_util::poll!(&mut delivery).is_pending());
-    let thread_owned_after_delivery_poll = service.inner.thread_admission.try_lock().is_err();
+    let thread_owned_after_delivery_poll = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none();
     assert_eq!(store.submits.load(Ordering::SeqCst), 0);
     wake.0.store(0, Ordering::SeqCst);
     drop(initial);
@@ -4680,7 +4770,12 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     }
     drop(recovery);
     drop(delivery);
-    let no_thread_owner = service.inner.thread_admission.try_lock().is_ok();
+    let no_thread_owner = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some();
     let no_admission_owner = service.inner.admission.try_write().is_ok();
     let submitted = store.submits.load(Ordering::SeqCst);
     tokio::time::timeout(bound, service.shutdown())

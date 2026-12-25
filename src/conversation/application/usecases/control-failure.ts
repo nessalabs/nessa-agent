@@ -163,7 +163,7 @@ function nothingWasDone(
     case "approval-mode-uncertain":
       return "Nessa could not confirm the provider's approval preset. This conversation is blocked until recovery finishes."
     case "approval-request-conflict":
-      return "That request ID already names a different approval change. Use a new request ID."
+      return "That request ID already names a different change. Use a new request ID."
     case "turn-running":
       return "Wait for this conversation's current work to finish before changing approval."
     case "not-connected":

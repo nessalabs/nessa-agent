@@ -18,15 +18,13 @@ use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
     Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
+use nessa_acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::tools::McpTool;
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_conversation_core::ConversationId;
+use nessa_mcp_client::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE};
 use nessa_projection::McpToolUis;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::agent_execution::tools::McpTool;
-use nessa_sdk::infrastructure::{
-    acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
-    clock::RuntimeClock,
-    mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},
-};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
@@ -36,7 +34,7 @@ fn fixture() -> StdioMcpServer {
         name: "fixture".into(),
         command: PathBuf::from("/usr/bin/python3"),
         args: vec![format!(
-            "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+            "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
             env!("CARGO_MANIFEST_DIR")
         )],
     }
@@ -65,9 +63,9 @@ fn relay_for(servers: Vec<StdioMcpServer>) -> (Arc<Relay>, McpServers, Conversat
         })
         .collect();
     let mcp = McpServers::new(launches, Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(mcp.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     (
-        Arc::new(Relay::new(mcp.clone(), grants.clone(), key())),
+        Arc::new(Relay::new(Arc::new(mcp.clone()), grants.clone(), key())),
         mcp,
         grants,
     )
@@ -403,13 +401,13 @@ impl TokenSource for NoRandom {
 async fn without_a_token_an_opens_stand_ins_are_refused() {
     let server = fixture();
     let (_, mcp, _) = relay_for(vec![server.clone()]);
-    let grants = ConversationGrants::new(mcp.clone(), Arc::new(NoRandom));
+    let grants = ConversationGrants::new(Arc::new(NoRandom));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     // No token to carry, and none registered: its stand-ins say none, and
     // none is let through.
     assert!(grant.environment().is_empty());
     assert_eq!(grants.live(), 0);
-    let relay = Arc::new(Relay::new(mcp, grants, key()));
+    let relay = Arc::new(Relay::new(Arc::new(mcp), grants, key()));
     assert!(unknown_session(answered(&relay, &server, "").await));
     drop(grant);
 }
@@ -417,7 +415,7 @@ async fn without_a_token_an_opens_stand_ins_are_refused() {
 #[test]
 fn an_opening_refused_for_a_revoked_grant_is_unknown_session_and_anything_else_unavailable() {
     use super::infrastructure::opening_refused;
-    use nessa_sdk::infrastructure::mcp::McpError;
+    use nessa_mcp_client::McpError;
     let (reason, message) = opening_refused(McpError::Closed);
     assert_eq!(reason, StandInRefusal::UnknownSession);
     assert!(message.contains("no open conversation"), "{message}");
@@ -859,7 +857,7 @@ async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
         .unwrap() as libc::pid_t;
     // The view's lookup reads the conversation's session's list, once it has
     // been read; another conversation sees none of it.
-    let uis = ListedToolUis(mcp.clone());
+    let uis = ListedToolUis(Arc::new(mcp.clone()));
     let chart = McpTool::new("fixture", "show_chart").unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while uis.resource_uri(&conversation, &chart).is_none() {
@@ -912,68 +910,4 @@ fn a_refusals_message_is_one_bounded_line() {
         message: said(&"\\".repeat(600)),
     };
     assert!(serde_json::to_vec(&answer).unwrap().len() < MAX_HELLO_BYTES);
-}
-
-#[tokio::test]
-async fn a_relay_socket_a_gateway_holds_is_not_taken_over() {
-    use super::infrastructure::bind;
-    let directory = tempfile::tempdir().unwrap();
-    let socket = directory.path().join("relay").join("relay.sock");
-    let serving = bind(&socket).await.unwrap();
-    let refused = bind(&socket).await.unwrap_err();
-    assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
-    // The lock decides, not the socket: with its file gone, still refused,
-    // and nothing is made in its place.
-    std::fs::remove_file(&socket).unwrap();
-    assert_eq!(
-        bind(&socket).await.unwrap_err().kind(),
-        std::io::ErrorKind::AddrInUse
-    );
-    assert!(std::fs::symlink_metadata(&socket).is_err());
-    // Once released, it is bound again. A child another test forks at that
-    // moment holds the lock until it execs, so allow it an instant.
-    drop(serving);
-    let started = std::time::Instant::now();
-    while let Err(error) = bind(&socket).await {
-        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse, "{error:?}");
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
-            "still refused: {error:?}"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-}
-
-#[tokio::test]
-async fn the_relay_lock_is_the_sockets_name_private_and_never_followed() {
-    use super::infrastructure::bind;
-    use std::os::unix::fs::PermissionsExt;
-    let directory = tempfile::tempdir().unwrap();
-    let socket = directory.path().join("relay").join("relay.sock");
-    let bound = bind(&socket).await.unwrap();
-    let lock = std::fs::symlink_metadata(socket.parent().unwrap().join("relay.sock.lock")).unwrap();
-    assert!(lock.is_file());
-    assert_eq!(lock.permissions().mode() & 0o777, 0o600);
-    drop(bound);
-    // A link where the lock goes is refused, not followed: nothing is bound.
-    let other = directory.path().join("relay").join("other.sock");
-    let target = directory.path().join("elsewhere");
-    std::os::unix::fs::symlink(&target, socket.parent().unwrap().join("other.sock.lock")).unwrap();
-    assert!(bind(&other).await.is_err());
-    assert!(std::fs::symlink_metadata(&target).is_err());
-    assert!(std::fs::symlink_metadata(&other).is_err());
-}
-
-#[tokio::test]
-async fn a_socket_an_earlier_run_left_is_replaced() {
-    use super::infrastructure::bind;
-    let directory = tempfile::tempdir().unwrap();
-    let socket = directory.path().join("relay").join("relay.sock");
-    nessa_local_storage::create_directory(socket.parent().unwrap()).unwrap();
-    // A socket file with no gateway, and no lock held: what a crash leaves.
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
-    assert!(std::fs::symlink_metadata(&socket).is_ok());
-    let bound = bind(&socket).await.unwrap();
-    assert!(std::os::unix::net::UnixStream::connect(&socket).is_ok());
-    drop(bound);
 }

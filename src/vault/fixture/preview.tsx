@@ -10,7 +10,7 @@ import "../../desktop/styles.css"
 
 const done = () => {}
 const submitted = async () => {}
-const idle = { busy: false, standing: standingAt("locked", { recoveryCodeSetAt: 1 }) }
+const idle = { busy: false, standing: standingAt("locked", { recoveryCodeSetAtMs: 1 }) }
 const fresh = {
   kind: "setup",
   busy: false,
@@ -34,13 +34,13 @@ const views = {
   },
   "key-missing": { ...unlock, way: "code", failure: "vault_device_key_missing" },
   "new-password": { ...idle, kind: "new-password" },
-  unavailable: { kind: "unavailable", failure: "vault_unavailable" },
+  unavailable: { kind: "unavailable", failure: "unavailable" },
 } as const
 
 const changes = {
   change: { kind: "form", busy: false, failure: "vault_passphrase_policy" },
   "change-code": { kind: "form", busy: false, needsCode: true },
-  "change-finished": { kind: "finished", failure: "vault_change_not_confirmed" },
+  "change-finished": { kind: "finished", failure: "vault_change_unconfirmed" },
 } as const
 
 const vault = new PretendVault()

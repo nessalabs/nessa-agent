@@ -38,7 +38,7 @@ async function healthyInTime(url: string, abort: AbortSignal): Promise<void> {
 export type OrgKeys = {
   readonly organizationId: string
   readonly organizationName: string
-  readonly keys: readonly string[]
+  readonly items: readonly string[]
 }
 
 export type PersonalGateway = {
@@ -108,19 +108,21 @@ export async function linkGatewayToOrg(
   keys: OrgKeys,
   relay: string,
 ): Promise<{ readonly gatewayKey: string }> {
-  const { gatewayKey, proof, provedAtMs } = await gatewayClient.org.gatewayProof({
-    organizationId: keys.organizationId,
-    person: principalId,
-  })
-  const registration = await personClient.org.attestGateway({
+  const { gatewayKey, proof, provedAtMs } = await gatewayClient.organization.proveGateway(
+    {
+      organizationId: keys.organizationId,
+      person: principalId,
+    },
+  )
+  const registration = await personClient.organization.attestGateway({
     gatewayKey,
     proof,
     provedAtMs,
   })
-  await gatewayClient.org.link({
+  await gatewayClient.organization.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
-    keys: [...keys.keys],
+    keys: [...keys.items],
     registration: registration.statement,
     relay,
   })
@@ -147,7 +149,7 @@ export async function startOrgRelay(
       "--org",
       keys.organizationId,
       "--org-keys",
-      keys.keys.join(","),
+      keys.items.join(","),
     ],
     env,
     tag: `eval-org-relay-${port}`,
@@ -261,10 +263,10 @@ export async function startPersonalGateway(
     }
 
     const connectOwner = async (): Promise<PersonClient> => {
-      const { NessaClient } = await loadClient()
-      return NessaClient.connect({
+      const { connectWindow } = await loadClient()
+      return connectWindow({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: options.instance },
         client: { id: options.instance, version: "0.1.0", platform: "node" },
@@ -285,7 +287,7 @@ export async function startPersonalGateway(
       client,
       connectConfig: () => ({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: `${options.instance}-window` },
         client: {

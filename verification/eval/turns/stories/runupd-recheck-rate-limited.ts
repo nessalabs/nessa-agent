@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type {
   AgentRuntimeRateLimitedDetails,
-  AgentsRuntimeStatusResult,
-} from "@nessa/client"
+  AgentsListRuntimesResult,
+} from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 
 async function recheck(
@@ -27,15 +27,19 @@ export default story(
   },
   async ({ people }) => {
     const owner = await people.owner.app()
-    const before = await owner.agents.runtimeStatus()
-    let late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
+    const before = await owner.agents.listRuntimes()
+    let late = await recheck((id) =>
+      owner.agents.checkRuntimes({ agent: "codex" }, { requestId: id }),
+    )
     for (let attempt = 1; late.code !== "rate_limited"; attempt += 1) {
       assert.ok(
-        late.code === "started" || late.code === "temporarily_unavailable",
+        late.code === "started" || late.code === "busy",
         `Re-check ${attempt} is within the budget: ${late.code}`,
       )
       assert.ok(attempt <= 16, "a burst of Re-checks is limited")
-      late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
+      late = await recheck((id) =>
+        owner.agents.checkRuntimes({ agent: "codex" }, { requestId: id }),
+      )
     }
     const wait = (late.details as AgentRuntimeRateLimitedDetails | undefined)
       ?.retryAfterMs
@@ -43,12 +47,14 @@ export default story(
       typeof wait === "number" && wait > 0 && wait <= 60_000,
       `the refusal says how long to wait: ${String(wait)}`,
     )
-    const codexGeneration = (status: AgentsRuntimeStatusResult) =>
-      status.agents.find((each) => each.agent === "codex")?.generation
-    const refused = await owner.agents.runtimeStatus()
-    const again = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
+    const codexGeneration = (status: AgentsListRuntimesResult) =>
+      status.items.find((each) => each.agent === "codex")?.generation
+    const refused = await owner.agents.listRuntimes()
+    const again = await recheck((id) =>
+      owner.agents.checkRuntimes({ agent: "codex" }, { requestId: id }),
+    )
     assert.equal(again.code, "rate_limited")
-    const after = await owner.agents.runtimeStatus()
+    const after = await owner.agents.listRuntimes()
     assert.equal(after.gatewayEpoch, before.gatewayEpoch)
     assert.equal(
       codexGeneration(after),

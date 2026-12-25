@@ -1,7 +1,7 @@
 use crate::read_only_sync::application::{CacheError, GatewayError};
 use crate::read_only_sync::domain::{CacheReset, HeldFile};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::catalogue::EntryKey;
 use nessa_sync::replication::domain::{Id, Scope};
 use std::fmt::{Display, Formatter, Result as FmtResult};
@@ -52,7 +52,7 @@ pub(crate) enum Command {
         profile: PathBuf,
         pages: usize,
     },
-    /// Follow one conversation through `conversation.subscribe` on one
+    /// Follow one conversation through `sessions.followView` on one
     /// connection, copying its records into the cache for at most
     /// `max_passes` passes, the recheck pass included.
     Follow {

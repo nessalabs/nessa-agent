@@ -15,13 +15,14 @@ sources:
   - crates/nessa-auth/src/application/group_admin.rs
   - crates/nessa-conversation/src/domain/entities/conversation.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/evaluator.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
-  - crates/nessa-conversation/src/application/service/group_owners.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
-  - crates/nessa-gateway/src/product/channel.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/evaluator.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation/src/application/service/moving/group_owners.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
+  - crates/nessa-gateway-people/src/transfer.rs
+  - crates/nessa-gateway-sessions/src/projects/handlers.rs
   - verification/eval/enterprise/stories/groups-give-within.ts
-  - verification/eval/enterprise/stories/groups-own-coordinator.ts
+  - verification/eval/enterprise/stories/groups-ordinary-chat.ts
 diagramLinks: {}
 model:
   spec: tla/services/auth/GroupAccess.tla
@@ -87,10 +88,10 @@ stateDiagram-v2
 | --- | --- |
 | Add or remove a member | An org admin changes a group's members and the registry revision goes up. |
 | Disable a membership | The person leaves every group at once. Work they own stays owned and unreachable until an admin moves it to a group. |
-| Give to a group | `channel.create` with a group owner, `owner.transfer`, or an issue write on a group's board. The gateway holds the registry's admission first, so no member change, disable or group delete lands before the owner is written. One owner move runs at a time in the conversation service: a channel and every conversation in it move as one step, as the model's `TransferWrite` does, and a conversation being made in a channel reads the channel's owner and is written under it inside the same boundary, so a move either waits and takes it along or happened first and it is made under the new owner. The policy checks the actor is in the owner the work leaves and the one it goes to, on the closure read under the hold. `owner.transfer` of one conversation is refused `invalid_request` for a conversation in a stored channel (it moves with its channel) and for a person's Conversations coordinator, which never leaves its person. Every issue write that makes no thread runs inside the same one-at-a-time boundary, and a project's issues live on its channel owner's board: an issue or source for a channel goes on that owner's board or is refused, so a channel holding issues is never moved away from them. |
+| Give to a group | `projects.create` with a group owner, `owners.set`, or an issue write on a group's board. The gateway holds the registry's admission first, so no member change, disable or group delete lands before the owner is written. One owner move runs at a time in the conversation service: a channel and every conversation in it move as one step, as the model's `TransferWrite` does, and a conversation being made in a channel reads the channel's owner and is written under it inside the same boundary, so a move either waits and takes it along or happened first and it is made under the new owner. The policy checks the actor is in the owner the work leaves and the one it goes to, on the closure read under the hold. `owners.set` of one conversation is refused `invalid_request` for a conversation in a stored channel (it moves with its channel). Every issue write that makes no thread runs inside the same one-at-a-time boundary, and a project's issues live on its channel owner's board: an issue or source for a channel goes on that owner's board or is refused, so a channel holding issues is never moved away from them. |
 | Delete a group | Refused with `group_owns_resources` while any store says the group owns a channel, conversation or issue, and only once every hold has ended. |
 | Ask | A question, approval or decision from a group's turn goes to the person who started the turn, never to the group. Cedar decides who a question is for (`decision.settle`, with the person it was asked of): the list row, the decisions list and the answer a new message gives all ask it, so another member's message leaves the question waiting. |
-| List and walk | `conversation.list` reads every owner in the closure at once, newest first. `conversation.observe` walks the same owners one catalogue at a time: the person's own, then each group in id order. Its cursor names the owner it is in, and a cursor naming a group the person has left goes on with the next group they are in. |
+| List and walk | `sessions.list` reads every owner in the closure at once, newest first. `sessions.listAll` walks the same owners one catalogue at a time: the person's own, then each group in id order. Its cursor names the owner it is in, and a cursor naming a group the person has left goes on with the next group they are in. |
 | Act with no request in hand | Resuming, retrying a stop and a usage-limit continuation act as the work's owner when a person owns it, and as the person who made it when a group does. The creation audit keeps the owner the work was made under, so a moved conversation still matches it. |
 | Files a turn sends | Read as the person who sent the turn, from the session's record of it, never as whoever made the conversation. |
 | Tool call | Reads the closure fresh and decides with Cedar on it. A refused call stops the turn. |

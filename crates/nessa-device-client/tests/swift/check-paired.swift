@@ -39,7 +39,7 @@ import Foundation
                         precondition(!Thread.isMainThread)
                         let json = try snapshot.viewJson()!
                         let view = try JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any]
-                        precondition(view["conversationId"] as? String == arguments[4])
+                        precondition(view["sessionId"] as? String == arguments[4])
                         return snapshot.downloaded()!
                     })
                 precondition(progress > 0)
@@ -175,7 +175,7 @@ import Foundation
         precondition(snapshot.scope()?.origin() == origin && snapshot.scope()?.receiver() == receiver)
         let original = try snapshot.viewJson()!
         let encoded = try JSONSerialization.jsonObject(with: Data(original.utf8)) as! [String: Any]
-        precondition(encoded["conversationId"] as? String == conversation)
+        precondition(encoded["sessionId"] as? String == conversation)
         try native.close()
         let afterClose = try snapshot.viewJson()
         precondition(afterClose == original)

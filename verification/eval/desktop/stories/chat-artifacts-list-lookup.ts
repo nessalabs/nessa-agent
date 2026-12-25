@@ -11,8 +11,8 @@ export default story(
     needs: [
       "world.local",
       "agent.mock",
-      "artifact.versions",
-      "artifact.comments",
+      "artifacts.listVersions",
+      "artifacts.listComments",
       "artifact.agent",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -41,13 +41,15 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Is one enough?",
-    })
+    await owner.artifacts.addComment(
+      {
+        sessionId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        text: "Is one enough?",
+      },
+      { requestId: randomUUID() },
+    )
     const said = await runTurn(
       owner,
       agent,

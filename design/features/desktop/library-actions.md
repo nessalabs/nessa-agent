@@ -121,8 +121,7 @@ the window, so a rare place can read the whole listing, a page at a time.
   is not offered there.
 - The window writes in an artifact only through a chat or a live document. A new
   artifact has no chat, so it is written in live.
-- The Conversations project keeps no folders. What is in it is in no project for
-  the gateway, so its folders are the ones of the Artifacts tab.
+- "No project" keeps no folders of its own: they are the ones of the Artifacts tab.
 - The window makes no folder inside another. One made by another program is shown
   beside its outer folder.
 - With several computers connected, New folder makes it on the first one the
@@ -147,7 +146,7 @@ the window, so a rare place can read the whole listing, a page at a time.
   `src/desktop/library/adapters/gateway/folders.ts`, which keeps
   `cloud/testing/part-contract.ts` as the sample folders do.
 - [x] Follow changes made elsewhere to an open artifact as they happen, with
-  `artifact.subscribe`. The list itself is read again every half minute.
+  `artifacts.follow`. The list itself is read again every half minute.
 
 ## Verification
 

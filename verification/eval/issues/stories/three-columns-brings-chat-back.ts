@@ -15,7 +15,9 @@ async function inFront(page: Page, threadId: string, what: string): Promise<void
       ({ threadId, selected }) => {
         const rows = document.querySelectorAll(selected)
         const boxes = Array.from(
-          document.querySelectorAll(".workspace-conversation .workspace-dock textarea"),
+          document.querySelectorAll(
+            ".workspace-conversation .workspace-dock [data-composer-field]",
+          ),
         ).filter((box) => box.getBoundingClientRect().width > 0)
         return (
           rows.length === 1 &&
@@ -47,7 +49,7 @@ export default story(
     const led = await asApp(people, (client) =>
       seedIssue(client, "Lead a chat", "working"),
     )
-    const threadId = led.lead?.threadId
+    const threadId = led.lead?.sessionId
     assert.ok(threadId, "the seeded task has no lead thread")
     const window = await ownerWindow(people)
     const page = window.page

@@ -1,14 +1,14 @@
 //! CLI command interpretation over the shared bounded local product transport.
-use super::surface_call_budget;
-use crate::browser_session::domain::value_objects::BROWSER_ACTIONS;
+use super::surface_call_wait;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
-use nessa_auth::application::dto::CredentialMetadataDto;
+use nessa_browser_sessions::domain::value_objects::browser_actions;
 use nessa_client_core::local_product::{
     ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
 };
-use nessa_protocol::product::generated::VaultErrorCode;
+use nessa_contract_machines::shapes::VaultErrorCode;
+use nessa_contract_people::shapes::ProductCredentialMetadata;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
@@ -37,7 +37,7 @@ pub struct LocalGateway {
     identity: GatewayIdentity,
     dial: Dial,
     caller: ProductCaller,
-    wait: Duration,
+    wait: Option<Duration>,
 }
 impl LocalGateway {
     pub fn connect(address: SocketAddr, credential_file: &Path) -> Result<Self, CliError> {
@@ -49,19 +49,14 @@ impl LocalGateway {
         credential_file: &Path,
         caller: ProductCaller,
     ) -> Result<Self, CliError> {
-        Self::open(
-            address,
-            credential_file.to_path_buf(),
-            caller,
-            surface_call_budget(),
-        )
+        Self::open(address, credential_file.to_path_buf(), caller, None)
     }
     /// `wait` is how long one surface call may run before its outcome is unknown.
     pub fn open(
         address: SocketAddr,
         credential: PathBuf,
         caller: ProductCaller,
-        wait: Duration,
+        wait: Option<Duration>,
     ) -> Result<Self, CliError> {
         Self::dial(
             Dial::Local {
@@ -78,13 +73,9 @@ impl LocalGateway {
         id_token: Zeroizing<String>,
         caller: ProductCaller,
     ) -> Result<Self, CliError> {
-        Self::dial(
-            Dial::Hosted { address, id_token },
-            caller,
-            surface_call_budget(),
-        )
+        Self::dial(Dial::Hosted { address, id_token }, caller, None)
     }
-    fn dial(dial: Dial, caller: ProductCaller, wait: Duration) -> Result<Self, CliError> {
+    fn dial(dial: Dial, caller: ProductCaller, wait: Option<Duration>) -> Result<Self, CliError> {
         let mut gateway = Self {
             client: None,
             identity: GatewayIdentity {
@@ -151,7 +142,7 @@ fn problem(error: LocalProductError) -> CliError {
         LocalProductError::Unavailable => CliError::Unavailable,
         LocalProductError::Denied => CliError::Denied,
         LocalProductError::Capacity => CliError::Capacity,
-        LocalProductError::Vault(VaultErrorCode::VaultChangeNotConfirmed) => {
+        LocalProductError::Vault(VaultErrorCode::VaultChangeUnconfirmed) => {
             CliError::VaultChangeNotConfirmed
         }
         LocalProductError::Rejected | LocalProductError::Vault(_) => CliError::Rejected,
@@ -162,14 +153,16 @@ impl Gateway for LocalGateway {
         &self.identity
     }
     fn health(&mut self) -> Result<(), CliError> {
-        let health: Value = self.request("server.health", json!({}))?;
+        let health: Value = self.request("gateway.getHealth", json!({}))?;
         if health["ok"] != true {
             return Err(CliError::Unhealthy);
         }
         Ok(())
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, GatewayCallError> {
-        let wait = self.wait;
+        let wait = self
+            .wait
+            .unwrap_or_else(|| surface_call_wait(method, &params));
         let outcome = {
             let client = self.live().map_err(GatewayCallError::Transport)?;
             client.exchange(method, params, wait)
@@ -178,34 +171,35 @@ impl Gateway for LocalGateway {
         outcome.map_err(|error| match error {
             ExchangeError::Refused { code } => GatewayCallError::Refused { code },
             ExchangeError::Session(LocalProductError::Vault(
-                VaultErrorCode::VaultChangeNotConfirmed,
+                VaultErrorCode::VaultChangeUnconfirmed,
             )) => GatewayCallError::Unconfirmed {
-                code: VaultErrorCode::VaultChangeNotConfirmed.as_str().to_owned(),
+                code: VaultErrorCode::VaultChangeUnconfirmed.as_str().to_owned(),
             },
             ExchangeError::Session(error) => GatewayCallError::Transport(problem(error)),
         })
     }
     fn issue(&mut self, request: TokenRequest) -> Result<BrowserToken, CliError> {
-        let result: Value = self.request("credential.issue", json!({
+        let actions = browser_actions();
+        let result: Value = self.request("credentials.issue", json!({
             "requestId":request.request_id,
             "principal":{"id":request.principal_id,"kind":"integration"},
             "membership":{"id":request.membership_id,"principalId":request.principal_id,"organizationId":request.organization_id,"role":"member","state":"active"},
-            "expiresAt":request.expires_at,
-            "grants":BROWSER_ACTIONS.iter().map(|action| json!({"action":action,"resource":{"organizationId":request.organization_id,"id":request.gateway_id}})).collect::<Vec<_>>()
+            "expiresAtSeconds":request.expires_at,
+            "grants":actions.iter().map(|action| json!({"action":action,"resource":{"organizationId":request.organization_id,"id":request.gateway_id}})).collect::<Vec<_>>()
         }))?;
         let secret = result["secret"]
             .as_str()
             .filter(|s| !s.is_empty())
             .ok_or(CliError::SecretUnavailable)?;
-        let metadata: CredentialMetadataDto = decode(result["credential"].clone())?;
+        let metadata: ProductCredentialMetadata = decode(result["credential"].clone())?;
         if metadata.id.is_empty()
             || metadata.principal_id != request.principal_id
             || metadata.organization_id != request.organization_id
             || metadata.audience_id != request.gateway_id
-            || metadata.expires_at != request.expires_at
-            || metadata.revoked_at.is_some()
-            || metadata.grants.len() != BROWSER_ACTIONS.len()
-            || BROWSER_ACTIONS.iter().any(|action| {
+            || metadata.expires_at_seconds != request.expires_at
+            || metadata.revoked_at_seconds.is_some()
+            || metadata.grants.len() != actions.len()
+            || actions.iter().any(|action| {
                 !metadata.grants.iter().any(|grant| {
                     grant.action == *action
                         && grant.resource.id == request.gateway_id

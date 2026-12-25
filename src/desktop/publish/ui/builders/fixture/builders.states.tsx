@@ -45,9 +45,9 @@ export const Builders = state("build-builders", builders)
 export const BuildersOneInvited = {
   ...state("build-builders", builders, (source) => ({
     people: async (id, after) => {
-      const { people, next } = await source.people(id, after)
+      const { items: people, next } = await source.people(id, after)
       return {
-        people: people.map((each) =>
+        items: people.map((each) =>
           each.state === "invited"
             ? {
                 ...each,

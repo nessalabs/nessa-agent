@@ -8,14 +8,14 @@ use futures_util::FutureExt;
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::application::{
     credential_admin::{
-        CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-        ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+        CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+        IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+        RevokeCredentialRequest,
     },
-    dto::CredentialMetadataDto,
     ports::{AccessError, AccessReader, Clock, PortFuture},
 };
 use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};
-use nessa_protocol::protocol::{
+use nessa_contract_desk::shapes::{
     WebhookNativeMutations, WebhookPendingOutcome, WebhookRefusal, WebhookStatus,
 };
 use nessa_webhooks::application::{
@@ -488,6 +488,13 @@ impl WebhookRuntime {
                     .await
                     {
                         Ok(_) | Err(RegistrationFailure::Stopped) => {}
+                        Err(RegistrationFailure::Auth(CredentialAdminError::Conflict)) => {
+                            tracing::warn!(
+                                credential = credential.as_str(),
+                                "an unfinished webhook was refused and dropped"
+                            );
+                            continue;
+                        }
                         Err(error) => return Err(registration_error(error)),
                     }
                 }
@@ -599,7 +606,7 @@ impl CredentialAdmin for WebhookRuntime {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.owner.base.list(request)
     }
     fn revoke<'a>(

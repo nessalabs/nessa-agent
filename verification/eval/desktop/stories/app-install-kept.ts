@@ -5,6 +5,7 @@ import { auditRecords } from "../records/audit.ts"
 import { audited } from "../apps.ts"
 import { addApp, appCard, hostWindow, offerApp } from "../pages/apps.ts"
 import { settingsPanel } from "../../src/window-settings.ts"
+import { openedPackage } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -42,7 +43,11 @@ export default story(
       0,
       "Settings draws no app it installs",
     )
-    assert.equal((await owner.apps.read(appId)).review.digest, digest)
+    assert.equal(
+      (await openedPackage(owner, owner.plugins.getPackage({ pluginId: appId }))).review
+        .digest,
+      digest,
+    )
     for (const phase of ["requested", "installed"])
       assert.ok(
         await audited(world, appId, "app_install", phase),

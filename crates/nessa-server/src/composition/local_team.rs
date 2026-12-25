@@ -13,10 +13,8 @@ use nessa_sandbox::application::EgressError;
 use nessa_agent_launch::protocol::{
     BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
 };
-use nessa_conversation::{
-    application::{ConversationService, Environments},
-    infrastructure::LocalTeamEnvironments,
-};
+use nessa_conversation::application::{ConversationService, Environments};
+use nessa_conversation_stores::infrastructure::LocalTeamEnvironments;
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::LeaseTerm;
 use nessa_gateway::{
@@ -27,7 +25,7 @@ use nessa_model_egress::application::{
     BudgetRefusal, BudgetRefusalWatch, TokenMint, TurnRevocations,
 };
 use nessa_model_egress::domain::{BudgetScope, LimitPeriod};
-use nessa_sdk::application::agent_execution::sessions::HostTurnOutcome;
+use nessa_sdk::sessions::HostTurnOutcome;
 use sha2::{Digest, Sha256};
 
 use super::stores::secrets::DeploymentSecrets;
@@ -175,6 +173,7 @@ impl LocalTeamTurns {
             agent_homes: team_homes.clone(),
             sockets: sockets(namespace),
             token_ttl: DEFAULT_LEASE_TTL,
+            programs: Arc::new(crate::infrastructure::SupervisedPrograms),
         }));
         Ok(Some(Arc::new(Self {
             hosts,

@@ -5,6 +5,7 @@ import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import { openProject } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const said = "Recents project check"
 
@@ -18,8 +19,8 @@ export default story(
   async ({ people, abort }) => {
     const name = await asApp(people, async (client) => {
       const projectId = await secondProject(client)
-      const { channels } = await client.channels.list()
-      return channels.find((each) => each.channelId === projectId)?.name ?? ""
+      const { channels } = await everyProject(client)
+      return channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page
@@ -34,16 +35,14 @@ export default story(
     const chat = await waitFor(
       () =>
         asApp(people, async (client) =>
-          (await client.conversation.list({})).conversations.find((each) =>
-            each.title?.includes(said),
-          ),
+          (await client.sessions.list()).items.find((each) => each.title?.includes(said)),
         ),
       (each) => each !== undefined,
       abort,
       "the chat asked for in Recents to be listed",
     )
     assert.ok(chat)
-    assert.equal(chat.channelId, undefined)
+    assert.equal(chat.projectId, undefined)
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -1,7 +1,11 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useEffect, useRef, useState } from "react"
-import type { ReplyStyleChoice, ReplyStyleRole, ReplyStyles } from "@nessa/client"
+import type {
+  ReplyStyleChoice,
+  ReplyStyleRole,
+  ReplyStyles,
+} from "@nessa/client/internal"
 import { nessaChoice, type ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { Choice, ItemRow } from "./settings-controls"
 
@@ -10,7 +14,7 @@ const MAX_TEXT_BYTES = 4096
 type Selection = "default" | "plain" | "off" | "custom"
 export const replyStyleRoles: { role: ReplyStyleRole; label: string }[] = [
   { role: "coordinator", label: "Coordinator" },
-  { role: "thread", label: "Threads" },
+  { role: "session", label: "Threads" },
 ]
 
 function savedChoice(
@@ -18,7 +22,7 @@ function savedChoice(
   role: ReplyStyleRole,
   channel: boolean,
 ): ReplyStyleChoice | "nessa" {
-  return channel ? (styles.channel?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
+  return channel ? (styles.project?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
 }
 
 export function ReplyStyleControl({

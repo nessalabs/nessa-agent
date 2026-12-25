@@ -220,7 +220,7 @@ it("[LIBACT-009|test|copy-opens] opens the copy once it is read, unless the Libr
     version: 1,
     name: "sprint-board.html",
     digest: "d1",
-    mimeType: "text/html",
+    mediaType: "text/html",
     size: 12,
     author: { kind: "person", person: "sam" },
     recordedAt: 1,

@@ -45,7 +45,7 @@ pub(super) fn store(
         }),
         Arc::new(crate::github_relay::infrastructure::VaultInboxKey::new(
             root.join("github-relay/inbox.sqlite"),
-            Arc::new(crate::secrets::VaultSecret::new(
+            Arc::new(nessa_vault::application::VaultSecret::new(
                 vault.clone(),
                 nessa_vault::domain::EntryName::new("github-inbox-key")
                     .expect("static vault entry"),
@@ -171,7 +171,6 @@ async fn credentials(
         .await
         .ok_or(Failure::CredentialsUnavailable)?;
     Ok(github
-        .routes
         .live
         .as_ref()
         .ok_or(Failure::UnconfiguredStage)?
@@ -194,7 +193,7 @@ async fn cli_vault(
     passphrase_stdin: bool,
 ) -> Result<
     (
-        Arc<crate::product::VaultRoutes>,
+        nessa_gateway_machines::local_vault::KeptVault,
         nessa_vault::application::Session,
     ),
     RunError,
@@ -242,7 +241,7 @@ async fn cli_vault(
             .migration
             .capture()
             .map_err(|_| "existing data migration unavailable")?;
-        crate::vault::application::verify_and_retire(&opened.vault, snapshot.as_ref())
+        nessa_gateway_machines::local_vault::verify_and_retire(&opened.vault, snapshot.as_ref())
             .map_err(|_| "existing data migration unavailable")?;
         Ok::<_, &'static str>((routes, session))
     })

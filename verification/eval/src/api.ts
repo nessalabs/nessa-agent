@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client"
+import type { WindowClient } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import type { LegacyKind, LegacySuite } from "./layout.ts"
 
@@ -44,12 +44,12 @@ export type Capability =
   | "fault.agent"
   | "effects.canary"
   | "metrics"
-  | "artifact.versions"
-  | "artifact.comments"
+  | "artifacts.listVersions"
+  | "artifacts.listComments"
   | "artifact.agent"
   | "artifact.window"
-  | "artifact.library"
-  | "enterprise.status"
+  | "artifacts.list"
+  | "enterprise.get"
   | "enterprise.link"
   | "enterprise.authority"
   | "enterprise.signer"
@@ -182,7 +182,7 @@ export type PersonSpec = {
   readonly role: PersonRole
 }
 
-export type PersonClient = NessaClient
+export type PersonClient = WindowClient
 
 export type WindowEngine = "chromium" | "webkit"
 
@@ -218,6 +218,7 @@ export type HostAsks = {
   }[]
   readonly picked: readonly ("folder" | "folders" | "files" | "program" | "appFolder")[]
   readonly zooms: readonly number[]
+  readonly windowActs: readonly ("move" | "zoom")[]
   readonly replays: number
 }
 

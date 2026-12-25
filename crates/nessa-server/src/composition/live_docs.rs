@@ -5,7 +5,7 @@ use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
     infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},
 };
-use nessa_gateway::live_docs::ArtifactAccess;
+use nessa_gateway_cloud::live_docs::ArtifactAccess;
 use std::sync::Arc;
 
 pub(super) fn open(
@@ -33,22 +33,20 @@ pub(super) fn open(
 mod tests {
     use super::*;
     use crate::composition::{artifacts, leader::lead_locally};
-    use crate::conversation::infrastructure::CedarConversationAccessPolicy;
     use crate::core::RunError;
     use nessa_artifacts::application::{
         ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
     use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+    use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
     use nessa_docs::application::{DocMerge, LiveEvent, Piece};
     use nessa_docs::domain::{
         Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
     };
     use nessa_docs_core::edits::Splice;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
-        ArtifactId, ArtifactName, ArtifactSource,
-    };
-    use nessa_sdk::domain::common::value_objects::MediaType;
+    use nessa_sdk::permissions::ActionContext;
+    use nessa_sdk::sessions::{ArtifactId, ArtifactName, ArtifactSource};
+    use nessa_sdk::values::MediaType;
     use std::{path::Path, time::Duration};
 
     async fn gateway(at: &Path) -> (Leader, ArtifactStore, Arc<LiveDocs>) {

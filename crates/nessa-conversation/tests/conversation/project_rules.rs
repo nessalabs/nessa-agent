@@ -1,25 +1,28 @@
 use std::sync::{Arc, Mutex};
 
+use crate::refused_command::ChatCommand;
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::Applied;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     AskAssumption, AskUndo, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, Settlement,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::agents::AgentId;
 
 use super::{
     format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, RuleChangeOp,
     RuleChangeRequest, RuleConfirmedEvent, RULE_QUESTION_CONFIRM_LABEL,
     RULE_QUESTION_DECLINE_LABEL,
 };
-use crate::application::service::settle::SettleAttempt;
+use crate::application::service::reviewing::settle::SettleAttempt;
 use crate::application::{
     AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
@@ -128,20 +131,20 @@ struct Harness {
 
 struct ChannelAwareAgentSource {
     provider: Arc<ProviderFactory>,
-    audit: Arc<dyn nessa_sdk::application::agent_execution::executions::ExecutionAudit>,
+    audit: Arc<dyn nessa_agent_ports::agent_execution::executions::ExecutionAudit>,
 }
 
 impl ChannelAwareAgentSource {
     fn agent(&self, model: &str, mode: ConversationApprovalMode) -> ConversationAgent {
         let approval = match mode {
             ConversationApprovalMode::Ask => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask
             }
             ConversationApprovalMode::Auto => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto
             }
             ConversationApprovalMode::Full => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Full
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Full
             }
         };
         ConversationAgent {
@@ -154,7 +157,7 @@ impl ChannelAwareAgentSource {
             execution_audit: Arc::clone(&self.audit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         }
     }
 }
@@ -748,100 +751,6 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
             .iter()
             .any(|text| text.contains("Rule retired (rev 3)")),
         "expected group retire line in project chat, got {group_notes:?}"
-    );
-
-    let default_coord =
-        crate::application::ChannelStore::default_coordinator(h.channels.as_ref(), &org, &member)
-            .await
-            .unwrap()
-            .coordinator_id();
-    h.service
-        .create(
-            default_coord.clone(),
-            caller("org", "kai", "create-default-coord"),
-            crate::application::RequestedConversation {
-                agent: None,
-                model: None,
-                approval_mode: None,
-                environment: None,
-                channel: None,
-                fork: false,
-            },
-        )
-        .await
-        .unwrap();
-    let added = h
-        .service
-        .change_rule(
-            caller("org", "kai", "p-add"),
-            RuleChangeRequest {
-                project_id: "default".into(),
-                op: RuleChangeOp::Confirm,
-                rule_id: None,
-                proposal_id: None,
-                base_rev: None,
-                text: Some("Log every billing retry".into()),
-                source: None,
-            },
-        )
-        .await
-        .unwrap()
-        .rule
-        .unwrap();
-    h.service
-        .change_rule(
-            caller("org", "kai", "p-edit"),
-            RuleChangeRequest {
-                project_id: "default".into(),
-                op: RuleChangeOp::Edit,
-                rule_id: Some(added.id.clone()),
-                proposal_id: None,
-                base_rev: Some(1),
-                text: Some("Log every billing retry with correlation id".into()),
-                source: None,
-            },
-        )
-        .await
-        .unwrap();
-    h.service
-        .change_rule(
-            caller("org", "kai", "p-retire"),
-            RuleChangeRequest {
-                project_id: "default".into(),
-                op: RuleChangeOp::Retire,
-                rule_id: Some(added.id),
-                proposal_id: None,
-                base_rev: Some(2),
-                text: None,
-                source: None,
-            },
-        )
-        .await
-        .unwrap();
-
-    let view = h
-        .service
-        .read(default_coord, caller("org", "kai", "read-coord"))
-        .await
-        .unwrap();
-    let note_texts: Vec<&str> = view.notes.iter().map(|note| note.text.as_str()).collect();
-    assert!(
-        note_texts
-            .iter()
-            .any(|text| text.contains("Rule added (rev 1)")),
-        "expected confirm line in project chat, got {note_texts:?}"
-    );
-    assert!(
-        note_texts
-            .iter()
-            .any(|text| text.contains("Rule updated (rev 2)")),
-        "expected edit line in project chat, got {note_texts:?}"
-    );
-    assert!(
-        note_texts
-            .iter()
-            .any(|text| text.contains("Rule retired (rev 3)")),
-        "expected retire line in project chat, got {note_texts:?}"
     );
 }
 
@@ -1665,7 +1574,9 @@ async fn spec_prul_008_rule_change_pushes_refresh_and_explain_hook() {
         .rule
         .unwrap();
 
-    let notice = rx.try_recv().expect("rule.changed notice broadcast");
+    let notice = rx
+        .try_recv()
+        .expect("projects.ruleChanged notice broadcast");
     assert_eq!(notice.organization_id, org);
     assert_eq!(notice.project_id, "default");
     assert_eq!(notice.rule_id.as_deref(), Some(rule.id.as_str()));
@@ -1957,31 +1868,10 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
 }
 
 #[tokio::test]
-async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat_line() {
+async fn spec_prul_007_rule_question_deadlocks_bounds_decline_and_shadowing() {
     let h = harness(None);
     let org = OrganizationId::new("org").unwrap();
     let owner = PrincipalId::new("owner").unwrap();
-    let default_coord =
-        crate::application::ChannelStore::default_coordinator(h.channels.as_ref(), &org, &owner)
-            .await
-            .unwrap()
-            .coordinator_id();
-    h.service
-        .create(
-            default_coord.clone(),
-            caller("org", "owner", "create-default-coord"),
-            crate::application::RequestedConversation {
-                agent: None,
-                model: None,
-                approval_mode: None,
-                environment: None,
-                channel: None,
-                fork: false,
-            },
-        )
-        .await
-        .unwrap();
-
     let seed_guess = |chat: ConversationId, ask_id: String| {
         let store = h.store.clone();
         let org = org.clone();
@@ -2103,22 +1993,6 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .unwrap();
     assert_eq!(declined_rule.state, RuleState::Declined);
     assert_eq!(declined_rule.rev, 2);
-
-    let coord_view = h
-        .service
-        .read(
-            default_coord.clone(),
-            caller("org", "owner", "read-chat-dec"),
-        )
-        .await
-        .unwrap();
-    assert!(
-        coord_view
-            .notes
-            .iter()
-            .any(|note| note.text.contains("Rule declined")),
-        "expected decline chat line after rule question settlement"
-    );
 
     let chat2 = ConversationId::new("00000000-0000-4000-8000-000000001202").unwrap();
     let src2 = "2".repeat(32);
@@ -2875,7 +2749,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {
@@ -2940,7 +2814,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {
@@ -3407,27 +3281,6 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
     let org = OrganizationId::new("org").unwrap();
     let owner_id = PrincipalId::new("owner").unwrap();
 
-    let default_coord =
-        crate::application::ChannelStore::default_coordinator(h.channels.as_ref(), &org, &owner_id)
-            .await
-            .unwrap()
-            .coordinator_id();
-    h.service
-        .create(
-            default_coord.clone(),
-            caller("org", "owner", "create-default-coord-stale"),
-            crate::application::RequestedConversation {
-                agent: None,
-                model: None,
-                approval_mode: None,
-                environment: None,
-                channel: None,
-                fork: false,
-            },
-        )
-        .await
-        .unwrap();
-
     let existing = h
         .service
         .change_rule(
@@ -3642,19 +3495,6 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
     .await
     .unwrap();
     assert!(open_after_q1.is_empty());
-    let coord_view = h
-        .service
-        .read(default_coord, caller("org", "owner", "read-coord-stale"))
-        .await
-        .unwrap();
-    assert!(
-        !coord_view
-            .notes
-            .iter()
-            .any(|note| note.text.contains("Rule declined")),
-        "stale decline must not post a decline chat line"
-    );
-
     let chat2 = ConversationId::new("00000000-0000-4000-8000-000000002302").unwrap();
     let src2 = "d".repeat(32);
     seed_guess(chat2.clone(), src2.clone()).await;
@@ -3849,3 +3689,67 @@ async fn spec_prul_004_project_rules_filters_by_rule_id() {
 
 #[path = "decision_helper.rs"]
 mod decision_helper;
+
+#[tokio::test]
+async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_asked() {
+    let h = harness(None);
+    let owner = PrincipalId::new("owner").unwrap();
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000901").unwrap();
+    let person = Owner::person(OrganizationId::new("org").unwrap(), owner.clone());
+    create_conversation(&h.store, &chat, person, owner, h.now_ms).await;
+    let source = "9".repeat(32);
+    let guess = AskAssumption {
+        text: "Order matters".into(),
+        basis: AssumptionBasis::Guess,
+    };
+    let ask = sample_ask(&source, vec![guess], None, h.now_ms);
+    let decided = ConversationSummary::after_asking(None, ask).answering(
+        Some(&source),
+        "Keep order",
+        Settlement::decided(DecisionActor::Pill),
+        h.now_ms,
+    );
+    ConversationSummaries::record(h.store.as_ref(), &chat, decided, "default", Some("owner"))
+        .await
+        .unwrap();
+    let ask_question = || {
+        h.service.change_rule(
+            caller("org", "owner", "question"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Always keep the order".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(source.clone()),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+    };
+    let store = h._dir.path().join("conversations/metadata.sqlite3");
+    let store = nessa_local_database::rusqlite::Connection::open(store).unwrap();
+    store
+        .execute_batch(&format!(
+            "CREATE TRIGGER deleted_meanwhile AFTER INSERT ON project_rule_questions BEGIN
+                INSERT INTO deletions VALUES
+                    (NEW.conversation_id, 'org', 'owner', 'panel', 'delete', {}, 0,
+                     'unread', NULL, NULL, 0);
+             END;",
+            h.now_ms
+        ))
+        .unwrap();
+    let applied =
+        |error: &ConversationError| crate::refused_command::applied(ChatCommand::Other, error);
+    let late = ask_question().await.expect_err("the chat is gone");
+    assert!(matches!(late.cause(), ConversationError::Deleted), "{late}");
+    assert_eq!(applied(&late), Applied::Unknown);
+    let early = ask_question().await.expect_err("it was asked once");
+    assert_eq!(applied(&early), Applied::No, "{early}");
+}

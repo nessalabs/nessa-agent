@@ -1,14 +1,12 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import {
-  NessaRpcError,
+  refusalCode,
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
-} from "@nessa/client"
-import {
-  ReplyMarkdown,
-  type ReplyMarkdownComponents,
-} from "@nessa-ui/react/reply-markdown"
+} from "@nessa/client/internal"
+import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../conversation"
 import { ChangeReview } from "../../ui/change-review"
 import type { ChangeReviewMode } from "@nessa-ui/react/change-review"
 import { CodeBlock } from "@nessa-ui/react/code-block"
@@ -209,10 +207,7 @@ export function useProviderCards(
             setTalking({
               ...key,
               talk: {
-                state:
-                  failure instanceof NessaRpcError && failure.code === "forbidden"
-                    ? "revoked"
-                    : "unavailable",
+                state: refusalCode(failure) === "not_allowed" ? "revoked" : "unavailable",
               },
             })
         },
@@ -348,9 +343,9 @@ function fence({ code }: { code: string }) {
 
 function Prose({ children }: { children: string }) {
   return (
-    <ReplyMarkdown components={prose} renderFence={fence} dir="auto">
+    <AgentMarkdown components={prose} renderFence={fence} dir="auto">
       {children}
-    </ReplyMarkdown>
+    </AgentMarkdown>
   )
 }
 
@@ -547,14 +542,14 @@ function Revision({
                           {thread.line} · {thread.resolved ? "Resolved" : "Open"}
                         </span>
                         {thread.comments.map((comment, j) => (
-                          <ReplyMarkdown
+                          <AgentMarkdown
                             components={prose}
                             renderFence={fence}
                             dir="auto"
                             key={j}
                           >
                             {comment}
-                          </ReplyMarkdown>
+                          </AgentMarkdown>
                         ))}
                       </div>
                     ))}

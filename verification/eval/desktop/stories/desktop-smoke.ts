@@ -8,10 +8,11 @@ import {
   waitFor,
 } from "../../src/index.ts"
 import { openFilePicker, sendAndExpectReply } from "../pages/workspace.ts"
+import { messageText } from "../pages/composer.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const AMBIENT_GRAIN = ".desktop-grain"
 const SESSION_ROW = "[data-session-row]"
 const SETTINGS_HEADING = "#settings-heading"
@@ -44,9 +45,11 @@ export default story(
     const waitForReplyCompleted = async (replyText: string) => {
       await waitFor(
         async () => {
-          const listed = await client.conversation.list()
-          for (const item of listed.conversations) {
-            const view = await client.conversation.read(item.conversationId)
+          const listed = await client.sessions.list()
+          for (const item of listed.items) {
+            const view = await client.sessions.get({
+              sessionId: item.sessionId,
+            })
             if (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(replyText)
@@ -171,7 +174,7 @@ export default story(
       "attachment-only conversation title to appear",
     )
     await waitForReplyCompleted("attachment reply ok")
-    assert.equal((await field.inputValue()).length, 0)
+    assert.equal((await messageText(field)).length, 0)
     assert.equal(await focused.locator(ATTACHMENT_CHIP).count(), 0)
 
     const panesBeforeSplit = await page.locator(PANE).count()

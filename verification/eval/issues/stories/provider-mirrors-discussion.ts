@@ -45,7 +45,7 @@ export default story(
           provider.revoke(["s1"])
           await assert.rejects(
             provider.discussion(client, card.issueId),
-            /forbidden/,
+            /not_allowed/,
             "a revoked scope's discussion is refused",
           )
         })

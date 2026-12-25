@@ -7,13 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   NessaCloudHooksStreamState,
-  NessaRpcError,
-  type NessaCloudHookCreateResult,
+  Refusal,
+  type WebhooksCreateResult,
   type NessaCloudHookSummary,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { ClipboardProvider } from "../../../conversation"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
@@ -65,7 +64,7 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "disconnected",
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks: [],
+        items: [],
       }),
       create: vi.fn(),
       setSigningSecret: vi.fn(),
@@ -100,12 +99,12 @@ describe("WebhooksTab", () => {
     let hooks: NessaCloudHookSummary[] = []
     let deadLetters = [
       {
-        id: "dl_8",
+        deadLetterId: "dl_8",
         hookId: "hook_existing",
         hookLabel: "Old hook",
         provider: NessaCloudHookProvider.Github,
         count: 1,
-        at: 1_750_000_000,
+        atSeconds: 1_750_000_000,
         reason: NessaCloudDeadLetterReason.InvalidSignature,
       },
     ]
@@ -117,16 +116,16 @@ describe("WebhooksTab", () => {
           hooks.length > 0
             ? NessaCloudHooksStreamState.Live
             : NessaCloudHooksStreamState.Idle,
-        hooks,
+        items: hooks,
       })),
       create: vi.fn(async (params) => {
         const summary: NessaCloudHookSummary = {
           hookId: "hook_created_1",
           label: params.label,
           provider: params.provider,
-          conversationId: params.conversationId,
+          sessionId: params.conversationId,
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_100,
+          createdAtSeconds: 1_750_000_100,
           deliveredCount: 0,
           needsSigningSecret: false,
         }
@@ -143,16 +142,16 @@ describe("WebhooksTab", () => {
         return {
           state: "connected" as const,
           streamState: NessaCloudHooksStreamState.Idle,
-          hooks,
+          items: hooks,
         }
       }),
       deadLetters: vi.fn(async () => ({ items: deadLetters })),
       dismissDeadLetter: vi.fn(async (id) => {
         if (id === "dl_8") {
-          deadLetters = deadLetters.map((item) => ({ ...item, id: "dl_9" }))
+          deadLetters = deadLetters.map((item) => ({ ...item, deadLetterId: "dl_9" }))
           throw new Error("no such line")
         }
-        deadLetters = deadLetters.filter((item) => item.id !== id)
+        deadLetters = deadLetters.filter((item) => item.deadLetterId !== id)
         return { items: deadLetters }
       }),
     }
@@ -272,12 +271,14 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks: [],
+        items: [],
       }),
       create: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError("webhooks_paused", "limit", undefined, "7K2MQ4RT9XWB"),
-        )
+        throw new Refusal("nessaCloud.hooks", "webhooks_paused", "no", {
+          message: "limit",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       setSigningSecret: vi.fn(),
       revoke: vi.fn(),
@@ -331,10 +332,10 @@ describe("WebhooksTab", () => {
 
   it("keeps the keyboard on the page once a line is gone, and reads an unread list again when asked", async () => {
     const line = {
-      id: "dl_1",
+      deadLetterId: "dl_1",
       hookId: "hook_gone",
       count: 1,
-      at: 1_750_000_000,
+      atSeconds: 1_750_000_000,
       reason: NessaCloudDeadLetterReason.InvalidSignature,
     }
     const list = vi
@@ -343,7 +344,7 @@ describe("WebhooksTab", () => {
       .mockResolvedValue({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [],
+        items: [],
       })
     const webhooksGateway: NessaCloudWebhooksGateway = {
       list,
@@ -384,14 +385,16 @@ describe("WebhooksTab", () => {
     const list = vi
       .fn<NessaCloudWebhooksGateway["list"]>()
       .mockRejectedValueOnce(
-        new NessaCloudHooksError(
-          new NessaRpcError("internal_error", "No.", undefined, "7K2MQ4RT9XWB"),
-        ),
+        new Refusal("nessaCloud.hooks", "internal_error", "no", {
+          message: "No.",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        }),
       )
       .mockResolvedValue({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [],
+        items: [],
       })
     const webhooksGateway: NessaCloudWebhooksGateway = {
       list,
@@ -496,11 +499,11 @@ describe("WebhooksTab", () => {
       list: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks,
+        items: hooks,
       })),
       create: vi.fn(
         () =>
-          new Promise<NessaCloudHookCreateResult>((resolve) => {
+          new Promise<WebhooksCreateResult>((resolve) => {
             resolveCreate = resolve
           }),
       ),
@@ -562,9 +565,9 @@ describe("WebhooksTab", () => {
           hookId: "hook_stale",
           label: "Stale hook",
           provider: NessaCloudHookProvider.Github,
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_000,
+          createdAtSeconds: 1_750_000_000,
           deliveredCount: 0,
           needsSigningSecret: false,
         },
@@ -582,9 +585,9 @@ describe("WebhooksTab", () => {
       hookId: "hook_fail_revoke",
       label: "Fail revoke hook",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
       url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-      createdAt: 1_750_000_000,
+      createdAtSeconds: 1_750_000_000,
       deliveredCount: 1,
       needsSigningSecret: false,
     }
@@ -592,19 +595,16 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [existing],
+        items: [existing],
       }),
       create: vi.fn(),
       setSigningSecret: vi.fn(),
       revoke: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError(
-            "nessa_cloud_upstream_unavailable",
-            "down",
-            undefined,
-            "7K2MQ4RT9XWB",
-          ),
-        )
+        throw new Refusal("nessaCloud.hooks", "cloud_unreachable", "no", {
+          message: "down",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       deadLetters: async () => ({ items: [] }),
       dismissDeadLetter: vi.fn(),
@@ -656,7 +656,7 @@ describe("WebhooksTab", () => {
     const listed = () => ({
       state: "connected" as const,
       streamState: NessaCloudHooksStreamState.Live,
-      hooks: hook ? [hook] : [],
+      items: hook ? [hook] : [],
     })
     const given: string[] = []
     const webhooksGateway: NessaCloudWebhooksGateway = {
@@ -666,7 +666,7 @@ describe("WebhooksTab", () => {
           ...params,
           hookId: "hook_1",
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_000,
+          createdAtSeconds: 1_750_000_000,
           deliveredCount: 0,
           needsSigningSecret: true,
         }
@@ -731,7 +731,10 @@ describe("WebhooksTab", () => {
 
     await opens("more-hook_1")
     await press("secret-hook_1")
-    await vi.waitFor(() => at("secret-input"))
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+      at("secret-input")
+    })
     await type("secret-input", " whsec_12345678 ")
     await press("save-secret")
     expect(given).toEqual(["whsec_12345678"])

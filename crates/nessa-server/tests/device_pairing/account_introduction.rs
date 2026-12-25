@@ -30,7 +30,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     directory::application::{AccountDevices, NewDescription},
     infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit},
 };
@@ -181,7 +181,7 @@ fn reader(fixture: &Fixture) -> String {
             issued_at: 100,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -215,7 +215,7 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
     let token = fixture.owner_token.clone();
     let mut owner = blocking(|| ProductClient::connect(address, &token));
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let NativePairingReply::Status(NativePairingStatus::Claimed(consent)) =
@@ -224,7 +224,7 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
         panic!("the phone is answered Claimed");
     };
     let id = *consent.public().invitation().bytes();
-    let waiting = blocking(|| owner.event("pairing.waiting"));
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     let item = &waiting["items"][0];
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     assert_eq!(item["invitationId"], json!(id));
@@ -243,7 +243,7 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
             "phoneKey": signing_half(&account_phone()),
         })
     );
-    let pending = blocking(|| owner.ok("pairing.pending", json!({})));
+    let pending = blocking(|| owner.ok("pairings.list", json!({})));
     assert!(
         pending["items"]
             .as_array()
@@ -254,13 +254,13 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
     );
     let approved = blocking(|| {
         owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": phone(0x51).device_key().bytes()}),
         )
     });
     assert_eq!(approved["status"]["phase"], "active", "{approved}");
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let record = fixture
@@ -305,12 +305,13 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
     let reader = reader(&fixture);
     let heard = blocking(|| {
         let mut client = ProductClient::connect(address, &reader);
-        assert_eq!(client.refused("pairing.pending", json!({})), "forbidden");
-        client.events_within("pairing.waiting", Duration::from_millis(500))
+        assert_eq!(client.refused("pairings.list", json!({})), "not_allowed");
+        client.events_within("pairings.waitingChanged", Duration::from_millis(500))
     });
     assert!(heard.is_empty(), "{heard:?}");
     let token = fixture.owner_token.clone();
-    let waiting = blocking(|| ProductClient::connect(address, &token).event("pairing.waiting"));
+    let waiting =
+        blocking(|| ProductClient::connect(address, &token).event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     fixture.gateway.shutdown().await;
 }
@@ -323,7 +324,7 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     let token = fixture.owner_token.clone();
     let mut owner = blocking(|| ProductClient::connect(address, &token));
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let (first, second) = tokio::join!(
@@ -341,7 +342,7 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     let pending = fixture.registry.pending_pairings().unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id(), invitation);
-    let waiting = blocking(|| owner.event("pairing.waiting"));
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1, "{waiting}");
     assert_eq!(
         waiting["items"][0]["invitationId"],

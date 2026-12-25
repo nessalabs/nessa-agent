@@ -10,10 +10,10 @@ summary: Every gateway read of GitHub with the person's sign-in goes through one
   back as an ETag, and a 304 is served the body that ETag named.
 sources:
   - docs/state/tla/services/gateway/GithubReadBudget.tla
-  - crates/nessa-gateway/src/github/application/budget.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
-  - crates/nessa-gateway/src/github/application/ports.rs
-  - crates/nessa-gateway/src/github/infrastructure/api.rs
+  - crates/nessa-github-access/src/budget.rs
+  - crates/nessa-github-access/src/connections.rs
+  - crates/nessa-github/src/application/ports.rs
+  - crates/nessa-github-https/src/api.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/GithubReadBudget.tla
@@ -34,10 +34,11 @@ modelCheck:
 ---
 # Share one GitHub budget and answer cache per sign-in
 
-Two things in the gateway read GitHub with the person's sign-in: an agent's
-repository read ([GitHub reads](github-reads.md)) and an issue's linked
-work ([Read an issue's linked GitHub work](issue-linked-work.md)). GitHub
-counts both against one token's rate limit, so the gateway keeps one
+Three things in the gateway read GitHub with the person's sign-in: an agent's
+repository read and the desktop's GitHub issues page
+([GitHub reads](github-reads.md)), and an issue's linked work
+([Read an issue's linked GitHub work](issue-linked-work.md)). GitHub
+counts them all against one token's rate limit, so the gateway keeps one
 budget and one answer cache for that token, in `GithubConnections`. Nothing
 of it is written to disk. The issue sync runs in the built-in GitHub
 provider, a process of its own with the same token
@@ -84,7 +85,7 @@ stateDiagram-v2
   count a `304` against the rate limit.
 - A `200` with an `ETag` is held for the token it was read with, only while
   that is still the sign-in's token. Any other answer drops the path's held
-  answer. At most 256 answers and 8 MiB are held, the least recently used
+  answer. At most 512 answers and 8 MiB are held, the least recently used
   going first.
 - When the token changes, everything held is dropped.
 

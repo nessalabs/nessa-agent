@@ -263,19 +263,13 @@ fn delegate(
 }
 #[test]
 fn every_owner_phone_capability_requires_current_delegation() {
-    let actions = [
-        "credential.manage",
-        "conversation.read",
-        "conversation.write",
-        "server.read",
-    ];
-    for missing in [
-        None,
-        Some("credential.manage"),
-        Some("conversation.read"),
-        Some("conversation.write"),
-        Some("server.read"),
-    ] {
+    let actions = nessa_types::permissions::owner();
+    let phone = owner_phone_intent();
+    let needed = phone.grants().map(|grant| grant.action().as_str());
+    for missing in [None, Some("machines.manage")]
+        .into_iter()
+        .chain(needed.map(Some))
+    {
         let fixture = Fixture::new(
             MembershipRole::Admin,
             actions
@@ -306,15 +300,10 @@ fn every_owner_phone_capability_requires_current_delegation() {
 fn current_revision_deadline_membership_and_original_identity_still_fence_consent() {
     let fixture = Fixture::new(
         MembershipRole::Admin,
-        [
-            "credential.manage",
-            "conversation.read",
-            "conversation.write",
-            "server.read",
-        ]
-        .iter()
-        .map(|a| grant(a, "server-1"))
-        .collect(),
+        nessa_types::permissions::owner()
+            .iter()
+            .map(|a| grant(a, "server-1"))
+            .collect(),
     );
     let session = fixture.authenticate(b"correct secret", "server-1").unwrap();
     let mut older = fixture.store.snapshot();
@@ -376,11 +365,14 @@ fn owner_phone_capabilities_can_be_redeemed_by_code() {
     )
     .unwrap();
     assert!(!phone.signed_original());
-    assert_eq!(phone.intent().grants().count(), 3);
-    for class in [
-        ConsentClass::DeviceRead,
-        ConsentClass::PeerRead,
-        ConsentClass::PeerEnvironment,
+    assert_eq!(
+        phone.intent().grants().count(),
+        nessa_types::permissions::OWNER_PHONE.len()
+    );
+    for (class, grants) in [
+        (ConsentClass::DeviceRead, 2),
+        (ConsentClass::PeerRead, 2),
+        (ConsentClass::PeerEnvironment, 1),
     ] {
         let intent = ConsentIntent::new(
             ConsentIntentId::new([7; 16]),
@@ -392,7 +384,7 @@ fn owner_phone_capabilities_can_be_redeemed_by_code() {
             class,
         )
         .unwrap();
-        assert_eq!(intent.grants().count(), 1);
+        assert_eq!(intent.grants().count(), grants);
         assert!(PairingRecord::new(
             InvitationId::new([1; 16]),
             intent,

@@ -72,7 +72,3 @@ export function chatsGroups(
   ]
   return groups.filter((group) => group.sessions.length > 0)
 }
-
-export function chatsCount(groups: readonly ChatsGroup[]): number {
-  return groups.reduce((sum, group) => sum + group.sessions.length, 0)
-}

@@ -12,12 +12,16 @@ sourceRevision: "457cb7b042da49ba95073d7a63d2f7905d8c35db"
 sources:
   - crates/nessa-auth/src/adapters/local/registry/windows.rs
   - crates/nessa-auth/src/application/credential_admin.rs
-  - crates/nessa-gateway/src/browser_session/domain/value_objects/login_code.rs
+  - crates/nessa-browser-sessions/src/domain/value_objects/login_code.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
   - crates/nessa-auth/src/adapters/local/registry.rs
   - crates/nessa-auth/src/application/ports.rs
-  - crates/nessa-gateway/src/browser_session/application/login_codes.rs
+  - crates/nessa-browser-sessions/src/application/login_codes.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway-people/src/credentials/issuing.rs
+  - crates/nessa-gateway-people/src/credentials/login_code.rs
+  - crates/nessa-gateway/src/product/socket/sign_in.rs
+  - crates/nessa-gateway/src/product/socket/standing.rs
 diagramLinks:
   Minted: host-startup-browser-login-claim
 diagramDetails:
@@ -39,7 +43,7 @@ model:
   steps:
     Init: The owner holds its credential; the panel surface is or is not
       provisioned; no code waits and no window exists.
-    Mint: A live session holding credential.manage (the owner, the panel or a
+    Mint: A live session holding organization.manage (the owner, the panel or a
       window) asks for a login code.
     Claim: A browser claims the waiting code while its minter is live; one window
       credential is issued to the catalogue owner on the window path.
@@ -73,21 +77,21 @@ Those grants open terminals as the operator's OS user, and a terminal can read t
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
-    [*] --> Minted: A live session holding credential.manage asks / browser.loginCode
+    [*] --> Minted: A live session holding organization.manage asks / credentials.createLoginCode
     Minted --> Window: Claim while the minter is live / add a credential to the catalogue owner
     Minted --> Ended: Claim after the minter ended / refused, code spent
-    Window --> Ended: credential.revoke by its id
+    Window --> Ended: credentials.revoke by its id
     Window --> Ended: The operator provisions the panel or recovers the owner
     Ended --> [*]
 ~~~
 
 ## Who may mint a code
 
-`browser.loginCode` needs `credential.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live; a minter the registry no longer has counts as ended. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
+`credentials.createLoginCode` needs `organization.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live; a minter the registry no longer has counts as ended. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
 
 ## What a claim issues
 
-The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks the `WindowCredentials` port for the credential, with the credential id as the request id and the window's lifetime; the server backs it with the local credential store (`registry/windows.rs`). The store reads the claim's principal and grants first, then reads its clock again under its write lock and runs every check here against that time, in the commit that issues the credential: the minter is still live, the catalogue owner is the same, and its newest live credential that is not a window still carries the same grants. A minter that expires, or a grant source revoked, while the claim waits for the lock issues nothing, and the window's issue and expiry times are the commit's. A browser window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. `nessa service credential` (during `nessa host add`) uses the same `WindowCredentials` port via `credential.issueWindow` with no expiry and credential id `host-client:<client>:<uuid>`, so the desktop app and `nessa host open` share the same catalogue-owner principal and chats while sharing the same 32-window limit and offline revocation rules. A claim or host-client mint refuses when 32 windows are live, or when the registry has fewer than 16 free credential or receipt slots, so windows never take the room the operator's recovery and provisioning need. The registry's journal is append-only, so ended windows are not removed.
+The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks the `WindowCredentials` port for the credential, with the credential id as the request id and the window's lifetime; the server backs it with the local credential store (`registry/windows.rs`). The store reads the claim's principal and grants first, then reads its clock again under its write lock and runs every check here against that time, in the commit that issues the credential: the minter is still live, the catalogue owner is the same, and its newest live credential that is not a window still carries the same grants. A minter that expires, or a grant source revoked, while the claim waits for the lock issues nothing, and the window's issue and expiry times are the commit's. A browser window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. `nessa service credential` (during `nessa host add`) uses the same `WindowCredentials` port via `credentials.issueForWindow` with no expiry and credential id `host-client:<client>:<uuid>`, so the desktop app and `nessa host open` share the same catalogue-owner principal and chats while sharing the same 32-window limit and offline revocation rules. A claim or host-client mint refuses when 32 windows are live, or when the registry has fewer than 16 free credential or receipt slots, so windows never take the room the operator's recovery and provisioning need. The registry's journal is append-only, so ended windows are not removed.
 
 ## The operator's offline paths end every window
 
@@ -101,7 +105,7 @@ A window can revoke the panel's or the owner's own credential, as the operator c
 
 | What happens | Outcome |
 | --- | --- |
-| A product-issued administrator or a member asks for a code | Refused: it does not hold `credential.manage` |
+| A product-issued administrator or a member asks for a code | Refused: it does not hold `organization.manage` |
 | A code is claimed after its minter was revoked or rotated | 401; the code is spent and no credential is issued |
 | A claim | One new credential on the catalogue owner; no other credential changes |
 | A claim while 32 windows are live, or with the registry nearly full | Refused; the person revokes a browser first |

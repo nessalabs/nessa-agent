@@ -9,10 +9,10 @@ const SPEC = "docs/state/tla/services/desktop/workspace/GithubSheet.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/GithubSheet.cfg"
 const TARGET = { project: "p1", issueId: "i1" }
 
-function makeRead(readAt) {
+function makeRead(readAtMs) {
   return {
     issueId: TARGET.issueId,
-    readAt,
+    readAtMs,
     fresh: true,
     pullRequests: [],
     issues: [],
@@ -141,7 +141,7 @@ export const githubSheetReplay = {
     open: impl.sheet.target !== null,
     phase: tlaPhase(impl.sheet.phase),
     has: impl.sheet.read !== null,
-    at: impl.sheet.read?.readAt ?? 0,
+    at: impl.sheet.read?.readAtMs ?? 0,
     seq: impl.sheet.seq,
     inflight: impl.sheet.inflight,
     again: impl.sheet.again,

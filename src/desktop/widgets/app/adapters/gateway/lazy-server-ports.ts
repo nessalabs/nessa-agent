@@ -1,9 +1,10 @@
-import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client"
+import { mcpAppDeadlines } from "@nessa/client/internal"
 import type { McpAppConversation, McpAppServer, Timers } from "../../application/ports"
+import type { AppGateway } from "./app-gateway"
 import { serverPortsCode } from "./server-ports-code"
 
 export function lazyServerPorts(
-  mcpApps: McpAppsApi,
+  gateway: AppGateway,
   timers: Timers,
   newId: () => string,
 ): { readonly server: McpAppServer; readonly conversation: McpAppConversation } {
@@ -11,8 +12,8 @@ export function lazyServerPorts(
     Promise<{ server: McpAppServer; conversation: McpAppConversation }> | undefined
   const ports = () =>
     (loaded ??= serverPortsCode.request().then((module) => ({
-      server: module.gatewayAppServer(mcpApps, timers.after, newId),
-      conversation: module.gatewayAppConversation(mcpApps),
+      server: module.gatewayAppServer(gateway, timers.after, newId),
+      conversation: module.gatewayAppConversation(gateway),
     })))
   return {
     server: {

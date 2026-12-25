@@ -36,6 +36,7 @@ pub struct Environment {
     public_origin: Option<PublicOrigin>,
     kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
+    thread_machine: bool,
 }
 
 /// Where a `local-process` runner dials the leader, read once from
@@ -326,6 +327,7 @@ impl Environment {
             public_origin,
             kms_endpoint,
             sandbox_provider,
+            thread_machine: load_thread_machine(source)?,
         })
     }
 
@@ -395,6 +397,10 @@ impl Environment {
 
     pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
         self.shared_deployment.as_ref()
+    }
+
+    pub fn thread_machine(&self) -> bool {
+        self.thread_machine
     }
 
     pub fn local_lease_ttl(&self) -> Duration {
@@ -701,6 +707,16 @@ fn read_millis(
     }
 }
 
+fn load_thread_machine(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
+    match read_optional(source, key::THREAD_MACHINE)?.as_deref() {
+        None => Ok(false),
+        Some("yes") => Ok(true),
+        Some(_) => Err(EnvironmentError::Backend(
+            "NESSA_THREAD_MACHINE is yes or not set",
+        )),
+    }
+}
+
 fn load_local_lease_ttl(source: &impl EnvSource) -> Result<Duration, EnvironmentError> {
     match read_optional(source, key::LOCAL_LEASE_TTL_MS)? {
         None => Ok(super::namespace_lock::DEFAULT_LOCAL_LEASE_TTL),
@@ -916,6 +932,14 @@ mod tests {
         let shared = serving.shared_deployment().expect("shared");
         assert_eq!(shared.database_url, settings.database_url);
         assert_eq!(shared.deployment, settings.deployment);
+    }
+
+    #[test]
+    fn spec_threadkey_003_only_a_machine_of_a_thread_says_that_it_is_one() {
+        let says = |value: &str| Environment::load(&MockEnv::new().set(key::THREAD_MACHINE, value));
+        assert!(!Environment::load(&MockEnv::new()).unwrap().thread_machine());
+        assert!(says("yes").unwrap().thread_machine());
+        assert!(says("no").is_err());
     }
 
     #[test]

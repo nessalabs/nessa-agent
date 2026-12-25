@@ -12,7 +12,7 @@ const ISSUE: &str = "iss_0123456789abcdef0123456789abcdef";
 #[test]
 fn each_tool_reads_only_its_own_arguments() {
     assert_eq!(request("my_issues", json!({})), Ok(Request::Mine));
-    assert!(request("my_issues", json!({"threadId": "x"})).is_err());
+    assert!(request("my_issues", json!({"sessionId": "x"})).is_err());
     assert!(request("read_issue", json!({"issueId": "7"})).is_err());
     let entry = "ent_0123456789abcdef0123456789abcdef";
     assert!(matches!(
@@ -58,7 +58,7 @@ fn each_tool_reads_only_its_own_arguments() {
         json!({"issueId": ISSUE, "body": "x", "intent": "shout"}),
         json!({"issueId": ISSUE, "body": "x", "intent": "question"}),
         json!({"issueId": ISSUE, "body": "x", "decisionId": "dec_1"}),
-        json!({"issueId": ISSUE, "body": "x", "threadId": "other"}),
+        json!({"issueId": ISSUE, "body": "x", "sessionId": "other"}),
     ] {
         assert!(
             request("post_to_issue", refused.clone()).is_err(),
@@ -155,6 +155,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             owner(),
             Actor::Person(PrincipalId::new("person").unwrap()),
             CreateIssue {
+                named: None,
                 project: ProjectId::new("default").unwrap(),
                 title: Title::new("Fix export").unwrap(),
                 description: Description::new(&"x".repeat(Description::MAX_BYTES)).unwrap(),
@@ -278,7 +279,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         },
     )
     .await;
-    assert_eq!(structured(&stale)["error"], "issue_stale");
+    assert_eq!(structured(&stale)["error"], "revision_moved");
     let moved = run(
         &service,
         thread("lead"),
@@ -304,7 +305,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         },
     )
     .await;
-    assert_eq!(structured(&stale_split)["error"], "issue_stale");
+    assert_eq!(structured(&stale_split)["error"], "revision_moved");
     let split = run(
         &service,
         thread("lead"),
@@ -405,6 +406,7 @@ async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
             owner(),
             Actor::Person(PrincipalId::new("person").unwrap()),
             CreateIssue {
+                named: None,
                 project: ProjectId::new("default").unwrap(),
                 title: Title::new("Rewrite the spec").unwrap(),
                 description: Description::new(&before).unwrap(),

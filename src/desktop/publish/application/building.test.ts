@@ -20,7 +20,7 @@ describe("reading a page to build on", () => {
     }
     const source: Partial<PublishSource> = {
       page: () => after({ pageId: "page", kind: "app", change: live } as PublishedPage),
-      people: async () => ({ people: [] }),
+      people: async () => ({ items: [] }),
       building: (page) => after({ page, clash: live > 1 ? clash : null }),
     }
     const { standing, clash: found } = await readSharing(source as PublishSource, {
@@ -34,7 +34,7 @@ describe("reading a page to build on", () => {
     const page = { pageId: "page", kind: "app", ready: { version: 7, at: 1 } }
     const source: Partial<PublishSource> = {
       page: async () => page as PublishedPage,
-      people: async () => ({ people: [] }),
+      people: async () => ({ items: [] }),
       building: async (seen) => ({
         page: { ...seen, ready: { version: 8, at: 2 } },
         clash: null,

@@ -101,7 +101,8 @@ stateDiagram-v2
 
 The Swift queue has no configured capacity or waiting timeout. The Rust request
 deadline starts only when the handoff reaches `ProductSession.request`; time
-waiting in Swift is excluded. Native capacity, timeout, invalid method/JSON and
+waiting in Swift is excluded. How long it is comes from the method
+([CALL-013](../../../../design/features/client/calls.md)). Native capacity, timeout, invalid method/JSON and
 reply identity remain [product command](commands.md) decisions.
 
 Product submissions wait rather than returning Swift `Busy` immediately. Ready,

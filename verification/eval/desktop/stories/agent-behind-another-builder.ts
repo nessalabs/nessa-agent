@@ -15,7 +15,12 @@ export default story(
   {
     rule: "PAGEBUILD-007",
     scenario: "an-agent-behind-another-builder-publishes-nothing",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifacts.listVersions",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -39,16 +44,19 @@ export default story(
       const asks = async (text: string, steps: readonly unknown[]): Promise<string> => {
         await agent.queueTurn({ steps: [...steps, end] })
         const before = new Set(
-          (await client.conversation.read(chat)).messages.map((each) => each.executionId),
+          (await client.sessions.get({ sessionId: chat })).messages.map(
+            (each) => each.turnId,
+          ),
         )
         const newTurns = async () =>
-          (await client.conversation.read(chat)).messages.filter(
-            (each) => !before.has(each.executionId),
+          (await client.sessions.get({ sessionId: chat })).messages.filter(
+            (each) => !before.has(each.turnId),
           )
         await page.getByRole("textbox", { name: "Message" }).first().fill(text)
         await page.getByRole("button", { name: "Send" }).first().click()
         await waitFor(
-          async () => (await client.conversation.read(chat)).permissions?.length ?? 0,
+          async () =>
+            (await client.sessions.get({ sessionId: chat })).permissions?.length ?? 0,
           (open) => open === 1,
           abort,
           "the publish card to open",
@@ -91,17 +99,15 @@ export default story(
 
       cloud.publishAs("Maya", made.page, html("one", "Maya's"))
       const refused = await asks("add my day", await next(html("one", "mine"), "error"))
-      assert.match(refused, /Update: stale_change/, `the agent said ${refused}`)
+      assert.match(refused, /Update: page_changed/, `the agent said ${refused}`)
       assert.equal(cloud.switches.length, 1, "nothing of the agent's went live")
       assert.equal(cloud.served(made.page, "index.html"), html("one", "Maya's"))
 
       const { version: over } = await newest()
-      const taken = await client.pages.checkOut({
-        requestId: randomUUID(),
-        pageId: made.page,
-        access: "public",
-        over,
-      })
+      const taken = await client.cloud.createPageArtifact(
+        { pageId: made.page, access: "public", over },
+        { requestId: randomUUID() },
+      )
       assert.equal(taken.version, over + 1)
       const shown = await newest()
       assert.equal(shown.version, taken.version, "the chat shows what was taken in")
@@ -113,13 +119,12 @@ export default story(
       assert.equal(cloud.served(made.page, "index.html"), both)
 
       const theirs = cloud.shareAppOf("Sam", "quiz", html("quiz"))
-      const quiz = await client.pages.checkOut({
-        requestId: randomUUID(),
-        pageId: theirs,
-        access: "public",
-      })
+      const quiz = await client.cloud.createPageArtifact(
+        { pageId: theirs, access: "public" },
+        { requestId: randomUUID() },
+      )
       assert.equal(quiz.version, 1)
-      const standing = await client.pages.standing({ pageId: theirs })
+      const standing = await client.cloud.getPageStanding({ pageId: theirs })
       assert.equal(standing.artifactId, quiz.artifactId)
       assert.equal(standing.hasLive, true, "Sam's app is here to build on")
       assert.deepEqual(errors(), [])

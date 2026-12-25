@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway/src/product/record_read/probe.rs
   - crates/nessa-device-client/src/native_session/owner_record.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
+  - crates/nessa-session-store/src/record_source.rs
   - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
   - src/desktop/workspace/model/revision.ts
 diagramLinks:
@@ -92,7 +92,7 @@ Artifact manifests and a recent-tail plus older-history API also live in the pin
 
 ## Who holds a copy
 
-The gateway is the origin. `NessaRecordSource` in the SDK pages committed frames for an authorized scope. Catalogue reads page conversation metadata from the gateway's SQLite store. Both are served as product methods on the authenticated socket: `conversation.recordsHead`, `conversation.recordsPage`, `conversation.catalogueHead`, `conversation.catalogueManifest`, and `conversation.catalogueResolve`.
+The gateway is the origin. `NessaRecordSource` in the SDK pages committed frames for an authorized scope. Catalogue reads page conversation metadata from the gateway's SQLite store. Both are served as product methods on the authenticated socket: `sessions.getRecordsHead`, `sessions.listRecords`, `sessions.getCatalogHead`, `sessions.listCatalog`, and `sessions.getCatalogEntry`.
 
 Followers implement the library ports by turning each port call into one of those RPCs, then saving the accepted page in a private SQLite cache:
 
@@ -110,7 +110,7 @@ The library moves data only while a host calls it. `begin_pass` captures one hea
 
 Catalogue copying is `begin_or_resume` followed by `apply_next_page`, again under a page budget in `run_catalogue`. An unchanged catalogue head starts no payload read.
 
-`follow` subscribes to one conversation, runs one recheck pass, then runs another pass when a newer view reports a different cursor. `check-records` is the records command with a page budget of zero: it captures the head and saves no page. The peer poller starts a read when the interval is due, when a peer is new, or when the previous read was incomplete, stopped, or failed. A failure waits on a backoff that doubles up to a cap.
+`follow` follows one conversation, runs one recheck pass, then runs another pass when a newer view reports a different cursor. `check-records` is the records command with a page budget of zero: it captures the head and saves no page. The peer poller starts a read when the interval is due, when a peer is new, or when the previous read was incomplete, stopped, or failed. A failure waits on a backoff that doubles up to a cap.
 
 A person using the desktop does not wait for these passes. The panel reads conversation views and list updates. See [How the paths relate](#how-the-paths-relate).
 
@@ -160,4 +160,4 @@ The library's `replication::history` module defines a recent tail and older page
 
 ## Further reading
 
-[Driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)
+[Driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-session-store/src/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)

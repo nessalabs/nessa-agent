@@ -10,7 +10,7 @@ import {
 import { boardGateway } from "../../model/board-key"
 import { Button } from "@nessa-ui/react/button"
 import { QuestionnaireChoice, QuestionnaireChoices } from "@nessa-ui/react/questionnaire"
-import type { IssueEntry } from "@nessa/client"
+import type { IssueEntry } from "@nessa/client/internal"
 import {
   answerText,
   entryOf,
@@ -121,7 +121,7 @@ export function useDecidedRows(
       ? [
           {
             entryId: entry.entryId,
-            sessionId: qualifyEntityId(gatewayId, entry.decision.threadId),
+            sessionId: qualifyEntityId(gatewayId, entry.decision.sessionId),
             askId: entry.decision.decisionId,
           },
         ]
@@ -146,7 +146,7 @@ export function useDecidedRows(
 }
 
 export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntryProps) {
-  const sessionId = qualifyEntityId(boardGateway(project), decision.threadId)
+  const sessionId = qualifyEntityId(boardGateway(project), decision.sessionId)
   const askId = decision.decisionId
   const answers = useDecisionAnswers()
   const { bound, bind } = useContext(AnsweringContext)

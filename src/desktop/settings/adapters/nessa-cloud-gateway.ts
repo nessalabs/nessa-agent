@@ -1,24 +1,17 @@
 import {
-  NessaCloudAccountError,
   NessaCloudErrorCode,
   NessaCloudSignInCause,
   NessaCloudTier,
+  failedRun,
+  refusalAmong,
+  refusalCode,
+  type ClientGroups,
   type NessaCloudAccount,
-  type NessaCloudApi,
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
-export interface NessaCloudClient {
-  readonly nessaCloud?: NessaCloudApi
-}
-
-function requireNessaCloud(client: NessaCloudClient): NessaCloudApi {
-  if (!client.nessaCloud) {
-    throw new Error("Nessa Cloud unavailable")
-  }
-  return client.nessaCloud
-}
+export type NessaCloudCalls = Pick<ClientGroups, "cloud">
 
 const tierLabels: Record<NessaCloudTier, string> = {
   [NessaCloudTier.Free]: "Free",
@@ -48,14 +41,12 @@ const signInFailures: Record<NessaCloudSignInCause, string> = {
 const refusals: Record<NessaCloudErrorCode, string> = {
   [NessaCloudErrorCode.VaultLocked]:
     "Unlock Nessa to change your Nessa Cloud connection.",
-  [NessaCloudErrorCode.NessaCloudNotConfigured]:
-    "Nessa Cloud is not configured on this gateway.",
-  [NessaCloudErrorCode.InvalidRequest]: "The gateway did not understand the request.",
-  [NessaCloudErrorCode.NessaCloudStorageUnavailable]:
+  [NessaCloudErrorCode.CloudNotSetUp]: "Nessa Cloud is not configured on this gateway.",
+  [NessaCloudErrorCode.Unavailable]:
     "Nessa could not reach your encrypted vault. Try again.",
-  [NessaCloudErrorCode.NessaCloudAuditUnavailable]:
+  [NessaCloudErrorCode.AuditUnavailable]:
     "Nessa could not record this account change. Try again.",
-  [NessaCloudErrorCode.NessaCloudCallbackUnavailable]:
+  [NessaCloudErrorCode.CloudSignInUnavailable]:
     "Nessa could not open a local sign-in callback on this Mac.",
 }
 
@@ -93,9 +84,16 @@ export interface NessaCloudProblem {
 
 export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
 
+const cloudRefusal = refusalAmong(NessaCloudErrorCode)
+
 export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
-  if (!(cause instanceof NessaCloudAccountError)) return { text: fallback }
-  return { text: nessaCloudErrorText(cause.refusal, fallback), runId: cause.runId }
+  const isMalformed = refusalCode(cause) === "invalid_request"
+  return {
+    text: isMalformed
+      ? "The gateway did not understand the request."
+      : nessaCloudErrorText(cloudRefusal(cause), fallback),
+    runId: failedRun(cause),
+  }
 }
 
 export const nessaCloudSignInElsewhere = "A sign-in started somewhere else is waiting"
@@ -154,15 +152,15 @@ export interface NessaCloudGateway {
 }
 
 export function nessaCloudGateway(
-  connected: () => Promise<NessaCloudClient>,
+  connected: () => Promise<NessaCloudCalls>,
   open: (url: string) => void,
   pollMs = 2000,
 ): NessaCloudGateway {
   return {
-    read: async () => requireNessaCloud(await connected()).status(),
-    signIn: async () => requireNessaCloud(await connected()).signIn(),
-    cancelSignIn: async () => requireNessaCloud(await connected()).cancelSignIn(),
-    disconnect: async () => requireNessaCloud(await connected()).disconnect(),
+    read: async () => (await connected()).cloud.getStatus(),
+    signIn: async () => (await connected()).cloud.signIn(),
+    cancelSignIn: async () => (await connected()).cloud.cancelSignIn(),
+    disconnect: async () => (await connected()).cloud.disconnect(),
     open,
     pollMs,
   }

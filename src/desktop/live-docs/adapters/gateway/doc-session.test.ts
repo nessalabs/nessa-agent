@@ -1,4 +1,4 @@
-import { DocEndReason, DocErrorCode, type DocsApi } from "@nessa/client"
+import { DocEndReason, DocErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { joinBytes } from "../../model/delivery"
 import { refused, unanswered } from "../../testing/docs-room"
@@ -12,6 +12,7 @@ import {
   settle,
 } from "../../testing/doc-window"
 import { gatewayDocLink } from "./doc-link"
+import type { GatewayDocs } from "./gateway-docs"
 import { gatewayDocSession, SAVE_BYTES } from "./doc-session"
 
 describe("a document over the gateway", () => {
@@ -60,7 +61,7 @@ describe("a document over the gateway", () => {
   })
 
   it.each([
-    [DocErrorCode.TooLarge, "too_large"],
+    [DocErrorCode.DocTooLarge, "too_large"],
     [DocErrorCode.InvalidChange, "rejected"],
   ])("[DOCWIRE-003|test|refused-for-good] starts over after %s", async (code, reason) => {
     const docs = room(1)
@@ -78,7 +79,7 @@ describe("a document over the gateway", () => {
   it.each([
     [DocErrorCode.ArtifactNotFound, "ended no_access"],
     [DocErrorCode.NotADocument, "ended failed"],
-    [DocErrorCode.NotAvailableYet, "ended failed"],
+    [DocErrorCode.NotSupported, "ended failed"],
   ])("[DOCWIRE-005|test|no-such-document] ends on %s", async (code, said) => {
     const docs = room(1)
     docs.gone = code
@@ -95,7 +96,7 @@ describe("a document over the gateway", () => {
     const { join } = client
     let full = true
     client.join = (...asked) =>
-      full ? Promise.reject(refused(DocErrorCode.LiveFull)) : join(...asked)
+      full ? Promise.reject(refused(DocErrorCode.LiveLimitReached)) : join(...asked)
     const ana = await openWindow(docs, "Ana", time, client)
     for (let second = 0; second < 9; second += 1) await time.pass(1_000)
     expect(ana.notLive()).toBe(0)
@@ -145,7 +146,7 @@ describe("a document over the gateway", () => {
     const docs = room(1)
     const time = clock()
     const client = docs.client("Ana")
-    client.join = () => Promise.reject(refused(DocErrorCode.LiveFull))
+    client.join = () => Promise.reject(refused(DocErrorCode.LiveLimitReached))
     const notLive = vi.fn()
     const session = gatewayDocSession({
       place: { scope: "gateway", stream: "trip" },
@@ -339,7 +340,7 @@ describe("a document over the gateway", () => {
     const docs = room(1)
     const ana = await openWindow(docs, "Ana")
     ana.failing.add("notSaved")
-    docs.next("change", "refuse", DocErrorCode.TooLarge)
+    docs.next("change", "refuse", DocErrorCode.DocTooLarge)
     await ana.type(2)
     await ana.type(3)
     expect(error).toHaveBeenCalledTimes(1)
@@ -433,7 +434,7 @@ describe("a document over the gateway", () => {
     const first = connection(docs.client("Ana"))
     const second = connection(docs.client("Ana"))
     let connects = 0
-    const shown: (DocsApi | undefined)[] = []
+    const shown: (GatewayDocs | undefined)[] = []
     const stop = gatewayDocLink({
       connected: async () => {
         connects += 1

@@ -34,7 +34,7 @@ sources:
   - crates/nessa-cognito-aws/src/answers.rs
   - crates/nessa-cognito-aws/src/calls.rs
   - crates/nessa-cognito-aws/src/fake.rs
-  - crates/nessa-gateway/src/product/people.rs
+  - crates/nessa-gateway-people/src/people/changes.rs
   - protocol/product/v1.json
 diagramLinks: {}
 model:
@@ -208,8 +208,8 @@ Known gaps:
 | The fence | `LocalCredentialStore::open_shared` raises the shared store's fence (`RegistryStore::raise`) before the gateway reads or serves; the store refuses a deposed leader's save. Each hosted write also names its epoch, so a deposed leader that is still running is answered `Deposed` rather than an error. |
 | A waiting invite | `ExternalState.invites` in the registry, written only by `HostedPeople` (`invite`, `withdraw`, `seed_first_admin`) and used up by the sign-in that binds it. The binding's evidence names the invite's email as cause and whoever invited as initiator: the admin, or the deployment for the first admin. A lapsed first-admin invite is stored again at the next start, since an empty roster has no other way in but the operator credential. |
 | A member list's cursor | `ListingFeed`: `list:` and the SHA-256 of the members sorted by subject, each field length-prefixed. A list that names a subject twice is refused. A read costs one listing; a change costs two more that must agree, tried three times before the poll fails. The feed reads its own `Clock` because `DirectoryFeed::read` carries no time. |
-| Who may manage hosted people | Cedar, through the `person.manage` action every `person.*` method names in the product manifest: an active organization admin. The gateway handler (`product/people.rs`) checks nothing itself; it parses the request with nessa-auth's own types (`NormalizedEmail`, `InviteId`, `PersonName`, `PrincipalId`), builds the `HostedAct` from the session and the source and epoch composition gave it, and calls `HostedPeople`. |
-| Ending a removed person's sessions | the socket's own re-check (`current_identity`, once a second): `person.remove` is one registry write, the next re-check reads the membership as inactive, and the socket closes with 4004 `authorization_lost`, exactly as after a feed removal. The handler closes nothing. |
+| Who may manage hosted people | Cedar, through the `organization.manage` action every `person.*` method names in the product manifest: an active organization admin. The gateway handler (`crates/nessa-gateway-people/src/people`) checks nothing itself; it parses the request with nessa-auth's own types (`NormalizedEmail`, `InviteId`, `PersonName`, `PrincipalId`), builds the `HostedAct` from the session and the source and epoch composition gave it, and calls `HostedPeople`. |
+| Ending a removed person's sessions | the socket's own re-check (`current_identity`, once a second): `people.remove` is one registry write, the next re-check reads the membership as inactive, and the socket closes with 4004 `authorization_lost`, exactly as after a feed removal. The handler closes nothing. |
 | A name a list or fact carries | the person's row (`ExternalPerson.display_name`). It becomes the principal's name only at a sign-in, and only while the principal has none. |
 | A WorkOS person's name | the WorkOS adapter, from the user record. AuthKit's access token carries no name and a membership carries none, so a resync lists the organization's users (`GET /user_management/users?organization_id=`) beside its memberships, and an event that makes someone active reads that one user (`GET /user_management/users/{id}`), once per user per read. The name is the first and last name joined; the email is kept only when WorkOS says it is verified. A user WorkOS no longer has (404) is a member without a name. Any other failed user read fails the whole read, which is tried again from the same cursor, so a fact is never handed on without the name it could have had; a removal in the same page waits for that retry. |
 
@@ -260,7 +260,7 @@ Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenanc
 
 ### Cognito
 
-The adapter calls the Cognito user pool API directly: a signed JSON `POST` per call, with no AWS SDK. It signs with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when both are set, and with the instance role otherwise; one of the two key settings without the other refuses to start. These are the same settings and the same rule the KMS adapter uses (`composition/aws.rs`). When a loopback `AWS_ENDPOINT_URL` is set (only allowed without `NESSA_PUBLIC_ORIGIN`), hosted gateway AWS runtime clients (Cognito, KMS, S3, and EC2; not desktop `cloud.aws.*` stack setup) derive their API endpoint from it, and Cognito expects `<AWS_ENDPOINT_URL>/<pool id>` as its issuer; non-AWS providers (`oidc`, `workos`, `boat`) are unaffected.
+The adapter calls the Cognito user pool API directly: a signed JSON `POST` per call, with no AWS SDK. It signs with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when both are set, and with the instance role otherwise; one of the two key settings without the other refuses to start. These are the same settings and the same rule the KMS adapter uses (`composition/aws.rs`). When a loopback `AWS_ENDPOINT_URL` is set (only allowed without `NESSA_PUBLIC_ORIGIN`), hosted gateway AWS runtime clients (Cognito, KMS, S3, and EC2; not desktop `awsSetup.*` stack setup) derive their API endpoint from it, and Cognito expects `<AWS_ENDPOINT_URL>/<pool id>` as its issuer; non-AWS providers (`oidc`, `workos`, `boat`) are unaffected.
 
 The gateway's role needs these actions on the user pool and nothing else: `cognito-idp:ListUsers`, `cognito-idp:ListUsersInGroup`, `cognito-idp:AdminCreateUser`, `cognito-idp:AdminAddUserToGroup`, `cognito-idp:AdminRemoveUserFromGroup`, `cognito-idp:AdminDisableUser`, `cognito-idp:AdminEnableUser`, `cognito-idp:AdminUserGlobalSignOut`, `cognito-idp:AdminDeleteUser`.
 
@@ -298,23 +298,23 @@ The gateway's discovery document (`GET /.well-known/nessa-identity`) carries the
 
 ## Product methods
 
-An organization admin manages hosted people over the product socket. Every method needs the `person.manage` grant, so a member is answered `forbidden`.
+An organization admin manages hosted people over the product socket. Every method needs the `organization.manage` grant, so a member is answered `not_allowed`.
 
 | Method | Params | Result | What it does |
 |---|---|---|---|
-| `person.membership` | none | `{ source?, managed }`: `source` is `feed`, `listing`, `roster` or `token`, absent on a gateway with no identity provider; `managed` says whether the other methods work here | tells a client whether to offer inviting and removing (`managed`) or to say people are managed at the identity provider |
-| `person.invite` | `{ email, role, displayName? }` | `{ inviteId }` | roster: stores a new invite and replaces a waiting one for the same address. Managed listing: the provider invites the person and sends the email. |
-| `person.invites` | `{ after? }` | `{ invites, next? }`, at most 32 a page, oldest first | lists waiting invites; `next` is passed back as `after` |
-| `person.withdrawInvite` | `{ inviteId }` | `{}` | takes a waiting invite back |
-| `person.remove` | `{ principalId }` | `{}` | removes a person; their sessions close at the next re-check |
-| `person.restore` | `{ principalId, role }` | `{}` | lets a removed person back in as the same principal |
-| `person.setRole` | `{ principalId, role }` | `{}` | makes a person who is not removed an admin or a member |
+| `organization.getMembershipSource` | none | `{ source?, managed }`: `source` is `feed`, `listing`, `roster` or `token`, absent on a gateway with no identity provider; `managed` says whether the other methods work here | tells a client whether to offer inviting and removing (`managed`) or to say people are managed at the identity provider |
+| `invites.create` | `{ email, role, displayName? }` | `{ inviteId }` | roster: stores a new invite and replaces a waiting one for the same address. Managed listing: the provider invites the person and sends the email. |
+| `invites.list` | `{ after? }` | `{ invites, next? }`, at most 32 a page, oldest first | lists waiting invites; `next` is passed back as `after` |
+| `invites.revoke` | `{ inviteId }` | `{}` | takes a waiting invite back |
+| `people.remove` | `{ principalId }` | `{}` | removes a person; their sessions close at the next re-check |
+| `people.restore` | `{ principalId, role }` | `{}` | lets a removed person back in as the same principal |
+| `people.setRole` | `{ principalId, role }` | `{}` | makes a person who is not removed an admin or a member |
 
-`role` is `admin` or `member`. An invite is `{ inviteId, email, role, displayName?, invitedBy?, invitedAt, expiresAt? }`. `invitedBy` is absent for the first admin, whom the settings name, and for a provider's invite, because the provider does not say who made it. `expiresAt` is absent for a provider's invite: the provider decides when it lapses.
+`role` is `admin` or `member`. An invite is `{ inviteId, email, role, displayName?, invitedBy?, invitedAtSeconds, expiresAt? }`. `invitedBy` is absent for the first admin, whom the settings name, and for a provider's invite, because the provider does not say who made it. `expiresAt` is absent for a provider's invite: the provider decides when it lapses.
 
 An invite id is `inv_<number>` for a roster invite and `sub_<provider subject>` for a provider's invite. `InviteId` (nessa-auth) is the one parser of both, and the protocol schema's pattern is the same rule.
 
-Under a managed listing the same methods mean the provider's own actions: `person.remove` disables the user and signs them out at the provider, `person.restore` enables them, `person.setRole` moves them in or out of the admin group, and `person.withdrawInvite` deletes a user who has never signed in. The person's standing in Nessa follows at the next list, usually within about a second because of the nudge.
+Under a managed listing the same methods mean the provider's own actions: `people.remove` disables the user and signs them out at the provider, `people.restore` enables them, `people.setRole` moves them in or out of the admin group, and `invites.revoke` deletes a user who has never signed in. The person's standing in Nessa follows at the next list, usually within about a second because of the nudge.
 
 | `HostedPeopleError` | Wire code |
 |---|---|
@@ -323,8 +323,8 @@ Under a managed listing the same methods mean the provider's own actions: `perso
 | `NotFound` | `person_not_found` for a person, `invite_not_found` for an invite |
 | `Conflict` | `person_standing_conflict` (restore of someone not removed, a role for someone removed) |
 | `LastAdmin` | `person_last_admin` (removing the only admin, or making them a member) |
-| `Capacity` | `person_capacity` |
-| `Deposed`, `Unavailable` | `person_store_unavailable`; asking again may succeed |
+| `Capacity` | `person_limit_reached` |
+| `Deposed`, `Unavailable` | `unavailable`; asking again may succeed. `Unavailable` is also what a provider answers when it refuses the second half of a change it began. The answer's `applied` says which: `no` for `Deposed`, `unknown` for `Unavailable`. |
 | a request nessa-auth's types refuse (email, invite id, name, principal id) | `invalid_request` |
 
 The invite list is read a page at a time because the roster keeps up to 4096 waiting invites and one answer holds 64 KiB. Roster invite ids only grow, and a provider's invite ids are ordered by their text, so a page is "the 32 lowest ids above `after`" and an invite made or withdrawn between two pages is never listed twice.

@@ -47,6 +47,7 @@ use nessa_local_storage::{sync_directory, PrivateTempFile};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::relay::RelayAddress;
+use nessa_telemetry::{Fact, Run};
 use nessa_timer::clock;
 use serde_json::{json, Value};
 use std::{
@@ -102,6 +103,8 @@ struct Queued {
     sequence: u64,
     id: String,
     value: Value,
+    fact: Fact,
+    run: Run,
     kept: oneshot::Sender<Result<(), PeerAuditUnavailable>>,
 }
 /// What the adapter and its writer thread both see.
@@ -206,7 +209,7 @@ impl DurablePeerAudit {
                 };
                 // It has left its loop; the join reaps it and says whether
                 // it ended by panicking, leaving what was queued unwritten.
-                let joined = tokio::task::spawn_blocking(move || writer.join()).await;
+                let joined = nessa_telemetry::blocking(move || writer.join()).await;
                 if matches!(joined, Ok(Ok(()))) {
                     return true;
                 }
@@ -266,6 +269,8 @@ impl DurablePeerAudit {
             sequence,
             id,
             value,
+            fact: fact(record),
+            run: Run::here(),
             kept,
         }) {
             Ok(()) => Ok(sequence),
@@ -337,6 +342,9 @@ fn write_in_order(
                 PeerAuditUnavailable
             })
         };
+        if written.is_ok() {
+            queued.run.raise(queued.fact);
+        }
         shared.handled.store(queued.sequence, Ordering::SeqCst);
         // The caller may have stopped listening; the record stands either way.
         let _ = queued.kept.send(written);
@@ -416,6 +424,76 @@ fn holding(holding: &PeerHolding) -> Value {
         CacheState::Unknown => "unknown",
     });
     value
+}
+
+fn fact(record: &PeerAuditRecord) -> Fact {
+    let ended = |done, failed, outcome: &Result<(), &'static str>, after: &PeerState| {
+        let fact = match outcome {
+            Ok(()) => Fact::new(done),
+            Err(failure) => Fact::new(failed).word("failure", failure),
+        };
+        fact.word("after", phase_word(after))
+    };
+    match record {
+        PeerAuditRecord::EnrollRequested { .. } => Fact::new("linked_gateway.add_requested"),
+        PeerAuditRecord::EnrollFinished { outcome, after, .. } => ended(
+            "linked_gateway.added",
+            "linked_gateway.add_failed",
+            outcome,
+            after,
+        ),
+        PeerAuditRecord::ForgetRequested { .. } => Fact::new("linked_gateway.remove_requested"),
+        PeerAuditRecord::ForgetFinished { outcome, after, .. } => ended(
+            "linked_gateway.removed",
+            "linked_gateway.remove_failed",
+            outcome,
+            after,
+        ),
+        PeerAuditRecord::RelayRequested { .. } => {
+            Fact::new("linked_gateway.relay_change_requested")
+        }
+        PeerAuditRecord::RelayFinished { outcome, after, .. } => ended(
+            "linked_gateway.relay_changed",
+            "linked_gateway.relay_change_failed",
+            outcome,
+            after,
+        ),
+        PeerAuditRecord::FollowRequested { .. } => {
+            Fact::new("linked_gateway.follow_change_requested")
+        }
+        PeerAuditRecord::FollowFinished { outcome, after, .. } => ended(
+            "linked_gateway.follow_changed",
+            "linked_gateway.follow_change_failed",
+            outcome,
+            after,
+        ),
+        PeerAuditRecord::PollerChanged {
+            cause: why,
+            after,
+            outcome,
+            ..
+        } => ended(
+            "linked_gateway.state_changed",
+            "linked_gateway.state_change_failed",
+            outcome,
+            &after.record,
+        )
+        .word("cause", cause(why).0),
+    }
+    .id("request", &record.operation().to_string())
+}
+
+const fn phase_word(state: &PeerState) -> &'static str {
+    match state {
+        PeerState::Absent => "absent",
+        PeerState::Pending { .. } => "pending",
+        PeerState::Active { .. } => "active",
+        PeerState::Revoked { .. } => "revoked",
+        PeerState::Unreadable => "unreadable",
+        PeerState::Unknown => "unknown",
+        PeerState::NotRead => "not_read",
+        PeerState::CacheUnconfirmed { .. } => "cache_unconfirmed",
+    }
 }
 
 /// The cause's name, and what it names: the status's own cause or outcome.

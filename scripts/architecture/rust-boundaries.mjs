@@ -118,11 +118,30 @@ function pureNetValueReference(item) {
   return names.length > 0 && names.every((name) => values.has(name))
 }
 
+const DOMAIN_CRATES = ["nessa-agent-domain"]
+const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
+const inCrate = (path, names) =>
+  names.some((name) => path.includes(`crates/${name}/src/`))
+const crateNames = (names) => names.map((name) => name.replaceAll("-", "_"))
+const OUTER_NAMES = [
+  "infrastructure",
+  "composition",
+  "product",
+  "adapters",
+  "presentation",
+  "nessa_acp",
+  "nessa_mcp_client",
+  "nessa_session_records",
+  "nessa_session_store",
+]
+
 /** Check written domain/application dependencies, without resolving Rust names. */
 export function rustBoundaryViolations(path, source) {
   path = normalizedPath(path)
-  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path)
-  const application = /(?:\/application\/|\/application\.rs$)/.test(path)
+  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path) || inCrate(path, DOMAIN_CRATES)
+  const application =
+    /(?:\/application\/|\/application\.rs$)/.test(path) ||
+    inCrate(path, APPLICATION_CRATES)
   if (!domain && !application) return []
   const code = maskRustNonCode(source)
   const imports = [...code.matchAll(/\buse\s+([^;]+);/g)].map((match) => match[1])
@@ -153,15 +172,14 @@ export function rustBoundaryViolations(path, source) {
     // Order::product() is a method call. Imports also admit module names.
     const dependency = isImport ? item : item.slice(0, item.lastIndexOf("::"))
     const names = new Set(dependency.match(/[\p{ID_Start}_][\p{ID_Continue}]*/gu))
-    if (
-      ["infrastructure", "composition", "product", "adapters", "presentation"].some(
-        (name) => names.has(name),
-      )
-    )
+    if (OUTER_NAMES.some((name) => names.has(name)))
       failures.add(
         "domain/application references must point inward, through application-owned ports",
       )
-    if (domain && names.has("application"))
+    if (
+      domain &&
+      ["application", ...crateNames(APPLICATION_CRATES)].some((name) => names.has(name))
+    )
       failures.add("domain must not reference application DTOs or orchestration")
     if (
       domain &&

@@ -4,18 +4,18 @@
 /// What a right is about.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AppRightGroup {
-    /// `chats`
-    Chats,
+    /// `sessions`
+    Sessions,
     /// `issues`
     Issues,
     /// `artifacts`
     Artifacts,
     /// `records`
     Records,
-    /// `workspace`
-    Workspace,
-    /// `devices`
-    Devices,
+    /// `window`
+    Window,
+    /// `machines`
+    Machines,
     /// `terminals`
     Terminals,
     /// `sharing`
@@ -30,18 +30,20 @@ pub enum AppRightGroup {
     Projects,
     /// `compute`
     Compute,
+    /// `workflows`
+    Workflows,
 }
 
 impl AppRightGroup {
     /// The name the manifest declares.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Chats => "chats",
+            Self::Sessions => "sessions",
             Self::Issues => "issues",
             Self::Artifacts => "artifacts",
             Self::Records => "records",
-            Self::Workspace => "workspace",
-            Self::Devices => "devices",
+            Self::Window => "window",
+            Self::Machines => "machines",
             Self::Terminals => "terminals",
             Self::Sharing => "sharing",
             Self::Voice => "voice",
@@ -49,6 +51,7 @@ impl AppRightGroup {
             Self::Agents => "agents",
             Self::Projects => "projects",
             Self::Compute => "compute",
+            Self::Workflows => "workflows",
         }
     }
 }
@@ -105,15 +108,15 @@ pub struct AppMethodRight {
 
 /// One right an app asks for and its person allows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum AppRight {
-    /// `chats.read`
-    ChatsRead,
-    /// `chats.change`
-    ChatsChange,
-    /// `chats.read.everywhere`
-    ChatsReadEverywhere,
-    /// `chats.change.everywhere`
-    ChatsChangeEverywhere,
+pub enum PluginRight {
+    /// `sessions.read`
+    SessionsRead,
+    /// `sessions.change`
+    SessionsChange,
+    /// `sessions.read.everywhere`
+    SessionsReadEverywhere,
+    /// `sessions.change.everywhere`
+    SessionsChangeEverywhere,
     /// `issues.read`
     IssuesRead,
     /// `issues.change`
@@ -134,16 +137,16 @@ pub enum AppRight {
     RecordsRead,
     /// `records.change`
     RecordsChange,
-    /// `workspace.change`
-    WorkspaceChange,
-    /// `workspace.read.everywhere`
-    WorkspaceReadEverywhere,
-    /// `workspace.change.everywhere`
-    WorkspaceChangeEverywhere,
-    /// `devices.read.everywhere`
-    DevicesReadEverywhere,
-    /// `devices.change.everywhere`
-    DevicesChangeEverywhere,
+    /// `window.change`
+    WindowChange,
+    /// `window.read.everywhere`
+    WindowReadEverywhere,
+    /// `window.change.everywhere`
+    WindowChangeEverywhere,
+    /// `machines.read.everywhere`
+    MachinesReadEverywhere,
+    /// `machines.change.everywhere`
+    MachinesChangeEverywhere,
     /// `terminals.read.everywhere`
     TerminalsReadEverywhere,
     /// `terminals.change.everywhere`
@@ -180,17 +183,21 @@ pub enum AppRight {
     ComputeReadEverywhere,
     /// `compute.change.everywhere`
     ComputeChangeEverywhere,
+    /// `workflows.read.everywhere`
+    WorkflowsReadEverywhere,
+    /// `workflows.change.everywhere`
+    WorkflowsChangeEverywhere,
     /// `everything`
     Everything,
 }
 
-impl AppRight {
+impl PluginRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 38] = [
-        Self::ChatsRead,
-        Self::ChatsChange,
-        Self::ChatsReadEverywhere,
-        Self::ChatsChangeEverywhere,
+    pub const ALL: [Self; 40] = [
+        Self::SessionsRead,
+        Self::SessionsChange,
+        Self::SessionsReadEverywhere,
+        Self::SessionsChangeEverywhere,
         Self::IssuesRead,
         Self::IssuesChange,
         Self::IssuesReadEverywhere,
@@ -201,11 +208,11 @@ impl AppRight {
         Self::ArtifactsChangeEverywhere,
         Self::RecordsRead,
         Self::RecordsChange,
-        Self::WorkspaceChange,
-        Self::WorkspaceReadEverywhere,
-        Self::WorkspaceChangeEverywhere,
-        Self::DevicesReadEverywhere,
-        Self::DevicesChangeEverywhere,
+        Self::WindowChange,
+        Self::WindowReadEverywhere,
+        Self::WindowChangeEverywhere,
+        Self::MachinesReadEverywhere,
+        Self::MachinesChangeEverywhere,
         Self::TerminalsReadEverywhere,
         Self::TerminalsChangeEverywhere,
         Self::SharingRead,
@@ -224,6 +231,8 @@ impl AppRight {
         Self::ProjectsChangeEverywhere,
         Self::ComputeReadEverywhere,
         Self::ComputeChangeEverywhere,
+        Self::WorkflowsReadEverywhere,
+        Self::WorkflowsChangeEverywhere,
         Self::Everything,
     ];
 
@@ -235,10 +244,10 @@ impl AppRight {
     /// The right as a package asks for it.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::ChatsRead => "chats.read",
-            Self::ChatsChange => "chats.change",
-            Self::ChatsReadEverywhere => "chats.read.everywhere",
-            Self::ChatsChangeEverywhere => "chats.change.everywhere",
+            Self::SessionsRead => "sessions.read",
+            Self::SessionsChange => "sessions.change",
+            Self::SessionsReadEverywhere => "sessions.read.everywhere",
+            Self::SessionsChangeEverywhere => "sessions.change.everywhere",
             Self::IssuesRead => "issues.read",
             Self::IssuesChange => "issues.change",
             Self::IssuesReadEverywhere => "issues.read.everywhere",
@@ -249,11 +258,11 @@ impl AppRight {
             Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
-            Self::WorkspaceChange => "workspace.change",
-            Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
-            Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
-            Self::DevicesReadEverywhere => "devices.read.everywhere",
-            Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::WindowChange => "window.change",
+            Self::WindowReadEverywhere => "window.read.everywhere",
+            Self::WindowChangeEverywhere => "window.change.everywhere",
+            Self::MachinesReadEverywhere => "machines.read.everywhere",
+            Self::MachinesChangeEverywhere => "machines.change.everywhere",
             Self::TerminalsReadEverywhere => "terminals.read.everywhere",
             Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
             Self::SharingRead => "sharing.read",
@@ -272,6 +281,8 @@ impl AppRight {
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
             Self::ComputeReadEverywhere => "compute.read.everywhere",
             Self::ComputeChangeEverywhere => "compute.change.everywhere",
+            Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
+            Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -280,23 +291,23 @@ impl AppRight {
     /// everything, which names none and includes them all.
     pub const fn covers(self) -> Option<AppMethodRight> {
         match self {
-            Self::ChatsRead => Some(AppMethodRight {
-                group: AppRightGroup::Chats,
+            Self::SessionsRead => Some(AppMethodRight {
+                group: AppRightGroup::Sessions,
                 access: AppRightAccess::Read,
                 reach: AppRightReach::Own,
             }),
-            Self::ChatsChange => Some(AppMethodRight {
-                group: AppRightGroup::Chats,
+            Self::SessionsChange => Some(AppMethodRight {
+                group: AppRightGroup::Sessions,
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Own,
             }),
-            Self::ChatsReadEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Chats,
+            Self::SessionsReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Sessions,
                 access: AppRightAccess::Read,
                 reach: AppRightReach::Everywhere,
             }),
-            Self::ChatsChangeEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Chats,
+            Self::SessionsChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Sessions,
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
@@ -350,28 +361,28 @@ impl AppRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Own,
             }),
-            Self::WorkspaceChange => Some(AppMethodRight {
-                group: AppRightGroup::Workspace,
+            Self::WindowChange => Some(AppMethodRight {
+                group: AppRightGroup::Window,
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Own,
             }),
-            Self::WorkspaceReadEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Workspace,
+            Self::WindowReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Window,
                 access: AppRightAccess::Read,
                 reach: AppRightReach::Everywhere,
             }),
-            Self::WorkspaceChangeEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Workspace,
+            Self::WindowChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Window,
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
-            Self::DevicesReadEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Devices,
+            Self::MachinesReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Machines,
                 access: AppRightAccess::Read,
                 reach: AppRightReach::Everywhere,
             }),
-            Self::DevicesChangeEverywhere => Some(AppMethodRight {
-                group: AppRightGroup::Devices,
+            Self::MachinesChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Machines,
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
@@ -465,6 +476,16 @@ impl AppRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::WorkflowsReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Workflows,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::WorkflowsChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Workflows,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::Everything => None,
         }
     }
@@ -473,14 +494,14 @@ impl AppRight {
     /// and everywhere is the app's own too.
     pub const fn included(self) -> &'static [Self] {
         match self {
-            Self::ChatsRead => &[Self::ChatsRead],
-            Self::ChatsChange => &[Self::ChatsRead, Self::ChatsChange],
-            Self::ChatsReadEverywhere => &[Self::ChatsRead, Self::ChatsReadEverywhere],
-            Self::ChatsChangeEverywhere => &[
-                Self::ChatsRead,
-                Self::ChatsChange,
-                Self::ChatsReadEverywhere,
-                Self::ChatsChangeEverywhere,
+            Self::SessionsRead => &[Self::SessionsRead],
+            Self::SessionsChange => &[Self::SessionsRead, Self::SessionsChange],
+            Self::SessionsReadEverywhere => &[Self::SessionsRead, Self::SessionsReadEverywhere],
+            Self::SessionsChangeEverywhere => &[
+                Self::SessionsRead,
+                Self::SessionsChange,
+                Self::SessionsReadEverywhere,
+                Self::SessionsChangeEverywhere,
             ],
             Self::IssuesRead => &[Self::IssuesRead],
             Self::IssuesChange => &[Self::IssuesRead, Self::IssuesChange],
@@ -502,16 +523,16 @@ impl AppRight {
             ],
             Self::RecordsRead => &[Self::RecordsRead],
             Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
-            Self::WorkspaceChange => &[Self::WorkspaceChange],
-            Self::WorkspaceReadEverywhere => &[Self::WorkspaceReadEverywhere],
-            Self::WorkspaceChangeEverywhere => &[
-                Self::WorkspaceChange,
-                Self::WorkspaceReadEverywhere,
-                Self::WorkspaceChangeEverywhere,
+            Self::WindowChange => &[Self::WindowChange],
+            Self::WindowReadEverywhere => &[Self::WindowReadEverywhere],
+            Self::WindowChangeEverywhere => &[
+                Self::WindowChange,
+                Self::WindowReadEverywhere,
+                Self::WindowChangeEverywhere,
             ],
-            Self::DevicesReadEverywhere => &[Self::DevicesReadEverywhere],
-            Self::DevicesChangeEverywhere => {
-                &[Self::DevicesReadEverywhere, Self::DevicesChangeEverywhere]
+            Self::MachinesReadEverywhere => &[Self::MachinesReadEverywhere],
+            Self::MachinesChangeEverywhere => {
+                &[Self::MachinesReadEverywhere, Self::MachinesChangeEverywhere]
             }
             Self::TerminalsReadEverywhere => &[Self::TerminalsReadEverywhere],
             Self::TerminalsChangeEverywhere => &[
@@ -550,11 +571,16 @@ impl AppRight {
             Self::ComputeChangeEverywhere => {
                 &[Self::ComputeReadEverywhere, Self::ComputeChangeEverywhere]
             }
+            Self::WorkflowsReadEverywhere => &[Self::WorkflowsReadEverywhere],
+            Self::WorkflowsChangeEverywhere => &[
+                Self::WorkflowsReadEverywhere,
+                Self::WorkflowsChangeEverywhere,
+            ],
             Self::Everything => &[
-                Self::ChatsRead,
-                Self::ChatsChange,
-                Self::ChatsReadEverywhere,
-                Self::ChatsChangeEverywhere,
+                Self::SessionsRead,
+                Self::SessionsChange,
+                Self::SessionsReadEverywhere,
+                Self::SessionsChangeEverywhere,
                 Self::IssuesRead,
                 Self::IssuesChange,
                 Self::IssuesReadEverywhere,
@@ -565,11 +591,11 @@ impl AppRight {
                 Self::ArtifactsChangeEverywhere,
                 Self::RecordsRead,
                 Self::RecordsChange,
-                Self::WorkspaceChange,
-                Self::WorkspaceReadEverywhere,
-                Self::WorkspaceChangeEverywhere,
-                Self::DevicesReadEverywhere,
-                Self::DevicesChangeEverywhere,
+                Self::WindowChange,
+                Self::WindowReadEverywhere,
+                Self::WindowChangeEverywhere,
+                Self::MachinesReadEverywhere,
+                Self::MachinesChangeEverywhere,
                 Self::TerminalsReadEverywhere,
                 Self::TerminalsChangeEverywhere,
                 Self::SharingRead,
@@ -588,6 +614,8 @@ impl AppRight {
                 Self::ProjectsChangeEverywhere,
                 Self::ComputeReadEverywhere,
                 Self::ComputeChangeEverywhere,
+                Self::WorkflowsReadEverywhere,
+                Self::WorkflowsChangeEverywhere,
                 Self::Everything,
             ],
         }
@@ -603,16 +631,16 @@ impl AppRight {
     pub const fn starts_off(self) -> bool {
         matches!(
             self,
-            Self::ChatsReadEverywhere
-                | Self::ChatsChangeEverywhere
+            Self::SessionsReadEverywhere
+                | Self::SessionsChangeEverywhere
                 | Self::IssuesReadEverywhere
                 | Self::IssuesChangeEverywhere
                 | Self::ArtifactsReadEverywhere
                 | Self::ArtifactsChangeEverywhere
-                | Self::WorkspaceReadEverywhere
-                | Self::WorkspaceChangeEverywhere
-                | Self::DevicesReadEverywhere
-                | Self::DevicesChangeEverywhere
+                | Self::WindowReadEverywhere
+                | Self::WindowChangeEverywhere
+                | Self::MachinesReadEverywhere
+                | Self::MachinesChangeEverywhere
                 | Self::TerminalsReadEverywhere
                 | Self::TerminalsChangeEverywhere
                 | Self::SharingReadEverywhere
@@ -626,6 +654,8 @@ impl AppRight {
                 | Self::ProjectsChangeEverywhere
                 | Self::ComputeReadEverywhere
                 | Self::ComputeChangeEverywhere
+                | Self::WorkflowsReadEverywhere
+                | Self::WorkflowsChangeEverywhere
                 | Self::Everything
         )
     }

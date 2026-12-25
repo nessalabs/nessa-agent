@@ -5,8 +5,7 @@ use crate::application::{
 };
 use crate::infrastructure::outbox::{audit, retirement, stop::SavedStop};
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{AccessAdmission, AccessHold, AccessReader, AccessSnapshot, PortFuture},
 };
 use nessa_auth::domain::Credential;
@@ -580,7 +579,12 @@ async fn absent_or_other_original_fact_cannot_cancel_a_stopped_reservation() {
         let f = Registered::new();
         let (intent, _) = stopped_reservation(&f, "revoked").await;
         f.auth
-            .recover_owner("replacement-owner".into(), &["credential.manage"], 30, None)
+            .recover_owner(
+                "replacement-owner".into(),
+                &["organization.manage"],
+                30,
+                None,
+            )
             .unwrap();
         let other = f
             .auth
@@ -1036,7 +1040,7 @@ impl CredentialAdmin for RevokeAfterIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(

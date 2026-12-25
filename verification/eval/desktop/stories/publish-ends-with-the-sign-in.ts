@@ -27,25 +27,27 @@ export default story(
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
       const publishes = () =>
-        owner.pages.publish({
-          requestId: "publish-the-plan",
-          artifactId: plan.artifactId,
-          version: 1,
-          first: {
-            name: "plan",
-            access: "public",
-            options: { copies: false, searchable: false },
-            together: false,
+        owner.cloud.publishPage(
+          {
+            artifactId: plan.artifactId,
+            version: 1,
+            first: {
+              name: "plan",
+              access: "public",
+              options: { copies: false, searchable: false },
+              together: false,
+            },
           },
-        })
+          { requestId: "publish-the-plan" },
+        )
 
       const answer = cloud.holdNextPageAnswer()
       const refused = assert.rejects(publishes())
       await answer.arrived
-      const leaving = person.nessaCloud.disconnect()
+      const leaving = person.cloud.disconnect()
       await waitFor(
         () =>
-          owner.pages.list({}).then(
+          owner.cloud.listPages().then(
             () => "answered",
             () => "refused",
           ),

@@ -80,10 +80,11 @@ use nessa_client_core::retained::{
     RetainedCache, TranscriptAdvanced,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayRefusal;
+use nessa_session_view::domain::ConversationId;
+use nessa_telemetry::Run;
 use nessa_timer::clock;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -317,7 +318,7 @@ impl PeerPoller {
         Self {
             stop,
             commands,
-            task: tokio::spawn(poller.run()),
+            task: tokio::spawn(nessa_telemetry::background("linked_gateways", poller.run())),
             #[cfg(any(test, feature = "test-support"))]
             lists,
         }
@@ -440,9 +441,10 @@ impl Poller {
             let reads = Arc::clone(&self.reads);
             let key = *key;
             let early = due.start(now);
-            let handle = self
-                .running
-                .spawn(async move { shared.cycle(key, reads, permit, early).await });
+            let handle = self.running.spawn(
+                Run::of_work("linked_gateways")
+                    .carry(async move { shared.cycle(key, reads, permit, early).await }),
+            );
             self.running_keys.insert(handle.id(), key);
         }
     }
@@ -525,7 +527,7 @@ impl Poller {
         #[cfg(any(test, feature = "test-support"))]
         self.lists.fetch_add(1, Ordering::Relaxed);
         let records = self.shared.commands.records().clone();
-        let listed = tokio::task::spawn_blocking(move || records.list()).await;
+        let listed = nessa_telemetry::blocking(move || records.list()).await;
         let Ok(Ok(entries)) = listed else {
             tracing::warn!("peer gateway records could not be listed");
             return None;
@@ -579,10 +581,6 @@ impl Shared {
     fn stopping(&self) -> bool {
         *self.stopped.borrow()
     }
-    /// Take a read place if this wave does not already hold one. `false` once
-    /// the poller is stopping, this peer's cycle is stopped, or the semaphore
-    /// is closed. The wait does not outlive `peer.forget`, `peer.follow`, or
-    /// `peer.relay` for this peer.
     async fn hold_place(
         &self,
         place: &ReadPlace,
@@ -723,7 +721,7 @@ impl Shared {
         // Forgotten, ended or replaced since the listing: what is read is
         // what the record says now, under the turn.
         let records = self.commands.records().clone();
-        let record = match tokio::task::spawn_blocking(move || records.get(&key)).await {
+        let record = match nessa_telemetry::blocking(move || records.get(&key)).await {
             Ok(Ok(Some(PeerEntry::Readable(record)))) if record.phase() != &PeerPhase::Revoked => {
                 record
             }
@@ -865,7 +863,7 @@ impl Shared {
     ) -> bool {
         let before = self.commands.holding(key).await;
         let records = self.commands.records().clone();
-        let recovered = tokio::task::spawn_blocking(move || records.reconcile_follow(&key)).await;
+        let recovered = nessa_telemetry::blocking(move || records.reconcile_follow(&key)).await;
         let Ok(Ok(recovered)) = recovered else {
             return false;
         };
@@ -885,7 +883,7 @@ impl Shared {
             },
             before,
             after,
-            recovered.outcome.map_err(|_| "peer_unavailable"),
+            recovered.outcome.map_err(|_| "unavailable"),
         ));
         success
     }
@@ -1008,11 +1006,11 @@ impl Shared {
     ) {
         let before = self.commands.holding(key).await;
         let records = self.commands.records().clone();
-        let removed = tokio::task::spawn_blocking(move || records.remove_cache(&key)).await;
+        let removed = nessa_telemetry::blocking(move || records.remove_cache(&key)).await;
         let after = self.commands.holding(key).await;
         let outcome = match removed {
             Ok(Ok(())) => Ok(()),
-            _ => Err("peer_unavailable"),
+            _ => Err("unavailable"),
         };
         tracing::warn!(peer = %hex(&key), cause = ?cause, removed = outcome.is_ok(),
             "peer gateway cache cannot continue against what the peer serves; emptied, reading again");
@@ -1574,7 +1572,7 @@ fn status_cause(
 fn status_outcome(landed: Option<SlotOutcome>) -> Result<(), &'static str> {
     match landed {
         Some(SlotOutcome::Landed) => Ok(()),
-        Some(SlotOutcome::NotLanded) | None => Err("peer_unavailable"),
+        Some(SlotOutcome::NotLanded) | None => Err("unavailable"),
     }
 }
 
@@ -1592,16 +1590,13 @@ fn spawn_read(
     read: impl FnOnce(&mut Vec<String>) -> FinishedRead + Send + 'static,
 ) -> (JoinHandle<FinishedRead>, Withdrawn) {
     let withdrawn = Arc::new(Mutex::new(Vec::new()));
-    let work = tokio::task::spawn_blocking({
+    let work = nessa_telemetry::blocking({
         let withdrawn = withdrawn.clone();
         move || read(&mut withdrawn.lock().unwrap_or_else(PoisonError::into_inner))
     });
     (work, withdrawn)
 }
 
-/// One range of a file the peer holds. The bytes come from that peer's
-/// `artifact.read`. Nothing is written to the retained cache. The peer is
-/// dialed for this one range.
 pub fn read_granted_artifact(
     records: &Arc<PeerRecords>,
     record: &PeerRecord,

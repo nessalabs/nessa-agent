@@ -16,6 +16,19 @@ use crate::{
     },
     domain::Conversation,
 };
+use nessa_agent_domain::model_metadata::value_objects::ImageInputLimits;
+use nessa_agent_domain::{
+    agent_execution::{prompts::ImageReference, sessions::SessionId},
+    common::value_objects::{ImageMediaType, Sha256Digest},
+};
+use nessa_agent_engine::handles::InputRefusal;
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+        SessionStorage, SessionStorageLease, StorageFuture,
+    },
+};
 use nessa_attachments::test_support::{
     begin_request, caller as attachment_caller, Fixture, CONVERSATION,
 };
@@ -26,24 +39,11 @@ use nessa_attachments::{
     infrastructure::ModelImageNormalizer,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{ConversationAttachment, ConversationMessageStatus};
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
-use nessa_sdk::domain::model_metadata::value_objects::ImageInputLimits;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        sessions::{
-            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
-            SessionStorage, SessionStorageLease, StorageFuture,
-        },
-    },
-    domain::{
-        agent_execution::{prompts::ImageReference, sessions::SessionId},
-        common::value_objects::{ImageMediaType, Sha256Digest},
-    },
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::{ConversationAttachment, ConversationMessageStatus};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 use tokio::sync::oneshot;
 
@@ -321,7 +321,7 @@ async fn a_view_echoes_a_turns_images_while_it_waits_once_it_ran_and_after_a_res
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -354,7 +354,7 @@ async fn a_retry_with_the_same_images_recovers_and_with_other_images_conflicts()
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "first", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     assert_eq!(*provider.executions.lock().unwrap(), ["first"]);
@@ -400,7 +400,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
@@ -413,7 +413,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     let Err(ConversationError::CloseIncomplete { agent, release }) = closed else {
         panic!("both failures must be reported, got {closed:?}")
     };
-    assert!(matches!(*agent, ConversationError::Agent(_)));
+    assert!(matches!(*agent, ConversationError::AgentKept(_)));
     assert!(matches!(*release, ConversationError::Audit));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
 }
@@ -446,7 +446,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -542,7 +542,7 @@ async fn an_agent_that_did_not_close_still_lets_go_of_what_nothing_saved_can_nee
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
@@ -570,7 +570,7 @@ async fn a_retry_of_a_delivered_image_turn_does_not_depend_on_its_upload_still_b
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "image-turn", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     // A new turn still has to hold what it names.
@@ -686,8 +686,8 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
         .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
-        Err(ConversationError::Agent(AgentError::ImageInputRefused(
-            nessa_sdk::application::agent_execution::providers::ImageInputRefusal::MediaType(_)
+        Err(ConversationError::Refused(InputRefusal::Image(
+            nessa_agent_ports::agent_execution::providers::ImageInputRefusal::MediaType(_)
         )))
     ));
     assert!(provider.executions.lock().unwrap().is_empty());
@@ -906,7 +906,7 @@ async fn a_history_read_reaches_the_head_it_first_saw_or_says_it_could_not() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -984,13 +984,13 @@ async fn transcript_attachment_requires_both_a_turn_and_a_current_hold() {
         .read_transcript(&id, &reader, None, None, false, None)
         .await
         .unwrap();
-    let digest = &page.turns[0].attachments.as_ref().unwrap()[0].attachment_id;
+    let digest = &page.items[0].attachments.as_ref().unwrap()[0].attachment_id;
     assert_eq!(digest, &image(1).digest().to_string());
     let whole = service
         .attachment_range(&id, &reader, digest, 0, 2048)
         .await
         .unwrap();
-    assert_eq!(whole.mime_type, "image/png");
+    assert_eq!(whole.media_type, "image/png");
     assert_eq!(whole.data.len(), 1368);
     assert_eq!(whole.next_offset, None);
     assert!(matches!(

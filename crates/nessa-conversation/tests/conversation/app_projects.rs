@@ -4,14 +4,14 @@ use crate::application::{
     ConversationAccessPolicyEvaluator,
 };
 
-const EVERY_RIGHT: [AppRight; 4] = [
-    AppRight::ProjectsRead,
-    AppRight::ProjectsChange,
-    AppRight::ProjectsReadEverywhere,
-    AppRight::ProjectsChangeEverywhere,
+const EVERY_RIGHT: [PluginRight; 4] = [
+    PluginRight::ProjectsRead,
+    PluginRight::ProjectsChange,
+    PluginRight::ProjectsReadEverywhere,
+    PluginRight::ProjectsChangeEverywhere,
 ];
 
-fn admitted(right: AppRight, action: AccessAction, resource: AccessResource<'_>) -> bool {
+fn admitted(right: PluginRight, action: AccessAction, resource: AccessResource<'_>) -> bool {
     let policy = policy(&Arc::new(Credentials(Mutex::new(Credential::Live(
         AppRights::new(right, &[]),
     )))));
@@ -33,7 +33,7 @@ fn admitted(right: AppRight, action: AccessAction, resource: AccessResource<'_>)
     )
 }
 
-fn holders(action: AccessAction, resource: AccessResource<'_>) -> Vec<AppRight> {
+fn holders(action: AccessAction, resource: AccessResource<'_>) -> Vec<PluginRight> {
     EVERY_RIGHT
         .into_iter()
         .filter(|right| admitted(*right, action, resource))
@@ -42,7 +42,7 @@ fn holders(action: AccessAction, resource: AccessResource<'_>) -> Vec<AppRight> 
 
 #[test]
 fn spec_appright_012_each_project_action_is_admitted_to_exactly_the_rights_that_cover_it() {
-    use AppRight::{
+    use PluginRight::{
         ProjectsChange as Change, ProjectsChangeEverywhere as ChangeAll,
         ProjectsReadEverywhere as ReadAll,
     };
@@ -232,7 +232,6 @@ async fn spec_appright_012_an_app_lists_its_own_project_and_with_everywhere_all_
         }
         expected.sort();
         assert_eq!(listed, expected, "{right:?}");
-        assert_eq!(listing.default.is_some(), everywhere, "{right:?}");
         assert!(everywhere || listing.places.contains_key(own.id()));
     }
 }
@@ -240,26 +239,16 @@ async fn spec_appright_012_an_app_lists_its_own_project_and_with_everywhere_all_
 #[tokio::test]
 async fn spec_appright_012_an_app_changes_its_own_project_and_with_everywhere_any() {
     for (right, changes_own, everywhere) in [
-        (AppRight::ProjectsRead, false, false),
-        (AppRight::ProjectsChange, true, false),
-        (AppRight::ProjectsReadEverywhere, false, false),
-        (AppRight::ProjectsChangeEverywhere, true, true),
+        (PluginRight::ProjectsRead, false, false),
+        (PluginRight::ProjectsChange, true, false),
+        (PluginRight::ProjectsReadEverywhere, false, false),
+        (PluginRight::ProjectsChangeEverywhere, true, true),
     ] {
         let chats = Chats::with(right);
         let own = chats.project_of(APP).await;
         let persons = chats.persons_project().await;
         assert_eq!(chats.switches(&own).await, changes_own, "{right:?}");
         assert_eq!(chats.switches(&persons).await, everywhere, "{right:?}");
-        assert_eq!(
-            chats
-                .fixture
-                .service
-                .set_default_coordinator(&caller(APP, "default"), true)
-                .await
-                .is_ok(),
-            everywhere,
-            "{right:?}"
-        );
         let made = chats.makes("fresh").await;
         assert_eq!(made.is_ok(), everywhere, "{right:?}");
         if let Ok(made) = made {
@@ -271,7 +260,7 @@ async fn spec_appright_012_an_app_changes_its_own_project_and_with_everywhere_an
 
 #[tokio::test]
 async fn spec_appright_012_an_app_reaches_no_project_once_its_credential_is_gone() {
-    let chats = Chats::with(AppRight::ProjectsChangeEverywhere);
+    let chats = Chats::with(PluginRight::ProjectsChangeEverywhere);
     let persons = chats.persons_project().await;
     chats.now(Credential::Gone);
     assert!(matches!(
@@ -314,7 +303,7 @@ async fn spec_appright_012_an_app_reads_the_rules_of_its_own_project_and_with_ev
 #[tokio::test]
 async fn spec_appright_012_what_an_app_makes_and_copies_is_recorded_as_the_apps() {
     use crate::application::{SettingsChange, SettingsOutcome};
-    let chats = Chats::with(AppRight::ProjectsChangeEverywhere);
+    let chats = Chats::with(PluginRight::ProjectsChangeEverywhere);
     let made = chats.makes("fresh").await.unwrap();
     let _ = chats
         .fixture
@@ -355,7 +344,7 @@ async fn spec_appright_012_what_an_app_makes_and_copies_is_recorded_as_the_apps(
 
 #[tokio::test]
 async fn spec_appright_012_a_project_an_app_cannot_record_is_not_made() {
-    let chats = Chats::with(AppRight::ProjectsChangeEverywhere);
+    let chats = Chats::with(PluginRight::ProjectsChangeEverywhere);
     let before = chats.projects().await.channels.len();
     chats
         .fixture
@@ -368,7 +357,7 @@ async fn spec_appright_012_a_project_an_app_cannot_record_is_not_made() {
 
 #[tokio::test]
 async fn spec_appright_012_an_apps_request_is_never_taken_for_its_persons() {
-    let chats = Chats::with(AppRight::ProjectsChangeEverywhere);
+    let chats = Chats::with(PluginRight::ProjectsChangeEverywhere);
     let persons = chats.persons_project().await;
     let made = chats.makes("plain").await.unwrap();
     assert_ne!(made.id(), persons.id());
@@ -377,7 +366,7 @@ async fn spec_appright_012_an_apps_request_is_never_taken_for_its_persons() {
 
 #[test]
 fn spec_appright_013_everything_is_every_right_and_no_more() {
-    let everything = AppRight::Everything;
+    let everything = PluginRight::Everything;
     let person = caller("person", "ask").owner();
     let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
     let catalogue = AccessResource::Catalogue {

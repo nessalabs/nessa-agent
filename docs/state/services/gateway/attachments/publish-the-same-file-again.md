@@ -38,7 +38,7 @@ stateDiagram-v2
     [*] --> Compare: record asked
     Compare --> Answered: same as the name's newest record, nothing appended
     Compare --> Appended: anything else, room left
-    Compare --> Refused: no room / outputs_full
+    Compare --> Refused: no room / output_limit_reached
     Answered --> [*]
     Appended --> [*]
     Refused --> [*]

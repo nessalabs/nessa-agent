@@ -1,23 +1,22 @@
 use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
-use crate::product::{issue_entry_preview, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
     AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,
     ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::OwnerAsk;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_issues_wire::error_code;
+use nessa_sdk::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::OwnerAsk;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-issues";
-const MAX_RESULT_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
+const MAX_RESULT_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES;
 const READ_ENTRIES: usize = 20;
 const DESCRIPTION_PREVIEW_BYTES: usize = 2 * 1024;
 const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
@@ -256,7 +255,7 @@ const ASK_CODES: &[&str] = &[
 ];
 
 fn code(error: &IssueError) -> &'static str {
-    issue_error_code(error).as_str()
+    error_code(error).as_str()
 }
 
 fn failed(code: &str) -> Value {
@@ -314,7 +313,7 @@ fn summary_within(issue: &Issue, thread: &ThreadId, description_bytes: usize) ->
 }
 
 fn entry_preview(entry: &Entry) -> Value {
-    serde_json::to_value(issue_entry_preview(entry)).unwrap_or(Value::Null)
+    serde_json::to_value(nessa_issues_wire::entry_preview(entry)).unwrap_or(Value::Null)
 }
 
 async fn ask(
@@ -458,7 +457,7 @@ An issue is a piece of work your person tracks in Nessa. One thread leads it; ot
 - `read_issue` shows one issue and its newest timeline entries, including what your person wrote. Long texts are cut and show their full size; `read_text` returns the whole description, or one comment by its `entryId`.\n\
 - Post with `post_to_issue`: `intent` is `plan`, `update`, `review`, `done` or `note`. Post a plan before you start and an update when something real changed. Keep each post short.\n\
 - To ask your person something about the issue, use `ask_on_issue`: the same input as `ask_owner` plus `issueId`. It asks them as a Decision and shows the question on the issue. Their answer arrives as their next message here, so end your turn after asking.\n\
-- Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `issue_stale` means read it again first.\n\
+- Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `revision_moved` means read it again first.\n\
 - As the lead you may split work off with `split_issue`, passing the parent's `version`. The sub-issue opens with nobody on it; your person decides who works it.\n\
 - A post's answer is its `entryId`. If an answer never came, `read_issue` first. Do not post again blindly: the post may already be there.\n\
 - Your person's comments on an issue you lead reach you as notes with your next turn. Such a note's `about` has kind `issue` and key `issueId/entryId/assignment`; `read_text` with that issue and entry has a long one in full.\n\
@@ -473,10 +472,10 @@ impl BuiltInServer for IssueTools {
         vec!["issues/1".into()]
     }
 
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
-        static SKILLS: OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog> = OnceLock::new();
+    fn skills(&self) -> Option<&nessa_sdk::mcp_skills::SkillCatalog> {
+        static SKILLS: OnceLock<nessa_sdk::mcp_skills::SkillCatalog> = OnceLock::new();
         Some(SKILLS.get_or_init(|| {
-            use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
+            use nessa_sdk::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
             SkillCatalog::new(vec![SkillDefinition {
                 skill_path: SERVER_NAME.to_owned(),
                 files: vec![SkillFile::markdown("SKILL.md", SKILL)],

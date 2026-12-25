@@ -2,10 +2,10 @@ use super::*;
 use crate::attachments::ConversationHolds;
 use crate::conversation_test_support::{bind_artifact_store, bind_memory_artifacts};
 use crate::infrastructure::LocalFolderFiles;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{ArtifactStore, LinkedArtifact};
 use nessa_attachments::application::AttachmentLimits;
 use nessa_attachments::test_support::Fixture as Attachments;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use sha2::{Digest, Sha256};
 use std::fs;
 
@@ -91,7 +91,7 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
 struct Tools {
     client: McpClient,
     _grants: ConversationGrants,
-    _grant: nessa_sdk::infrastructure::acp::sessions::StandInGrant,
+    _grant: nessa_acp::sessions::StandInGrant,
 }
 
 impl Tools {
@@ -102,15 +102,15 @@ impl Tools {
 
 async fn client(fixture: &Published) -> Tools {
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(fixture.service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(fixture.source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (client, _serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     Tools {
@@ -518,8 +518,8 @@ async fn spec_livedoc_017_a_document_keeps_its_type() {
 #[tokio::test]
 async fn spec_livedoc_017_an_agents_answer_after_its_lease() {
     use crate::application::{AgentToolSource, EditArtifactError, PublishFileError, PublishOver};
+    use nessa_agent_domain::agent_execution::leases::LeaseId;
     use nessa_docs_core::edits::TextEdit;
-    use nessa_sdk::domain::agent_execution::leases::LeaseId;
     let fixture = published().await;
     let service = &fixture.service;
     let release = hold_turn(service, &fixture.provider, &fixture.source, "turn").await;
@@ -965,7 +965,7 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     })
     .await
     .expect("the turn ends");
-    assert_eq!(ended, "temporarily_unavailable");
+    assert_eq!(ended, "busy");
     let late = tools.call("reply_to_artifact_comment", reply.clone()).await;
     assert_eq!(refused(&late), ended);
     assert_eq!(
@@ -973,6 +973,82 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         1,
         "a reply after its turn ended writes nothing"
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happened() {
+    use crate::application::{ArtifactReach, CommentAsk, CommentReader};
+    use nessa_artifacts::application::ArtifactBytes;
+    use nessa_artifacts::domain::{CommentAnchor, CommentText};
+    use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
+    let bytes = Arc::new(MemoryBytes::default());
+    let held = bytes.clone();
+    let fixture = published_over(move |service| {
+        let store = ArtifactStore::new(Arc::new(MemoryRecords::default()), held);
+        crate::conversation_test_support::bind_artifact_store(service, store.clone());
+        store
+    })
+    .await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let artifact = ArtifactId::parse(&id).unwrap();
+    let reach = || ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked);
+    let say = |action: &'static str, ask: CommentAsk| {
+        fixture.service.write_artifact_comment(
+            reach(),
+            caller(action),
+            caller(action),
+            artifact,
+            ask,
+        )
+    };
+    let started = say(
+        "start",
+        CommentAsk::Thread {
+            version: 1,
+            anchor: Some(CommentAnchor::new("One.", "", "").unwrap()),
+            text: CommentText::new("Say more.").unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    let thread = started.thread.thread.id;
+    let edited = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "One, and more."}]}),
+        )
+        .await;
+    assert_eq!(structured(&edited)["version"], 2);
+    for blob in bytes.list().await.unwrap() {
+        bytes.remove(blob).await.unwrap();
+    }
+    let lost = say(
+        "reply",
+        CommentAsk::Reply {
+            thread,
+            text: CommentText::new("Kept.").unwrap(),
+        },
+    )
+    .await;
+    assert!(
+        matches!(lost, Err(ConversationError::AfterItBegan(_))),
+        "{lost:?}"
+    );
+    let kept = fixture
+        .service
+        .artifact_replies(reach(), caller("read"), artifact, thread, u64::MAX >> 1)
+        .await
+        .unwrap();
+    assert_eq!(kept.page.replies.len(), 1);
+    let _ = release.send(());
 }
 
 #[cfg(unix)]
@@ -1154,7 +1230,7 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
 #[tokio::test]
 async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
     use crate::application::SubmittedArtifact;
-    use nessa_sdk::domain::agent_execution::prompts::ArtifactShown;
+    use nessa_agent_domain::agent_execution::prompts::ArtifactShown;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1253,7 +1329,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
         .resolve(&fixture.source, &caller("read"))
         .await
         .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let saved = snapshot
         .invocations
         .iter()
@@ -1360,11 +1436,11 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
     let mut tools = client(&fixture).await;
     let identity = tools.call("whoami", json!({})).await;
     assert_eq!(
-        identity["structuredContent"]["conversationId"],
+        identity["structuredContent"]["sessionId"],
         fixture.source.to_string(),
         "{identity}"
     );
-    assert_eq!(identity["structuredContent"]["activeExecutionId"], "turn");
+    assert_eq!(identity["structuredContent"]["activeTurnId"], "turn");
     let invalid = tools
         .call("whoami", json!({"conversationId":id().to_string()}))
         .await;
@@ -1374,14 +1450,14 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
         .await;
     assert_eq!(page["isError"], false, "{page}");
     assert_eq!(
-        page["structuredContent"]["rootConversationId"],
+        page["structuredContent"]["rootSessionId"],
         fixture.source.to_string()
     );
     let found = tools
         .call("search_transcript", json!({"query":"ACTIVE"}))
         .await;
     assert_eq!(
-        found["structuredContent"]["turns"][0]["said"], "active",
+        found["structuredContent"]["items"][0]["said"], "active",
         "{found}"
     );
     let refused = tools
@@ -1412,8 +1488,8 @@ async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_i
     use crate::application::ConversationSummaries;
     use crate::domain::{Conversation, ConversationRole, Creation};
     use nessa_auth::domain::{Owner, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1601,7 +1677,7 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
         ConversationService::agent_actor(&source).unwrap(),
     );
     let live = service.live(&fixture.source).await.unwrap();
-    let manager = live.agent.session_manager();
+    let manager = live.agent.session();
     let moments = std::time::Duration::from_millis(100);
 
     let (placing, writing) = (Gate::default(), Gate::default());

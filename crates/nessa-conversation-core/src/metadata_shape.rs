@@ -28,9 +28,9 @@ pub enum ModelRequestState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum SwitchOrigin {
-    /// Cross-agent switch requested via `conversation.switchAgent`.
+    /// Cross-agent switch requested via `sessions.setAgent`.
     SwitchAgent,
-    /// Direct same-agent handoff requested via `conversation.setModel`.
+    /// Direct same-agent handoff requested via `sessions.setModel`.
     SetModelDirect,
     /// Same-agent fallback handoff paired with a `HandedOff` `model_requests` row.
     SetModelFallback,

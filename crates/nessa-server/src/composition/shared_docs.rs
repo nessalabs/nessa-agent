@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_account_key::application::KeyReaders;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_docs::application::LiveDocs;
-use nessa_gateway::nessa_cloud::shared_docs::{
+use nessa_gateway_cloud::nessa_cloud::shared_docs::{
     LedgerPages, PagesContent, SharedDocParts, SharedDocuments,
 };
 use nessa_publish::application::Ledger;

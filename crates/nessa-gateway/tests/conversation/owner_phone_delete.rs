@@ -1,17 +1,22 @@
 //! Owner-phone command targets ask current policy before reads and receipt replay.
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
     ConversationLimits,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::chat_access::tests::dispatch;
+use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
+use crate::product::{ProductDependencies, ProductRouteState};
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_contract_sessions::methods::{SessionsCloseError, SessionsSetModelError};
+use nessa_gateway_frame::Refused;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::{Reason, WithDetails};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Arc};
 
@@ -30,10 +35,8 @@ impl nessa_protocol::clock::Clock for FixedClock {
 fn bind_command_store(service: &crate::conversation::application::ConversationService) {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
-        nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records"),
-        )
-        .expect("command store"),
+        nessa_session_store::RecordStorage::new(directory.path().join("records"))
+            .expect("command store"),
     );
     service.bind_commands(storage);
     std::mem::forget(directory);
@@ -54,7 +57,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),
@@ -97,11 +100,12 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
             policy,
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::new(service))
@@ -112,18 +116,16 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         conversation_test_support::access_policy(),
     );
     let id = "00000000-0000-4000-8000-0000000000d1";
-    let target = |request: &str| json!({"conversationId": id, "requestId": request});
+    let target = |request: &str| json!({"sessionId": id, "requestId": request});
     let created = call(
         &state,
         &phone.session,
         "create",
-        "conversation.create",
+        "sessions.create",
         target("create"),
     )
     .await;
     assert!(created.ok, "{created:?}");
-    // A Read-allowed target still asks the current command-target policy before
-    // peeking at live execution state, just as conversation.read does.
     let restricted = state.clone().with_passive_read(
         phone.receivers.clone(),
         repository,
@@ -134,67 +136,41 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         &restricted,
         &phone.session,
         "peek-refused",
-        "conversation.peek",
-        json!({"conversationId": id}),
+        "sessions.getActiveTurn",
+        json!({"sessionId": id}),
     )
     .await;
     assert!(
         !peek.ok,
         "Act refusal precedes the lifecycle read: {peek:?}"
     );
-    assert_eq!(peek.error.unwrap().code, "conversation_not_found");
-    let deleted = call(
-        &state,
-        &phone.session,
-        "delete-1",
-        "conversation.delete",
-        target("delete-1"),
-    )
-    .await;
-    assert!(deleted.ok, "{deleted:?}");
+    assert_eq!(peek.error.unwrap().code, "session_not_found");
+    let shut = delete_chat(&restricted, &phone.session, id, "refused").await;
     assert_eq!(
-        deleted.payload,
-        Some(json!({"requestId": "delete-1", "applied": true}))
+        shut.err().unwrap(),
+        Refused::Because(SessionErrorCode::SessionNotFound),
+        "a live chat is asked for as Act, also to delete it"
     );
-    let repeated = call(
-        &state,
-        &phone.session,
-        "delete-1-again",
-        "conversation.delete",
-        target("delete-1"),
-    )
-    .await;
-    assert!(
-        repeated.ok,
-        "a committed tombstone must reach the idempotent receipt, not an ownership refusal: {repeated:?}"
-    );
+    for (request, applied, why) in [
+        ("delete-1", true, "the first delete"),
+        (
+            "delete-1",
+            true,
+            "a committed tombstone must reach the idempotent receipt, not an ownership refusal",
+        ),
+        ("delete-2", false, "a later request"),
+    ] {
+        let deleted = delete_chat(&state, &phone.session, id, request).await;
+        assert_eq!(
+            deleted.ok().map(|done| done.applied),
+            Some(applied),
+            "{why}"
+        );
+    }
     assert_eq!(
-        repeated.payload,
-        Some(json!({"requestId": "delete-1", "applied": true}))
+        close_chat(&state, &phone.session, id, "close").await.err(),
+        Some(Refused::Because(SessionsCloseError::SessionNotFound))
     );
-    let later = call(
-        &state,
-        &phone.session,
-        "delete-2",
-        "conversation.delete",
-        target("delete-2"),
-    )
-    .await;
-    assert!(later.ok, "{later:?}");
-    assert_eq!(
-        later.payload,
-        Some(json!({"requestId": "delete-2", "applied": false}))
-    );
-    let closed = call(
-        &state,
-        &phone.session,
-        "close",
-        "conversation.close",
-        target("close"),
-    )
-    .await;
-    assert!(!closed.ok, "{closed:?}");
-    assert_eq!(closed.error.unwrap().code, "conversation_not_found");
 }
 
 #[tokio::test]
@@ -214,11 +190,12 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::new(service.clone()))
@@ -233,8 +210,8 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         &state,
         &phone.session,
         "create-model-target",
-        "conversation.create",
-        json!({"conversationId": id, "requestId": "create-model-target"}),
+        "sessions.create",
+        json!({"sessionId": id, "requestId": "create-model-target"}),
     )
     .await;
     assert!(created.ok, "{created:?}");
@@ -245,42 +222,28 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         Arc::new(EveryConversationGranted),
         Arc::new(RefuseAct),
     );
-    let params = json!({
-        "conversationId": id,
-        "requestId": "model-target-choice",
-        "model": "second-model"
-    });
     // Isolate the typed handler's target admission. The socket's current
     // method-purpose policy independently refuses model selection for phones.
-    let denied = call(
-        &restricted,
-        &phone.session,
-        "model-target-refused",
-        "conversation.setModel",
-        params.clone(),
-    )
-    .await;
+    let choose = "model-target-choice";
+    let denied = set_model(&restricted, &phone.session, id, choose).await;
     assert!(
-        !denied.ok,
-        "target Act refusal must precede model effects: {denied:?}"
+        matches!(
+            denied,
+            Err(Refused::Because(WithDetails {
+                reason: Reason::Own(SessionsSetModelError::SessionNotFound),
+                beside: None,
+            }))
+        ),
+        "target Act refusal must precede model effects"
     );
-    assert_eq!(denied.error.unwrap().code, "conversation_not_found");
     assert!(repository.model_requests.lock().unwrap().is_empty());
     assert!(provider.model_updates.lock().unwrap().is_empty());
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened_before);
-    let accepted = call(
-        &state,
-        &phone.session,
-        "model-target-allowed",
-        "conversation.setModel",
-        params,
-    )
-    .await;
-    assert!(
-        accepted.ok,
-        "an admitted target still reaches the model owner: {accepted:?}"
-    );
-    assert_eq!(accepted.payload.unwrap()["model"], "second-model");
+    let accepted = set_model(&state, &phone.session, id, choose).await;
+    let Ok(accepted) = accepted else {
+        panic!("an admitted target still reaches the model owner")
+    };
+    assert_eq!(accepted.model, "second-model");
     assert_eq!(repository.model_requests.lock().unwrap().len(), 1);
     assert_eq!(provider.model_updates.lock().unwrap().len(), 1);
     service.shutdown().await.unwrap();

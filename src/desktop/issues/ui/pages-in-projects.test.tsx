@@ -78,7 +78,7 @@ it("[LIBTAB-012|unit|other-arrangement] lets the other arrangements split a chat
         version: 1,
         name: "plan.md",
         digest: "d",
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         size: 1,
       },
     }),

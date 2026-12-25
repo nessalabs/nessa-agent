@@ -1,7 +1,10 @@
-import type { ReferenceOpenParams } from "../generated/product.js"
+import type { WindowShowParams } from "../generated/product.js"
 
 export const pageMessages = {
   call: "nessa/call",
+  forget: "nessa/forget",
+  follow: "nessa/follow",
+  followHeard: "nessa/follow-heard",
   open: "nessa/open",
   ready: "nessa/ready",
   context: "nessa/app-context",
@@ -9,9 +12,11 @@ export const pageMessages = {
   hostContext: "nessa/host-context",
 } as const
 
+export const pageSessionClosed = "app_session_closed"
+
 export const pageTokensStyleId = "nessa-host-tokens"
 
-export type PageReference = ReferenceOpenParams
+export type PageReference = WindowShowParams
 
 export interface PageContext {
   readonly view: string
@@ -22,6 +27,11 @@ export interface PageContext {
 export interface PageCommand {
   readonly id: string
   readonly reference: PageReference
+}
+
+export interface PageFollowTold {
+  readonly ended: boolean
+  readonly payload: { readonly followId: string }
 }
 
 export type PageTheme = "light" | "dark"

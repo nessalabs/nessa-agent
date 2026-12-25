@@ -52,9 +52,9 @@ agent's program.
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Which agents exist, each one's launch (program, arguments, digest) and whether it is enabled | the gateway's catalog snapshot and enablement store | `agents.describe`, kept by that gateway's agent registry (`onboarding.ts` `createAgentDescriptions`), ordered by `(gatewayEpoch, snapshotId)` |
-| That a newer snapshot exists | the gateway's publish | `agents.listed`, held by `gateway-source.ts` `holdAgents` and told to `learnAgentsFrom` (`onboarding/adapters/agents.ts`), which reads `agents.describe` again when the listing is newer than the description held |
-| Whether the enable is allowed | Cedar `runtime.manage` on the gateway | the command's answer; a refusal `forbidden` turns the dialog into the member view |
+| Which agents exist, each one's launch (program, arguments, digest) and whether it is enabled | the gateway's catalog snapshot and enablement store | `agents.listDetails`, kept by that gateway's agent registry (`onboarding.ts` `createAgentDescriptions`), ordered by `(gatewayEpoch, snapshotId)` |
+| That a newer snapshot exists | the gateway's publish | `agents.follow`, held by `gateway-source.ts` `holdAgents` and told to `learnAgentsFrom` (`onboarding/adapters/agents.ts`), which reads `agents.listDetails` again when the listing is newer than the description held |
+| Whether the enable is allowed | Cedar `agents.manage` on the gateway | the command's answer; a refusal `not_allowed` turns the dialog into the member view |
 | Whether a dialog says "Enabling…" | `AgentRuntimesProvider` (`catalog-enable.ts`), for the whole window | the command's answer and the description the registry holds |
 
 ```mermaid
@@ -77,7 +77,7 @@ registry keeps an answer only when it is from another process or a later
 snapshot; an older read that lands after a newer one is dropped. A listing
 frame with a newer snapshot makes `learnAgentsFrom` read describe again, so
 once every frame and read has arrived the window shows the catalog's launch
-now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`, and each gateway the window is connected to has its own reader and registry (`windowAgents` for this Mac, `describedAgentsByGateway` for the rest), so everything on this page holds for the environment Settings shows. A reader is started when its environment is first shown, follows it across reconnects, and stops when the environment is removed. For each one: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected. It assumes the gateway answers describe at or after the snapshot it last listed, so it asks once per listing; a reader keeps the last client it was given until another is adopted.
+now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.listDetails`, and each gateway the window is connected to has its own reader and registry (`windowAgents` for this Mac, `describedAgentsByGateway` for the rest), so everything on this page holds for the environment Settings shows. A reader is started when its environment is first shown, follows it across reconnects, and stops when the environment is removed. For each one: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected. It assumes the gateway answers describe at or after the snapshot it last listed, so it asks once per listing; a reader keeps the last client it was given until another is adopted.
 
 ## Enabling
 
@@ -88,7 +88,7 @@ the catalog's launch; otherwise it answers `launch_changed`, stores nothing,
 and the dialog says the command changed while the next description shows
 the new one. An applied enable is a publish: its answer names the snapshot,
 and the dialog says "Enabling…" until the registry holds a description at or
-after it. A member who is not an admin is refused `forbidden`; the dialog
+after it. A member who is not an admin is refused `not_allowed`; the dialog
 then says only an admin can enable it. Turn off sends `enabled: false`.
 
 ## Rules (checked by DesktopAgentEnable)

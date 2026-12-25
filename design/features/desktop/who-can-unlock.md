@@ -170,12 +170,12 @@ If not, the step says to make the code on that computer.
 | Whether a key or a recovery code has to be made first | the gateway's answer to `accountKey.create` |
 | Whether the account's gateway is this window's own | `vaultHere`, set where the sources are wired |
 | Making the code | the vault's `VaultRecoveryCodeDialog` |
-| Whether the key was replaced, by which one, and whether a new code waits | the gateway's `accountKey.status` |
+| Whether the key was replaced, by which one, and whether a new code waits | the gateway's `accountKey.getStatus` |
 | Whether the question about a replaced key comes up by itself | `askingReplacedReducer` in `src/desktop/account-key/model/replaced.ts` |
 | Which dialog a change in flight belongs to | that dialog: each has its own `useAccountKey`, and reads only the kinds of change it sends |
 | What the step does next | `src/desktop/account-key/model/making.ts` |
-| What is signed in | Nessa Cloud's one list, read with `accountKey.devices` |
-| Which devices have the key, and whether one may be removed | the gateway's `accountKey.devices` and `accountKey.removeDevice` |
+| What is signed in | Nessa Cloud's one list, read with `accountKey.listDevices` |
+| Which devices have the key, and whether one may be removed | the gateway's `accountKey.listDevices` and `accountKey.removeDevice` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
 

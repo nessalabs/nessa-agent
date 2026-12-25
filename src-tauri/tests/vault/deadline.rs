@@ -62,9 +62,9 @@ fn a_change_deadline_preserves_mutation_uncertainty_and_never_replays() {
         assert_eq!(request.operation(), "changePassphrase");
         let result = execute(vault.clone(), request, std::time::Duration::ZERO).await;
         vault.close();
-        assert!(matches!(result, Err(Failure::VaultChangeNotConfirmed)));
+        assert!(matches!(result, Err(Failure::VaultChangeUnconfirmed)));
         assert_eq!(vault.interrupted.load(Ordering::SeqCst), 7);
-        assert_eq!(serde_json::to_value(Failure::VaultChangeNotConfirmed).unwrap(), "vault_change_not_confirmed");
+        assert_eq!(serde_json::to_value(Failure::VaultChangeUnconfirmed).unwrap(), "vault_change_unconfirmed");
     });
 }
 
@@ -86,7 +86,7 @@ fn a_change_worker_panic_is_not_an_unchanged_or_unavailable_result() {
     tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap().block_on(async {
         let request = serde_json::from_value(serde_json::json!({"operation":"changePassphrase","passphrase":"disposable replacement phrase"})).unwrap();
         let vault = Arc::new(Panicked(AtomicU64::new(0)));
-        assert!(matches!(execute(vault.clone(), request, std::time::Duration::from_secs(2)).await, Err(Failure::VaultChangeNotConfirmed)));
+        assert!(matches!(execute(vault.clone(), request, std::time::Duration::from_secs(2)).await, Err(Failure::VaultChangeUnconfirmed)));
         assert_eq!(vault.0.load(Ordering::SeqCst), 11);
     });
 }

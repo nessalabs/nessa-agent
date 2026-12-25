@@ -2,7 +2,7 @@
 
 > Current implementation: [gateway chat](../guides/gateway-chat.md) uses the existing SDK Agent,
 > leased SQLite record sessions, independent durable audit, and bounded replacement views.
-> NessaClient and the panel use authenticated conversation commands; retired spike
+> Nessa client and the panel use authenticated conversation commands; retired spike
 > methods are absent. Semantic records on the `event-stream` SQLite runtime and bounded
 > committed reads are implemented ([semantic record writer](semantic-record-writer.md)).
 > Subscriptions, gateway views from committed records, and the broader collaboration
@@ -20,7 +20,7 @@ input and [MCP sequences](collaboration-sequences-and-mcp.md) for tool examples.
 ## Ownership and data flow
 
 ```text
-NessaClient ⇄ WebSocket gateway → nessa-sdk coordinator ⇄ ACP binding / provider
+Nessa client ⇄ WebSocket gateway → nessa-sdk coordinator ⇄ ACP binding / provider
                      ▲                     │
                      │                     │ Nessa state/content records
                      │                     ▼
@@ -98,7 +98,7 @@ has finished. A shared rendering payload must not decide whether commands are
 accepted or controls are available.
 
 Keep provider correlation IDs inside binding metadata. Public records use Nessa
-`conversationId`, `turnId`, event identity, and cursor. Collaboration messages can
+`sessionId`, `turnId`, event identity, and cursor. Collaboration messages can
 arrive before a turn; the later turn-acceptance record states which messages it
 includes.
 
@@ -124,9 +124,9 @@ retaining its record identity.
 ## Commands and runtime lifecycle
 
 The first methods are `bindings.list`, `conversation.open`, `conversation.get`,
-`conversation.list`, `turn.prompt`, `turn.cancel`, `approval.respond`,
+`sessions.list`, `turn.prompt`, `turn.cancel`, `approval.respond`,
 `stream.read_after`, `stream.subscribe`, and `stream.unsubscribe`.
-ADR 0011 phase B adds `conversation.message` and `message.status`. Credential
+ADR 0011 phase B adds `sessions.addNote` and `message.status`. Credential
 administration already exists under ADR 0010. Finalize signatures in the schema;
 do not add a second attachment API or combined message-and-start operation.
 
@@ -135,7 +135,7 @@ separate from the RPC ID for each network attempt. Look for duplicates within th
 same principal, operation, and target, comparing canonical input (the standard
 form) and validated caller/surface details. Check an existing receipt before
 allocating IDs or testing whether a new turn would be busy. Identical retries
-return the original acceptance; changed input returns `idempotency_conflict`.
+return the original acceptance; changed input returns `request_reused`.
 Every retry still requires current permission.
 
 ADR 0008 saves one acceptance record with the canonical input, origin details,
@@ -320,7 +320,7 @@ the beginning. For example, saving cursor 42 without the transcript for records
 
 Replace old subscription generations and ignore their late callbacks. Keep the
 view marked out of date until replay reaches its target. The server still checks
-each new command against current state. NessaClient resumes from the consumer's
+each new command against current state. Nessa client resumes from the consumer's
 applied checkpoint, not the last record received on the socket.
 
 The gateway checks current resource policy and sends one limited batch at a time

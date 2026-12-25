@@ -61,7 +61,10 @@ is about to sleep and moves only a button that is off the row. `tauri.conf.json`
 The inset is macOS-only; browser and other hosts use ordinary header padding.
 The surface uses the design system's dark theme. Back/forward controls are
 disabled because the window keeps no navigation history yet.
-Its drag region and double-click maximize have desktop-scoped capabilities.
+On every page the window's top row moves the window and zooms it on a
+double-click, except on a control ([its rules](../design/features/desktop/titlebar.md));
+`src/desktop/adapters/titlebar.ts` is the one place that does it, with
+desktop-scoped capabilities.
 
 `desktop.html` mounts `src/desktop/main.tsx`, which builds the window's
 dependencies (`dependencies.ts`) and store (`store.ts`) and renders
@@ -105,7 +108,7 @@ folder a conversation works in (this window has no native folder picker yet,
 so its Open folder item is shown disabled), and the model, in the design
 system's ModelPicker, from the chat gateway's catalog snapshot
 grouped by provider (`model/composer-options.ts`). The desktop follows
-`agents.listed` when an installed adapter advertises new choices, with each provider marked on a glass tile by its agent's `AgentMark`
+the agents with `agents.follow`, so it changes when an installed adapter advertises new choices, with each provider marked on a glass tile by its agent's `AgentMark`
 from onboarding, and the chip showing the selected model's mark without its
 tile; on the right how — the design system's access mode, as its shield alone,
 redrawn in `styles.css` as Lucide outlines (shield, shield-check, shield-off) masked over
@@ -454,7 +457,7 @@ opinion rather than the product's.
 | `updater.rs` | Whether a newer Nessa is published and installing it. `ReleaseSource`, `CheckOutcome`, `Installer` and `Restarter` are its ports; the decisions are pure and tested, and the module header states which adapters are not. |
 | `attachments/` | Choosing files to attach, and reading the ones that turn out to be images. Four ports, because they are four different outside things: `FilePicker` is the OS dialog, `ChosenFiles` is the filesystem (a chosen file's kind, length and bytes, which fail the same ways at the same moment), `AttachmentTickets` is the desk that mints and spends the one-shot tickets — the operating system's randomness and clock, and the port that carries the rule that a page cannot name a path — and `ContentTypes` is the platform's type database — Launch Services on macOS, shared-mime-info on Linux, nothing elsewhere — so a `.ico` or `.svgz` is recognised as an image without this app keeping a list of formats. That answer goes where a dropped file's `type` goes, which is what keeps one file from taking two routes. Anything that is not a regular file is refused before it is opened, and both the look and the read have deadlines on their own threads, so a FIFO or a stalled mount cannot wedge the panel. A read is authorised by a one-shot ticket the picker minted, never by a path the page names. The page calls `choose_attachment_files` and `read_attachment_bytes`; the host calls the dialog plugin, so `capabilities/` grants the webview nothing. |
 | `surface_credential.rs` | The bundled panel's token: where it lives for a stage, and `CredentialRefusal` for why there is not one. Only the panel, setup and the desktop window may ask (`GatewayReader`); the desktop window only once the gateway is ready. |
-| `local_data.rs` | The stage-scoped data root this process reads, mirroring the server's own path rules. |
+| `local_data.rs` | The stage-scoped data root this process reads, mirroring the server's own path rules, and which gateway home (data root and instance) the app uses: the run's in a development build, the settings file's in a packaged one ([gateway home](../design/features/host/gateway-home.md)). |
 | `stage_port.rs` | The loopback port the gateway registers for a stage, from `protocol/defaults/gateway-ports.json`. macOS-only, like the registration that reads it. |
 | `gateway/domain/`, `gateway/application/`, `gateway/infrastructure/` | One retryable background-service startup owner and its native launchd and systemd-user adapters, injected from `main.rs`. The application publishes revisioned starting, ready, and failed snapshots to bundled surfaces; independent credential loads from a bundled surface reconcile the complete service again while concurrent callers share one attempt, and the desktop window's loads only read a `ready` startup (`GatewayReader`, #419). Domain evidence validates each request cause and initiator, attempt correlation, target, before/after incarnation, and the ordered lifecycle journal from intent through plans, native systemd job attempts, command results, observations, and outcome. One acquisition transaction retains rollback authority across private-root creation, journal-child creation, and retained-directory open. One stage-locked journal session validates live and restored records and acknowledges delivery only after retained-directory synchronization, binding and file-identity checks, and strict read-back. Recovery settles an unfinished attempt without replaying its commands: the journal lists the steps still to settle, and each native adapter records fresh state, adopts only an exact planned target, and closes anything else as failed, keeping unresolved a namespace it does not own or an effect it cannot recognise, and, until a later attempt, one whose launchd state or journal delivery is unavailable. Automatic quit uses the same journal and one absolute deadline with application-owned proof-to-dispatch and outcome-start transitions before every terminal audit attempt. Linux binds the claim to a held pidfd immediately before signaling. The outcome owner catches adapter panic and reports the first delivery failure, retry denial or second failure, and settled physical result as one error. Physical service results and audit delivery remain separate facts. Each adapter verifies the running runtime fingerprint and owns acknowledged update replacement; gateway lifetime remains independent of the desktop. The domain also holds `SearchPath`, the validated `PATH` value; `LoginShellPath` is the port behind which the account's own login shell is read once per host process for the path the agent will be given. |
 | `links.rs` | Where a clicked link goes. A pure `decide` allows the app's own origins (`tauri://localhost`, `http://tauri.localhost`, and the dev server in a `tauri dev` build alone), hands `http`, `https` and `mailto` to the OS, and refuses everything else — the panel has no address bar to come back from, and its webview is the one the host's commands are granted to. Applied by a Tauri plugin, because the panel window is declared in `tauri.conf.json`. The module header lists which ways out of a page the navigation policy does not see. Beside the app's origins it allows the frame an MCP App is drawn in — the sandbox proxy's scheme and its `about:srcdoc` — and says what that route opens. |
@@ -518,7 +521,7 @@ opinion rather than the product's.
 | `adapters/lifecycle/` | React lifetime plus `supervisor.ts`: fresh connections after typed transient startup failures or exhausted SDK retries, capped backoff, stale callback disposal, explicit retry for terminal errors. No message replay. |
 | `ui/use-session.ts` | Hook the panel reads for status. |
 
-Chat adapters receive the composition-owned session handle; they do not open another socket or put `NessaClient` in Redux. The panel uses `AgentNotification` above the pill for connection recovery and explicit admission retry. Transport recovery only refreshes the conversation; uncertain message receipts retain their submission identities.
+Chat adapters receive the composition-owned session handle; they do not open another socket or put the client in Redux. The panel uses `AgentNotification` above the pill for connection recovery and explicit admission retry. Transport recovery only refreshes the conversation; uncertain message receipts retain their submission identities.
 
 **Panel vertical** (`src/panel/`) — the floating window, not the product.
 
@@ -625,7 +628,8 @@ Unknown launchctl output fails closed; legacy headerless health additionally
 requires a sole matching listening PID.
 For a managed update, `crates/nessa-conversation/src/desktop_runtime/` validates the
 correlated request, closes conversation admission, joins admitted commands,
-attempts owner cleanup, and persists upgrade audit evidence. Only a successful
+attempts owner cleanup, and persists upgrade audit evidence through
+`crates/nessa-conversation-local/src/desktop_runtime/`. Only a successful
 private result, correlated to that runtime instance and synced with its directory,
 authorizes the host to unload the old service. A failed result,
 an unavailable loaded service, or a foreign listener preserves the process.
@@ -789,7 +793,7 @@ are written here.
 | A new host event or payload | `host.rs` and `src/host/window.ts` together |
 | Leftover transcript tiles on a layout compositor | `flush_compositor` in `platform/` plus `useFlushOnTurn` in `src/panel/adapters/` |
 | The conversation surface (tabs, drafts, empty transcript) | `src/conversation/application/usecases/` (commands), `adapters/gateway/` (local session), `adapters/store/` (projection) |
-| Switching a conversation's agent or forking its history | Gateway `conversation/application/service/handoffs.rs`, the `application/agent_switches.rs` contract and `infrastructure/store/agent_switches.rs` journal; SDK `application/agent_execution/sessions/handoffs.rs` owns committed handoff history. See [conversation handoffs](design/conversation-handoffs.md) and [usage-limit continuation](design/usage-limit-continuation.md) for selection invalidation ordering. |
+| Switching a conversation's agent or forking its history | Gateway `conversation/application/service/moving/handoffs.rs`, the `application/agent_switches.rs` contract and `infrastructure/store/agent_switches.rs` journal; SDK `application/agent_execution/sessions/handoffs.rs` owns committed handoff history. See [conversation handoffs](design/conversation-handoffs.md) and [usage-limit continuation](design/usage-limit-continuation.md) for selection invalidation ordering. |
 | Shared clock publication for aging labels | `src/clock/`; conversation and workspace own their label consumers |
 | The transcript chrome | `src/conversation/ui/` |
 | The panel chrome or composer | `src/panel/ui/app.tsx` |
@@ -799,12 +803,13 @@ are written here.
 | OS-specific window behaviour | `platform/` — add a method on `Host`, implement it in the OS folder |
 | Shell behaviour that differs per OS | `src/host/` — add a field on `HostFeatures`, set it on each host |
 | Anything that talks to the host | `src/host/window.ts` — and only there |
-| Execution/session, tool, permission, and scheduling invariants | `crates/nessa-sdk/src/domain/agent_execution/`; see [the domain map](../crates/nessa-sdk/src/domain/agent_execution/mod.rs) |
-| Agent invocation, session snapshots, queueing, and hooks | `crates/nessa-sdk/src/application/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
+| Execution/session, tool, permission, and scheduling invariants | `crates/nessa-agent-domain/src/agent_execution/`; see [the domain map](../crates/nessa-agent-domain/src/agent_execution/mod.rs) |
+| What an agent needs from outside: ports, session snapshots, errors and records | `crates/nessa-agent-ports/src/agent_execution/` |
+| Agent invocation, queueing, and hooks | `crates/nessa-agent-engine/src/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
 
 ## Execution domain foundation
 
-The [SDK execution domain](../crates/nessa-sdk/src/domain/agent_execution/mod.rs)
+The [SDK execution domain](../crates/nessa-agent-domain/src/agent_execution/mod.rs)
 owns execution/session identities, immutable prompts and tool values, tool and
 permission entities, and a live session consistency boundary. Tools and reviews
 belong to that session; scheduling value objects describe admitted invocation
@@ -812,7 +817,7 @@ order and lifecycle evidence. Domain code performs no provider, storage, or cloc
 effects. `InvocationHistory` validates agreement between delivery intent,
 scheduling, observations, and local settlement for both recording and restoration.
 See the [repository map](codebase-structure.md#agent-sdk-foundation) and
-[domain tests](../crates/nessa-sdk/tests/domain/agent_execution/mod.rs).
+[domain tests](../crates/nessa-agent-domain/tests/domain/agent_execution/mod.rs).
 
 Application orchestration and infrastructure effects use these domain rules;
 their implemented contracts are described below.
@@ -859,7 +864,7 @@ The ordering and tests are mapped in [usage-limit continuation](design/usage-lim
 The projection also carries ordered runtime-owned declined-review notices from
 persisted invocation events, replacing selection with later local write evidence
 by identity without turning it into permission authority or provider output.
-NessaClient sends stable-ID commands over its existing authenticated socket.
+The client sends stable-ID commands over its existing authenticated socket.
 The floating panel polls current replacement views, displays streaming output and
 permission choices, distinguishes provider startup from model thinking, and queues
 follow-ups while attachment is pending. Create, read, and queue admission use the
@@ -886,8 +891,8 @@ application correlates each reply with its requested start and prior checkpoint
 before projection or checkpoint retention. Socket subscriptions and agent tools
 use that same continuity owner.
 
-Authorized physical history uses `conversation.recordsHead` and
-`conversation.recordsPage` on that same authenticated `/session` socket. Each
+Authorized physical history uses `sessions.getRecordsHead` and
+`sessions.listRecords` on that same authenticated `/connection` socket. Each
 request passes current credential, receiver-binding and conversation-owner
 admission before the server checks the exact SDK stream identity. A tracked
 source thread reads one bounded head or page without opening an Agent or writer
@@ -900,7 +905,7 @@ responses retain their existing limit. Receiver download and semantic-apply
 checkpoints belong to the receiving process, not this gateway.
 
 A message refers to an image by digest, media type and size; its bytes never
-ride the product socket. `attachment.begin` on the authenticated socket answers
+ride the product socket. `attachments.beginUpload` on the authenticated socket answers
 with a single-use, five-minute ticket bound to one file, conversation and caller,
 and `PUT /attachments` streams the bytes under it. The gateway verifies the
 transfer against the ticket, normalizes an image through an injected port, stores
@@ -960,7 +965,7 @@ features. Implemented native TLS enrollment is described below. Existing design 
 
 **Identity/access contracts** (`crates/nessa-auth`) — reusable library, no binary.
 Owns domain identities/memberships/credential metadata, boundary DTO validation,
-and injected session authentication contracts. Embedded Cedar evaluates product policies through the application port. The local credential backend and guarded `/session` gateway are implemented.
+and injected session authentication contracts. Embedded Cedar evaluates product policies through the application port. The local credential backend and guarded `/connection` gateway are implemented.
 The auth pairing producer owns exact consent/grant staging, invitation transitions and durable private-state acknowledgement through its injected ports. Its OPAQUE/TLS adapters expose raw cryptographic transport, with application framing left to consumers. The server `device_pairing` consumer implements native enrollment on top of it: the
 gateway runtime and listener. The device client is owned by `nessa-client-core`.
 Both consume the JSON codec, framing and enrollment deadline socket in
@@ -981,7 +986,7 @@ native execution claim from this documentation pass.
 
 When `config.json` names `native.listenAddress`, composition restores the
 gateway key before any bind, mounts the listener and joins its drain into the
-shutdown report, and the owner `pairing.*` product methods drive it; otherwise
+shutdown report, and the owner `pairings.*` product methods drive it; otherwise
 nothing native is opened. See [device pairing](design/auth/device-pairing.md)
 and the [linked-device journey](state/services/desktop/workspace/linked-devices.md).
 
@@ -1006,17 +1011,19 @@ it does not read the stage-scoped store or promise live environment refresh. See
 **Gateway protocol** (`crates/nessa-protocol`) — library, no binary. What both
 ends of a gateway connection agree on: wire frames and generated payloads, the
 product DTOs, handshake rules and read codecs, native pairing framing and its
-deadline socket, and the conversation read model (`ConversationView` and the
-projection that folds committed records into it). The gateway depends on it,
+deadline socket. The conversation read model (`SessionView`, plans,
+summaries, read scopes) is [`nessa-session-view`](../crates/nessa-session-view/README.md),
+and folding committed records into it is `nessa-projection`. The gateway depends on it,
 and so does the device client; it depends on neither
 ([ADR 483](adr/done/483-protocol-and-client-core-crates.md)).
 
-`nessa-protocol/src/product_contract/generated.rs` contains pure schema-derived
-product outcome values and close policy. Product DTOs/socket, read-only sync
-application ports and the gateway's conversation service (its one mapping of
-errors to `ConversationErrorCode`, which the wire answers by and MCP app audit
-records) consume that publication. The product schema owns its vocabulary; this
-contract contains no routing or IO and is separate from generic protocol frames.
+The product contract's shapes, methods, events and bounds are six generated crates,
+`nessa-contract-<area>`, with what two areas share in `nessa-product-values`
+([codebase structure](codebase-structure.md#the-product-contract-by-area)). Product
+DTOs/socket, read-only sync application ports and the gateway's conversation service
+(its one mapping of errors to `SessionErrorCode`, which the wire answers by and
+MCP app audit records) consume them. The product schema owns their vocabulary; they
+contain no routing or IO and are separate from generic protocol frames.
 
 **Device client core** (`crates/nessa-client-core`) — reusable Rust library and
 standalone retained-sync example. Owns device enrollment, private profile/cache,
@@ -1027,13 +1034,14 @@ IDs and cancellation-independent physical drain. Actual Ready methods gate
 request admission; neither metadata nor the child grants credential authority.
 The gateway's real paired
 process tests consume its public entry point through a dev-dependency. Shared
-schemas, framing and conversation projection remain in `nessa-protocol`; the
+schemas and framing remain in `nessa-protocol`, the read model in
+`nessa-session-view`; the
 client graph cannot reach the gateway runtime. See the
 [module map](../crates/nessa-client-core/README.md).
 
 ## Gateway authorization
 
-The running gateway mounts one authenticated product flow on `/session`. Each request checks current credential validity and membership;
+The running gateway mounts one authenticated product flow on `/connection`. Each request checks current credential validity and membership;
 product operations additionally require embedded Cedar approval for the action
 on the server-resolved gateway resource at operation admission. Admitted handlers
 and responses may finish after revocation; later operations read the latest
@@ -1065,7 +1073,7 @@ The panel authenticates using its distinct private surface credential loaded by
 the native host; the desktop window connects under the same credential and
 client id (`nessa-panel`), served once the gateway is ready (#419). Both are
 answered as principal `surface:nessa-panel`. The handshake also sends the
-surface's kind and instance (`SessionAuthenticateParams.surface`, generated in
+surface's kind and instance (`ConnectionAuthenticateParams.surface`, generated in
 `packages/nessa-client/src/generated/product.ts`), and the gateway records
 those on the session log, so a desktop window (`kind: desktop`) is distinct
 from the panel (`kind: panel`) even though they share the credential.
@@ -1100,10 +1108,10 @@ once the chat runs at it; only a turn the owner started may ask
 agent may change; settings shown in the chat will be its first caller. `read_window` tells an
 agent what the person's desktop window shows, which pane is its own, and
 whether the focused chat's right panel is open and which widget tab is in
-front, from what the window last published over `workspace.publish`.
+front, from what the window last published over `window.publish`.
 `arrange_window`, `show_panel_tab`, `open_thread`, `focus_pane` and
 `close_pane` ask that window to change, through the one `control_window` core
-the CLI's `workspace.arrange` and `workspace.closePane` call too: Cedar
+the CLI's `window.arrange` and `window.closePane` call too: Cedar
 `workspace.control`, an audit of each request and outcome, and the window
 carrying it out by its own rules; see
 [the window an agent shares](design/agent-window.md).
@@ -1116,8 +1124,9 @@ configuration. The gateway holds the connection to each configured MCP server
 for each harness session (ADR 344): each provider open gets a stand-in in the
 place of each server configured then — `McpServers` owns that live set, which
 can be replaced while conversations run — (`nessa mcp-relay`,
-`crates/nessa-gateway/src/mcp_servers/`);
-when a harness starts it, the SDK's `infrastructure::mcp::McpServers` opens a
+`crates/nessa-conversation/src/mcp_servers/`, its socket in
+`crates/nessa-conversation-local/src/mcp_servers/relay_socket.rs`);
+when a harness starts it, the SDK's `nessa_sdk::mcp::McpServers` opens a
 session of its own — the server process and the one connection to it — lists
 its tools with their MCP Apps `_meta.ui`, reads `ui://` resources, and
 forwards the harness's calls over that connection until the stand-in ends, so
@@ -1125,7 +1134,7 @@ an agent and its app share one upstream session and no two conversations
 share one. Each session belongs to the conversation its harness was opened
 for, by a token the gateway issues for that open and revokes when it ends,
 carried in the stand-in's environment. The conversation view fills
-`ConversationTool.mcp.resourceUri` from the conversation's own session's list. Design and state tables:
+`SessionTool.mcp.resourceUri` from the conversation's own session's list. Design and state tables:
 [mcp-connections](design/mcp-connections.md).
 The shell tool coordinates an injected Shepherd runner and private process audit
 through its application ports. See the [MCP server](../crates/nessa-mcp/README.md).
@@ -1207,6 +1216,13 @@ it stores and sends nothing, and `nessa-cloud-contract` owns the shapes it works
 `nessa-cloud-client` is the one client that signs and sends a device's calls to it. It
 knows nothing of the gateway: who is signed in and where keys are kept come through its
 ports. The rules are in [`cloud-client.md`](../design/features/gateway/cloud-client.md).
+
+## Following changes
+
+`nessa-gateway-follows` serves every follow of a connection: it asks who may read, reads,
+sends one change at a time and says when it ends. A followed thing only knows how to read
+itself. The client's loop hides lost connections from its caller. The rules are in
+[`following.md`](../design/features/gateway/following.md).
 
 ## Publishing pages
 

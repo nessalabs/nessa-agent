@@ -1,11 +1,6 @@
 /**
  * `@nessa/client` as one ES module, for a dynamic app's server.
  *
- * The app host writes it as `node_modules/@nessa/client/index.mjs` beside
- * the app's own files, so `import { NessaClient } from "@nessa/client"` in
- * a server run by node or bun is Nessa's own client, of this build, without
- * a network install. `src-tauri/build.rs` runs this into its OUT_DIR.
- *
  *   node scripts/desktop/app-client-bundle.mjs <out-file>
  */
 import { mkdirSync } from "node:fs"
@@ -24,7 +19,7 @@ export async function bundleAppClient(outFile) {
     logLevel: "error",
     build: {
       lib: {
-        entry: resolve(root, "packages/nessa-client/src/index.ts"),
+        entry: resolve(root, "packages/nessa-client/src/entrances/node.ts"),
         formats: ["es"],
         fileName: () => basename(outFile),
       },
@@ -35,7 +30,7 @@ export async function bundleAppClient(outFile) {
       // One file: the app host embeds and writes only this one, so a chunk
       // split out for a dynamic import (Windows' private file reader) would
       // never reach the app.
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { external: /^node:/, output: { inlineDynamicImports: true } },
       minify: true,
       copyPublicDir: false,
       reportCompressedSize: false,

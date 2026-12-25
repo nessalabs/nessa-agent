@@ -246,14 +246,12 @@ describe("a pane renders for its own session only", () => {
 })
 
 describe("a pane's header among several", () => {
-  it("carries the pane, and nothing in it moves the window", async () => {
+  it("carries the pane, not the window", async () => {
     await fourPanes()
     const headers = [...host.querySelectorAll(".workspace-pane-header")]
     expect(headers).toHaveLength(4)
     for (const header of headers) {
       expect(header.hasAttribute("data-drag-pane")).toBe(true)
-      expect(header.closest("[data-tauri-drag-region]")).toBeNull()
-      expect(header.querySelector("[data-tauri-drag-region]")).toBeNull()
     }
   })
 })

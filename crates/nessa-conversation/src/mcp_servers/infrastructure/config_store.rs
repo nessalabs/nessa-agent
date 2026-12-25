@@ -24,7 +24,7 @@ use crate::mcp_servers::application::{
     McpServerStore, StoreError, StoreFuture, StoreLock, StoredServers, Written,
 };
 use crate::mcp_servers::domain::{ConfigurationKey, StoredMcpServer};
-use nessa_sdk::infrastructure::clock::Clock;
+use nessa_agent_ports::clock::Clock;
 use serde_json::{Map, Value};
 use std::{io, sync::Arc, time::Duration};
 
@@ -68,10 +68,6 @@ pub struct ConfigCheck {
     pub parses: ConfigParse,
 }
 
-/// `config.json` as one JSON object: read after the runtime configuration's
-/// check, and rewritten whole under `config.json.lock`. Every writer of the
-/// file goes through this one (`agents.mcpServers` here, `native` for
-/// `pairing.setLinking`), so they share one lock, one check and one layout.
 pub struct ConfigJson {
     files: Arc<dyn ConfigFiles>,
     check: ConfigCheck,
@@ -242,96 +238,5 @@ impl McpServerStore for ConfigJsonStore {
             revision: new_revision,
             durable: published == Published::Durable,
         })
-    }
-}
-
-/// `config.json` and `config.json.lock` beside it, on this machine.
-#[cfg(unix)]
-pub struct OsConfigFiles {
-    path: std::path::PathBuf,
-}
-
-#[cfg(unix)]
-impl OsConfigFiles {
-    /// The configuration at `path`, locked by `<path>.lock`.
-    pub fn new(path: std::path::PathBuf) -> Self {
-        Self { path }
-    }
-
-    fn lock_path(&self) -> std::path::PathBuf {
-        let mut name = self.path.as_os_str().to_owned();
-        name.push(".lock");
-        name.into()
-    }
-
-    fn directory(&self) -> io::Result<&std::path::Path> {
-        self.path
-            .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no directory"))
-    }
-}
-
-#[cfg(unix)]
-impl ConfigFiles for OsConfigFiles {
-    fn read(&self, limit: usize) -> io::Result<Option<Vec<u8>>> {
-        use std::io::Read;
-        match std::fs::symlink_metadata(&self.path) {
-            Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Err(io::Error::other("config.json must be a regular file")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        }
-        // Non-blocking: a FIFO swapped in after the check above is refused
-        // by the open's own regular-file check rather than blocking the read.
-        let file =
-            nessa_local_storage::open(&self.path, nessa_local_storage::OpenMode::ReadNonblocking)?;
-        let mut bytes = Vec::new();
-        file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-        Ok(Some(bytes))
-    }
-
-    fn publish(&self, bytes: &[u8]) -> io::Result<Published> {
-        use std::io::Write;
-        let directory = self.directory()?;
-        let mut file = nessa_local_storage::PrivateTempFile::new_in(directory)?;
-        file.as_file_mut().write_all(bytes)?;
-        file.as_file().sync_all()?;
-        file.persist(&self.path)?;
-        // Renamed: the file is new whatever the sync says.
-        Ok(match nessa_local_storage::sync_directory(directory) {
-            Ok(()) => Published::Durable,
-            Err(_) => Published::NotDurable,
-        })
-    }
-
-    fn try_lock(&self) -> io::Result<Option<StoreLock>> {
-        use std::os::unix::fs::OpenOptionsExt;
-        use std::os::unix::io::AsRawFd;
-        // Opened without blocking, and refused unless it is a regular file:
-        // a FIFO planted as the lock would otherwise hold a blocking thread
-        // in `open` (`a_lock_that_is_not_a_regular_file_is_refused_without_blocking`).
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(self.lock_path())?;
-        if !lock.metadata()?.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "config.json.lock must be a regular file",
-            ));
-        }
-        // SAFETY: flock has no memory preconditions; the descriptor is open.
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            let error = io::Error::last_os_error();
-            return match error.raw_os_error() {
-                Some(libc::EWOULDBLOCK) => Ok(None),
-                _ => Err(error),
-            };
-        }
-        // Released when the descriptor is closed, as the lock is dropped.
-        Ok(Some(Box::new(lock)))
     }
 }

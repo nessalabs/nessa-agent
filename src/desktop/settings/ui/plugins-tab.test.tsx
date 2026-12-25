@@ -8,11 +8,11 @@ import { environmentsFixture } from "../fixture/environments-fixture"
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest"
 import {
   NessaRpcError,
-  type AppCatalogueEntry,
-  type AppsIssueCredentialResult,
+  type PluginCatalogueEntry,
+  type PluginsIssueCredentialResult,
   type CheckedAppPackage,
-  type InstalledApp,
-} from "@nessa/client"
+  type InstalledPlugin,
+} from "@nessa/client/internal"
 import {
   InstalledAppsContext,
   InstalledAppsProvider,
@@ -70,23 +70,23 @@ afterEach(async () => {
 })
 
 const student = {
-  appId: "student-workspace",
+  pluginId: "student-workspace",
   packageVersion: "1.3.0",
   digest: "a".repeat(64),
   setup: { step: "live", trust: "local" },
   views: [],
   commands: [],
-} as InstalledApp
+} as InstalledPlugin
 
 const butler = {
-  appId: "repo-butler",
+  pluginId: "repo-butler",
   packageVersion: "0.1.0",
   digest: "b".repeat(64),
   source: "butler.example.com",
   setup: { step: "row", trust: "local" },
   views: [],
   commands: [],
-} as InstalledApp
+} as InstalledPlugin
 
 const pending = () => new Promise<never>(() => {})
 
@@ -135,7 +135,7 @@ const emptyCatalogue = {
   permissions: asksNothing,
 } as Partial<InstalledAppsGateway> as InstalledAppsGateway
 
-function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
+function apps(list: readonly InstalledPlugin[]): InstalledAppsContextValue {
   return {
     gateway: emptyCatalogue,
     outsideKeys: undefined,
@@ -156,7 +156,7 @@ function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
   }
 }
 
-let setApps: (list: readonly InstalledApp[]) => void = () => {}
+let setApps: (list: readonly InstalledPlugin[]) => void = () => {}
 
 const owned: boolean[] = []
 const painted: string[][] = []
@@ -185,7 +185,7 @@ function Harness({
   helpers?: CookieHelpersSource
   chosen?: number
 }) {
-  const [list, setList] = useState<readonly InstalledApp[]>([student, butler])
+  const [list, setList] = useState<readonly InstalledPlugin[]>([student, butler])
   setApps = setList
   return (
     <InstalledAppsContext.Provider value={apps(list)}>
@@ -395,7 +395,7 @@ it("[PLUGIN-017|test|unread-source-said] says the MCP servers tab's own sentence
   await act(async () =>
     root.render(
       <Harness
-        mcp={servers(async () => ({ ok: false, failure: { kind: "forbidden" } }))}
+        mcp={servers(async () => ({ ok: false, failure: { kind: "not_allowed" } }))}
         opened={[]}
       />,
     ),
@@ -599,34 +599,34 @@ it("[PLUGIN-017|test|chosen-again-lists] goes back to the list when Plugins is c
   elsewhere.remove()
 })
 
-const studentEntry: AppCatalogueEntry = {
-  appId: "student-workspace",
+const studentEntry: PluginCatalogueEntry = {
+  pluginId: "student-workspace",
   name: "Student workspace",
   packageVersion: "0.1.0",
   digest: "d".repeat(64),
   description: "Courses and deadlines in one place.",
   trust: "nessa",
-  requestedCapabilities: ["workspace.change"],
+  requestedCapabilities: ["window.change"],
   desktop: [],
 }
 
-const labEntry: AppCatalogueEntry = {
-  appId: "lab-notes",
+const labEntry: PluginCatalogueEntry = {
+  pluginId: "lab-notes",
   name: "lab-notes",
   packageVersion: "0.4.2",
   digest: "e".repeat(64),
   trust: "team",
-  requestedCapabilities: ["chats.read"],
+  requestedCapabilities: ["sessions.read"],
   desktop: [],
 }
 
-const packageOf = (entry: AppCatalogueEntry): CheckedAppPackage => ({
+const packageOf = (entry: PluginCatalogueEntry): CheckedAppPackage => ({
   package: {
-    manifest: btoa(entry.appId),
+    manifest: btoa(entry.pluginId),
     assets: [{ path: "index.html", bytes: btoa(entry.name) }],
   },
   review: {
-    appId: entry.appId,
+    pluginId: entry.pluginId,
     packageVersion: entry.packageVersion,
     entrypoint: "index.html",
     assetCount: 1,
@@ -639,34 +639,36 @@ const packageOf = (entry: AppCatalogueEntry): CheckedAppPackage => ({
 })
 
 function offering(
-  entries: readonly AppCatalogueEntry[],
+  entries: readonly PluginCatalogueEntry[],
   overrides: Partial<InstalledAppsGateway> = {},
 ) {
-  const installed = new Map<string, InstalledApp>()
+  const installed = new Map<string, InstalledPlugin>()
   const gateway = {
     installed: vi.fn(async () => [...installed.values()]),
     permissions: asksNothing,
-    catalogue: vi.fn(async () => entries.filter((each) => !installed.has(each.appId))),
+    catalogue: vi.fn(async () => entries.filter((each) => !installed.has(each.pluginId))),
     catalogueRead: vi.fn(async (appId: string, digest: string) => {
       const entry = entries.find(
-        (each) => each.appId === appId && each.digest === digest && !installed.has(appId),
+        (each) =>
+          each.pluginId === appId && each.digest === digest && !installed.has(appId),
       )
-      if (!entry) throw new NessaRpcError("app_not_installed", "not offered", undefined)
+      if (!entry)
+        throw new NessaRpcError("plugin_not_installed", "not offered", undefined)
       return packageOf(entry)
     }),
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       const entry = entries.find((each) => each.digest === digest)
-      if (!entry || pkg.manifest !== btoa(entry.appId))
-        throw new NessaRpcError("app_review_stale", "stale", undefined)
+      if (!entry || pkg.manifest !== btoa(entry.pluginId))
+        throw new NessaRpcError("plugin_review_stale", "stale", undefined)
       const app = {
-        appId: entry.appId,
+        pluginId: entry.pluginId,
         packageVersion: entry.packageVersion,
         digest,
         setup: { step: "live", trust: entry.trust },
         views: [],
         commands: [],
-      } as InstalledApp
-      installed.set(entry.appId, app)
+      } as InstalledPlugin
+      installed.set(entry.pluginId, app)
       return app
     }),
     ...overrides,
@@ -880,9 +882,9 @@ it("[PLUGIN-018|test|catalogue-unread-said] says a refused or unanswered catalog
   const refusing = (cause: unknown) =>
     offering([], { catalogue: () => Promise.reject(cause) })
   const said = () => host.querySelector('[data-plugins-catalogue="unread"]')?.textContent
-  await drawCatalogue(refusing(new NessaRpcError("forbidden", "no", undefined)))
+  await drawCatalogue(refusing(new NessaRpcError("not_allowed", "no", undefined)))
   expect(said()).toBe("Only an administrator can see the plugins you could add.")
-  await drawCatalogue(refusing(new NessaRpcError("apps_not_configured", "", undefined)))
+  await drawCatalogue(refusing(new NessaRpcError("not_supported", "", undefined)))
   expect(said()).toBe("This gateway can’t list plugins to add right now.")
   await drawCatalogue(refusing(new Error("closed")))
   expect(said()).toBe("Couldn’t read the plugins you could add.")
@@ -893,7 +895,7 @@ it("[PLUGIN-018|test|catalogue-unread-said] says a refused or unanswered catalog
 })
 
 it("[PLUGIN-018|test|catalogue-unread-said] draws nothing of a replaced gateway, even when it answers late", async () => {
-  const late = held<readonly AppCatalogueEntry[]>()
+  const late = held<readonly PluginCatalogueEntry[]>()
   await drawCatalogue(offering([studentEntry]))
   expect(section("nessa")).toEqual([studentId])
   painted.length = 0
@@ -964,7 +966,9 @@ it("[PLUGIN-018|test|add-through-setup-sheet] says nothing about a read a replac
   await settle()
   const installed = vi.mocked(second.installed)
   const asked = installed.mock.calls.length
-  await act(async () => reading.refuse(new NessaRpcError("app_blocked", "", undefined)))
+  await act(async () =>
+    reading.refuse(new NessaRpcError("plugin_blocked", "", undefined)),
+  )
   await settle()
   expect(refusals()).toEqual([])
   expect(installed).toHaveBeenCalledTimes(asked)
@@ -972,7 +976,8 @@ it("[PLUGIN-018|test|add-through-setup-sheet] says nothing about a read a replac
 
 it("[PLUGIN-018|test|add-through-setup-sheet] drops a refusal shown for a gateway once it is replaced", async () => {
   const refusing = offering([studentEntry], {
-    catalogueRead: () => Promise.reject(new NessaRpcError("app_blocked", "", undefined)),
+    catalogueRead: () =>
+      Promise.reject(new NessaRpcError("plugin_blocked", "", undefined)),
   })
   await drawCatalogue(refusing)
   await askAdd(studentId)
@@ -1048,7 +1053,7 @@ it("[PLUGIN-018|test|add-through-setup-sheet] says a refused add on its page, or
     offering([studentEntry, labEntry], { catalogueRead: reading.promise }),
   )
   const blocked = () =>
-    act(async () => reading.refuse(new NessaRpcError("app_blocked", "", undefined)))
+    act(async () => reading.refuse(new NessaRpcError("plugin_blocked", "", undefined)))
   const words = "Your team blocked Lab notes, so it can’t be added."
   await askAdd(labId)
   await blocked()
@@ -1109,7 +1114,7 @@ const installedStudent = (overrides: Partial<InstalledAppsGateway> = {}) => {
     ...overrides,
   })
   vi.mocked(gateway.installed).mockResolvedValue([
-    { ...student, views: [wholeAppView] } as InstalledApp,
+    { ...student, views: [wholeAppView] } as InstalledPlugin,
   ])
   return gateway
 }
@@ -1143,13 +1148,13 @@ it("[PLUGIN-022|test|refusal-names-its-app] says a refusal on the app's page, on
   const stopping = failing<number>()
   const gateway = installedStudent({
     uninstall: vi.fn(async () => {
-      throw new NessaRpcError("apps_audit_unavailable", "", undefined)
+      throw new NessaRpcError("audit_unavailable", "", undefined)
     }),
     stop: vi.fn(stopping.promise),
   })
   const unavailable = "Apps aren’t available on this gateway right now."
   vi.mocked(gateway.installed).mockResolvedValue([
-    { ...student, views: [wholeAppView], conversations: 1, running: 1 } as InstalledApp,
+    { ...student, views: [wholeAppView], sessions: 1, running: 1 } as InstalledPlugin,
   ])
   await drawCatalogue(gateway)
   await settle()
@@ -1167,7 +1172,7 @@ it("[PLUGIN-022|test|refusal-names-its-app] says a refusal on the app's page, on
   await settle()
   await act(async () => back())
   await act(async () =>
-    stopping.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+    stopping.refuse(new NessaRpcError("audit_unavailable", "", undefined)),
   )
   await settle()
   expect(
@@ -1223,7 +1228,7 @@ it("[PLUGIN-022|test|one-change-at-a-time] still holds a change, and says why it
   expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
   await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
   await act(async () =>
-    uninstalling.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+    uninstalling.refuse(new NessaRpcError("audit_unavailable", "", undefined)),
   )
   await drawCatalogue(gateway)
   await settle()
@@ -1236,7 +1241,7 @@ it("[PLUGIN-022|test|refusal-names-its-app] keeps a refusal that ended while ano
   const stopping = failing<number>()
   const gateway = installedStudent({ stop: vi.fn(stopping.promise) })
   vi.mocked(gateway.installed).mockResolvedValue([
-    { ...student, views: [wholeAppView], conversations: 1, running: 1 } as InstalledApp,
+    { ...student, views: [wholeAppView], sessions: 1, running: 1 } as InstalledPlugin,
   ])
   await drawCatalogue(gateway)
   await settle()
@@ -1247,7 +1252,7 @@ it("[PLUGIN-022|test|refusal-names-its-app] keeps a refusal that ended while ano
   await act(async () => back())
   await open(labId)
   await act(async () =>
-    stopping.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+    stopping.refuse(new NessaRpcError("audit_unavailable", "", undefined)),
   )
   await settle()
   expect(refusals()).toEqual([])
@@ -1301,9 +1306,9 @@ it("[PLUGIN-022|test|replaced-gateway-changes-nothing] draws no app of a replace
   expect(host.textContent).toContain("Couldn’t read Apps.")
 })
 
-const servedEntry: AppCatalogueEntry = {
+const servedEntry: PluginCatalogueEntry = {
   ...studentEntry,
-  requestedCapabilities: ["chats.read"],
+  requestedCapabilities: ["sessions.read"],
 }
 
 function offeringServer(issue: () => Promise<never>) {
@@ -1377,12 +1382,12 @@ it("[PLUGIN-018|test|add-through-setup-sheet] opens the setup sheet of an add wh
 })
 
 it("[PLUGIN-022|test|replaced-gateway-changes-nothing] places no app a replaced gateway installed late, and opens none it was placing", async () => {
-  const installing = held<InstalledApp>()
+  const installing = held<InstalledPlugin>()
   await drawCatalogue(offering([studentEntry], { install: vi.fn(installing.promise) }))
   await pressAdd(studentId)
   await answer("accept")
   await drawCatalogue(installedStudent(studentRead))
-  await act(async () => installing.answer(student as InstalledApp))
+  await act(async () => installing.answer(student as InstalledPlugin))
   await settle()
   expect(hostWindow.acceptAppSetup).not.toHaveBeenCalled()
 
@@ -1430,10 +1435,10 @@ it("[PLUGIN-022|test|app-page-settles-it] reads the apps again on coming back, a
   expect(installedCards()).toEqual([])
 
   vi.mocked(gateway.installed).mockResolvedValue([
-    { ...student, views: [wholeAppView] } as InstalledApp,
+    { ...student, views: [wholeAppView] } as InstalledPlugin,
   ])
   await visitElsewhere(gateway)
-  const stale = held<readonly InstalledApp[]>()
+  const stale = held<readonly InstalledPlugin[]>()
   vi.mocked(gateway.installed).mockImplementationOnce(stale.promise)
   await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
   await drawCatalogue(gateway)
@@ -1449,14 +1454,14 @@ it("[PLUGIN-022|test|app-page-settles-it] reads the apps again on coming back, a
 it("[PLUGIN-018|test|catalogue-leaves-out-installed] forgets a refused add once the plugin is installed", async () => {
   const gateway = offering([studentEntry], {
     catalogueRead: () =>
-      Promise.reject(new NessaRpcError("app_already_installed", "", undefined)),
+      Promise.reject(new NessaRpcError("plugin_exists", "", undefined)),
   })
   await drawCatalogue(gateway)
   await askAdd(studentId)
   await settle()
   expect(refusals()).toHaveLength(1)
   vi.mocked(gateway.catalogue).mockResolvedValue([])
-  vi.mocked(gateway.installed).mockResolvedValue([student as InstalledApp])
+  vi.mocked(gateway.installed).mockResolvedValue([student as InstalledPlugin])
   await visitElsewhere(gateway)
   expect(refusals()).toEqual([])
   vi.mocked(gateway.catalogue).mockResolvedValue([studentEntry])
@@ -1565,11 +1570,11 @@ it("[PLUGIN-023|test|folder-through-setup-sheet] adds an app from a folder throu
 it("[PLUGIN-023|test|folder-updates-installed] updates an app that is already installed", async () => {
   const { package: pkg, review } = packageOf(labEntry)
   const app = {
-    appId: "lab-notes",
+    pluginId: "lab-notes",
     packageVersion: "0.4.1",
     digest: "d".repeat(64),
     setup: { step: "live", trust: "local" },
-  } as InstalledApp
+  } as InstalledPlugin
   const update = vi.fn(async () => ({ kind: "updated" as const, app, review }))
   const gateway = offering([labEntry], {
     review: vi.fn(async () => review),
@@ -1600,11 +1605,11 @@ it("[PLUGIN-023|test|folder-unfinished-said] sends an app whose setup did not fi
     review: vi.fn(async () => review),
     installed: vi.fn(async () => [
       {
-        appId: "lab-notes",
+        pluginId: "lab-notes",
         packageVersion: "0.4.1",
         digest: "d".repeat(64),
         setup: { step: "row", trust: "local" },
-      } as InstalledApp,
+      } as InstalledPlugin,
     ]),
     update,
   })
@@ -1618,14 +1623,14 @@ it("[PLUGIN-023|test|folder-unfinished-said] sends an app whose setup did not fi
 it("[PLUGIN-023|test|replaced-gateway-changes-nothing] places nothing here for an update a replaced gateway answers late", async () => {
   const { package: pkg, review } = packageOf(labEntry)
   const app = {
-    appId: "lab-notes",
+    pluginId: "lab-notes",
     packageVersion: "0.4.1",
     digest: "d".repeat(64),
     setup: { step: "live", trust: "local" },
-  } as InstalledApp
+  } as InstalledPlugin
   let answer: (update: {
     kind: "updated"
-    app: InstalledApp
+    app: InstalledPlugin
     review: typeof review
   }) => void = () => {}
   const first = offering([labEntry], {
@@ -1693,34 +1698,38 @@ async function openStudent(gateway: InstalledAppsGateway) {
 }
 
 const everyNormalAsk = [
-  "chats.read",
-  "chats.change",
+  "sessions.read",
+  "sessions.change",
   "issues.read",
   "issues.change",
   "artifacts.change",
   "records.change",
-  "workspace.change",
+  "window.change",
 ] as const
 
 it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, critical ones on cards of their own", async () => {
   await openStudent(
     permitting(async () => ({
-      requested: [...everyNormalAsk, "issues.read.everywhere", "chats.change.everywhere"],
-      turnedOff: ["chats.change.everywhere", "chats.change"],
+      requested: [
+        ...everyNormalAsk,
+        "issues.read.everywhere",
+        "sessions.change.everywhere",
+      ],
+      turnedOff: ["sessions.change.everywhere", "sessions.change"],
     })),
   )
   expect(everyNormalAsk.map(isOn)).toEqual(
-    everyNormalAsk.map((n) => String(n !== "chats.change")),
+    everyNormalAsk.map((n) => String(n !== "sessions.change")),
   )
-  expect([isOn("issues.read.everywhere"), isOn("chats.change.everywhere")]).toEqual([
+  expect([isOn("issues.read.everywhere"), isOn("sessions.change.everywhere")]).toEqual([
     "true",
     "false",
   ])
-  for (const name of ["issues.read.everywhere", "chats.change.everywhere"]) {
+  for (const name of ["issues.read.everywhere", "sessions.change.everywhere"]) {
     const card = permission(name)?.closest('[data-tone="critical"]')
     expect(card?.querySelectorAll("[data-app-permission]")).toHaveLength(1)
   }
-  expect(permission("chats.read")?.closest('[data-tone="critical"]')).toBeNull()
+  expect(permission("sessions.read")?.closest('[data-tone="critical"]')).toBeNull()
   const page = host.querySelector('[data-app-permissions="read"]')
   expect(page?.firstElementChild?.textContent).toContain(
     "out and stops the chats it is running",
@@ -1728,56 +1737,59 @@ it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, cr
 })
 
 it("[PLUGIN-019|test|one-change-at-a-time] waits for the gateway's answer and sends no second change", async () => {
-  let answer: (off: ["chats.change"]) => void = () => {}
-  let off: readonly "chats.change"[] = []
+  let answer: (off: ["sessions.change"]) => void = () => {}
+  let off: readonly "sessions.change"[] = []
   const gateway = permitting(
-    async () => ({ requested: ["chats.read", "chats.change"], turnedOff: [...off] }),
+    async () => ({
+      requested: ["sessions.read", "sessions.change"],
+      turnedOff: [...off],
+    }),
     () => new Promise((resolve) => (answer = resolve)),
   )
   await openStudent(gateway)
-  switchOf("chats.change")?.focus()
-  await press("chats.change")
-  await press("chats.change")
-  await press("chats.read")
+  switchOf("sessions.change")?.focus()
+  await press("sessions.change")
+  await press("sessions.change")
+  await press("sessions.read")
   expect(gateway.setPermission).toHaveBeenCalledExactlyOnceWith(
     "student-workspace",
-    "chats.change",
+    "sessions.change",
     false,
     "r",
   )
-  expect(isOn("chats.change")).toBe("true")
-  expect(permission("chats.change")?.getAttribute("aria-busy")).toBe("true")
-  expect(permission("chats.read")?.getAttribute("aria-busy")).toBeNull()
-  expect(switchOf("chats.read")?.getAttribute("aria-disabled")).toBe("true")
-  off = ["chats.change"]
-  await act(async () => answer(["chats.change"]))
-  expect(isOn("chats.change")).toBe("false")
-  expect(permission("chats.change")?.getAttribute("aria-busy")).toBeNull()
-  expect(document.activeElement).toBe(switchOf("chats.change"))
+  expect(isOn("sessions.change")).toBe("true")
+  expect(permission("sessions.change")?.getAttribute("aria-busy")).toBe("true")
+  expect(permission("sessions.read")?.getAttribute("aria-busy")).toBeNull()
+  expect(switchOf("sessions.read")?.getAttribute("aria-disabled")).toBe("true")
+  off = ["sessions.change"]
+  await act(async () => answer(["sessions.change"]))
+  expect(isOn("sessions.change")).toBe("false")
+  expect(permission("sessions.change")?.getAttribute("aria-busy")).toBeNull()
+  expect(document.activeElement).toBe(switchOf("sessions.change"))
   expect(gateway.permissions).toHaveBeenCalledTimes(2)
 })
 
 it("[PLUGIN-019|test|failed-change-keeps-the-answer] says a change failed and shows what the gateway holds", async () => {
   await openStudent(
     permitting(
-      async () => ({ requested: ["chats.change"], turnedOff: [] }),
+      async () => ({ requested: ["sessions.change"], turnedOff: [] }),
       async () => {
-        throw new NessaRpcError("apps_audit_unavailable", "no", undefined)
+        throw new NessaRpcError("audit_unavailable", "no", undefined)
       },
     ),
   )
-  await press("chats.change")
-  expect(isOn("chats.change")).toBe("true")
-  expect(permission("chats.change")?.querySelector('[role="alert"]')?.textContent).toBe(
-    "That didn’t finish, and it may be signed out. Try again.",
-  )
+  await press("sessions.change")
+  expect(isOn("sessions.change")).toBe("true")
+  expect(
+    permission("sessions.change")?.querySelector('[role="alert"]')?.textContent,
+  ).toBe("That didn’t finish, and it may be signed out. Try again.")
 })
 
 it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it cannot read them again", async () => {
   let gone = false
   const refuse = async () => {
     if (gone) throw new Error("gone")
-    return { requested: ["chats.change" as const], turnedOff: [] }
+    return { requested: ["sessions.change" as const], turnedOff: [] }
   }
   await openStudent(
     permitting(refuse, async () => {
@@ -1785,9 +1797,9 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it canno
       throw new Error("gone")
     }),
   )
-  await press("chats.change")
-  expect(isOn("chats.change")).toBe("true")
-  expect(permission("chats.change")?.querySelector('[role="alert"]')).not.toBeNull()
+  await press("sessions.change")
+  expect(isOn("sessions.change")).toBe("true")
+  expect(permission("sessions.change")?.querySelector('[role="alert"]')).not.toBeNull()
 })
 
 it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program, and says when it could not", async () => {
@@ -1795,11 +1807,14 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
     requested: ["localCode"],
     granted: ["localCode"],
   })
-  let off: "chats.change"[] = []
+  let off: "sessions.change"[] = []
   const gateway = {
     ...permitting(
-      async () => ({ requested: ["chats.read", "chats.change"], turnedOff: [...off] }),
-      async () => (off = ["chats.change"]),
+      async () => ({
+        requested: ["sessions.read", "sessions.change"],
+        turnedOff: [...off],
+      }),
+      async () => (off = ["sessions.change"]),
     ),
     read: async () =>
       ({
@@ -1807,19 +1822,20 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
         review: {
           digest: student.digest,
           server: {},
-          requestedCapabilities: ["chats.read", "chats.change"],
+          requestedCapabilities: ["sessions.read", "sessions.change"],
         },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
-      async () => ({ credential: "newer", expiresAt: 1 }) as AppsIssueCredentialResult,
+      async () =>
+        ({ credential: "newer", expiresAtSeconds: 1 }) as PluginsIssueCredentialResult,
     ),
   } as Partial<InstalledAppsGateway> as InstalledAppsGateway
   await openStudent(gateway)
   hostWindow.handInstalledAppCredential
     .mockClear()
     .mockRejectedValueOnce(new Error("disk"))
-  await press("chats.change")
-  expect(isOn("chats.change")).toBe("false")
+  await press("sessions.change")
+  expect(isOn("sessions.change")).toBe("false")
   const failed = host.querySelector('[role="alert"] [data-app-sign-in="failed"]')
   expect(failed?.textContent).toContain("may be signed out or stopped")
   hostWindow.handInstalledAppCredential.mockClear()
@@ -1838,36 +1854,36 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
 
 it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone when the gateway refused the change untouched", async () => {
   const gateway = permitting(
-    async () => ({ requested: ["chats.change"], turnedOff: [] }),
+    async () => ({ requested: ["sessions.change"], turnedOff: [] }),
     async () => {
-      throw new NessaRpcError("app_permission_not_requested", "not asked for")
+      throw new NessaRpcError("plugin_permission_not_requested", "not asked for")
     },
   )
   await openStudent(gateway)
   hostWindow.handInstalledAppCredential.mockClear()
   hostWindow.stopInstalledApp.mockClear()
-  await press("chats.change")
-  expect(permission("chats.change")?.querySelector('[role="alert"]')).not.toBeNull()
+  await press("sessions.change")
+  expect(permission("sessions.change")?.querySelector('[role="alert"]')).not.toBeNull()
   expect(gateway.read).not.toHaveBeenCalled()
   expect(hostWindow.handInstalledAppCredential).not.toHaveBeenCalled()
   expect(hostWindow.stopInstalledApp).not.toHaveBeenCalled()
 })
 
 it("[PLUGIN-019|test|off-ends-its-reach] asks a new gateway for no sign-in when a change made on the one before it is answered late", async () => {
-  const late = held<readonly "chats.change"[]>()
-  const read = async () => ({ requested: ["chats.change" as const], turnedOff: [] })
+  const late = held<readonly "sessions.change"[]>()
+  const read = async () => ({ requested: ["sessions.change" as const], turnedOff: [] })
   await openStudent(permitting(read, late.promise))
-  await press("chats.change")
+  await press("sessions.change")
   const second = permitting(read)
   await openStudent(second)
   await settle()
   const asked = vi.mocked(second.permissions).mock.calls.length
   hostWindow.installedAppGrants.mockClear()
-  await act(async () => late.answer(["chats.change"]))
+  await act(async () => late.answer(["sessions.change"]))
   await settle()
   expect(hostWindow.installedAppGrants).not.toHaveBeenCalled()
   expect(second.permissions).toHaveBeenCalledTimes(asked)
-  expect(isOn("chats.change")).toBe("true")
+  expect(isOn("sessions.change")).toBe("true")
 })
 
 it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {
@@ -1875,7 +1891,7 @@ it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads a
   await openStudent(
     permitting(async () => {
       if (fails) throw new Error("gone")
-      return { requested: ["chats.change"], turnedOff: [] }
+      return { requested: ["sessions.change"], turnedOff: [] }
     }),
   )
   const unread = host.querySelector('[data-app-permissions="unread"]')
@@ -1885,7 +1901,7 @@ it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads a
   const again = unread?.querySelector("button")
   again?.focus()
   await act(async () => again?.click())
-  expect(isOn("chats.change")).toBe("true")
+  expect(isOn("sessions.change")).toBe("true")
   expect(document.activeElement).toBe(host.querySelector("[data-app-permissions]"))
 })
 
@@ -1898,13 +1914,13 @@ it("[PLUGIN-019|test|asked-for-nothing] says so for a plugin that asked for noth
 
 function shippedNewer(overrides: Partial<InstalledAppsGateway> = {}) {
   let held = {
-    appId: "student-workspace",
+    pluginId: "student-workspace",
     packageVersion: "0.0.9",
     digest: "c".repeat(64),
     setup: { step: "live", trust: "nessa" },
     views: [],
     commands: [],
-  } as InstalledApp
+  } as InstalledPlugin
   return offering([studentEntry], {
     installed: vi.fn(async () => [held]),
     catalogue: vi.fn(async () =>

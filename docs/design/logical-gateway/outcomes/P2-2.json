@@ -2,7 +2,7 @@
   {
     "id": "S4",
     "item": "`conversations/sessions/records.sqlite3`",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+    "sites": ["crates/nessa-session-store/src/record.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -16,7 +16,9 @@
   {
     "id": "S9a",
     "item": "`directory-grants.sqlite3`",
-    "sites": ["crates/nessa-conversation/src/infrastructure/directory_grants/mod.rs"],
+    "sites": [
+      "crates/nessa-conversation-stores/src/infrastructure/directory_grants/mod.rs"
+    ],
     "parts": [
       {
         "outcome": "disabled"
@@ -55,7 +57,7 @@
     "id": "S18b",
     "item": "`terminals/settings.json` + saved terminals",
     "sites": [
-      "crates/nessa-gateway/src/terminal/resume_store.rs",
+      "crates/nessa-gateway-desk/src/terminal/resume_store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -69,7 +71,7 @@
   {
     "id": "S18d",
     "item": "`native-hooks.json`",
-    "sites": ["crates/nessa-gateway/src/agents/infrastructure/native_hooks.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/infrastructure/native_hooks.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -81,7 +83,7 @@
   {
     "id": "S18n",
     "item": "`agent-accounts/agent-accounts.sqlite3`",
-    "sites": ["crates/nessa-gateway/src/agents/infrastructure/accounts/mod.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/infrastructure/accounts/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -93,7 +95,9 @@
   {
     "id": "S18o",
     "item": "Agent account leases (in memory)",
-    "sites": ["crates/nessa-gateway/src/agents/application/accounts/admission.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -105,7 +109,9 @@
   {
     "id": "S18q",
     "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
-    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -145,7 +151,7 @@
   {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
-    "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/accounts/removal.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -168,7 +174,7 @@
   },
   {
     "id": "S18g",
-    "item": "`cloud-boxes/`, `cloud-boxes-audit/`, `workspace-cloud/`",
+    "item": "`cloud-box-records/`, `cloud-boxes-audit/`, `workspace-cloud/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
     "parts": [
       {
@@ -181,7 +187,7 @@
   {
     "id": "S18h",
     "item": "`environment/grants.json`",
-    "sites": ["crates/nessa-gateway/src/backup/infrastructure/gateway.rs"],
+    "sites": ["crates/nessa-server/src/composition/backup/gateway.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -205,7 +211,7 @@
   {
     "id": "N1",
     "item": "SDK command streams read with raw rusqlite on event-stream tables",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"],
+    "sites": ["crates/nessa-session-store/src/creation.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -276,7 +282,7 @@
   {
     "id": "N11",
     "item": "Desktop retirement request/result files",
-    "sites": ["crates/nessa-conversation/src/desktop_runtime/infrastructure/files.rs"],
+    "sites": ["crates/nessa-conversation-local/src/desktop_runtime/files.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -329,7 +335,7 @@
   {
     "id": "A3",
     "item": "SDK writer lease `HashSet<String>`",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record_lifecycle.rs"],
+    "sites": ["crates/nessa-session-store/src/record_lifecycle.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -343,8 +349,8 @@
     "id": "A4",
     "item": "`RecordChanges`, `committed_views`, runtime `observed_tail`/`generation`",
     "sites": [
-      "crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+      "crates/nessa-session-store/src/record_changes.rs",
+      "crates/nessa-session-store/src/record.rs"
     ],
     "parts": [
       {
@@ -425,9 +431,9 @@
     "id": "A11",
     "item": "`creating` + live cap 65,536 + SDK `LiveCapacity`",
     "sites": [
-      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-conversation/src/application/service/creating.rs",
       "crates/nessa-gateway/src/product/operational_limits.rs",
-      "crates/nessa-sdk/src/application/agent_execution/subagents/memory.rs"
+      "crates/nessa-agent-engine/src/agent_execution/subagents/memory.rs"
     ],
     "parts": [
       {
@@ -451,8 +457,10 @@
   },
   {
     "id": "A13",
-    "item": "`thread_admission`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "item": "`thread_admission`, one per family of owned threads",
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating/owned_threads.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -466,7 +474,7 @@
     "item": "`owner_moves`",
     "sites": [
       "crates/nessa-conversation/src/application/service.rs",
-      "crates/nessa-conversation/src/application/service/group_owners.rs"
+      "crates/nessa-conversation/src/application/service/moving/group_owners.rs"
     ],
     "parts": [
       {
@@ -479,7 +487,12 @@
   {
     "id": "A15",
     "item": "`channel_switches`, `ownership_preparations`, `agent_tool_admissions`, `app_calls`, `agents_asked`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating.rs",
+      "crates/nessa-conversation/src/application/service/ending.rs",
+      "crates/nessa-conversation/src/application/service/moving.rs",
+      "crates/nessa-conversation/src/application/service/tools.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -492,8 +505,8 @@
     "id": "A16",
     "item": "`grant_gates` per (conversation, receiver), `grant_log` Notify",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store.rs",
-      "crates/nessa-conversation/src/infrastructure/store/share_grants.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs"
     ],
     "parts": [
       {
@@ -506,7 +519,11 @@
   {
     "id": "A17",
     "item": "Retry/debt maps: `auto_pick_failures`, `picks_in_flight`, `persons_writing`, `auto_pick_takebacks`, `reconcile_retry_owed`, `submit_retry_owed`, `DeletionRetries`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/ending.rs",
+      "crates/nessa-conversation/src/application/service/reviewing.rs",
+      "crates/nessa-conversation/src/application/service/sending.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -517,12 +534,12 @@
   },
   {
     "id": "A18",
-    "item": "Fan-out: `CatalogueChanges`, `LiveChanges`, issues `FeedWake`, subscription `Sources`",
+    "item": "Fan-out: `CatalogueChanges`, `LiveChanges`, issues `FeedWake`, the sources of a chat's view",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/catalogue_changes.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/catalogue_changes.rs",
       "crates/nessa-conversation/src/application/live_changes.rs",
       "crates/nessa-server/src/composition/issues.rs",
-      "crates/nessa-gateway/src/product/subscription/target.rs"
+      "crates/nessa-gateway/src/product/following/view.rs"
     ],
     "parts": [
       {
@@ -536,7 +553,7 @@
     "id": "A19",
     "item": "Caches: prepared statements, Drive admitted policies, terminal cache",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store/cached.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/cached.rs",
       "crates/nessa-conversation/src/application/drive_tools.rs"
     ],
     "parts": [
@@ -565,7 +582,7 @@
   {
     "id": "A24",
     "item": "Per-principal command gates `Principals.gates` **[new]**",
-    "sites": ["crates/nessa-conversation/src/application/service/principals.rs"],
+    "sites": ["crates/nessa-conversation/src/application/service/sharing/principals.rs"],
     "parts": [
       {
         "outcome": "leader"
@@ -592,7 +609,9 @@
   {
     "id": "A28",
     "item": "Scheduled messages `armed` set **[new]**",
-    "sites": ["crates/nessa-conversation/src/infrastructure/scheduled_messages.rs"],
+    "sites": [
+      "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs"
+    ],
     "parts": [
       {
         "outcome": "leader",
@@ -620,7 +639,7 @@
   {
     "id": "A30",
     "item": "Port preview grants **[new]**",
-    "sites": ["crates/nessa-gateway/src/product/preview/mod.rs"],
+    "sites": ["crates/nessa-gateway-desk/src/previews/tickets.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -632,7 +651,7 @@
   {
     "id": "A31",
     "item": "App package transfer `held` **[new]**",
-    "sites": ["crates/nessa-gateway/src/installed_apps/transfer.rs"],
+    "sites": ["crates/nessa-installed-apps/src/transfer.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -645,10 +664,10 @@
     "id": "A32",
     "item": "SDK in-memory turn authority: pending permissions/questions, `dispatched`, `DeclineAttempts`, creation `receipts` **[new]**",
     "sites": [
-      "crates/nessa-sdk/src/domain/agent_execution/permissions/authority.rs",
-      "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs",
-      "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"
+      "crates/nessa-agent-domain/src/agent_execution/permissions/authority.rs",
+      "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs",
+      "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs",
+      "crates/nessa-session-store/src/creation.rs"
     ],
     "parts": [
       {
@@ -662,10 +681,10 @@
     "id": "A33",
     "item": "Thread report watches/queuing, background owners, source permits, decision trace spans **[new]**",
     "sites": [
-      "crates/nessa-conversation/src/application/service/thread_reports.rs",
-      "crates/nessa-conversation/src/application/service/background_tasks.rs",
+      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/sending/background_tasks.rs",
       "crates/nessa-conversation/src/application/source_permits.rs",
-      "crates/nessa-conversation/src/application/service/decision_traces.rs"
+      "crates/nessa-conversation/src/application/service/reviewing/decision_traces.rs"
     ],
     "parts": [
       {
@@ -679,7 +698,7 @@
     "id": "A34",
     "item": "Cloud Box locks, peer `syncs` **[new]**",
     "sites": [
-      "crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs",
+      "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs",
       "crates/nessa-peer-gateways/src/infrastructure/commands.rs"
     ],
     "parts": [
@@ -707,7 +726,7 @@
     "item": "`run_failure_retries`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/resumption.rs"
+      "crates/nessa-conversation/src/application/service/sending/resumption.rs"
     ],
     "parts": [
       {
@@ -723,7 +742,7 @@
     "item": "`run_scheduled_messages`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+      "crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs"
     ],
     "parts": [
       {
@@ -739,7 +758,7 @@
     "item": "`run_parking`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/parking.rs"
+      "crates/nessa-conversation/src/application/service/ending/parking.rs"
     ],
     "parts": [
       {
@@ -755,7 +774,7 @@
     "item": "`run_auto_picks`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/auto_picks.rs"
+      "crates/nessa-conversation/src/application/service/reviewing/auto_picks.rs"
     ],
     "parts": [
       {
@@ -771,7 +790,7 @@
     "item": "`resume_unfinished` sweep",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/resumption.rs"
+      "crates/nessa-conversation/src/application/service/sending/resumption.rs"
     ],
     "parts": [
       {
@@ -909,7 +928,9 @@
   {
     "id": "A37",
     "item": "Unstarted owned threads",
-    "sites": ["crates/nessa-conversation/src/application/service/owned_threads.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating/owned_threads.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -922,7 +943,7 @@
   {
     "id": "A38",
     "item": "Agent terminal workplaces",
-    "sites": ["crates/nessa-conversation/src/application/service/terminals.rs"],
+    "sites": ["crates/nessa-conversation/src/application/service/tools/terminals.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -935,7 +956,7 @@
   {
     "id": "A39",
     "item": "Agent sign-in evidence",
-    "sites": ["crates/nessa-gateway/src/agents/application/sign_in_evidence.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -961,7 +982,9 @@
   {
     "id": "A41",
     "item": "Resolved agent runtimes and their probe generations",
-    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -973,7 +996,9 @@
   {
     "id": "A42",
     "item": "Catalog agent sign-in checks and their answers",
-    "sites": ["crates/nessa-gateway/src/agents/application/standard_sign_ins.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -1022,7 +1047,7 @@
   {
     "id": "A49",
     "item": "`Hands.sign_ins` (new Nessa Cloud sign-ins whose attempt still decides)",
-    "sites": ["crates/nessa-gateway/src/nessa_cloud/application/hands.rs"],
+    "sites": ["crates/nessa-gateway-cloud/src/nessa_cloud/application/hands.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -1148,6 +1173,17 @@
     "note": "Building together needs a person's own Nessa Cloud sign-in, as publishing does (S22). The records are a `nessa-sql` store of the leader already, so nothing else has to change to lift this."
   },
   {
+    "id": "S24",
+    "item": "`machine-keys.sqlite3` `SqlRetiredKeys` (which machine keys were given up)",
+    "sites": [
+      "crates/nessa-machine-keys/src/lib.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-sql` store of the leader already, so team machines can use the same one."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
@@ -1205,5 +1241,20 @@
     ],
     "text": "Leader-scoped",
     "note": "Which machines a group has is read from their tags at the provider on every call; a new leader starts with an empty map and loses nothing. See design/features/gateway/compute.md."
+  },
+  {
+    "id": "A50",
+    "item": "Workflow runs being looked after, and agent sessions being started for them",
+    "sites": [
+      "crates/nessa-workflows/src/application/workflows.rs",
+      "crates/nessa-gateway-work/src/workflows/agents.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Which runs go on is read from the store when a leader starts, and a step's session has the same id wherever it is started, so a new leader starts with empty maps and loses nothing. See design/features/gateway/workflows.md."
   }
 ]

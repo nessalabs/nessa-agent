@@ -30,7 +30,7 @@ export default story(
     assert.ok(artifact)
 
     const socket = await openSocket({
-      url: `${served.url.replace(/^http/, "ws")}/session`,
+      url: `${served.url.replace(/^http/, "ws")}/connection`,
       credential: readFileSync(served.appTokenFile, "utf8").trim(),
       clientId: "nessa-desktop",
       surfaceKind: "desktop",
@@ -38,18 +38,18 @@ export default story(
     })
     try {
       const ask = { artifactId: artifact.artifactId }
-      const joined = await socket.request("doc.join", ask)
+      const joined = await socket.request("docs.join", ask)
       assert.equal(joined.canWrite, true)
 
-      await owner.conversation.delete(chat, { deleteArtifacts: true })
+      await owner.sessions.delete({ sessionId: chat, deleteArtifacts: true })
       const [ended] = await waitFor(
-        async () => socket.events.filter(({ event }) => event === "doc.ended"),
+        async () => socket.events.filter(({ event }) => event === "docs.followEnded"),
         (seen) => seen.length > 0,
         abort,
         "the open document to end",
       )
       assert.deepEqual(ended?.payload, { liveId: joined.liveId, reason: "removed" })
-      await assert.rejects(socket.request("doc.join", ask), /not_found/)
+      await assert.rejects(socket.request("docs.join", ask), /not_found/)
     } finally {
       socket.close()
     }

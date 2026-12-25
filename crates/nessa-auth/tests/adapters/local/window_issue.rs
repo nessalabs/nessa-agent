@@ -3,7 +3,9 @@ use super::*;
 use crate::application::ports::Clock;
 use std::fs;
 
-const PANEL_GRANTS: [&str; 3] = ["server.read", "conversation.write", "credential.manage"];
+fn panel_grants() -> Vec<&'static str> {
+    nessa_types::permissions::work_and(&["machines.read", "agents.read", "organization.manage"])
+}
 
 struct At(u64);
 
@@ -27,7 +29,7 @@ fn provision_panel(store: &LocalCredentialStore, id: &str, at: u64) {
             "nessa-panel",
             format!("provision-{id}"),
             id.into(),
-            PANEL_GRANTS.iter().map(|grant| (*grant).into()).collect(),
+            panel_grants().into_iter().map(Into::into).collect(),
             at,
             None,
         )
@@ -90,6 +92,54 @@ fn a_window_joins_the_panel_with_its_grants_and_ends_nothing() {
     open_store(root.path().join("auth/credentials.v1.json")).unwrap();
 }
 
+fn change_panel_grants(path: &Path, change: impl FnOnce(&mut Vec<serde_json::Value>)) {
+    let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let panel = stored["credentials"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["metadata"]["id"] == "panel-one")
+        .unwrap();
+    change(panel["metadata"]["grants"].as_array_mut().unwrap());
+    fs::write(path, stored.to_string()).unwrap();
+}
+
+#[test]
+fn spec_authz_009_a_window_joins_a_panel_with_an_unknown_word_without_it() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("auth/credentials.v1.json");
+    let store = owner_store(root.path());
+    provision_panel(&store, "panel-one", 110);
+    drop(store);
+    change_panel_grants(&path, |grants| {
+        let grant = grants
+            .iter_mut()
+            .find(|grant| grant["action"] == "agents.read")
+            .unwrap();
+        grant["action"] = "nobody.used".into();
+    });
+    let store = open_store(&path).unwrap();
+    let window = issued(
+        store
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
+            .unwrap(),
+    );
+    let mut left = actions(&metadata(&store, "panel-one"));
+    left.retain(|action| action != "nobody.used");
+    assert_eq!(actions(&window), left);
+    assert!(!left.contains(&"agents.read".to_owned()));
+    drop(store);
+
+    change_panel_grants(&path, |grants| {
+        grants.retain(|grant| grant["action"] == "nobody.used");
+    });
+    let store = open_store(&path).unwrap();
+    assert!(matches!(
+        store.issue_window("window-two".into(), "owner-credential", &At(121), None),
+        Err(LocalStoreError::Conflict)
+    ));
+}
+
 #[test]
 fn a_host_with_no_panel_gives_the_window_the_owner() {
     let root = tempfile::tempdir().unwrap();
@@ -100,7 +150,7 @@ fn a_host_with_no_panel_gives_the_window_the_owner() {
             .unwrap(),
     );
     assert_eq!(window.principal_id, "owner");
-    assert_eq!(actions(&window), vec!["credential.manage".to_owned()]);
+    assert_eq!(actions(&window), nessa_types::permissions::MANAGE);
     assert_eq!(metadata(&store, "owner-credential").revoked_at, None);
     provision_panel(&store, "panel-one", 130);
     assert_eq!(metadata(&store, "window-one").revoked_at, Some(130));
@@ -210,7 +260,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
             "nessa-mcp",
             "provision-mcp".into(),
             "mcp-one".into(),
-            vec!["server.read".into()],
+            vec!["machines.read".into(), "agents.read".into()],
             121,
             None,
         )
@@ -224,7 +274,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
             .unwrap(),
     );
     store
-        .recover_owner("owner-two".into(), &["credential.manage"], 124, None)
+        .recover_owner("owner-two".into(), &["organization.manage"], 124, None)
         .unwrap();
     assert_eq!(metadata(&store, "window-two").revoked_at, Some(124));
     assert_eq!(metadata(&store, "panel-two").revoked_at, None);
@@ -275,7 +325,7 @@ fn live_windows_are_capped_and_leave_room_for_the_operator() {
         Err(LocalStoreError::Capacity)
     ));
     store
-        .recover_owner("owner-two".into(), &["credential.manage"], 122, None)
+        .recover_owner("owner-two".into(), &["organization.manage"], 122, None)
         .unwrap();
 }
 
@@ -375,7 +425,7 @@ fn window_steps_in_random_order_follow_the_window_credential_model() {
                 4 if step % 5 == 0 => {
                     let id = format!("owner-{seed}-{step}");
                     store
-                        .recover_owner(id.clone(), &["credential.manage"], at, None)
+                        .recover_owner(id.clone(), &["organization.manage"], at, None)
                         .unwrap();
                     owner = id;
                 }

@@ -1,14 +1,3 @@
-/**
- * Settings › Connections › Linked devices (#462). The rules are the
- * reducer's (`model/linked-devices.ts`); this draws its state and sends the
- * one request it names. The code, the fingerprint and the orbs are the UI
- * kit's: this screen only wires them to `pairing.*` and says what went wrong.
- * With no gateway — the sample preview — the page stays pending.
- *
- * Pair a device is one row; the code it opens is drawn in a modal, beside
- * the one signal orb that carries the same 8-character code. The phone's
- * scanner, and how a phone finds the gateway, are not this screen.
- */
 import {
   useContext,
   useEffect,
@@ -723,6 +712,12 @@ function DevicesGroup({
   )
 }
 
+const deviceLabel: Record<LinkedDevice["access"], string> = {
+  full: sentences.fullAccessDevice,
+  shared: "Linked device",
+  outdated: sentences.outdatedDevice,
+}
+
 function DeviceRow({
   device,
   state,
@@ -738,7 +733,7 @@ function DeviceRow({
   return (
     <SettingsRow
       className="settings-row"
-      label={device.fullAccess ? sentences.fullAccessDevice : "Linked device"}
+      label={deviceLabel[device.access]}
       detail={confirming ? sentences.revokeAsk : `Linked ${issued}`}
       data-credential={device.credentialId}
       control={

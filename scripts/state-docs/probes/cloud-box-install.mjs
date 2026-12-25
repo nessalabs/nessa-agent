@@ -43,13 +43,13 @@ export const probes = [
   },
   {
     document,
-    name: "Fail without removing the VM",
-    expectedRules: ["FailedLeavesNoVm"],
+    name: "Drop a box from the list when its install fails",
+    expectedRules: ["MadeIsListed"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'Fail == Open /\\ ~running /\\ outcome\' = "failed" /\\ vm\' = "removed"\n  /\\ UNCHANGED <<manifest, checked, sha, download, tree, running>>',
-        'Fail == Open /\\ ~running /\\ outcome\' = "failed"\n  /\\ UNCHANGED <<manifest, checked, sha, download, tree, running, vm>>',
+        'Fail == Open /\\ outcome\' = "failed"\n  /\\ UNCHANGED <<manifest, checked, sha, download, tree, running, vm, listed>>',
+        "Fail == Open /\\ outcome' = \"failed\" /\\ listed' = FALSE\n  /\\ UNCHANGED <<manifest, checked, sha, download, tree, running, vm>>",
       ),
   },
 ]

@@ -1,11 +1,12 @@
 //! File loading belongs to composition; consumers receive typed settings.
 use super::agent::AgentsConfig;
 use crate::{
-    conversation::infrastructure::BoatRuntimeConfig,
     core::RunError,
+    limits::ThreadLimits,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
 use nessa_auth::{adapters::local::LocalStoreConfig, domain::pairing::OwnerPhoneRequest};
+use nessa_conversation_stores::infrastructure::BoatRuntimeConfig;
 use nessa_device_pairing::tunnel::application::{TunnelMode, DEFAULT_TUNNEL_INGRESS};
 pub(super) use nessa_protocol::relay::RelayAddress;
 use nessa_protocol::tunnel::TunnelAddress;
@@ -34,7 +35,6 @@ pub(super) const MAX_CONFIG_BYTES: usize = 65_536;
 #[derive(Default, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct RuntimeConfig {
-    /// Private endpoint/MAC seeds selected by the existing credential.issue principal.
     pub webhooks: Vec<super::webhooks::WebhookConfig>,
     pub registry: LocalStoreConfig,
     /// Ordinary parent turn Stop policy for this namespace.
@@ -77,12 +77,17 @@ pub(super) struct SubagentsConfig {
     /// `create_thread` answers `thread_limit_reached`. 0, the default,
     /// bounds none. Only here: no settings view shows it.
     pub max_live_threads: u64,
+    pub max_machines: u64,
+    pub machine_idle_seconds: u64,
 }
 impl Default for SubagentsConfig {
     fn default() -> Self {
+        let limits = ThreadLimits::default();
         Self {
             stop_children_on_parent_stop: true,
             max_live_threads: 0,
+            max_machines: limits.machines as u64,
+            machine_idle_seconds: limits.machine_idle.as_secs(),
         }
     }
 }
@@ -92,6 +97,14 @@ impl SubagentsConfig {
         usize::try_from(self.max_live_threads)
             .ok()
             .filter(|limit| *limit > 0)
+    }
+
+    pub fn limits(&self) -> ThreadLimits {
+        ThreadLimits {
+            live: self.live_threads(),
+            machines: usize::try_from(self.max_machines).unwrap_or(usize::MAX),
+            machine_idle: Duration::from_secs(self.machine_idle_seconds),
+        }
     }
 }
 
@@ -114,9 +127,6 @@ pub(super) struct NativeConfig {
     /// listener's. Absent, a wildcard listener is not disclosed.
     #[serde(default)]
     pub advertised_address: Option<IpAddr>,
-    /// The web tunnel (`docs/design/auth/tunnel.md`): absent, `null` or
-    /// `"enabled": false` keeps it off. Settings writes it
-    /// (`pairing.setTunnel`).
     #[serde(default, deserialize_with = "tunnel_section")]
     #[cfg_attr(not(unix), allow(dead_code))] // served by the Unix composition only
     pub tunnel: Option<TunnelConfig>,
@@ -464,7 +474,8 @@ fn without_catalog_key(bytes: &[u8]) -> Option<Vec<u8>> {
 #[cfg(unix)]
 pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError> {
     use crate::mcp_servers::application::StoreError;
-    use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+    use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     let config = ConfigJson::new(
         std::sync::Arc::new(OsConfigFiles::new(config_path(namespace))),
         ConfigCheck {
@@ -473,7 +484,7 @@ pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError>
                 without_catalog_key(bytes).is_some_and(|bytes| RuntimeConfig::parse(&bytes).is_ok())
             }),
         },
-        std::sync::Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        std::sync::Arc::new(nessa_sdk::clock::RuntimeClock::new()),
     );
     let failed = |error| invalid(format!("config.json: {error:?}"));
     let _lock = config.lock().await.map_err(failed)?;
@@ -630,16 +641,17 @@ mod tests {
 
     #[test]
     fn partial_settings_override_only_their_scope() {
-        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":8388608},"session":{"writeTimeoutMs":75}}"#).unwrap();
+        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":16777216},"session":{"writeTimeoutMs":75}}"#).unwrap();
         let b = RuntimeConfig::parse(b"{}").unwrap();
         assert_eq!(a.registry.max_credentials, 2000);
-        assert_eq!(a.registry.max_registry_bytes, 8388608);
+        assert_eq!(a.registry.max_registry_bytes, 16777216);
         assert_eq!(a.registry.max_receipts, 2000);
         assert_eq!(
             a.session().unwrap().write_timeout(),
             Duration::from_millis(75)
         );
         assert_eq!(b.registry.max_credentials, 1000);
+        assert_eq!(b.registry.max_registry_bytes, 8388608);
         assert_eq!(b.session().unwrap().write_timeout(), Duration::from_secs(5));
         let narrowed = RuntimeConfig::parse(br#"{"limits":{"requests":2}}"#).unwrap();
         assert_eq!(narrowed.limits().unwrap().requests(), 2);

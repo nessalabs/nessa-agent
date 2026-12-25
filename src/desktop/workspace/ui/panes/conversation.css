@@ -30,13 +30,6 @@
   --workspace-home-picture: clamp(120px, 32cqh, 290px);
 }
 
-/*
- * A picture reaches up behind the pane's title row to the pane's top edge,
- * fading in there, as a conversation's band does — rather than stopping short
- * under the row and leaving a strip of the pane empty above it. It keeps its
- * own height below the row; its Customize control moves down with it, clear
- * of the row's controls. The scene, faint line work, stays where it was.
- */
 .workspace-pane-home
   > .desktop-home:not([data-page])
   .desktop-header:has(> .desktop-header-image) {
@@ -45,13 +38,6 @@
 
 .workspace-pane-home > .desktop-home:not([data-page]) .desktop-header-image {
   height: calc(var(--workspace-home-picture) + var(--workspace-home-reach));
-}
-
-.workspace-pane-home
-  > .desktop-home:not([data-page])
-  .desktop-header:has(> .desktop-header-image)
-  .desktop-header-controls {
-  top: calc(10px + var(--workspace-home-reach));
 }
 
 /*
@@ -229,7 +215,7 @@
     border-radius: var(--desktop-radius-xl);
   }
 
-  .workspace-dock .desktop-composer textarea {
+  .workspace-dock .desktop-composer [data-composer-field] {
     min-height: 44px;
     font-size: var(--desktop-text-read);
   }
@@ -249,7 +235,7 @@
       padding-top: 12px;
     }
 
-    .workspace-dock .desktop-composer textarea {
+    .workspace-dock .desktop-composer [data-composer-field] {
       min-height: 24px;
     }
   }
@@ -267,6 +253,7 @@
     }
 
     .workspace-dock .desktop-composer {
+      --desktop-composer-field-height: 40px;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -279,9 +266,8 @@
       flex: 1;
     }
 
-    .workspace-dock .desktop-composer textarea {
+    .workspace-dock .desktop-composer [data-composer-field] {
       min-height: 20px;
-      max-height: 40px;
       font-size: var(--desktop-text-body);
     }
 
@@ -331,10 +317,16 @@
     .split-panes-grid[data-split-multi]
       .workspace-pane:not([data-focused])
       .workspace-dock
+      .desktop-composer {
+      --desktop-composer-field-height: 20px;
+    }
+
+    .split-panes-grid[data-split-multi]
+      .workspace-pane:not([data-focused])
+      .workspace-dock
       .desktop-composer
-      textarea {
+      [data-composer-field] {
       min-height: 20px;
-      max-height: 20px;
       overflow: hidden;
       font-size: var(--desktop-text-body);
     }

@@ -16,33 +16,34 @@ new conversation in it starts with, and where its agents work:
   and resource paths are this gateway's, so an agent that runs elsewhere is
   told the channel's name and notes only (`Channel::instructions`).
 
-Every conversation is in exactly one channel for its whole life. A
-conversation with no stored channel is in the **default channel**, whose folder
-is the gateway's configured workspace. The default channel is never stored;
-only its coordinator is, one for each owner (below).
+A conversation is in one channel, or in none, for its whole life. One in no
+channel works in the gateway's configured workspace. The value `default` names
+"no channel" wherever a request or a record needs a project id (issues, rules,
+decisions). It is not a channel: it is never listed and has no settings,
+coordinator, picture or home, and asking to change it is refused `not_allowed`.
 
 ## A request names a channel, never a folder
 
-`channel.create` is the only method that takes a path, and Cedar admits it
+`projects.create` is the only method that takes a path, and Cedar admits it
 only for the owner (`owner.channel_create`). The gateway resolves the folder,
 follows links, and refuses the root of a drive, a system folder or one that
 holds a system folder, the home folder or one that holds it, and its own data,
 a folder that holds it, or anything in it other than a folder under its
-`channels/` folder. After that, `conversation.create`
-names a `channelId`, and Cedar checks `channel.use` on that channel. What a
+`channels/` folder. After that, `sessions.create`
+names a `projectId`, and Cedar checks `channel.use` on that channel. What a
 request can select is therefore always a place its owner already made.
 
 ```mermaid
 sequenceDiagram
     participant Desktop
-    participant Gateway as Gateway (product/channel.rs)
+    participant Gateway as Gateway (sessions area, projects)
     participant Service as ConversationService
     participant Cedar
     participant Folders as LocalChannelFolders
     participant Store as LocalChannelStore
-    Desktop->>Gateway: channel.create {requestId, name, folder?, agent, model, approvalMode?, notes?, resources?}
+    Desktop->>Gateway: projects.create {requestId, name, folder?, agent, model, approvalMode?, notes?, resources?}
     Gateway->>Service: create_channel(caller, requestId, ChannelRequest)
-    Service->>Cedar: channel.create on the caller's catalogue
+    Service->>Cedar: projects.create on the caller's catalogue
     Service->>Folders: accept_folder / accept_resource (resolved)
     Service->>Store: by_request(org, owner, requestId)
     alt no folder chosen
@@ -50,25 +51,25 @@ sequenceDiagram
     end
     Service->>Store: create(channel)
     Gateway-->>Desktop: {channel}
-    Desktop->>Gateway: conversation.create {channelId}
+    Desktop->>Gateway: sessions.create {projectId}
     Service->>Cedar: channel.use on the channel
     Service->>Store: place(conversation, channel)
     Service->>Service: resolve_in(agent, model, mode, AgentPlace{folder, instructions})
 ```
 
-`channel.list` answers a page per frame: the default channel first, then the
-made ones in the order they were made. A cut page names its last channel as
-`cursor`, and `channel.list {after}` goes on from there. The client reads every
+`projects.list` answers a page per frame: the channels in the order they were
+made. A cut page names its last channel as
+`cursor`, and `projects.list {after}` goes on from there. The client reads every
 page. An owner phone's creation is checked against the preset the
 conversation will start in, its channel's when it names none.
 
 ## Ids and retries
 
 A channel's id is `ch_` and ten base32 characters of
-`sha256("nessa.channel.create\0", org, owner, requestId)`. A retried
-`channel.create` names the same id, and so the same made folder. The kept
+`sha256("nessa.projects.create\0", org, owner, requestId)`. A retried
+`projects.create` names the same id, and so the same made folder. The kept
 channel is answered when the retry asks for the same channel, and
-`channel_request_conflict` otherwise.
+`request_reused` otherwise.
 
 ## Where an agent works
 
@@ -95,11 +96,11 @@ stays in its source's channel, even after the channel moved.
 
 Each role (the coordinator, and every other thread) has one reply style:
 Nessa's plain style, Off (no style text at all), or the person's own words
-(trimmed, at most 4 KB). A choice is made at the Nessa level (the default
-channel's settings) or for one channel; a channel with no choice follows the
+(trimmed, at most 4 KB). A choice is made at the Nessa level (Settings ›
+Chat) or for one channel; a channel with no choice follows the
 Nessa level, and a level with no choice is plain. An override replaces the
 value above it whole (`ReplyStyleSettings::effective`). Only the owner sets a
-channel's choice: `replyStyle.set` with a `channelId` is checked by Cedar's
+channel's choice: `replyStyles.set` with a `projectId` is checked by Cedar's
 channel-settings action first; the Nessa level is admitted by the method's
 grant. Each change is audited as `reply_style`.
 
@@ -113,23 +114,22 @@ change: new chats start with the new style, older chats keep theirs. A chat
 made before this table existed has no pin and is told no style. OpenCode
 takes no Nessa prompt, so it gets no style.
 
-The stress step `style` sets Threads' own words in the default channel's
-settings, checks a new chat is told them and the main chat keeps its plain
+The story `agentsel-own-words-reach-new-chats` sets Threads' own words in Settings › Chat, checks a new chat is told them and the main chat keeps its plain
 style, then clears the choice.
 
 ## Its coordinator
 
 A made channel has a coordinator: the main agent that starts threads and keeps
 the person up to date. It is on unless the person turns it off when making
-the channel (`channel.create` with `coordinator: false`), and it can be
-switched at any time in the channel's settings (`channel.setCoordinator`).
+the channel (`projects.create` with `coordinator: false`), and it can be
+switched at any time in the channel's settings (`projects.setCoordinator`).
 Only the owner switches it: the gateway checks Cedar's channel-settings
 action and audits each switch as
 `channel_coordinator`, from what it was to what it became. Switches are taken
 one at a time, so each record names the state it replaced.
 
 Off keeps the coordinator's chat and every thread. The channel still names
-its main chat (`coordinatorConversationId`) and says `coordinatorOn: false`;
+its main chat (`coordinatorSessionId`) and says `coordinatorOn: false`;
 the desktop keeps that id (the chat still runs where the main agent runs) but
 never opens the channel at it while off: opening the channel shows its newest
 other chat, or a new one, which is an ordinary thread. On again, it is the
@@ -149,48 +149,11 @@ switching the coordinator, rewording the job later, or upgrading a file whose
 coordinators were pinned before jobs existed (they keep `job` NULL) never
 changes a saved prompt or restarts a session.
 
-The default channel, Conversations, has a coordinator too, one for each
-owner. The channel itself is never stored, so its coordinator is kept by its
-owner in `default_coordinators` (`channels.sqlite3` v9): a random id, chosen
-the first time the owner's channels are read, with the coordinator on. A
-store upgraded from v8 has no rows, so every existing owner gains one, on,
-the first time they list their channels, and their chats already in
-Conversations stay ordinary threads. `channel.setCoordinator` with
-`channelId: default` switches it, under the same Cedar action on the
-caller's own default channel and the same audit. Started by its owner
-(`conversation.create` in the default channel, with that id) it is pinned the
-coordinator's role and job; the same id created by anyone else is an
-ordinary thread. It works in the gateway's workspace and is told it is the
-channel's main agent. Erased, it is replaced by a new id, as a made
-channel's is, and `default_coordinator_replacements` keeps the retired id,
-the new one, the owner and the cause in the same write.
-
-```mermaid
-sequenceDiagram
-    actor Person
-    participant List as Session list
-    participant Gateway
-    participant Store as Channel store
-    Person->>List: opens Conversations
-    List->>Gateway: channel.list
-    Gateway->>Store: default_coordinator(owner)
-    Store-->>Gateway: the owner's row, made on the first read
-    Gateway-->>List: default, coordinatorConversationId, coordinatorOn true
-    List-->>Person: Coordinator first, then the chats already there
-    Person->>List: sends the coordinator's first message
-    List->>Gateway: conversation.create with that id, no channel
-    Gateway->>Store: whose default coordinator is it?
-    Store-->>Gateway: this owner's
-    Gateway-->>List: a coordinator, pinned its job
-```
-
 The stress step `coordinator` makes a channel with it on (its coordinator is
 the list's first row before a word is said, and opens from there; its first
 chat is the coordinator, told its job), switches it off in settings (a new chat there
 is a thread, told no job), on again (the same chat still answers), and makes
-a second channel with it off. It then checks Conversations: its coordinator is
-listed first, told its job once started, and switched off and on in its
-settings keeping the same chat.
+a second channel with it off.
 
 ## Changing where a channel runs
 
@@ -206,8 +169,7 @@ changes. A computer the channel already names is not checked again, so the
 person can still change the other setting after it went away; a new chat
 there is refused as not configured until it is back. Both can change after it is made,
 from the channel's settings dialog (`channel.setPlacement`, Cedar
-`channel.settings` on the channel; the default channel has nothing to change
-and is refused `forbidden`). A conversation's own placement is still written
+`channel.settings` on the channel). A conversation's own placement is still written
 once, before it exists, and never moves, so a change only says where new
 conversations go:
 
@@ -238,19 +200,19 @@ conversations go:
 sequenceDiagram
     participant Person
     participant Dialog as Channel settings
-    participant Gateway as Gateway (product/channel.rs)
+    participant Gateway as Gateway (sessions area, projects)
     participant Service as ConversationService
     participant Store as LocalChannelStore
     Person->>Dialog: Main agent runs on: Boat
-    Dialog->>Gateway: channel.setPlacement {requestId, channelId, coordinatorPlacement, threadPlacement}
-    Gateway->>Service: set_channel_execution(caller, channelId, execution)
+    Dialog->>Gateway: channel.setPlacement {requestId, projectId, coordinatorPlacement, threadPlacement}
+    Gateway->>Service: set_channel_execution(caller, projectId, execution)
     Service->>Service: channel.settings on the channel (Cedar)
-    Service->>Store: set_execution(channelId, execution)
+    Service->>Store: set_execution(projectId, execution)
     alt the main agent moved and its main conversation was made
         Store->>Store: retire the main conversation (coordinator_moved), name a fresh one
     end
     Store->>Store: UPDATE coordinator_placement, thread_placement (one transaction)
-    Gateway-->>Dialog: {channel} with its coordinatorConversationId
+    Gateway-->>Dialog: {channel} with its coordinatorSessionId
     Dialog-->>Person: the index takes the channel, and its next main chat opens on Boat
 ```
 
@@ -280,14 +242,14 @@ sequenceDiagram
     Person->>Flow: model, notes, Add files…
     Flow->>Host: choose_channel_resources {folders}
     Person->>Flow: Create (⌘↩)
-    Flow->>Gateway: channel.create {requestId, name, folder?, agent, model, approvalMode, notes?, resources?}
+    Flow->>Gateway: projects.create {requestId, name, folder?, agent, model, approvalMode, notes?, resources?}
     alt refused
-        Gateway-->>Flow: channel_folder_refused
+        Gateway-->>Flow: project_folder_refused
         Flow-->>Person: said at the folder question, asked again
     else made
         Gateway-->>Flow: {channel}
         Flow-->>Person: the channel opens on a new session's home
-        Person->>Gateway: conversation.create {channelId} with the first message
+        Person->>Gateway: sessions.create {projectId} with the first message
     end
 ```
 
@@ -358,4 +320,4 @@ channel. Renaming, moving and deleting channels are not built yet.
 - Resources are only named to the agent, never checked against the folder
   rule: a file in the home folder's hidden folders can be attached.
 - A retried `create_thread` whose source conversation changed its preset in
-  between is refused `request_conflict`, as a retried fork is.
+  between is refused `request_reused`, as a retried fork is.

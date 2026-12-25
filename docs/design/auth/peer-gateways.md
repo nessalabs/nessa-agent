@@ -27,7 +27,7 @@ The map's rules are in
 
 Device pairing lets a phone enroll with a one-use code. What it issues is a
 credential that **acts as the owner**: the credential's principal is the
-owner's, and it holds `conversation.read`. That is right for the owner's own
+owner's, and it holds `sessions.history` and `artifacts.read`. That is right for the owner's own
 phone and wrong for another gateway, which is another party: a friend's Nessa,
 or a second machine whose reads the owner wants to see and limit on their own.
 
@@ -41,9 +41,9 @@ flow.
 The owner chooses **who an invitation enrolls** when creating it:
 
 ```text
-pairing.create {}                     -> a device (unchanged)
-pairing.create {"enrollee":"device"}  -> a device
-pairing.create {"enrollee":"gateway"} -> a peer gateway
+pairings.create {}                     -> a device (unchanged)
+pairings.create {"enrollee":"device"}  -> a device
+pairings.create {"enrollee":"gateway"} -> a peer gateway
 ```
 
 That choice is the consent's **class**, and it is the only difference between
@@ -53,10 +53,10 @@ peers):
 | | Device (`gateway-conversation-read`) | Peer gateway (`peer-gateway-conversation-read`) |
 |---|---|---|
 | Enrollment | One-use code, OPAQUE over TLS with raw public keys, owner approves the exact key | The same, on the same listener |
-| Grant asked for | `conversation.read` on this gateway | The same |
+| Grants asked for | `sessions.history` and `artifacts.read` on this gateway | The same |
 | Credential names | The owner | `gateway:<key in hex>`, a principal of kind `gateway`, member of the owner's organization |
 | Credential proof | Bound to the key pairing pinned | The same |
-| Revocation | `credential.revoke` or cancelling the Active pairing | The same |
+| Revocation | `credentials.revoke` or cancelling the Active pairing | The same |
 
 The class is public and bound into the PAKE transcript beside the invitation,
 attempt, consent and generation, so it cannot be changed in transit: a client
@@ -75,13 +75,13 @@ handed a peer's code does not become a gateway principal.
 - **What a principal kind can hold** is the Cedar action `credential.hold`
   in nessa-auth's policy bundle, asked through the `GrantPolicyEvaluator`
   port. Each policy permits one list of grants for some kinds: `hold.peer`
-  lets a gateway hold `conversation.read` and, since slice I,
+  lets a gateway hold `sessions.history` and `artifacts.read` and, since slice I,
   `environment.serve`, and nothing else; `hold.person` lets a person, agent
-  or integration hold `server.read`, `credential.manage`, `conversation.read`
-  and `conversation.write`, never `environment.serve`. A
+  or integration hold the permissions of
+  administration and of a person's own reading and work, never `environment.serve`. A
   grant no permit lists is refused, so a gateway can never hold
-  `conversation.write` (admitting commands into a conversation and answering
-  its approvals) or `credential.manage` (holding credentials and pairing,
+  `sessions.change` (admitting commands into a conversation and answering
+  its approvals) or a permission of administration (holding credentials and pairing,
   which also admits every grant-management method). Those are the
   conversation authority's, and the gateway that owns a conversation keeps
   them. Widening the peer's list means editing `hold.peer` and naming each
@@ -89,17 +89,17 @@ handed a peer's code does not become a gateway principal.
   by mistake. A person or an agent never serves. Whatever a peer is later
   allowed to run for a conversation, it therefore cannot also be that
   conversation's authority. The `hold.administration` forbid adds one rule
-  over the issuing path: `credential.manage` is never handed out by an
+  over the issuing path: administration is never handed out by an
   issue over the product protocol, only by the local operator's paths.
 - **That the registry agrees** is `validate_principal_kind` and
   `validate_grants`, run by `validate_registry` on open and before every
   write. A gateway principal's credential must be pairing-bound and its
   membership a member's; every credential's grants must be ones its kind may
-  hold, and `credential.issue`, bootstrap and owner recovery ask the same
+  hold, and `credentials.issue`, bootstrap and owner recovery ask the same
   check before they write. A pairing-bound credential names a gateway
   principal exactly when its pairing's class is a peer's, and a principal's
   id starts with `gateway:` exactly when its kind is a gateway.
-  `credential.issue` refuses a gateway principal, and any principal id with
+  `credentials.issue` refuses a gateway principal, and any principal id with
   that prefix whatever kind it claims, up front: pairing is the only way one
   is made.
 - **Which class an enrollment is** is stored with it (`class: "peer"` in the
@@ -111,12 +111,12 @@ handed a peer's code does not become a gateway principal.
 
 Read, on the native listener, exactly what the owner granted it, as a paired
 device does. The owner shares a conversation with the peer's credential
-(`conversation.share`, slice G, #704, merged in #720); the grant names the
+(`grants.set`, slice G, #704, merged in #720); the grant names the
 peer's receiver, and every read the peer makes asks that receiver's grants:
 
 - **Record head and pages** go through
   `AdmitPassiveRead::execute`, which asks the conversation access policy
-  (`conversation.read`, ADR 803) with the receiver's grant on that
+  (`sessions.get`, ADR 803) with the receiver's grant on that
   conversation; an ungranted one is `wrong_owner`.
 - **Catalogue manifest and resolve** are narrowed in SQL to the receiver's
   granted rows (`store::share_grants::granted`). A manifest pass may not reach
@@ -134,11 +134,11 @@ peer's receiver, and every read the peer makes asks that receiver's grants:
   catalogue, granted or not, would show a peer when the owner works on
   conversations it cannot read. (The socket's catalogue watch, which was
   refused to a peer for that reason, was removed in #257.)
-- **The socket's `conversation.read`, `.list`, `.observe` and subscriptions**
-  need `conversation.write`, which a gateway principal can never hold, so the
+- **The socket's `sessions.get`, `.list`, `.observe` and subscriptions**
+  need `sessions.read`, which a gateway principal can never hold, so the
   policy refuses them. Behind that, `binding_of` makes a paired reader of a
   peer like a device: its read and view ask the access policy
-  (`conversation.read`), and its lists are refused (`conversation.list`).
+  (`sessions.get`), and its lists are refused (`sessions.list`).
 
 Admission matches the receiver binding to the session by credential and
 organization. The binding's `owner_id` is the **grantor**: the owner whose
@@ -152,7 +152,7 @@ sequenceDiagram
     participant Owner as Owner surface
     participant GW as Gateway (pairing runtime, Auth registry)
     participant Peer as Peer gateway (enrolling client)
-    Owner->>GW: pairing.create {enrollee: "gateway"}
+    Owner->>GW: pairings.create {enrollee: "gateway"}
     GW->>GW: ConsentIntent(class = PeerRead), commit invitation
     GW-->>Owner: code (shown once), status.class = peer-gateway-conversation-read
     Peer->>GW: Hello (same native listener)
@@ -160,26 +160,26 @@ sequenceDiagram
     Peer->>Peer: class is the one it enrolls as, else OtherEnrollee
     Peer->>GW: Begin / Confirm (OPAQUE, class bound in the transcript)
     GW->>GW: claim the peer's key
-    Owner->>GW: pairing.approve (exact key)
+    Owner->>GW: pairings.approve (exact key)
     GW->>GW: stage, pair receiver, publish
-    GW->>GW: credential names gateway:<key hex> (kind gateway, member), grant conversation.read, bound to the key
+    GW->>GW: credential names gateway:<key hex> (kind gateway, member), grants sessions.history and artifacts.read, bound to the key
     Peer->>GW: status (pinned)
     GW-->>Peer: Active {credential, receiver, epoch}
-    Peer->>GW: openProduct, session.authenticate
+    Peer->>GW: openProduct, connection.authenticate
     GW-->>Peer: ready, principalId = gateway:<key hex>
-    Owner->>GW: conversation.share {credentialId: the peer's}
+    Owner->>GW: grants.set {credentialId: the peer's}
     GW->>GW: grant on the peer's receiver, journaled with the owner as initiator
-    Peer->>GW: conversation.catalogueHead
+    Peer->>GW: sessions.getCatalogHead
     GW-->>Peer: head over its granted rows only
-    Peer->>GW: conversation.catalogueManifest / catalogueResolve
+    Peer->>GW: sessions.listCatalog / catalogueResolve
     GW-->>Peer: the granted rows only
-    Peer->>GW: conversation.recordsHead / recordsPage (a granted conversation)
+    Peer->>GW: sessions.getRecordsHead / recordsPage (a granted conversation)
     GW-->>Peer: records (an ungranted one: wrong_owner)
-    Peer->>GW: conversation.subscribeList
+    Peer->>GW: sessions.followList
     GW-->>Peer: forbidden (owner surfaces only, until #724)
-    Owner->>GW: conversation.unshare
+    Owner->>GW: grants.revoke
     GW-->>Peer: head moves forward, the row leaves its catalogue
-    Owner->>GW: credential.revoke (or pairing.cancel)
+    Owner->>GW: credentials.revoke (or pairings.cancel)
     Peer->>GW: openProduct
     GW-->>Peer: Refused
 ```
@@ -192,14 +192,14 @@ in. Its first part only lets the owner pair one. A third class does it, on the
 same method, listener and PAKE:
 
 ```text
-pairing.create {"enrollee":"environment"} -> a gateway that serves as an environment
+pairings.create {"enrollee":"environment"} -> a gateway that serves as an environment
 ```
 
 | | Peer gateway (`peer-gateway-conversation-read`) | Environment (`peer-gateway-environment-serve`) |
 |---|---|---|
-| Grant asked for | `conversation.read` on this gateway | `environment.serve` on this gateway |
+| Grants asked for | `sessions.history` and `artifacts.read` on this gateway | `environment.serve` on this gateway |
 | Credential names | `gateway:<key in hex>` | The same principal |
-| Owner must hold | `credential.manage` and the read | `credential.manage` only |
+| Owner must hold | `machines.manage` and the read | `machines.manage` only |
 
 - **Why a grant and not a setting.** Whether a machine may serve this gateway
   is a credential fact, so the registry is its one authority, revoked the way
@@ -216,8 +216,8 @@ pairing.create {"enrollee":"environment"} -> a gateway that serves as an environ
   enrollment apart: a gateway's reading enrollment in its own pairing state,
   and an environment's in `<data>/environment/pairing`, which only
   `nessa env enroll` writes.
-- **It can never read.** `conversation.share` refuses an environment's
-  credential (`share_target_not_paired`), since it can never read what it
+- **It can never read.** `grants.set` refuses an environment's
+  credential (`device_not_paired`), since it can never read what it
   would be granted.
 
 ### Serving over the connection it dials
@@ -380,7 +380,7 @@ sequenceDiagram
     participant C as Conversation service (G)
     participant E as env serve (E)
     participant J as E's ledger
-    O->>S: credential.revoke (or a membership disabled, or the credential expires)
+    O->>S: credentials.revoke (or a membership disabled, or the credential expires)
     loop every keepalive interval while connected, and before every lease
         P->>S: does the key this connection proved still serve?
     end
@@ -468,7 +468,7 @@ sequenceDiagram
 Part I-3. `agents.list` names the paired environments connected when it is
 asked, so it is right when read, but a surface that read it once kept
 offering an environment that had gone and never offered one that came. The
-catalogue now has a subscription, with a change source of its own.
+catalogue is now followed, with a change source of its own.
 
 - **The count of changes is the environments' fact.** `PeerEnvironments`
   publishes it (`connections()`, a `watch` counter), and each paired
@@ -481,60 +481,11 @@ catalogue now has a subscription, with a change source of its own.
   revoked environment moves it twice, once when revoked and once when its
   connection ends; a connection that takes another's place moves it with the
   list unchanged.
-- **The socket only watches it.** `agents.subscribe` is one more target of
-  the [record subscriptions](../record-subscriptions.md) machinery (rows
-  AC1–AC8 there). Its first frame follows the reply, as every subscription's
-  does; then each move of the count reads the catalogue again, the same
-  function `agents.list` answers through (`agents_catalog_now`), and sends
-  `agents.listed {subscriptionId, catalog}` when it differs from the last
-  one sent. Moves while a frame waits for the writer are one read after it,
-  since a `watch` receiver wakes once however many moves it missed.
-- **The conversation catalogue does not move.** Its head and watches are
-  about conversations, and moving them for an environment would move every
-  paired reader's head for a fact it was never granted (row H9). The agent
-  catalogue's subscription registers no conversation source, and nothing in
-  `PeerEnvironments` writes the conversation store.
-- **Who may follow it** is who may read it: the method asks the gateway's
-  read grant (`server.read`), as `agents.list` does, before it registers
-  anything and again before every read, so a grant lost while it is followed
-  ends it `refused` before its next frame. A peer gateway's credential holds
-  `conversation.read` or `environment.serve` and never `server.read`, so a
-  peer cannot learn which environments are connected.
-- **Bounds and ending.** The catalogue is one target, so a connection
-  follows it at most once (a second is `subscription_duplicate`).
-  `agents.unsubscribe` stops it, asking the same grant; it and
-  `conversation.unsubscribe` each answer `unknown_subscription` for the
-  other's. It ends with its connection, and `source_closed` if the
-  environments' source closes. A gateway that pairs no environments has no
-  source, and its first frame is its last.
-- **The panel holds it.** The pickers' choices follow the catalogue
-  (`followAgentChoices`) while the gateway is available, and stop it on
-  unmount; a follow that ends is opened again at the pace the panel's other
-  follows keep, at once after `lagging`.
-
-```mermaid
-sequenceDiagram
-    participant E as Paired environment
-    participant P as PeerEnvironments (serve, HostLink::revoke)
-    participant S as Socket subscription (agents.subscribe)
-    participant UI as Panel (followAgentChoices)
-    UI->>S: agents.subscribe
-    S->>S: admit server.read, register connections()
-    S->>S: read agents_catalog_now
-    S-->>UI: reply {subscriptionId}
-    S-->>UI: agents.listed {catalog}
-    E->>P: openEnvironment, hello
-    P->>P: connection in serving, then count moved
-    P-->>S: wake
-    S->>S: admit server.read, read agents_catalog_now
-    S-->>UI: agents.listed {catalog with peer:#lt;key#gt;}
-    P->>P: revoked: no longer serving, then count moved
-    P-->>S: wake
-    S-->>UI: agents.listed {catalog without it}
-    P->>P: its connection ended, count moved
-    P-->>S: wake
-    S->>S: the same catalog: nothing sent
-```
+- **A surface follows it** with `agents.follow`, one source of the
+  [follow engine](../../../design/features/gateway/following.md) (rules FOLLOW-022 and
+  FOLLOW-023, which name the checks). It asks `agents.read`, as `agents.list`
+  does, which a peer gateway's credential never holds, and it moves nothing of
+  the conversation catalogue.
 
 ### Staying dialed in
 
@@ -554,10 +505,10 @@ sequenceDiagram
     participant O as Owner
     participant GW as Gateway native listener
     participant E as Machine (nessa env)
-    O->>GW: pairing.create {enrollee: "environment"}
+    O->>GW: pairings.create {enrollee: "environment"}
     E->>GW: env enroll: native pairing as PeerEnvironment (key and pin saved in environment/pairing)
     E->>GW: env dial: status, every 5 s, until approved
-    O->>GW: pairing.approve (exact key)
+    O->>GW: pairings.approve (exact key)
     GW-->>E: Active (the credential is saved, never sent again)
     E->>E: let go of the pairing, then compose as env serve does
     loop until SIGINT or SIGTERM
@@ -826,7 +777,7 @@ sequenceDiagram
 - **No read grant outside its leases.** A worker's credential holds
   `environment.serve` alone. It opens a session on the gateway it serves,
   and the catalogue head and a conversation's records head are each
-  refused `forbidden`. A device the owner shared with gets past the same
+  refused `not_allowed`. A device the owner shared with gets past the same
   checks with the same calls (an answered head, then `history_pruned`). An owner's share to a worker is refused
   (row I1).
 
@@ -988,7 +939,7 @@ sequenceDiagram
   a record kind of its own; a command this gateway's own policy refuses
   stays `CommandRefusal::EnvironmentNotGranted`. A file change that would
   pass 64 KiB is refused before anything is written.
-- **Each lease names its peer.** The host's `leases.jsonl` records the
+- **Each lease names its peerGateways.** The host's `leases.jsonl` records the
   peer every grant and refusal was for (`ssh`, or the gateway's pin as the
   grants file spells it), and a refusal what was asked: the agent and
   sandbox, or the command, its directory and timeout. Lines written before
@@ -1012,7 +963,7 @@ sequenceDiagram
   or may not be in force, and `grants.json` is the authority for what is.
   The journal is not bounded: it grows by two lines per change the owner
   makes by hand, which no gateway can cause.
-- **One entry per peer.** A peer named twice in `grants.json` makes the file
+- **One entry per peerGateways.** A peer named twice in `grants.json` makes the file
   unreadable, whichever entry comes first: it is never read as the last of
   them.
 
@@ -1123,16 +1074,16 @@ Each row has at least one test.
 
 | Row | State and input | Result | Test |
 |---|---|---|---|
-| H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `conversation.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
+| H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `sessions.history` and `artifacts.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
 | H2 | A client given an invitation for the other kind of party, or a client that relabels the class | Refused `OtherEnrollee` at the first reply, no attempt charged, nothing saved, the invitation still open; a relabelled class does not complete the PAKE; the wire carries the class as sent | `a_client_refuses_an_invitation_for_another_kind_of_party`; `a_relabelled_enrollment_class_does_not_complete_the_pake`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
-| H3 | A paired peer authenticates and reads before anything is shared with it | `ready` as its own principal; its catalogue head is zero, so it has nothing to page; `conversation.list` is `forbidden` | `a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted` |
-| H4 | A gateway principal with `conversation.write` or `credential.manage`, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
+| H3 | A paired peer authenticates and reads before anything is shared with it | `ready` as its own principal; its catalogue head is zero, so it has nothing to page; `sessions.list` is `not_allowed` | `a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted` |
+| H4 | A gateway principal with a work permission or one of administration, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
 | H5 | The owner revokes a paired peer's credential | Its next connection is refused at `openProduct` | `a_revoked_peer_gateway_is_refused_its_next_connection` |
-| H6 | `credential.issue` for a principal of kind `gateway` | Refused `Conflict`, nothing written: no second way to make a peer. The registry refuses the reserved `gateway:` id and a kind that does not match its id before it asks; the policy's refusal (`credential.issue` has no permit for a gateway) is tested at the adapter | `a_gateway_principal_holds_only_what_pairing_issued_it`; `who_may_be_issued_a_credential_on_each_path` |
+| H6 | `credentials.issue` for a principal of kind `gateway` | Refused `Conflict`, nothing written: no second way to make a peer. The registry refuses the reserved `gateway:` id and a kind that does not match its id before it asks; the policy's refusal (`credentials.issue` has no permit for a gateway) is tested at the adapter | `a_gateway_principal_holds_only_what_pairing_issued_it`; `who_may_be_issued_a_credential_on_each_path` |
 | H7 | A gateway that pairs no peer | Every device enrollment, registry and client file reads and writes as before | the existing device pairing suites |
 | H8 | The owner shares one of two conversations with a paired peer, then unshares it | The share applies (an access answer about another credential, or one that contradicts itself, is still refused); the peer's record head on the granted one reaches the source and on the other is `wrong_owner`, as is a record page on it; resolving the other answers as an id that does not exist; a manifest boundary one past the peer's head is `invalid_request` though the owner's head is past it; its manifest lists the granted one alone; the owner's work on the other conversation does not move the peer's head; the unshare moves the head forward and takes the row away. On the socket, a binding whose owner is not the session principal reads only what it was granted, and its lists are refused | `a_peer_reads_only_what_it_was_granted`; `a_binding_owned_by_another_principal_reads_only_its_grantors_grants` |
 | H9 | A paired reader's catalogue head as the owner works, grants and revokes | An ungranted change and a grant to another receiver leave it; a grant, a change to a granted row and a revoke each move it; a revoke moves it forward, never back to an older granted row | `a_paired_readers_head_moves_only_with_what_it_was_granted` |
-| I1 | The owner creates an environment invitation; a gateway claims it; the owner approves its key | Same enrollment and listener; the credential names the same `gateway:<key hex>` a reading enrollment of that key would, an active member, holding only `environment.serve`, bound to that key; the owner needs `credential.manage` and never holds the grant; the record keeps `class: "environment"`. A registry in which that credential also or instead reads, or a person's credential serves, is refused on open; `credential.issue` of `environment.serve` to anyone is refused `Conflict`, nothing written; a share to its credential is refused `share_target_not_paired`, nothing granted; Cedar allows the action only to an active member holding it | `owner_route_creates_an_environment_invitation`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_refuses_a_member_before_disclosure`; `an_environment_enrollment_issues_the_peer_principal_holding_only_serve`; `an_environment_is_paired_but_never_shared_with`; `cedar_allows_serving_only_to_a_member_holding_the_grant`; `each_class_discloses_only_its_own_grant`; `an_enrollment_record_keeps_its_class`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
+| I1 | The owner creates an environment invitation; a gateway claims it; the owner approves its key | Same enrollment and listener; the credential names the same `gateway:<key hex>` a reading enrollment of that key would, an active member, holding only `environment.serve`, bound to that key; the owner needs `machines.manage` and never holds the grant; the record keeps `class: "environment"`. A registry in which that credential also or instead reads, or a person's credential serves, is refused on open; `credentials.issue` of `environment.serve` to anyone is refused `Conflict`, nothing written; a share to its credential is refused `device_not_paired`, nothing granted; Cedar allows the action only to an active member holding it | `owner_route_creates_an_environment_invitation`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_refuses_a_member_before_disclosure`; `an_environment_enrollment_issues_the_peer_principal_holding_only_serve`; `an_environment_is_paired_but_never_shared_with`; `cedar_allows_serving_only_to_a_member_holding_the_grant`; `each_class_discloses_only_its_own_grant`; `an_enrollment_record_keeps_its_class`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
 | I2 | A paired environment dials the native listener and asks for `openEnvironment`; the gateway runs a command there; the environment dials again; then its credential is revoked | Admitted only for a key whose credential is allowed `environment.serve` now: a key paired to read is refused before it takes a permit. The command runs on the environment over its own connection and answers its exit, output and cleanup; a second connection takes the place of the first, whose serving ends; once revoked, the next command is refused unreachable, the connection is closed, and the next dial is refused | `a_paired_environment_dials_in_serves_and_stops_at_revocation`; `a_key_paired_to_read_is_refused_at_open_environment` |
 | I3 | A machine pairs with `env enroll`'s pairing and waits as `env dial` does; the owner approves it, or denies it; one host serves what it dials; its first connection is cut, and it is stopped later | It waits while the pairing is pending and gets its key and the gateway's pin once approved; a denied pairing, or a machine never paired, stops waiting with that reason; a cut connection is dialed again and served by the same host; failed dials wait twice as long each time up to the most, a connection served at least that long starts the wait over, and a failure no dial can change stops it (a pin that is not a key is `InvalidInput`, a key that is not the gateway's is dialed again); stop closes the connection being served, which the gateway sees disconnected | `an_enrolled_environment_waits_for_approval_then_stays_dialed_in`; `waiting_for_approval_ends_when_denied_or_never_paired`; `a_pin_that_is_not_a_key_is_invalid_input_and_another_key_is_not`; `failed_dials_wait_twice_as_long_each_time_up_to_the_most`; `each_connection_is_served_and_a_long_one_starts_the_wait_over`; `a_setup_dialing_again_cannot_change_stops_it`; `stop_closes_the_connection_being_served_and_dials_no_more`; `stop_asked_while_waiting_ends_the_wait` |
 | I4 | A gateway asks a lease of an agent, or a command, that the environment's owner did not grant it, or a sandbox the host cannot enforce; the owner changes the grant | A dialed gateway with no entry, or one leaving the agent or commands out, is refused `NotGranted`, recorded as refused, nothing run, before anything about what the host runs is said, and the gateway answers `EnvironmentNotGranted` as the environment's refusal; `ssh` with no file or no entry keeps everything the host runs; grants that cannot be read refuse every lease; a sandbox the host cannot enforce is refused `SandboxUnavailable`, mapped as such; a change applies from the next lease, the running ones go on | `i4_a_dialed_gateway_without_a_grant_is_refused_and_nothing_runs`; `ssh_without_grants_keeps_everything_the_host_runs`; `grants_that_cannot_be_read_refuse_every_lease`; `a_sandbox_the_host_cannot_enforce_is_refused`; `a_sandbox_the_host_cannot_enforce_is_refused_as_such`; `what_the_hosts_owner_did_not_grant_is_refused_and_a_narrowed_timeout_is_answered`; `a_dialed_gateway_runs_only_what_the_environment_granted_it`; `an_entry_allows_its_named_agents_only`; `an_entry_allows_commands_only_when_it_grants_them`; `ssh_without_an_entry_is_allowed_every_agent_and_commands`; `a_gateway_without_an_entry_is_not_permitted`; `whether_an_entry_was_written_does_not_decide`; `a_forbid_is_named_in_the_refusal`; `unreadable_grants_refuse_without_asking`; `an_ungranted_gateway_learns_nothing_of_what_the_host_runs`; `grants_and_refusals_name_their_peer_and_old_lines_still_read` |
@@ -1141,10 +1092,10 @@ Each row has at least one test.
 | I7 | The environment's owner grants a peer `maxLeaseMs`; one of its agent leases outlives it, or is ended as the deadline passes, or its expiry cannot be recorded, or its connection is lost first; a command lease under the same grant; a host says it is ending a lease the gateway does not hold | E grants the lease with `leaseMs`, records it, and at the deadline (not a moment before, and however continuously the gateway sends) records `expiring`, stops the harness, records `ended` with cause `expired` and says `Ending`; the silence bound still runs from the gateway's last frame; a Start read after the deadline starts nothing; an answer held up on a full output queue does not hold the expiry back, nor does one lease's `Ending` waiting for room hold another lease's expiry back, due at once or later, nor a lease's own `Granted` waiting for room hold back its expiry; a lease due as the gateway is taken as gone is expired, not lost; a file still in flight is recorded unanswered, never refused as the lease ending; the gateway's End is answered with that cleanup; an End and the deadline at once end the lease once; without a limit nothing expires and the wait is only the silence bound; an expiry that cannot be recorded still stops and answers `uncertain`; after the connection is lost nothing more is recorded; a command is bounded by its own timeout, granted no `leaseMs`; G records the deadline as its clock read before the Grant plus `leaseMs` (the earliest E's can be), and on `Ending` records the lease ending as expired by the system and then ended with the cleanup, or interrupted with none; an `Ending` for a lease not held, or for a command's lease, is dropped and recorded; a command answer carrying `leaseMs` is refused as the environment's `EnvironmentNotGranted`; `--max-lease` writes grants.json as version 2, version 1 still reads, and the audit's operation, before and after carry it | `a_lease_past_its_granted_duration_is_stopped_recorded_expired_and_said`; `an_end_and_a_deadline_at_once_end_the_lease_once`; `a_lease_with_no_max_never_expires`; `an_expiry_that_cannot_be_recorded_still_stops_and_answers_uncertain`; `a_deadline_after_the_connection_is_lost_records_nothing_more`; `a_command_is_bounded_by_its_timeout_not_the_max_lease`; `max_lease_is_written_as_version_2_and_version_1_still_reads`; `a_granted_duration_is_recorded_as_the_deadline`; `an_environment_expiry_is_recorded_ending_then_ended_with_its_cleanup`; `an_expiry_whose_end_goes_unanswered_is_interrupted`; `an_ending_for_a_lease_not_held_is_dropped_with_evidence`; `an_ending_for_a_command_lease_is_dropped_with_evidence`; `a_gateway_sending_without_pause_cannot_put_off_an_expiry`; `a_reply_blocked_on_a_full_output_queue_does_not_hold_back_an_expiry`; `two_leases_due_at_once_both_expire_at_the_deadline`; `staggered_deadlines_each_expire_at_their_own`; `a_lease_granted_while_the_gateway_reads_nothing_expires_at_its_deadline`; `a_lease_due_as_the_gateway_falls_silent_is_expired_not_lost`; `a_granted_duration_is_recorded_on_the_issued_lease`; `a_file_in_flight_when_its_lease_expires_is_left_unanswered`; `i5_a_narrowed_command_is_recorded_as_granted_and_a_wider_one_is_refused`; `a_paired_environment_expires_a_lease_and_both_sides_record_it`; `a_grant_writes_intended_then_written`; `env_grant_names_agents_or_every_agent_and_commands_with_their_longest_run`; `a_grant_names_its_sandbox_and_its_answer_the_granted_terms` |
 | I8 | The owner revokes a paired environment's credential while it is connected, idle or running a lease; the revocation races an expiry or a grant; either side cannot record it | Without a lease being asked, the gateway sees it at its next check (each keepalive interval), refuses new leases, harness starts and publishes there (a command run after it is answered never started, holding nothing) and drops the environment from the connected list, records `revoked` with the leases the host granted (and one more `revoked` for a lease granted after, its Grant sent before), queues `Revoked` before any lease is seen ending so every End follows it, ends each harness lease as revoked by the system (`environment_revoked`), and says `Revoked`; the environment records `revoking` naming the gateway, stops everything, records `ended` with cause `revoked`, stops a running command (its `Ran` answers), never writing `revoking` after a command's own recorded end, and ends an unrun one holding nothing, refuses anything more as `revoked` (never `not_granted`), never waits on a gone gateway to say a command's `Ran` whatever stopped it, and answers each `End` with that cleanup; the gateway records the lease ending (revoked) then ended with that cleanup, or interrupted with none; the connection closes once every lease is let go, or at the silence bound when one is never ended; the first cause known is kept on each side, and the environment ends an expired lease once; said or asked twice, it acts once; an unrecordable revocation still ends everything, harness and command leases unconfirmed on the gateway and `uncertain` on the environment; the next dial is refused | `a_paired_environment_revoked_mid_lease_ends_it_on_both_sides_and_closes`; `an_idle_paired_environment_is_closed_once_revoked`; `a_paired_environment_dials_in_serves_and_stops_at_revocation`; `a_revoked_link_ends_each_lease_as_revoked_and_closes_once_they_are_ended`; `a_revoked_link_closes_at_its_bound_when_a_lease_is_never_ended`; `a_revocation_whose_audit_fails_leaves_its_leases_unconfirmed`; `a_lease_granted_after_its_revocation_is_recorded_revoked_on_its_own`; `a_command_run_after_its_revocation_is_answered_never_started`; `a_command_whose_end_is_recorded_is_not_revoked_while_its_ran_waits_for_room`; `a_lease_ending_for_one_cause_keeps_it_when_the_other_comes`; `a_revoked_gateway_has_every_lease_ended_recorded_revoked_and_its_ends_answered`; `a_revocation_that_cannot_be_recorded_still_stops_and_answers_uncertain`; `a_revocation_after_an_expiry_ends_the_lease_once_as_expired`; `an_environment_revocation_is_recorded_ending_then_ended_with_its_cleanup`; `a_revocation_whose_end_goes_unanswered_is_interrupted`; `every_frame_round_trips_and_names_its_lease` |
 | I9 | A paired environment's harness publishes a file, or the gateway asks it to publish one for the agent; the gateway reads it over the connection; the connection is lost mid-read, or the staged copy is cut short; the gateway reads a range of an artifact not waiting for its answer, or more ranges than the bound | The file's bytes come over the lease frames, at most four 64 KiB ranges of one file unanswered, no artifact channel opened; verified by digest and held with the lease as cause; E records `published` then `collected` (held) and answers the harness `held`, and lets the copy go. A loss mid-read refuses the file `leaseEnded` with nothing held, E records it `unanswered`; a copy cut short is refused `mismatch`. E answers only a copy staged under that lease and still unanswered (else `notStaged`, and a lease not held is a recorded drop), clamps a range to 64 KiB, answers short or empty at the copy's end, refuses a fifth read of one artifact `busy` while four are read or wait for the writer (a gateway reading nothing holds no more), stops a lease's reads at its end so none answers after `Ended`, an unreadable copy `unreadable`, and one let go while it was read `notStaged`; after `Revoked`, a read of a file it had offered is `notStaged` | `a_paired_environment_publishes_a_file_and_the_gateway_reads_it_back`; `a_paired_connection_carries_a_published_file_on_its_lease_frames_and_it_verifies`; `a_paired_lease_lost_mid_read_fails_as_ended_and_leaves_no_partial_hold`; `a_staged_copy_cut_short_mid_read_on_a_paired_connection_is_a_mismatch`; `a_staged_copy_is_read_by_range_only_while_it_waits_for_its_answer`; `reads_past_the_bound_are_refused_busy_and_an_unreadable_copy_is_said`; `a_read_after_the_gateway_revoked_is_answered_not_staged`; `a_copy_let_go_while_it_is_read_is_answered_not_staged`; `no_read_answers_after_its_lease_ended`; `a_gateway_that_reads_nothing_holds_a_bounded_number_of_answers`; `an_artifact_read_names_its_range_and_its_answer_the_bytes_or_why_not`; `every_frame_round_trips_and_names_its_lease` |
-| I10 | A surface follows the agent catalogue (`agents.subscribe`) while a paired environment connects, its connection ends, it connects again and is revoked; a change leaves the catalogue as it was; the follower's grant is lost; it subscribes twice, or unsubscribes with the other kind's method | `PeerEnvironments::connections` moves once each time a connection is admitted and once each time one ends, and once more when one is revoked, each after the connected list has changed; the subscription sends the catalogue `agents.list` answers then, after its reply and again on each move, and nothing when it is the same; moves while a frame waits are one frame; the conversation catalogue's head and list do not move; it is admitted as `agents.list` is (`server.read`, which no peer's credential holds), and a lost grant ends it `refused`; a second is `subscription_duplicate`; each unsubscribe answers `unknown_subscription` for the other's; it ends with its socket, and `source_closed` with its source; the panel's choices replace the list on each frame and stop the subscription on unmount | `connection_changes_are_said_as_a_paired_environment_connects_ends_and_is_revoked`; `the_agent_catalog_is_sent_again_as_paired_environments_come_and_go`; `a_gateway_pairing_no_environments_sends_its_catalog_once`; `changes_while_a_catalog_frame_waits_collapse_into_one_frame`; `paired_environments_coming_and_going_never_move_the_conversation_catalogue`; `a_second_agent_catalog_subscription_is_a_duplicate`; `following_the_agent_catalog_is_admitted_as_reading_it_is`; `each_unsubscribe_stops_only_its_own_kind`; `the_environments_source_closing_ends_the_catalog_subscription`; `an_agent_catalog_frame_is_the_generated_shape`; `replaces the choices with each catalog the follow sends, and stops it on unmount` (`src/panel/ui/use-agent-choices.test.ts`) |
+| I10 | A surface follows the agent catalogue while what `agents.list` answers changes | The rules of `agents.follow`: FOLLOW-022 and FOLLOW-023 in [following](../../../design/features/gateway/following.md) | The checks those rules name |
 | K1 | A worker started with `env dial --drain-deadline` is signalled while it holds a harness's lease, a running command and a command never run; a grant crosses the drain; the drain's record cannot be kept; the gateway revokes it while it drains; it holds nothing; the deadline passes | Each lease is recorded `draining` (with its gateway) then `ended` with cause `drained`; the harness is stopped, `Ending{drained}` is said and the gateway's `End` answered with that cleanup; the command is stopped and answers its `Ran` as drained, which the gateway takes as a system stop; the unrun one ends holding nothing, and serving waits for its `Run`, answered never started; a crossing grant is refused `draining`, recorded so; an unrecorded drain still stops and answers `uncertain`; a revocation after it ends nothing twice; serving ends once every drained lease's `End` is asked, at once when nothing is held; on the gateway the lease is recorded ending as `stopped` by `environment_drained`, then ended with E's cleanup, and E leaves the connected list; a drain asked between dials ends the wait and dials no more; past the deadline stop is asked | `k1_a_drain_ends_every_lease_recorded_then_serving_ends_once_answered`; `k1_an_idle_host_asked_to_drain_stops_serving_at_once`; `k1_a_drain_that_cannot_be_recorded_still_stops_and_answers_uncertain`; `k1_a_drain_waits_for_the_run_of_a_command_it_ended_unrun`; `k1_a_drain_asked_while_the_gateway_reads_nothing_ends_the_lease_at_once`; `k1_a_grant_waiting_as_the_drain_is_asked_is_refused`; `k1_a_command_its_host_drained_is_stopped_by_the_system_not_lost`; `k1_an_unrecorded_drain_of_an_unrun_command_answers_its_run_uncertain`; `k1_a_revocation_after_a_drain_ends_the_lease_once_as_drained`; `k1_a_paired_environment_drains_and_both_sides_record_its_cleanup`; `k1_an_environment_drain_is_recorded_stopped_by_the_system_then_ended`; `a_drain_lets_the_connection_end_by_itself_and_dials_no_more`; `a_drain_asked_while_waiting_ends_the_wait`; `a_drain_past_its_deadline_asks_stop` |
 | K2 | `env dial --enroll-code-file` starts on a volume paired with nothing, again before approval, and again after; a volume paired with A starts with B's address and code; a pairing that recorded no address; a file holding no code; a code the gateway never gave | It enrolls once, then each restart sends nothing and finds A's pin; the volume paired with A refuses naming A, and B's invitation stays unclaimed; no recorded address refuses; the file is refused as holding no code; the wrong code is refused and leaves no pairing, so the right one then enrolls | `k2_a_code_file_enrolls_once_then_dials`; `k2_a_volume_paired_to_one_gateway_refuses_enrolling_with_another`; `env_enroll_names_a_gateway_and_a_code_and_env_dial_a_gateway`; and, through the `EnrollingPairing` and `EnrollmentCode` ports, `nothing_paired_records_the_address_then_sends_the_code`, `a_pairing_with_this_gateway_reads_and_sends_nothing`, `a_pairing_with_another_gateway_or_none_recorded_is_refused_untouched`, `a_code_that_cannot_be_read_sends_and_records_nothing`, `an_address_that_cannot_be_recorded_sends_no_code`, `a_gateway_that_refuses_the_code_is_said`, `a_pairing_that_cannot_be_read_enrolls_nothing`, `enrolling_over_a_pairing_keeps_its_recorded_address` |
-| K3 | Gateways A and B, one organization each, with workers W paired to A and X paired to B; X's key dials A, with A's pin and with its own; each gateway runs a command and an agent lease on its own worker and on the other's name; each publishes the same relative path; A asks W for a path into X's workspace; a worker's credential reads the gateway it serves | X is refused at A's door, `permissionDenied` with A's pin and `connectionAborted` with its own; each gateway's commands and leases run on its own worker, and on the other's name are refused `environmentUnreachable`; each gateway's paired list holds its own worker alone, and through the tools' service calls `environments_list` lists it alone, `run` on the other's name is refused `environmentUnreachable` though the policy names it, and with a conversation placed on its own worker, `artifacts_publish` keeps a file from it while `artifacts_publish` and `artifacts_fetch` on the other's name are refused `environmentNotLeased`; each reads its own organization's file; the path out of W's workspace is refused `outsideWorkspace`; each worker's ledger records its own gateway's command and its agent lease from `granted` to `ended`, and neither of the other's; each gateway's environment audit (connections) names its own worker and workspace alone; the worker's session holds `environment.serve` alone, and the catalogue head and records head are each refused `forbidden` and its one grant names this gateway, while a device shared with gets an answered head and `history_pruned` | `k3_two_organizations_share_no_lease_workspace_artifact_tool_or_audit`; `k3_the_agents_tools_reach_only_this_gateways_own_worker`; `k3_artifacts_move_only_on_this_gateways_own_worker`; `a_placement_on_a_paired_environment_is_read_back_as_written`; `k3_a_worker_reads_nothing_on_the_gateway_it_serves` |
+| K3 | Gateways A and B, one organization each, with workers W paired to A and X paired to B; X's key dials A, with A's pin and with its own; each gateway runs a command and an agent lease on its own worker and on the other's name; each publishes the same relative path; A asks W for a path into X's workspace; a worker's credential reads the gateway it serves | X is refused at A's door, `permissionDenied` with A's pin and `connectionAborted` with its own; each gateway's commands and leases run on its own worker, and on the other's name are refused `environmentUnreachable`; each gateway's paired list holds its own worker alone, and through the tools' service calls `environments_list` lists it alone, `run` on the other's name is refused `environmentUnreachable` though the policy names it, and with a conversation placed on its own worker, `artifacts_publish` keeps a file from it while `artifacts_publish` and `artifacts_fetch` on the other's name are refused `environmentNotLeased`; each reads its own organization's file; the path out of W's workspace is refused `outsideWorkspace`; each worker's ledger records its own gateway's command and its agent lease from `granted` to `ended`, and neither of the other's; each gateway's environment audit (connections) names its own worker and workspace alone; the worker's session holds `environment.serve` alone, and the catalogue head and records head are each refused `not_allowed` and its one grant names this gateway, while a device shared with gets an answered head and `history_pruned` | `k3_two_organizations_share_no_lease_workspace_artifact_tool_or_audit`; `k3_the_agents_tools_reach_only_this_gateways_own_worker`; `k3_artifacts_move_only_on_this_gateways_own_worker`; `a_placement_on_a_paired_environment_is_read_back_as_written`; `k3_a_worker_reads_nothing_on_the_gateway_it_serves` |
 | H10 | A registry whose owner membership is disabled or not an admin | Refused on open (`owner_membership`). The pairing initiator's membership is what keeps a grantor live; the owner's is the one the registry pins | `a_registry_whose_owner_is_not_an_active_admin_does_not_open` |
 
 ## The dialing side
@@ -1163,9 +1114,9 @@ sequenceDiagram
     participant K as B's gateway key store
     participant A as Gateway A (native listener)
     participant U as B's peer audit
-    O->>B: peer.enroll {address, code, relay?} (Cedar: credential.manage)
-    B->>U: intent {operation, address, owner} (not kept: peer_audit_unavailable, nothing checked or dialed)
-    B->>B: take the turn (a poller cycle: stop it and take it, another command: peer_busy, outcome audited)
+    O->>B: peerGateways.add {address, code, relay?} (Cedar: machines.manage)
+    B->>U: intent {operation, address, owner} (not kept: audit_unavailable, nothing checked or dialed)
+    B->>B: take the turn (a poller cycle: stop it and take it, another command: busy, outcome audited)
     B->>A: TCP connect via PeerConnector, bounded by the deadline clock (passed: peer_unreachable)
     B->>A: TLS with B's own native key
     B->>R: enrollment key?
@@ -1178,7 +1129,7 @@ sequenceDiagram
     R->>R: refuse another key, B's own key, a kept peer, or one past MAX_PEERS
     B->>A: KE3 (confirm)
     A-->>B: Claimed
-    B->>U: outcome {operation, peer, before -> after, answer}, on every path (not kept: peer_audit_unavailable)
+    B->>U: outcome {operation, peer, before -> after, answer}, on every path (not kept: audit_unavailable)
     B-->>O: PeerGateway {peerKey, phase: pending, address, relay?}
 ```
 
@@ -1189,28 +1140,28 @@ sequenceDiagram
   needs. The record names that key by its public half; the private half
   stays in the key store alone, and a record made with a key that is no longer
   the gateway's does not read.
-- **One file per peer.** `peer-gateways/<peer key hex>.json` beneath the
+- **One file per peerGateways.** `peer-gateways/<peer key hex>.json` beneath the
   namespace, private, published by rename through `nessa-local-storage`. It
   holds the peer's pin, the enrollment it claimed, the credential once
   issued, and the address that last answered, with its own `schemaVersion`
   ([ADR 202](../../adr/todo/202-versioned-local-datasets.md), record scope: a
   record that does not read is listed `unreadable` and fails only that
   peer).
-- **What the owner is told.** `peer.enroll` returns the pending record;
+- **What the owner is told.** `peerGateways.add` returns the pending record;
   approval happens on A. The credential reaches the record when B next reads
-  its pinned status, which the poller does ("Reading a peer", below). `peer.list` shows
-  every kept peer; `peer.forget` removes B's record only.
-- **A peer can keep a relay.** `peer.enroll` takes an optional `relay`
-  (`host:port`) and `peer.relay {peerKey, relay}` sets or clears it, owner
+  its pinned status, which the poller does ("Reading a peer", below). `peerGateways.list` shows
+  every kept peer; `peerGateways.remove` removes B's record only.
+- **A peer can keep a relay.** `peerGateways.add` takes an optional `relay`
+  (`host:port`) and `peerGateways.setRelay {peerKey, relay}` sets or clears it, owner
   only and audited like the other commands. The enrollment itself always
   dials the address directly: until A's key is pinned there is nothing to
   ask a relay for. Once pinned, the poller's status dial and its read race
   the direct address with the relay, as a phone's reader does
   ([relay](relay.md), rows RL19 and RL20). A record without a relay keeps
   its old shape on disk.
-- **It dials what the owner names.** `peer.enroll` connects from this
+- **It dials what the owner names.** `peerGateways.add` connects from this
   gateway's host to whatever IP address and port the owner gives, which is
-  why it is owner-only (`credential.manage`) and why every failure that is
+  why it is owner-only (`machines.manage`) and why every failure that is
   not the peer protocol's own answer is `peer_unreachable`: an open port and
   a closed one answer alike. The client keeps a failed TLS handshake
   (`NativeClientError::Handshake`) apart from a failed PAKE proof, so a
@@ -1223,10 +1174,10 @@ sequenceDiagram
   Each audit record is bounded the same way, by `AUDIT_DEADLINE`: one not
   acknowledged in time counts as not kept, though the audit may still keep
   it later. Each enrollment's entropy comes from an injected source too, so
-  a failing generator is a typed `peer_unavailable`, audited. The handshake and enrollment deadlines read
+  a failing generator is a typed `unavailable`, audited. The handshake and enrollment deadlines read
   the same clock, so a substituted clock drives the whole enrollment.
 - **Enrolling and forgetting take turns.** One enrollment or forget runs at a
-  time, and another is `peer_busy` while it does, so a forget cannot remove
+  time, and another is `busy` while it does, so a forget cannot remove
   the record an enrollment is saving and spend the peer's invitation for
   nothing. A poller cycle takes the same turn, but never makes a command
   busy: the command stops the cycle and takes the turn once it is given
@@ -1240,7 +1191,7 @@ sequenceDiagram
   that evidence on each of its returns, as its type demands, so no early
   return skips the outcome. The enrollment's slot notes the peer's key the
   moment the peer's pin reaches it, and its record as first read, so every
-  later refusal (`peer_exists`, `peer_capacity`, `peer_own_gateway`) names
+  later refusal (`peer_exists`, `peer_limit_reached`, `peer_own_gateway`) names
   them; a call that ended before reading the record says `not_read`.
   `DurablePeerAudit` keeps each record as its own private file in
   `peer-gateways-audit/`, synced before it is acknowledged. It is the one
@@ -1253,8 +1204,8 @@ sequenceDiagram
   so a gap in the files is a refusal the log names. Stopping native pairing
   first joins the poller, then closes the peer commands, in one step with
   the count of those running: a command asked from then is refused
-  `peer_unavailable` before its intent, one already past its intent no
-  longer takes the turn (`peer_unavailable`, its outcome kept, before any
+  `unavailable` before its intent, one already past its intent no
+  longer takes the turn (`unavailable`, its outcome kept, before any
   effect), and those running are waited for, within `PREEMPT` on the
   injected clock, so no effect is left without its outcome (see Known
   limits for one that outlasts it). Only then is the audit closed (a command from then on is refused
@@ -1263,54 +1214,54 @@ sequenceDiagram
   a writer that panics ends the drain at once, its unwritten records logged
   by sequence. An intent that is
   not kept refuses the command before anything is dialed or removed; an
-  outcome that is not kept answers `peer_audit_unavailable` while the effect
+  outcome that is not kept answers `audit_unavailable` while the effect
   stands, so the owner never sees success without its evidence. A process
   that stops between an effect and its outcome leaves the intent, and the
   peer record says what it came to. Logs carry the same fields; never the
   code or key material.
 - **Forgetting is local.** A gateway principal can never hold
-  `credential.manage`, so B cannot revoke what A issued it. A's owner revokes
-  it on A (`credential.revoke`), which is what stops B reading.
+  `organization.manage`, so B cannot revoke what A issued it. A's owner revokes
+  it on A (`credentials.revoke`), which is what stops B reading.
 
 | Row | Situation | Result | Test |
 | --- | --- | --- | --- |
 | P1 | B enrolls into A's peer invitation | A records B's own native key as the claim; B keeps a pending record pinning A's key | `a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_reference`, `a_composed_gateway_enrolls_into_another_with_its_own_key` |
 | P2 | B's record on disk | A's pin and B's key's public half; B's private key in no spelling | same |
 | P3 | A's owner approves; B reads its pinned status | The credential replaces pending in the same record; listed `active` | `a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_reference` |
-| P4 | `peer.forget` | The record is removed, its cache first; a second forget is `peer_not_found`. A cache removal not confirmed durable leaves the record untouched and is audited `cache: unconfirmed` beside it, `peer_unavailable`; forgetting again finishes it | same |
+| P4 | `peerGateways.remove` | The record is removed, its cache first; a second forget is `peer_not_found`. A cache removal not confirmed durable leaves the record untouched and is audited `cache: unconfirmed` beside it, `unavailable`; forgetting again finishes it | same |
 | P5 | A device invitation's code | `peer_wrong_invitation`, before the PAKE; nothing saved | `a_refused_or_wrong_class_invitation_saves_nothing`, `a_composed_gateway_enrolls_into_another_with_its_own_key` |
 | P6 | A wrong code, or a cancelled invitation | `peer_invitation_refused`; nothing saved | `a_refused_or_wrong_class_invitation_saves_nothing` |
 | P7 | Nothing at the address; a peer already kept | `peer_unreachable`; `peer_exists`, the kept record unchanged byte for byte, and audited with that peer's key and its state before and after, both as found | same |
-| P8 | No native pairing; a member; malformed params, a relay that is not `host:port` among them | `peer_not_configured`; `forbidden`; `invalid_request`, before any effect | `peer_routes_refuse_before_any_effect` |
+| P8 | No native pairing; a member; malformed params, a relay that is not `host:port` among them | `not_supported`; `not_allowed`; `invalid_request`, before any effect | `peer_routes_refuse_before_any_effect` |
 | P9 | A pending save with any key but the gateway's own, or for a pin that is the gateway's own key | Refused, nothing written; the second is `peer_own_gateway` | `a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgotten` |
-| P10 | A record of another shape, or a valid one whose `gatewayKey` is not this gateway's | Listed `unreadable`; its credential does not load (`Corrupt`); enrolling into that peer is `peer_exists` and `peer.relay` on it `peer_unavailable`, each audited `unreadable` before and after and leaving it as it was; `peer.forget` removes it | same |
-| P11 | `peer.forget` while an enrollment runs | `peer_busy`; once the enrollment ends, forget runs | `forgetting_waits_for_a_running_enrollment` |
-| P12 | An enroll or forget that succeeds or is refused; its intent, or its outcome, not kept | Intent and outcome kept, naming the operation, peer, address, state before and after, answer, cause and owner; no intent: nothing dialed or removed, `peer_audit_unavailable`; no outcome: the record made or removed stands, `peer_audit_unavailable` | `enrolling_and_forgetting_are_audited_and_answer_only_when_kept`, `the_durable_peer_audit_reports_a_record_it_could_not_keep` |
+| P10 | A record of another shape, or a valid one whose `gatewayKey` is not this gateway's | Listed `unreadable`; its credential does not load (`Corrupt`); enrolling into that peer is `peer_exists` and `peerGateways.setRelay` on it `unavailable`, each audited `unreadable` before and after and leaving it as it was; `peerGateways.remove` removes it | same |
+| P11 | `peerGateways.remove` while an enrollment runs | `busy`; once the enrollment ends, forget runs | `forgetting_waits_for_a_running_enrollment` |
+| P12 | An enroll or forget that succeeds or is refused; its intent, or its outcome, not kept | Intent and outcome kept, naming the operation, peer, address, state before and after, answer, cause and owner; no intent: nothing dialed or removed, `audit_unavailable`; no outcome: the record made or removed stands, `audit_unavailable` | `enrolling_and_forgetting_are_audited_and_answer_only_when_kept`, `the_durable_peer_audit_reports_a_record_it_could_not_keep` |
 | P13 | A connect that never answers; one that completes past the deadline | Held while the injected deadline clock stands still; once it passes the connect deadline, `peer_unreachable`, audited, the attempt dropped and nothing saved; a late connection is closed unused, `peer_unreachable` | `a_connect_that_never_answers_ends_when_the_injected_clock_passes_its_deadline`, `a_connect_completed_after_the_deadline_is_refused_and_closed` |
-| P14 | Every answer of `peer.enroll` (ok, busy, unreachable, refused code, wrong invitation, own gateway, exists, capacity), of `peer.forget` (ok, busy, not found) and of `peer.relay` (ok, busy, not found) | Exactly one intent and one outcome per call under one operation id, naming the owner, the target, and the peer once known; the table must list every answer | `every_peer_command_answer_keeps_one_intent_and_one_outcome` |
-| P15 | The injected entropy for an enrollment fails | `peer_unavailable`, nothing saved, its intent and outcome kept | `an_enrollment_whose_entropy_fails_is_unavailable_and_audited` |
-| P16 | The audit never acknowledges an intent, or an outcome | Held while the injected clock stands; once it passes `AUDIT_DEADLINE`, `peer_audit_unavailable`: no intent, nothing dialed; no outcome, the effect stands | `an_audit_that_never_answers_ends_the_call_at_its_deadline` |
-| P17 | `peer.enroll` with a relay; `peer.relay` setting it, then clearing it | Listed and stored with the relay; changed, then gone from the record, which no longer names the field; each change audited with the relay before and after | `a_peer_keeps_its_relay_and_peer_relay_changes_it` |
+| P14 | Every answer of `peerGateways.add` (ok, busy, unreachable, refused code, wrong invitation, own gateway, exists, capacity), of `peerGateways.remove` (ok, busy, not found) and of `peerGateways.setRelay` (ok, busy, not found) | Exactly one intent and one outcome per call under one operation id, naming the owner, the target, and the peer once known; the table must list every answer | `every_peer_command_answer_keeps_one_intent_and_one_outcome` |
+| P15 | The injected entropy for an enrollment fails | `unavailable`, nothing saved, its intent and outcome kept | `an_enrollment_whose_entropy_fails_is_unavailable_and_audited` |
+| P16 | The audit never acknowledges an intent, or an outcome | Held while the injected clock stands; once it passes `AUDIT_DEADLINE`, `audit_unavailable`: no intent, nothing dialed; no outcome, the effect stands | `an_audit_that_never_answers_ends_the_call_at_its_deadline` |
+| P17 | `peerGateways.add` with a relay; `peerGateways.setRelay` setting it, then clearing it | Listed and stored with the relay; changed, then gone from the record, which no longer names the field; each change audited with the relay before and after | `a_peer_keeps_its_relay_and_peer_relay_changes_it` |
 
 ## Reading a peer
 
 Part 2b-3 reads what each peer granted. One task per gateway,
 `PeerPoller`, started and joined with native pairing, schedules the kept
 peers and reads up to `READS_AT_ONCE` (4) of them side by side. Each cycle
-holds that peer's turn. `peer.forget`, `peer.relay`, and `peer.follow` stop
+holds that peer's turn. `peerGateways.remove`, `peerGateways.setRelay`, and `peerGateways.setCopied` stop
 the cycle of the peer they name and go ahead; a cycle of any other peer
 keeps going. A peer, however slow, never keeps an owner command waiting
 except the command that names it, and never keeps the other peers' reads
-waiting past its own place in the cap. `peer.enroll` does not stop a read.
-It shares the record set with `peer.forget`, `peer.relay`, and `peer.follow`,
+waiting past its own place in the cap. `peerGateways.add` does not stop a read.
+It shares the record set with `peerGateways.remove`, `peerGateways.setRelay`, and `peerGateways.setCopied`,
 one at a time: enroll and forget both change how many records are kept and
 `MAX_PEERS` is checked against that set, and a relay or follow that cannot
 take the set does not stop a read.
 
-`peer.follow` is the follower's rule for that peer: which granted
+`peerGateways.setCopied` is the follower's rule for that peer: which granted
 conversations to replicate, and how many bytes of the local replica to keep.
 Nothing is stored until the person chooses. An Active peer then follows
-`grants.subscribe` for that receiver and `conversation.subscribe` for each
+`grants.follow` for that receiver and `sessions.followView` for each
 chat the rule names, up to the connection's conversation cap. The poll
 interval does not wake `catalogueHead`. A granted chat with no rule can
 still be opened, and that open does not write the replica. Changing the
@@ -1335,25 +1286,25 @@ sequenceDiagram
     A-->>P: Active {receiver, epoch}: the client saves the credential into the record
     P->>U: what is held before and after the status, if it changed (approved / ended)
     P->>A: openProduct with B's own key and the issued credential (read budget starts)
-    P->>A: grants.subscribe for B's receiver
-    A-->>P: grants.changed, the grants B's rule keeps
-    P->>C: that replica, cursor stored with the complete frame
-    P->>A: conversation.subscribe for each chat the rule names, within the connection cap
+    P->>A: grants.follow for B's receiver, after the stored place
+    A-->>P: follows.changed, each grant changed since that place, or all of them anew
+    P->>C: the grants B's rule keeps, stored with the place once their chats are copied
+    P->>A: sessions.followView for each chat the rule names, within the connection cap
     P->>A: recordsHead once for each of those chats, so the first copy is in the cache
     A-->>P: wrong_owner: no longer granted
     P->>C: withdraw it (grant row and transcript)
     P->>A: record pages for the rest (cache full: heads only, to withdraw)
-    Note over P,A: the grant and chat subscriptions stay open; later grants.changed and conversation views are applied, and a revoke removes the transcript with the grant
+    Note over P,A: the grant follow and the chat subscriptions stay open; later grants and conversation views are applied, and a revoke removes the transcript with the grant
     C-->>P: ResetRequired or damaged: empty the cache, read once more
-    A-->>P: openProduct refused, or the grant subscription ends: resume after the interval from the stored cursors
+    A-->>P: openProduct refused, or the grant follow ends: resume after the interval from the stored place and cursors
     P->>A: pinned status again, only Terminal ends the enrollment
-    O->>P: peer.forget or peer.relay of this peer, while its cycle holds its turn
+    O->>P: peerGateways.remove or peerGateways.setRelay of this peer, while its cycle holds its turn
     P->>P: that peer's cycle stopped: its sockets shut, its stop flag asked every 50 ms, waits woken, its turn given back
     P-->>O: the command runs; another peer's read is not stopped and carries on
-    O->>P: peer.enroll while reads run
+    O->>P: peerGateways.add while reads run
     P-->>O: the record set, if no enroll, forget, or relay holds it; no read is stopped
     P->>U: each change as it is made (status, reset, conversations withdrawn): queued, in turn order
-    P->>P: give back the turn when the cycle stops or the grant subscription ends; the read slot was freed at the first snapshot
+    P->>P: give back the turn when the cycle stops or the grant follow ends; the read slot was freed at the first snapshot
     P->>U: log each record at AUDIT_DEADLINE
     P->>P: keep the read slot until those records leave the queue, or the poller stops
     P->>P: free the read slot
@@ -1432,11 +1383,11 @@ sequenceDiagram
 - **The owner comes first, for the peer it names.** A cycle registers itself
   with that peer's turn, and gives the turn back and clears itself under one
   lock, so an owner command never finds that turn taken with no cycle to
-  stop. `peer.forget` and `peer.relay` stop that peer's cycle: its sockets
+  stop. `peerGateways.remove` and `peerGateways.setRelay` stop that peer's cycle: its sockets
   are shut and its waits woken, and the command takes the turn once given
   back, within `PREEMPT` (10 s) on the injected clock. No other peer's cycle
-  is stopped. `peer.enroll`, `peer.forget`, and `peer.relay` take the record
-  set without waiting, and the second is `peer_busy` at once; a forget or
+  is stopped. `peerGateways.add`, `peerGateways.remove`, and `peerGateways.setRelay` take the record
+  set without waiting, and the second is `busy` at once; a forget or
   relay that cannot take the record set does not stop the peer's read.
   Shutting a socket does not
   wake a receive blocked in another thread on every system (Windows does
@@ -1453,13 +1404,13 @@ sequenceDiagram
   (`a_read_slot_stays_until_queued_records_leave`). Only another owner
   command, or a stopped cycle that does not give the turn back within
   `PREEMPT`, answers
-  `peer_busy`. The stopped read carries on at the next cycle.
+  `busy`. The stopped read carries on at the next cycle.
 - **Revocation ends reading.** A Terminal or Unclaimed status removes the
   peer's cache and then marks the record `revoked`, both under the records'
   lock in the client's own call, so a stopped poller cannot leave a revoked
   peer's cache behind; a failure between them leaves the record as it was,
   for the next status to end again. The peer is not read again;
-  `peer.forget` removes the record.
+  `peerGateways.remove` removes the record.
 - **Every change the poller makes is audited.** It changes what is held of a
   peer through three steps only: the status (credential saved, enrollment
   ended), the cache reset, and the read (conversations withdrawn). Each
@@ -1492,7 +1443,7 @@ sequenceDiagram
   keeps its read slot until those records leave the queue or the poller
   stops (`a_read_slot_stays_until_queued_records_leave`). An owner command's
   own record waits behind those ahead of it in the queue, within its own
-  `AUDIT_DEADLINE`: a stalled store answers it `peer_audit_unavailable`,
+  `AUDIT_DEADLINE`: a stalled store answers it `audit_unavailable`,
   never holds it longer. A record not kept is logged as an error and the
   change stands: cleanup is never held back or undone for its evidence.
 
@@ -1501,7 +1452,7 @@ sequenceDiagram
     participant P as B's poller cycle (holds the turn)
     participant Q as DurablePeerAudit (sequence, queue)
     participant W as its writer thread
-    participant O as peer.forget
+    participant O as peerGateways.remove
     P->>Q: record(PollerChanged): sequence 7, queued at once
     O->>Q: record(ForgetRequested): sequence 8, waits for its answer
     O->>P: stop the cycle
@@ -1547,7 +1498,7 @@ sequenceDiagram
   wait is on the injected monotonic clock.
   `POLL_INTERVAL`, `POLL_BACKOFF_CAP`, `READ_BUDGET`, `READS_AT_ONCE` and
   `PREEMPT` are rows of [`limits.md`](../../limits.md).
-- **`peer.list` shows the reading.** Beside each pending or active peer:
+- **`peerGateways.list` shows the reading.** Beside each pending or active peer:
   `sync.state` (`waiting`, `synced`, `syncing`, `unreachable`, `away`,
   `failed`, `quota`), the wall time the last read finished and how many
   conversations the cache holds. `away` is a peer whose address did not
@@ -1580,7 +1531,7 @@ original stop assertions are unchanged.
 
 | Row | Situation | Expected | Test |
 | --- | --- | --- | --- |
-| R1 | B enrolls into A and A's owner approves | B's poller reads Active, saves the credential and reads; `peer.list` shows `active`, `synced`, no conversations; audited `peer_approved`, pending to active | `a_peer_reads_only_what_it_is_granted_and_stops_at_revocation` |
+| R1 | B enrolls into A and A's owner approves | B's poller reads Active, saves the credential and reads; `peerGateways.list` shows `active`, `synced`, no conversations; audited `peer_approved`, pending to active | `a_peer_reads_only_what_it_is_granted_and_stops_at_revocation` |
 | R2 | A shares X and not Y with B | B's cache holds X only | same |
 | R3 | A shares Y and unshares X | The next read takes both: B's cache holds Y only; X's withdrawal audited | same |
 | R4 | A unshares Y and shares nothing else; then shares it again | B's cache empties, Y's withdrawal audited; Y comes back; each finished walk is noted in the cache | same |
@@ -1593,20 +1544,20 @@ original stop assertions are unchanged.
 | R11 | A's owner revokes B's credential | B's read is refused, its status is Terminal; the cache is removed and the record lists `revoked`, audited `peer_ended (terminal: credential_revoked)`; no connection reaches A after | same |
 | R12 | B's owner forgets A, with a cache left behind | The record and the cache beside it are removed, the cache first, so a failure leaves a record that can be forgotten again | same |
 | R13 | B enrolls again and A's owner denies it | The record lists `revoked`, audited `peer_ended (terminal: denied)` | same |
-| R14 | B's owner forgets A while a read of A is held | The read is stopped and forget succeeds at once, not `peer_busy`; the record and the cache are gone | same |
+| R14 | B's owner forgets A while a read of A is held | The read is stopped and forget succeeds at once, not `busy`; the record and the cache are gone | same |
 | R15 | Rows R1–R14 with an audit that refuses every poller change | Every change still lands; each was offered to the audit once, and refused | `every_poller_change_lands_when_its_audit_is_refused` |
 | R16 | A device reads its owner's catalogue; a peer reads a granted one | The device refuses another owner's stream; the peer accepts any owner stream for its receiver and epoch and refuses another schema, receiver or epoch, or a stream that is not an owner's (another prefix, uppercase hex, a conversation id) | `a_catalogue_scope_is_checked_as_its_reader_can`, `a_granted_catalogue_scope_is_checked_for_all_a_non_owner_can_check`, `every_owner_stream_has_the_shape_a_non_owner_reader_checks` |
-| R18 | A poller change, then a forget that stops its cycle; a store that stalls on the poller's record; a record handed over and never awaited | Records land in turn order: the cycle's change, then the forget's intent and outcome, sequences 1, 2, 3 ... with observation times in order. With the store stalled the forget's intent waits behind the poller's record and is answered `peer_audit_unavailable` once B's clock passes `AUDIT_DEADLINE`, nothing removed; once the store answers every record lands in sequence and the next forget goes ahead. A record never awaited is still written | `records_land_in_turn_order`, `a_stalled_audit_never_holds_an_owner_command`, `a_late_audit_intent_does_not_spend_the_next_forgets_stop_window`, `an_ended_read_cannot_prove_a_forget_stopped_it`, `a_cancelled_late_write_controller_releases_the_writer`, `a_cancelled_record_hold_controller_releases_the_worker`, `an_unpolled_poller_record_is_still_written` |
+| R18 | A poller change, then a forget that stops its cycle; a store that stalls on the poller's record; a record handed over and never awaited | Records land in turn order: the cycle's change, then the forget's intent and outcome, sequences 1, 2, 3 ... with observation times in order. With the store stalled the forget's intent waits behind the poller's record and is answered `audit_unavailable` once B's clock passes `AUDIT_DEADLINE`, nothing removed; once the store answers every record lands in sequence and the next forget goes ahead. A record never awaited is still written | `records_land_in_turn_order`, `a_stalled_audit_never_holds_an_owner_command`, `a_late_audit_intent_does_not_spend_the_next_forgets_stop_window`, `an_ended_read_cannot_prove_a_forget_stopped_it`, `a_cancelled_late_write_controller_releases_the_writer`, `a_cancelled_record_hold_controller_releases_the_worker`, `an_unpolled_poller_record_is_still_written` |
 | R19 | A cached conversation over quota, then one the peer stopped granting; then a stop or a lost connection | The second is withdrawn; the read ends `quota`, still `quota` when the walk is then stopped or loses its connection; a storage failure is held back the same way, and only a damaged cache or a lost connection stops the withdrawals | `a_full_cache_still_withdraws_what_the_gateway_no_longer_grants`, `a_full_catalogue_still_withdraws_and_quota_outranks_a_storage_failure`, `a_withdrawal_that_cannot_be_written_does_not_stop_the_others`, `a_full_cache_is_listed_quota_and_a_read_that_saved_nothing_unreachable`, `a_held_quota_outlasts_a_stop_or_a_lost_connection` |
-| R20 | A status step whose write fails after it began, or lands before the status fails; a cycle giving back the turn as an owner command asks; a read whose worker panics after a withdrawal | Named by the transition begun (`peer_ended` after a failed ending, `peer_approved` after a failed save), its outcome the store's (refused when the write failed, succeeded when it landed, whatever the status said); the owner command finds the turn free or a cycle to stop, never `peer_busy`; the withdrawal is still reported and audited | `a_slot_names_the_transition_a_status_began_whatever_storage_did`, `a_status_change_is_named_by_the_transition_its_store_began`, `a_status_change_outcome_is_what_its_store_did`, `a_cycle_gives_back_the_turn_as_it_clears_itself`, `a_read_that_panics_still_reports_what_it_withdrew` |
+| R20 | A status step whose write fails after it began, or lands before the status fails; a cycle giving back the turn as an owner command asks; a read whose worker panics after a withdrawal | Named by the transition begun (`peer_ended` after a failed ending, `peer_approved` after a failed save), its outcome the store's (refused when the write failed, succeeded when it landed, whatever the status said); the owner command finds the turn free or a cycle to stop, never `busy`; the withdrawal is still reported and audited | `a_slot_names_the_transition_a_status_began_whatever_storage_did`, `a_status_change_is_named_by_the_transition_its_store_began`, `a_status_change_outcome_is_what_its_store_did`, `a_cycle_gives_back_the_turn_as_it_clears_itself`, `a_read_that_panics_still_reports_what_it_withdrew` |
 | R21 | A walk cut short after its catalogue pass (A unshared Y, the pass reached A's new head, Y not yet asked), then a restart, at A's unchanged head | No walk is noted, so the next read walks every cached conversation and withdraws Y, audited; `synced` only after that, holding nothing; a note that cannot be written fails the read as the cache's failure, backed off | `a_peer_reads_only_what_it_is_granted_and_stops_at_revocation` (the cache put back as the cut walk left it), `a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head`, `a_marker_that_cannot_be_written_fails_the_read`, `a_walk_marker_is_kept_per_catalogue_and_goes_with_a_purge` |
 | R21a | A warm peer reconnects with a focused, retained grant and matching catalogue scope | After the verified catalogue head, ask for up to four pages for the selected transcript before catalogue metadata. The normal walk uses the advanced durable checkpoint. | `a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages` |
 | R21b | The grant, scope, checkpoint, or lifetime invalidates the focused copy | The accelerated read commits no stale page or grant cursor. Catalogue and grant control retain withdrawal ownership. A typed scope reset or uncertain cache commit follows the read failure path. | `product_page_uses_the_exact_current_grant_and_checkpoint`, `a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages` |
 | R21c | The focused Head or Page returns a per-record refusal during reconnect | A refusal that leaves the Product session up yields to catalogue refresh on that session. A refusal that closes the session keeps its original typed failure. Neither moves the record or grant cursor. | `a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection` |
 | R21d | A focused page encounters a storage failure and catalogue refresh then loses its transport or spends its budget | Keep the storage failure and any pages already committed. A terminal refusal or reset still takes its own path. | `a_focused_cache_error_outlasts_a_catalogue_disconnect`, `a_focused_cache_error_outlasts_the_catalogue_budget_after_a_page_commits`, `a_spent_budget_with_progress_keeps_a_held_storage_failure` |
-| R22 | The audit queue is full (the store fell behind) | Answered at once, no wait: `peer.enroll`, `peer.forget` and `peer.relay` are `peer_audit_unavailable` with nothing dialed, removed or changed; a poller change lands and its record is logged as not kept, never written; each refusal uses up its sequence, so the next kept record follows a gap | `a_full_queue_refuses_the_owner_and_drops_the_poller_record` |
+| R22 | The audit queue is full (the store fell behind) | Answered at once, no wait: `peerGateways.add`, `peerGateways.remove` and `peerGateways.setRelay` are `audit_unavailable` with nothing dialed, removed or changed; a poller change lands and its record is logged as not kept, never written; each refusal uses up its sequence, so the next kept record follows a gap | `a_full_queue_refuses_the_owner_and_drops_the_poller_record` |
 | R23 | Native pairing stops with records queued and the store stalled; or its writer panics | The audit is closed and drained within one `AUDIT_DEADLINE` on the injected clock: records before the stall are written, the rest are logged and not, and the writer ends once the stalled write returns; a writer that panicked ends the drain at once, reported as not drained, its unwritten records logged | `close_drains_within_one_deadline`, `a_writer_that_panics_does_not_hold_the_drain` |
-| R24 | Native pairing stops while an enroll and a forget have handed over their intents; while a command holds the turn; or a command is asked after | The peer commands are closed before the audit. The first two are waited for, find the turn closed, and answer `peer_unavailable` with their outcomes kept, having read, dialed and removed nothing. A command holding the turn is waited for, within `PREEMPT`, and its outcome kept before the audit closes (past `PREEMPT`, see Known limits). One asked after is refused `peer_unavailable` before its intent, leaving no record | `a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect`, `close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome`, `a_command_asked_after_close_is_refused_before_its_intent` |
+| R24 | Native pairing stops while an enroll and a forget have handed over their intents; while a command holds the turn; or a command is asked after | The peer commands are closed before the audit. The first two are waited for, find the turn closed, and answer `unavailable` with their outcomes kept, having read, dialed and removed nothing. A command holding the turn is waited for, within `PREEMPT`, and its outcome kept before the audit closes (past `PREEMPT`, see Known limits). One asked after is refused `unavailable` before its intent, leaving no record | `a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect`, `close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome`, `a_command_asked_after_close_is_refused_before_its_intent` |
 | R25 | One read finds more conversations withdrawn than `WITHDRAWN_PER_READ` | It withdraws that many and ends incomplete; the next cycle withdraws the rest. Every cycle that can run at once, plus two owner records, fits in the audit queue | `a_read_withdraws_at_most_its_cap_and_ends_incomplete`; the fit is a compile-time assertion beside `WITHDRAWN_PER_READ`; `a_queue_of_64_refuses_two_full_cycles_and_the_sized_queue_keeps_every_cycle_and_an_owner_record` |
 | R26 | A stop wins the status wait after the worker has committed an ending, before the poller has taken the status answer. The poller's own stop, or the cycle an owner command stops | The answer is kept, so the audit names the cause it carried. The cycle does not continue into a read | `a_stop_after_an_ended_transition_commits_keeps_the_status_cause`, `a_stopped_status_records_its_cause_and_does_not_read` |
 | R27 | A peer kept with a relay whose address stops answering | Its status dial and its read race the address with the relay and go through the relay; the grant is read as over a direct connection | `a_peer_whose_address_stops_answering_is_read_through_its_relay`; the race itself in `crates/nessa-peer-gateways/tests/connector.rs` |
@@ -1617,7 +1568,7 @@ original stop assertions are unchanged.
 | R17c | Focus went away or the enrollment changed before early admission, or the early read gets an enrollment, authorization or other non-transport result | Skip the early attempt if it has no matching enrollment or focus. An authenticated or other non-transport result goes through the regular reporting, audit and cadence. | `only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss` |
 | R29 | One peer's connection is accepted and never speaks, and another peer is enrolled while that connection is still held | The second peer is `synced` inside a wait shorter than the handshake deadline. The first peer's held connection is the same one | `a_slow_peer_does_not_hold_up_the_others` |
 | R29b | Both peers are enrolled, approved and granted records; both authenticated record sources are held; A is released only after C's live cycle is captured, and completes its first sync before final observation | A is already `synced` without waiting for another poll interval. The same captured C read remains active, with no replacement connection. Ending C before observation fails the concurrency proof even if a retained socket count is unchanged | `a_first_sync_completed_before_observation_is_not_lost`, `an_ended_peer_read_cannot_prove_concurrent_first_sync`, `an_unfinished_a_cannot_be_hidden_by_an_ended_c` |
-| R30 | `peer.forget` of the peer that just synced, while the other peer's read is held; then `peer.enroll` to a peer that accepts and never answers, and `peer.forget` of the peer being read | The first forget removes that peer and does not open a new connection for the held read. The enroll holds the record set, so the second forget is `peer_busy` and does not stop the held read. Dropping the silent socket ends the enroll | same |
+| R30 | `peerGateways.remove` of the peer that just synced, while the other peer's read is held; then `peerGateways.add` to a peer that accepts and never answers, and `peerGateways.remove` of the peer being read | The first forget removes that peer and does not open a new connection for the held read. The enroll holds the record set, so the second forget is `busy` and does not stop the held read. Dropping the silent socket ends the enroll | same |
 | R31 | Two peers enrolled, then one grantor's listener stopped | The stopped peer is listed `unreachable`. The other is `synced`. The poller joins | `a_failing_peer_is_reported_and_the_other_is_read` |
 | R32 | `reads_at_once` is 1, and both peers' reads would hold | One peer's read is held. The other has accepted nothing, for longer than a poll tick. Once the held read is released, the waiting peer is read | `a_read_past_the_cap_waits_for_a_slot` |
 | R36 | A schedule asks for more reads at once than `READS_AT_ONCE` | That many run: the number the audit queue was sized for. One more full cycle does not fit beside the owner headroom | `a_schedule_past_the_audit_bound_reads_only_that_many` |
@@ -1748,9 +1699,9 @@ the client and gives the head an access path by receiver
 - **An enrollment that loses its last reply can leave a pending record.** B
   saves its record before it confirms, as a device does, so a connection
   that fails after that save answers `peer_unreachable` or
-  `peer_unavailable` while A may have recorded the claim. The record lists
+  `unavailable` while A may have recorded the claim. The record lists
   `pending`; the poller's next pinned status settles it, and
-  `peer.forget` removes it. Enrolling into the same peer again is
+  `peerGateways.remove` removes it. Enrolling into the same peer again is
   `peer_exists` until then.
 - **Shutdown waits for a running command only so long.** Closing the peer
   commands waits within `PREEMPT` for every command already past its
@@ -1762,7 +1713,7 @@ the client and gives the head an access path by receiver
   peer record on disk says what it came to.
 
 - **The grantor's liveness is not a read check.** The grantor of a pairing
-  is its initiator: an active admin holding `credential.manage` when it
+  is its initiator: an active admin holding `machines.manage` when it
   paired. No runtime operation disables a membership or takes that role away,
   and the registry refuses a state where its owner is not an active admin
   (row H10). A device stops with its owner because it signs in as them; a peer
@@ -1834,7 +1785,7 @@ the client and gives the head an access path by receiver
 
 ## Same-person attribution
 
-`pairing.create {enrollee: "gateway", samePerson: true}` fixes the owner's
+`pairings.create {enrollee: "gateway", samePerson: true}` fixes the owner's
 choice on the invitation. Omitted or false records no association. The choice
 is bound into the authenticated exchange and retained private enrollment;
 changing it in transit fails the exchange. Devices and owner-phone consent

@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { NessaCloudStatus } from "@nessa/client"
+import type { NessaCloudStatus } from "@nessa/client/internal"
 import {
   nessaCloudSignInElsewhere,
   type NessaCloudProblem,

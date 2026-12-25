@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { seededRandom } from "../../src/chaos.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../../desktop/conversations.ts"
 import {
@@ -38,12 +39,12 @@ export default story(
     try {
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       let owner = await people.owner.client()
-      await owner.vault.setup(PASSPHRASE)
-      const { signIn } = await owner.nessaCloud.signIn()
+      await owner.account.createVault({ passphrase: PASSPHRASE })
+      const { signIn } = await owner.cloud.signIn()
       assert.ok(signIn?.url !== undefined)
       await walkThroughSignIn(signIn.url)
       await waitFor(
-        () => owner.nessaCloud.status(),
+        () => owner.cloud.getStatus(),
         (status) => status.state === "connected",
         abort,
         "the pretend Nessa Cloud to be connected",
@@ -51,24 +52,22 @@ export default story(
 
       const chats = []
       for (let at = 0; at < ADDRESSES; at += 1) {
-        const { conversationId } = await owner.conversation.create({ agent: "codex" })
-        await owner.conversation.submit(
-          owner.conversation.prepare(conversationId, "Hello"),
-        )
+        const { sessionId: conversationId } = await newChat(owner, { agent: "codex" })
+        await sendText(owner, conversationId, "Hello")
         assert.equal(await settled(owner, conversationId, "Hello", abort), "completed")
-        const { hook, signingSecret } = await owner.nessaCloudHooks.create({
+        const { hook, signingSecret } = await owner.cloud.createWebhook({
           label: `Chat ${at}`,
           provider: "github",
-          conversationId,
+          sessionId: conversationId,
         })
         assert.ok(signingSecret !== undefined)
-        chats.push({ conversationId, url: hook.url, signingSecret })
+        chats.push({ sessionId: conversationId, url: hook.url, signingSecret })
       }
 
       const sent = new Map<string, string>()
       let last = 0
       for (let round = 0; round < ROUNDS; round += 1) {
-        for (const { conversationId, url, signingSecret } of chats) {
+        for (const { sessionId: conversationId, url, signingSecret } of chats) {
           const title = `webhook-${round}-of-${conversationId}-ends`
           const filler = "x".repeat(random.pick(LENGTHS))
           last = inbox.receives(url, signedGithubWebhook(signingSecret, title, filler))
@@ -78,7 +77,7 @@ export default story(
         await world.faults.kill("gateway", "SIGKILL")
         await world.faults.restart("gateway")
         owner = await people.owner.client()
-        await owner.vault.unlock(PASSPHRASE)
+        await owner.account.unlockVault({ passphrase: PASSPHRASE })
       }
       await waitFor(
         () => inbox.confirmed.at(-1),
@@ -87,11 +86,11 @@ export default story(
         "every webhook to be saved and confirmed",
       )
 
-      const { items } = await owner.nessaCloudHooks.deadLetters()
+      const { items } = await owner.cloud.listWebhookDeadLetters()
       const setAside = items.reduce((sum, { count }) => sum + count, 0)
       let started = 0
-      for (const { conversationId } of chats) {
-        const { messages } = await owner.conversation.read(conversationId)
+      for (const { sessionId: conversationId } of chats) {
+        const { messages } = await owner.sessions.get({ sessionId: conversationId })
         const firstTries = messages.filter(({ resumedFrom }) => resumedFrom === undefined)
         for (const [title, chat] of sent) {
           const found = firstTries.filter(({ userText }) => userText.includes(title))

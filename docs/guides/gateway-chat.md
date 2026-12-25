@@ -1,20 +1,21 @@
 # Chat through the local gateway
 
 The gateway owns one SDK Agent per conversation. The floating panel uses
-`NessaClient.conversation` over the existing authenticated `/session` connection.
-Each request checks current membership and the `conversation.write` grant;
+`client.sessions` and `client.chat` over the existing authenticated `/connection` connection.
+Each request checks current membership and the permission the method asks for, such as
+`sessions.change`;
 conversation metadata further limits access to its organization and creator.
 The credential identity supplies the verified surface attribution. Client metadata
 cannot impersonate another surface or principal.
-The existing `conversation.read` view retains the write grant because it may
-attach an Agent. The separate passive receiver admission uses `conversation.read`
+Opening a conversation asks `sessions.read`, not a read-only grant such as
+`sessions.get`: it may attach an Agent. The separate passive receiver admission uses `sessions.get`
 as an authorization action; its bounded source routes follow in #296 and #297.
 
 ```text
-Panel Send -> conversation.prepare -> conversation.submit -> authorized gateway command
+Panel Send -> prepareSubmission -> client.chat.send -> authorized gateway command
   -> shared ConversationService -> prepared Agent queue
   -> retained attachment task -> this conversation's ACP process
-  <- bounded conversation.read view <- live SDK observations + saved history
+  <- bounded sessions.get view <- live SDK observations + saved history
 ```
 
 Arrows show calls and returned views. Sockets do not own Agent lifetime. Closing a
@@ -25,7 +26,7 @@ within a 60 KB encoded budget. It marks omissions; it is not a full-history expo
 Queueing, steering, withdrawal, permission state and cleanup belong to the SDK.
 The server does not implement another scheduler.
 
-`conversation.create`, `conversation.read`, and queued sends do not wait for the
+`sessions.create`, `sessions.get`, and queued sends do not wait for the
 provider process. The view's required `lifecycle` is `absent`, `starting`,
 `attached`, or `failed`. `starting` covers both an authorized attachment waiting
 for runtime readiness and the installed provider-start task. A failed lifecycle
@@ -42,7 +43,7 @@ to these commands instead of tracking provider launch budgets.
 
 First provision the gateway and panel credential using [local auth](local-auth.md).
 Use the same stage, data directory and instance for the server and native panel.
-The panel connects to `ws://127.0.0.1:7421/session` in the dev stage — the stage
+The panel connects to `ws://127.0.0.1:7421/connection` in the dev stage — the stage
 decides the port (`protocol/defaults/gateway-ports.json`), and the installed
 app's `prod` service keeps 7420. This authenticates local access;
 remote TLS/device provisioning is not included in this delivery.
@@ -162,7 +163,7 @@ and leaves Codex signed out, and readiness reports it that way. Signing Codex in
 is done with `codex login`, and Nessa never does it on the user's behalf.
 Requests cannot supply executables, workspaces, environment variables or tokens.
 A gateway with no conversation service at all keeps authentication/health
-available and returns `conversations_not_configured` for chat. A request naming
+available and returns `not_supported` for chat. A request naming
 an agent this server has no configuration for returns `agent_not_configured`.
 They are separate codes because they are separate situations, and only the
 second is about the agent that was asked for. A conversation already on disk that names an agent this
@@ -191,9 +192,9 @@ variables of its own. A server's name is 1–64 ASCII letters, digits, `-` and
 `_`, without `__` and — stricter than before — not starting or ending with
 `_`, since a harness names its tools `mcp__<server>__<tool>`; a configuration
 with such a name now fails startup, naming the server. A caller holding
-`credential.manage` can list and change
+`plugins.manage` can list and change
 the servers on a running gateway with `mcpServers.list`, `mcpServers.save` and
-`mcpServers.remove`: each change rewrites the whole of `config.json` under
+`mcpServers.delete`: each change rewrites the whole of `config.json` under
 `config.json.lock` — the gateway owns the file, so its layout and key order
 after a write are the gateway's — is audited under
 `conversations/audit/mcp-servers`, and reaches the next conversation without
@@ -206,7 +207,7 @@ write, rather than one value kept. A change already under way when the
 gateway begins to stop finishes and is recorded before the MCP servers stop;
 an inspection under way is cut at once — its server stopped and the cut
 recorded — rather than finished; one asked for after that is refused
-`mcp_servers_stopping`. `mcpServers.inspect` starts a saved server once,
+`mcp_server_stopping`. `mcpServers.check` starts a saved server once,
 outside any conversation, lists its tools with their hints and each MCP App's
 CSP and permissions, then stops it; it is bounded in time and size, runs at
 most two at a time, and is audited, because it runs the server's executable
@@ -243,8 +244,8 @@ input cannot be approved through a truncated view.
 ## Images in a message (panel and client)
 
 This section describes the panel and `@nessa/client` side of the product
-contract's `attachment.begin`, `PUT /attachments`, and the `attachments` list in
-the gateway's `conversation.send` / `conversation.steer` command payloads. It
+contract's `attachments.beginUpload`, `PUT /attachments`, and the `attachments` list in
+the gateway's `sessions.send` / `sessions.steer` command payloads. It
 claims nothing about the gateway beyond that contract.
 
 A message is text plus image references; bytes never ride in a conversation
@@ -252,12 +253,12 @@ command, whose socket message is capped at 64 KiB. The panel uploads at attach
 time, not at send, and it uploads the original file:
 
 ```text
-attach -> SHA-256 of the original -> conversation.create (idempotent)
-       -> attachment.begin -> stored { digest, mimeType, size }
+attach -> SHA-256 of the original -> sessions.create (idempotent)
+       -> attachments.beginUpload -> stored { digest, mediaType, size }
                            -> upload_required -> PUT /attachments with the ticket
-                                              -> 200 { digest, mimeType, size }
-send   -> conversation.prepare(id, text, [the returned references])
-       -> conversation.submit(prepared)
+                                              -> 200 { digest, mediaType, size }
+send   -> prepareSubmission(id, text, [the returned references])
+       -> client.chat.send(prepared)
 ```
 
 - **The gateway normalizes; the panel does not.** Converting, scaling, and
@@ -308,7 +309,7 @@ send   -> conversation.prepare(id, text, [the returned references])
   holds each slot until the image is normalized, so a window that started every
   upload when a dozen images were dropped would have most refused. The rest wait
   at `not-started`, shown as waiting, and start as slots free. When the upload
-  route still answers `temporarily_unavailable` — the one refusal that does not
+  route still answers `busy` — the one refusal that does not
   spend the ticket — the same ticket is offered again after 1, 2, then 4
   seconds, and after that the tile fails as `busy` with its retry.
 - **A failed upload is marked on its tile, and said once, briefly.** The tile
@@ -326,10 +327,10 @@ send   -> conversation.prepare(id, text, [the returned references])
   | `unsupported-image` | `unsupported_image`, or a stored reference in an encoding no message names. | no |
   | `too-large` | `image_too_large` (it could not be brought under the model's limits), or a stored reference over the protocol's 5 MiB image bound. | no |
   | `image-input-unsupported` | `image_input_unsupported`: the agent's model takes no images. | no |
-  | `conversation-deleted` | The conversation was deleted, here or on another surface: opening it before the upload, or `begin`, was refused as `conversation_deleted`. | no |
-  | `busy` | `temporarily_unavailable` after the bounded retries; a refused `begin` as `attachment_capacity` or `temporarily_unavailable`. | yes |
+  | `conversation-deleted` | The conversation was deleted, here or on another surface: opening it before the upload, or `begin`, was refused as `session_deleted`. | no |
+  | `busy` | `busy` after the bounded retries; a refused `begin` as `attachment_limit_reached` or `busy`. | yes |
   | `interrupted` | `upload_interrupted`, `attachment_not_kept`, `upload_timeout` (the gateway's 408, or the client's own three-minute deadline for a PUT that never answers), or an aborted request. | yes |
-  | `unavailable` | No connection or answer; `ticket_invalid`; `storage_unavailable` / `attachment_storage_unavailable`; `audit_unavailable`; a refused `begin` as `agent_not_configured` or `conversation_not_found`. | yes |
+  | `unavailable` | No connection or answer; `ticket_invalid`; `storage_unavailable` / `unavailable`; `audit_unavailable`; a refused `begin` as `agent_not_configured` or `session_not_found`. | yes |
   | `rejected` | `size_mismatch`, `digest_mismatch`, a `begin` refused as `invalid_request` or with a code the client was not taught, an unrecognised answer, a stored reference malformed in some other way. | yes |
 
   A stored file that is no image a message can name is told apart by which fact
@@ -364,18 +365,17 @@ send   -> conversation.prepare(id, text, [the returned references])
   If no view has arrived yet, send is declined as `image-input-unknown`, a read
   is requested, and sending again a moment later goes through.
 - **A send the gateway refuses before admission is not "delivery unknown".** The
-  client knows which RPC codes the gateway decides before it admits a message
-  (`invalid_request`, `agent_not_configured`, `agent_startup_deadline`,
-  `image_input_unsupported`, `attachment_not_found`, `attachment_unavailable`,
-  `conversation_not_found`, `conversation_capacity`): those leave `uncertain`
-  false, and the code itself is reported as a typed `ConversationErrorCode`.
+  gateway says with each refusal whether anything was applied, and the client
+  hands both on in a `Refusal`: its `code`, and `applied` as `no` or `unknown`.
+  An earlier try of the same message that may have gone through keeps it at
+  `unknown`.
   `adapters/gateway/effects.ts` is where the panel reads that code, and it
   answers in the panel's own vocabulary — a `CommandFailure` such as
   `agent-startup-deadline`. It is the only place a wire code is read, for
   commands and reads alike; nothing anywhere compares an error's text against
   one. The panel marks the turn not sent, says why in a sentence chosen by that
   reason, and puts the message back in the draft with its images. A code this
-  build has no word for keeps the client's own sentence and carries no reason at
+  build has no word for keeps a general sentence and carries no reason at
   all, rather than being read as one it does know. Any other failure after
   admission was attempted stays uncertain and keeps its explicit retry.
 - **A failed read has its own vocabulary, because a read is not a command.**
@@ -393,14 +393,14 @@ send   -> conversation.prepare(id, text, [the returned references])
   answering about a *different* conversation can still be read.
 - **No read failure promises that the gateway will come back.** A third word for
   a transient outage was written and withdrawn, because no code the gateway sends
-  means that. `temporarily_unavailable` and `agent_startup_deadline` normally do
+  means that. `busy` and `agent_startup_deadline` normally do
   mean "not yet" — but when a failed launch cannot be confirmed stopped,
   `ConversationService` deliberately retains the conversation's slot, answers
   every later read from the cached failure and never attempts the provider again
   (`a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot` asserts it, and
   the protocol text says "a launch whose process could not be confirmed stopped
   keeps that conversation blocked"). An adapter panic during opening reaches
-  `temporarily_unavailable` the same way. The gateway cannot tell the two apart
+  `busy` the same way. The gateway cannot tell the two apart
   in the code it sends, so neither can the panel, and "this normally catches up
   in a moment" would be a confident falsehood for a conversation that is blocked
   until the gateway restarts. `unavailable` already says the panel keeps trying,
@@ -425,7 +425,7 @@ send   -> conversation.prepare(id, text, [the returned references])
   the reason: refused says nothing was done, applied says the choice was
   recorded, and only a genuinely open outcome keeps the client's constant.
 - **A permission answer reports the review's state, and it is authoritative.** A
-  failed `conversation.answer` carries `selectionState`, which the protocol
+  failed `reviews.answer` carries `selectionState`, which the protocol
   calls authoritative knowledge of whether the option was selected and
   independent of the diagnostic code beside it. The gateway sends an ordinary
   code there — its own test pairs a pending review with `audit_unavailable` —
@@ -435,7 +435,7 @@ send   -> conversation.prepare(id, text, [the returned references])
   command failed after it, which the client can only report as uncertain, so
   the selection state is read before the code rather than after it.
 - **A control carries its reason and its outcome as two facts.** A reason never
-  says whether the command ran: a control refused as `conversation_not_found`
+  says whether the command ran: a control refused as `session_not_found`
   and one whose acknowledgement was lost carry the same word. `CommandFailure`
   is only what the panel *says*; `SubmissionRefusedError` and
   `ControlFailedError.refused` are what it may *decide* from.
@@ -502,29 +502,27 @@ KiB).
 
 ## Views and retry behavior
 
-The panel follows the conversation on screen through `conversation.subscribe`,
-and reads nothing on a timer while that subscription is open. This delivers live
+The panel follows the conversation on screen through `sessions.followView`,
+and reads nothing on a timer while it follows. This delivers live
 output without saving every streaming chunk. Each frame is a bounded current
 view that replaces the prior projection; revision values are transient, not
-durable replay cursors. Views explicitly mark omitted history. A subscription
-refused, or ended for any reason but `lagging`, keeps the view on screen, shows
+durable replay cursors. Views explicitly mark omitted history. A follow that ends
+for now goes on by itself. A refused one keeps the view on screen, shows
 the failure, and is opened again after `FOLLOW_RETRY_MS`, unless the
 conversation was deleted. Disconnecting and
 reconnecting never resubmits prompts to reconstruct a transcript.
 
 The desktop workspace reads nothing on a timer either. It follows the same
-bounded views through `conversation.subscribe` and the list through
-`conversation.subscribeList` ([record subscriptions](../design/record-subscriptions.md)).
+bounded views through `sessions.followView` and the list through
+`sessions.followList` ([the list's page](../state/services/gateway/follow-list.md)).
 A view that left history out, or has not confirmed it, says so above the
 messages; the workspace does not fold records to fill that in.
 The gateway sends a view again whenever its committed records or its live facts
 change, and each frame carries a cursor (the history's incarnation and committed
-position). After a lost connection, or a subscription ended as `lagging`
-because the window did not take a frame in time, the panel and the workspace
-subscribe again from the last cursor they applied. Within the same
-incarnation nothing behind that cursor is sent; a cursor from another
-incarnation means the store was reset, and the current view is sent as a
-replacement.
+position). After a lost connection, or when the window did not take a frame in time,
+the panel and the workspace follow again and are told the current view. They pass over
+one that is behind what they show within the same incarnation; a cursor from another
+incarnation means the store was reset, and that view replaces what is shown.
 
 Each read keeps local intent the gateway has not acknowledged yet, so a view
 racing an admitted send never resends or loses it, and local failures stay
@@ -546,7 +544,7 @@ submission, not an edit to a running operation. Pending input can be removed.
 The gateway stores conversation ownership separately from SDK SQLite records, in
 `conversations/metadata.sqlite3`: a private SQLite file whose three tables hold
 each conversation's owner record, its summary (title, last line said, time,
-archived) for `conversation.list`, and a deleted conversation's tombstone
+archived) for `sessions.list`, and a deleted conversation's tombstone
 ([ADR 196](../adr/done/196-conversation-metadata-database.md)). An owner record
 is created in one transaction that first looks for the ID, so an interrupted
 creation leaves either no record, and the same ID can still be created, or a
@@ -556,11 +554,11 @@ repaired; recovering that conversation means repairing the row with the gateway
 stopped. Who deleted a conversation is kept apart, in `audit/deletion/`. A deleted
 conversation keeps its owner record and its tombstone for good: its identity is
 never reused, and every command its owner sends on it — `create` included —
-answers `conversation_deleted`, except deleting it again (see ADR 182);
-anyone else is told `conversation_not_found`. Its history, uploads and summary are erased; its audit
+answers `session_deleted`, except deleting it again (see ADR 182);
+anyone else is told `session_not_found`. Its history, uploads and summary are erased; its audit
 records are not. A delete whose deletion record, or whose uploads' own evidence, could not be written answers
 `audit_unavailable` — it is deleted all the same; any other code from a delete means only that whether it was deleted is not known. A delete that could not finish erasing answers
-`conversation_erasure_incomplete` and is completed by deleting again, or by the
+`session_erase_incomplete` and is completed by deleting again, or by the
 gateway itself: while running, once an agent slot frees, the history is let go
 of, or its agent is confirmed stopped, and otherwise after it next starts — an
 agent that keeps refusing to delete its own session, or a damaged journal, needs the operator
@@ -616,14 +614,14 @@ action, so an old Close cannot stop newer work.
 A message names an image by reference; the bytes are uploaded first, on their own
 path, so the 64 KiB product socket never carries them.
 
-1. `attachment.begin` over the authenticated socket (grant `conversation.write`)
-   describes the file: `conversationId`, `requestId`, `digest`
-   (`sha256:<64 lowercase hex>`), `mimeType`, `size`. If this conversation already
+1. `attachments.beginUpload` over the authenticated socket (permission `artifacts.change`)
+   describes the file: `sessionId`, `requestId`, `digest`
+   (`sha256:<64 lowercase hex>`), `mediaType`, `size`. If this conversation already
    uploaded exactly that file the answer is `state: "stored"` with the stored
-   `digest`, `mimeType` and `size`, and nothing needs sending. Otherwise it is
+   `digest`, `mediaType` and `size`, and nothing needs sending. Otherwise it is
    `state: "upload_required"` with a `ticket` and `expiresAtMs`. The fields that do
    not apply are `null`: a stored answer never carries a ticket, and a ticket never
-   carries a reference. One request holds one ticket: repeating `attachment.begin`
+   carries a reference. One request holds one ticket: repeating `attachments.beginUpload`
    with the same `requestId`, conversation and file replaces the earlier ticket,
    which stops working. The gateway keeps only a fingerprint of a ticket, so it
    cannot hand the first one out again; a caller repeats a `begin` because the
@@ -631,23 +629,23 @@ path, so the 64 KiB product socket never carries them.
 2. `PUT /attachments` sends the bytes as the request body with the ticket in the
    `x-nessa-upload-ticket` header. The route authenticates nobody: the ticket is
    the whole authority. It is single use and is spent the moment it is presented,
-   whatever happens next, so a failed upload begins again with `attachment.begin`.
-3. `200` answers `{"digest", "mimeType", "size"}`: the **stored** reference, which
-   is what `conversation.send` and `conversation.steer` must name. The gateway
+   whatever happens next, so a failed upload begins again with `attachments.beginUpload`.
+3. `200` answers `{"digest", "mediaType", "size"}`: the **stored** reference, which
+   is what `sessions.send` and `sessions.steer` must name. The gateway
    normalizes an image after verifying the transfer, so the stored digest, type
    and size can all differ from what was sent. Any other file is kept as sent.
    Normalizing fits the image to the selected model's `imageInput` limits in the
    model catalog: it is converted to PNG or JPEG when the model does not take its
    encoding, turned upright, scaled to the long edge worth sending, and compressed
    under the byte limit. An image already inside every limit is kept byte for
-   byte. The encoding is read from the bytes, not from `mimeType`. HEIC, AVIF and
+   byte. The encoding is read from the bytes, not from `mediaType`. HEIC, AVIF and
    camera RAW are read where the operating system provides a decoder, which today
    is macOS; a client may declare them as `image/x-adobe-dng`, `image/x-canon-cr3`
    and the like, and anything declared `image/*` is normalized.
    `unsupported_image` (415) means the bytes are not a readable image;
    `image_input_unsupported` (415) means nothing is wrong with the image, but the
    selected model has no usable image profile, which is
-   the same code `conversation.send` gives for the same fact. An image is fitted
+   the same code `sessions.send` gives for the same fact. An image is fitted
    to the model its conversation had when the ticket was issued; `image_too_large`
    (413) means no legible version fits. What the normalizer answers is kept only
    if a message could name it: one of the four encodings below, at most 5 MiB.
@@ -669,20 +667,20 @@ they describe still happens. Storage takes any media type. What a message may
 refer to is narrower: PNG, JPEG, GIF or WebP, at most 5 MiB each, 10 images and
 10 MiB in one message.
 
-A present `Origin` must be one the gateway trusts for `/session`, and is echoed in
+A present `Origin` must be one the gateway trusts for `/connection`, and is echoed in
 `Access-Control-Allow-Origin` (never `*`); `OPTIONS /attachments` allows `PUT` with
 `content-type` and `x-nessa-upload-ticket`. Any other origin is `403`.
 
-`attachment.begin` fails with `invalid_request`, `conversation_not_found` (also
-for another owner's conversation), `conversation_deleted` (its owner's, once
+`attachments.beginUpload` fails with `invalid_request`, `session_not_found` (also
+for another owner's conversation), `session_deleted` (its owner's, once
 deleted), `image_input_unsupported`,
-`attachment_capacity`, `attachment_storage_unavailable`, `audit_unavailable`,
-`temporarily_unavailable`, or `agent_not_configured`.
-`image_input_unsupported` answers a `mimeType` of `image/*` for a conversation whose
+`attachment_limit_reached`, `unavailable`, `audit_unavailable`,
+`busy`, or `agent_not_configured`.
+`image_input_unsupported` answers a `mediaType` of `image/*` for a conversation whose
 model has no usable image profile. The gateway issues no ticket. For Codex
 models that accept images but lack recorded limits, the gateway fits each
 image to PNG or JPEG, at most 2,048 pixels on the long edge and 5,000,000
-base64 bytes. Both `conversation.send` and upload report `image_input_unsupported`
+base64 bytes. Both `sessions.send` and upload report `image_input_unsupported`
 when a model cannot take images. The upload
 fails with `{"code": …}`:
 
@@ -700,7 +698,7 @@ fails with `{"code": …}`:
 | 503 | `upload_unresolved` | The upload's own work stopped without an answer. Its ticket is spent and nothing it wrote was kept. |
 | 503 | `audit_unavailable` | The upload was good but could not be recorded, so it was not kept. |
 | 409 | `attachment_not_kept` | The upload was good, but its conversation let go of its files before it was kept. Begin again. |
-| 503 | `temporarily_unavailable` | Too many uploads in progress. The ticket was **not** spent; retry with it. |
+| 503 | `busy` | Too many uploads in progress. The ticket was **not** spent; retry with it. |
 
 Every row except the last and the unknown-ticket cases spends the ticket. A refusal
 that could not itself be recorded adds `"audit": "unavailable"` beside its `code`.
@@ -713,8 +711,8 @@ together. The same bytes kept as two types are two holds on one copy, so
 declaring a file again as something else never takes away an image a sent turn
 names; uploading a file the conversation already keeps changes nothing and is
 recorded as already held. A hold is written pending, its creation is recorded,
-and only then does it become usable: `attachment.begin` never answers `stored`,
-and `conversation.send` never accepts a reference, for a hold whose evidence is
+and only then does it become usable: `attachments.beginUpload` never answers `stored`,
+and `sessions.send` never accepts a reference, for a hold whose evidence is
 not committed. An upload that fails after that point takes back its own pending
 hold and no other, and the trail says so (`attachment_hold_reverted`).
 
@@ -730,7 +728,7 @@ start) reports that failure and keeps the files: an agent that was never closed
 keeps its queued turns, and a queued turn that names images reads their bytes
 when it is dispatched. Closing again, once the agent can be opened, lets them go.
 
-If the cleanup or its audit record fails, `conversation.close` answers
+If the cleanup or its audit record fails, `sessions.close` answers
 `attachment_cleanup_unavailable` when files are still in place, and
 `audit_unavailable` when everything went and only the evidence of it was lost;
 the conversation is closed either way. If the agent failed as well, the agent's
@@ -739,7 +737,7 @@ and log. Closing is not final: a conversation can be reopened and nothing in its
 ownership record says it was closed, so uploads after a close are held like any
 others until the next close. A retry of a turn the agent already has does not
 depend on its upload still being held: the same images recover the original
-delivery and any others are `submission_conflict`. An upload that was never sent
+delivery and any others are `request_reused`. An upload that was never sent
 is not expired on its own. Every transition (ticket issued, replaced, expired or
 withdrawn; upload refused; hold created, already held, reverted or released;
 bytes removed) is committed to private audit storage under `attachments/audit/`
@@ -759,9 +757,9 @@ until the same file is uploaded again or its conversation closes.
 ## Reorder waiting messages
 
 Drag a waiting message using its queue handle, or focus the handle and use
-Space, Arrow Up/Down, then Space. `NessaClient.conversation.reorder` sends the
+Space, Arrow Up/Down, then Space. `client.sessions.reorderTurns` sends the
 complete desired list of pending execution IDs. The gateway calls the SDK's
-`Agent::reorder_queued`; it never removes and resubmits messages. The SDK preserves
+`Queue::reorder`; it never removes and resubmits messages. The SDK preserves
 IDs, content, receipts and steering priority and serializes the move with dispatch
 and cancellation. Steering messages must remain ahead of ordinary queued work.
 
@@ -797,9 +795,9 @@ gateway acknowledgement. The composer's generating animation is disabled.
 
 Saved Claude sessions retain the exact context fingerprint, whose inputs are
 listed on `fingerprint` in
-[`acp/sessions/identity.rs`](../../crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs).
+[`acp/sessions/identity.rs`](../../crates/nessa-acp/src/sessions/identity.rs).
 A mismatch returns
-`conversation_configuration_changed`; it does not start another context or erase
+`session_setup_changed`; it does not start another context or erase
 history. The gateway logs the underlying opening failure and retains any required
 cleanup owner. Retrying the same configuration does not resolve a mismatch.
 Start a new conversation using the current configuration. No stored-format migration
@@ -826,7 +824,7 @@ panel shows it behind a Thought sheet without inventing a duration. The gateway
 supplies replacement views. The frontend agent-stream adapter maps each snapshot
 into AgentEvent envelopes and a fresh TranscriptBuilder, then renders its Transcript
 with the shared activity components. Repeated polls never append duplicate history.
-`ConversationMessage.parts` is the output contract: text, thought and tool references
+`SessionMessage.parts` is the output contract: text, thought and tool references
 carry execution-local observation offsets. Text/thought fragments also preserve ACP
 `messageId` when supplied. The adapter combines adjacent fragments only within the
 same message identity and channel; distinct provider messages remain separate bubbles.

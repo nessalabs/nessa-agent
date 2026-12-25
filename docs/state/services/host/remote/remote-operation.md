@@ -12,10 +12,10 @@ parent: host-remote
 sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
-  - crates/nessa-gateway/src/host_client/application/run.rs
-  - crates/nessa-gateway/src/host_client/application/commands.rs
-  - crates/nessa-gateway/src/host_client/infrastructure/ssh_link.rs
-  - crates/nessa-gateway/src/remote_gateways/application/service.rs
+  - crates/nessa-gateway-desk/src/host_client/application/run.rs
+  - crates/nessa-gateway-desk/src/host_client/application/commands.rs
+  - crates/nessa-gateway-desk/src/host_client/infrastructure/ssh_link.rs
+  - crates/nessa-gateway-machines/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs
   - verification/eval/desktop/stories/remote-host.ts
@@ -70,13 +70,13 @@ model:
       client checks both before any credential.
     Mint: nessa service credential, naming the pinned gateway, mints a credential
       for the client's key and revokes the key's earlier one, or refuses
-      wrongGateway.
+      wrong_gateway.
     Keeps: A run uses its registered or minted credential to check the current build.
     Ready: Through the CLI's forward to the host gateway's socket, the client sends
       its credential, then the gateway's ready reply names its id and version;
       the client checks both.
     Register: The client registers the gateway under the pinned id through the
-      laptop gateway's remote.add.
+      laptop gateway's remoteGateways.add.
     Rerun: The command runs again after a drop or a wait that ran out.
     Drop: The connection drops during a call, which never started or keeps running
       under the flock.
@@ -142,13 +142,13 @@ stateDiagram-v2
     Activating --> RolledBack: health_failed_rolled_back
     Activating --> Refused: busy
     StatusChecking --> Registering: pinned id runs the target
-    StatusChecking --> Refused: another id / wrongGateway
+    StatusChecking --> Refused: another id / wrong_gateway
     StatusChecking --> Refused: another version / health_mismatch
     Registering --> ReadyChecking: minted (add) or kept (update)
-    Registering --> Refused: mint finds another gateway / wrongGateway
+    Registering --> Refused: mint finds another gateway / wrong_gateway
     ReadyChecking --> Registering: pinned id at the target accepts the credential
     ReadyChecking --> Refused: credential not held / authRefused
-    ReadyChecking --> Refused: another id / wrongGateway, another version / health_mismatch
+    ReadyChecking --> Refused: another id / wrong_gateway, another version / health_mismatch
     Registering --> Done: registered under the pinned id
     Staging --> Refused: connection dropped / ssh_failed
     Activating --> Refused: connection dropped / ssh_failed
@@ -168,7 +168,7 @@ Any step can lose its connection. The run then ends with `ssh_failed`, and the
 next run starts again at the probe, never at the step that dropped. The probe
 is `nessa service status`, which only reads. It names the gateway id, and the
 client pins it. On `update` it must be the id the registry holds: another id,
-or no install at all, is `wrongGateway` before anything on the host is
+or no install at all, is `wrong_gateway` before anything on the host is
 repaired, uploaded, staged or activated. The pin is that id in the registry,
 not a key. When the service is not
 running the committed current (the machine rebooted during an activate), the run
@@ -186,7 +186,7 @@ The laptop knows a host by its gateway id, never by the ssh name: two names
 in `~/.ssh/config` can reach one machine. Every run on a laptop mints for the
 laptop's one client key, and a mint revokes that key's earlier credential. So
 `nessa host add box-alt` on a host already added as `box` would revoke the
-credential `box` holds, and then `remote.add` would refuse the duplicate id,
+credential `box` holds, and then `remoteGateways.add` would refuse the duplicate id,
 leaving `box` with a dead credential.
 
 A run of a name not yet added therefore claims the pinned id before it
@@ -220,7 +220,7 @@ old version runs again on its own store, exactly as before).
 
 After activate, before any credential exists, the client runs `nessa service
 status` over ssh (R30). It gives the running version and the gateway id.
-Another id than the pin is `wrongGateway` (a reinstalled host); another
+Another id than the pin is `wrong_gateway` (a reinstalled host); another
 version is `health_mismatch` (another client rolled the host back meanwhile).
 Nothing is minted for a gateway that fails this.
 
@@ -237,14 +237,14 @@ peer the forward can reach.
 
 The ready reply names the gateway id and version. Credential first, then id
 (R37): a credential the gateway does not hold is `authRefused` (a reinstalled
-host); another id is `wrongGateway`; another version is `health_mismatch`.
+host); another id is `wrong_gateway`; another version is `health_mismatch`.
 This replaces a health check over pinned TLS, and shows the gateway is the
 pinned one at the target at this moment, not only at the status check.
 
 ## One credential, from the gateway it names
 
 `nessa host add` needs a desktop credential. `nessa service credential --client
-<client> --gateway <id>` mints one through `credential.issueWindow` on the
+<client> --gateway <id>` mints one through `credentials.issueForWindow` on the
 host's catalogue-owner principal (`surface:nessa-panel` when provisioned, else
 the owner) — the same principal `nessa host open` signs a browser in as, so both
 list the same chats — with a credential id carrying the client key
@@ -252,15 +252,15 @@ list the same chats — with a credential id carrying the client key
 credentials (including any legacy `host-client:<client>` principal credential),
 so a credential minted on a connection that then dropped never stays live. The
 call names the pinned id and the host checks it under its flock, refusing
-`wrongGateway`: the status check came earlier, and a reinstall can fall in
+`wrong_gateway`: the status check came earlier, and a reinstall can fall in
 between. `nessa host update` mints nothing: it keeps the credential the client
 already holds, so an update that drops cannot revoke the credential the app
 uses.
 
 Registering writes the gateway, under the pinned id and with the credential
-the ready reply accepted, through the laptop gateway's `remote.add` (R41).
+the ready reply accepted, through the laptop gateway's `remoteGateways.add` (R41).
 The laptop gateway keeps remote gateways and their credentials in its vault,
-as it does for Cloud Boxes; the app binds its listeners from `remote.list`,
+as it does for Cloud Boxes; the app binds its listeners from `remoteGateways.list`,
 and the CLI never writes to the app directly. A host reinstalled meanwhile has a new id and none of
 the old credentials, so it is never silently registered again.
 
@@ -318,7 +318,7 @@ new id. Both the model and the exhaustive reducer check now cover that sequence
   back. Only a first install runs the uploaded bundle's own `nessa`.
 - A name not yet added claims the pinned gateway id (see
   [One host, many names](#one-host-many-names)); the claim is the laptop's
-  lock `~/.nessa/s/gateway-<id>.lock` and a read of `remote.list`.
+  lock `~/.nessa/s/gateway-<id>.lock` and a read of `remoteGateways.list`.
 - One run per ssh name on a laptop: `nessa host add|update|remove` holds
   `~/.nessa/s/host-<alias>.lock` for the whole run and refuses `locked` when
   another holds it. Two runs from one laptop share its client key, so one's
@@ -338,7 +338,7 @@ new id. Both the model and the exhaustive reducer check now cover that sequence
 - One rule for every command: an ssh name is only a way to reach a host, and
   a registered host is the gateway id it was registered with. Before any
   command changes a registered host, or hands out a way into it, its probe must
-  show that id; otherwise it refuses `wrongGateway` and changes nothing. In
+  show that id; otherwise it refuses `wrong_gateway` and changes nothing. In
   `add` and `update` this is the reducer's probe (`ChangesOnlyRegistered`);
   `remove --uninstall` and `open` share one check (`reaches_registered`) before
   their first host call. Where the host can also check under its flock, the
@@ -355,15 +355,16 @@ new id. Both the model and the exhaustive reducer check now cover that sequence
 ~~~text
 nessa-server composition/host_command.rs   (one `nessa host` command)
    |  owns: ~/.nessa/s (0700), the host-<alias>.lock run lock, the SshHostLink,
-   |        and the laptop gateway connection, all dropped when the command ends
+   |        and the laptop gateway connection, all dropped when the command ends;
+   |        LaptopRegistry in host_registry.rs makes the remoteGateways.* calls
    v
-nessa-gateway host_client
-   entrypoint     arguments -> HostInvocation
+nessa-gateway-desk host_client
+   (the gateway's cli/entrypoint/host.rs reads the arguments -> HostInvocation)
    application    install / host_status / remove_host / open_host, ports only
    domain         Operation (this chart), Cause, Platform, GatewayId
    infrastructure SshHostLink (sh -s steps, nonces, uploads, discard),
                   GatewayClaims (gateway-<id>.lock, held by the run until it
-                  ends), LaptopRegistry (remote.* calls), bundles, ready, browser
+                  ends), bundles, ready, browser
    |
    |-- ssh ------> nessa-ssh-forward   Master (the private ssh master: started by
    |                                   open, ended by close or drop, which also
@@ -371,15 +372,15 @@ nessa-gateway host_client
    |                                   loopback port; each connection is dropped
    |                                   when its copy ends, all on close)
    |
-   '-- remote.* -> nessa-gateway remote_gateways (laptop gateway)
+   '-- remoteGateways.* -> nessa-gateway-machines remote_gateways
                     domain RemoteList: the one owner of registrations, keyed
                     by gateway id; the vault store maps it to its stored shape;
                     every change has an audit record; the list never carries a
                     credential
 ~~~
 
-Arrows are calls. The registry is published only through `remote.add` and
-`remote.remove`, after the ready check (add) or the uninstall (remove).
+Arrows are calls. The registry is published only through `remoteGateways.add` and
+`remoteGateways.remove`, after the ready check (add) or the uninstall (remove).
 Source files carry no prose comments (CODING_STANDARDS, Source comments), so
 this map is the module map for `host_client`, `remote_gateways` and
 `nessa-ssh-forward`.
@@ -400,14 +401,14 @@ still at that version now: another client can roll it back a moment later.
 | Work running at the drain | `busy` | run again later, or `--wait` |
 | New version unhealthy | `health_failed_rolled_back` | the old version runs as before |
 | Another version in status or the ready reply | `health_mismatch` | nothing registered |
-| Host reinstalled before the mint or the ready reply | `wrongGateway` | remove the host and add it again |
+| Host reinstalled before the mint or the ready reply | `wrong_gateway` | remove the host and add it again |
 | Host reinstalled after the mint | `authRefused` | remove the host and add it again |
 | ssh would ask for a password, passphrase or host key | `needs_interactive_auth` | run `ssh <host>` once in a terminal; nothing retries |
 | sshd refuses socket forwarding | `forwarding_disabled` | allow `AllowStreamLocalForwarding` on the host |
 | The host is not Linux x86_64 or aarch64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
 | The host runs a newer version than the one asked for, without `--version` | `downgrade` | name the version to go back |
 | The host is already added under another ssh name | `already_added` | use that name; nothing on the host changed |
-| `remove --uninstall` or `open` reaches a host with another gateway id | `wrongGateway` | nothing on the host changed and the registration is kept |
+| `remove --uninstall` or `open` reaches a host with another gateway id | `wrong_gateway` | nothing on the host changed and the registration is kept |
 | Another run on this laptop holds the host's gateway claim | `locked` | run again when it ends |
 
 ## What the model checks

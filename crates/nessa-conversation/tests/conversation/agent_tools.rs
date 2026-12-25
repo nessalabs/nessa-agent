@@ -1,7 +1,7 @@
 //! Source-bound admission shares the real mutation-command fixture and provider.
-use super::super::super::{
-    thread_report_admission::source_chain_is_unstopped, AgentEnd, LeaseEndCause, McpAppInitiator,
-    StopBy,
+use super::super::super::super::{
+    sending::thread_report_admission::source_chain_is_unstopped, AgentEnd, LeaseEndCause,
+    McpAppInitiator, StopBy,
 };
 use super::*;
 use crate::application::{
@@ -18,32 +18,35 @@ use crate::mcp_servers::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     },
 };
+#[cfg(unix)]
+use nessa_acp::sessions::StandInGrants;
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation};
+#[cfg(unix)]
+use nessa_agent_domain::agent_execution::{
+    executions::{Initiator, MessageChunk},
+    prompts::{MessageSender, NoteAuthor},
+    sessions::SessionId,
+    tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
+};
+use nessa_agent_engine::handles::Resume;
+use nessa_agent_ports::agent_execution::{
+    agents::resumed_turn_id,
+    commands::{
+        CreationFuture, CreationReceipt, CreationStorage, CreationStorageError,
+        CreationStorageLease, MutationReceipt,
+    },
+    executions::ExecutionUpdate,
+    providers,
+    sessions::StorageError,
+};
+#[cfg(unix)]
+use nessa_agent_ports::{
+    agent_execution::executions::SubmissionMode as InvocationSubmissionMode, clock::RuntimeClock,
+};
 use nessa_auth::domain::PrincipalId;
 #[cfg(unix)]
-use nessa_sdk::{
-    application::agent_execution::executions::SubmissionMode as InvocationSubmissionMode,
-    domain::agent_execution::{
-        executions::{Initiator, MessageChunk},
-        prompts::{MessageSender, NoteAuthor},
-        sessions::SessionId,
-        tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
-    },
-    infrastructure::{acp::sessions::StandInGrants, clock::RuntimeClock, mcp::McpServers},
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{resumed_turn_id, Resumed},
-        commands::{
-            CreationFuture, CreationReceipt, CreationStorage, CreationStorageError,
-            CreationStorageLease, MutationReceipt,
-        },
-        executions::ExecutionUpdate,
-        providers,
-        sessions::StorageError,
-    },
-    domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation},
-};
-use nessa_types::app_rights::AppRight;
+use nessa_mcp_client::McpServers;
+use nessa_types::app_rights::PluginRight;
 #[cfg(unix)]
 use serde_json::{json, Value};
 use std::sync::{
@@ -119,9 +122,9 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
     retire(service, storage, metadata).await;
 }
 
-struct Holds(Mutex<Vec<AppRight>>);
+struct Holds(Mutex<Vec<PluginRight>>);
 impl crate::application::AppHoldings for Holds {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         assert_eq!(app.as_str(), "app:lab");
         let held = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(held) })
@@ -137,7 +140,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
-    let holdings = Arc::new(Holds(Mutex::new(vec![AppRight::RecordsChange])));
+    let holdings = Arc::new(Holds(Mutex::new(vec![PluginRight::RecordsChange])));
     service.bind_app_holdings(holdings.clone());
     let write = |call: &str| {
         let (_, stop) = tokio::sync::watch::channel(false);
@@ -169,7 +172,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let admitted = write("made-for").await.unwrap();
     assert_eq!(admitted.made_for(), Some(&app));
     assert_eq!(admitted.conversation(), &source);
-    *holdings.0.lock().unwrap() = vec![AppRight::RecordsRead];
+    *holdings.0.lock().unwrap() = vec![PluginRight::RecordsRead];
     assert!(matches!(
         write("read-only").await,
         Err(ConversationError::NotFound)
@@ -223,7 +226,7 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         opened(&service, &provider, &source).await;
         let release_turn = hold_turn(&service, &provider, &source, "source-turn").await;
         let live = service.resolve(&source, &caller("capture")).await.unwrap();
-        let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+        let snapshot = live.agent.session().snapshot().await.unwrap();
         let lease = snapshot
             .lease
             .as_ref()
@@ -287,7 +290,7 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
                     .deletion()
                     .is_some());
                 assert_eq!(
-                    live.agent.active_execution_id().unwrap().as_str(),
+                    live.agent.state().running().cloned().unwrap().as_str(),
                     "source-turn"
                 );
                 Some(fence)
@@ -514,15 +517,15 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let first_turns = |worker: String| {
@@ -535,7 +538,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
                 )
                 .await
                 .unwrap();
-            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            let snapshot = live.agent.session().snapshot().await.unwrap();
             snapshot
                 .invocations
                 .iter()
@@ -578,13 +581,32 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     assert_eq!(refusal.tool, "create_thread");
     assert_eq!(refusal.reason.as_deref(), Some("access_above_caller"));
 
+    let elsewhere = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","where":"new"}),
+        )
+        .await;
+    let told = elsewhere["structuredContent"]["error"].as_str();
+    assert!(
+        told.is_some_and(|told| told.starts_with("place_refused")
+            && told.contains("needs access auto or full")
+            && told.ends_with("nothing was made")),
+        "{elsewhere}"
+    );
+    let refusal = audit.records.lock().unwrap().last().cloned().unwrap();
+    assert!(!refusal.allowed);
+    assert_eq!(refusal.reason.as_deref(), Some("place_refused"));
+    assert_eq!(refusal.policies, ["thread.start_elsewhere"]);
+
     let made = client
         .call(
             "create_thread",
-            json!({"requestId":"first","message":"first work","access":"ask"}),
+            json!({"requestId":"first","message":"first work","access":"ask","where":"here"}),
         )
         .await;
     assert_eq!(made["isError"], false, "{made}");
+    assert_eq!(made["structuredContent"]["where"], Value::Null);
     let worker = made["structuredContent"]["threadId"]
         .as_str()
         .unwrap()
@@ -607,7 +629,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .unwrap()
         .unwrap()
         .approval_mode(),
-        nessa_protocol::conversation::domain::ConversationApprovalMode::Ask
+        nessa_session_view::domain::ConversationApprovalMode::Ask
     );
 
     let identity = service
@@ -615,7 +637,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .await
         .unwrap();
     assert!(identity.ownership_known);
-    assert_eq!(identity.subagents[0].conversation_id, worker);
+    assert_eq!(identity.subagents[0].session_id, worker);
     let child = service
         .whoami(
             &ConversationId::new(&worker).unwrap(),
@@ -624,8 +646,8 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .await
         .unwrap();
     assert_eq!(child.delegated_by, Some(source.to_string()));
-    assert_eq!(child.root_conversation_id, worker);
-    assert!(child.parent_conversation_id.is_none());
+    assert_eq!(child.root_session_id, worker);
+    assert!(child.parent_session_id.is_none());
     let mut shared = caller("shared-identity");
     shared.person = Some(PrincipalId::new("guest").unwrap());
     let parent_view = service.whoami(&source, &shared).await.unwrap();
@@ -669,17 +691,12 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     let live_source = service.resolve(&source, &caller("idle")).await.unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
-            let snapshot = live_source
-                .agent
-                .session_manager()
-                .snapshot()
-                .await
-                .unwrap();
+            let snapshot = live_source.agent.session().snapshot().await.unwrap();
             if snapshot
                 .invocations
                 .iter()
                 .all(|record| record.result.is_some())
-                && live_source.agent.active_execution_id().is_none()
+                && live_source.agent.state().running().is_none()
             {
                 break;
             }
@@ -692,7 +709,9 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while live_source
             .agent
-            .active_execution_id()
+            .state()
+            .running()
+            .cloned()
             .is_none_or(|running| running.as_str() != "source-next-turn")
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -740,15 +759,15 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) = McpClient::connect(
         relay.clone(),
         digest.clone(),
@@ -798,7 +817,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let changed_passive = client.call("send_message",json!({"threadId":worker,"message":"different context","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(
         changed_passive["structuredContent"]["error"],
-        "idempotency_conflict"
+        "request_reused"
     );
     assert_eq!(
         *provider.executions.lock().unwrap(),
@@ -836,12 +855,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .resolve(&worker_id, &caller("author-check"))
         .await
         .unwrap();
-    let worker_snapshot = worker_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
     let note = worker_snapshot
         .notes
         .iter()
@@ -867,12 +881,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     })
     .await
     .unwrap();
-    let worker_snapshot = worker_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
     let sent_record = worker_snapshot
         .invocations
         .iter()
@@ -1079,7 +1088,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .resolve(&worker_id, &caller("verify-steer"))
         .await
         .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let recorded_steer = snapshot
         .invocations
         .iter()
@@ -1091,7 +1100,8 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     );
     assert!(
         live.agent
-            .queued_ids()
+            .queue()
+            .list()
             .await
             .iter()
             .any(|queued| queued.as_str() == steering_execution),
@@ -1142,17 +1152,14 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     // The fallback steer is ordinary queued work. Let it settle before reusing
     // this fixture's shared provider gate for a different source conversation.
     let steering_turn = ExecutionId::new(steering_execution).unwrap();
-    tokio::time::timeout(TURN_HOLD_HANG, async {
-        while super::super::turn_is_final(&live, &steering_turn).await != Some(true) {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("queued steering settles before another source uses the provider gate");
+    let steered = live.agent.turn(steering_turn.as_str()).await.unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, super::super::is_over(&steered))
+        .await
+        .expect("queued steering settles before another source uses the provider gate");
     // The sends above report back into the source. Let those land, so the
     // refusal below meets no other command of the same person.
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while service.inner.thread_reports.waiting() > 0 {
+        while service.inner.sending.thread_reports.waiting() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1172,10 +1179,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         )
         .await;
     assert_eq!(refused["isError"], true);
-    assert_eq!(
-        refused["structuredContent"]["error"],
-        "conversation_not_found"
-    );
+    assert_eq!(refused["structuredContent"]["error"], "session_not_found");
     // The same explicit logical request stays scoped to each tool command.
     let same_request_create = client
         .call(
@@ -1244,11 +1248,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .await
         .unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while other_live
-            .agent
-            .active_execution_id()
-            .as_ref()
-            .map(ExecutionId::as_str)
+        while other_live.agent.state().running().map(ExecutionId::as_str)
             != Some("other-source-turn")
         {
             tokio::task::yield_now().await;
@@ -1396,14 +1396,14 @@ async fn reports_until(
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
             let live = service.resolve(source, &caller("reports")).await.unwrap();
-            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            let snapshot = live.agent.session().snapshot().await.unwrap();
             let reports: Vec<_> = snapshot
                 .invocations
                 .iter()
                 .map(|record| record.request.user_message.text_str().to_owned())
                 .filter(|text| text.starts_with("[Thread report]"))
                 .collect();
-            if reports.len() >= count && service.inner.thread_reports.waiting() == 0 {
+            if reports.len() >= count && service.inner.sending.thread_reports.waiting() == 0 {
                 return reports;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1431,15 +1431,15 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -1487,7 +1487,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .resolve(&source, &caller("report-author"))
         .await
         .unwrap();
-    let parent_snapshot = parent.agent.session_manager().snapshot().await.unwrap();
+    let parent_snapshot = parent.agent.session().snapshot().await.unwrap();
     let report_turn = parent_snapshot
         .invocations
         .iter()
@@ -1551,7 +1551,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(service.inner.thread_reports.waiting(), 1);
+    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
     drop(release_worker);
     let reports = reports_after(&service, &source, 1, 2).await;
     assert_eq!(reports.len(), 2, "{reports:?}");
@@ -1567,7 +1567,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .await
         .unwrap()
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap();
@@ -1634,10 +1634,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !live_worker
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == dropped)
+            .any(|turn| turn.run() == dropped)
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1648,12 +1649,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .resolve(&source, &caller("inspect-pending-report"))
         .await
         .unwrap();
-    let pending_history = report_source
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let pending_history = report_source.agent.session().snapshot().await.unwrap();
     assert_eq!(
         pending_history
             .invocations
@@ -1667,7 +1663,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         3
     );
     assert_eq!(
-        service.inner.thread_reports.waiting(),
+        service.inner.sending.thread_reports.waiting(),
         1,
         "the owed request has not been reported as cancelled"
     );
@@ -1683,10 +1679,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert!(
         !live_worker
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .iter()
-            .any(|turn| turn.execution_id().as_str() == dropped),
+            .any(|turn| turn.run() == dropped),
         "{declined}"
     );
     let reports = reports_after(&service, &source, 1, 3).await;
@@ -1788,15 +1785,15 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -2030,13 +2027,14 @@ async fn settled_send(
     text: &str,
 ) {
     send(service, target, execution, text).await;
-    let turn = nessa_sdk::domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
+    let turn =
+        nessa_agent_domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let live = service.resolve(target, &caller("create")).await.unwrap();
             let settled = live
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .is_some_and(|snapshot| {
@@ -2085,15 +2083,15 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -2246,15 +2244,15 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let asking = |question: &str| {
@@ -2400,7 +2398,7 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     // Both asks are the chat's decisions, newest first: the second answered
     // by that message, naming its choice, and the first replaced by it.
     {
-        use nessa_protocol::conversation::view::OwnerDecisionOutcome;
+        use nessa_session_view::view::OwnerDecisionOutcome;
         let decisions = service
             .decisions(source.clone(), caller("decisions"))
             .await
@@ -2440,7 +2438,7 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
     service: &ConversationService,
     metadata: &S,
     source: &ConversationId,
-    ask: &nessa_protocol::conversation::view::OwnerAsk,
+    ask: &nessa_session_view::view::OwnerAsk,
 ) {
     use crate::application::ConversationSummaries;
     let _writes = service.inner.records.summary_writes().lock(source).await;
@@ -2448,10 +2446,7 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
     ConversationSummaries::record(
         metadata,
         source,
-        nessa_protocol::conversation::domain::ConversationSummary::after_asking(
-            kept.as_ref(),
-            ask.clone(),
-        ),
+        nessa_session_view::domain::ConversationSummary::after_asking(kept.as_ref(), ask.clone()),
         "default",
         None,
     )
@@ -2481,7 +2476,7 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
 #[tokio::test]
 async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() {
     use crate::application::SentFrom;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2516,7 +2511,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2618,13 +2613,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
 
     record_ask(&service, metadata.as_ref(), &source, &ask("d")).await;
     let live = service.resolve(&source, &caller("create")).await.unwrap();
-    let actor = live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap()
-        .invocations[0]
+    let actor = live.agent.session().snapshot().await.unwrap().invocations[0]
         .actor
         .clone();
     service
@@ -2634,14 +2623,12 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
             &source,
             &"d".repeat(32),
             crate::application::AnswerAttempt {
-                execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new(
+                execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new(
                     "never-taken",
                 )
                 .unwrap(),
                 actor,
-                settlement: nessa_protocol::conversation::view::Settlement::decided(
-                    DecisionActor::Pill,
-                ),
+                settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Pill),
             },
         )
         .await
@@ -2664,7 +2651,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
 #[tokio::test]
 async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
     use crate::application::SentFrom;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2699,7 +2686,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         steps: Vec::new(),
         assumptions: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2772,7 +2759,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
 #[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     use crate::application::{VoiceLeaseAuthority, VoiceRead, VoiceReadFailure};
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     use std::sync::atomic::{AtomicBool, Ordering};
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -2806,7 +2793,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2942,7 +2929,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
 #[tokio::test]
 async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
     use crate::application::ConversationSummaries;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2981,7 +2968,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -3184,7 +3171,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -3219,7 +3206,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -3276,7 +3263,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_access_request_is_nessas_card_with_the_agents_reason() {
-    use nessa_protocol::conversation::view::{RaisedAccess, ACCESS_APPROVE, ACCESS_DECLINE};
+    use nessa_session_view::view::{RaisedAccess, ACCESS_APPROVE, ACCESS_DECLINE};
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -3290,15 +3277,15 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let listed_id = source.to_string();
@@ -3656,7 +3643,7 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
     store.release.add_permits(1);
     assert_eq!(registering.await.unwrap(), ReportRegistration::Registered);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(service.inner.thread_reports.waiting(), 1);
+    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
     assert_eq!(
         store.pending().await.unwrap().len(),
         1,
@@ -3716,7 +3703,7 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
     service.turns_ended(&worker);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
-        service.inner.thread_reports.waiting(),
+        service.inner.sending.thread_reports.waiting(),
         1,
         "a turn not yet sent is not reported interrupted"
     );
@@ -3902,7 +3889,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     let (release_parent, stopped_execution, before_resume) = if resume_source {
         // Same service and process: suspension owes A, and the SDK admits B.
         // A made-up resumed-looking identifier cannot establish this relation.
-        let admission = service.inner.thread_admission.lock().await;
+        let admission = service.thread_admission(&parent).await;
         super::parent_stop::suspend_child_turn(&service, &provider, &parent, release_parent).await;
         // The existing host owner releases the suspended runner's slot without
         // declining its owed work. Keep this service and detached callback.
@@ -3936,39 +3923,33 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         let original = ExecutionId::new(source.execution()).unwrap();
         let owed = live
             .agent
-            .owed_turns()
+            .recovery()
+            .list()
             .await
             .into_iter()
-            .find(|turn| turn.execution_id() == &original)
+            .find(|turn| turn.run() == original.as_str())
             .unwrap();
         let (release, gate) = oneshot::channel();
-        let before_resume = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations;
+        let before_resume = live.agent.session().snapshot().await.unwrap().invocations;
         *provider.execution_gate.lock().unwrap() = Some(gate);
         let started = provider.execution_started.notified();
-        let Resumed::Continued(resumed) = live
+        let resumed = live
             .agent
-            .resume_turn(&owed, caller("canonical-resume").actor().unwrap())
+            .acting_as(caller("canonical-resume").actor().unwrap().into())
+            .recovery()
+            .resume(Resume::new(owed.id()))
             .await
-            .unwrap()
-        else {
-            panic!("the suspended original source must actually resume")
-        };
+            .unwrap();
         tokio::time::timeout(Duration::from_secs(10), started)
             .await
             .unwrap();
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         assert_eq!(
             resumed_turn_id(&history.invocations, &original),
-            Some(resumed.id().clone())
+            Some(ExecutionId::new(resumed.run()).unwrap())
         );
-        assert_ne!(resumed.id(), &original);
-        let successor = resumed.id().as_str().to_owned();
+        assert_ne!(resumed.run(), original.as_str());
+        let successor = resumed.run().to_owned();
         drop((admission, resumed, live));
         (release, successor, Some(before_resume))
     } else {
@@ -4069,10 +4050,10 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         .resolve(&parent, &caller("view-parent"))
         .await
         .unwrap();
-    assert!(parent_live.agent.owed_turns().await.is_empty());
+    assert!(parent_live.agent.recovery().list().await.is_empty());
     let before_later_source = parent_live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -4135,12 +4116,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         .await
         .unwrap();
     assert_eq!(fresh.execution(), "later-source-turn");
-    let history = parent_live
-        .agent
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap();
+    let history = parent_live.agent.session().snapshot().await.unwrap();
     let missing_source_denied =
         !source_chain_is_unstopped(fresh.execution(), Some(&before_later_source), &stopped);
     let fresh_source_allowed =
@@ -4197,7 +4173,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_stop() {
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     struct GovernAll;
     impl crate::application::PrincipalAdmission for GovernAll {
         fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
@@ -4245,7 +4221,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         background: None,
         steps: Vec::new(),
         asked_of: None,
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4285,15 +4261,15 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, _serving) =
         McpClient::connect(relay.clone(), digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -4308,7 +4284,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
         .unwrap()
         .to_owned();
 
-    let held = service.inner.thread_admission.clone().lock_owned().await;
+    let held = service.thread_admission(&source).await;
     let started = std::time::Instant::now();
     let waiting = client
         .call(
@@ -4316,20 +4292,14 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
             json!({"requestId":"second-create","message":"first work"}),
         )
         .await;
-    assert_eq!(
-        waiting["structuredContent"]["error"], "temporarily_unavailable",
-        "{waiting}"
-    );
+    assert_eq!(waiting["structuredContent"]["error"], "busy", "{waiting}");
     let sending = client
         .call(
             "send_message",
             json!({"threadId":worker,"message":"work","requestId":"worker-send"}),
         )
         .await;
-    assert_eq!(
-        sending["structuredContent"]["error"], "temporarily_unavailable",
-        "{sending}"
-    );
+    assert_eq!(sending["structuredContent"]["error"], "busy", "{sending}");
     assert!(started.elapsed() < Duration::from_secs(10 + 2));
     drop(held);
 
@@ -4347,7 +4317,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
 #[tokio::test]
 async fn spec_dset_010_explain_cedar_and_service_rules() {
     use crate::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
-    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, OwnerAsk, OwnerAskChoice};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4386,7 +4356,7 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4525,18 +4495,16 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         shown_at_ms: Some(1_000),
         ..ask.clone()
     };
-    let old_summary = nessa_protocol::conversation::domain::ConversationSummary::after_asking(
-        None,
-        old_ask.clone(),
-    )
-    .answering(
-        Some(&old_ask_id),
-        "Monday instead",
-        nessa_protocol::conversation::view::Settlement::decided(
-            nessa_protocol::conversation::view::DecisionActor::Pill,
-        ),
-        2_000,
-    );
+    let old_summary =
+        nessa_session_view::domain::ConversationSummary::after_asking(None, old_ask.clone())
+            .answering(
+                Some(&old_ask_id),
+                "Monday instead",
+                nessa_session_view::view::Settlement::decided(
+                    nessa_session_view::view::DecisionActor::Pill,
+                ),
+                2_000,
+            );
     ConversationSummaries::record(
         metadata.as_ref(),
         &source,
@@ -4559,10 +4527,8 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
 #[tokio::test]
 async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite() {
     use crate::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
-    use nessa_protocol::conversation::domain::ConversationSummary;
-    use nessa_protocol::conversation::view::{
-        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
-    };
+    use nessa_session_view::domain::ConversationSummary;
+    use nessa_session_view::view::{AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4612,7 +4578,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4770,7 +4736,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         &self,
         channel: &crate::domain::ChannelId,
         agent: nessa_types::agents::AgentId,
-        model: nessa_protocol::conversation::domain::ConversationModelId,
+        model: nessa_session_view::domain::ConversationModelId,
     ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
         self.inner.set_defaults(channel, agent, model)
     }
@@ -4781,34 +4747,6 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         on: bool,
     ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
         self.inner.set_coordinator_on(channel, on)
-    }
-
-    fn default_coordinator(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
-        if self.fail_list.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(ConversationError::Metadata) });
-        }
-        self.inner.default_coordinator(organization, owner)
-    }
-
-    fn set_default_coordinator_on(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        on: bool,
-    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
-        self.inner
-            .set_default_coordinator_on(organization, owner, on)
-    }
-
-    fn default_coordinator_of(
-        &self,
-        conversation: &ConversationId,
-    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
-        self.inner.default_coordinator_of(conversation)
     }
 
     fn channel_place(
@@ -4881,8 +4819,8 @@ async fn channel_lookup_harness() -> (
         ChannelParts, ChannelPath, ChannelResources,
     };
     use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4947,8 +4885,8 @@ async fn channel_lookup_harness() -> (
 }
 
 #[cfg(unix)]
-fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view::OwnerAsk {
-    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk {
+    use nessa_session_view::view::{AskUndo, OwnerAsk, OwnerAskChoice};
     OwnerAsk {
         assumptions: Vec::new(),
         ask_id: ask_id.to_owned(),
@@ -4984,7 +4922,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -5069,8 +5007,8 @@ async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fa
 async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure() {
     use crate::application::ConversationSummaries;
     use crate::domain::ChannelId;
-    use nessa_protocol::conversation::domain::ConversationSummary;
-    use nessa_protocol::conversation::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
+    use nessa_session_view::domain::ConversationSummary;
+    use nessa_session_view::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
 
     let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
         channel_lookup_harness().await;
@@ -5190,7 +5128,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 #[tokio::test]
 async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
     use crate::application::ConversationSummaries;
-    use nessa_protocol::conversation::domain::ConversationTitle;
+    use nessa_session_view::domain::ConversationTitle;
 
     let (
         _dir,
@@ -5294,11 +5232,11 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         ChannelParts, ChannelPath, ChannelResources,
     };
     use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{
+    use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationModelId, ConversationSummary,
     };
-    use nessa_protocol::conversation::view::{DecisionActor, Settlement};
+    use nessa_session_view::view::{DecisionActor, Settlement};
+    use nessa_types::agents::AgentId;
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");

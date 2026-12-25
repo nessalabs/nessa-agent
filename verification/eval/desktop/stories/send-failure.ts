@@ -50,33 +50,37 @@ export default story(
     let refusedCount = 0
     await page
       .context()
-      .routeWebSocket(/\/browser\/session$/, (socket: WebSocketRoute) => {
-        const server = socket.connectToServer()
-        socket.onMessage((message) => {
-          const frame: unknown =
-            typeof message === "string" ? safeParse(message) : undefined
-          if (
-            refusedCount < 2 &&
-            isRequest(frame) &&
-            frame.method === "conversation.send"
-          ) {
-            refusedCount += 1
-            socket.send(
-              JSON.stringify({
-                type: "res",
-                id: frame.id,
-                ok: false,
-                error: {
-                  code: "invalid_request",
-                  message: "simulated send refusal diagnostic",
-                },
-              }),
-            )
-            return
-          }
-          server.send(message)
-        })
-      })
+      .routeWebSocket(
+        /\/(?:browser\/session|connection)(?:\?|$)/,
+        (socket: WebSocketRoute) => {
+          const server = socket.connectToServer()
+          socket.onMessage((message) => {
+            const frame: unknown =
+              typeof message === "string" ? safeParse(message) : undefined
+            if (
+              refusedCount < 2 &&
+              isRequest(frame) &&
+              frame.method === "sessions.send"
+            ) {
+              refusedCount += 1
+              socket.send(
+                JSON.stringify({
+                  type: "res",
+                  id: frame.id,
+                  ok: false,
+                  error: {
+                    code: "invalid_request",
+                    message: "simulated send refusal diagnostic",
+                    applied: "no",
+                  },
+                }),
+              )
+              return
+            }
+            server.send(message)
+          })
+        },
+      )
 
     await page.reload()
     const row = chatRow(page, chatId).first()
@@ -109,7 +113,7 @@ export default story(
     const measured = await page.evaluate(
       ([unsentSel, msgSel]) => {
         const notice = document.querySelector(unsentSel)
-        const composer = document.querySelector("textarea")
+        const composer = document.querySelector("[data-composer-field]")
         if (!notice || !composer) return null
         const noticeBox = notice.getBoundingClientRect()
         const composerBox = composer.getBoundingClientRect()
@@ -147,7 +151,7 @@ export default story(
       () => refusedCount,
       (count) => count === 2,
       abort,
-      "retry click to re-attempt conversation.send",
+      "retry click to re-attempt sessions.send",
     )
     await waitFor(
       () => page.locator(UNSENT_ROW).count(),

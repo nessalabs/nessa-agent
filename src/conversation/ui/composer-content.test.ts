@@ -28,4 +28,19 @@ describe("composer content", () => {
     ])
     expect(fromEditor(toEditor([]))).toEqual([])
   })
+  it("sends a reference as the text it was typed as, whole with the text around it", () => {
+    const word = "https://github.com/nessalabs/nessa-agent/pull/2430"
+    const chip = { id: "c1", label: "nessa-agent #2430", textValue: word }
+    const text = `see ${word}, please`
+    expect(
+      fromEditor({
+        text,
+        parts: [
+          { type: "text", text: "see " },
+          { type: "chip", chip },
+          { type: "text", text: ", please" },
+        ],
+      }),
+    ).toEqual([{ type: "text", text }])
+  })
 })

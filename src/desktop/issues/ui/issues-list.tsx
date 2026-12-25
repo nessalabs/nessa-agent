@@ -3,7 +3,7 @@ import { boardGateway } from "../model/board-key"
 import { inNewTab, type OpenIssue } from "./open-issue"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import { ProviderMeta } from "./provider-cards"
-import type { IssueCard, ProviderBoardCard } from "@nessa/client"
+import type { IssueCard, ProviderBoardCard } from "@nessa/client/internal"
 import { groupLabels, type ListRow } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { selectGateway } from "../../workspace/adapters/store/selectors"
@@ -175,7 +175,7 @@ function ListRowView({
   computer: string | undefined
   card: IssueCard
 }) {
-  const age = useAge(card.updatedAt)
+  const age = useAge(card.updatedAtMs)
   return (
     <>
       <span className="issue-number">{card.number}</span>

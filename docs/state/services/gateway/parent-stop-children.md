@@ -9,7 +9,7 @@ summary: Stop reaches the owned threads that have history, and leaves out a
   lifetime whose conversation was never made or has no history yet instead of
   refusing.
 sources:
-  - crates/nessa-conversation/src/application/service/parent_stop.rs
+  - crates/nessa-conversation/src/application/service/ending/parent_stop.rs
   - crates/nessa-conversation/tests/conversation/parent_stop.rs
 diagramLinks: {}
 model:
@@ -43,11 +43,12 @@ Stop walks the parent's open lifetimes to find the turns its children are
 running. Turns are the history's fact, not the graph's: a lifetime with no
 conversation or no history has no turn to stop. Stop leaves it out the way
 it leaves out an erased one. It used to require both, and refused the whole
-Stop `conversation_not_found`, so the parent's turn kept running and every
+Stop `session_not_found`, so the parent's turn kept running and every
 later Stop was refused the same way.
 
-Leaving it out loses nothing. Stop selects under the thread admission lock,
-which creation holds too, so in a running gateway it never meets a creation
+Leaving it out loses nothing. Stop selects under its family's
+[thread admission lock](../../../design/agent-thread-tools.md#service-admission-order),
+which creation in that family holds too, so in a running gateway it never meets a creation
 half done. A thread left by a restart has no turn, and its first message
 comes from the parent's turn, which the captured Stop refuses.
 

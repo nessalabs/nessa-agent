@@ -44,7 +44,8 @@ function events(world: World): readonly ShareEvent[] {
       { type: "opened" as const, epoch },
       { type: "refused" as const, epoch, ended: false },
       { type: "refused" as const, epoch, ended: true },
-      { type: "closed" as const, epoch },
+      { type: "dropped" as const, epoch },
+      { type: "closed" as const, epoch, revoked: false },
     ]),
   ]
 }
@@ -60,11 +61,12 @@ function advance(step: Step) {
     if (event.type === "release") views[event.holder] = "none"
     for (const effect of effects) {
       if (effect.kind !== "tell") continue
-      views[effect.holder] = effect.news.type === "sessionOpened" ? "open" : "none"
+      const { type } = effect.news
+      views[effect.holder] =
+        type === "sessionOpened" ? "open" : type === "sessionDropped" ? "waiting" : "none"
     }
     const stale =
-      (event.type === "opened" || event.type === "refused" || event.type === "closed") &&
-      event.epoch !== before.epoch
+      event.type !== "want" && event.type !== "release" && event.epoch !== before.epoch
     return {
       share,
       views,
@@ -83,7 +85,7 @@ function advance(step: Step) {
 function told(world: World, holder: string): View {
   const { share } = world
   if (!share.holders.includes(holder)) return "none"
-  return share.phase === "open" ? "open" : share.phase === "opening" ? "waiting" : "none"
+  return share.phase === "open" ? "open" : share.phase === "none" ? "none" : "waiting"
 }
 
 const invariants = [
@@ -91,7 +93,9 @@ const invariants = [
   {
     name: "OpenOnlyWhileHeld",
     check: (world: World) =>
-      world.share.phase !== "open" || world.share.holders.length > 0,
+      world.share.phase === "none" ||
+      world.share.phase === "opening" ||
+      world.share.holders.length > 0,
   },
   {
     name: "EveryHolderKnowsItsSession",
@@ -153,6 +157,22 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
           : shareStep(state, event),
     ],
     [
+      "the last frame leaves a session that is reconnecting",
+      "OpenOnlyWhileHeld",
+      (state, event) =>
+        event.type === "release" && state.phase === "reconnecting"
+          ? [{ ...state, holders: state.holders.filter((h) => h !== event.holder) }, []]
+          : shareStep(state, event),
+    ],
+    [
+      "a frame is not told that its session dropped",
+      "EveryHolderKnowsItsSession",
+      (state, event) => {
+        const [next, effects] = shareStep(state, event)
+        return [next, event.type === "dropped" ? [] : effects]
+      },
+    ],
+    [
       "a frame that asks of an open session is never told",
       "EveryHolderKnowsItsSession",
       (state, event) =>
@@ -185,9 +205,9 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
   })
 
   it("[PLUGIN-019|test|on-again-gives-it-back] ends the app only when it is gone, since what is turned off can be turned on again", () => {
-    expect(issueEnds("app_not_installed")).toBe(true)
-    expect(issueEnds("app_requests_nothing")).toBe(false)
-    expect(issueEnds("temporarily_unavailable")).toBe(false)
+    expect(issueEnds("plugin_not_installed")).toBe(true)
+    expect(issueEnds("plugin_requests_nothing")).toBe(false)
+    expect(issueEnds("busy")).toBe(false)
     expect(issueEnds(undefined)).toBe(false)
   })
 })

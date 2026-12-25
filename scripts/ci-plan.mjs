@@ -71,71 +71,14 @@ import { join, relative, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { documentationOnly, inertPath } from "./documentation-only.mjs"
+import {
+  packageArguments,
+  packageGroups,
+  workspaceMembers,
+  workspacePackages,
+} from "./rust-packages.mjs"
 
-/**
- * The crates the Rust test and clippy steps of `local-auth` and
- * `windows-server-tests` list, in their order. The workflow keeps the same list
- * as its fallback for a missing answer; `ci-result.test.mjs` holds the two equal.
- */
-export const RUST_TEST_PACKAGES = [
-  "nessa-local-storage",
-  "nessa-auth",
-  "nessa-server",
-  "nessa-conversation",
-  "nessa-gateway",
-  "nessa-protocol",
-  "nessa-projection",
-  "nessa-types",
-  "nessa-catalog",
-  "nessa-client-core",
-  "nessa-device-client",
-  "nessa-sdk",
-  "nessa-timer",
-  "nessa-vault",
-  "nessa-cloud-contract",
-  "nessa-cloud-sealing",
-  "nessa-cloud-client-core",
-  "nessa-cloud-client",
-  "nessa-publish",
-  "nessa-publish-core",
-  "nessa-account-key-core",
-  "nessa-account-key",
-  "nessa-copies-core",
-  "nessa-copies",
-  "nessa-builders-core",
-  "nessa-builders",
-  "nessa-https-archives",
-  "nessa-artifacts",
-  "nessa-attachments",
-  "nessa-peer-gateways",
-  "nessa-mcp-authorization",
-  "nessa-webhooks",
-  "nessa-device-pairing",
-  "nessa-backup",
-  "nessa-telemetry",
-  "nessa-issues",
-  "nessa-docs",
-  "nessa-shared-docs-core",
-  "nessa-shared-docs",
-  "nessa-ssh-forward",
-  "nessa-host-core",
-  "nessa-login-shell",
-  "nessa-artifacts-core",
-  "nessa-auth-core",
-  "nessa-catalog-core",
-  "nessa-conversation-core",
-  "nessa-deployment-core",
-  "nessa-docs-core",
-  "nessa-egress-core",
-  "nessa-enterprise-core",
-  "nessa-issues-core",
-  "nessa-mcp-auth-core",
-  "nessa-projection-core",
-  "nessa-routing-core",
-  "nessa-sandbox-core",
-  "nessa-vault-core",
-  "nessa-hpke",
-]
+export const RUST_TEST_PACKAGES = packageGroups(workspacePackages()).tested
 
 /** The files API returns at most this many files; a list that long may be cut. */
 export const FILES_API_LIMIT = 3000
@@ -179,13 +122,6 @@ const PLATFORM_MODULE = new RegExp(
   `#\\[cfg(?:_attr)?\\s*\\([^\\]]*?\\b(?:${PLATFORM_WORDS})\\b[^\\]]*\\]\\s*((?:(?:#\\[[^\\]]*\\]|//[^\\n]*\\n)\\s*)*)(?:pub(?:\\([^)]*\\))?\\s+)?mod\\s+(\\w+)`,
   "g",
 )
-
-/** The `[[workspace]] members` of a root `Cargo.toml`. */
-export function workspaceMembers(rootManifest) {
-  const match = rootManifest.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m)
-  if (!match) throw new Error("the root Cargo.toml has no workspace members")
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1].replace(/\/+$/, ""))
-}
 
 /** A member manifest's package name and the paths of its path dependencies. */
 export function memberManifest(manifest) {
@@ -372,6 +308,12 @@ function planScope(files, graph, event) {
       if (member && path !== `${member.dir}/Cargo.toml`) {
         reached.add(member.name)
         reasons.push(`${path}: in ${member.name}`)
+        const fromOutside = `../${path.slice(path.indexOf(member.dir.split("/").at(-1)))}`
+        for (const reader of graph.members)
+          if (reader !== member && reader.text.includes(fromOutside)) {
+            reached.add(reader.name)
+            reasons.push(`${path}: read by ${reader.name}`)
+          }
         const platform = platformReason(member, path, file)
         if (platform) {
           platformTests = true
@@ -437,11 +379,6 @@ export function planChange(files, graph, { event = "pull_request", schedule = ""
     stressShards:
       scope.code && STRESS_EVENTS.includes(event) ? stressShards(STRESS_SHARDS) : [],
   }
-}
-
-/** `-p a -p b`, the form the workflow's cargo commands take. */
-export function packageArguments(names) {
-  return names.map((name) => `-p ${name}`).join(" ")
 }
 
 /** The `$GITHUB_OUTPUT` lines for a plan. */
@@ -535,15 +472,13 @@ function memberSources(root, dir) {
 
 /** Read the workspace from a checkout. */
 export function readWorkspace(root) {
-  const members = workspaceMembers(readFileSync(join(root, "Cargo.toml"), "utf8")).map(
-    (dir) => ({
-      dir,
-      manifest: readFileSync(join(root, dir, "Cargo.toml"), "utf8"),
-      ...(statSync(join(root, dir)).isDirectory()
-        ? memberSources(root, dir)
-        : { text: "" }),
-    }),
-  )
+  const members = workspaceMembers(root).map((dir) => ({
+    dir,
+    manifest: readFileSync(join(root, dir, "Cargo.toml"), "utf8"),
+    ...(statSync(join(root, dir)).isDirectory()
+      ? memberSources(root, dir)
+      : { text: "" }),
+  }))
   return workspaceGraph(members)
 }
 

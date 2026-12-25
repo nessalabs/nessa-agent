@@ -114,6 +114,9 @@ impl DeadlineStream {
     pub(crate) fn complete_frame(&mut self) {
         self.partial_deadline = None;
     }
+    pub(crate) fn is_mid_frame(&self) -> bool {
+        self.partial_deadline.is_some()
+    }
     pub(crate) fn note_partial(&mut self) -> Result<(), GatewayError> {
         if self.partial_deadline.is_none() {
             if let Some((_, frame_ms)) = self.poll {

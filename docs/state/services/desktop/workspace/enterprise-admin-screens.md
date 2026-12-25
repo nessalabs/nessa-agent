@@ -26,9 +26,9 @@ diagramLinks: {}
 # Join an enterprise and run its people in Settings
 
 Section 7 of `docs/design/enterprise-layer/contracts.md` names the product
-methods: `enterprise.inspectInvite` and `enterprise.join` for an organization
-admin, `enterprise.invite`, `enterprise.invites`, `enterprise.withdrawInvite`,
-`enterprise.admins`, `enterprise.admins.set` and `enterprise.people` for an
+methods: `enterprise.getInvite` and `enterprise.join` for an organization
+admin, `enterprise.createInvite`, `enterprise.listInvites`, `enterprise.revokeInvite`,
+`enterprise.admins`, `enterprise.setAdmins` and `enterprise.listPeople` for an
 enterprise admin. The window talks to them through the `EnterpriseAdmin` port,
 whose types the desktop owns; the gateway adapter for each method arrives with
 that method's backend (ENT-2d, ENT-3). Until then no adapter is provided and
@@ -39,9 +39,9 @@ its screen and shows no error.
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| The invite's enterprise, organization, origin and fingerprint | the gateway (`enterprise.inspectInvite`, no network) | shows them; never derives the fingerprint |
+| The invite's enterprise, organization, origin and fingerprint | the gateway (`enterprise.getInvite`, no network) | shows them; never derives the fingerprint |
 | Whether a join happened | the gateway (`enterprise.join`) | closes the dialog and reads the status again |
-| The invite token and its fingerprint after `enterprise.invite` | the gateway | shows both once, with Copy |
+| The invite token and its fingerprint after `enterprise.createInvite` | the gateway | shows both once, with Copy |
 | Who the admins are, the invites, the people | the gateway's held view and authority | shows the answer; rereads after a change |
 | Which call's answer counts | `adminCall` / `joinFlow` (numbered versions) | an answer for any other version is dropped |
 | The revision, the sign-in token | the adapter | the port takes only the change |
@@ -84,7 +84,7 @@ stateDiagram-v2
 
 ## Verification
 
-`[ENTORG-028|property|one-call-at-a-time]` and `[ENTORG-029|property|join-review-before-join]`
+`[ENTORG-032|property|one-call-at-a-time]` and `[ENTORG-029|property|join-review-before-join]`
 walk every order of events up to four to five steps against these charts; each fails
 when a stale answer is applied or a start replaces a call in flight.
 `admin-sections.test.tsx` covers each screen with a fake port, including a

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import script from "virtual:nessa-page-client"
 import { describe, expect, it, vi } from "vitest"
-import type { NessaPage } from "@nessa/client"
+import type { NessaPage } from "@nessa/client/internal"
 import { sandboxedDocument } from "../ui/sandboxed-document-frame"
 
 function openPage(theme: "light" | "dark") {
@@ -34,13 +34,21 @@ describe("the client as a page is given it", () => {
     expect(nessa.theme).toBe("dark")
     expect(nessa.context).toBeUndefined()
     expect(posted).toEqual([])
-    void nessa.client.appRecords.list()
+    void nessa.client.records.list()
     expect(posted).toEqual([
       expect.objectContaining({
         method: "nessa/call",
-        params: { method: "record.list", params: {} },
+        params: { method: "records.list", params: {} },
       }),
     ])
+  })
+
+  it("[CALL-009|test|page-size] stays under its limit", () => {
+    expect(new TextEncoder().encode(script).length).toBeLessThan(515_000)
+  })
+
+  it("[CALL-009|test|page-has-no-node] opens no socket", () => {
+    expect(script).not.toMatch(/\bWebSocket\(|\bprocess\.env\b/u)
   })
 
   it("[PAGECLIENT-001|test|script-cannot-end-early] leaves the page's own markup whole after it", () => {

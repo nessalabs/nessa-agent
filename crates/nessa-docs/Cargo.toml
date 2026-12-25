@@ -10,7 +10,8 @@ description = "Live documents: one session per open Markdown document merges, sa
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-docs-core = { path = "../nessa-docs-core" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sync = { workspace = true, features = ["yrs"] }
 nessa-timer = { path = "../nessa-timer" }

@@ -2,21 +2,20 @@
 
 use super::*;
 use crate::application::environment::{LeaseHold, LeaseRelease};
+use crate::application::StopCause;
 use crate::infrastructure::DurableOwnershipAudit;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeasePhase};
+use nessa_agent_domain::agent_execution::subagents::{
+    HostActor, Initiator, LifetimeCause, LifetimeState,
+};
+use nessa_agent_engine::agent_execution::subagents::CloseCommand;
+use nessa_agent_ports::agent_execution::commands::{
     CreationBinding, CreationFuture, CreationReceipt, CreationStage, CreationStorage,
     CreationStorageLease, MutationReceipt,
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::subagents::{
-    CloseCommand, LiveRoom, OwnershipFailure, OwnershipStore,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseEndCause, LeasePhase};
-use nessa_sdk::domain::agent_execution::subagents::{
-    HostActor, Initiator, LifetimeCause, LifetimeState,
-};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::subagents::{LiveRoom, OwnershipFailure, OwnershipStore};
+use nessa_session_view::view::ConversationMessageStatus;
 use std::collections::HashSet;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicUsize;
@@ -211,7 +210,7 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
     let output = std::fs::File::create(&log).unwrap();
     let error = output.try_clone().unwrap();
     let mut process = AcceptedCrashChild(Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "application::service::mutation::tests::parent_stop::owned_recovery::accepted_child_crash_probe", "--ignored", "--nocapture"])
+        .args(["--exact", "application::service::sending::mutation::tests::parent_stop::owned_recovery::accepted_child_crash_probe", "--ignored", "--nocapture"])
         .env("NESSA_ACCEPTED_CHILD_CRASH_ROOT", &root)
         .env("NESSA_CHILD_CRASH_PREFIX", if attempted { "attempted" } else { "accepted" })
         .stdout(Stdio::from(output)).stderr(Stdio::from(error)).spawn().unwrap());
@@ -511,7 +510,7 @@ async fn closing_recovery_after_rebind(withheld: bool) {
             assert!(failures
                 .iter()
                 .any(|(target, error)| target == &id.to_string()
-                    && matches!(error, AgentError::CleanupUncertain)));
+                    && error.first() == &StopCause::Unreleased));
         }
         drop(service);
         storage.shutdown().await.unwrap();
@@ -663,7 +662,7 @@ async fn detaching(service: &ConversationService, target: &ConversationId) {
         panic!("the conversation is open");
     };
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })

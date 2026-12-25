@@ -14,7 +14,7 @@ Sources, each quoted where a rule below rests on it:
   "The secret | the first answer to the issue request, only | Settings shows
   it once; Done forgets it"; "so the program sees only what its key allows
   and only its own chats, never the person's"; "Revoke sends
-  `credential.revoke`. The gateway ends the key's sessions, and the
+  `credentials.revoke`. The gateway ends the key's sessions, and the
   program's next request is refused with `credential_revoked`."
 
 ## Observations and assumptions

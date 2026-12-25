@@ -1,7 +1,7 @@
 ---- MODULE AdmissionAnswers ----
 \* What one session hears when its admission fails, on the two surfaces that
 \* read the same session: a window's request and a subscription (such as
-\* `pairing.waiting`).
+\* `pairings.waitingChanged`).
 \*
 \* Owners, one fact each:
 \*  - the session store and Cedar own whether the session is good; when they
@@ -11,7 +11,7 @@
 \*  - `AccessError::refusal` owns which errors stand and which pass: it is
 \*    the one classifier, and every admission reads it;
 \*  - each surface owns only what it does with the code it is answered:
-\*    `temporarily_unavailable` waits and asks again, `unauthorized` signs the
+\*    `busy` waits and asks again, `not_signed_in` signs the
 \*    window out or ends the subscription.
 EXTENDS Naturals
 
@@ -25,7 +25,7 @@ Errors == {"none", "Unavailable", "StaleRevision", "CredentialRevoked"}
 Views == {"live", "waiting", "signedOut"}
 
 \* Implementation switches. Each negative control turns one off.
-MomentaryAnswersWait == TRUE \* a store that cannot answer is temporarily_unavailable
+MomentaryAnswersWait == TRUE \* a store that cannot answer is busy
 OneClassifier == TRUE        \* every admission asks the same classifier
 
 \* The error admission meets now. The store is asked first, so a store that
@@ -46,8 +46,8 @@ MomentaryFor(s, e) ==
 
 Code(s, e) ==
     IF e = "none" THEN "ok"
-    ELSE IF MomentaryAnswersWait /\ MomentaryFor(s, e) THEN "temporarily_unavailable"
-    ELSE "unauthorized"
+    ELSE IF MomentaryAnswersWait /\ MomentaryFor(s, e) THEN "busy"
+    ELSE "not_signed_in"
 
 Init ==
     /\ authority = "up"
@@ -78,7 +78,7 @@ Ask(s) ==
        IN /\ seen' = [seen EXCEPT ![s] = e]
           /\ view' = [view EXCEPT ![s] =
                  IF c = "ok" THEN "live"
-                 ELSE IF c = "temporarily_unavailable" THEN "waiting"
+                 ELSE IF c = "busy" THEN "waiting"
                  ELSE "signedOut"]
     /\ UNCHANGED <<authority, cred>>
 

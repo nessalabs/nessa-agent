@@ -6,7 +6,10 @@
  * each gateway's chats open in. `guestReaches` (`@nessa/client`) owns every
  * reach's own loop; this keeps the window's side of it.
  */
-import type { ConversationSummary as ConversationRow, ShareApi } from "@nessa/client"
+import type {
+  SessionSummary as ConversationRow,
+  ShareOffersListResult,
+} from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
   offeredGateways,
@@ -29,8 +32,6 @@ import {
   type SharesRead,
 } from "../model/shares"
 
-type ShareOffersResult = Awaited<ReturnType<ShareApi["offers"]>>
-
 /** One reach's view, as `guestReaches` tells it. */
 export interface ReachView<S> {
   readonly shown: ReachShown
@@ -39,7 +40,7 @@ export interface ReachView<S> {
 
 /** The reaches the window runs, over one organization. */
 export interface Reaches {
-  read(offers: ShareOffersResult): void
+  read(offers: ShareOffersListResult): void
   stop(): Promise<void>
 }
 
@@ -51,7 +52,7 @@ export interface ReachOrganization<S> {
    */
   readonly id: string
   readonly organizationId: string
-  offers(): Promise<ShareOffersResult>
+  offers(): Promise<ShareOffersListResult>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
 }
@@ -72,7 +73,6 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
-  /** The chats of one project the gateway shares with the person (`share.chats`). */
   chats(
     session: S,
     channelId: string,
@@ -167,7 +167,7 @@ export function reachedGateways<S, W extends GuestSource>(
   let ending = false
   let pages = RECEIVED_PAGES
   let running: { id: string; reaches: Reaches } | undefined
-  const sessions = new Map<string, S>()
+  const signedIn = new Map<string, S>()
   const sources = new Map<
     string,
     { route: number; source: W; off: () => void; entry: ReachedEntry<W> }
@@ -180,7 +180,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const newestAsked = new Map<string, number>()
 
   const liveSession = (gatewayKey: string): S | undefined => {
-    const session = sessions.get(gatewayKey)
+    const session = signedIn.get(gatewayKey)
     return held.get(gatewayKey)?.shown === "live" &&
       session !== undefined &&
       ports.open(session)
@@ -324,8 +324,8 @@ export function reachedGateways<S, W extends GuestSource>(
   const changed =
     (id: string) => (gatewayKey: string, view: ReachView<S> | undefined) => {
       if (running?.id !== id) return
-      if (view?.session === undefined) sessions.delete(gatewayKey)
-      else sessions.set(gatewayKey, view.session)
+      if (view?.session === undefined) signedIn.delete(gatewayKey)
+      else signedIn.set(gatewayKey, view.session)
       if (view === undefined) return
       set(reachedShown(held, gatewayKey, view.shown))
       if (view.shown === "live") ask(gatewayKey)
@@ -335,7 +335,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const letGo = async () => {
     const was = running
     running = undefined
-    sessions.clear()
+    signedIn.clear()
     if (held.size > 0) set(new Map())
     await was?.reaches.stop()
   }
@@ -344,7 +344,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const restart = async () => {
     const was = running
     running = undefined
-    sessions.clear()
+    signedIn.clear()
     set(reachedRestarted(held, () => ++generations))
     await was?.reaches.stop()
   }
@@ -378,7 +378,7 @@ export function reachedGateways<S, W extends GuestSource>(
     set(
       reachedOffers(
         held,
-        offeredGateways(organization.organizationId, offers.offers),
+        offeredGateways(organization.organizationId, offers.items),
         () => ++generations,
       ),
     )

@@ -1,8 +1,4 @@
-import {
-  NessaConversationMutationError,
-  NessaRpcError,
-  type ConversationView,
-} from "@nessa/client"
+import { NessaRpcError, type SessionView } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"
@@ -53,7 +49,7 @@ learnFixtureAgents()
 gateway.agentsCatalog = fixtureListing
 changeFeatures({ kind: "mode", mode: "advanced" })
 
-type Turn = ConversationView["messages"][number]
+type Turn = SessionView["messages"][number]
 
 function turn(
   turn: number,
@@ -63,7 +59,7 @@ function turn(
 ): Turn {
   return {
     turn,
-    executionId: `turn-${turn}`,
+    turnId: `turn-${turn}`,
     userText,
     status,
     attachments: [],
@@ -89,24 +85,24 @@ const first = turn(
   running ? "Checking the changes." : "The release notes cover the latest changes.",
 )
 const atMs = now()
-const afterExecutionId = first.executionId
-const handoffs: ConversationView["handoffs"] = [
+const afterTurnId = first.turnId
+const handoffs: SessionView["handoffs"] = [
   { handoffId: "fork", kind: "fork", atMs, omittedTurns: 1 },
   {
     handoffId: "switch",
     kind: "switch",
     atMs,
-    afterExecutionId,
+    afterTurnId,
     from: { agent: "codex", model: "gpt-5.6-sol" },
     to: current,
   },
-  { handoffId: "restart", kind: "restart", atMs, afterExecutionId, to: current },
+  { handoffId: "restart", kind: "restart", atMs, afterTurnId, to: current },
 ]
 
 async function teamChannel() {
   const ownerId = "g_design"
-  const { channelId } = await gateway.client.channels.create({
-    requestId: "team",
+  const { projectId } = await gateway.createChannel({
+    requestId: "team-channel",
     name: "Design",
     owner: { kind: "group", id: ownerId },
     coordinator: false,
@@ -120,10 +116,10 @@ async function teamChannel() {
     ...current,
     approvalMode: "ask",
     connectorIds: [],
-    boundConversations: 1,
+    boundSessions: 1,
   })
   gateway.profileBindings.set(sessionId, profileId)
-  return channelId
+  return projectId
 }
 
 const ask = {
@@ -139,7 +135,7 @@ const ask = {
 }
 const messages = state === "outcomes" ? outcomes : [first]
 const title = state === "outcomes" ? "Turn outcomes" : "Release notes"
-const channelId = team ? await teamChannel() : undefined
+const projectId = team ? await teamChannel() : undefined
 gateway.rows.set(
   sessionId,
   row(sessionId, {
@@ -147,7 +143,7 @@ gateway.rows.set(
     running,
     preview: messages.at(-1)?.userText,
     updatedAtMs: now(),
-    channelId,
+    projectId,
     ...(asks ? { ask } : {}),
   }),
 )
@@ -171,15 +167,9 @@ if (state === "switching") gateway.once("switchAgent", () => new Promise(() => {
 
 if (team || state === "retry" || state === "send-failure") {
   gateway.once("send", async () => {
-    throw new NessaConversationMutationError(
-      sessionId,
-      "action",
-      "message",
-      state === "send-failure"
-        ? new NessaRpcError("submission_unresolved", "Submission unresolved")
-        : new NessaRpcError("selection_changed", "Selection changed"),
-      async () => {},
-    )
+    throw state === "send-failure"
+      ? new NessaRpcError("submission_unresolved", "Submission unresolved")
+      : new NessaRpcError("selection_changed", "Selection changed")
   })
 }
 if (approval) {
@@ -213,7 +203,7 @@ function issueWithQuestion() {
     projectId: "default",
     title,
     status: "working",
-    lead: { threadId: sessionId, startedAt: now() },
+    lead: { sessionId, startedAtMs: now() },
   })
   issues.touch(issue.issueId, {
     question: { body: ask.question, decisionId: ask.askId },
@@ -229,7 +219,7 @@ const dependencies = createDesktopDependencies({
 const store = makeDesktopStore(dependencies)
 store.dispatch(followWorkspace())
 await store.dispatch(loadWorkspace())
-if (channelId) store.dispatch(selectChannel({ channelId }))
+if (projectId) store.dispatch(selectChannel({ channelId: projectId }))
 store.dispatch(openSession({ sessionId }))
 
 const root = document.getElementById("root")

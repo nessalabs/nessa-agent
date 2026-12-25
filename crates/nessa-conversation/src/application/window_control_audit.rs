@@ -6,9 +6,9 @@
 //! window said, or why it was never asked. A refusal by policy is recorded
 //! too, so the audit shows each attempt, allowed or not.
 use super::{ConversationCaller, ConversationFuture};
-use crate::domain::WindowAction;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_workspace_windows::WindowAction;
 
 /// Who asked: an agent's tool call, acting as the person whose turn it is,
 /// or the person's own session (a CLI, an MCP client of the gateway).

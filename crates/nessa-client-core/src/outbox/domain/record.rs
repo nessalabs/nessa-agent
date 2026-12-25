@@ -12,7 +12,7 @@ pub struct PhoneRecord {
     successor: Option<PhoneCommandId>,
 }
 impl PhoneRecord {
-    /// A draft. `conversation.send` has not been asked.
+    /// A draft. `sessions.send` has not been asked.
     pub(crate) fn held(intent: PhoneIntent) -> Self {
         Self {
             intent,
@@ -47,7 +47,7 @@ impl PhoneRecord {
     pub fn outcome(&self) -> PhoneOutcome {
         self.outcome
     }
-    /// How many `conversation.send` calls this foreground budget has made.
+    /// How many `sessions.send` calls this foreground budget has made.
     pub fn sends(&self) -> u8 {
         self.sends
     }

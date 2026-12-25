@@ -100,8 +100,8 @@ function makeTeamsGateway(orgName: string): TeamsGateway {
     list: vi.fn(async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: orgName, memberCount: 2 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: orgName, memberCount: 2 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     })),
     people: vi.fn(async () => [
@@ -567,7 +567,7 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
     expect(source?.isEnabling?.("claude")).toBe(true)
     await act(async () => {
-      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, agents: [] })
+      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, items: [] })
       await freshOp
     })
     await flush()

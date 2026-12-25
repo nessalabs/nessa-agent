@@ -1,48 +1,32 @@
-//! The gateway's connection to each configured MCP server for each harness
-//! session (ADR 344), composed before any agent is built.
-//!
-//! ```text
-//! AgentsConfig.mcpServers ──LaunchSettings::launch_set──▶ McpServers: the live set (each started by the gateway)
-//!                                 │ configured(), read at each provider open and each hello
-//!                                 ├──▶ StandIns: <this executable> mcp-relay <socket> <name> <keyed digest>
-//!                                 │             ──▶ every agent's session/new (AcpConfig.mcp_servers)
-//!                                 ├──▶ Relay: admits a stand-in against the digests now
-//!                                 ├◀── McpServerSettings::edit replaces it after each publish (`settings`)
-//!                                 └──▶ McpServerInspector: open_once for mcpServers.inspect (`settings`)
-//! ```
-//!
-//! Arrows are what each is built from. The digest is keyed with a secret
-//! minted for this process ([`ConfigurationKey`]), which the stand-ins and
-//! the relay share, and the stored servers' revision with it. On Unix the relay is composed even
-//! with no server configured, so a set replaced later reaches the next open.
-//! A relay socket that cannot be bound leaves MCP servers off for this run,
-//! logged: an agent is never handed a server directly instead, because then
-//! its calls and an app's would reach different sessions.
 use super::agent::{agent_search_path, AgentsConfig};
+use super::mcp_transport_authorization::TransportAuthorization;
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};
 use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, McpAppAudit};
-use crate::conversation::infrastructure::CedarAppCallPolicyEvaluator;
 use crate::core::RunError;
 use crate::mcp_servers::{
     application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
     domain::{relay_arguments, ConfigurationKey},
     infrastructure::{
-        bind, built_in_digest, launch_digest, team_digest, BoundRelay, ConfigCheck, ConfigFiles,
-        ConfigJsonStore, ConversationGrants, DurableMcpServerAudit, LaunchSettings, LiveMcpServers,
-        McpServerInspector, OsConfigFiles, OsTokens, Relay, ResourceTicketStore, TeamSlot,
-        TicketEvent, TokenSource,
+        built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
+        ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
+        ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
     },
 };
-use crate::product::mcp_servers::list_fits;
 use crate::timer::clock;
+use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
+use nessa_conversation_local::mcp_servers::{
+    DurableMcpServerAudit, OsConfigFiles, ReqwestExchange,
+};
+use nessa_conversation_stores::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_deployment::SlotId;
+use nessa_gateway_work::mcp_servers::list_fits;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
-    TransportAuthorization,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::mcp_servers::NoAuthorization;
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
     clock::RuntimeClock,
     mcp::McpServers,
@@ -132,11 +116,13 @@ impl McpComposition {
         self.context_drop_recorder = Some(AuditRecorder {
             what: "context drops",
             stop,
-            task: tokio::spawn(crate::conversation::infrastructure::audit_context_drops(
-                drops, audit, stopping,
-            )),
+            task: tokio::spawn(
+                nessa_conversation_stores::infrastructure::audit_context_drops(
+                    drops, audit, stopping,
+                ),
+            ),
         });
-        Arc::new(dropped)
+        Arc::new(nessa_conversation_stores::infrastructure::ContextDropReports(dropped))
     }
 }
 
@@ -313,8 +299,7 @@ impl StandIns {
             .filter(|server| !server.person_credentials())
             .cloned()
             .collect();
-        let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
-            .saturating_sub(built_in.len());
+        let room = nessa_sdk::acp::sessions::MAX_MCP_SERVERS.saturating_sub(built_in.len());
         let offered: Vec<_> = team.iter().collect();
         if offered.len() > room {
             tracing::warn!(
@@ -447,11 +432,8 @@ pub(super) async fn compose(
     servers
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    if let Some(http) = crate::mcp_servers::infrastructure::ReqwestExchange::new() {
-        servers.set_remote_transport(
-            Arc::new(http),
-            Arc::new(nessa_sdk::infrastructure::mcp::NoAuthorization),
-        );
+    if let Some(http) = ReqwestExchange::new() {
+        servers.set_remote_transport(Arc::new(http), Arc::new(NoAuthorization));
     } else {
         tracing::error!("remote MCP is unreachable this run: the HTTP client could not be built");
     }
@@ -493,14 +475,14 @@ pub(super) async fn compose(
             return Ok(None);
         }
     };
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     agents.mcp_stand_ins = McpServerList::read_from(Arc::new(stand_ins));
     agents.stand_ins = StandInSessions::granted_by(Arc::new(grants.clone()));
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
         relay: Arc::new(
             built_in.into_iter().fold(
-                Relay::new(servers.clone(), grants, key.clone())
+                Relay::new(Arc::new(servers.clone()), grants, key.clone())
                     .with_team(team.clone())
                     .with_runs(runs),
                 |relay, server| relay.with_built_in(server),
@@ -618,11 +600,11 @@ fn manage_over(
             Arc::new(store),
             Arc::new(server_audit),
             Arc::new(LiveMcpServers::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
             )),
             Arc::new(McpServerInspector::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
                 Arc::new(RuntimeClock::new()),
             )),

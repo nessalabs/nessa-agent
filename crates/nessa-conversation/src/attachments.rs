@@ -10,6 +10,8 @@ use crate::{
     },
     domain::ConversationRefusal,
 };
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_attachments::{
     application::{
         AttachmentService, ConversationOwnership, HeldReadError, HeldReads, Ownership,
@@ -18,9 +20,7 @@ use nessa_attachments::{
     domain::{Attachment, MediaType},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::prompts::ImageReference;
+use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 /// What a conversation holds, answered by the attachment service, and its
@@ -39,7 +39,7 @@ impl ConversationAttachments for ConversationHolds {
         &'a self,
         organization: &'a OrganizationId,
         conversation: &'a ConversationId,
-        file: &'a nessa_sdk::domain::agent_execution::prompts::UploadedFileReference,
+        file: &'a nessa_agent_domain::agent_execution::prompts::UploadedFileReference,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move {
             let media = MediaType::parse(file.media_type().as_str())

@@ -19,6 +19,7 @@ import {
 } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
+import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
@@ -61,7 +62,7 @@ const preloadAfterMs = 1500
 function usePreloadedSurfaces() {
   useEffect(() => {
     const timer = window.setTimeout(
-      () => void preloadInTurn(everySurface()),
+      () => void preloadInTurn([composerEditorSurface, ...everySurface()]),
       preloadAfterMs,
     )
     return () => window.clearTimeout(timer)
@@ -175,7 +176,7 @@ export function DesktopWindow({
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const { listing, mountedApps } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
-    () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
+    () => (listing.kind === "ready" ? mountedApps.map((app) => app.pluginId) : undefined),
     [listing.kind, mountedApps],
   )
   const appPaneViews = useMemo(

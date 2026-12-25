@@ -20,6 +20,7 @@ nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sandbox-core = { path = "../nessa-sandbox-core" }
 nessa-sql = { path = "../nessa-sql" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "query"] }
@@ -39,6 +40,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-sandbox = { path = ".", features = ["contract-tests"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

@@ -1,15 +1,5 @@
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 
-/**
- * Sharing a project, a chat or an issue with a person or a team, as the
- * window holds it: what the gateway last answered (`share.list`,
- * `share.received`, `share.candidates`) and the words a person reads for it.
- * The gateway owns every rule: who may share, whether a share lands, what
- * the person it is shared with may do. Whether a share has ended is the
- * gateway's clock, sent beside the shares (`nowMs`), never this window's.
- */
-
-/** The most pages of `share.received` one read walks (32 shares each). */
 export const RECEIVED_PAGES = 8
 
 /** What a share lets its person do; each allows what the ones before it do. */
@@ -30,7 +20,7 @@ export interface ShareSubject {
 
 /** The work a share is on. */
 export interface SharedWork {
-  readonly kind: "channel" | "conversation" | "issue"
+  readonly kind: "project" | "session" | "issue"
   readonly id: string
 }
 
@@ -66,7 +56,6 @@ export interface CandidateOrganization {
   readonly name: string
 }
 
-/** A person of the organization, as `share.candidates` lists them. */
 export interface CandidatePerson {
   readonly id: string
   readonly name: string
@@ -74,7 +63,6 @@ export interface CandidatePerson {
   readonly organization?: CandidateOrganization
 }
 
-/** A team of the organization, as `share.candidates` lists it. */
 export interface CandidateTeam {
   readonly id: string
   readonly name: string
@@ -214,13 +202,6 @@ export function endFromDateField(value: string): number | undefined {
 }
 
 /**
- * What the person it is shared with may do with a piece of work, by the
- * shares the newest `share.received` answer lists for it: the most any of
- * them that has not ended gives. A chat in a shared project is reached by
- * the project's shares too. `undefined` when none reaches it. This is what
- * the view offers; the gateway admits every step itself.
- */
-/**
  * Whether a received share still reaches anything: not ended, and its work
  * still exists (the gateway names an owner only for work it still holds).
  * The one test every reading of what is shared with the person uses.
@@ -240,7 +221,7 @@ export function offeredAccess(
     const reaches =
       sameWork(share.work, work) ||
       (project !== undefined &&
-        share.work.kind === "channel" &&
+        share.work.kind === "project" &&
         share.work.id === project)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best)) best = share.access
@@ -269,20 +250,13 @@ export function receivedWork(read: SharesRead): readonly Share[] {
   return [...rows.values()]
 }
 
-/**
- * The share that gives the person the most on one piece of work, by the
- * newest `share.received` answer: a share on the work itself, or, for a
- * chat, a share on the project it leads. Ended shares give nothing.
- */
 export function reachingShare(read: SharesRead, work: SharedWork): Share | undefined {
   let best: Share | undefined
   for (const share of read.shares) {
     if (!inForce(share)) continue
     const reaches =
       sameWork(share.work, work) ||
-      (work.kind === "conversation" &&
-        share.work.kind === "channel" &&
-        share.lead === work.id)
+      (work.kind === "session" && share.work.kind === "project" && share.lead === work.id)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best.access)) best = share
   }
@@ -297,21 +271,14 @@ export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly owner?: ShareSubject
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
-  /** The chat's summary, when a shared project's `share.chats` listed it. */
   readonly row?: Row
 }
 
-/**
- * One chat of a shared project, as `share.chats` answered it: the model reads
- * only which chat it is and its title, and carries the rest of the row as it
- * came.
- */
 export interface SharedChatRow {
-  readonly conversationId: string
+  readonly sessionId: string
   readonly title?: string | null
 }
 
-/** One shared project's chats, as the newest `share.chats` answer the window took. */
 export interface ProjectChatsRead<Row extends SharedChatRow = SharedChatRow> {
   /** Which read this is, counted by the window: a later one is newer. */
   readonly seq: number
@@ -332,15 +299,11 @@ export function projectChatsAnswered<Row extends SharedChatRow>(
 ): ProjectChatsRead<Row> {
   if (held !== undefined && answer.seq <= held.seq) return held
   if (answer.complete || held === undefined) return answer
-  const rows = new Map(held.rows.map((row) => [row.conversationId, row]))
-  for (const row of answer.rows) rows.set(row.conversationId, row)
+  const rows = new Map(held.rows.map((row) => [row.sessionId, row]))
+  for (const row of answer.rows) rows.set(row.sessionId, row)
   return { seq: answer.seq, rows: [...rows.values()], complete: false }
 }
 
-/**
- * What the window holds of one shared project's chats: the newest list it
- * took, and whether the newest `share.chats` read that settled failed.
- */
 export interface ProjectChatsEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly read?: ProjectChatsRead<Row>
   /** The number of the newest read, when it failed after the list held. */
@@ -353,11 +316,6 @@ export type ProjectChats<Row extends SharedChatRow = SharedChatRow> = ReadonlyMa
   ProjectChatsEntry<Row>
 >
 
-/**
- * The projects' chats after a `share.received` read. Only a whole read says
- * a project is no longer shared, so only a whole read lets go of its chats;
- * one cut short keeps every project it left out.
- */
 export function projectChatsKept<Row extends SharedChatRow>(
   held: ProjectChats<Row>,
   received: SharesRead,
@@ -369,13 +327,6 @@ export function projectChatsKept<Row extends SharedChatRow>(
     : new Map([...held].filter(([id]) => shared.has(id)))
 }
 
-/**
- * One project's chats after a numbered `share.chats` read settles, answered
- * or failed, in any order, while the newest `share.received` read does not
- * say the project stopped being shared. The list moves as `projectChatsAnswered` says;
- * the project says it failed exactly while the newest read that settled
- * failed, and the list it held stays.
- */
 export function projectChatsSettled<Row extends SharedChatRow>(
   held: ProjectChats<Row>,
   received: SharesRead,
@@ -403,9 +354,8 @@ export function projectChatsSettled<Row extends SharedChatRow>(
   })
 }
 
-/** The projects shared with the person now, by the newest `share.received` read. */
 export function sharedProjects(read: SharesRead): readonly Share[] {
-  return receivedWork(read).filter((share) => share.work.kind === "channel")
+  return receivedWork(read).filter((share) => share.work.kind === "project")
 }
 
 /**
@@ -424,11 +374,11 @@ export function guestChats<Row extends SharedChatRow>(
   const next = new Map<string, GuestChatEntry<Row>>()
   for (const share of sharedProjects(read)) {
     for (const row of projects.get(share.work.id)?.read?.rows ?? []) {
-      const work: SharedWork = { kind: "conversation", id: row.conversationId }
+      const work: SharedWork = { kind: "session", id: row.sessionId }
       const access = offeredAccess(read, work, share.work.id)
       if (access === undefined) continue
-      next.set(row.conversationId, {
-        conversationId: row.conversationId,
+      next.set(row.sessionId, {
+        conversationId: row.sessionId,
         access,
         ...(share.owner === undefined ? {} : { owner: share.owner }),
         row,
@@ -439,9 +389,9 @@ export function guestChats<Row extends SharedChatRow>(
   for (const share of read.shares) {
     if (!inForce(share)) continue
     const conversationId =
-      share.work.kind === "conversation"
+      share.work.kind === "session"
         ? share.work.id
-        : share.work.kind === "channel"
+        : share.work.kind === "project"
           ? share.lead
           : undefined
     if (conversationId === undefined) continue
@@ -471,20 +421,13 @@ export function guestChats<Row extends SharedChatRow>(
   return [...next.values()]
 }
 
-/**
- * The project's chats as its newest `share.chats` answer lists them, plus its
- * lead: the answer decides which chats belong, the window's guest chats only
- * describe them. A chat the owner archived or moved stays held as an ended
- * guest chat but leaves the list. `sessionOf` names each chat as the window
- * holds it: qualified by its gateway when that is not the window's own.
- */
 export function listedChats(
   guests: Readonly<Record<string, SessionSummary>>,
   listed: ProjectChatsRead | undefined,
   lead: string | undefined,
   sessionOf: (conversationId: string) => string = (id) => id,
 ): readonly SessionSummary[] {
-  const ids = new Set(listed?.rows.map((row) => row.conversationId) ?? [])
+  const ids = new Set(listed?.rows.map((row) => row.sessionId) ?? [])
   if (lead !== undefined) ids.add(lead)
   return [...ids].flatMap((conversationId) => {
     const id = sessionOf(conversationId)

@@ -12,11 +12,11 @@ summary: A comment is owed to the lead assignment open when it was written. The
   taken, expired, refused or with no lead to tell.
 sources:
   - docs/state/tla/services/gateway/IssueAgentDelivery.tla
-  - crates/nessa-gateway/src/product/issues.rs
-  - crates/nessa-conversation/src/application/service/notes.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-conversation/src/application/service/host_notes.rs
+  - crates/nessa-gateway-work/src/issues/changes.rs
+  - crates/nessa-conversation/src/application/service/sending/notes.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-conversation/src/application/service/sending/host_notes.rs
   - crates/nessa-issues/src/application/outbox.rs
   - crates/nessa-issues/src/infrastructure/outbox.rs
   - crates/nessa-server/src/composition/issue_notes.rs
@@ -100,7 +100,7 @@ id, entry id, the comment body cut to fit a note with a pointer to
 
 ## What happens today, and why it changes
 
-`issue.comment` writes the comment, then reads the issue again, and leaves a
+`issues.addComment` writes the comment, then reads the issue again, and leaves a
 note in whatever lead that second read found. A note that cannot be left is
 only logged. So a note is never left if the gateway stops in between, the
 note quota is full, or the comment is longer than a note may be (comments go
@@ -117,7 +117,7 @@ sequenceDiagram
     participant R as Relay
     participant A as Old lead conversation
     participant B as New lead conversation
-    P->>S: issue.comment
+    P->>S: issues.addComment
     S->>S: entry and row owed to assignment a1, one transaction
     R->>S: pick owed row
     R->>A: leave marked note for entry at a1

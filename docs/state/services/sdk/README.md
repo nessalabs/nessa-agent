@@ -6,14 +6,14 @@ status: "implemented"
 summary: "The SDK manages one live agent owner per conversation."
 parent: "nessa"
 sources:
-  - "crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/subagents/graph/settlement.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/subagents/values.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/executions/entities/invocation_history.rs"
+  - "crates/nessa-session-store/src/ownership.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/subagents/graph/settlement.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/subagents/values.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/executions/entities/invocation_history.rs"
 diagramLinks:
   Attachment: "sdk-attachment"
   Scheduling: "sdk-scheduling"
@@ -68,11 +68,11 @@ Turn Stop is a separate [captured-turn command](runtime/stop-cancels-owned-work-
 
 ## Parent and child close settlement
 
-The [ownership graph](../../../../crates/nessa-sdk/src/domain/agent_execution/subagents/graph/settlement.rs)
+The [ownership graph](../../../../crates/nessa-agent-domain/src/agent_execution/subagents/graph/settlement.rs)
 owns exact resource observation debt, actual absence proof and first close scope.
-Its [evidence values](../../../../crates/nessa-sdk/src/domain/agent_execution/subagents/values.rs)
+Its [evidence values](../../../../crates/nessa-agent-domain/src/agent_execution/subagents/values.rs)
 provide the shared exact acknowledgement transition.
-The [coordinator](../../../../crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs)
+The [coordinator](../../../../crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs)
 owns one drain generation and ordered snapshot writes. The ordering contract and
 regression names live in [ADR329](../../../adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649).
 
@@ -123,19 +123,19 @@ resource can therefore remain Closing while audit debt exists. Each independentl
 closing child keeps its own operation; the parent's drain joins that child's
 Completion. A child already cascaded into an ancestor's close reads and retries
 that ancestor's generation. Its external attachment choice applies only to the
-requested target. The [first-owner regressions](../../../../crates/nessa-sdk/tests/application/agent_execution/subagents/settlement.rs)
+requested target. The [first-owner regressions](../../../../crates/nessa-agent-engine/tests/application/agent_execution/subagents/settlement.rs)
 exercise both arrival orders and preserve the ancestor's physical cleanup. An acknowledged Closing proof lets resume recover a rejected final
 Closed write without inferring ownership from empty memory.
 
-The [public lifecycle regressions](../../../../crates/nessa-sdk/tests/application/agent_execution/subagents.rs)
+The [public lifecycle regressions](../../../../crates/nessa-agent-engine/tests/application/agent_execution/subagents.rs)
 exercise startup rejection, selective coordinator audit rejection and terminal
-store recovery. The [SQLite cases](../../../../crates/nessa-sdk/src/infrastructure/session_storage/ownership/tests/settlement.rs)
+store recovery. The [SQLite cases](../../../../crates/nessa-session-store/src/ownership/tests/settlement.rs)
 exercise real reopen and reject contradictory or proofless settlement bodies.
 
-The [retained-history regressions](../../../../crates/nessa-sdk/tests/domain/agent_execution/ownership/settlement_relationships.rs)
+The [retained-history regressions](../../../../crates/nessa-agent-domain/tests/domain/agent_execution/ownership/settlement_relationships.rs)
 check cyclic ancestry returns its first structural refusal and acknowledged
 Completion cannot authorize a partly Closed group. Independent close owners
-remain separate. The [public SQLite refusal case](../../../../crates/nessa-sdk/tests/infrastructure/session_storage/ownership_settlement.rs)
+remain separate. The [public SQLite refusal case](../../../../crates/nessa-session-store/tests/session_storage/ownership_settlement.rs)
 checks the same group correlation without rewriting the stored body or schema.
 
 Decoded refused SQLite history stays inspectable through a sealed coordinator;
@@ -160,3 +160,14 @@ Component index. This page groups independent owners; its component arrows are n
 - [Unfinished turn recovery](stop-recovery.md)
 - [Messages sent into a running turn, and Stop](mid-turn-input.md)
 - [Messages sent into a running Codex turn](mid-turn-input-codex.md)
+
+Built on it: [a server that keeps agents, outside our workspace](outside-server.md).
+
+Proposed for the [agent API others embed](../../../../design/features/agents/agent-api.md):
+
+- [Start an agent and let its handles go](agent-start-and-drop.md)
+- [Use and close a started agent](agent-handles.md)
+- [Send one message and know what became of it](agent-send.md)
+- [Read what a turn does](turn-events.md)
+- [Stop one turn, wherever it is](turn-stop.md)
+- [One message through every run of its turn](turn-goes-on.md)

@@ -5,6 +5,7 @@ import type { Page } from "playwright"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHAT_AREA = ".workspace-chat"
 const MESSAGE = ".workspace-message"
@@ -78,13 +79,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: [firstReply] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId, agent: agent.kind })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, firstPrompt),
-    )
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
+    await sendText(client, conversationId, firstPrompt)
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.sessions.get({ sessionId: conversationId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,
@@ -92,10 +91,8 @@ export default story(
       "initial gateway conversation turn to settle",
     )
 
-    const { conversations } = await client.conversation.list({})
-    const title = conversations.find(
-      (each) => each.conversationId === conversationId,
-    )?.title
+    const { items: conversations } = await client.sessions.list()
+    const title = conversations.find((each) => each.sessionId === conversationId)?.title
     assert.ok(title, "gateway assigned a title to the conversation")
 
     const endpoint = served.url.replace(/^http/, "ws")
@@ -135,7 +132,7 @@ export default story(
         }
         socket.on("framesent", ({ payload }) => {
           const frame = parse(payload)
-          if (frame?.method !== "session.authenticate" || !frame.id) return
+          if (frame?.method !== "connection.authenticate" || !frame.id) return
           const entry: HandshakeEntry = {
             socket: socket.url(),
             client: frame.params?.client?.id ?? null,
@@ -214,22 +211,18 @@ export default story(
 
       const secondPrompt = "live follow-up from external client"
       const secondReply = "live follow-up reply without reload"
-      const beforeLive = await client.conversation.read(conversationId)
-      const seenBeforeLive = new Set(
-        beforeLive.messages.map((message) => message.executionId),
-      )
+      const beforeLive = await client.sessions.get({ sessionId: conversationId })
+      const seenBeforeLive = new Set(beforeLive.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [secondReply] }, { do: "end" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, secondPrompt),
-      )
+      await sendText(client, conversationId, secondPrompt)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.messages.some(
             (message) =>
-              !seenBeforeLive.has(message.executionId) && message.status === "completed",
+              !seenBeforeLive.has(message.turnId) && message.status === "completed",
           )
         },
         (done) => done,

@@ -31,17 +31,16 @@ Sources, each quoted where a rule below rests on it:
   by there; the artifact store owns them. Markdown is a document, HTML is a
   page, anything else is a plain output; the rules for documents and pages
   apply whenever the name's newest version is markdown or HTML.
-- One stream follows a chat's artifacts: `artifact.changed` rides the
-  conversation subscription, which the desktop's gateway source owns and
-  feeds into the workspace store; `ArtifactSource` only asks and writes.
+- A chat's artifacts come with its followed view, and an open one is followed
+  with `artifacts.follow` (ARTIFACT-023); `ArtifactSource` only asks and writes.
   The chat view's artifact rows carry no change number: a row says only which
   version it is, versions are dense and only grow, and a removal is final, so
-  the higher version wins. The change number on `artifact.get`,
-  `artifact.versions`, comment answers and `artifact.changed` orders what the
+  the higher version wins. The change number on `artifacts.get`,
+  `artifacts.listVersions`, comment answers and `artifacts.follow` orders what the
   view does not carry: comment changes and the removal.
 - Checks run on a local world with mock agents; window checks run in Chromium.
   Each story names the capability of the phase that ships it and reports "not
-  reached" until then (`artifact.versions` A, `artifact.comments` B,
+  reached" until then (`artifacts.listVersions` A, `artifacts.listComments` B,
   `artifact.agent` C, `artifact.window` D).
 
 ## Requirements
@@ -52,17 +51,17 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: retry-makes-one-version
 - **ARTIFACT-003**: The agent changes a document with `edit_artifact` patches applied in order, to a Markdown document's live text ([LIVEDOC-017](../gateway/live-docs.md)) or an HTML page's newest version; each old text must occur exactly once (`edit_not_found`, `edit_ambiguous`), and a person's edit made before the patch is still there after it.
   Required scenarios: agent-patch-keeps-person-edit
-- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), except that a Markdown document stays Markdown (`not_a_document`), and it is audited as a replacement.
+- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`revision_moved`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), except that a Markdown document stays Markdown (`not_a_document`), and it is audited as a replacement.
   Required scenarios: replacement-needs-replace
 - **ARTIFACT-005**: While a document can't be live, or a draft on this device is finished first ([LIVEUI-001 and LIVEUI-003](live-doc-view.md)), a person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version. A live document's versions are made by the gateway ([LIVEDOC-008](../gateway/live-docs.md)).
   Required scenarios: edit-done-new-version
 - **ARTIFACT-006**: In that same way of editing, a stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited. A draft starts from the version its open editor was loaded with, however late the typing starts, so an agent's version that arrives in between is merged and never saved over.
   Required scenarios: stale-merges-and-shows-conflicts, typing-after-an-agents-edit-keeps-both
-- **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_cap`, and the window says so when it saves a document edited that way.
+- **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_limit_reached`, and the window says so when it saves a document edited that way.
   Required scenarios: version-cap
 - **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes, from every chat that shows it; its comments go with it, and a comment racing the delete is refused or goes with it.
   Required scenarios: unpublish-takes-only-its-artifact, unpublish-racing-comment
-- **ARTIFACT-009**: Comments live with their artifact in the artifact store: each names an artifact that is there, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write; another ask under the same request id is refused. An anchor quotes the Markdown version it is on, with its context, and shows as outdated once the newest version drops the quote. A comment-level share holder can comment. Every answer fits the frame: threads come in pages filled up to 48 KiB, a thread names its earlier replies, `artifact.replies` pages them, and a write answers only the reply it wrote. The window's comments rail shows every page and every reply, read at one change number, and shows what the person sent until a listing holds it.
+- **ARTIFACT-009**: Comments live with their artifact in the artifact store: each names an artifact that is there, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write; another ask under the same request id is refused. An anchor quotes the Markdown version it is on, with its context, and shows as outdated once the newest version drops the quote. A comment-level share holder can comment. Every answer fits the frame: threads come in pages filled up to 48 KiB, a thread names its earlier replies, `artifacts.listReplies` pages them, and a write answers only the reply it wrote. The window's comments rail shows every page and every reply, read at one change number, and shows what the person sent until a listing holds it.
   Required scenarios: comment-thread-retry-makes-one, comment-pages-fit-the-frame, comment-share-holder-comments, anchors-follow-the-newest-version, window-rail-reads-every-page
 - **ARTIFACT-010**: Who may: reading an artifact, its versions and comments follows read; commenting, replying and resolving follows comment (owner, comment and use shares); recording a version and deleting stay with the artifact's owner, in the app it was made through (ARTSTORE-011).
   Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
@@ -88,8 +87,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: rail-closes-before-the-view, unsent-comment-keeps-trace-closed
 - **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
   Required scenarios: soft-breaks-flow-to-the-page-width
-- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again, waiting longer each time up to a minute, and read again when it changed meanwhile. Once it is gone it is not followed again. A guest may not follow an artifact and is not asked to again; they hear of its changes through the shared chat. What changed while their connection was lost they see at the next change, or when they open it again.
-  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, gone, heard-through-its-chat, renamed, renamed-while-open
+- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again ([FOLLOW-011](../gateway/following.md)), and read again when it changed meanwhile. A window that was refused, or whose connection was closed, asks again, waiting longer each time up to a minute, so that it hears again after signing in or once the gateway allows it. Once it is gone it is not followed again. One opened in a chat is followed through that chat, by whoever may read the chat, a guest too; when the chat no longer has it, it is followed by itself.
+  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, taken-out-of-its-chat, renamed-while-open
 - **ARTIFACT-024**: An artifact with as many versions as one can have opens, however long its names and titles are. Its versions are read a page at a time, and each page fits in one message. The check of ARTIFACT-007 reads all 200 back, with a long name and title.
   Required scenarios: reads-every-page
 
@@ -102,12 +101,12 @@ Sources, each quoted where a rule below rests on it:
   refusal and owed comments in
   `crates/nessa-artifacts/tests/artifacts/`.
 - [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`.
 - [x] `eval` ARTIFACT-001 and ARTIFACT-008 (unpublish-takes-only-its-artifact)
   run now; the other stories in `verification/eval/desktop/stories/` report
   "not reached" until their phase.
-- [x] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
-  `artifact.get`/`versions`, version events.
+- [x] A: receipts, `edit_artifact`, replacement rules, `artifacts.addVersion`,
+  `artifacts.get`/`versions`, version events.
 - [x] B: comments and chat delete, since moved into the artifact store
   ([artifact-store.md](../gateway/artifact-store.md)); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
   ARTIFACT-011 run.
@@ -159,12 +158,12 @@ Sources, each quoted where a rule below rests on it:
   `scripts/state-docs/probes/artifact-store.mjs`, `artifact-edits.mjs`,
   `artifact-ask.mjs`,
   `artifact-thread-working.mjs`.
-- Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
-  `crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs`,
+- Tests: `crates/nessa-agent-ports/tests/application/agent_execution/sessions/artifacts.rs`,
+  `crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,
-  `crates/nessa-sdk/tests/infrastructure/acp/executions/prompt_content.rs`,
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
-  `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
+  `crates/nessa-acp/tests/acp/executions/prompt_content.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/owner_phone_policy.rs`,
   `packages/nessa-client/src/protocol/conversation-validate.test.ts`,
   `src/desktop/workspace/adapters/gateway/outputs-gateway.test.ts`.
 - A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy
@@ -196,7 +195,7 @@ Sources, each quoted where a rule below rests on it:
   the cause round-trips through the stored records
   (`a_replacement_its_request_and_its_comment_round_trip_through_the_semantic_stream`).
 - ARTIFACT-018's "Edited" rows: the desktop reads each version's thread from
-  `artifact.versions` (`artifacts-gateway.test.ts`).
+  `artifacts.listVersions` (`artifacts-gateway.test.ts`).
 - ARTIFACT-012's `@` name: `artifact-comments.test.ts`.
 - ARTIFACT-020 beyond its story: working while any ask runs, "No reply" for
   the newest ended ask, any attempt's reply counting, the person's own reply

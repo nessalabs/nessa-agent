@@ -103,7 +103,10 @@ export default story(
         assert.equal(bare.headers.location, "/?gateway")
 
         assert.equal((await front.send("/?gateway", { host: "evil.test" })).status, 421)
-        assert.equal((await front.send("/session", { host: "team.fly.dev" })).status, 421)
+        assert.equal(
+          (await front.send("/connection", { host: "team.fly.dev" })).status,
+          421,
+        )
         assert.equal(
           (
             await front.send("/?gateway", {
@@ -225,10 +228,7 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(45_000)]),
             "window at public origin to complete hosted sign-in",
           )
-          await page
-            .locator('textarea[aria-label="Message"]')
-            .first()
-            .waitFor({ timeout: 30_000 })
+          await page.locator("[data-composer-field]").first().waitFor({ timeout: 30_000 })
           const cookies = await context.cookies(front.origin)
           assert.ok(
             cookies.some((each) => each.name === "__Host-nessa-session" && each.secure),

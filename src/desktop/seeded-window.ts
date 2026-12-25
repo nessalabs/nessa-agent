@@ -1,11 +1,3 @@
-/**
- * Boots the desktop window on a seeded in-memory workspace (#595).
- *
- * The page query is `seededWorkspaceSpec`'s. This module publishes the
- * builder's report and the module URL, then hands `inMemorySource` the
- * built index. It does not open a gateway and it does not call
- * `conversation.list`.
- */
 import {
   inMemorySource,
   learnFixtureAgents,
@@ -93,7 +85,7 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
     ),
     plan: {
       version: `${PLANNED}/1`,
-      executionId: PLANNED,
+      turnId: PLANNED,
       running: true,
       steps: [
         { text: "Read the failing test", status: "done" },

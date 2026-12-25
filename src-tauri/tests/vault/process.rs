@@ -96,7 +96,7 @@ fn only_status_reconnects_once_after_a_redacted_transport_failure() {
         let marker = root.path().join("first");
         let quote =
             |path: &std::path::Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
-        let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '{{\"ok\":false,\"code\":\"vault_unavailable\"}}\\n'\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\",\"shortPassword\":true,\"retryAfterSeconds\":0}}}}\\n'\nfi\nIFS= read -r end\n",quote(&starts),quote(&marker),quote(&marker));
+        let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '{{\"ok\":false,\"code\":\"unavailable\"}}\\n'\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\",\"shortPassword\":true,\"retryAfterSeconds\":0}}}}\\n'\nfi\nIFS= read -r end\n",quote(&starts),quote(&marker),quote(&marker));
         crate::test_executable::install(&binary, &script);
         let vault = NativeVault::new(
             binary,
@@ -154,7 +154,7 @@ fn a_lost_or_malformed_change_reply_is_uncertain_without_replay() {
         let command = serde_json::from_value(serde_json::json!({"operation":"changePassphrase","passphrase":"disposable replacement phrase"})).unwrap();
         let result = vault.command(command, vault.next_request());
         assert!(
-            matches!(result, Err(Failure::VaultChangeNotConfirmed)),
+            matches!(result, Err(Failure::VaultChangeUnconfirmed)),
             "{result:?}"
         );
         assert_eq!(std::fs::read(starts).unwrap(), b"x");
@@ -170,11 +170,11 @@ fn a_lost_or_malformed_change_reply_is_uncertain_without_replay() {
 #[test]
 fn change_publication_and_audit_codes_pass_through_the_native_pipe() {
     for code in [
-        "vault_change_unchanged",
-        "vault_change_unchanged_audit_unavailable",
-        "vault_change_not_confirmed",
-        "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable",
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded",
         "vault_forbidden",
     ] {
         let root = tempfile::tempdir().unwrap();
@@ -206,8 +206,8 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         "{\"ok\":true,\"status\":{\"state\":\"unlocked\"}}",
         "{\"ok\":true,\"status\":{\"state\":\"unrecognized\"}}",
         "{\"ok\":true,\"status\":{\"state\":\"locked\",\"shortPassword\":true}}",
-        "{\"code\":\"vault_change_unchanged\"}",
-        "{\"ok\":\"false\",\"code\":\"vault_change_unchanged\"}",
+        "{\"code\":\"vault_unchanged\"}",
+        "{\"ok\":\"false\",\"code\":\"vault_unchanged\"}",
         "{\"ok\":false,\"code\":\"unrecognized-code\"}",
         "{\"ok\":true,\"ok\":true,\"status\":{\"state\":\"locked\"}}",
         "{\"ok\":true,\"status\":{\"state\":\"unlocked\",\"state\":\"locked\"}}",
@@ -237,7 +237,7 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         assert!(
             matches!(
                 vault.command(change, vault.next_request()),
-                Err(Failure::VaultChangeNotConfirmed)
+                Err(Failure::VaultChangeUnconfirmed)
             ),
             "wrong-shaped change answer must remain uncertain"
         );
@@ -280,7 +280,7 @@ fn answering(root: &std::path::Path, answer: &str) -> (NativeVault, std::path::P
 
 #[test]
 fn recovery_code_commands_pass_through_the_native_pipe() {
-    let open = r#"{"ok":true,"status":{"state":"unlocked","shortPassword":true,"retryAfterSeconds":0,"recoveryCodeSetAt":5}}"#;
+    let open = r#"{"ok":true,"status":{"state":"unlocked","shortPassword":true,"retryAfterSeconds":0,"recoveryCodeSetAtMs":5}}"#;
     let made = r#"{"ok":true,"made":{"code":"synthetic-code"}}"#;
     let refused = r#"{"ok":false,"code":"vault_wrong_recovery_code"}"#;
     let code = Some("synthetic-code");

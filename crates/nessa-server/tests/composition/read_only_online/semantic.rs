@@ -82,7 +82,7 @@ fn online_semantic_corpus_converges_after_receiver_restart_and_live_suffix() {
         "100".into(),
         "2".into(),
     ]);
-    let subscription = follow_subscribed(&mut receiver);
+    follow_opened(&mut receiver);
     let prefix_facts = prefix["progress"]["facts"]
         .as_str()
         .unwrap()
@@ -94,7 +94,7 @@ fn online_semantic_corpus_converges_after_receiver_restart_and_live_suffix() {
     gateway.act("hold");
     gateway.act("settle");
     let terminal = oracle("terminal");
-    follow_view(&mut receiver, &subscription, Some(false));
+    follow_view(&mut receiver, Some(false));
     gateway.act("release");
     let terminal_facts = terminal["progress"]["facts"]
         .as_str()

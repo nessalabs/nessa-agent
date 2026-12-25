@@ -7,7 +7,7 @@ use crate::application::{
     OpenedMark, RecordsError,
 };
 use crate::domain::{heading_shows, shown_title, FoldedName, Refusal};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;

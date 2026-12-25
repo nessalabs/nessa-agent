@@ -1,23 +1,13 @@
-/**
- * Which terminal programs come back after Nessa restarts, for Settings ›
- * Terminal: the window's client (`client.terminals`), which checks each
- * answer against the protocol, read as it is.
- */
 import {
-  NessaRpcError,
-  type TerminalApi,
-  type TerminalResumeSettings,
+  refusalCode,
+  refusalDetails,
+  type ClientGroups,
+  type TerminalsSetResumeSettingsParams,
   type TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { RuleRefused, type RefusedPart } from "../model/terminal-resume"
 
-/** What Settings asks of the window's gateway client. */
-export interface TerminalResumeClient {
-  readonly terminals: Pick<
-    TerminalApi,
-    "resumeSettings" | "setResumeSettings" | "forgetSaved"
-  >
-}
+export type TerminalResumeCalls = Pick<ClientGroups, "window">
 
 /** Resume settings and kept programs, as Settings reads and changes them. */
 export interface TerminalResumeGateway {
@@ -26,7 +16,7 @@ export interface TerminalResumeGateway {
    * Keep `settings`; answers with what the gateway kept, and the kept
    * programs. Rejects with {@link RuleRefused} when the gateway refuses a rule.
    */
-  set(settings: TerminalResumeSettings): Promise<TerminalResumeState>
+  set(settings: TerminalsSetResumeSettingsParams): Promise<TerminalResumeState>
   /** Forget one kept program; answers with what is kept now. */
   forget(terminalId: string): Promise<TerminalResumeState>
 }
@@ -34,31 +24,30 @@ export interface TerminalResumeGateway {
 export function terminalResumeGateway({
   connected,
 }: {
-  connected: () => Promise<TerminalResumeClient>
+  connected: () => Promise<TerminalResumeCalls>
 }): TerminalResumeGateway {
   return {
-    read: async () => (await connected()).terminals.resumeSettings(),
+    read: async () => (await connected()).window.getTerminalResumeSettings(),
     set: async (settings) => {
-      const client = await connected()
+      const { window: calls } = await connected()
       try {
-        return await client.terminals.setResumeSettings(settings)
+        return await calls.setTerminalResumeSettings(settings)
       } catch (cause) {
         const part = refusedPart(cause)
         throw part ? new RuleRefused(part) : cause
       }
     },
-    forget: async (terminalId) => (await connected()).terminals.forgetSaved(terminalId),
+    forget: async (terminalId) =>
+      (await connected()).window.deleteSavedTerminal({ terminalId }),
   }
 }
 
 /** The part a gateway refusal names, when it is a refused rule. */
 function refusedPart(cause: unknown): RefusedPart | undefined {
-  if (!(cause instanceof NessaRpcError)) return undefined
-  if (cause.code === "terminal_resume_rules_limit") return "count"
-  if (cause.code !== "terminal_resume_rule_invalid") return undefined
-  const field =
-    typeof cause.details === "object" && cause.details !== null
-      ? (cause.details as { field?: unknown }).field
-      : undefined
+  const code = refusalCode(cause)
+  if (code === "terminal_resume_rule_limit_reached") return "count"
+  if (code !== "terminal_resume_rule_invalid") return undefined
+  const details = refusalDetails(cause) as { field?: unknown } | null | undefined
+  const field = details?.field
   return field === "program" || field === "folder" || field === "args" ? field : "program"
 }

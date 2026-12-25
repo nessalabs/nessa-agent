@@ -1,4 +1,5 @@
 use crate::support::*;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, ArtifactStoreError, AuditAction, ChatArtifacts,
@@ -8,7 +9,6 @@ use nessa_artifacts::{
     infrastructure::{RecordsFault, SqlArtifactRecords},
 };
 use nessa_auth::{application::group_admin::GroupResources, domain::GroupRefusal};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 type Answer = Result<Arranged, ArtifactStoreError>;
 
@@ -102,7 +102,7 @@ async fn spec_folder_001_two_moves_that_close_a_loop_end_with_one_made() {
                 ask(&world, &one, move_folder(a, Place::Folder(b))),
                 world.store.arrange(ArrangeAsk {
                     arrange: move_folder(b, Place::Folder(a)),
-                    by: nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                    by: nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                         "bo", "desktop", two,
                     )
                     .unwrap(),
@@ -265,6 +265,64 @@ async fn spec_folder_004_a_request_sent_again_gets_its_first_answer() {
             .unwrap();
         assert_eq!(made, again, "{}", world.kind);
         assert_eq!(folders(&world, None).await.len(), 2, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_004_every_folder_change_sent_again_gets_its_first_answer() {
+    for world in worlds() {
+        let shelf = make(&world, "shelf", Place::Top).await;
+        let folder = make(&world, "folder", Place::Top).await;
+        let rename = |expected: &str, called: &str| Arrange::RenameFolder {
+            id: folder,
+            expected: name(expected),
+            name: name(called),
+        };
+        let changes = [
+            (
+                new_folder("more", Place::Folder(shelf)),
+                vec![
+                    new_folder("other", Place::Folder(shelf)),
+                    new_folder("more", Place::Top),
+                ],
+            ),
+            (
+                rename("folder", "renamed"),
+                vec![rename("folder", "other"), rename("other", "renamed")],
+            ),
+            (
+                move_folder(folder, Place::Folder(shelf)),
+                vec![
+                    move_folder(folder, in_project("ch_one")),
+                    move_folder(shelf, Place::Folder(shelf)),
+                ],
+            ),
+            (
+                Arrange::DeleteFolder { id: folder },
+                vec![Arrange::DeleteFolder { id: shelf }],
+            ),
+        ];
+        let mut firsts = Vec::new();
+        for (at, (change, _)) in changes.iter().enumerate() {
+            let first = ask(&world, &format!("{at}"), change.clone()).await.unwrap();
+            assert!(first.applied, "{change:?} {}", world.kind);
+            firsts.push(first);
+        }
+        let after = folders(&world, None).await;
+        for (at, ((change, others), first)) in changes.into_iter().zip(firsts).enumerate() {
+            let request = format!("{at}");
+            let again = ask(&world, &request, change.clone()).await.unwrap();
+            assert_eq!(again, first, "{change:?} {}", world.kind);
+            for other in others {
+                assert_eq!(
+                    ask(&world, &request, other.clone()).await,
+                    Err(refused(Refusal::RequestConflict)),
+                    "{other:?} {}",
+                    world.kind
+                );
+            }
+        }
+        assert_eq!(folders(&world, None).await, after, "{}", world.kind);
     }
 }
 

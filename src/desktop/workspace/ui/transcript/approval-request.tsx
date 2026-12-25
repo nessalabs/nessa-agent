@@ -198,12 +198,6 @@ function commandParts(command: string, name: string | undefined) {
   return { lead, rest }
 }
 
-/** The text `ApprovalCommand` draws for a command, after the prompt. */
-export function drawnCommand(command: string, name?: string): string {
-  const { lead, rest } = commandParts(command, name)
-  return lead === undefined ? rest : shownName(lead) + rest
-}
-
 /**
  * The command, broken only between its words. An app's tool name, when
  * `name` is that tool and the command begins with it, is isolated as a name

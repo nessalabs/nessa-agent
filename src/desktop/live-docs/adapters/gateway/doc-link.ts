@@ -1,13 +1,18 @@
-import type { ConnectionState, DocsApi } from "@nessa/client"
+import type { ConnectionState } from "@nessa/client/internal"
+import type { DocClient, GatewayDocs } from "./gateway-docs"
 
-export interface DocClient {
-  readonly docs: DocsApi
-  readonly connectionState: ConnectionState
-  onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
+export interface DocsConnection extends Pick<
+  DocClient,
+  "connectionState" | "onConnectionStateChange"
+> {
+  readonly docs: GatewayDocs
 }
 
 export interface DocLink {
-  follow(listener: (docs: DocsApi | undefined) => void, removed?: () => void): () => void
+  follow(
+    listener: (docs: GatewayDocs | undefined) => void,
+    removed?: () => void,
+  ): () => void
 }
 
 export function gatewayDocLink({
@@ -16,7 +21,7 @@ export function gatewayDocLink({
   after,
   retryMs,
 }: {
-  connected: () => Promise<DocClient>
+  connected: () => Promise<DocsConnection>
   isRemoved?: () => boolean
   after: (ms: number, run: () => void) => () => void
   retryMs: number

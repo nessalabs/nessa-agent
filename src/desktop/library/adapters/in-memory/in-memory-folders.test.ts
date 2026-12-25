@@ -10,15 +10,15 @@ const x = { gatewayId: "a", artifactId: "x" }
 const row: LibraryWireRow = {
   artifactId: "n",
   name: "Untitled.md",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   kind: "document",
   size: 1,
   version: 1,
   digest: "d",
-  recordedAt: 1,
+  recordedAtMs: 1,
   publisher: "person",
   reach: "own",
-  change: 1,
+  revision: 1,
 }
 const artifacts = (): FoldersArtifacts => ({
   add: ({ name, channelId }) => ({

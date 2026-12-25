@@ -162,7 +162,7 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
             "panel",
             "provision".into(),
             "panel".into(),
-            vec!["conversation.read".into()],
+            vec!["sessions.history".into(), "artifacts.read".into()],
             105,
             Some(200),
         )
@@ -262,7 +262,7 @@ fn a_saved_window_member_reads_as_its_person_after_reopen() {
                 "panel",
                 "provision".into(),
                 "panel".into(),
-                vec!["conversation.read".into()],
+                vec!["sessions.history".into(), "artifacts.read".into()],
                 105,
                 Some(200),
             )

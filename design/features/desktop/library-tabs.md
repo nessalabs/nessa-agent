@@ -57,14 +57,14 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 - **LIBTAB-004** [property]: Moving between tabs keeps how each artifact was being read and whether its chat was shown.
 - **LIBTAB-005** [test]: The New tab in the Library offers Artifacts and Web browser and nothing else. Artifacts lists what the Library page lists, and choosing one opens it in the New tab's place.
 - **LIBTAB-006** [test]: A web address opened in the Library is a tab beside the artifacts, with its own back, forward and address.
-- **LIBTAB-007** [test]: The chat bubble says Show chat or Hide chat to a screen reader, and the strip, the bubble and the page all work by keyboard, and what takes the focused control away gives the focus to the tab in front or to the bubble.
+- **LIBTAB-007** [test]: The chat bubble says Show chat or Hide chat to a screen reader, and the strip, the bubble and the page all work by keyboard, and what takes the focused control away gives the focus to the tab in front or to the bubble. That is for a person whose last input was a key: opening the Library or an artifact by pointer moves the focus to no tab.
 - **LIBTAB-008** [test]: Opening an artifact from the Library marks it opened, as before, so Recents orders by it. The Library page asks again each time it comes back to the front.
 - **LIBTAB-009** [test]: While the Library has tabs open, Recents in the sidebar has one row for them, with how many there are and a Close that closes them all.
 - **LIBTAB-010** [test]: When an artifact's chat is deleted while its tab is open, the tab asks its computer for the artifact again. An artifact that was kept stays readable and offers a new chat, and one that went with its chat says that it is gone. An artifact in no chat opens from the Library the same way, and is read there without Edit until a chat has it.
 - **LIBTAB-011** [test]: Something elsewhere in the app that opens the Library at one of its tabs or filters shows the Library page there, once, and leaves the tabs beside it open.
 - **LIBTAB-012** [test]: The chat beside an artifact is one pane. Whatever is opened beside it opens in its own place instead, as it would from an artifact whose chat is hidden, and the artifact keeps its chat. A chat dropped at its edge changes nothing, and changing workspace leaves the artifact in front with that one pane. A hidden chat is in no pane, so its news stays unread.
 
-Required scenarios:
+Where each rule is checked:
 
 - LIBTAB-001, LIBTAB-002, LIBTAB-004, LIBTAB-008, LIBTAB-010: `library-artifacts-as-tabs`, in a real window on a real gateway.
 - LIBTAB-005, LIBTAB-006, LIBTAB-007: `library-new-tab-by-keyboard`, the same way.

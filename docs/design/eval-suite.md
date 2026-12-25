@@ -279,7 +279,7 @@ const world = await World.start({
   (`GET /.well-known/nessa-identity`) and `hosted.directory` (the provider's
   active memberships and poll counts). Non-owner people (`admin` or `member`)
   are added to the provider's directory, synced by the gateway, and signed in
-  through `@nessa/client`'s `HostedSignIn` PKCE flow before the check starts.
+  through `@nessa/client/internal`'s `HostedSignIn` PKCE flow before the check starts.
 - **Enterprise authority.** `enterprise({ secondOrg, maxAgeMs })` from
   `src/enterprise.ts` is a local gateway plus the enterprise authority
   stand-in (process `enterprise-authority`, binary `nessa-enterprise-eval`,
@@ -326,7 +326,7 @@ const world = await World.start({
   capability).
   `adversarial()` takes a behaviour
   by name; a `detail` is refused until mock-agents reads one.
-  `nessaClient()` loads the same `@nessa/client` module, for the readers it
+  `nessaClient()` loads the same `@nessa/client/internal` module, for the readers it
   exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
@@ -505,7 +505,7 @@ alone leaves them absent.
 | `agent.modelClient` | E2b | the mock calls a model with the launch's credential |
 | `agent.apiKeyTurn` | E2b | team turns through the egress with an API key |
 | `agent.adversarial` | E2b | the mock acts as an attacker on request |
-| `agent.realCli` | E4 | the real pinned CLIs (nightly) |
+| `agent.realCli` | E4 | the real pinned CLIs, whose models a story scripts |
 | `provider.fake` | E2a | the fake model provider |
 | `clock.real` | E0 | the real clock |
 | `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
@@ -524,13 +524,13 @@ alone leaves them absent.
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
-| `artifact.versions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise |
-| `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
+| `artifacts.listVersions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion |
+| `artifacts.listComments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
-| `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
-| `enterprise.status` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.status` from its view (without it the gateway answers `enterprise_not_configured`) |
-| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `artifacts.list` | library-3a | the Library listing of every chat's artifacts, `artifacts.list` and `artifacts.markOpened` |
+| `enterprise.get` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.get` from its view (without it the gateway answers `not_supported`) |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.get` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |
@@ -720,6 +720,8 @@ clock against a warped instant. So the time scanner counts, besides the calls
 it already counts, every use of `tokio::time::{Sleep, Interval, Timeout}`,
 `tokio::time::error::Elapsed` and `.elapsed()` on a clock instant, and a crate
 is clean only when none is left. T0 turns the same list into clippy entries.
+A crate that is neither marked nor explained fails `pnpm architecture:check`,
+which every push that touches a crate runs.
 
 **Slow store.** With `slowStore` set, every statement a `nessa_sql`
 transaction runs first waits (on `clock::os`; callers run transactions on

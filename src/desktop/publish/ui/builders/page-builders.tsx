@@ -90,7 +90,7 @@ function Builders({
                               kind: "remove_person",
                               pageId,
                               personId: builder.personId,
-                              overPerson: builder.change,
+                              overPerson: builder.revision,
                             }),
                         }
                       : {})}

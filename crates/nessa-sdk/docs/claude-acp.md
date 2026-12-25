@@ -7,14 +7,14 @@ permissions, prompts, and shared transport contracts.
 ## Composition and application boundary
 
 The host loads its model catalog and supplies a selected `ModelMetadata`, explicit
-`TokenLimits`, `infrastructure::acp::sessions::AcpConfig`, and an injected
+`TokenLimits`, `acp::sessions::AcpConfig`, and an injected
 `Arc<dyn ExecutionAudit>` to `AcpBinding<Claude>::new`. The factory is
-immutable. `Agent::prepare(provider, manager, audit)` loads durable evidence. A separate attributed attachment opens a new provider context or resumes
+immutable. `Agent::open(AgentParts { … })` loads durable evidence. `start` opens a new provider context or resumes
 the context saved under the manager's local session key. There are no global
 backend handles, environment reads in the adapter, or fallback models.
 
 `Agent` owns public invocation, controls, hooks, and automatic snapshot persistence.
-`application::agent_execution::providers` owns the adapter ports and its
+`providers` owns the adapter ports and its
 `OpenedProviderSession` return value: a `ProviderSession` control handle and one
 `ExecutionEventStream` reader consumed by Agent. JSON, subprocess handles, and ACP
 request IDs stay in infrastructure.
@@ -31,7 +31,7 @@ bookkeeping and delegates execution invariants to the domain session. Conversati
 acceptance, durable turn identity, receipts, and transcript lifecycle remain separate.
 The host must authorize prompts and permission answers before invoking this port.
 Agent drains the event reader independently of UI subscribers. The host must await
-`Agent::close(actor)` before shutting down its async runtime. Dropping every session handle requests cleanup but cannot
+`Agent::close` before shutting down its async runtime. Dropping every session handle requests cleanup but cannot
 provide an awaited cleanup guarantee after the runtime itself has stopped.
 
 Failure-initiated shutdown keeps invocation settlement separate from process cleanup.
@@ -172,37 +172,16 @@ adapter **0.76.0**. Install from the repository root:
 npm ci --prefix crates/nessa-sdk/harnesses/claude-acp --ignore-scripts --no-audit --no-fund
 ```
 
-[The Rust example](../examples/claude_acp.rs) performs explicit composition using
-normal local Claude authentication. It does not extract or copy credentials. It
-uses a 100,000-token admission window and a 1,000-token output reservation, and no
-prompt timeout. `TokenLimits::new(context_window, max_output)` validates those
-positive budgets and requires output to fit within context. In this example,
-input plus 1,000 reserved output tokens must fit within 100,000. The output ceiling
-is per model response, not a lifetime token budget for the agent; the context
-value is local admission configuration, not a measurement or an instruction to
-resize the harness's context. These small values are smoke-test settings, not
-production defaults. Both examples emit structured `tracing` events, with the
-subscriber installed by example composition:
-
+[The outside example](../examples/outside) runs one with the login that Claude already
+has on the computer. It does not read or copy credentials:
 
 ```sh
-cargo run -p nessa-sdk --example claude_acp -- \
-  catalog/models.json \
-  /absolute/path/to/node \
-  /absolute/repo/crates/nessa-sdk/harnesses/claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js \
-  /absolute/existing/workspace \
-  claude-haiku-4-5-20251001 100 'Reply with hello.' text
+cargo run --manifest-path crates/nessa-sdk/examples/outside/Cargo.toml -- claude-agent-acp ./records
 ```
 
-Supply the prompt's input count explicitly; the example does not tokenize it.
-Other smoke modes are `close` (after first text), `deny-write`, `close-write`
-(while permission is pending), and `verify-write`. The last mode allows only one
-Write to `nessa-binding-smoke.txt` in the selected workspace with exact content
-`Nessa binding smoke test\n`; every other request is denied. Use a scratch workspace
-for these file tests. Authentication/provider failures retain their numeric code
-as the typed decision fact and, when supplied, at most 4 KiB of provider text as
-diagnostic context. The diagnostic does not decide admission, settlement, or
-cleanup.
+Authentication and provider failures keep their numeric code as the typed fact a caller
+decides on and, when supplied, at most 4 KiB of provider text to show a person. That text
+does not decide admission, settlement, or cleanup.
 
 ## Verification
 
@@ -251,7 +230,7 @@ This adapter advertises no `audio` capability, though the protocol defines one:
 the difference is the adapter's, not ACP's. The object is a literal in the adapter, not
 something derived from the model, the account, or the client's advertised
 capabilities (`dist/acp-agent.js:916-919`). The SDK reads only `image`
-(`src/infrastructure/acp/executions/worker.rs:619`); `embeddedContext` is read
+(`nessa-acp/src/executions/worker.rs:619`); `embeddedContext` is read
 nowhere in this repository.
 
 ACP defines five content kinds and no more: `text`, `resource_link`, `image`,
@@ -327,7 +306,7 @@ The Python ACP test handlers test protocol faults, startup deadlines, permission
 correlation, sparse patches, queue overflow, repeated Close, completion races,
 session isolation, dropped handles, and a TERM-resistant parent with a reaped
 child. They are adapter/process tests, not provider compatibility evidence.
-Both handlers live under `tests/infrastructure/acp/contracts/fixtures/`: `claude_acp_test_handler.py` is
+Both handlers live under `nessa-acp/tests/acp/contracts/fixtures/`: `claude_acp_test_handler.py` is
 launched by the integration tests, and `test_acp_handler.py` is launched by the
 shared transport's `TestAcpProfile` in its `#[cfg(all(test, unix))]` test module.
 Neither handler is registered in application composition or selected by a runtime
@@ -355,7 +334,7 @@ arguments or the context environment.
 
 Restoration identity is a SHA-256 fingerprint of the context-selecting launch
 inputs, listed on `fingerprint` in
-[`acp/sessions/identity.rs`](../src/infrastructure/acp/sessions/identity.rs);
+[`acp/sessions/identity.rs`](../../nessa-acp/src/sessions/identity.rs);
 model identity is recorded separately. Credential values are never stored in
 session snapshots. Credential rotation assumes the same intended
 provider account and context. Hosts switching accounts must keep the account or

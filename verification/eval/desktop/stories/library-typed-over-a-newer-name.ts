@@ -14,22 +14,20 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { folder } = await owner.library.createFolder({
-      requestId: randomUUID(),
-      name: "Trips",
-      place: {},
-    })
-    const { artifactId } = await owner.library.createArtifact({
-      requestId: randomUUID(),
-      name: "plan.md",
-      place: {},
-    })
+    const { folder } = await owner.artifacts.createFolder(
+      { name: "Trips", place: {} },
+      { requestId: randomUUID() },
+    )
+    const { artifactId } = await owner.artifacts.createBlank(
+      { name: "plan.md", place: {} },
+      { requestId: randomUUID() },
+    )
     const { page } = await people.owner.window("chromium", { host: "desktop" })
     const lookAgain = () => page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await openLibrary(page)
@@ -39,17 +37,14 @@ export default story(
     await menuItem(page, "Rename").click()
     const name = page.getByRole("textbox", { name: "Name" })
     await name.fill("Mine")
-    await owner.library.renameArtifact({
-      requestId: randomUUID(),
-      artifactId,
-      expectedName: "plan.md",
-      name: "theirs.md",
-    })
-    await owner.library.moveArtifact({
-      requestId: randomUUID(),
-      artifactId,
-      place: { folderId: folder.folderId },
-    })
+    await owner.artifacts.rename(
+      { artifactId, ifName: "plan.md", name: "theirs.md" },
+      { requestId: randomUUID() },
+    )
+    await owner.artifacts.move(
+      { artifactId, place: { folderId: folder.folderId } },
+      { requestId: randomUUID() },
+    )
     await lookAgain()
     await card(page, "plan.md").waitFor({ state: "detached" })
     await name.press("Enter")
@@ -65,17 +60,14 @@ export default story(
     await tile(page, "Trips").focus()
     await page.keyboard.press("F2")
     await nameField(page).fill("Mine")
-    await owner.library.renameFolder({
-      requestId: randomUUID(),
-      folderId: folder.folderId,
-      expectedName: "Trips",
-      name: "Theirs",
-    })
-    await owner.library.createFolder({
-      requestId: randomUUID(),
-      name: "Later",
-      place: {},
-    })
+    await owner.artifacts.renameFolder(
+      { folderId: folder.folderId, ifName: "Trips", name: "Theirs" },
+      { requestId: randomUUID() },
+    )
+    await owner.artifacts.createFolder(
+      { name: "Later", place: {} },
+      { requestId: randomUUID() },
+    )
     await lookAgain()
     await tile(page, "Later").waitFor()
     await nameField(page).press("Enter")
@@ -86,7 +78,7 @@ export default story(
       rows.map((row) => row.name),
       ["theirs.md"],
     )
-    const { folders } = await owner.library.folders({})
+    const { items: folders } = await owner.artifacts.listFolders()
     assert.deepEqual(folders.map((each) => each.name).sort(), ["Later", "Theirs"])
   },
 )
