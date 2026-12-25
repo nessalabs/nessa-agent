@@ -99,7 +99,7 @@ Sources:
 - **PAGECLIENT-011**: A page follows with the same loop as every client ([following](following.md)); the window only carries what it asks and what it is told, in order. Two pages of a plugin share its session and neither is told the other's. A page that is replaced or closed stops what it followed, and one whose session drops is told so once and opens again from its place.
   Required scenarios: same-follow-in-a-page, asks-again-from-its-place, relays-each-follow-event, one-session-many-pages, stops-when-it-goes, ended-when-the-session-goes, follows-in-every-order
 - **PAGECLIENT-012**: When another window takes over the plugin's session, this one takes it back only when the person is in it. So two windows with one plugin do not close each other's sessions in turn.
-  Required scenarios: yields-to-the-window-in-use
+  Required scenarios: yields-to-the-window-in-use, yields-while-it-reconnects
 
 One follow of a page, as the window holds it:
 

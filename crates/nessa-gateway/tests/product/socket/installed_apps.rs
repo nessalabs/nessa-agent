@@ -3120,7 +3120,7 @@ mod admission {
         in_another: String,
         in_own: String,
         channels: Arc<dyn crate::conversation::application::ChannelStore>,
-        _folder: tempfile::TempDir,
+        folder: tempfile::TempDir,
     }
 
     async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
@@ -3246,7 +3246,7 @@ mod admission {
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
             channels,
-            _folder: folder,
+            folder,
         }
     }
 

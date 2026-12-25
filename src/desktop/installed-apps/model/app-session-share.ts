@@ -17,7 +17,11 @@ export type ShareEvent =
 export type ShareNews =
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionDropped" }
-  | { readonly type: "sessionRefused"; readonly ended: boolean }
+  | {
+      readonly type: "sessionRefused"
+      readonly ended: boolean
+      readonly revoked: boolean
+    }
   | {
       readonly type: "sessionClosed"
       readonly ended: boolean
@@ -83,7 +87,11 @@ export function shareStep(
       if (event.epoch !== state.epoch || state.phase !== "opening") return [state, []]
       return [
         { ...state, phase: "none", holders: [] },
-        tellAll(state.holders, { type: "sessionRefused", ended: event.ended }),
+        tellAll(state.holders, {
+          type: "sessionRefused",
+          ended: event.ended,
+          revoked: false,
+        }),
       ]
     }
     case "dropped": {
@@ -98,7 +106,11 @@ export function shareStep(
       if (state.phase !== "open") {
         return [
           { ...state, phase: "none", holders: [] },
-          tellAll(state.holders, { type: "sessionRefused", ended: false }),
+          tellAll(state.holders, {
+            type: "sessionRefused",
+            ended: false,
+            revoked: event.revoked,
+          }),
         ]
       }
       return [

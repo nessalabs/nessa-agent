@@ -241,10 +241,18 @@ fn refused(journal: &SocketJournal, session: &ScopedAppSession, asked: &str, err
     }
 }
 
-async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
-    let apps = state.accounts.apps.as_ref()?;
-    let app = session.binding().app().clone();
-    apps.read_setup(&app).await.ok()?.project_id
+async fn own_project(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<Option<String>, AccessError> {
+    let Some(apps) = state.accounts.apps.as_ref() else {
+        return Ok(None);
+    };
+    match apps.read_setup(session.binding().app()).await {
+        Ok(setup) => Ok(setup.project_id),
+        Err(AppsError::NotInstalled) => Ok(None),
+        Err(_) => Err(AccessError::Unavailable),
+    }
 }
 
 /// One admitted request's answer, as the app's own principal.

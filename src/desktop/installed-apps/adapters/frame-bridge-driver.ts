@@ -150,9 +150,9 @@ export function frameBridge(
   }
 
   const hearSession = (news: SessionNews) => {
-    if (news.type === "sessionClosed") {
-      const { ended, revoked } = news
-      return dispatch({ type: "sessionClosed", ended, yields: revoked && !isAttended() })
+    if (news.type === "sessionClosed" || news.type === "sessionRefused") {
+      const { type, ended, revoked } = news
+      return dispatch({ type, ended, yields: revoked && !isAttended() })
     }
     if (news.type !== "followTold") return dispatch(news)
     const named = inDocument.exec(news.name)

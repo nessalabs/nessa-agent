@@ -52,8 +52,9 @@ export const followIdOf = (holder: string, name: string): string =>
   `${holder}${betweenHolderAndName}${name}`
 
 const isRevoked = (error: Error): boolean =>
-  error instanceof NessaConnectionClosedError &&
-  error.closeReason === ConnectionCloseReason.CredentialRevoked
+  error instanceof NessaConnectionClosedError
+    ? error.closeReason === ConnectionCloseReason.CredentialRevoked
+    : refusalCode(error) === "not_signed_in"
 
 interface Shared {
   state: ShareState

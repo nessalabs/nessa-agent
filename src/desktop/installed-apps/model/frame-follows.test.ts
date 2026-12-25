@@ -77,6 +77,7 @@ function events({ bridge, standing, atGateway }: World): readonly BridgeEvent[] 
     { type: "sessionOpened" },
     { type: "sessionDropped" },
     { type: "sessionRefused", ended: false },
+    { type: "sessionRefused", ended: false, yields: true },
     { type: "sessionClosed", ended: false, yields: false },
     { type: "sessionClosed", ended: false, yields: true },
     { type: "sessionClosed", ended: true, yields: false },

@@ -91,7 +91,9 @@ async fn plugins_board(
     state: &ProductRouteState,
     session: &ScopedAppSession,
 ) -> Result<Board, Stopped> {
-    let project = own_project(state, session).await;
+    let project = own_project(state, session)
+        .await
+        .map_err(Stopped::SessionEnds)?;
     let owner = plugins_owner(state, project.as_deref())
         .await
         .map_err(|code| match code {

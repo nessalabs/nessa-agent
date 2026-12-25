@@ -20,9 +20,10 @@ use crate::product::state::ProductRouteState;
 pub(super) struct Asking {
     right: AppMethodRight,
     pub(super) project: Option<String>,
-    asked: Result<Asked, &'static str>,
+    asked: Result<Asked, Stopped>,
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum Stopped {
     Refused(&'static str),
     Denied(&'static str),
@@ -36,7 +37,16 @@ impl Asking {
         frame: &mut RequestFrame,
         right: AppMethodRight,
     ) -> Self {
-        let project = own_project(state, session).await;
+        let project = match own_project(state, session).await {
+            Ok(project) => project,
+            Err(error) => {
+                return Self {
+                    right,
+                    project: None,
+                    asked: Err(Stopped::SessionEnds(error)),
+                }
+            }
+        };
         let own = project.as_deref();
         let asked = if frame.method == TAB_OPEN {
             app_tabs::asked(state, session, frame, right, own).await
@@ -46,7 +56,7 @@ impl Asking {
         Self {
             right,
             project,
-            asked,
+            asked: asked.map_err(Stopped::Refused),
         }
     }
 
@@ -56,7 +66,7 @@ impl Asking {
         session: &ScopedAppSession,
         method: &str,
     ) -> Result<(), Stopped> {
-        let Asked { reach, asks } = self.asked.as_ref().map_err(|code| Stopped::Refused(code))?;
+        let Asked { reach, asks } = self.asked.as_ref().map_err(|stopped| *stopped)?;
         let call = AppCallFacts {
             method,
             right: self.right,

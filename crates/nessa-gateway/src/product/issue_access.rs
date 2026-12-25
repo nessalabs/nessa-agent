@@ -196,10 +196,8 @@ async fn on_board(
         Some(conversations) => match conversations.channel_owner(&channel).await {
             Ok(None) => true,
             Ok(Some(owner)) => &owner == board,
-            Err(ConversationError::Unavailable | ConversationError::Storage(_)) => {
-                return Err(Refused::Unavailable)
-            }
-            Err(_) => false,
+            Err(ConversationError::ChannelNotFound) => false,
+            Err(_) => return Err(Refused::Unavailable),
         },
     };
     if on_board {
@@ -521,10 +519,10 @@ pub(super) async fn plugins_owner(
     let own = own.ok_or(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)?;
     match conversations(state)?.channel_owner(&own).await {
         Ok(Some(owner)) => Ok(owner),
-        Err(ConversationError::Unavailable | ConversationError::Storage(_)) => {
-            Err(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
+        Ok(None) | Err(ConversationError::ChannelNotFound) => {
+            Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)
         }
-        Ok(None) | Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
+        Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::Unavailable),
     }
 }
 

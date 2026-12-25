@@ -470,6 +470,32 @@ async fn spec_follow_044_a_plugin_that_lost_its_project_follows_no_other() {
     }
 }
 
+#[tokio::test]
+async fn spec_follow_044_a_board_that_can_not_be_looked_up_is_no_denial() {
+    for away in ["setup", "projects"] {
+        let gateway = with_an_app_that(PluginRight::IssuesRead).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let mut page = Page::open(&gateway, board.state.clone()).await;
+        let (database, table) = if away == "setup" {
+            (gateway.database(), "installed_app_setup")
+        } else {
+            (board.folder.path().join("gateway/channels.sqlite3"), "channels")
+        };
+        nessa_local_database::rusqlite::Connection::open(database)
+            .unwrap()
+            .execute_batch(&format!("ALTER TABLE {table} RENAME TO away"))
+            .unwrap();
+        page.send("f1", "issues.follow", json!({ "followId": "own" }));
+        assert_eq!(
+            closed_for(page.next().await),
+            "temporary_unavailable",
+            "{away}"
+        );
+        let records = gateway.journal.settled(2).await;
+        assert!(denials(&records).is_empty(), "{away}: {records:?}");
+    }
+}
+
 async fn issue_made(board: &Board, title: &str) {
     use nessa_auth::application::owner_moves::OwnerMoves;
     use nessa_auth::domain::{Owner, OwnerRef};

@@ -88,7 +88,11 @@ export type BridgeEvent =
   | { readonly type: "callForgotten"; readonly document: number; readonly id: unknown }
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionDropped" }
-  | { readonly type: "sessionRefused"; readonly ended: boolean }
+  | {
+      readonly type: "sessionRefused"
+      readonly ended: boolean
+      readonly yields?: boolean
+    }
   | {
       readonly type: "sessionClosed"
       readonly ended: boolean
@@ -439,7 +443,7 @@ export function bridgeStep(
           sent: [],
           ended: state.ended || event.ended,
           follows,
-          yielded: event.type === "sessionClosed" && event.yields === true,
+          yielded: event.yields === true,
         },
         [
           ...state.waiting.filter(shown).flatMap((call) => refuse(call, code)),

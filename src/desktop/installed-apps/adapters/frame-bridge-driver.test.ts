@@ -893,6 +893,32 @@ describe("following through the frame bridge (PAGECLIENT-011)", () => {
     expect(posted.slice(1)).toEqual([ended("f1")])
   })
 
+  it("[PAGECLIENT-012|test|yields-while-it-reconnects] leaves the session to the window that took it while this one was away", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const nobody = () => false
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      sessions,
+      "a",
+      noTabs,
+      undefined,
+      undefined,
+      nobody,
+    )
+    bridge.opened(() => {})
+    bridge.heard(follow("1", "f1"))
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.close(new NessaRpcError("not_signed_in", "not_signed_in"))
+    bridge.heard(follow("2", "f2"))
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+    bridge.attended()
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+  })
+
   it.each([true, false])(
     "[PAGECLIENT-012|test|yields-to-the-window-in-use] takes a revoked session back only where the person is (there: %s)",
     async (there) => {

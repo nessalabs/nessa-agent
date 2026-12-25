@@ -420,7 +420,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: a-call-under-way-holds-up-no-follow-and-calls-keep-their-order, a-blocked-plugin-ends-while-a-call-is-under-way
   Tier: pr
 - **FOLLOW-044**: A plugin follows the issues that `issues.list` lets it read: its own project's, or with `issues.read.everywhere` any project's on the same owner's board. When the plugin's own project goes, or moves to another owner, its follows of that board end. It is told neither the source nor GitHub work.
-  Required scenarios: a-plugin-follows-the-tasks-of-its-own-project-and-no-other, a-plugin-with-no-project-follows-no-tasks, a-plugin-that-lost-its-project-follows-no-other
+  Required scenarios: a-plugin-follows-the-tasks-of-its-own-project-and-no-other, a-plugin-with-no-project-follows-no-tasks, a-plugin-that-lost-its-project-follows-no-other, a-board-that-can-not-be-looked-up-is-no-denial
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
