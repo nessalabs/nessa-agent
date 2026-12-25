@@ -34,7 +34,6 @@ import {
   type PlaceFailure,
   type WorkingElsewhere,
 } from "../../model/project-place"
-import { useIssues } from "../../../issues"
 import { IssueSourceSetting } from "../../../issues/ui/issue-source"
 import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
@@ -55,7 +54,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
     gatewayModels(state.workspace, channel?.gatewayId ?? LOCAL_GATEWAY_ID),
   )
   const [state, step] = useReducer(defaultsReducer, idleDefaults)
-  if (!channel?.defaults || gatewayChannelId(channelId) === undefined) return null
+  if (!channel?.defaults) return null
   const pick = (model: ModelRef) => {
     const seq = state.seq + 1
     step({ type: "pick", model })
@@ -191,22 +190,18 @@ export default function ChannelSettingsSheet({
 }) {
   const replyStyle = useReplyStyleGateway()
   const scope = gatewayChannelId(channelId)
-  const switchable = useWorkspaceSelector(
-    (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
-  )
-  const issues = useIssues().available
   const teams = useFeature("teams")
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
   const pages: ChannelSettingsPage[] = [
-    ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
+    "general",
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
-    ...(teams && owned && scope !== undefined ? (["access"] as const) : []),
+    ...(teams && owned ? (["access"] as const) : []),
   ]
   const [page, setPage] = useState<ChannelSettingsPage>(() =>
-    initialPage && pages.includes(initialPage) ? initialPage : (pages[0] ?? "where"),
+    initialPage && pages.includes(initialPage) ? initialPage : "general",
   )
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const panelId = useId()
@@ -234,9 +229,7 @@ export default function ChannelSettingsSheet({
         onClosed()
       }}
       title={name}
-      description={
-        scope === undefined ? "Defaults for every project" : "Project settings"
-      }
+      description="Project settings"
       aside={
         <div role="tablist" aria-orientation="vertical" className="channel-settings-tabs">
           {pages.map((each, at) => (

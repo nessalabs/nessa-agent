@@ -12,9 +12,13 @@ use wry::{
 
 use nessa_browser_policy::{EnforcementGate, Surface};
 
+use super::enforce::Refusals;
 use super::enterprise::EnterpriseSession;
 use super::profile::{popup_rect, PaneRect};
-use super::{current_url, probe, snapshot, website, Bounds, Browser, Page, Pending, Reply};
+use super::{
+    current_url, probe, snapshot, website, Bounds, Browser, BrowserCommands, Page, Pending, Reply,
+    Request,
+};
 
 struct Popup {
     id: u64,
@@ -50,8 +54,10 @@ pub(super) struct Popups {
     stores: Rc<RefCell<EverydayStores>>,
     private: bool,
     enterprise: EnterpriseSession,
-    passkey: Rc<Cell<bool>>,
+    passkey: Rc<Cell<u32>>,
     gate: Rc<RefCell<EnforcementGate>>,
+    refusals: Rc<Refusals>,
+    commands: BrowserCommands,
     helper_hooks: RefCell<Option<(HelperHook, HelperHook)>>,
 }
 
@@ -79,13 +85,13 @@ impl Popups {
     pub(super) fn new(
         window: WebviewWindow,
         key: String,
-        bounds: Option<&super::Bounds>,
         stores: Rc<RefCell<EverydayStores>>,
         private: bool,
         enterprise: EnterpriseSession,
         gate: Rc<RefCell<EnforcementGate>>,
+        commands: BrowserCommands,
     ) -> Rc<Self> {
-        let popups = Rc::new(Self {
+        Rc::new(Self {
             window,
             key,
             room: Cell::new(None),
@@ -96,12 +102,12 @@ impl Popups {
             stores,
             private,
             enterprise,
-            passkey: Rc::new(Cell::new(false)),
+            passkey: Rc::new(Cell::new(0)),
             gate,
+            refusals: Rc::default(),
+            commands,
             helper_hooks: RefCell::new(None),
-        });
-        popups.place(bounds);
-        popups
+        })
     }
 
     pub(super) fn notifier(self: &Rc<Self>) -> impl Fn(&'static str) + 'static {
@@ -113,7 +119,7 @@ impl Popups {
         }
     }
 
-    pub(super) fn blocked(&self, message: &str) {
+    fn blocked(&self, message: &str) {
         let _ = self.window.emit(
             crate::host::BROWSER_BLOCKED,
             BlockedNotice {
@@ -121,6 +127,21 @@ impl Popups {
                 message,
             },
         );
+    }
+
+    pub(super) fn refusals(&self) -> &Rc<Refusals> {
+        &self.refusals
+    }
+
+    pub(super) fn on_refused(&self) -> impl Fn() + 'static {
+        let (commands, key) = (self.commands.clone(), self.key.clone());
+        move || commands.enqueue(Request::Refused(key.clone()))
+    }
+
+    pub(super) fn tell_refused(&self) {
+        if let Some(message) = self.refusals.take() {
+            self.blocked(message);
+        }
     }
 
     pub(super) fn close_id(&self, id: u64) {
@@ -223,12 +244,8 @@ impl Popups {
         }
     }
 
-    pub(super) fn passkey_fallback(&self) -> bool {
+    pub(super) fn passkey_asks(&self) -> u32 {
         self.passkey.get()
-    }
-
-    pub(super) fn clear_passkey(&self) {
-        self.passkey.set(false);
     }
 
     pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
@@ -308,7 +325,7 @@ impl Popup {
     }
 
     fn page(&self) -> Result<Page, String> {
-        Ok(Page::at(current_url(&self.view)?, (false, false), false))
+        Ok(Page::at(current_url(&self.view)?, (false, false), 0))
     }
 }
 
@@ -455,6 +472,8 @@ fn build(
     let builder = super::enforce::navigation_rules(
         builder,
         &popups.gate,
+        popups.refusals(),
+        popups.on_refused(),
         popups.notifier(),
         move || {
             if let Some(popups) = close_owner.upgrade() {

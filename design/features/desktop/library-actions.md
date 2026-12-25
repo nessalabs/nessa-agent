@@ -121,8 +121,7 @@ the window, so a rare place can read the whole listing, a page at a time.
   is not offered there.
 - The window writes in an artifact only through a chat or a live document. A new
   artifact has no chat, so it is written in live.
-- The Conversations project keeps no folders. What is in it is in no project for
-  the gateway, so its folders are the ones of the Artifacts tab.
+- "No project" keeps no folders of its own: they are the ones of the Artifacts tab.
 - The window makes no folder inside another. One made by another program is shown
   beside its outer folder.
 - With several computers connected, New folder makes it on the first one the

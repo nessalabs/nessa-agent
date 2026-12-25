@@ -6,6 +6,7 @@ use nessa_auth::application::{
     app_credential::{AppReach, AppReaches, AppRights},
     ports::AccessError,
 };
+use nessa_auth::domain::OrganizationId;
 use nessa_types::{app_identity::ExtensionAppId, app_rights::PluginRight};
 
 const APP: &str = "app:person:notes";

@@ -127,7 +127,7 @@ export default story(
       }
       assert.equal((await projects.setHome(home)).project.place.homeBox, null)
       const listed = (await projects.list({})).items
-      assert.equal(listed[0]?.projectId, "default")
+      assert.ok(listed.every((each) => each.projectId !== "default"))
       assert.equal(listed.find((each) => each.projectId === channelId)?.agent, "kiro")
 
       const { icon } = await projects.getIcon({ projectId: channelId })

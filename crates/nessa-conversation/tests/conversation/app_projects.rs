@@ -232,7 +232,6 @@ async fn spec_appright_012_an_app_lists_its_own_project_and_with_everywhere_all_
         }
         expected.sort();
         assert_eq!(listed, expected, "{right:?}");
-        assert_eq!(listing.default.is_some(), everywhere, "{right:?}");
         assert!(everywhere || listing.places.contains_key(own.id()));
     }
 }
@@ -250,16 +249,6 @@ async fn spec_appright_012_an_app_changes_its_own_project_and_with_everywhere_an
         let persons = chats.persons_project().await;
         assert_eq!(chats.switches(&own).await, changes_own, "{right:?}");
         assert_eq!(chats.switches(&persons).await, everywhere, "{right:?}");
-        assert_eq!(
-            chats
-                .fixture
-                .service
-                .set_default_coordinator(&caller(APP, "default"), true)
-                .await
-                .is_ok(),
-            everywhere,
-            "{right:?}"
-        );
         let made = chats.makes("fresh").await;
         assert_eq!(made.is_ok(), everywhere, "{right:?}");
         if let Ok(made) = made {

@@ -45,8 +45,8 @@ Sources:
   preferences, not an audited transition. What a helper does to an ask is kept
   on its row: `surface_cause`, the outcome and its actor, and who asked for it
   back and when (`reopened_by`, `reopened_at_ms`).
-- In the default project the helper sees the person's own chats that are in no
-  other project. Archived ones are left out.
+- For a decision in no project the helper sees the person's own chats that are in no
+  project. Archived ones are left out.
 - An agent whose tool calls Nessa cannot check one by one (`checked_source`)
   cannot run the helper. Its asks are shown at once, and it cannot be chosen.
 

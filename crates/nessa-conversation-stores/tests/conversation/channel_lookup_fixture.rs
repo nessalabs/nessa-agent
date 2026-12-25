@@ -1,10 +1,9 @@
 //! Faulty channel lookup ports for cross-boundary identity and refusal tests.
 use crate::{
     application::{ChannelStore, ConversationFuture, PlaceWrite},
-    domain::{Channel, ChannelId, ChannelPlace, ChannelTwin, DefaultCoordinator, PlaceBox},
+    domain::{Channel, ChannelId, ChannelPlace, ChannelTwin, PlaceBox},
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 
@@ -60,27 +59,6 @@ impl ChannelStore for ChannelLookup {
         _: nessa_session_view::domain::ConversationModelId,
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot write")
-    }
-    fn default_coordinator(
-        &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
-    ) -> ConversationFuture<'_, DefaultCoordinator> {
-        panic!("lookup fixture cannot write")
-    }
-    fn set_default_coordinator_on(
-        &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
-        _: bool,
-    ) -> ConversationFuture<'_, DefaultCoordinator> {
-        panic!("lookup fixture cannot write")
-    }
-    fn default_coordinator_of(
-        &self,
-        _: &ConversationId,
-    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
-        Box::pin(async { Ok(None) })
     }
     fn channel_place(
         &self,

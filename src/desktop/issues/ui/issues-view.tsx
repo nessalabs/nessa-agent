@@ -31,6 +31,7 @@ import {
   channelOf,
   channelStartsOn,
   modelsWhere,
+  isDefaultChannel,
 } from "../../workspace/application/workspace-state"
 import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
@@ -126,7 +127,11 @@ function InsetContent({
   const dispatch = useDispatch()
   const openThread = useOpenThread(() => undefined)
   const toTab = (project: string, issueId: string) =>
-    dispatch(issuesActions.taskTabOpened({ project, issueId }))
+    dispatch(
+      isDefaultChannel(project)
+        ? issuesActions.allPageShown({ project, issueId })
+        : issuesActions.taskTabOpened({ project, issueId }),
+    )
   if (shown.kind === "all") {
     return (
       <AllIssuesView

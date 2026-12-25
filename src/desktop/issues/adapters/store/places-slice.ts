@@ -5,6 +5,7 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import { isDefaultChannel } from "../../../workspace/model/gateway-id"
 import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
 import type { ChatFate } from "../../../workspace/model/session-lifecycle"
@@ -882,14 +883,15 @@ export function projectsGone(
 ): PlacesState {
   const live = {
     has: (project: string) =>
-      channels.has(project) || spaceOf(project).kind !== "project",
+      spaceOf(project).kind !== "project" ||
+      (channels.has(project) && !isDefaultChannel(project)),
   }
   const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
     (project) => !live.has(project),
   )
   const shownGone =
-    (state.shown.kind === "project" || state.shown.kind === "page") &&
-    !live.has(state.shown.project)
+    (state.shown.kind === "project" && !live.has(state.shown.project)) ||
+    (state.shown.kind === "page" && !channels.has(state.shown.project))
   const parking = parkedWithout(state.parking, (_, project) => !live.has(project))
   if (gone.length === 0 && !shownGone && parking === state.parking) return state
   return {
