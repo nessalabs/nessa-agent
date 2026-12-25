@@ -357,7 +357,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             )}
 
             {/* Where "nessa Studio" opened Settings, the way back to the app. */}
-            <IdentityRow as="div" mark="none" className="settings-footer">
+            <IdentityRow as="div" mark="none">
               <IdentityButton
                 product="Studio"
                 back
