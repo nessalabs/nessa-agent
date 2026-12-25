@@ -29,7 +29,7 @@ export interface Watched {
 
 export interface DeskState {
   readonly ready: boolean
-  readonly items: readonly WorkflowSummary[]
+  readonly items: readonly Pick<WorkflowSummary, "workflowId" | "name" | "revision">[]
   readonly mode: Mode
   readonly opened?: Opened
   readonly runs: readonly WorkflowRunSummary[]
@@ -72,6 +72,12 @@ const inOneOrder = (_: string, value: unknown) =>
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
     : value
 
+const draftItem = ({ workflowId, form, revision }: Opened) => ({
+  workflowId,
+  name: form.name,
+  revision,
+})
+
 const sameForm = (a: WorkflowForm, b: WorkflowForm) =>
   JSON.stringify(a, inOneOrder) === JSON.stringify(b, inOneOrder)
 
@@ -95,7 +101,8 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   let visit = 0
   let opening = 0
   let arrivals = 0
-  let unsure: WorkflowForm | undefined
+  let unsure: readonly WorkflowForm[] = []
+  const drafts = new Map<string, Opened>()
   let attempt: Attempt | undefined
 
   const show = (change: Partial<DeskState>) => {
@@ -110,8 +117,10 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   }
 
   const list = async () => {
-    const { items } = await workflows.list()
-    show({ items })
+    const { items: kept } = await workflows.list()
+    const isKept = new Set(kept.map(({ workflowId }) => workflowId))
+    const others = [...drafts.values()].filter((each) => !isKept.has(each.workflowId))
+    show({ items: [...kept, ...others.map(draftItem)] })
   }
 
   const look = async (workflowId: string, runId: string, now: number) => {
@@ -161,7 +170,8 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     const { workflowId, form, revision: ifRevision } = opened
     try {
       const answer = await workflows.save({ workflowId, form, ifRevision })
-      unsure = undefined
+      unsure = []
+      drafts.delete(workflowId)
       const saved = state.opened?.form === form
       showOpened(workflowId, { ...answer, saved })
       if (state.items.some((item) => item.workflowId === workflowId))
@@ -177,15 +187,15 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     } catch (cause) {
       const code = nessa.refusal(cause)
       if (code !== "revision_moved") {
-        unsure = form
+        unsure = [...unsure, form]
         show({ refused: { code } })
         return false
       }
       try {
-        if (unsure) {
+        if (unsure.length > 0) {
           const kept = await workflows.get({ workflowId })
-          const wasSaved = sameForm(kept.form, unsure)
-          unsure = undefined
+          const wasSaved = unsure.some((form) => sameForm(kept.form, form))
+          unsure = []
           if (wasSaved && kept.revision > ifRevision) {
             const { revision, gaps } = kept
             showOpened(workflowId, { revision, gaps })
@@ -217,6 +227,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   }
 
   const close = async (workflowId: string) => {
+    drafts.delete(workflowId)
     const items = state.items.filter((item) => item.workflowId !== workflowId)
     show({ items })
     if (state.opened?.workflowId !== workflowId) return
@@ -268,12 +279,20 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     endSaveWait = clock.after(SAVE_AFTER_MS, () => void save())
   }
 
-  const hasNoRoom = () =>
-    state.opened?.revision === 0 && state.refused?.code === "workflow_limit_reached"
+  const setAside = () => {
+    const { opened, refused, items } = state
+    if (opened?.revision !== 0 || refused?.code !== "workflow_limit_reached") return false
+    const { workflowId, form } = opened
+    if (form.steps.length < 2) return true
+    drafts.set(workflowId, opened)
+    const others = items.filter((item) => item.workflowId !== workflowId)
+    show({ items: [...others, draftItem(opened)] })
+    return true
+  }
 
   const saveBeforeLeaving = async (turn: number) => {
     while (turn === opening && isUnsaved())
-      if (!(await save()) && isUnsaved()) return hasNoRoom() && turn === opening
+      if (!(await save()) && isUnsaved()) return turn === opening && setAside()
     return turn === opening
   }
 
@@ -283,6 +302,16 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     if (state.opened?.workflowId === workflowId) return
     if (!(await saveBeforeLeaving(turn))) return
     joins = undefined
+    const draft = drafts.get(workflowId)
+    if (draft) {
+      unwatch()
+      unsure = []
+      arrivals += 1
+      const opened = { ...draft, arrived: arrivals }
+      show({ opened, runs: [], mode: "build", watched: undefined, refused: undefined })
+      await save()
+      return
+    }
     try {
       const [{ form, gaps, revision }, { items: runs }] = await Promise.all([
         workflows.get({ workflowId }),
@@ -290,6 +319,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       ])
       if (!(await saveBeforeLeaving(turn))) return
       unwatch()
+      unsure = []
       arrivals += 1
       const arrived = arrivals
       const opened = { workflowId, form, gaps, revision, arrived, past: [], saved: true }
@@ -385,6 +415,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       opening += 1
       if (!(await saveBeforeLeaving(opening))) return
       unwatch()
+      unsure = []
       arrivals += 1
       joins = undefined
       show({

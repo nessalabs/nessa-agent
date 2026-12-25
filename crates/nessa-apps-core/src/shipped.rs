@@ -29,7 +29,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
     },
     ShippedVersion {
         app: "workflows",
-        digest: "473a29dfb80ba95958df73c9dc43216baf355595e2358577020918c2e3e537bb",
+        digest: "8a10ffb080bdd1a53e40516cf8d3d8add2f5ecfd54426a834fb37dc8acba459b",
         name: "Workflows",
         description:
             "Put steps in order and watch them run: agents, scripts, checks, and questions for you.",

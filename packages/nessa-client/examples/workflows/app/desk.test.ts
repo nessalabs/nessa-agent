@@ -161,6 +161,9 @@ function stage() {
     fillUp: () => {
       isFull = true
     },
+    makeRoom: () => {
+      isFull = false
+    },
     loseNext: (call: string) => {
       loses = call
     },
@@ -348,6 +351,39 @@ describe("the desk", () => {
     lab.desk.edit(typed)
     expect(await lab.desk.save()).toBe(true)
     expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: typed })
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] goes on when a second save fails after a lost answer", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("save")
+    expect(await lab.desk.save()).toBe(false)
+    lab.desk.edit(withStep(form(), "agent1", { text: "one" }))
+    lab.refuseNext("unavailable")
+    expect(await lab.desk.save()).toBe(false)
+    const typed = withStep(form(), "agent1", { text: "one and two" })
+    lab.desk.edit(typed)
+    expect(await lab.desk.save()).toBe(true)
+    expect(form()).toBe(typed)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: typed })
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] keeps what was built while there is no room for it", async () => {
+    lab.fillUp()
+    await lab.desk.create("Other")
+    const built = withAgent(form())
+    lab.desk.edit(built)
+    await lab.desk.open("id1")
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    await lab.pass(5_000)
+    expect(lab.desk.state().items.map(({ workflowId }) => workflowId)).toEqual([
+      "id1",
+      "id2",
+    ])
+    lab.makeRoom()
+    await lab.desk.open("id2")
+    expect(form()).toBe(built)
+    expect(lab.kept.get("id2")?.form).toBe(built)
     expect(lab.desk.state().refused).toBeUndefined()
   })
 

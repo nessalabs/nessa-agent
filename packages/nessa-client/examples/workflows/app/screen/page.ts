@@ -629,8 +629,9 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     made.onclick = (event) => {
       const before = pressed.get(made)
       const isSecond = event.detail > 1 || (before && event.timeStamp - before.at < 400)
-      pressed.set(made, { at: event.timeStamp, text })
-      if (!isSecond || before?.text === text) act()
+      const isBlocked = isSecond && before?.text !== text
+      pressed.set(made, { at: event.timeStamp, text: isBlocked ? before?.text : text })
+      if (!isBlocked) act()
     }
     made.disabled = made === first && desk.state().starting
   }
@@ -804,6 +805,12 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   }
 
   window.addEventListener("keydown", (event) => {
+    if (
+      event.repeat &&
+      event.key === "Enter" &&
+      event.target instanceof HTMLButtonElement
+    )
+      event.preventDefault()
     if (event.key !== "Escape") return
     if (reading) read(false)
     else if (openStep !== undefined || picks || missingOpen) closeAll()

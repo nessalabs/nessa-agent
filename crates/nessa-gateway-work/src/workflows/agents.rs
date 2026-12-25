@@ -11,7 +11,6 @@ use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
     SubmissionMode, SubmittedMessage, ThreadTurn,
 };
-use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_timer::clock;
 use nessa_workflows::{
@@ -72,15 +71,6 @@ impl Session {
 
 fn refused(error: &ConversationError) -> StepProblem {
     StepProblem::AgentUnavailable(error_code(error).as_str().into())
-}
-
-fn may_still_work(problem: &StepProblem) -> bool {
-    let unresolved = SessionErrorCode::SubmissionUnresolved.as_str();
-    match problem {
-        StepProblem::AgentFailed(reason) => reason == UNREADABLE,
-        StepProblem::AgentUnavailable(reason) => reason == unresolved,
-        _ => false,
-    }
 }
 
 fn shortened(value: &Value, most: usize) -> Value {
@@ -214,6 +204,24 @@ impl ServiceAgents {
         ))
     }
 
+    async fn halt(&self, session: &Session) -> Result<(), StepProblem> {
+        let _alone = self.alone(session).await;
+        let unavailable = || StepProblem::AgentUnavailable("unavailable".into());
+        let commands = self.service.commands().ok_or_else(unavailable)?;
+        let (id, caller) = (session.id.clone(), session.caller("stop")?);
+        let stopped = self
+            .service
+            .stop_command(commands, id, caller, session.turn.clone());
+        match stopped.await {
+            Ok(_)
+            | Err(MutationFailure::Target(
+                ConversationError::Deleted | ConversationError::NotFound,
+            )) => Ok(()),
+            Err(MutationFailure::Target(error)) => Err(refused(&error)),
+            Err(_) => Err(unavailable()),
+        }
+    }
+
     async fn put_away(&self, session: &Session) {
         let Ok(caller) = session.caller("archive") else {
             return;
@@ -242,6 +250,7 @@ impl Agents for ServiceAgents {
         let starting = starting.await;
         let unavailable = |_| StepProblem::AgentUnavailable("unavailable".into());
         let (session, begun) = starting.map_err(unavailable)?;
+        let has_begun = begun.is_ok();
         let ended = match begun {
             Ok(()) => self.ended(&session).await,
             Err(problem) => Err(problem),
@@ -251,8 +260,10 @@ impl Agents for ServiceAgents {
         }
         match &ended {
             Ok(_) => self.put_away(&session).await,
-            Err(problem) if may_still_work(problem) => {
-                if let Err(problem) = self.stop(&work.owner, &work.name).await {
+            Err(problem)
+                if !has_begun || *problem == StepProblem::AgentFailed(UNREADABLE.into()) =>
+            {
+                if let Err(problem) = self.halt(&session).await {
                     tracing::warn!(?problem, "a failed workflow step's agent was not stopped");
                 }
             }
@@ -263,21 +274,7 @@ impl Agents for ServiceAgents {
 
     async fn stop(&self, owner: &Owner, name: &WorkName) -> Result<(), StepProblem> {
         let session = Session::of(owner, name)?;
-        let _alone = self.alone(&session).await;
-        let unavailable = || StepProblem::AgentUnavailable("unavailable".into());
-        let commands = self.service.commands().ok_or_else(unavailable)?;
-        let (id, caller) = (session.id.clone(), session.caller("stop")?);
-        let stopped = self
-            .service
-            .stop_command(commands, id, caller, session.turn.clone());
-        match stopped.await {
-            Ok(_) => {}
-            Err(MutationFailure::Target(
-                ConversationError::Deleted | ConversationError::NotFound,
-            )) => return Ok(()),
-            Err(MutationFailure::Target(error)) => return Err(refused(&error)),
-            Err(_) => return Err(unavailable()),
-        }
+        self.halt(&session).await?;
         self.put_away(&session).await;
         Ok(())
     }
