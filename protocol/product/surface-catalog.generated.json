@@ -1424,6 +1424,20 @@
       "destructive": false
     },
     {
+      "name": "github.listIssues",
+      "params": "GithubListIssuesParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.getDescription",
+      "params": "GithubGetDescriptionParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "github.listComments",
       "params": "GithubListCommentsParams",
       "grant": "issues.manage",

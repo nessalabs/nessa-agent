@@ -22,6 +22,8 @@ export const productGroups = {
     disconnectGithub: "github.disconnect",
     listGithubRepositories: "github.listRepositories",
     getGithubFeed: "github.getFeed",
+    listGithubIssues: "github.listIssues",
+    getGithubDescription: "github.getDescription",
     listGithubComments: "github.listComments",
     addGithubComment: "github.addComment",
     addGithubReaction: "github.addReaction",

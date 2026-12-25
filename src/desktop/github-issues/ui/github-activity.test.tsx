@@ -18,7 +18,6 @@ function makeIssue(number: number): GithubIssueItem {
     repo: "nessa-agent",
     number,
     title: `Issue ${number}`,
-    body: "",
     state: "open",
     open: true,
     author: "maya",

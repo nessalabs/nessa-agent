@@ -3,6 +3,7 @@ mod area;
 mod audit;
 mod comments;
 mod feed;
+mod issues;
 mod refusals;
 mod repositories;
 mod rows;

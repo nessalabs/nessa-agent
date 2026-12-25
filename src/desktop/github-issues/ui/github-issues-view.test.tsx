@@ -19,7 +19,6 @@ const feedData = fromGatewayFeed({
       number: 142,
       repository: "nessalabs/pulse",
       title: "Health plugin crashes when sensor stream reconnects",
-      body: "Re-subscribes twice on reconnect.",
       state: "open",
       labels: ["bug", "performance"],
       assignee: "saurav",
@@ -34,7 +33,6 @@ const feedData = fromGatewayFeed({
       number: 98,
       repository: "nessalabs/pulse",
       title: "Device heartbeat drops after VPN switch",
-      body: "Closed issue body.",
       state: "closed",
       labels: ["bug"],
       assignee: "saurav",
@@ -50,7 +48,6 @@ const feedData = fromGatewayFeed({
       number: 21,
       repository: "nessalabs/pulse",
       title: "Feature/health plugin",
-      body: "Fixes #142",
       state: "open",
       review: "required",
       reviewers: ["saurav", "maya"],
@@ -78,7 +75,8 @@ const feedData = fromGatewayFeed({
       url: "https://github.com/nessalabs/pulse/pull/21",
     },
   ],
-  truncated: false,
+  moreIssuesIn: [],
+  morePullRequestsIn: [],
   fetchedAtMs: fixedNow,
 })
 
@@ -172,9 +170,14 @@ describe("GithubIssuesView", () => {
       ],
       truncated: false,
     })
+    const readDescription = vi.fn().mockResolvedValue({
+      ok: true,
+      description: { body: "Re-subscribes twice on reconnect.", truncated: true },
+    })
     const gateway: GithubFeedGateway = {
       read: vi.fn().mockResolvedValue({ ok: true, data: feedData }),
       readComments,
+      readDescription,
     }
     await renderView(gateway)
     await act(async () => {
@@ -192,6 +195,9 @@ describe("GithubIssuesView", () => {
 
     const modal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
     expect(modal).not.toBeNull()
+    expect(readDescription).toHaveBeenCalledWith("nessalabs/pulse", 142)
+    expect(modal?.textContent).toContain("Re-subscribes twice on reconnect.")
+    expect(modal?.textContent).toContain("Read it on GitHub")
     expect(modal?.textContent).toContain("Activity")
     expect(modal?.textContent).toContain("vercel")
     expect(modal?.textContent).toContain("Make your repository public.")
@@ -203,5 +209,43 @@ describe("GithubIssuesView", () => {
     })
     const jumpedModal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
     expect(jumpedModal?.textContent).toContain("feature/health-plugin")
+  })
+  it("names the repositories whose open issues are not all shown", async () => {
+    const data = { ...feedData, moreIssuesIn: ["nessalabs/nessa-agent"] }
+    await renderView({ read: vi.fn().mockResolvedValue({ ok: true, data }) })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(host.textContent).toContain(
+      "More open issues are on GitHub:nessalabs/nessa-agent",
+    )
+    await act(async () => {
+      buttonWithText(/Pull requests/i).click()
+    })
+    expect(host.textContent).not.toContain("are on GitHub")
+  })
+
+  it("says why a description could not be read, and that there is none", async () => {
+    const readDescription = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, sentence: "Couldn’t reach GitHub." })
+      .mockResolvedValue({ ok: true, description: { body: "", truncated: false } })
+    await renderView({
+      read: vi.fn().mockResolvedValue({ ok: true, data: feedData }),
+      readDescription,
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    for (const said of ["Couldn’t reach GitHub.", "No description."]) {
+      await act(async () => {
+        host.querySelector<HTMLElement>(".gh-row")?.click()
+      })
+      const modal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
+      expect(modal?.textContent).toContain(said)
+      await act(async () => {
+        modal?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click()
+      })
+    }
   })
 })

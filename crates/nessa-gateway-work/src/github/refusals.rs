@@ -1,10 +1,12 @@
 use nessa_contract_work::methods::{
     GithubAddCommentError, GithubAddReactionError, GithubCancelConnectError, GithubConnectError,
-    GithubDisconnectError, GithubGetFeedError, GithubGetStatusError, GithubListCommentsError,
-    GithubListRepositoriesError, GithubRemoveReactionError, GithubSetLiveEventsError,
+    GithubDisconnectError, GithubGetDescriptionError, GithubGetFeedError, GithubGetStatusError,
+    GithubListCommentsError, GithubListIssuesError, GithubListRepositoriesError,
+    GithubRemoveReactionError, GithubSetLiveEventsError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::GithubRepository;
 use nessa_github_access::GithubReadError;
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
@@ -54,12 +56,18 @@ about_the_sign_in! {
 }
 
 from_github! {
-    GithubListRepositoriesError GithubGetFeedError GithubListCommentsError GithubAddCommentError
+    GithubListRepositoriesError GithubGetFeedError GithubListIssuesError GithubGetDescriptionError
+    GithubListCommentsError GithubAddCommentError
     GithubAddReactionError GithubRemoveReactionError
 }
 
 pub(super) fn malformed<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)
+}
+
+pub(super) fn repository_named<E>(full_name: &str) -> Result<GithubRepository, Refused<E>> {
+    let (owner, name) = full_name.split_once('/').ok_or_else(malformed)?;
+    GithubRepository::new(owner, name).map_err(|_| malformed())
 }
 
 pub(super) fn is_auth_error(error: &GithubReadError) -> bool {

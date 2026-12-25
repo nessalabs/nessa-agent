@@ -17,8 +17,8 @@ use nessa_github::application::{
     GithubReadFailure, GithubResponse, PollAnswer,
 };
 use nessa_github::domain::{
-    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
-    GithubUserRead, GithubWriteKind,
+    AccessToken, CommitSha, GithubAccount, GithubListedState, GithubReadKind, GithubRepository,
+    GithubSignIn, GithubStatus, GithubUserRead, GithubWriteKind,
 };
 use nessa_github_access::{
     AuditUnavailable, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
@@ -33,7 +33,7 @@ const INSTALL: &str = "https://github.com/apps/nessa/installations/new";
 const REPOSITORY: &str = "nessalabs/nessa-agent";
 const ROOM: usize = nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
-const METHODS: [&str; 11] = [
+const METHODS: [&str; 13] = [
     "github.getStatus",
     "github.setLiveEvents",
     "github.connect",
@@ -41,6 +41,8 @@ const METHODS: [&str; 11] = [
     "github.disconnect",
     "github.listRepositories",
     "github.getFeed",
+    "github.listIssues",
+    "github.getDescription",
     "github.listComments",
     "github.addComment",
     "github.addReaction",
@@ -51,7 +53,10 @@ fn params(method: &str) -> Value {
     match method {
         "github.setLiveEvents" => json!({"enabled": true}),
         "github.getFeed" => json!({"repositories": [REPOSITORY]}),
-        "github.listComments" => json!({"repository": REPOSITORY, "number": 5}),
+        "github.listIssues" => json!({"repository": REPOSITORY, "state": "open"}),
+        "github.listComments" | "github.getDescription" => {
+            json!({"repository": REPOSITORY, "number": 5})
+        }
         "github.addComment" => json!({"repository": REPOSITORY, "number": 5, "body": " Thanks "}),
         "github.addReaction" => {
             json!({"repository": REPOSITORY, "commentId": 9, "content": "rocket"})
@@ -486,14 +491,35 @@ fn comment(id: u64, body: &str) -> Value {
 }
 
 const COMMENTS: GithubReadKind = GithubReadKind::IssueComments { number: 5, page: 1 };
-const ISSUES: GithubReadKind = GithubReadKind::RecentIssues { per_page: 30 };
-const PULLS: GithubReadKind = GithubReadKind::RecentPulls { per_page: 30 };
+const ISSUES: GithubReadKind = open_issues(1);
+const CLOSED_ISSUES: GithubReadKind = GithubReadKind::Issues {
+    state: GithubListedState::Closed,
+    page: 1,
+    per_page: 30,
+};
+const PULLS: GithubReadKind = GithubReadKind::Pulls {
+    state: GithubListedState::Open,
+    per_page: 50,
+};
+const CLOSED_PULLS: GithubReadKind = GithubReadKind::Pulls {
+    state: GithubListedState::Closed,
+    per_page: 30,
+};
+const DESCRIBED: GithubReadKind = GithubReadKind::Issue(5);
 const ADD: GithubWriteKind = GithubWriteKind::IssueComment { number: 5 };
 const REACT: GithubWriteKind = GithubWriteKind::CommentReaction { comment_id: 9 };
 const UNREACT: GithubWriteKind = GithubWriteKind::DeleteCommentReaction {
     comment_id: 9,
     reaction_id: 4,
 };
+
+const fn open_issues(page: u32) -> GithubReadKind {
+    GithubReadKind::Issues {
+        state: GithubListedState::Open,
+        page,
+        per_page: 50,
+    }
+}
 
 fn page(page: u32) -> GithubUserRead {
     GithubUserRead::InstallationRepositories {
@@ -511,12 +537,19 @@ fn found(id: u64, full_name: &str) -> Value {
     json!({"id": id, "full_name": full_name, "private": true, "archived": false})
 }
 
+fn feed_is(github: &Scripted, issues: Value, pulls: Value) {
+    github.says(ISSUES, Ok(issues));
+    github.says(PULLS, Ok(pulls));
+    github.says(CLOSED_ISSUES, Ok(json!([])));
+    github.says(CLOSED_PULLS, Ok(json!([])));
+}
+
 fn everything_answers(github: &Scripted) {
     one_installation(github);
     github.says(page(1), Ok(json!({"repositories": [found(1, REPOSITORY)]})));
     github.says(COMMENTS, Ok(json!([comment(9, "Hello")])));
-    github.says(ISSUES, Ok(json!([])));
-    github.says(PULLS, Ok(json!([])));
+    github.says(DESCRIBED, Ok(issue(5)));
+    feed_is(github, json!([]), json!([]));
     github.says(ADD, Ok(comment(10, "Thanks")));
     github.says(REACT, Ok(json!({"id": 4})));
     github.says(UNREACT, Ok(Value::Null));
@@ -785,6 +818,8 @@ async fn spec_workarea_016_an_answer_read_across_a_lock_is_not_told() {
     for (method, happened) in [
         ("github.listRepositories", Happened::No),
         ("github.getFeed", Happened::No),
+        ("github.listIssues", Happened::No),
+        ("github.getDescription", Happened::No),
         ("github.listComments", Happened::No),
         ("github.addComment", Happened::Unknown),
         ("github.addReaction", Happened::Unknown),
@@ -804,6 +839,8 @@ async fn spec_workarea_017_every_method_about_a_repository_needs_the_sign_in_and
             "github.listRepositories",
             format!("{:?}", GithubUserRead::Installations),
         ),
+        ("github.listIssues", format!("{ISSUES:?}")),
+        ("github.getDescription", format!("{DESCRIBED:?}")),
         ("github.listComments", format!("{COMMENTS:?}")),
         ("github.addComment", format!("{ADD:?}")),
         ("github.addReaction", format!("{REACT:?}")),
@@ -817,7 +854,7 @@ async fn spec_workarea_017_every_method_about_a_repository_needs_the_sign_in_and
             "{method}"
         );
         assert_eq!(desk.github.asked(), Vec::<String>::new());
-        let writes = !method.starts_with("github.list");
+        let writes = !method.starts_with("github.list") && !method.starts_with("github.get");
         for (failure, code, landed) in [
             (
                 GithubReadFailure::Unauthorized,
@@ -858,6 +895,12 @@ async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
     for (method, field, wrong) in [
         ("github.getFeed", "repositories", json!(["nessalabs"])),
         ("github.getFeed", "repositories", json!(["nessalabs/a b"])),
+        ("github.listIssues", "repository", json!("nessalabs")),
+        ("github.listIssues", "state", json!("all")),
+        ("github.listIssues", "after", json!(0)),
+        ("github.listIssues", "after", json!(100_000)),
+        ("github.getDescription", "repository", json!("nessalabs")),
+        ("github.getDescription", "number", json!(0)),
         ("github.listComments", "repository", json!("nessalabs")),
         ("github.listComments", "number", json!(0)),
         ("github.addComment", "repository", json!("nessalabs/../x")),
@@ -1038,8 +1081,11 @@ fn pull(number: u64, closes: u64) -> Value {
 #[tokio::test]
 async fn spec_workarea_019_a_feed_joins_a_pull_request_to_the_issue_it_closes() {
     let desk = Desk::signed_in().await;
-    desk.github.says(ISSUES, Ok(json!([issue(5), issue(6)])));
-    desk.github.says(PULLS, Ok(json!([pull(8, 5)])));
+    feed_is(
+        &desk.github,
+        json!([issue(5), issue(6)]),
+        json!([pull(8, 5)]),
+    );
     let mut detail = pull(8, 5);
     detail["additions"] = json!(12);
     detail["deletions"] = json!(3);
@@ -1071,8 +1117,7 @@ async fn spec_workarea_019_a_feed_names_its_own_repositories_when_the_caller_nam
     archived["archived"] = json!(true);
     let rows = json!({"total_count": 2, "repositories": [found(1, REPOSITORY), archived]});
     desk.github.says(page(1), Ok(rows));
-    desk.github.says(ISSUES, Ok(json!([issue(5)])));
-    desk.github.says(PULLS, Ok(json!([])));
+    feed_is(&desk.github, json!([issue(5)]), json!([]));
     let told = desk.answer("github.getFeed", json!({})).await;
     assert_eq!(told["repositories"], json!([REPOSITORY]));
     assert_eq!(told["issues"][0]["number"], 5);
@@ -1119,6 +1164,177 @@ async fn spec_workarea_019_a_feed_that_reads_nothing_says_why() {
         .answer("github.getFeed", params("github.getFeed"))
         .await;
     assert_eq!(told["issues"][0]["number"], 5);
+    assert_eq!(told["truncated"], true);
+    assert_eq!(told["morePullRequestsIn"], json!([REPOSITORY]));
+}
+
+fn closed(mut row: Value) -> Value {
+    row["state"] = json!("closed");
+    row
+}
+
+fn numbers(rows: &Value) -> Vec<u64> {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["number"].as_u64().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_workarea_019_open_issues_are_told_before_closed_ones_and_what_is_left_is_named() {
+    let desk = Desk::signed_in().await;
+    let mut open: Vec<Value> = (1..=49).map(issue).collect();
+    feed_is(&desk.github, json!(open), json!([]));
+    desk.github
+        .says(CLOSED_ISSUES, Ok(json!([closed(issue(60))])));
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
+    assert_eq!(told["issues"].as_array().unwrap().len(), 50);
+    assert_eq!(told["issues"][49]["number"], 60);
+    assert_eq!(told["moreIssuesIn"], json!([]));
+    assert_eq!(told["truncated"], false);
+    let mut listed_with_them = pull(50, 1);
+    listed_with_them["pull_request"] = json!({"url": "x"});
+    open.push(listed_with_them);
+    desk.github.says(ISSUES, Ok(json!(open)));
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
+    assert_eq!(told["issues"].as_array().unwrap().len(), 50);
+    assert_eq!(told["moreIssuesIn"], json!([REPOSITORY]));
+    assert_eq!(told["morePullRequestsIn"], json!([]));
+    assert_eq!(told["truncated"], true);
+    let many: Vec<Value> = (1..=50).map(|number| pull(number, 1)).collect();
+    feed_is(&desk.github, json!([]), json!(many));
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
+    assert_eq!(told["moreIssuesIn"], json!([]));
+    assert_eq!(told["morePullRequestsIn"], json!([REPOSITORY]));
+    assert_eq!(told["truncated"], true);
+}
+
+#[tokio::test]
+async fn spec_workarea_019_checks_give_way_to_the_rows_and_a_failing_one_stays_longest() {
+    let desk = Desk::signed_in().await;
+    let pulls: Vec<Value> = (101..=115)
+        .map(|number| {
+            let mut pull = pull(number, 1);
+            pull["head"]["sha"] = json!(format!("{number:040}"));
+            pull
+        })
+        .collect();
+    let issues: Vec<Value> = (1..=40).map(issue).collect();
+    feed_is(&desk.github, json!(issues), json!(pulls));
+    for number in 101..=115 {
+        let runs: Vec<Value> = (0..60)
+            .map(|run| {
+                let conclusion = if run == 0 { "failure" } else { "success" };
+                json!({
+                    "id": run + 1,
+                    "name": format!("check {run} {}", "x".repeat(60)),
+                    "status": "completed",
+                    "conclusion": conclusion,
+                })
+            })
+            .collect();
+        let sha = CommitSha::parse(&format!("{number:040}")).unwrap();
+        desk.github.says(
+            GithubReadKind::CheckRuns { sha, page: 1 },
+            Ok(json!({"check_runs": runs})),
+        );
+    }
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
+    assert!(told.to_string().len() <= ROOM);
+    assert_eq!(told["issues"].as_array().unwrap().len(), 40);
+    assert_eq!(told["truncated"], false);
+    let kept: Vec<usize> = told["pullRequests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pull| {
+            assert_eq!(pull["checks"], "fail");
+            pull["checkRuns"].as_array().unwrap().len()
+        })
+        .collect();
+    assert_eq!(kept.len(), 15);
+    assert_eq!(kept[0], 60);
+    assert_eq!(kept[14], 1);
+}
+
+#[tokio::test]
+async fn spec_workarea_045_every_open_issue_is_listed_a_part_at_a_time_without_pull_requests() {
+    let desk = Desk::signed_in().await;
+    let mut listed_with_them = pull(200, 1);
+    listed_with_them["pull_request"] = json!({"url": "x"});
+    let mut first: Vec<Value> = (1..=49).map(|number| wide(issue(number))).collect();
+    for row in &mut first {
+        row["labels"] = json!((0..20)
+            .map(|label| json!({"name": format!("{label}{}", "l".repeat(90))}))
+            .collect::<Vec<_>>());
+    }
+    first.insert(0, listed_with_them);
+    desk.github.says(open_issues(1), Ok(json!(first)));
+    let second: Vec<Value> = (50..=56).map(issue).collect();
+    desk.github.says(open_issues(2), Ok(json!(second)));
+    let mut asked = params("github.listIssues");
+    let mut found = Vec::new();
+    let mut parts = 0;
+    loop {
+        let told = desk.answer("github.listIssues", asked.clone()).await;
+        assert!(told.to_string().len() <= ROOM + 100);
+        found.extend(numbers(&told["items"]));
+        parts += 1;
+        match told.get("next") {
+            Some(after) => asked["after"] = after.clone(),
+            None => break,
+        }
+    }
+    assert_eq!(found, (1..=56).collect::<Vec<u64>>());
+    assert!(parts > 2, "{parts}");
+}
+
+#[tokio::test]
+async fn spec_workarea_045_closed_issues_are_listed_when_asked_for() {
+    let desk = Desk::signed_in().await;
+    let kind = GithubReadKind::Issues {
+        state: GithubListedState::Closed,
+        page: 1,
+        per_page: 50,
+    };
+    desk.github.says(kind, Ok(json!([closed(issue(3))])));
+    let asked = json!({"repository": REPOSITORY, "state": "closed"});
+    let told = desk.answer("github.listIssues", asked).await;
+    assert_eq!(told["items"][0]["state"], "closed");
+    assert_eq!(told.get("next"), None);
+}
+
+#[tokio::test]
+async fn spec_workarea_045_a_description_is_told_whole_and_says_when_it_was_cut() {
+    let desk = Desk::signed_in().await;
+    let mut told_by_github = issue(5);
+    for (body, cut) in [
+        (Value::Null, false),
+        (json!("é\n\"".repeat(10_000)), false),
+        (json!("é\n\"\u{1}".repeat(10_000)), true),
+    ] {
+        told_by_github["body"] = body.clone();
+        desk.github.says(DESCRIBED, Ok(told_by_github.clone()));
+        let told = desk
+            .answer("github.getDescription", params("github.getDescription"))
+            .await;
+        let whole = body.as_str().unwrap_or("");
+        let text = told["body"].as_str().unwrap();
+        assert_eq!(told["truncated"], cut);
+        assert_eq!(text == whole, !cut);
+        assert!(whole.starts_with(text));
+        assert!(told.to_string().len() <= ROOM + 100);
+        assert!(!cut || told.to_string().len() > ROOM - 100);
+    }
 }
 
 fn wide(mut row: Value) -> Value {
@@ -1134,18 +1350,17 @@ async fn spec_workarea_019_a_feed_too_long_to_tell_is_cut_and_says_so() {
     let rows = |row: fn(u64) -> Value| -> Vec<Value> {
         (1..=30).map(|number| wide(row(number))).collect()
     };
-    let closed = |number| {
-        let mut pull = pull(number, 5);
-        pull["state"] = json!("closed");
-        pull
-    };
     for (issues, pulls, cut) in [
         (rows(issue), vec![], "issues"),
-        (vec![], rows(closed), "pullRequests"),
+        (
+            vec![],
+            rows(|number| closed(pull(number, 5))),
+            "pullRequests",
+        ),
     ] {
         let desk = Desk::signed_in().await;
-        desk.github.says(ISSUES, Ok(json!(issues)));
-        desk.github.says(PULLS, Ok(json!(pulls)));
+        feed_is(&desk.github, json!(issues), json!([]));
+        desk.github.says(CLOSED_PULLS, Ok(json!(pulls)));
         let few = json!({"repositories": [REPOSITORY]});
         let told = desk.answer("github.getFeed", few).await;
         assert_eq!(told[cut].as_array().unwrap().len(), 30);
@@ -1157,5 +1372,7 @@ async fn spec_workarea_019_a_feed_too_long_to_tell_is_cut_and_says_so() {
         let kept = told[cut].as_array().unwrap().len();
         assert!((30..270).contains(&kept), "{cut}: {kept}");
         assert_eq!(told["truncated"], true);
+        let left = told["moreIssuesIn"].as_array().unwrap().len();
+        assert_eq!(left > 0, cut == "issues");
     }
 }

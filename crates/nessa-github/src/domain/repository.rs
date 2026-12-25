@@ -85,16 +85,34 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
-    RecentIssues {
+    Issues {
+        state: GithubListedState,
+        page: u32,
         per_page: u32,
     },
-    RecentPulls {
+    Pulls {
+        state: GithubListedState,
         per_page: u32,
     },
     IssueComments {
         number: u64,
         page: u32,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubListedState {
+    Open,
+    Closed,
+}
+
+impl GithubListedState {
+    fn query(self) -> &'static str {
+        match self {
+            Self::Open => "state=open&sort=created&direction=desc",
+            Self::Closed => "state=closed&sort=updated&direction=desc",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,8 +160,8 @@ impl GithubReadKind {
             Self::IssuesSince { .. }
             | Self::IssueTimeline { .. }
             | Self::CheckRuns { .. }
-            | Self::RecentIssues { .. }
-            | Self::RecentPulls { .. }
+            | Self::Issues { .. }
+            | Self::Pulls { .. }
             | Self::IssueComments { .. } => 4 * 1024 * 1024,
             Self::Issue(_)
             | Self::PullRequest(_)
@@ -271,17 +289,25 @@ impl GithubRepository {
             GithubReadKind::CombinedStatus { sha } => {
                 format!("{root}/commits/{}/status?per_page=100", sha.as_str())
             }
-            GithubReadKind::RecentIssues { per_page }
-                if (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
-                    .contains(&per_page) =>
+            GithubReadKind::Issues {
+                state,
+                page,
+                per_page,
+            } if page >= 1
+                && (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
+                    .contains(&per_page)
+                && (page - 1).saturating_mul(per_page) < GithubReadKind::MAX_ISSUE_ENTRIES =>
             {
-                format!("{root}/issues?state=all&sort=updated&direction=desc&per_page={per_page}")
+                format!(
+                    "{root}/issues?{}&per_page={per_page}&page={page}",
+                    state.query()
+                )
             }
-            GithubReadKind::RecentPulls { per_page }
+            GithubReadKind::Pulls { state, per_page }
                 if (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
                     .contains(&per_page) =>
             {
-                format!("{root}/pulls?state=all&sort=updated&direction=desc&per_page={per_page}")
+                format!("{root}/pulls?{}&per_page={per_page}", state.query())
             }
             GithubReadKind::IssueComments { number, page }
                 if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
@@ -449,6 +475,26 @@ mod tests {
                 page: 11,
             },
         ] {
+            assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
+        }
+        let open = |page, per_page| GithubReadKind::Issues {
+            state: GithubListedState::Open,
+            page,
+            per_page,
+        };
+        assert_eq!(
+            repo.path(open(3, 50)).unwrap(),
+            "repos/nessalabs/nessa-agent/issues?state=open&sort=created&direction=desc&per_page=50&page=3"
+        );
+        let pulls = |per_page| GithubReadKind::Pulls {
+            state: GithubListedState::Closed,
+            per_page,
+        };
+        assert_eq!(
+            repo.path(pulls(30)).unwrap(),
+            "repos/nessalabs/nessa-agent/pulls?state=closed&sort=updated&direction=desc&per_page=30"
+        );
+        for kind in [open(0, 50), open(1, 51), open(2001, 50), pulls(4)] {
             assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
         }
         let since = |since, page, per_page| GithubReadKind::IssuesSince {
