@@ -87,6 +87,27 @@ export default story(
       pill.before <= 1 && pill.after <= 8,
       `the pill leaves empty space around a short name: ${JSON.stringify(pill)}`,
     )
+    const pillWidth = () =>
+      page.locator(PILL).evaluate((each) => each.getBoundingClientRect().width)
+    const atRest = await pillWidth()
+    await page.locator(PILL).hover({ timeout: 10_000 })
+    await page.locator(PILL).evaluate(async (each) => {
+      await Promise.all(
+        each.getAnimations({ subtree: true }).map((running) => running.finished),
+      )
+    })
+    assert.equal(await pillWidth(), atRest, "hovering a lone parked tab widens its pill")
+    const long = await page.locator(`${PILL} .project-park-front`).evaluate((name) => {
+      const short = name.textContent
+      name.textContent = "A page whose title is far too long for the pill"
+      const measured = { width: name.clientWidth, needs: name.scrollWidth }
+      name.textContent = short
+      return measured
+    })
+    assert.ok(
+      long.width <= 80 && long.needs > long.width,
+      `a long name is not cut off at the limit: ${JSON.stringify(long)}`,
+    )
 
     await page.locator(`${PROJECT_TAB}[data-tab="tasks"]`).click({ timeout: 10_000 })
     assert.equal(await waitForFront(page, "tasks", abort), "tasks")
