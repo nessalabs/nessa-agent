@@ -1,7 +1,6 @@
 use super::*;
 use crate::application::session_key::conversation_session;
-use crate::application::{ScheduleActor, ScheduledMessageStore};
-use crate::infrastructure::LocalScheduledMessages;
+use crate::application::ScheduleActor;
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_auth::application::ports::Clock;
 use nessa_session_store::RecordStorage;
@@ -19,9 +18,10 @@ struct Desk {
     durable: Durable,
     service: ConversationService,
     storage: Arc<RecordStorage>,
-    schedule: Arc<LocalScheduledMessages>,
+    schedule: Arc<dyn ScheduledMessageStore>,
+    reports: Arc<dyn ThreadReportStore>,
     clock: Arc<MovingClock>,
-    directory: TempDir,
+    _directory: TempDir,
 }
 
 const RESET_AFTER_MS: u64 = 60_000;
@@ -36,8 +36,7 @@ impl Desk {
         service.bind_commands(storage.clone());
         let private = directory.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let schedule =
-            Arc::new(LocalScheduledMessages::open(&private.join("scheduled.sqlite3")).unwrap());
+        let schedule = scheduled_messages(&private);
         schedule
             .set_preference(true, ScheduleActor::system(), 1)
             .await
@@ -47,8 +46,9 @@ impl Desk {
             service,
             storage,
             schedule,
+            reports: thread_reports(&private),
             clock,
-            directory,
+            _directory: directory,
         }
     }
 
@@ -101,11 +101,7 @@ impl Desk {
     }
 
     async fn reports_to(&self, parent: &ConversationId, child: &ConversationId) {
-        let store = Arc::new(
-            LocalThreadReports::open(&self.directory.path().join("private/reports.sqlite3"))
-                .unwrap(),
-        );
-        store
+        self.reports
             .save(&PendingReport {
                 child: child.clone(),
                 execution: "work".into(),
@@ -118,7 +114,7 @@ impl Desk {
             .await
             .unwrap();
         arm_failure(&self.durable, &self.limit(), ProviderSessionState::Usable);
-        self.service.bind_thread_reports(store);
+        self.service.bind_thread_reports(self.reports.clone());
         self.service.resume_thread_reports().await.unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
         *self.durable.provider.execution_reply.lock().unwrap() = None;

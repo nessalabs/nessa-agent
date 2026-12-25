@@ -2,15 +2,15 @@
 //! again; a person's stop does not (#970).
 use super::*;
 use crate::application::{
-    ConversationFuture, FailureBackoff, PendingReport, SubmittedMessage, ThreadReport,
-    ThreadReportStore, UnfinishedMark, UnfinishedTurns,
+    ConversationFuture, FailureBackoff, PendingReport, ScheduledMessageStore, SubmittedMessage,
+    ThreadReport, ThreadReportStore, UnfinishedMark, UnfinishedTurns,
 };
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use crate::infrastructure::LocalThreadReports;
+use crate::infrastructure::{LocalScheduledMessages, LocalThreadReports};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::providers::CloseOutcome;
@@ -25,6 +25,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::ConversationMessageStatus;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -1230,11 +1231,19 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
     third.shutdown().await.unwrap();
 }
 
+fn scheduled_messages(directory: &Path) -> Arc<dyn ScheduledMessageStore> {
+    Arc::new(LocalScheduledMessages::open(&directory.join("scheduled.sqlite3")).unwrap())
+}
+
+fn thread_reports(directory: &Path) -> Arc<dyn ThreadReportStore> {
+    Arc::new(LocalThreadReports::open(&directory.join("reports.sqlite3")).unwrap())
+}
+
 async fn waited_on_by_a_parent(service: &ConversationService, child: &ConversationId) -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
-    let reports = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
+    let reports = thread_reports(&private);
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(

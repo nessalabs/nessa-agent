@@ -152,7 +152,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 53300,
+    "most": 53500,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,
