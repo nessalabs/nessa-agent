@@ -355,7 +355,7 @@ fn form_schema() -> Value {
     })
 }
 
-const SKILL: &str = include_str!("tools.md");
+const SKILL: &str = include_str!("tools.txt");
 
 impl BuiltInServer for WorkflowTools {
     fn name(&self) -> &str {
