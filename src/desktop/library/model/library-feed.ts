@@ -16,6 +16,7 @@ export type { LibraryPage, LibraryRefusal }
 export interface LibraryTarget {
   readonly gatewayId: string
   readonly ask: LibraryAsk | null
+  readonly kept?: readonly LibraryRow[]
 }
 
 export type GatewayKinds = "pending" | "unknown" | readonly LibraryKind[]
@@ -78,13 +79,14 @@ export const noFeed: LibraryFeed = {
   apps: [],
 }
 
-function fresh({ gatewayId, ask }: LibraryTarget): GatewayFeed {
+function fresh({ gatewayId, ask, kept = [] }: LibraryTarget): GatewayFeed {
+  const kindsKept = [...new Set(kept.map(({ kind }) => kind))]
   return {
     gatewayId,
-    kinds: ask === null ? [] : "pending",
+    kinds: ask === null ? kindsKept : "pending",
     apps: ask === null ? [] : "pending",
     ask,
-    waiting: [],
+    waiting: ask === null ? kept : [],
     next: ask === null ? null : "first",
     loading: false,
     whole: true,
@@ -127,18 +129,34 @@ function drawn(
     : { gateways: current, shown: [...shown, ...added] }
 }
 
+function caughtUp(
+  gateways: readonly GatewayFeed[],
+  drawnRows: number,
+  held: readonly LibraryRow[],
+): boolean {
+  if (
+    gateways.some(
+      ({ next, refused }) =>
+        refused === "stale-cursor" || (next === "first" && refused === null),
+    )
+  )
+    return false
+  return (
+    drawnRows >= held.length ||
+    gateways.every((gateway) => done(gateway) && gateway.waiting.length === 0)
+  )
+}
+
 function settled(state: LibraryFeed): LibraryFeed {
   const kinds = kindsOf(state.gateways)
   const apps = appsOf(state.gateways)
   const next = drawn(state.gateways, state.shown, state.question.sort)
-  const answeredAll = next.gateways.every(
-    (gateway) => gateway.next !== "first" || gateway.refused !== null,
-  )
+  const { held } = state
   return {
     ...state,
     gateways: next.gateways,
     shown: next.shown,
-    held: state.held !== null && answeredAll ? null : state.held,
+    held: held !== null && caughtUp(next.gateways, next.shown.length, held) ? null : held,
     kinds: kinds === undefined ? state.kinds : kinds,
     apps: apps === undefined ? state.apps : apps,
   }
@@ -167,6 +185,32 @@ function appsOf(gateways: readonly GatewayFeed[]): readonly string[] | null | un
 
 function at(state: LibraryFeed, gatewayId: string): number {
   return state.gateways.findIndex((gateway) => gateway.gatewayId === gatewayId)
+}
+
+function unseen(state: LibraryFeed, rows: readonly LibraryRow[]): readonly LibraryRow[] {
+  const seen = new Set([
+    ...state.shown.map(rowKey),
+    ...state.gateways.flatMap((each) => each.waiting.map(rowKey)),
+  ])
+  return rows.filter((row) => {
+    const key = rowKey(row)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function lastHeard(
+  state: LibraryFeed,
+  gatewayId: string,
+  refusal: LibraryRefusal,
+): readonly LibraryRow[] {
+  if (state.held === null || refusal === "not_allowed" || refusal === "stale-cursor")
+    return []
+  return unseen(
+    state,
+    state.held.filter((row) => row.gatewayId === gatewayId),
+  )
 }
 
 function replaced(
@@ -204,18 +248,10 @@ export function stepLibraryFeed(
       const index = at(state, event.gatewayId)
       const gateway = state.gateways[index]
       if (event.asked !== state.asked || !gateway || !gateway.loading) return state
-      const seen = new Set([
-        ...state.shown.map(rowKey),
-        ...state.gateways.flatMap((each) => each.waiting.map(rowKey)),
-      ])
-      const rows: LibraryRow[] = []
-      for (const wire of event.page.rows) {
-        const row = { ...wire, gatewayId: gateway.gatewayId }
-        const key = rowKey(row)
-        if (seen.has(key)) continue
-        seen.add(key)
-        rows.push(row)
-      }
+      const rows = unseen(
+        state,
+        event.page.rows.map((row) => ({ ...row, gatewayId: gateway.gatewayId })),
+      )
       return settled({
         ...state,
         gateways: replaced(state, index, {
@@ -241,25 +277,30 @@ export function stepLibraryFeed(
           ...gateway,
           kinds: gateway.kinds === "pending" ? [] : gateway.kinds,
           apps: gateway.apps === "pending" ? [] : gateway.apps,
+          waiting: [
+            ...gateway.waiting,
+            ...lastHeard(state, event.gatewayId, event.refusal),
+          ],
           loading: false,
           refused: event.refusal,
         }),
       })
     }
     case "wantMore": {
-      const wanted = Math.max(state.wanted, state.shown.length + event.rows)
+      const wanted = Math.max(state.wanted, rowsDrawn(state).length + event.rows)
       return wanted === state.wanted ? state : { ...state, wanted }
     }
   }
 }
 
 export function toFetch(state: LibraryFeed): readonly GatewayFeed[] {
+  const wanted = Math.max(state.wanted, state.held?.length ?? 0)
   return state.gateways.filter(
     (gateway) =>
       !gateway.loading &&
       !done(gateway) &&
       gateway.waiting.length === 0 &&
-      (gateway.next === "first" || state.shown.length < state.wanted),
+      (gateway.next === "first" || state.shown.length < wanted),
   )
 }
 

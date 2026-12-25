@@ -8,7 +8,7 @@ export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "comment-pages-fit-the-frame",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -28,24 +28,28 @@ export default story(
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
     for (let n = 0; n < 9; n += 1) {
-      const { comment } = await owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        text: long(String(n)),
-      })
+      const { comment } = await owner.artifacts.addComment(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          text: long(String(n)),
+        },
+        { requestId: randomUUID() },
+      )
       threads.push(comment.commentId)
     }
     const replies: string[] = []
     for (let n = 0; n < 10; n += 1) {
-      const answer = await owner.artifacts.reply({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        commentId: threads[0] ?? "",
-        text: long("r"),
-      })
+      const answer = await owner.artifacts.addReply(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          commentId: threads[0] ?? "",
+          text: long("r"),
+        },
+        { requestId: randomUUID() },
+      )
       assert.equal(
         answer.comment.replies.length,
         1,
@@ -57,21 +61,21 @@ export default story(
     const seen: string[] = []
     let cursor: string | undefined
     let pages = 0
-    let first: Awaited<ReturnType<typeof owner.artifacts.comments>> | undefined
+    let first: Awaited<ReturnType<typeof owner.artifacts.listComments>> | undefined
     do {
-      const page = await owner.artifacts.comments({
-        conversationId: chat,
+      const page = await owner.artifacts.listComments({
+        sessionId: chat,
         artifactId: plan.artifactId,
-        ...(cursor === undefined ? {} : { cursor }),
+        ...(cursor === undefined ? {} : { after: cursor }),
       })
       first ??= page
-      seen.push(...page.comments.map((comment) => comment.commentId))
+      seen.push(...page.items.map((comment) => comment.commentId))
       cursor = page.next
       pages += 1
     } while (cursor !== undefined && pages < 20)
     assert.deepEqual(seen, threads, "every thread once, in creation order")
     assert.ok(pages > 1, "the threads take more than one page")
-    const busy = first?.comments[0]
+    const busy = first?.items[0]
     assert.ok(busy)
     assert.equal(busy.replyCount, 10)
     assert.ok(busy.earlier, "replies that do not fit are named")
@@ -79,14 +83,14 @@ export default story(
     const older: string[] = []
     let before: string | undefined = busy.earlier
     while (before !== undefined) {
-      const page = await owner.artifacts.replies({
-        conversationId: chat,
+      const page = await owner.artifacts.listReplies({
+        sessionId: chat,
         artifactId: plan.artifactId,
         commentId: busy.commentId,
-        before,
+        after: before,
       })
-      older.unshift(...page.replies.map((reply) => reply.replyId))
-      before = page.earlier
+      older.unshift(...page.items.map((reply) => reply.replyId))
+      before = page.next
     }
     assert.deepEqual([...older, ...shown], replies, "every reply once, oldest first")
   },

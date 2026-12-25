@@ -58,7 +58,7 @@ async fn sign_in_answer(peer: &mut TestPeer, credential: &str) -> Message {
     peer.input
         .send(Ok(Message::Text(
             json!({
-                "type": "req", "id": "auth", "method": "session.authenticate",
+                "type": "req", "id": "auth", "method": "connection.authenticate",
                 "params": {
                     "minVersion": 1, "maxVersion": 1,
                     "nonce": challenge["payload"]["nonce"],
@@ -90,7 +90,7 @@ async fn a_persons_socket_journals_its_entry_each_denied_call_and_its_end() {
     assert_eq!(ready["ok"], true, "{ready}");
     peer.input
         .send(Ok(Message::Text(
-            json!({"type": "req", "id": "denied", "method": "credential.issue", "params": {}})
+            json!({"type": "req", "id": "denied", "method": "credentials.issue", "params": {}})
                 .to_string()
                 .into(),
         )))
@@ -105,10 +105,16 @@ async fn a_persons_socket_journals_its_entry_each_denied_call_and_its_end() {
             }
         }
     }
-    let denied = answers.iter().find(|answer| answer["id"] == "denied").unwrap();
-    assert_eq!(denied["error"]["code"], "forbidden", "{denied}");
+    let denied = answers
+        .iter()
+        .find(|answer| answer["id"] == "denied")
+        .unwrap();
+    assert_eq!(denied["error"]["code"], "not_allowed", "{denied}");
     drop(peer);
-    timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    timeout(Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap();
     let records = journal.settled(3).await;
     assert_eq!(
         journal.events(),
@@ -123,7 +129,32 @@ async fn a_persons_socket_journals_its_entry_each_denied_call_and_its_end() {
             && record.session == records[0].session
             && record.principal.as_ref().map(PrincipalId::as_str) == Some("principal")
     }));
-    assert_eq!(records[1].method.as_deref(), Some("credential.issue"));
+    assert_eq!(records[1].method.as_deref(), Some("credentials.issue"));
+}
+
+#[tokio::test]
+async fn spec_contract_020_a_call_before_sign_in_did_nothing_and_a_refused_sign_in_may_have() {
+    let journal = Arc::new(Journal::default());
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    let _challenge = peer.message().await;
+    let early = json!({"type": "req", "id": "early", "method": "groups.rename", "params": {}});
+    peer.input
+        .send(Ok(Message::Text(early.to_string().into())))
+        .unwrap();
+    let Message::Text(refused) = peer.message().await else {
+        panic!("a refusal was expected")
+    };
+    let refused: Value = serde_json::from_str(&refused).unwrap();
+    assert_eq!(refused["error"]["code"], "authentication_required");
+    assert_eq!(refused["error"]["applied"], "no");
+    let _ = task.await;
+
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    let refused = sign_in(&mut peer, "wrong").await;
+    assert_eq!(refused["error"]["applied"], "unknown", "{refused}");
+    let _ = task.await;
 }
 
 #[tokio::test]
@@ -132,7 +163,7 @@ async fn a_refused_sign_in_is_journaled_only_when_the_proof_named_a_credential()
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
     let refused = sign_in(&mut peer, "wrong").await;
-    assert_eq!(refused["error"]["code"], "unauthorized", "{refused}");
+    assert_eq!(refused["error"]["code"], "not_signed_in", "{refused}");
     let _ = task.await;
     assert!(journal.events().is_empty());
 
@@ -142,7 +173,7 @@ async fn a_refused_sign_in_is_journaled_only_when_the_proof_named_a_credential()
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(handle_socket(socket, state));
     let refused = sign_in(&mut peer, "secret").await;
-    assert_eq!(refused["error"]["code"], "unauthorized", "{refused}");
+    assert_eq!(refused["error"]["code"], "not_signed_in", "{refused}");
     let _ = task.await;
     let records = journal.settled(1).await;
     assert_eq!(records[0].event.as_str(), "refused");
@@ -169,7 +200,10 @@ async fn a_session_whose_entry_cannot_be_journaled_does_not_open() {
         panic!("the socket closes without a ready answer")
     };
     assert_eq!(close.code, 4010);
-    timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    timeout(Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 #[tokio::test]
@@ -182,7 +216,10 @@ async fn a_window_refused_a_bridge_is_journaled_as_a_denied_dial_before_the_brid
         nessa_auth::domain::pairing::DeviceKey::new([9; 32]),
     ));
     sign_in_answer(&mut peer, "secret").await;
-    timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    timeout(Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap();
     drop(peer);
     let records = journal.settled(3).await;
     assert_eq!(
@@ -193,7 +230,7 @@ async fn a_window_refused_a_bridge_is_journaled_as_a_denied_dial_before_the_brid
             SessionEvent::Ended(SessionEnd::Closed)
         ]
     );
-    assert_eq!(records[1].method.as_deref(), Some("guest.dial"));
+    assert_eq!(records[1].method.as_deref(), Some("guests.dial"));
     let target = Some(nessa_auth::domain::pairing::DeviceKey::new([9; 32]));
     assert_eq!(records[1].bridge, target);
     assert_eq!(records[2].bridge, target);
@@ -252,4 +289,39 @@ async fn a_bridge_journals_its_end_by_the_cause_its_lease_ended_with() {
         assert_eq!(records[1].initiator, initiator);
         assert_eq!(records[1].bridge, Some(DeviceKey::new([9; 32])));
     }
+}
+
+#[tokio::test]
+async fn spec_gwcall_011_a_call_an_area_answers_is_journaled_when_denied() {
+    let journal = Arc::new(Journal::default());
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    assert_eq!(sign_in(&mut peer, "secret").await["ok"], true);
+    let asked = json!({"type": "req", "id": "denied", "method": "groups.list", "params": {}});
+    let asked = Message::Text(asked.to_string().into());
+    peer.input.send(Ok(asked)).unwrap();
+    let denied = loop {
+        if let Message::Text(text) = peer.message().await {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] == "res" {
+                break value;
+            }
+        }
+    };
+    assert_eq!(denied["error"]["code"], "not_allowed", "{denied}");
+    drop(peer);
+    timeout(Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap();
+    let records = journal.settled(3).await;
+    let denials: Vec<_> = records
+        .iter()
+        .filter(|record| record.event == SessionEvent::Denied)
+        .map(|record| {
+            let who = record.principal.as_ref().map(PrincipalId::as_str);
+            (record.method.as_deref(), who)
+        })
+        .collect();
+    assert_eq!(denials, [(Some("groups.list"), Some("principal"))]);
 }

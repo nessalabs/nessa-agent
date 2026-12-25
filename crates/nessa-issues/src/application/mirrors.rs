@@ -283,5 +283,6 @@ pub fn new_mirror(
         issue,
         opened,
         only_if: super::Opening::Mirror,
+        asked: None,
     })
 }

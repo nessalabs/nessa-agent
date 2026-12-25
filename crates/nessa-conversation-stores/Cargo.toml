@@ -1,0 +1,102 @@
+[package]
+name = "nessa-conversation-stores"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The stores, audits, policies and environments behind nessa-conversation's ports"
+
+[features]
+default = ["own-tests"]
+own-tests = []
+test-support = [
+    "dep:nessa-artifacts",
+    "dep:nessa-attachments",
+    "dep:nessa-docs",
+    "dep:nessa-projection",
+    "dep:nessa-session-store",
+    "dep:zeroize",
+    "nessa-artifacts/test-support",
+    "nessa-attachments/test-support",
+    "nessa-conversation/test-support",
+    "nessa-agent-domain/test-support",
+    "nessa-agent-ports/test-support",
+    "nessa-session-records/test-support",
+    "nessa-session-store/test-support",
+    "nessa-timer/test-support",
+]
+
+[dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-changes = { path = "../nessa-changes" }
+nessa-deployment-core = { path = "../nessa-deployment-core" }
+nessa-sql = { path = "../nessa-sql" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
+nessa-artifacts = { path = "../nessa-artifacts", optional = true }
+nessa-attachments = { path = "../nessa-attachments", optional = true }
+nessa-docs = { path = "../nessa-docs", optional = true }
+nessa-projection = { path = "../nessa-projection", optional = true }
+nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-session-records = { path = "../nessa-session-records" }
+nessa-session-store = { path = "../nessa-session-store", optional = true }
+nessa-sync = { workspace = true }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+zeroize = { version = "=1.9.0", optional = true }
+# The tool, access, owner-phone and usage-limit policies' evaluators, the
+# same pinned build nessa-auth and nessa-backup embed.
+cedar-policy = { version = "=4.12.0", default-features = false }
+# A resolved Windows path without the `\\?\` prefix, so a channel's folder is
+# kept, shown and handed to an agent as the person knows it.
+dunce = "1"
+# Packing a project's folder to copy it into its twin on a box, and unpacking it there.
+flate2 = "1"
+tar = "0.4"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util", "io-std", "process"] }
+tracing = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+
+[dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+nessa-docs = { path = "../nessa-docs" }
+nessa-projection = { path = "../nessa-projection" }
+zeroize = "=1.9.0"
+nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+nessa-policy-table = { path = "../nessa-policy-table" }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tokio = { version = "1", features = ["test-util", "io-util"] }
+axum = { version = "0.8", features = ["ws"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints]
+workspace = true

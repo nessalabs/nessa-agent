@@ -1,10 +1,10 @@
-//! The bounded `follow` loop: subscribe to one conversation, run the recheck
+//! The bounded `follow` loop: follow one conversation, run the recheck
 //! pass from the durable checkpoint, then one pass per view whose cursor
-//! moved, until the pass budget, an idle wait, or the subscription ends
+//! moved, until the pass budget, an idle wait, or the follow ends
 //! (read-only sync example, "Following a conversation", rows W1–W17).
 //!
 //! ```text
-//! subscribe --> recheck pass --> wait --> view (cursor moved) --> pass --> wait ...
+//! follow ----> recheck pass --> wait --> view (cursor moved) --> pass --> wait ...
 //!     |              |            |
 //!  refused        failed       idle / ended / closed
 //!                    |
@@ -12,13 +12,13 @@
 //! ```
 //! Arrows are calls in order on one connection, one operation at a time. The
 //! session keeps views that arrive during a pass, so `wait` returns at once
-//! when one is held. A view is what `conversation.read` would return now, so
+//! when one is held. A view is what `sessions.get` would return now, so
 //! one whose cursor did not move changed only live facts (title, agent
 //! state) and no record: it runs no pass. This loop decides only what ends
 //! the run; composition asks the pinned status again for an end whose cause
 //! `asks_status` names (row PC5).
 use super::{device::asks_status, GatewayAttempt, GatewayError};
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use std::num::NonZeroUsize;
 
 /// Where the gateway's fold had read when it took a view: the committed
@@ -30,32 +30,10 @@ pub(crate) struct ViewCursor {
     pub(crate) position: String,
 }
 
-/// The reasons the product schema publishes for `conversation.subscriptionEnded`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SubscriptionEnd {
-    Lagging,
-    Refused,
-    SourceClosed,
-    TooLarge,
-}
-impl SubscriptionEnd {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Lagging => "lagging",
-            Self::Refused => "refused",
-            Self::SourceClosed => "source_closed",
-            Self::TooLarge => "too_large",
-        }
-    }
-}
-
-/// How the gateway ended the subscription. `cause` is the typed refusal a
-/// `refused` end carries, so an authority refusal asks the pinned status
-/// again as a refused read does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Ended {
-    pub(crate) reason: SubscriptionEnd,
-    pub(crate) cause: Option<GatewayError>,
+pub(crate) enum Ended {
+    Again,
+    Refused(GatewayError),
 }
 
 /// What one wait for a view found.
@@ -68,14 +46,14 @@ pub(crate) enum Wait {
         cursor: ViewCursor,
         during_pass: bool,
     },
-    /// The gateway ended the subscription; no view follows.
+    /// The gateway ended the follow; no view comes after it.
     Ended(Ended),
 }
 
 /// Why a pass ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Trigger {
-    /// The pass after subscribing, from the durable checkpoint.
+    /// The first pass, from the durable checkpoint.
     Recheck,
     /// A view whose cursor moved.
     View,
@@ -98,7 +76,7 @@ fn preparing(cause: GatewayError) -> bool {
     cause == GatewayError::Record(RecordReadErrorCode::SourcePreparing)
 }
 
-/// Discovery before subscribing: an attempt answered
+/// Discovery before following: an attempt answered
 /// `source_preparing` kept the session and the gateway's progress, so it is
 /// asked again at once, up to `PREPARING_ATTEMPTS` attempts. Returns the last
 /// attempt, whatever it answered; an `Err` from `attempt` is returned as is.
@@ -137,13 +115,8 @@ pub(crate) struct FollowPass<R> {
     pub(crate) result: PassResult,
 }
 
-/// An admitted subscription: its identity, the connection operation that
-/// opened it, and its first frame. The gateway answers a subscribe after its
-/// first read and sends that view right after the reply, so the first frame
-/// was taken before the recheck pass starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Subscribed {
-    pub(crate) subscription: String,
+pub(crate) struct Following {
     pub(crate) operation: u64,
     pub(crate) first: Wait,
 }
@@ -151,8 +124,7 @@ pub(crate) struct Subscribed {
 /// The one connection, its cache and its finite driver, one operation per call.
 pub(crate) trait FollowSession {
     type Report;
-    /// Subscribe and take the first frame, in one operation.
-    fn subscribe(&mut self) -> Result<Subscribed, GatewayError>;
+    fn follow(&mut self) -> Result<Following, GatewayError>;
     /// Under the ordinary operation deadline; `TimedOut` means nothing came.
     fn wait(&mut self) -> Result<Wait, GatewayError>;
     /// `Err` when the pass could not begin: nothing was read or saved, so it
@@ -166,7 +138,7 @@ pub(crate) struct OutputLost;
 
 /// Lines in arrival order. A refused line stops the loop.
 pub(crate) trait FollowEvents<R> {
-    fn subscribed(&mut self, subscribed: &Subscribed) -> Result<(), OutputLost>;
+    fn following(&mut self, following: &Following) -> Result<(), OutputLost>;
     fn pass(&mut self, trigger: Trigger, report: &R) -> Result<(), OutputLost>;
     /// A view whose cursor moved; a pass follows.
     fn view(&mut self, cursor: &ViewCursor, during_pass: bool) -> Result<(), OutputLost>;
@@ -176,11 +148,11 @@ pub(crate) trait FollowEvents<R> {
 pub(crate) enum EndReason {
     PassesExhausted,
     Idle,
-    SubscribeRefused,
+    FollowRefused,
     Unauthorized,
     Unavailable,
     PassFailed,
-    SubscriptionEnded(SubscriptionEnd),
+    FollowEnded,
     /// The gateway closed the connection. On the native profile a close
     /// carries no reason, so this claims nothing about why.
     ConnectionClosed,
@@ -206,19 +178,19 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
     events: &mut E,
     max_passes: NonZeroUsize,
 ) -> Result<End, OutputLost> {
-    let subscribed = match session.subscribe() {
-        Ok(subscribed) => subscribed,
-        Err(cause @ GatewayError::Subscription(_)) => {
-            return Ok(end(EndReason::SubscribeRefused, Some(cause)))
+    let following = match session.follow() {
+        Ok(following) => following,
+        Err(cause @ GatewayError::Follow(_)) => {
+            return Ok(end(EndReason::FollowRefused, Some(cause)))
         }
         Err(cause) => return Ok(failed(cause)),
     };
-    events.subscribed(&subscribed)?;
+    events.following(&following)?;
     // The recheck pass reads at least what the first view saw, so a later
     // view at the same cursor brings no record the cache lacks.
-    let mut seen = match subscribed.first {
+    let mut seen = match following.first {
         Wait::View { cursor, .. } => cursor,
-        Wait::Ended(ended) => return Ok(subscription_ended(ended)),
+        Wait::Ended(ended) => return Ok(follow_ended(ended)),
     };
     let mut trigger = Trigger::Recheck;
     let mut passes = 0_usize;
@@ -272,7 +244,7 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
                 }
                 // Live facts changed, no record did: nothing to copy.
                 Ok(Wait::View { .. }) => {}
-                Ok(Wait::Ended(ended)) => return Ok(subscription_ended(ended)),
+                Ok(Wait::Ended(ended)) => return Ok(follow_ended(ended)),
                 Err(GatewayError::TimedOut) => return Ok(end(EndReason::Idle, None)),
                 Err(cause) => return Ok(failed(cause)),
             }
@@ -280,8 +252,11 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
     }
 }
 
-fn subscription_ended(ended: Ended) -> End {
-    end(EndReason::SubscriptionEnded(ended.reason), ended.cause)
+fn follow_ended(ended: Ended) -> End {
+    match ended {
+        Ended::Again => end(EndReason::FollowEnded, None),
+        Ended::Refused(cause) => end(EndReason::FollowRefused, Some(cause)),
+    }
 }
 
 fn end(reason: EndReason, cause: Option<GatewayError>) -> End {

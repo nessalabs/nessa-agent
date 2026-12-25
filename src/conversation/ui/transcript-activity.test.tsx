@@ -44,14 +44,14 @@ function workingConversation(id: string): Conversation {
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Inspect"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "running",
         parts: [
@@ -71,6 +71,8 @@ function workingConversation(id: string): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -85,8 +87,8 @@ function workingConversation(id: string): Conversation {
       questionsWaiting: [],
       permissions: [
         {
-          review: "0".repeat(32),
-          executionId: "run",
+          reviewId: "0".repeat(32),
+          turnId: "run",
           permissionId: "permission",
           toolId: "two",
           title: "Approve shell",
@@ -97,7 +99,7 @@ function workingConversation(id: string): Conversation {
       ],
       tools: [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "one",
           title: "Search",
           kind: "search",
@@ -106,7 +108,7 @@ function workingConversation(id: string): Conversation {
           details: "No matches",
         },
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "two",
           title: "Read",
           kind: "read",
@@ -178,14 +180,14 @@ function terminalConversation(
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Inspect"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: parts
           .filter((part) => part.kind === "text")
           .map((part) => part.text)
@@ -197,6 +199,8 @@ function terminalConversation(
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -239,7 +243,7 @@ function queuedConversation(): Conversation {
       {
         id: "queued-user",
         from: "user",
-        executionId: "queued-run",
+        turnId: "queued-run",
         receipt: "queued",
         content: textContent("Queued prompt"),
       },
@@ -247,6 +251,8 @@ function queuedConversation(): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -263,7 +269,7 @@ function queuedConversation(): Conversation {
       tools: [],
       pending: [
         {
-          executionId: "queued-run",
+          turnId: "queued-run",
           text: "Queued prompt",
           attachments: [],
           mode: "queued",
@@ -374,14 +380,14 @@ it("shows queued input before an assistant row without inventing activity or dup
       {
         id: "queued-user",
         from: "user",
-        executionId: "queued-run",
+        turnId: "queued-run",
         receipt: "delivered",
         content: textContent("Queued prompt"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "queued-run",
+        turnId: "queued-run",
         text: "Done",
         status: "completed",
         parts: [{ offset: 0, kind: "text", text: "Done", toolId: "", noticeId: "" }],
@@ -412,7 +418,7 @@ it("shows queued input before an assistant row without inventing activity or dup
       {
         id: "follow-up",
         from: "user",
-        executionId: "follow-up-run",
+        turnId: "follow-up-run",
         receipt: "queued",
         content: textContent("Queued follow-up"),
       },
@@ -422,7 +428,7 @@ it("shows queued input before an assistant row without inventing activity or dup
           ...completed.remote,
           pending: [
             {
-              executionId: "follow-up-run",
+              turnId: "follow-up-run",
               text: "Queued follow-up",
               attachments: [],
               mode: "queued",
@@ -518,7 +524,7 @@ it("renders one terminal notice beside a tools-only turn", async () => {
       [{ offset: 0, kind: "tool", text: "", toolId: "shell", noticeId: "" }],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "shell",
           title: "Shell",
           kind: "execute",
@@ -590,7 +596,7 @@ it("keeps work and distinct local declines ordered across updates and repeated r
         },
       ],
       ["one", "two"].map((toolId) => ({
-        executionId: "run",
+        turnId: "run",
         toolId,
         title: toolId === "one" ? "Read" : "Shell",
         kind: "execute",
@@ -708,7 +714,7 @@ it("replaces only the typed authentication error divider with provider sign-in",
         {
           id: "new-user",
           from: "user",
-          executionId: "new-attempt",
+          turnId: "new-attempt",
           receipt: status === "queued" ? "queued" : "delivered",
           content: textContent("Try again"),
         },
@@ -810,8 +816,8 @@ it("counts a permission's deadline down by the clock composition supplies", asyn
       running: true,
       permissions: [
         {
-          review: "0".repeat(32),
-          executionId: "queued-run",
+          reviewId: "0".repeat(32),
+          turnId: "queued-run",
           permissionId: "permission",
           toolId: "tool",
           title: "Run tests",

@@ -165,6 +165,9 @@ fn bound_key(
     let record = pairing
         .restore(&registry.transitions)
         .map_err(|_| AccessError::Unavailable)?;
+    if !pairing.still_given(record.intent(), &credential.metadata) {
+        return Err(AccessError::InvalidCredential);
+    }
     // Registry validation also makes an unrevoked device credential Active.
     record
         .claim_binding()

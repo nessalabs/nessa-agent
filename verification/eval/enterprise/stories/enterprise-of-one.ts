@@ -5,7 +5,7 @@ export default story(
   {
     rule: "ENTORG-009",
     scenario: "status-of-one",
-    needs: ["world.local", "enterprise.status"],
+    needs: ["world.local", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }), ada: person() },
@@ -14,7 +14,7 @@ export default story(
   async ({ people }) => {
     const owner = await people.owner.client()
     const ada = await people.ada.client()
-    const status = await owner.enterprise.status()
+    const status = await owner.organization.getEnterprise()
     assert.equal(status.ofOne, true, "a fresh gateway is alone in its enterprise of one")
     assert.equal(
       status.role,
@@ -29,10 +29,10 @@ export default story(
     )
     assert.equal(status.view.fresh, true, "the embedded authority keeps the view fresh")
     assert.ok(status.view.ageMs <= status.view.maxAgeMs)
-    const seen = await ada.enterprise.status()
+    const seen = await ada.organization.getEnterprise()
     assert.equal(seen.enterpriseId, status.enterpriseId)
     assert.equal(seen.role, "member", "a member is a member of the enterprise of one")
-    const choices = await ada.channels.ownerChoices()
-    assert.ok(choices.owners.length > 0, "a member's work is offered as before")
+    const choices = await ada.organization.listOwners()
+    assert.ok(choices.items.length > 0, "a member's work is offered as before")
   },
 )

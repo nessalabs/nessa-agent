@@ -1,12 +1,3 @@
-//! An MCP App in its conversation (#390): `mcp.sendMessage` and
-//! `mcp.updateModelContext` through the conversation service, at least one
-//! test per row of the tables in `docs/design/mcp-app-calls.md` ("An app in
-//! its conversation: the gateway"), named by row — a message asked about
-//! every time, sent as the person's turn and attributed to the app, refused
-//! while a turn runs; a context held per mount, taken by the next message
-//! admitted while the conversation is idle — and on record as dropped should
-//! that message then be refused — replaced, cleared, bounded, and dropped
-//! with its mount or its opening — and the audit each leaves.
 use super::*;
 use crate::app_call_test_support::{
     caller, Fixture, Hold, INSTANCE, OTHER_INSTANCE, SERVER, UI_TOOL,
@@ -24,15 +15,17 @@ use crate::application::{
 };
 use crate::conversation_test_support::DELETION_BUDGETS;
 use crate::domain::ConversationDeletion;
+use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
+use nessa_agent_engine::handles::SendError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
     ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,
     SubmissionReceipt,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -322,8 +315,6 @@ async fn running(fixture: &Fixture, execution: &str) -> oneshot::Sender<()> {
     finish
 }
 
-// --- mcp.sendMessage ------------------------------------------------------
-
 #[tokio::test]
 async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
     let fixture = Fixture::new().await;
@@ -331,6 +322,7 @@ async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
     let taken = fixture
         .service
         .inner
+        .tools
         .app_calls
         .clone()
         .acquire_many_owned(all)
@@ -390,8 +382,8 @@ async fn m2_a_message_from_no_app_or_for_another_server_is_refused_on_record() {
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpServerMismatch),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpServerMismatch),
         ]
     );
     assert!(fixture.app_reviews().await.is_empty());
@@ -419,8 +411,8 @@ async fn m3_m4_a_blank_message_or_one_past_the_input_bound_is_refused() {
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::InvalidRequest),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
         ]
     );
     assert!(fixture.app_reviews().await.is_empty());
@@ -445,7 +437,7 @@ async fn m5_a_released_mount_sends_nothing_and_asks_nobody() {
     assert_eq!(records.len(), 1);
     assert_eq!(
         records[0].phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(records[0].initiator, McpAppInitiator::System);
     assert!(fixture.app_reviews().await.is_empty());
@@ -498,10 +490,7 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
         .await
         .unwrap();
     assert!(
-        matches!(
-            conflicting,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(conflicting, Err(ConversationError::IdTaken)),
         "{conflicting:?}"
     );
     assert_eq!(
@@ -510,7 +499,7 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
             McpAppAuditPhase::Admitted,
             McpAppAuditPhase::MessageNotSent {
                 execution_id: first.clone(),
-                code: ConversationErrorCode::SubmissionConflict,
+                code: SessionErrorCode::RequestReused,
             },
         ]
     );
@@ -566,7 +555,7 @@ async fn m6b_the_same_request_while_it_is_in_flight_is_refused() {
     assert_eq!(records.len(), from + 1);
     assert_eq!(
         records[from].phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::TemporarilyUnavailable)
+        McpAppAuditPhase::Refused(SessionErrorCode::Busy)
     );
     assert_eq!(records[from].initiator, McpAppInitiator::System);
     assert_eq!(fixture.app_reviews().await.len(), 1);
@@ -860,8 +849,8 @@ async fn m7b_a_message_whose_review_does_not_fit_is_refused_and_no_review_is_ope
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
         ]
     );
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
@@ -1018,7 +1007,7 @@ async fn m10_a_release_after_the_person_allowed_it_and_before_it_is_sent_stops_i
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
@@ -1060,7 +1049,7 @@ async fn m10_a_close_that_took_the_lock_first_refuses_an_allowed_message_and_ope
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     // Not sent, and the closed conversation not opened again to refuse it.
@@ -1130,7 +1119,7 @@ async fn m10_a_release_before_the_submission_lock_refuses_the_message() {
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1246,7 +1235,7 @@ async fn m10_a_message_after_a_desktop_stops_mark_is_refused_and_opens_nothing()
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1324,7 +1313,7 @@ async fn m10_a_gateway_stop_after_the_person_allowed_it_sends_nothing_and_is_not
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert!(!records
@@ -1390,7 +1379,7 @@ async fn m10_a_delete_that_took_the_lock_first_refuses_an_allowed_message() {
         .unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1441,9 +1430,7 @@ async fn m11_an_apps_message_is_refused_while_the_persons_admitted_input_has_not
     );
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::TurnRunning
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::TurnRunning))
     );
     assert!(fixture.audit.phases().len() > from);
     let _ = go.send(());
@@ -1481,7 +1468,7 @@ async fn m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs() 
         [
             McpAppAuditPhase::ApprovalRequested { .. },
             McpAppAuditPhase::Approved { .. },
-            McpAppAuditPhase::Refused(ConversationErrorCode::TurnRunning),
+            McpAppAuditPhase::Refused(SessionErrorCode::TurnRunning),
         ]
     ));
     // Nothing was queued behind the person's turn, and nothing let go of.
@@ -1557,7 +1544,7 @@ async fn m14_c13_a_message_taken_without_its_evidence_is_sent_and_what_it_carrie
     // On record as sent, with what failed (row M14).
     let Some(McpAppAuditPhase::MessageSent {
         execution_id,
-        code: Some(ConversationErrorCode::AuditUnavailable),
+        code: Some(SessionErrorCode::AuditUnavailable),
     }) = phases.last()
     else {
         panic!("{phases:?}");
@@ -1615,7 +1602,7 @@ async fn m13_a_message_whose_submission_task_failed_before_the_agent_was_asked_i
         matches!(
             last.phase,
             McpAppAuditPhase::MessageNotSent {
-                code: ConversationErrorCode::TemporarilyUnavailable,
+                code: SessionErrorCode::Busy,
                 ..
             }
         ),
@@ -1679,7 +1666,7 @@ async fn m10_a_stop_that_ended_the_messages_opening_before_the_enqueue_is_m10_by
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert!(!records
@@ -1729,8 +1716,8 @@ impl<F: std::future::Future> std::future::Future for Gated<F> {
 
 #[tokio::test]
 async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
-    use super::super::{SubmitFailure, Writer};
-    use nessa_sdk::domain::agent_execution::{
+    use super::super::super::{SubmitFailure, Writer};
+    use nessa_agent_domain::agent_execution::{
         executions::ExecutionId, prompts::McpAppSource, tools::McpTool,
     };
     let fixture = Fixture::new().await;
@@ -1841,10 +1828,7 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
     let result = task.await.unwrap();
     fixture.storage_panics.store(false, Ordering::SeqCst);
     assert!(
-        matches!(
-            result,
-            Err(ConversationError::Agent(AgentError::SubmissionUnresolved))
-        ),
+        matches!(result, Err(ConversationError::Unresolved)),
         "{result:?}"
     );
     let phases = fixture.audit.phases();
@@ -1852,7 +1836,7 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
         matches!(
             phases.last().unwrap(),
             McpAppAuditPhase::MessageUnresolved {
-                code: ConversationErrorCode::SubmissionUnresolved,
+                code: SessionErrorCode::SubmissionUnresolved,
                 ..
             }
         ),
@@ -1902,7 +1886,7 @@ async fn m15_a_message_whose_submission_task_failed_once_the_agent_was_asked_is_
         matches!(
             last.phase,
             McpAppAuditPhase::MessageUnresolved {
-                code: ConversationErrorCode::TemporarilyUnavailable,
+                code: SessionErrorCode::Busy,
                 ..
             }
         ),
@@ -2030,15 +2014,10 @@ async fn a_person_resending_an_apps_turn_as_theirs_is_a_conflict() {
         )
         .await;
     assert!(
-        matches!(
-            resent,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(resent, Err(ConversationError::IdTaken)),
         "{resent:?}"
     );
 }
-
-// --- mcp.updateModelContext -------------------------------------------------
 
 #[tokio::test]
 async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused() {
@@ -2076,9 +2055,9 @@ async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused(
             .map(|record| record.phase.clone())
             .collect::<Vec<_>>(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpServerMismatch),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpServerMismatch),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
         ]
     );
     assert_eq!(records[2].initiator, McpAppInitiator::System);
@@ -2131,11 +2110,11 @@ async fn c3_c4_a_context_past_its_bound_or_with_structure_that_is_no_object_is_r
     );
     assert_eq!(
         phases[1],
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge)
     );
     assert!(phases[2..]
         .iter()
-        .all(|phase| phase == &McpAppAuditPhase::Refused(ConversationErrorCode::InvalidRequest)));
+        .all(|phase| phase == &McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest)));
     assert_eq!(phases.len(), 6);
     // What a refusal could not replace is still what is held.
     fixture.person_turn("next").await;
@@ -2352,9 +2331,7 @@ async fn c6_at_most_four_mounts_hold_a_context_and_a_message_frees_their_places(
     ));
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::TemporarilyUnavailable
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::Busy))
     );
     assert_eq!(fixture.held_now().len(), MAX_HELD_CONTEXTS);
     // One message carries all four, in the order they were last given, and
@@ -2541,7 +2518,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     assert!(
         matches!(
             refused,
-            Err(ConversationError::Agent(AgentError::Storage(_)))
+            Err(ConversationError::Send(ref error)) if matches!(**error, SendError::NotSaved { .. })
         ),
         "{refused:?}"
     );
@@ -2598,7 +2575,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     );
 }
 
-use super::super::{Carried, Writer};
+use super::super::super::{Carried, Writer};
 
 /// An offer of `execution`, carrying what `carried` holds from an earlier
 /// offer refused for now, and settled.
@@ -2614,7 +2591,7 @@ async fn offered_again(fixture: &Fixture, execution: &str, carried: Carried) {
         },
         SubmissionMode::Queue,
         Writer::Person(
-            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+            nessa_agent_domain::agent_execution::executions::Initiation::owner(),
             true,
         ),
         false,
@@ -2825,7 +2802,7 @@ impl crate::application::DriveToolAudit for SilentDriveAudit {
 /// refused keeps those contexts with the turn. They are not reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;
@@ -2861,14 +2838,14 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
         other => panic!("the saved steer was not revoked after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -2884,7 +2861,7 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
 /// reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;
@@ -2920,14 +2897,15 @@ async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {
+        }
         other => panic!("the saved steer was not unavailable after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -3151,7 +3129,7 @@ async fn c15b_a_close_or_delete_whose_drops_cannot_be_recorded_answers_its_own_r
         // erasure may be unfinished: never for the drop's record.
         Err(error @ ConversationError::DeletionIncomplete(failures)) => {
             assert!(failures.audit.is_none(), "{failures:?}");
-            assert_ne!(error_code(error), ConversationErrorCode::AuditUnavailable);
+            assert_ne!(error_code(error), SessionErrorCode::AuditUnavailable);
         }
         Err(other) => panic!("{other:?}"),
     }
@@ -3278,7 +3256,7 @@ async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as
     // Its agent's slot is an opening not yet live — the live one gone
     // without its apps' end, as `c15_a_delete_drops_what_is_still_held_as_the_deleters`
     // has it — so the delete's stop waits for it, and has ended no app.
-    let opening = Arc::new(super::super::Slot {
+    let opening = Arc::new(super::super::super::Slot {
         acquisition: Arc::new(crate::application::service::OpeningResources::default()),
         value: tokio::sync::OnceCell::new(),
         ready: Notify::new(),

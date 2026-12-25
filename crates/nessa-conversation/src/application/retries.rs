@@ -1,4 +1,4 @@
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
     sync::{

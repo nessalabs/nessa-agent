@@ -9,7 +9,7 @@ export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "comment-share-holder-comments",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.listComments"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), commenter: person(), reader: person() },
@@ -32,43 +32,46 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const resource = { kind: "conversation" as const, id: chat }
+    const resource = { kind: "session" as const, id: chat }
     for (const [who, access] of [
       [people.commenter, "comment"],
       [people.reader, "read"],
     ] as const) {
-      await owner.shares.grant({
-        requestId: randomUUID(),
-        resource,
-        subject: { kind: "person", id: who.principalId },
-        access,
-      })
+      await owner.sharing.setShare(
+        { resource, subject: { kind: "person", id: who.principalId }, access },
+        { requestId: randomUUID() },
+      )
     }
     const ask = {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
       version: 1,
       text: "From a comment share.",
     }
-    const written = await commenter.artifacts.comment({ ...ask, requestId: "same" })
+    const written = await commenter.artifacts.addComment(
+      { ...ask },
+      { requestId: "same" },
+    )
     assert.equal(
       written.comment.author.person,
       people.commenter.principalId,
       "the comment is the share holder's",
     )
-    const theirs = await owner.artifacts.comment({ ...ask, requestId: "same" })
+    const theirs = await owner.artifacts.addComment({ ...ask }, { requestId: "same" })
     assert.notEqual(
       theirs.comment.commentId,
       written.comment.commentId,
       "one request id from two people makes two threads",
     )
     assert.equal(
-      await refusalCode(reader.artifacts.comment({ ...ask, requestId: randomUUID() })),
-      "forbidden",
+      await refusalCode(
+        reader.artifacts.addComment({ ...ask }, { requestId: randomUUID() }),
+      ),
+      "not_allowed",
       "a read share does not comment",
     )
-    const { comments } = await reader.artifacts.comments({
-      conversationId: chat,
+    const { items: comments } = await reader.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(comments.length, 2, "a read share reads the comments")

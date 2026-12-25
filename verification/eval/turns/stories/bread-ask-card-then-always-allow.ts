@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import {
   browserRuntimeDir,
   gateway,
@@ -44,7 +46,9 @@ async function answerCard(
   abort: AbortSignal,
 ): Promise<string> {
   const review = await waitFor(
-    async () => (await client.conversation.read(conversationId)).permissions?.[0]?.review,
+    async () =>
+      (await client.sessions.get({ sessionId: conversationId })).permissions?.[0]
+        ?.reviewId,
     (found) => found !== undefined,
     abort,
     "the read's review card to open",
@@ -58,14 +62,25 @@ async function answerCard(
     .click({ timeout: STEP_MS })
   await waitFor(
     async () =>
-      (await client.conversation.read(conversationId)).permissions?.some(
-        (each) => each.review === review,
+      (await client.sessions.get({ sessionId: conversationId })).permissions?.some(
+        (each) => each.reviewId === review,
       ) ?? false,
     (open) => !open,
     abort,
     `the card to close after ${button}`,
   )
   return said
+}
+
+type Told = { readonly event: string; readonly details?: { readonly answer?: string } }
+
+function browserEvents(records: string): (string | undefined)[][] {
+  return records
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Told)
+    .filter(({ event }) => event.startsWith("browser."))
+    .map(({ event, details }) => (details?.answer ? [event, details.answer] : [event]))
 }
 
 export default story(
@@ -180,6 +195,30 @@ export default story(
         2,
         "Deny reads nothing",
       )
+
+      const records = await waitFor(
+        async () =>
+          readFileSync(join(world.server.namespace, "logs", "runs.log"), "utf8"),
+        (text) =>
+          text.includes('"answer":"denied"') && text.includes("browser.use_refused"),
+        abort,
+        "the denied read to be in the records",
+      )
+      assert.deepEqual(browserEvents(records), [
+        ["browser.use_requested"],
+        ["browser.asking_person"],
+        ["browser.person_answered", "allowed_always"],
+        ["browser.used"],
+        ["browser.use_requested"],
+        ["browser.used"],
+        ["browser.use_requested"],
+        ["browser.asking_person"],
+        ["browser.person_answered", "denied"],
+        ["browser.use_refused"],
+      ])
+      for (const site of ["wiki.test", "graphs.test"]) {
+        assert.ok(!records.includes(site), `the records don't name ${site}`)
+      }
     } finally {
       await host.close()
     }

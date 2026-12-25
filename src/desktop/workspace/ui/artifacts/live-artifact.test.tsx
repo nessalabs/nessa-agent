@@ -1,0 +1,586 @@
+// @vitest-environment jsdom
+import { act, useEffect, useImperativeHandle, useState } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { HeldFilesProvider } from "../../../../conversation"
+import type {
+  DocSessionListener,
+  LiveDocHost,
+  LiveDocs,
+} from "../../../live-docs/application/ports"
+import { makeDesktopStore } from "../../../store"
+import { createToasts, ToastsProvider } from "../../../toasts"
+import { followWorkspace, loadWorkspace } from "../../adapters/store/commands"
+import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
+import { createQuestionFlights } from "../../application/question-flights"
+import type { ArtifactDrafts } from "../../application/ports"
+import type { DraftState } from "../../model/artifact-draft"
+import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
+import type { FilePart } from "../../model/transcript"
+import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
+import { ArtifactDocument } from "./artifact-document"
+
+const editors = vi.hoisted(() => ({
+  write: (_: string) => {},
+  selected: undefined as { start: number; end: number } | undefined,
+}))
+
+vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
+  LiveDocumentEditor: function Live({
+    session,
+    markdown,
+    readOnly,
+    onMarkdownChange,
+    toolbarEnd,
+    ref,
+  }: {
+    session: { open: (listener: DocSessionListener) => { leave: () => void } }
+    markdown: string
+    readOnly: boolean
+    onMarkdownChange: (text: string) => void
+    toolbarEnd: React.ReactNode
+    ref: React.Ref<object>
+  }) {
+    const [text, setText] = useState(markdown)
+    useImperativeHandle(ref, () => ({
+      getMarkdown: () => text,
+      getSelectionSource: () => editors.selected,
+      getSourceDomRange: () => undefined,
+    }))
+    editors.write = (next) => {
+      setText(next)
+      onMarkdownChange(next)
+    }
+    useEffect(() => {
+      const connection = session.open({
+        have: () => undefined,
+        joined: () => {},
+        changed: () => {},
+        people: () => {},
+        access: () => {},
+        status: () => {},
+        ended: () => {},
+      })
+      return () => connection.leave()
+    }, [session])
+    return (
+      <div
+        data-editor="live"
+        data-read-only={readOnly}
+        data-text={text}
+        data-asks={toolbarEnd !== undefined}
+      >
+        Written here
+      </div>
+    )
+  },
+}))
+vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
+  DocumentEditor: ({ readOnly }: { readOnly: boolean }) => (
+    <div data-editor="plain" data-read-only={readOnly} />
+  ),
+}))
+
+const key = { gatewayId: "local", sessionId: "local:chat", artifactId: "notes" }
+const file: FilePart = {
+  kind: "file",
+  artifactId: "notes",
+  version: 1,
+  name: "notes.md",
+  digest: "notes-1",
+  mediaType: "text/markdown",
+  size: 9,
+}
+const words = "# One\n\n## Two\n"
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  editors.selected = undefined
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+async function shown({
+  draft,
+  mode = "viewing",
+  chat = key.sessionId,
+  isAway = false,
+}: {
+  draft?: DraftState
+  mode?: ArtifactChoices["mode"]
+  chat?: string | null
+  isAway?: boolean
+} = {}) {
+  const gateway = {
+    listener: undefined as DocSessionListener | undefined,
+    host: undefined as LiveDocHost | undefined,
+    left: 0,
+  }
+  const named: object[] = []
+  const liveDocs: LiveDocs = {
+    keepName: async (of, about) => void named.push({ ...of, about }),
+    kept: async () => [
+      {
+        gatewayId: key.gatewayId,
+        artifactId: key.artifactId,
+        about: {
+          ...file,
+          name: "Kept notes.md",
+          recordedAtMs: 1,
+          openedAt: 2,
+          publisher: "agent",
+        },
+      },
+    ],
+    session: (_, host) => ({
+      open: (listener) => {
+        Object.assign(gateway, { listener, host })
+        return { change: () => {}, presence: () => {}, leave: () => (gateway.left += 1) }
+      },
+    }),
+  }
+  const held = { draft }
+  const followers = new Set<() => void>()
+  const drafts: ArtifactDrafts = {
+    current: () => held.draft,
+    loaded: () => true,
+    follow: (_, listener) => {
+      followers.add(listener)
+      return () => followers.delete(listener)
+    },
+    edit: () => {},
+    settle: () => {},
+    commit: async () => ({ kind: held.draft ? "unknown" : "unchanged" }),
+    discard: async () => {},
+  }
+  const artifacts = inMemoryArtifacts({
+    seeds: [{ sessionId: key.sessionId, file, text: words, comments: [] }],
+    now: () => 0,
+    digestOf: (id, version) => `${id}-${version}`,
+  })
+  if (isAway)
+    vi.spyOn(artifacts, "newest").mockRejectedValue(new Error("This gateway is away"))
+  const index = testIndex()
+  const remove = () => act(async () => artifacts.unpublish(key))
+  const workspace = fakeSource({
+    ...index,
+    sessions: [summary(key.sessionId, "desktop", 1)],
+  })
+  const store = makeDesktopStore({
+    workspace,
+    now: () => 0,
+    newId: () => "id",
+    measure: () => roomyGrid,
+    overviewFilter: keptFilter(),
+    questionFlights: createQuestionFlights(),
+    artifacts,
+    artifactChanges: artifacts,
+    artifactDrafts: drafts,
+    liveDocs,
+  })
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  const kept: string[] = []
+  const toasts = createToasts({ now: () => 0, after: () => () => {} })
+  function Window() {
+    const [choices, setChoices] = useState<ArtifactChoices>({
+      ...firstArtifactChoices,
+      mode,
+    })
+    return (
+      <ArtifactDocument
+        artifact={key}
+        chat={chat ?? undefined}
+        file={isAway ? undefined : file}
+        choices={choices}
+        onChoices={(next) => setChoices((before) => ({ ...before, ...next }))}
+      >
+        {({ title, actions, body, leading, note }) => (
+          <>
+            <span data-title={title} />
+            {leading}
+            {note}
+            {actions}
+            {body}
+          </>
+        )}
+      </ArtifactDocument>
+    )
+  }
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ToastsProvider toasts={toasts}>
+          <HeldFilesProvider
+            read={async (_, { digest }) =>
+              new Blob([digest === file.digest ? words : (artifacts.text("notes") ?? "")])
+            }
+            save={async (bytes) => {
+              kept.push(await bytes.text())
+              return "saved"
+            }}
+          >
+            <Window />
+          </HeldFilesProvider>
+        </ToastsProvider>
+      </Provider>,
+    ),
+  )
+  await act(async () => {})
+  const editor = () => host.querySelector<HTMLElement>("[data-editor]")?.dataset
+  const press = (action: string) =>
+    act(async () =>
+      host.querySelector<HTMLElement>(`[data-artifact-action="${action}"]`)?.click(),
+    )
+  const tell = (run: (listener: DocSessionListener) => void) =>
+    act(async () => {
+      if (!gateway.listener) throw new Error("The document was not opened live")
+      run(gateway.listener)
+    })
+  const joins = (canWrite = true) =>
+    tell((to) =>
+      to.joined({ writer: 1, canWrite, startOver: false, update: new Uint8Array() }),
+    )
+  return {
+    artifacts,
+    named,
+    workspace,
+    remove,
+    gateway,
+    held,
+    followers,
+    kept,
+    toasts,
+    editor,
+    press,
+    tell,
+    joins,
+  }
+}
+
+async function chooseInShare(label: string) {
+  const item = await vi.waitFor(async () => {
+    const menu = host.querySelector('[data-artifact-action="share"]')
+    await act(async () => {
+      menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      ({ textContent }) => textContent?.startsWith(label),
+    )
+    if (!found) throw new Error(`No "${label}" in the menu`)
+    return found
+  })
+  await act(async () => item.click())
+}
+
+it("[LIVEUI-001|test|refused-first] goes back to drafts when the first join is refused", async () => {
+  const { editor, press, gateway } = await shown()
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "true" })
+  await act(async () => gateway.host?.notLive())
+  expect(editor()?.editor).toBe("plain")
+  expect(gateway.left).toBe(1)
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "plain", readOnly: "false" })
+})
+
+it("[LIVEUI-002|test|read-only] offers no Edit to someone who may only read, and takes it back when that changes", async () => {
+  const { editor, joins, press, tell } = await shown()
+  await joins()
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "false" })
+  await tell((to) => to.access(false))
+  expect(editor()?.readOnly).toBe("true")
+  expect(host.querySelector('[data-artifact-action="edit"]')).toBeNull()
+  await tell((to) => to.access(true))
+  expect(editor()?.readOnly).toBe("false")
+})
+
+it("[LIVEUI-002|test|no-chat] is typed in without its chat, and offers no question to an agent there", async () => {
+  const { editor, joins, press } = await shown({ chat: null })
+  await joins()
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "false", asks: "false" })
+})
+
+it("[LIVEUI-002|test|typing-while-away] stays open for typing while the connection is lost", async () => {
+  const { editor, joins, press, tell } = await shown()
+  await joins()
+  await press("edit")
+  await tell((to) => to.status("away"))
+  expect(editor()?.readOnly).toBe("false")
+  expect(host.textContent).toContain("Reconnecting…")
+  await tell((to) => to.status("together"))
+  expect(host.textContent).not.toContain("Reconnecting…")
+})
+
+const draft: DraftState = {
+  key,
+  mimeType: "text/markdown",
+  baseVersion: 1,
+  baseText: words,
+  text: `${words}mine\n`,
+  kept: [],
+  merge: undefined,
+  phase: "editing",
+  sent: undefined,
+  refusal: undefined,
+  unsaved: false,
+}
+
+it("[LIVEUI-001|test|a-draft-from-elsewhere] stays live when a draft of the same document appears", async () => {
+  const { editor, gateway, held, followers, joins } = await shown()
+  await joins()
+  const { left } = gateway
+  held.draft = draft
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()?.editor).toBe("live")
+  expect(gateway.left).toBe(left)
+})
+
+it("[LIVEUI-003|test|saved-while-typing] keeps the editor when the draft is saved while someone types, until Done", async () => {
+  const { editor, held, followers, press } = await shown({ draft, mode: "editing" })
+  held.draft = undefined
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()).toMatchObject({ editor: "plain", readOnly: "false" })
+  await press("edit")
+  await vi.waitFor(() => expect(editor()?.editor).toBe("live"))
+})
+
+it("[LIVEUI-003|test|a-draft-first] finishes a draft on this device before it opens live", async () => {
+  const { editor, gateway, held, followers } = await shown({ draft })
+  expect(editor()?.editor).toBe("plain")
+  expect(gateway.listener).toBeUndefined()
+  held.draft = undefined
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()?.editor).toBe("live")
+})
+
+it("[LIVEUI-005|test|told-after-closing] says that typing was not saved, also once the document is closed", async () => {
+  const { gateway, joins, toasts } = await shown()
+  await joins()
+  await act(async () => root.render(null))
+  expect(gateway.left).toBe(1)
+  const seen = vi.fn()
+  const lost = { id: "one", reason: "unreachable", words: "See you there" } as const
+  void gateway.host?.notSaved(lost).then(seen)
+  const [toast] = toasts.state().toasts
+  expect(toast).toMatchObject({
+    title: "Your last typing in One wasn’t saved",
+    details: "See you there",
+  })
+  expect(toast?.body).toContain("See you there")
+  await act(async () => {})
+  expect(seen).not.toHaveBeenCalled()
+  await act(async () => toasts.close(toast?.id ?? ""))
+  expect(seen).toHaveBeenCalledOnce()
+})
+
+it("[LIVEUI-006|test|access-ends-while-opening] shows no text when access ends before the first join is read", async () => {
+  const { editor, tell } = await shown()
+  await tell((to) => to.ended("no_access"))
+  expect(editor()).toBeUndefined()
+  expect(host.textContent).toBe("You can’t open this document any more.")
+})
+
+it("[LIVEUI-001|test|newest-while-opening] shows a version that comes while the document opens", async () => {
+  const { artifacts, editor, joins, gateway } = await shown()
+  await act(async () => void artifacts.publish(key, "# New\n", "agent"))
+  await vi.waitFor(() => expect(editor()?.text).toBe("# New\n"))
+  await joins()
+  const { left } = gateway
+  await act(async () => void artifacts.publish(key, "# Newer\n", "agent"))
+  await act(async () => {})
+  expect(gateway.left).toBe(left)
+})
+
+it.each([
+  ["access-ends", "no_access", "You can’t open this document any more."],
+  ["deleted", "deleted", "This was deleted."],
+] as const)(
+  "[LIVEUI-006|test|%s] shows the reason and none of the text",
+  async (_, reason, said) => {
+    const { editor, joins, remove, tell } = await shown()
+    await joins()
+    await tell((to) => to.ended(reason))
+    expect(editor()).toBeUndefined()
+    expect(host.textContent).toBe(said)
+    expect(host.querySelector("[data-artifact-action]")).toBeNull()
+    await remove()
+    expect(host.textContent).toBe("DeletedThis was deleted.")
+    expect(host.querySelector("[data-artifact-action]")).toBeNull()
+  },
+)
+
+it("[LIVEUI-005|test|a-refusal-that-passed] says nothing of an old save once the draft is gone", async () => {
+  const { editor, held, followers, joins, press, tell } = await shown({ draft })
+  await press("edit")
+  expect(host.textContent).toContain("Not saved yet")
+  held.draft = undefined
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()?.editor).toBe("live")
+  await joins()
+  await tell((to) => to.status("away"))
+  expect(host.textContent).not.toContain("Not saved yet")
+  expect(host.textContent).toContain("Reconnecting…")
+})
+
+it("[LIVEUI-007|test|outline-follows] lists the headings of the live text", async () => {
+  const { joins } = await shown()
+  await joins()
+  await act(async () => editors.write("# One\n\n## Two\n\n## Three, just typed\n"))
+  expect(host.querySelector(".artifact-outline-list")?.textContent).toBe(
+    "OneTwoThree, just typed",
+  )
+})
+
+it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and the stored file when they are the same", async () => {
+  const { artifacts, joins, kept } = await shown()
+  await joins()
+  const save = () => chooseInShare("Save as file")
+  await act(async () => editors.write("# One, just typed\n"))
+  await save()
+  await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n"]))
+  await act(async () => editors.write(words))
+  await save()
+  await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n", words]))
+  await act(async () => void artifacts.publish(key, "# One, just typed\n", "agent"))
+  await act(async () => editors.write("# One, just typed\n"))
+  await save()
+  await vi.waitFor(() => expect(kept).toHaveLength(3))
+  expect(kept[2]).toBe("# One, just typed\n")
+})
+
+it("[LIVEUI-007|test|a-copy-that-failed] says that it couldn't copy until a copy works", async () => {
+  const { joins, toasts } = await shown()
+  await joins()
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("denied"))
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+  const copy = () => chooseInShare("Copy as Markdown")
+  const told = () => toasts.state().toasts.map(({ title }) => title)
+  await copy()
+  await vi.waitFor(() => expect(told()).toEqual(["Couldn’t copy it"]))
+  writeText.mockResolvedValue(undefined)
+  await copy()
+  await vi.waitFor(() => expect(told()).toEqual([]))
+  expect(writeText).toHaveBeenLastCalledWith(words)
+  vi.unstubAllGlobals()
+})
+
+it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage only while the text is the saved version", async () => {
+  const { joins } = await shown()
+  await joins()
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)
+  const offered = async () => {
+    const editor = host.querySelector("[data-editor]")
+    if (editor) document.getSelection()?.selectAllChildren(editor)
+    await act(async () => {
+      editor?.dispatchEvent(new Event("pointerup", { bubbles: true }))
+    })
+    return host.querySelector(".artifact-selection-actions") !== null
+  }
+  expect(await offered()).toBe(true)
+  await act(async () => editors.write(`${words}more\n`))
+  expect(await offered()).toBe(false)
+  await act(async () => editors.write(words))
+  expect(await offered()).toBe(true)
+})
+
+it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its question about the version that was selected", async () => {
+  const { artifacts, joins, workspace } = await shown()
+  await joins()
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)
+  const start = words.indexOf("Two")
+  editors.selected = { start, end: start + 3 }
+  const surface = host.querySelector("[data-editor]")
+  if (surface) document.getSelection()?.selectAllChildren(surface)
+  await act(async () => {
+    surface?.dispatchEvent(new Event("pointerup", { bubbles: true }))
+  })
+  const ask = host.querySelectorAll<HTMLElement>(".artifact-selection-actions button")[1]
+  await act(async () => ask?.click())
+  await act(async () => void artifacts.publish(key, `${words}more\n`, "agent"))
+  const field = host.querySelector<HTMLTextAreaElement>("[aria-label=Comment]")
+  if (!field) throw new Error("No composer")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field,
+      "Is this right?",
+    )
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    )
+  })
+  const { comments } = await artifacts.comments(key)
+  expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "Two" } })
+  await vi.waitFor(() =>
+    expect(workspace.calls).toContainEqual([
+      "send",
+      expect.objectContaining({
+        artifact: expect.objectContaining({ version: 1, quote: "Two" }),
+      }),
+    ]),
+  )
+})
+
+it("[DOCAWAY-005|test|listed-while-away] keeps a document's name once it is open together with its gateway", async () => {
+  const { named, joins, tell } = await shown()
+  expect(named).toEqual([])
+  await joins()
+  expect(named).toEqual([
+    {
+      gatewayId: "local",
+      artifactId: "notes",
+      about: {
+        name: "notes.md",
+        title: "One",
+        mediaType: "text/markdown",
+        size: words.length,
+        version: 1,
+        digest: "notes-1",
+        recordedAtMs: expect.any(Number),
+        publisher: "agent",
+        conversationId: "local:chat",
+      },
+    },
+  ])
+  await tell((to) => to.status("away"))
+  expect(named).toHaveLength(1)
+})
+
+it("[DOCAWAY-001|test|opened-while-away] opens under its kept name while its gateway is away, and is typed in", async () => {
+  const { named, editor, joins, press, tell } = await shown({ isAway: true })
+  await joins()
+  await tell((to) => to.status("away"))
+  expect(host.querySelector<HTMLElement>("[data-title]")?.dataset.title).toBe(
+    "Kept notes",
+  )
+  expect(host.textContent).toContain("Reconnecting…")
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "false" })
+  expect(named).toEqual([])
+})
+
+it.each([
+  [key.sessionId, 1],
+  ["local:not-listed", 0],
+])(
+  "[DOCAWAY-001|test|opened-while-away] offers to ask the agent only in a chat that is listed (%s)",
+  async (chat, asks) => {
+    const { press } = await shown({ chat })
+    await press("comments")
+    expect(host.querySelectorAll(".artifact-ask-chip")).toHaveLength(asks)
+  },
+)

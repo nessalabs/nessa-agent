@@ -6,7 +6,6 @@ use crate::conversation::{
         RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, ShareTarget,
     },
     domain::{Conversation, ShareAccess},
-    infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
 };
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::{
@@ -26,10 +25,11 @@ use nessa_auth::{
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore,
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 use nessa_webhooks::application::Target;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -102,7 +102,7 @@ impl Fixture {
                 credential_id: "owner-key".into(),
                 issued_at: 1,
                 expires_at: None,
-                grants: vec![grant("credential.manage")],
+                grants: vec![grant("organization.manage")],
             })
             .unwrap();
         credentials
@@ -126,7 +126,7 @@ impl Fixture {
                 audience_id: "gateway".into(),
                 issued_at: 1,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             })
             .unwrap();
         let policy = CedarConversationAccessPolicy::new().unwrap();

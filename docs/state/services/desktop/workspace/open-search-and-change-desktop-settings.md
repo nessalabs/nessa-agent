@@ -3,17 +3,23 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "e9a8b5da5bb25ea40f995241ac611510ee302168"
+sourceRevision: "49557bb2db0b5b7bb397b4b0dc1bed08d9519fbf"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
   - "src/desktop/ui/desktop-window.tsx"
   - "src/desktop/settings/ui/settings-view.tsx"
+  - "src/desktop/settings/ui/settings-surface.tsx"
   - "src/desktop/settings/ui/use-settings-surface.ts"
   - "src/desktop/settings/ui/settings-layout.tsx"
   - "src/desktop/settings/ui/settings-masthead.tsx"
   - "src/desktop/settings/model/settings-catalogue.ts"
+  - "src/desktop/settings/model/settings-shape.ts"
   - "src/desktop/settings/ui/settings-tabs.tsx"
+  - "src/desktop/settings/ui/environment-context.tsx"
+  - "src/desktop/settings/ui/environments-provider.tsx"
+  - "src/desktop/settings/model/environment-reach.ts"
+  - "src/desktop/settings/model/environment-values.ts"
   - "src/desktop/settings/ui/settings-controls.tsx"
   - "src/desktop/dependencies.ts"
   - "src/desktop/adapters/stored-preference.ts"
@@ -55,12 +61,15 @@ stateDiagram-v2
 
 ## Settings catalogue
 
-The catalogue owns names, descriptions, search terms, and the order of
-categories, tabs, and settings. Tab IDs are unique across categories, so a
+Each category's file under `model/pages/` owns its names, descriptions, search
+terms, and the order of its tabs and settings. A setting is listed inside the tab
+that a search for it opens. Show session list and ⌘-click opens beside are
+listed under Layout, though the page draws them with Sessions. The catalogue owns the order of categories and search. Tab IDs are unique across categories, so a
 tab ID selects one category. A feature-hidden category appears neither in
 the sidebar nor in search. Search prefers a full label prefix, then word
 prefixes in the label, then other label matches, and finally matches in
-keywords or details. Entries of equal rank retain catalogue order.
+keywords or details. Entries of equal rank retain catalogue
+order: every category and tab first, then settings, page by page.
 
 Connections opens on Integrations rather than Accounts. Accounts reads the
 vault, so opening Connections alone must not prompt for a vault passphrase.
@@ -70,13 +79,14 @@ and names the layout where it applies.
 A page sends the person to another tab through `SettingsOpenTab`
 (`openTab` in `use-settings-surface.ts`): it selects the tab's category and
 tab as a search hit does, without marking a search result. Settings ›
-Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card on to
-the page that owns it. Plugins only reads its sources; the changes it
-starts are adding a plugin it offers (PLUGIN-018), which the installed apps'
-setup sheet asks about and installs, and updating one Nessa made to the
-version Nessa ships (PLUGIN-020), which asks there only when it asks for more,
-and turning a permission of an installed one on or off (PLUGIN-019).
-`openTab` and a search hit's `go` select through one step; only
+Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card that is
+not an app on to the page that owns it. An installed app is settled on its own
+Plugins page (PLUGIN-022), its permissions in Nessa included (PLUGIN-019). Of
+its other sources Plugins only reads; it also adds a plugin it offers
+(PLUGIN-018), which the installed apps' setup sheet asks about and installs, and
+updates one Nessa made to the version Nessa ships (PLUGIN-020), which asks there
+only when it asks for more. `openTab` and a search hit's `go` select through one
+step; only
 `go` marks the result picked. A page that drills into an item of its own
 claims the page header with `useOwnHeader` (`SettingsOwnHeader`): while it
 holds it, the masthead and the bar's small title are not drawn, and the
@@ -91,27 +101,43 @@ apps and MCP servers are the workspace gateway's, while each agent's own
 hooks and the cookie helpers are this computer's. Those cards say "On this
 computer" as their author, as the Browser tab's helpers do.
 
+Choosing a theme changes every colour at once, so the window crossfades as one
+surface instead of each part running its own transition. Setup can be replayed
+only where there is a native setup window to open; elsewhere the row says so
+instead of offering a button that does nothing.
+
 ## This device and Workspace settings
 
-Every category in `settings-catalogue.ts` is classified as either `device`
+Every category's file under `model/pages/` classifies it as either `device`
 (**This device**) or `workspace` (**Workspace**). The Settings navigation
-groups **This device** categories separately from **Workspace** categories. A
-Workspace page shows the active workspace's name beside its title, and its
-status when it is not connected. **This device** settings stay unchanged when
-switching workspaces.
+sets **This device** categories apart from **Workspace** categories with a gap.
+**This device** settings stay unchanged when switching workspaces.
 
-Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
+An environment is one gateway of the window: this Mac, a cloud box or a joined
+organization. With two or more, a page whose settings live on a gateway has an
+environment picker at the end of its title's row
+(`environmentReach` in `model/environment-reach.ts`). Chat starts on **All
+environments** and sends one change to each connected one; a setting whose
+values differ says so, and an environment that was offline or refused the
+change is named under it for as long as the window is open. A page of one environment (Accounts, Installed
+agents, People and others) starts on the active workspace and names the
+environment it shows. Picking one never switches the window's workspace. The
+states of one environment are in
+[Settings for all environments or one](../../../../../design/features/desktop/settings-environments.md).
+
+Without a pick, workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
 `nessaCloud`, `github`, `boat`, `agent37`, and `rentedMachines`) route through the single
 `activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
 **This Mac**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
-Switching workspaces reloads workspace-scoped Settings pages against the newly
+For an environment picked in Settings, the same adapters are built over that
+gateway's own client (`settingsEnvironments`). Switching workspaces reloads workspace-scoped Settings pages against the newly
 active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **This Mac** is active.
 
-On **This Mac** (where `person.membership` reports an unmanaged local gateway),
+On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
 Settings › People, Settings › Teams, and the team "Add people" dialog omit
 invite actions, explain that there is no one else to add on This Mac, and offer
 **Join an organization**, which dispatches `nessa:join-organization` to open

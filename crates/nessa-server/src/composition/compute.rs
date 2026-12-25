@@ -1,4 +1,8 @@
-use std::{ffi::OsString, path::Path, sync::Arc};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[cfg(unix)]
 use nessa_compute::infrastructure::{BoatConfig, BoatProvider};
@@ -11,10 +15,10 @@ use nessa_compute::{
     },
 };
 #[cfg(unix)]
-use nessa_conversation::workspaces::application::Settings;
+use nessa_gateway_machines::compute::infrastructure::SavedBoat;
 #[cfg(unix)]
-use nessa_gateway::compute::infrastructure::SavedBoat;
-use nessa_gateway::{
+use nessa_gateway_machines::workspaces::application::Settings;
+use nessa_gateway_machines::{
     agents::application::{launch_search_path, HostEnvironment},
     compute::{
         application::{AccountKey, AccountMaker, ComputeAccount, ComputeDesk},
@@ -23,15 +27,19 @@ use nessa_gateway::{
             SavedModal, PUBLISHED_PRICES,
         },
     },
-    secrets::{SecretStore, VaultSecret},
 };
 use nessa_lambda_client::{Pace, LAMBDA_API};
-use nessa_vault::{application::Vault, domain::EntryName};
+use nessa_vault::{
+    application::{SecretStore, Vault, VaultSecret},
+    domain::EntryName,
+};
 
 use super::local_auth::{conversation_root, SystemClock};
 
 const PRICES_OVERRIDE: &str = "NESSA_COMPUTE_PRICES_URL";
 const LAMBDA_API_OVERRIDE: &str = "NESSA_COMPUTE_LAMBDA_API";
+const MODAL_NODE_OVERRIDE: &str = "NESSA_COMPUTE_MODAL_NODE";
+const SSH_OVERRIDE: &str = "NESSA_SSH_PROGRAM";
 const KEPT_VARIABLES: [&str; 7] = [
     "HOME",
     "USER",
@@ -41,6 +49,10 @@ const KEPT_VARIABLES: [&str; 7] = [
     "USERPROFILE",
     "TEMP",
 ];
+
+fn program(named_by: &str, usual: &str) -> PathBuf {
+    std::env::var_os(named_by).map_or_else(|| usual.into(), PathBuf::from)
+}
 
 fn program_env(host: Arc<dyn HostEnvironment>) -> ProgramEnv {
     Arc::new(move || {
@@ -99,7 +111,7 @@ pub(super) fn compose(
 
     let modal_entry = entry("compute-modal");
     let modal = ModalConfig {
-        node: "node".into(),
+        node: program(MODAL_NODE_OVERRIDE, "node"),
         env: env.clone(),
         folder: folder.clone(),
     };
@@ -118,7 +130,7 @@ pub(super) fn compose(
     let lambda_entry = entry("compute-lambda");
     let lambda = LambdaConfig {
         api: std::env::var(LAMBDA_API_OVERRIDE).unwrap_or_else(|_| LAMBDA_API.to_owned()),
-        ssh: "ssh".into(),
+        ssh: program(SSH_OVERRIDE, "ssh"),
         env,
         folder: folder.clone(),
         pace: Pace::default(),

@@ -31,7 +31,7 @@ import {
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
-import { shareChanged, shareRefusalText } from "./refusal-text"
+import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
 import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"
@@ -67,11 +67,6 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   ]
 }
 
-/**
- * Whether an offer answers what the person typed: its name or its id, the
- * same rule `share.candidates` searches by, so a match the gateway found is
- * never hidden here.
- */
 function matches(offer: Offer, needle: string): boolean {
   return (
     needle === "" ||

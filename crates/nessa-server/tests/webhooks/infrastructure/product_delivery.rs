@@ -1,22 +1,17 @@
 //! Public product commands through canonical storage and actual TLS POST bytes.
 use super::*;
-use crate::conversation::{
-    application::{
-        PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
-        RecordReadLease, RecordReadOperation, RecordReadResponse,
-    },
-    infrastructure::NessaRecordReadSource,
+use crate::conversation::application::{
+    PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
+    RecordReadLease, RecordReadOperation, RecordReadResponse, ShareGrants,
 };
 use crate::webhooks::infrastructure::DeliveryDependencies;
 use async_trait::async_trait;
 use nessa_auth::domain::Resource;
+use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
+    providers::ProviderIdentity,
+    session_storage::RecordStorage,
+    sessions::{ProviderContext, SessionChange, SessionId, SessionSaveUnit, SessionStorage},
 };
 use nessa_sync::replication::domain::Id;
 use nessa_webhooks::application::{
@@ -191,7 +186,7 @@ fn checked_request(bytes: &[u8], conversation: &ConversationId) -> (String, u64,
         .collect();
     let body = bytes[end + 4..].to_vec();
     let decoded: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(decoded["conversationId"], conversation.to_string());
+    assert_eq!(decoded["sessionId"], conversation.to_string());
     let id = fields["nessa-webhook-id"].to_string();
     let message = SignedMessage::encoded(
         Uuid::parse_str(&id).unwrap(),
@@ -240,7 +235,8 @@ async fn mount(f: &Harness, http: Arc<dyn WebhookHttp>) -> Arc<RecordStorage> {
     ));
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source,
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -251,13 +247,13 @@ async fn mount(f: &Harness, http: Arc<dyn WebhookHttp>) -> Arc<RecordStorage> {
     storage
 }
 async fn issue_share(f: &Harness, client: &mut Client) -> String {
-    let reply = client.call("credential.issue", issue_params()).await;
+    let reply = client.call("credentials.issue", issue_params()).await;
     assert_eq!(reply["ok"], true, "{reply}");
     let credential = reply["payload"]["credential"]["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let shared=client.call("conversation.share",json!({"requestId":"delivery-share","conversationId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]})).await;
+    let shared=client.call("grants.set",json!({"requestId":"delivery-share","sessionId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]})).await;
     assert_eq!(shared["ok"], true, "{shared}");
     credential
 }
@@ -289,7 +285,7 @@ async fn public_unshare_refuses_actual_due_retries_before_another_post() {
     let credential = issue_share(&f, &mut client).await;
     checked_request(&recipient.next().await, &f.a);
     checked_request(&recipient.next().await, &f.a);
-    let removed=client.call("conversation.unshare",json!({"requestId":"delivery-unshare","conversationId":f.a.to_string(),"credentialId":credential})).await;
+    let removed=client.call("grants.revoke",json!({"requestId":"delivery-unshare","sessionId":f.a.to_string(),"credentialId":credential})).await;
     assert_eq!(removed["ok"], true, "{removed}");
     let before = f.runtime.completed_delivery_cycles();
     f.clock.0.store(4000, Ordering::SeqCst);
@@ -325,7 +321,7 @@ async fn public_revoke_expiry_and_regrant_refuse_the_old_due_epoch_without_post(
             "revoke" => {
                 let reply = client
                     .call(
-                        "credential.revoke",
+                        "credentials.revoke",
                         json!({"requestId":"delivery-revoke","credentialId":credential}),
                     )
                     .await;
@@ -339,9 +335,9 @@ async fn public_revoke_expiry_and_regrant_refuse_the_old_due_epoch_without_post(
                     .unwrap()
                     .unwrap()
                     .policy_revision;
-                let reply = client.call("conversation.unshare", json!({"requestId":"delivery-unshare","conversationId":f.a.to_string(),"credentialId":credential})).await;
+                let reply = client.call("grants.revoke", json!({"requestId":"delivery-unshare","sessionId":f.a.to_string(),"credentialId":credential})).await;
                 assert_eq!(reply["ok"], true, "{reply}");
-                let reply = client.call("conversation.share", json!({"requestId":"delivery-regrant","conversationId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]})).await;
+                let reply = client.call("grants.set", json!({"requestId":"delivery-regrant","sessionId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]})).await;
                 assert_eq!(reply["ok"], true, "{reply}");
                 let after = f
                     .grants
@@ -515,7 +511,8 @@ async fn a_preparing_source_pauses_without_failing_the_shared_command_owner_or_s
     let entered = Arc::new(Notify::new());
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: Arc::new(PreparingSource(entered.clone())),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -543,9 +540,9 @@ async fn mounted_capability_refusal_creates_no_cursor_delivery_or_post() {
     let mut recipient = Recipient::new(true);
     mount(&f, recipient.transport.clone()).await;
     let (mut client, _) = Client::open(f.address, &f.owner).await;
-    let issued = client.call("credential.issue", issue_params()).await;
+    let issued = client.call("credentials.issue", issue_params()).await;
     assert_eq!(issued["ok"], true);
-    let refused = client.call("conversation.share", json!({"requestId":"delivery-forbidden-comment","conversationId":f.a.to_string(),"credentialId":issued["payload"]["credential"]["id"],"capabilities":["read","comment"]})).await;
+    let refused = client.call("grants.set", json!({"requestId":"delivery-forbidden-comment","sessionId":f.a.to_string(),"credentialId":issued["payload"]["credential"]["id"],"capabilities":["read","comment"]})).await;
     assert_eq!(refused["ok"], false);
     assert!(f
         .grants
@@ -690,7 +687,7 @@ async fn canonical_scheduling_candidates_keep_principal_credential_budget_and_bo
         .await
         .unwrap()
         .is_empty());
-    let shared = client.call("conversation.share",json!({"requestId":"candidate-second","conversationId":f.b.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await;
+    let shared = client.call("grants.set",json!({"requestId":"candidate-second","sessionId":f.b.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await;
     assert_eq!(shared["ok"], true, "{shared}");
     assert!(matches!(
         f.grants
@@ -789,7 +786,8 @@ async fn cold_runtime(root: &std::path::Path, now: u64, http: Arc<dyn WebhookHtt
     ));
     restored
         .start_delivery(DeliveryDependencies {
-            metadata,
+            grants: metadata.clone(),
+            conversations: metadata,
             source,
             policy,
             capacity: Arc::new(Semaphore::new(1)),
@@ -1005,7 +1003,7 @@ async fn public_revoke_wins_during_preparation_without_post_or_failed_cleanup() 
         .unwrap();
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"revoke-before-admission","credentialId":credential}),
         )
         .await;
@@ -1097,7 +1095,7 @@ async fn idle_expiry_retries_its_original_stop_after_publication_returns_without
     let f = Harness::new().await;
     let mut recipient = Recipient::new(true);
     let (mut client, _) = Client::open(f.address, &f.owner).await;
-    let issue = client.call("credential.issue", issue_params()).await;
+    let issue = client.call("credentials.issue", issue_params()).await;
     assert_eq!(issue["ok"], true);
     let credential =
         CredentialId::new(issue["payload"]["credential"]["id"].as_str().unwrap()).unwrap();
@@ -1170,7 +1168,7 @@ async fn lost_sending_ack_reconciles_unknown_and_sends_next_record_in_the_same_l
     two_fresh_cycles(&f).await;
     assert!(recipient.requests.try_recv().is_err());
     // Control commands remain admitted while the serial sender waits for storage.
-    let list = client.call("credential.list", json!({})).await;
+    let list = client.call("credentials.list", json!({})).await;
     assert_eq!(list["ok"], true, "{list}");
     let connection = Connection::open(f._root.path().join("private/outbox.db")).unwrap();
     let sending: String = connection
@@ -1227,12 +1225,12 @@ async fn dispatch_deadline_releases_grant_while_native_sending_sql_stays_owned()
         // Always release/join the SQL worker before asserting a negative result.
         let status = tokio::time::timeout(
             WAIT,
-            AssertUnwindSafe(health.call("server.health", json!({}))).catch_unwind(),
+            AssertUnwindSafe(health.call("gateway.getHealth", json!({}))).catch_unwind(),
         )
         .await;
         let conversation = f.a.clone();
         let mut unshare = tokio::spawn(async move {
-            let reply = client.call("conversation.unshare",json!({"requestId":"unshare-at-dispatch-deadline","conversationId":conversation.to_string(),"credentialId":credential})).await;
+            let reply = client.call("grants.revoke",json!({"requestId":"unshare-at-dispatch-deadline","sessionId":conversation.to_string(),"credentialId":credential})).await;
             (client, reply)
         });
         let unshared = tokio::time::timeout(WAIT, &mut unshare).await;
@@ -1321,7 +1319,7 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
         .unwrap();
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"revoke-retained-sending","credentialId":credential}),
         )
         .await;
@@ -1332,8 +1330,8 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
     drop(connection);
     let mut params = issue_params();
     params["requestId"] = json!("reissue-with-stopped-sending");
-    params["expiresAt"] = json!(200);
-    let next = client.call("credential.issue", params).await;
+    params["expiresAtSeconds"] = json!(200);
+    let next = client.call("credentials.issue", params).await;
     let next_id = next["payload"]["credential"]["id"]
         .as_str()
         .map(str::to_owned);
@@ -1473,7 +1471,7 @@ async fn dispatch_deadline_releases_partial_admission_before_joining_native_meta
     // Only this observation is cancelled on timeout. The real product owner
     // retains its revoke job, which cleanup below joins after releasing the lock.
     let mut revoke = Box::pin(client.call(
-        "credential.revoke",
+        "credentials.revoke",
         json!({"requestId":"revoke-admission-metadata-wait","credentialId":credential}),
     ));
     let revoked =
@@ -1520,8 +1518,8 @@ async fn health_reader(f: &Harness, owner: &mut Client) -> Client {
     let mut params = ordinary_params();
     params["requestId"] = json!("status-reader-issue");
     params["grants"] =
-        json!([{"action":"server.read","resource":{"organizationId":"org","id":"gateway"}}]);
-    let issued = owner.call("credential.issue", params).await;
+        json!([{"action":"machines.read","resource":{"organizationId":"org","id":"gateway"}}]);
+    let issued = owner.call("credentials.issue", params).await;
     assert_eq!(issued["ok"], true, "{issued}");
     let evidence = issued["payload"]["secret"].as_str().unwrap();
     let (client, ready) = Client::open(f.address, evidence).await;
@@ -1612,7 +1610,7 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
         assert!(recipient.requests.try_recv().is_err());
         // A refusal never pins native work or kills the shared product owner.
         assert!(!f.store.due(2000).await.unwrap().is_empty());
-        let status = health.call("server.health", json!({})).await;
+        let status = health.call("gateway.getHealth", json!({})).await;
         let refusal = match reason {
             PrepareFailure::Busy => "preparation-busy",
             PrepareFailure::Unavailable => "preparation-unavailable",
@@ -1624,10 +1622,10 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
             status["payload"]["webhook"],
             json!({"pendingOutcome":"none","nativeMutations":"available","lastRefusal":refusal})
         );
-        let denied = client.call("server.health", json!({})).await;
+        let denied = client.call("gateway.getHealth", json!({})).await;
         assert_eq!(
-            denied["error"]["code"], "forbidden",
-            "status must retain server.read admission"
+            denied["error"]["code"], "not_allowed",
+            "status must retain machines.read admission"
         );
         transport.released.store(true, Ordering::SeqCst);
         transport.wake.notify_waiters();
@@ -1639,7 +1637,7 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
         );
         checked_request(&recipient.next().await, &f.a);
         two_fresh_cycles(&f).await;
-        let status = health.call("server.health", json!({})).await;
+        let status = health.call("gateway.getHealth", json!({})).await;
         assert_eq!(
             status["payload"]["webhook"]["lastRefusal"], refusal,
             "diagnostic survives healthy progress"
@@ -1684,7 +1682,7 @@ async fn pinned_response_refuses_native_cleanup_but_canonical_revoke_and_unshare
             })
             .unwrap();
         for _ in 0..2 {
-            let status = health.call("server.health", json!({})).await;
+            let status = health.call("gateway.getHealth", json!({})).await;
             assert_eq!(
                 status["payload"]["webhook"],
                 json!({"pendingOutcome":"response","nativeMutations":"temporarily-unavailable"})
@@ -1701,7 +1699,7 @@ async fn pinned_response_refuses_native_cleanup_but_canonical_revoke_and_unshare
         if action == "revoke" {
             let reply = client
                 .call(
-                    "credential.revoke",
+                    "credentials.revoke",
                     json!({"requestId":"pinned-revoke","credentialId":credential}),
                 )
                 .await;
@@ -1720,7 +1718,7 @@ async fn pinned_response_refuses_native_cleanup_but_canonical_revoke_and_unshare
                 "canonical revocation must already be durable"
             );
         } else {
-            let reply = client.call("conversation.unshare", json!({"requestId":"pinned-unshare","conversationId":f.a.to_string(),"credentialId":credential})).await;
+            let reply = client.call("grants.revoke", json!({"requestId":"pinned-unshare","sessionId":f.a.to_string(),"credentialId":credential})).await;
             assert_eq!(reply["ok"], true, "{reply}");
             assert!(f
                 .grants
@@ -1737,7 +1735,7 @@ async fn pinned_response_refuses_native_cleanup_but_canonical_revoke_and_unshare
             recipient.requests.try_recv().is_err(),
             "{action} must prevent subsequent dispatch"
         );
-        let status = health.call("server.health", json!({})).await;
+        let status = health.call("gateway.getHealth", json!({})).await;
         assert_eq!(status["payload"]["webhook"]["pendingOutcome"], "none");
         assert_eq!(status["payload"]["webhook"]["nativeMutations"], "available");
         drop(health);
@@ -1796,10 +1794,10 @@ async fn permanently_refused_registration_does_not_starve_a_healthy_public_sibli
     params["principal"]["id"] = json!("healthy");
     params["membership"]["principalId"] = json!("healthy");
     params["membership"]["id"] = json!("healthy-member");
-    let issued = client.call("credential.issue", params).await;
+    let issued = client.call("credentials.issue", params).await;
     assert_eq!(issued["ok"], true, "{issued}");
     let second = issued["payload"]["credential"]["id"].as_str().unwrap();
-    let shared = client.call("conversation.share", json!({"requestId":"healthy-sibling-share","conversationId":f.b.to_string(),"credentialId":second,"capabilities":["read"]})).await;
+    let shared = client.call("grants.set", json!({"requestId":"healthy-sibling-share","sessionId":f.b.to_string(),"credentialId":second,"capabilities":["read"]})).await;
     assert_eq!(shared["ok"], true, "{shared}");
     let a = f
         .store

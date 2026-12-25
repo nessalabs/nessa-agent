@@ -62,7 +62,7 @@ export function rosterRows(
       tab.serverConversationId ? [[tab.serverConversationId, tab] as const] : [],
     ),
   )
-  const listedIds = new Set(listed.map((row) => row.conversationId))
+  const listedIds = new Set(listed.map((row) => row.sessionId))
   const unlisted = tabs.flatMap((tab): RosterRow[] =>
     tab.serverConversationId &&
     tab.turns.length > 0 &&
@@ -83,16 +83,16 @@ export function rosterRows(
     // A row read in the same breath as its archiving can appear in both lists;
     // being left out wins.
     ...listed
-      .filter((row) => !leftOut.has(row.conversationId))
+      .filter((row) => !leftOut.has(row.sessionId))
       .map((row) => {
-        const tab = byServerId.get(row.conversationId)
+        const tab = byServerId.get(row.sessionId)
         return {
-          id: row.conversationId,
+          id: row.sessionId,
           title: (tab?.titleEdited ? tab.title : row.title) ?? UNTITLED,
           preview: row.preview ?? undefined,
           target: tab
             ? { tabId: tab.id }
-            : { serverConversationId: row.conversationId, title: row.title },
+            : { serverConversationId: row.sessionId, title: row.title },
         }
       }),
   ]

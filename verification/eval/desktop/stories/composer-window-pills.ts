@@ -62,23 +62,23 @@ export default story(
     const pills = () => editor.locator("[data-chip-id]").allTextContents()
     const height = async () => (await field.boundingBox())?.height ?? 0
     const send = async (text: string) => {
-      const before = await client.conversation.read(chatId)
-      const seen = new Set(before.messages.map((message) => message.executionId))
+      const before = await client.sessions.get({ sessionId: chatId })
+      const seen = new Set(before.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["got: ${prompt.text}"] }, { do: "end" }],
       })
       await page.keyboard.press("Enter")
       const answered = await waitFor(
-        () => client.conversation.read(chatId),
+        () => client.sessions.get({ sessionId: chatId }),
         (view) =>
           view.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           ),
         abort,
         "the message to be answered",
       )
       const said = answered.messages
-        .filter((message) => !seen.has(message.executionId))
+        .filter((message) => !seen.has(message.turnId))
         .flatMap((message) => message.parts ?? [])
         .map((part) => part.text ?? "")
         .join("")

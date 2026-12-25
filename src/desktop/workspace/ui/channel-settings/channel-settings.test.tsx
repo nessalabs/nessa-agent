@@ -122,7 +122,7 @@ it("switches the coordinator off and on, keeping the same main chat", async () =
 })
 
 it("says a refused switch is not the person's to make", async () => {
-  await switchShown(() => Promise.reject(new ChannelCreationError("forbidden")))
+  await switchShown(() => Promise.reject(new ChannelCreationError("not_allowed")))
   await chooseCoordinator("Off")
   expect(host.querySelector("[role=alert]")?.textContent).toBe(
     "You can’t change this project.",

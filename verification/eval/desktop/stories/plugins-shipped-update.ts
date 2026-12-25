@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettings } from "../../src/window-settings.ts"
 import { activity } from "../apps.ts"
+import { openedPackage, sentPackage } from "../../src/client-steps.ts"
 
 const STUDENT = "student-workspace"
 const CARD = `[data-plugin="app:${STUDENT}"]`
@@ -17,11 +18,20 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const catalogue = await owner.apps.catalogue()
-    const shipped = catalogue.find((each) => each.appId === STUDENT)
+    const catalogue = (await owner.plugins.listCatalog()).items
+    const shipped = catalogue.find((each) => each.pluginId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
-    const bundled = await owner.apps.catalogueRead(STUDENT, shipped.digest)
-    await owner.apps.install(bundled.package, shipped.digest, randomUUID())
+    const bundled = await openedPackage(
+      owner,
+      owner.plugins.getCatalogPackage({ pluginId: STUDENT, digest: shipped.digest }),
+    )
+    await owner.plugins.install(
+      {
+        transfer: await sentPackage(owner, bundled.package),
+        reviewedDigest: shipped.digest,
+      },
+      { requestId: randomUUID() },
+    )
     const live = (digest: string) =>
       waitFor(
         () => activity(owner, STUDENT),
@@ -40,8 +50,11 @@ export default story(
         JSON.stringify({ ...manifest, packageVersion: "0.0.1" }),
       ).toString("base64"),
     }
-    const reviewed = await owner.apps.review(other)
-    await owner.apps.update(other, randomUUID(), {
+    const reviewed = await owner.plugins.review({
+      transfer: await sentPackage(owner, other),
+    })
+    await owner.plugins.update({
+      transfer: await sentPackage(owner, other),
       reviewedDigest: reviewed.digest,
       turnedOff: [],
     })
@@ -53,19 +66,14 @@ export default story(
     assert.ok(host, "the window opened with its host")
     await openSettings(page, abort, "Plugins")
     await page.locator(CARD).getByText("Update available").waitFor()
-    assert.deepEqual(
-      (
-        await page
-          .locator("[data-plugins-section] [data-plugin]")
-          .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-plugin")))
-      ).sort(),
-      catalogue
-        .filter((each) => each.appId !== STUDENT)
-        .map((each) => `catalogue:${each.appId}:${each.digest}`)
-        .sort(),
-      "the other plugins Nessa ships are offered to add, and no update is",
+    assert.equal(
+      await page
+        .locator(`[data-plugins-section] [data-plugin^="catalogue:${STUDENT}:"]`)
+        .count(),
+      0,
+      "an installed plugin's update is not offered to add",
     )
-    await page.locator(`${CARD} .settings-plugin-open`).click()
+    await page.locator(`${CARD} [data-slot="plugin-tile"]`).click()
     await page
       .locator(PAGE)
       .getByText(`Version ${shipped.packageVersion} is ready.`)

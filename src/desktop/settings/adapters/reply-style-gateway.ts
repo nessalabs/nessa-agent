@@ -1,9 +1,9 @@
 import type {
-  ReplyStyleApi,
+  ClientGroups,
   ReplyStyleChoice,
   ReplyStyleRole,
   ReplyStyles,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 /** How agents talk, as Settings reads and saves it. */
 export interface ReplyStyleGateway {
@@ -15,12 +15,26 @@ export interface ReplyStyleGateway {
   ): Promise<ReplyStyles>
 }
 
+export function nessaChoice(
+  nessa: ReplyStyles["nessa"],
+  role: ReplyStyleRole,
+): ReplyStyleChoice {
+  return nessa[role] ?? { mode: "plain" }
+}
+
 export function replyStyleGateway(
-  connected: () => Promise<{ readonly replyStyle: ReplyStyleApi }>,
+  connected: () => Promise<Pick<ClientGroups, "projects">>,
 ): ReplyStyleGateway {
   return {
-    read: async (channelId) => (await connected()).replyStyle.read(channelId),
+    read: async (channelId) =>
+      (await connected()).projects.getReplyStyle(
+        channelId === undefined ? {} : { projectId: channelId },
+      ),
     set: async (role, choice, channelId) =>
-      (await connected()).replyStyle.set(role, choice, channelId),
+      (await connected()).projects.setReplyStyle({
+        ...(channelId === undefined ? {} : { projectId: channelId }),
+        role,
+        ...(choice === undefined ? { mode: "default" } : choice),
+      }),
   }
 }

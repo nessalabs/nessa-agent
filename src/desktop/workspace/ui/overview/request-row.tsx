@@ -23,8 +23,18 @@ import { AgentTile, agentTileSide } from "../chrome/agent-tile"
 
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
-import { offersChoice, optionOf, shownWhole } from "../../model/transcript"
-import { approvalReason, approvalRequest } from "../transcript/approval-request"
+import {
+  offersChoice,
+  optionOf,
+  shownWhole,
+  type ApprovalOption,
+} from "../../model/transcript"
+import {
+  answerNamesOf,
+  approvalReason,
+  publishAskLine,
+  approvalRequest,
+} from "../transcript/approval-request"
 import { Saying, shownCommand, spoken } from "../transcript/said"
 import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
@@ -78,7 +88,9 @@ export const RequestRow = memo(function RequestRow({
   if (!summary) return null
   const agent = agentName(agentOf(summary.model))
   const agentCommand =
-    approval && approval.origin.kind !== "app" ? shownCommand(approval.command) : ""
+    approval && approval.origin.kind !== "app" && !approval.publish
+      ? shownCommand(approval.command)
+      : ""
   // Not before all of what it allows is shown (`Approval.loading`).
   const answerable =
     approval !== null &&
@@ -91,6 +103,8 @@ export const RequestRow = memo(function RequestRow({
       ? undefined
       : answer?.failure
   const unreadable = request.kind === "unreadable" ? request.reason : null
+  const labelOf = (option: ApprovalOption) =>
+    approval?.publish ? answerNamesOf(approval)[option.choice] : option.label
   const denies = approval?.options.filter((option) => option.choice === "deny") ?? []
   const onceOptions = approval?.options.filter((option) => option.choice === "once") ?? []
   // Always folds into the first once button, where the review offers both.
@@ -190,11 +204,7 @@ export const RequestRow = memo(function RequestRow({
         <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
-          {refused ||
-          unreadable ||
-          !approval ||
-          approval.origin.kind === "app" ||
-          approval.why !== undefined ? (
+          {refused || unreadable || agentCommand === "" || approval?.why !== undefined ? (
             <span
               className="agents-request-why agents-truncate"
               title={approval?.why === undefined ? undefined : agentCommand}
@@ -209,15 +219,20 @@ export const RequestRow = memo(function RequestRow({
                 </span>
               ) : approval ? (
                 // An app's tool name alone says little; its line says who asks for what.
-                <Saying said={approvalReason(approval)} />
+                <Saying
+                  said={
+                    approval.publish
+                      ? publishAskLine(approval.publish)
+                      : approvalReason(approval)
+                  }
+                />
               ) : (
                 summary.preview
               )}
             </span>
           ) : null}
-          {approval &&
-          approval.origin.kind !== "app" &&
-          approval.why === undefined &&
+          {agentCommand !== "" &&
+          approval?.why === undefined &&
           !refused &&
           !unreadable ? (
             <code className="agents-request-command agents-truncate" title={agentCommand}>
@@ -248,7 +263,7 @@ export const RequestRow = memo(function RequestRow({
                     if (answerable) onAnswer(summary, approval, option, event.timeStamp)
                   }}
                 >
-                  {option.label}
+                  {labelOf(option)}
                 </button>
               ))}
               {onceOptions.map((option) => (
@@ -285,7 +300,7 @@ export const RequestRow = memo(function RequestRow({
                     onAnswer(summary, approval, chosen, event.timeStamp)
                   }}
                 >
-                  <span className="agents-request-once">{option.label}</span>
+                  <span className="agents-request-once">{labelOf(option)}</span>
                   {foldedAlways && option === onceOptions[0] ? (
                     <span className="agents-request-always" aria-hidden="true">
                       {foldedAlways.label}

@@ -1,45 +1,15 @@
-/**
- * The `SharingSource` over the window's gateway client (nessa_ui#128, #129):
- * `client.conversation.shares`, `.share` and `.unshare`, the linked devices
- * in `client.credentials.list()` (the one rule, `../../../adapters/linked-device.ts`,
- * which Settings reads too), read into the model's words (`model/sharing.ts`). The bounds a Drive
- * grant is held to are the ones the schema publishes (`toolPolicyBounds`).
- * Grants are read a page at a time (`sharePage`) on one connection until a
- * page names no cursor. Each page names the catalogue revision it was read
- * at. A later page that names another revision is not kept: the grants and
- * the cursor are dropped and the walk starts again from the first page.
- * After two such starts the read is unanswered.
- *
- * Who may be granted what is the gateway's to say, by its answers. Each
- * refusal is mapped by total tables — one over the conversation codes, one
- * over the codes the session answers before a conversation command is
- * dispatched — so a code the protocol adds is a type error here rather than
- * a sentence nobody wrote. An answer that never came, a code this build does
- * not know, an answer the client's own validation refused, or a connection
- * that could not be made is `unanswered`, and is logged.
- *
- * The grants are read apart from the devices, so a failure in
- * those leaves the grant list and its Revoke (D4).
- *
- * A session's id is its conversation's (`gateway-source.ts`).
- */
 import {
-  ConversationErrorCode,
-  conversationErrorCode,
-  NessaConversationControlError,
-  NessaConversationMutationError,
-  NessaRpcError,
+  SessionErrorCode,
+  refusalCode,
   sharePage,
   toolPolicyBounds,
-  type AuthApi,
-  type ConversationApi,
-  type ConversationCapability,
-  type ConversationShare,
-  type ConversationSharesCursor,
-  type ConversationToolPolicy,
-  type CredentialApi,
-} from "@nessa/client"
-import { linkedDeviceOf } from "../../../adapters/linked-device"
+  type ClientGroups,
+  type SessionCapability,
+  type SessionShare,
+  type SessionSharesCursor,
+  type SessionToolPolicy,
+} from "@nessa/client/internal"
+import { everyCredential, linkedDeviceOf } from "../../../adapters/linked-device"
 import { SharingError, type SharingSource } from "../../application/ports"
 import type {
   ShareGrant,
@@ -56,165 +26,139 @@ import type {
  */
 const shareWalkRestarts = 2
 
-/** What sharing asks of the window's gateway client. */
-export interface SharingClient {
-  readonly conversation: Pick<ConversationApi, "share" | "unshare" | "shares">
-  readonly credentials: Pick<CredentialApi, "list">
-  readonly auth: Pick<AuthApi, "session">
-}
+export type SharingCalls = {
+  readonly sharing: Pick<
+    ClientGroups["sharing"],
+    "listGrants" | "setGrant" | "revokeGrant"
+  >
+} & Pick<ClientGroups, "connection" | "organization">
 
 /** Every conversation code, as what it means to sharing. */
-const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
-  [ConversationErrorCode.ShareTargetNotPaired]: "not-paired",
+const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
+  [SessionErrorCode.DeviceNotPaired]: "not-paired",
   // Cedar denied the capabilities this share would write. Nothing was
   // written. The dialog has no sentence of its own for which set was refused.
-  [ConversationErrorCode.CapabilitiesRefused]: "other",
-  [ConversationErrorCode.SandboxResetDenied]: "other",
-  [ConversationErrorCode.ShareGrantChanged]: "changed",
-  [ConversationErrorCode.ShareCommentOnly]: "other",
-  [ConversationErrorCode.InvalidRequest]: "invalid",
-  [ConversationErrorCode.ConversationDeleted]: "deleted",
-  [ConversationErrorCode.ConversationNotFound]: "not-found",
-  [ConversationErrorCode.TemporarilyUnavailable]: "busy",
-  [ConversationErrorCode.ConversationCapacity]: "busy",
-  [ConversationErrorCode.AppLimitReached]: "busy",
-  [ConversationErrorCode.ConversationStorageUnavailable]: "storage",
-  [ConversationErrorCode.ConversationStateUnreadable]: "storage",
-  [ConversationErrorCode.DeferredSourceUnavailable]: "other",
-  [ConversationErrorCode.DeferredSourceChanged]: "other",
-  [ConversationErrorCode.AuditUnavailable]: "audit",
-  [ConversationErrorCode.ConversationsNotConfigured]: "not-configured",
-  [ConversationErrorCode.DrivePolicyUnenforceable]: "unenforceable",
+  [SessionErrorCode.CapabilitiesRefused]: "other",
+  [SessionErrorCode.SandboxResetDenied]: "other",
+  [SessionErrorCode.RevisionMoved]: "changed",
+  [SessionErrorCode.ShareCommentOnly]: "other",
+  [SessionErrorCode.InvalidRequest]: "invalid",
+  [SessionErrorCode.SessionDeleted]: "deleted",
+  [SessionErrorCode.SessionNotFound]: "not-found",
+  [SessionErrorCode.Busy]: "busy",
+  [SessionErrorCode.SessionLimitReached]: "busy",
+  [SessionErrorCode.PluginLimitReached]: "busy",
+  [SessionErrorCode.Unavailable]: "storage",
+  [SessionErrorCode.SessionUnreadable]: "storage",
+  [SessionErrorCode.DeferredSourceUnavailable]: "other",
+  [SessionErrorCode.DeferredSourceChanged]: "other",
+  [SessionErrorCode.AuditUnavailable]: "audit",
+  [SessionErrorCode.NotSupported]: "not-configured",
+  [SessionErrorCode.DrivePolicyUnenforceable]: "unenforceable",
   // Codes the share methods do not answer with: said as a refusal this
   // dialog has no words of its own for, never as one it does.
-  [ConversationErrorCode.AgentNotConfigured]: "other",
-  [ConversationErrorCode.AgentUnsupported]: "other",
-  [ConversationErrorCode.AgentUnavailable]: "other",
-  [ConversationErrorCode.ContextNotRestored]: "other",
-  [ConversationErrorCode.AgentExited]: "other",
-  [ConversationErrorCode.SandboxUnavailable]: "other",
-  [ConversationErrorCode.EnvironmentNotConfigured]: "other",
-  [ConversationErrorCode.EnvironmentUnavailable]: "other",
-  [ConversationErrorCode.ModelUnavailable]: "other",
-  [ConversationErrorCode.ModelNotOfferedByProvider]: "other",
-  [ConversationErrorCode.ApprovalModeUnavailable]: "other",
-  [ConversationErrorCode.ApprovalModeNotApplied]: "other",
-  [ConversationErrorCode.ApprovalModeUncertain]: "other",
-  [ConversationErrorCode.ModelChangeNotApplied]: "other",
-  [ConversationErrorCode.ModelChangeUncertain]: "other",
-  [ConversationErrorCode.ApprovalRequestConflict]: "other",
-  [ConversationErrorCode.TurnRunning]: "other",
-  [ConversationErrorCode.SelectionChanged]: "other",
-  [ConversationErrorCode.UnknownMethod]: "other",
-  [ConversationErrorCode.ConversationClosed]: "other",
-  [ConversationErrorCode.ConversationConfigurationChanged]: "other",
-  [ConversationErrorCode.SubmissionConflict]: "other",
-  [ConversationErrorCode.SubmissionUnresolved]: "other",
-  [ConversationErrorCode.StalePermission]: "other",
-  [ConversationErrorCode.AgentStartupDeadline]: "other",
-  [ConversationErrorCode.AgentSignInRequired]: "other",
-  [ConversationErrorCode.AgentOperationFailed]: "other",
-  [ConversationErrorCode.SteeringUnconfirmed]: "other",
-  [ConversationErrorCode.ImageInputUnsupported]: "other",
-  [ConversationErrorCode.AttachmentNotFound]: "other",
-  [ConversationErrorCode.AttachmentUnavailable]: "other",
-  [ConversationErrorCode.AttachmentCapacity]: "other",
-  [ConversationErrorCode.AttachmentStorageUnavailable]: "other",
-  [ConversationErrorCode.AttachmentCleanupUnavailable]: "other",
-  [ConversationErrorCode.UploadTicketInvalid]: "other",
-  [ConversationErrorCode.UploadFailed]: "other",
-  [ConversationErrorCode.UnsupportedImage]: "other",
-  [ConversationErrorCode.ImageTooLarge]: "other",
-  [ConversationErrorCode.ConversationErasureIncomplete]: "other",
-  [ConversationErrorCode.McpAppUnknown]: "other",
-  [ConversationErrorCode.McpServerMismatch]: "other",
-  [ConversationErrorCode.McpToolNotForApp]: "other",
-  [ConversationErrorCode.McpSessionUnavailable]: "other",
-  [ConversationErrorCode.McpApprovalDenied]: "other",
-  [ConversationErrorCode.McpApprovalExpired]: "other",
-  [ConversationErrorCode.McpCancelled]: "other",
-  [ConversationErrorCode.McpRequestTooLarge]: "other",
-  [ConversationErrorCode.McpResultTooLarge]: "other",
-  [ConversationErrorCode.McpTimedOut]: "other",
-  [ConversationErrorCode.McpRemoteError]: "other",
-  [ConversationErrorCode.McpUnauthorized]: "other",
-  [ConversationErrorCode.McpUnreachable]: "other",
-  [ConversationErrorCode.McpInsufficientScope]: "other",
-  [ConversationErrorCode.IdempotencyConflict]: "other",
-  [ConversationErrorCode.MessageQuotaExceeded]: "other",
+  [SessionErrorCode.AgentNotConfigured]: "other",
+  [SessionErrorCode.AgentUnsupported]: "other",
+  [SessionErrorCode.AgentUnavailable]: "other",
+  [SessionErrorCode.ContextNotRestored]: "other",
+  [SessionErrorCode.AgentExited]: "other",
+  [SessionErrorCode.SandboxUnavailable]: "other",
+  [SessionErrorCode.EnvironmentNotConfigured]: "other",
+  [SessionErrorCode.EnvironmentUnavailable]: "other",
+  [SessionErrorCode.ModelUnavailable]: "other",
+  [SessionErrorCode.ModelNotOfferedByProvider]: "other",
+  [SessionErrorCode.ApprovalModeUnavailable]: "other",
+  [SessionErrorCode.ApprovalModeNotApplied]: "other",
+  [SessionErrorCode.ApprovalModeUncertain]: "other",
+  [SessionErrorCode.ModelChangeNotApplied]: "other",
+  [SessionErrorCode.ModelChangeUncertain]: "other",
+  [SessionErrorCode.RequestReused]: "other",
+  [SessionErrorCode.TurnRunning]: "other",
+  [SessionErrorCode.SelectionChanged]: "other",
+  [SessionErrorCode.SessionClosed]: "other",
+  [SessionErrorCode.SessionSetupChanged]: "other",
+  [SessionErrorCode.SubmissionUnresolved]: "other",
+  [SessionErrorCode.StalePermission]: "other",
+  [SessionErrorCode.AgentStartupDeadline]: "other",
+  [SessionErrorCode.AgentSignInRequired]: "other",
+  [SessionErrorCode.AgentOperationFailed]: "other",
+  [SessionErrorCode.SteeringUnconfirmed]: "other",
+  [SessionErrorCode.ImageInputUnsupported]: "other",
+  [SessionErrorCode.AttachmentNotFound]: "other",
+  [SessionErrorCode.AttachmentUnavailable]: "other",
+  [SessionErrorCode.AttachmentLimitReached]: "other",
+  [SessionErrorCode.AttachmentCleanupUnavailable]: "other",
+  [SessionErrorCode.UploadTicketInvalid]: "other",
+  [SessionErrorCode.UploadFailed]: "other",
+  [SessionErrorCode.UnsupportedImage]: "other",
+  [SessionErrorCode.ImageTooLarge]: "other",
+  [SessionErrorCode.SessionEraseIncomplete]: "other",
+  [SessionErrorCode.McpAppUnknown]: "other",
+  [SessionErrorCode.McpServerMismatch]: "other",
+  [SessionErrorCode.McpToolNotForApp]: "other",
+  [SessionErrorCode.McpServerUnavailable]: "other",
+  [SessionErrorCode.McpApprovalDenied]: "other",
+  [SessionErrorCode.McpApprovalExpired]: "other",
+  [SessionErrorCode.McpCancelled]: "other",
+  [SessionErrorCode.McpRequestTooLarge]: "other",
+  [SessionErrorCode.McpResultTooLarge]: "other",
+  [SessionErrorCode.McpTimedOut]: "other",
+  [SessionErrorCode.McpRemoteError]: "other",
+  [SessionErrorCode.McpUnauthorized]: "other",
+  [SessionErrorCode.McpUnreachable]: "other",
+  [SessionErrorCode.McpInsufficientScope]: "other",
+  [SessionErrorCode.NoteLimitReached]: "other",
   // A Drive turn's grant moved. Sharing does not send or steer, so these
   // are not a share or an unshare.
   // A channel is named only when a conversation is made.
-  [ConversationErrorCode.ChannelNotFound]: "other",
-  [ConversationErrorCode.Revoked]: "other",
-  [ConversationErrorCode.RevokedAfterSave]: "other",
-  [ConversationErrorCode.UnavailableAfterSave]: "other",
-  [ConversationErrorCode.ProfileRequired]: "other",
-  [ConversationErrorCode.ProfileNotUsable]: "other",
-  [ConversationErrorCode.ModelAccountMissing]: "other",
-  [ConversationErrorCode.OwnerRequired]: "other",
-  [ConversationErrorCode.MethodUnavailable]: "other",
-  [ConversationErrorCode.ArtifactNotFound]: "other",
-  [ConversationErrorCode.StaleVersion]: "other",
-  [ConversationErrorCode.ReplaceRequired]: "other",
-  [ConversationErrorCode.EditNotFound]: "other",
-  [ConversationErrorCode.EditAmbiguous]: "other",
-  [ConversationErrorCode.NotADocument]: "other",
-  [ConversationErrorCode.VersionCap]: "other",
-  [ConversationErrorCode.Quota]: "other",
-  [ConversationErrorCode.OutputsFull]: "other",
-  [ConversationErrorCode.CommentTargetGone]: "other",
-  [ConversationErrorCode.RateLimited]: "other",
-  [ConversationErrorCode.AskNotSettled]: "other",
-  [ConversationErrorCode.ExplainWindowExpired]: "other",
-  [ConversationErrorCode.RuleNotFound]: "other",
-  [ConversationErrorCode.RuleStale]: "other",
-  [ConversationErrorCode.StaleRuleBasis]: "other",
-  [ConversationErrorCode.RuleLimitReached]: "other",
-  [ConversationErrorCode.RuleQuestionNotAllowed]: "other",
-  [ConversationErrorCode.AskNotReturned]: "other",
+  [SessionErrorCode.ProjectNotFound]: "other",
+  [SessionErrorCode.Revoked]: "other",
+  [SessionErrorCode.RevokedAfterSave]: "other",
+  [SessionErrorCode.UnavailableAfterSave]: "other",
+  [SessionErrorCode.ProfileRequired]: "other",
+  [SessionErrorCode.ProfileNotUsable]: "other",
+  [SessionErrorCode.ModelAccountMissing]: "other",
+  [SessionErrorCode.OwnerRequired]: "other",
+  [SessionErrorCode.ArtifactNotFound]: "other",
+  [SessionErrorCode.ReplaceRequired]: "other",
+  [SessionErrorCode.EditNotFound]: "other",
+  [SessionErrorCode.EditAmbiguous]: "other",
+  [SessionErrorCode.NotADocument]: "other",
+  [SessionErrorCode.VersionLimitReached]: "other",
+  [SessionErrorCode.ArtifactLimitReached]: "other",
+  [SessionErrorCode.OutputLimitReached]: "other",
+  [SessionErrorCode.CommentTargetGone]: "other",
+  [SessionErrorCode.RateLimited]: "other",
+  [SessionErrorCode.AskNotSettled]: "other",
+  [SessionErrorCode.ExplainWindowExpired]: "other",
+  [SessionErrorCode.RuleNotFound]: "other",
+  [SessionErrorCode.RuleBasisMoved]: "other",
+  [SessionErrorCode.RuleLimitReached]: "other",
+  [SessionErrorCode.RuleQuestionNotAllowed]: "other",
+  [SessionErrorCode.AskNotReturned]: "other",
 }
 
-/**
- * The codes the session answers with before a share method is dispatched
- * (`credential.manage` refused, the sign-in no longer accepted), and that
- * `credential.list` and `auth.session` answer with, which are not
- * conversation codes. Those that are (`invalid_request`,
- * `temporarily_unavailable`) are the table above's.
- */
 const sessionFailure = {
-  forbidden: "refused",
-  unauthorized: "signed-out",
+  not_allowed: "refused",
+  not_signed_in: "signed-out",
 } as const satisfies Record<string, SharingFailure>
 
 /** A wire code as sharing's failure; one this build does not know is unanswered. */
 function failureOfCode(code: string | undefined): SharingFailure {
   if (code === undefined) return "unanswered"
-  const known = conversationErrorCode(code)
-  if (known !== undefined) return conversationFailure[known]
+  if (Object.hasOwn(conversationFailure, code))
+    return conversationFailure[code as SessionErrorCode]
   if (Object.hasOwn(sessionFailure, code))
     return sessionFailure[code as keyof typeof sessionFailure]
   return "unanswered"
 }
 
-/** What a failed call means to the dialog, by the error's type. */
 export function failureOf(error: unknown): SharingFailure {
-  if (error instanceof SharingError) return error.reason
-  if (
-    error instanceof NessaConversationMutationError ||
-    error instanceof NessaConversationControlError
-  ) {
-    if (error.code !== undefined) return conversationFailure[error.code]
-    return error.cause instanceof NessaRpcError
-      ? failureOfCode(error.cause.code)
-      : "unanswered"
-  }
-  if (error instanceof NessaRpcError) return failureOfCode(error.code)
-  return "unanswered"
+  return error instanceof SharingError ? error.reason : failureOfCode(refusalCode(error))
 }
 
 /** A listed policy in the model's words. */
-function policyOf(policy: ConversationToolPolicy): ToolPolicy {
+function policyOf(policy: SessionToolPolicy): ToolPolicy {
   return policy.preset !== undefined
     ? { kind: "preset", preset: policy.preset }
     : {
@@ -225,14 +169,14 @@ function policyOf(policy: ConversationToolPolicy): ToolPolicy {
 }
 
 /** A policy as the wire takes it. */
-export function wirePolicy(policy: ToolPolicy): ConversationToolPolicy {
+export function wirePolicy(policy: ToolPolicy): SessionToolPolicy {
   return policy.kind === "preset"
     ? { preset: policy.preset }
     : { allow: [...policy.allow], deny: [...policy.deny] }
 }
 
 /** The wire set for one of the three choices the dialog offers. */
-function capabilitiesOf(role: ShareRole): ConversationCapability[] {
+function capabilitiesOf(role: ShareRole): SessionCapability[] {
   switch (role) {
     case "read":
       return ["read"]
@@ -258,30 +202,27 @@ function roleOf(capabilities: readonly string[]): ShareRole {
   }
 }
 
-function grantOf(share: ConversationShare): ShareGrant {
+function grantOf(share: SessionShare): ShareGrant {
   return {
     credentialId: share.credentialId,
     role: roleOf(share.capabilities),
     ...(share.policy ? { policy: policyOf(share.policy) } : {}),
-    policyRevision: share.policyRevision,
+    policyRevision: share.revision,
     grantedAtMs: share.grantedAtMs,
   }
 }
 
-/** The two answers what the form offers is made of, asked together. */
-function choicesFor(client: SharingClient) {
-  return Promise.all([client.auth.session(), client.credentials.list()])
-}
+const choicesFor = (calls: SharingCalls) =>
+  Promise.all([calls.connection.get(), everyCredential(calls)])
 
-/** What the form offers, from the gateway's answers. A fault here is this build's, not the gateway's refusal. */
-function choicesOf([session, credentials]: Awaited<
-  ReturnType<typeof choicesFor>
->): SharingChoices {
+function choicesOf(
+  ownCredentialId: string,
+  { credentials, outdated }: Awaited<ReturnType<typeof everyCredential>>,
+): SharingChoices {
   return {
-    targets: credentials.credentials.flatMap((credential) => {
-      // The owner's phone already reads every chat; a share would add nothing.
-      const device = linkedDeviceOf(credential, session.credentialId)
-      return device && !device.fullAccess ? [device] : []
+    targets: credentials.flatMap((credential) => {
+      const device = linkedDeviceOf(credential, ownCredentialId, outdated)
+      return device?.access === "shared" ? [device] : []
     }),
     limits: toolPolicyBounds,
   }
@@ -307,66 +248,74 @@ async function typed<T>(call: () => Promise<T>): Promise<T> {
 }
 
 export function sharingGateway(options: {
-  readonly connected: () => Promise<SharingClient>
+  readonly connected: () => Promise<SharingCalls>
 }): SharingSource {
   const { connected } = options
   return {
     grants: (sessionId) =>
       typed(async () => {
-        const client = await connected()
+        const { sharing } = await connected()
         let restarts = 0
         for (;;) {
           const grants: ShareGrant[] = []
           const seen = new Set<string>()
-          let cursor: ConversationSharesCursor | undefined
+          let cursor: SessionSharesCursor | undefined
           let revision: number | undefined
           for (;;) {
-            const page = await client.conversation.shares(sessionId, {
-              pageSize: sharePage.pageSize,
-              ...(cursor === undefined ? {} : { cursor }),
+            const page = await sharing.listGrants({
+              sessionId: sessionId,
+              limit: sharePage.limit,
+              ...(cursor === undefined ? {} : { after: cursor }),
             })
             // This page was sliced with the cursor of another revision, so
             // it is not part of the list that revision names.
             if (revision !== undefined && page.changeRevision !== revision) {
               restarts += 1
               if (restarts > shareWalkRestarts)
-                throw new Error("conversation.shares page did not advance")
+                throw new Error("grants.list page did not advance")
               break
             }
             revision = page.changeRevision
             for (const item of page.items) {
               if (seen.has(item.credentialId) || grants.length >= sharePage.grants)
-                throw new Error("conversation.shares page did not advance")
+                throw new Error("grants.list page did not advance")
               seen.add(item.credentialId)
               grants.push(grantOf(item))
             }
-            if (page.cursor === undefined) return grants
-            cursor = page.cursor
+            if (page.next === undefined) return grants
+            cursor = page.next
           }
         }
       }),
-    choices: async () =>
-      choicesOf(await typed(async () => choicesFor(await connected()))),
+    async choices() {
+      const [session, credentials] = await typed(async () =>
+        choicesFor(await connected()),
+      )
+      return choicesOf(session.credentialId, credentials)
+    },
     share: async (sessionId, request: ShareRequest, requestId) => {
       const answer = await typed(async () =>
-        (await connected()).conversation.share(
-          sessionId,
-          request.credentialId,
-          capabilitiesOf(request.role),
-          request.policy ? wirePolicy(request.policy) : undefined,
-          { requestId, expectedPolicyRevision: request.expectedPolicyRevision },
+        (await connected()).sharing.setGrant(
+          {
+            sessionId: sessionId,
+            credentialId: request.credentialId,
+            capabilities: capabilitiesOf(request.role),
+            ...(request.policy ? { policy: wirePolicy(request.policy) } : {}),
+            ifRevision: request.expectedPolicyRevision,
+          },
+          { requestId },
         ),
       )
-      return answer.policyRevision
+      return answer.revision
     },
     unshare: (sessionId, credentialId, expectedPolicyRevision, requestId) =>
       typed(async () => {
         await (
           await connected()
-        ).conversation.unshare(sessionId, credentialId, {
-          requestId,
-          expectedPolicyRevision,
-        })
+        ).sharing.revokeGrant(
+          { sessionId: sessionId, credentialId, ifRevision: expectedPolicyRevision },
+          { requestId },
+        )
       }),
   }
 }

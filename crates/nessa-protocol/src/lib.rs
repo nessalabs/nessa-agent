@@ -10,10 +10,7 @@
 //! Arrows are compile-time dependencies.
 //!
 //! - `protocol`: wire frames and the payloads generated from the protocol schemas.
-//! - `product_contract`: the product contract's pure outcome values.
-//! - `product`: the generated product DTOs, the handshake rules, and the read codecs.
 //! - `pairing`: native pairing framing, envelope codec, enrollment channel and socket.
-//! - `conversation`: the conversation read model, and `agents`, the agent names it uses.
 //! - `lease`: the lease frames a gateway and an environment (`nessa env serve`) exchange.
 //! - `build_update`: the frames, never changed, that bring a paired environment its gateway's build.
 //! - `clock`: the monotonic clock port the pairing socket's deadlines read.
@@ -29,7 +26,6 @@
 pub mod agents;
 pub mod build_update;
 pub mod clock;
-pub mod conversation;
 pub mod lease;
 pub mod mcp_stand_in;
 pub mod nessa_cloud;

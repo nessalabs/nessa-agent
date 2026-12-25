@@ -226,16 +226,16 @@ Connect(c) ==
 
 \* The peer answers the credential, then the ready reply names its id.
 \* The gateway refuses a credential it does not know (authRefused); a
-\* ready reply with another id than the one pinned at add is wrongGateway.
+\* ready reply with another id than the one pinned at add is wrong_gateway.
 \* Both are final: every connection closes and none opens again. A
 \* program that read the credential may answer anything.
 Reply(c) ==
   /\ conn[c] = "sent"
   /\ \E r \in IF peer[c] = "gateway"
               THEN {CASE hostGw = "fresh" -> "authRefused"
-                      [] hostGw = "copied" -> "wrongGateway"
+                      [] hostGw = "copied" -> "wrong_gateway"
                       [] OTHER -> "open"}
-              ELSE {"open", "wrongGateway"}:
+              ELSE {"open", "wrong_gateway"}:
        IF r = "open"
        THEN conn' = [conn EXCEPT ![c] = "open"] /\ UNCHANGED <<peer, refusal>>
        ELSE refusal' = r /\ Close(Conns)
@@ -256,7 +256,7 @@ TypeOK == /\ phase \in Phases /\ gen \in 0..MaxGen /\ timer \in BOOLEAN /\ fails
           /\ bound \in BOOLEAN /\ lapSquat \in BOOLEAN
           /\ conn \in [Conns -> {"idle", "sent", "open"}]
           /\ peer \in [Conns -> Peers]
-          /\ refusal \in {"none", "authRefused", "wrongGateway"}
+          /\ refusal \in {"none", "authRefused", "wrong_gateway"}
           /\ tcp \in {"free", "gateway", "hostUser"}
           /\ hostGw \in {"ours", "fresh", "copied"}
           /\ leaked \in BOOLEAN /\ removed \in BOOLEAN /\ stopDue \in BOOLEAN
@@ -298,10 +298,10 @@ RemoveEndsAll ==
 NoRetryWhileStopped == stopDue => phase \in Stopped \cup {"Removed"} /\ ~timer
 
 \* A refusal comes only from a real change on the host: authRefused when
-\* the gateway there no longer knows our credential, wrongGateway when it
+\* the gateway there no longer knows our credential, wrong_gateway when it
 \* answers with another id.
 RefusalIsReal == /\ refusal = "authRefused" => hostGw = "fresh"
-                 /\ refusal = "wrongGateway" => hostGw = "copied"
+                 /\ refusal = "wrong_gateway" => hostGw = "copied"
 
 \* A refusal is final: no connection opens again until the person re-adds
 \* or removes the gateway.

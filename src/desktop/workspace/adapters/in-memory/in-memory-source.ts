@@ -12,7 +12,7 @@
  * answer. What it holds is replaced, never changed: every update it emits is
  * a new value, and a value it has handed out stays as it was.
  */
-import { conversationTitle } from "@nessa/client"
+import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
 import { catalogModels } from "../../../model/model-catalog"
@@ -169,6 +169,7 @@ export function inMemorySource(
 ): InMemorySource {
   // Archived and deleted ids: none is begun again, so no revision of one counts from 1 twice.
   const archived = new Set<string>()
+  const deleted = new Set<string>()
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
   const answered = new Map<string, Decision[]>()
   const followUps = new Set<(askId: string) => void>()
@@ -474,7 +475,7 @@ export function inMemorySource(
             ? { state: "returned", reason: text, settledBy: "pill", atMs: at }
             : {
                 state: "decided",
-                settledBy: message.expectedAskId === undefined ? "chat" : "pill",
+                settledBy: message.expectedAskId === undefined ? "session" : "pill",
                 text,
                 ...(choice >= 0 ? { choice } : {}),
                 atMs: at,
@@ -847,6 +848,14 @@ export function inMemorySource(
         { sessionId, action: pinned ? "pin" : "unpin", initiator },
         () => putSession({ ...known(sessionId), pinned }).revision,
       ),
+    chatFate: (sessionId) =>
+      live(() =>
+        deleted.has(sessionId)
+          ? "deleted"
+          : archived.has(sessionId) || sessions.has(sessionId)
+            ? "kept"
+            : "missing",
+      ),
     archive: (sessionId, initiator) =>
       audited({ sessionId, action: "archive", initiator }, () => {
         // The removal is the summary's next revision (`WorkspaceUpdate`).
@@ -919,6 +928,7 @@ export function inMemorySource(
         sessions.delete(sessionId)
         transcripts.delete(sessionId)
         archived.add(sessionId)
+        deleted.add(sessionId)
         emit({ kind: "session-removed", sessionId, revision })
         return revision
       }),

@@ -33,17 +33,17 @@ modelCheck:
 # Follow the guide for a change
 
 The Overview and Guide modes of the Changes view show the agent's guide, read
-with `changes.guide.read`. The [changes store](change-versions.md) holds it
+with `changes.getGuide`. The [changes store](change-versions.md) holds it
 beside the listing. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts) ([#1570](https://github.com/nessalabs/nessa-agent/issues/1570)).
 
 ## Rules
 
 - Guide reads are numbered like listings: the store keeps only the answer to
   the latest guide read issued, and drops older answers that land later.
-- Guides are kept by repository root, and `changes.guide.read` answers with
+- Guides are kept by repository root, and `changes.getGuide` answers with
   the `root` it read. The store keeps the latest answer **whatever its root**
   and shows it only while that root is the shown listing's. The store issues
-  `changes.read` and `changes.guide.read` together, so on first open, or
+  `changes.list` and `changes.getGuide` together, so on first open, or
   after the folder moves into another repository, the guide can arrive
   before the listing it belongs to. Dropping it then would leave the view
   saying the agent has not written a guide until the next read.
@@ -73,11 +73,11 @@ stateDiagram-v2
 sequenceDiagram
     participant S as Changes store
     participant G as Gateway
-    S->>G: changes.read #1 and changes.guide.read #1 (folder in repository A)
+    S->>G: changes.list #1 and changes.getGuide #1 (folder in repository A)
     G-->>S: guide #1 for A: kept, nothing shown yet
     G-->>S: listing #1 for A: shown, and the kept guide with it
     Note over G: the folder moves into repository B
-    S->>G: changes.read #2 and changes.guide.read #2
+    S->>G: changes.list #2 and changes.getGuide #2
     G-->>S: listing #2 for B: guide for A hidden
     G-->>S: guide #2 for B: kept and shown
 ```

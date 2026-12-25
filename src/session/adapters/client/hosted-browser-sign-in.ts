@@ -1,4 +1,4 @@
-import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client"
+import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client/internal"
 import { returnedFromProvider } from "./hosted-browser-return"
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">
@@ -66,7 +66,9 @@ export function createHostedBrowserSignIn(deps: {
 
   const keepFresh = (gateway: HostedSignIn) => {
     stopFresh?.()
-    stopFresh = gateway.keepFresh({ refresh: deps.login })
+    stopFresh = gateway.keepFresh({
+      refresh: ({ identityToken }) => deps.login(identityToken),
+    })
   }
 
   return {

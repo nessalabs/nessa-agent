@@ -1,7 +1,13 @@
 //! Deleting a conversation: the tombstone refuses every command on it, the
 //! agent is stopped before anything is erased, the deletion is recorded before
 //! its history goes, and a repeat finishes whatever did not.
-use super::*;
+use super::super::*;
+use crate::application::provider_sessions::ProviderSessionHandler;
+use crate::application::AttachmentRelease;
+use crate::application::ConversationDeletionAuditRecord;
+use crate::application::ConversationOwnershipState;
+use crate::application::StopCause;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord,
@@ -13,6 +19,8 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use crate::domain::Creation;
+use crate::domain::ProviderSessionErasure;
+use crate::domain::ProviderSessionLink;
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
@@ -31,20 +39,26 @@ use crate::{
     },
 };
 use async_trait::async_trait;
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::prompts::PromptText;
+use nessa_agent_domain::agent_execution::prompts::UserMessage;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_engine::handles::{CloseError, StartFault};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageFuture;
+use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::{
-    application::agent_execution::sessions::StorageFuture,
-    infrastructure::session_storage::{InMemoryStorage, RecordStorage},
-};
+use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_store::{InMemoryStorage, RecordStorage};
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_session_view::view::ConversationMessageStatus;
 use std::{
     collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
@@ -55,6 +69,7 @@ use std::{
     },
 };
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// When the agent's own store was asked, relative to the rest of the delete.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,7 +227,7 @@ fn service_admitted_by(
             provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -692,10 +707,11 @@ async fn an_unconfirmed_stop_erases_nothing_and_a_repeat_finishes() {
     let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.stop,
-        Some(StopFailure::Failed(AgentError::CleanupUncertain))
+        Some(StopFailure::Failed(ref fault))
+            if matches!(fault.first(), StopCause::Close(CloseError::Kept { .. }))
     ));
     // A stop that failed, rather than ran out of time, is not carried on.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     assert!(failures.history.is_none() && failures.audit.is_none());
     assert!(failures.attachments.is_none() && failures.summary.is_none());
     // Deleted — fenced and refused — and nothing recorded or erased.
@@ -741,7 +757,7 @@ async fn an_eraser_answering_capacity_is_a_failure_not_a_slot_wait() {
     ));
     assert!(!failures.no_agent_slot);
     // Left, not carried on waiting for a slot that no one will free for it.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 /// A repository whose tombstone writes all fail.
@@ -781,7 +797,7 @@ impl ConversationRepository for Unfenceable {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.0.note_switch_failure(id, request_id, code)
     }
@@ -826,7 +842,7 @@ impl ConversationRepository for Unfenceable {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.0
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -966,7 +982,7 @@ fn service_with(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1042,7 +1058,7 @@ impl ConversationRepository for Faulty {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.repository.note_switch_failure(id, request_id, code)
     }
@@ -1087,7 +1103,7 @@ impl ConversationRepository for Faulty {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.repository
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -1404,11 +1420,8 @@ async fn a_repository_s_error_before_the_fence_is_never_answered_as_a_deletion()
                 storage_failures: 0,
                 audit_failures: 1,
             },
-            ConversationError::Agent(AgentError::AuditFailure),
-            ConversationError::AdmissionEvidence {
-                audit: Some(AgentError::AuditFailure),
-                storage: None,
-            },
+            ConversationError::not_started(&AgentError::AuditFailure),
+            ConversationError::AdmissionEvidence(nessa_agent_engine::handles::EvidenceFault::Audit),
             ConversationError::Deleted,
         ]
     };
@@ -1518,7 +1531,7 @@ async fn a_repository_error_in_a_background_try_is_never_a_reason_to_wait() {
         }
         // Reported unfinished is already not carried on — the start does one
         // or the other — so this only says the same thing directly.
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         assert!(!tombstone(&fixture, &id).erased());
         service.shutdown().await.unwrap();
     }
@@ -1548,7 +1561,7 @@ async fn a_repository_error_in_a_background_try_is_never_a_reason_to_wait() {
         .await
         .expect("the worker tries it");
         tokio::time::sleep(every_retry).await;
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         assert!(!tombstone(&fixture, &id).erased());
         service.shutdown().await.unwrap();
     }
@@ -1595,7 +1608,7 @@ async fn a_repository_error_past_the_fence_is_never_a_reason_to_wait() {
                 "write {faulted} past the fence: {failures:?}"
             );
             assert!(!failures.no_agent_slot && !failures.history_leased_elsewhere);
-            assert_eq!(service.inner.retries.waiting_for(&id), None);
+            assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
             // A slot wait is due at once, and a worker started by the delete's
             // own task runs its try before this test resumes: a deletion
             // wrongly carried on is then either still waiting, above, or
@@ -1670,7 +1683,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1695,7 +1708,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
         .unwrap()
         .iter()
         .any(|release| release.cause == AttachmentReleaseCause::ConversationDeleted));
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -1850,7 +1863,7 @@ async fn busy_under_the_deletion_s_own_lease_is_left_not_carried_on() {
             failures.history,
             Some(ConversationError::Storage(StorageError::Busy))
         ));
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         // As row 9a by state when the read fails, as 9b once it is settled.
         assert_eq!(
             fixture.audit.records.lock().unwrap().len(),
@@ -1997,10 +2010,11 @@ async fn a_close_that_fails_with_a_deadline_of_its_own_is_not_the_stop_budget() 
     let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.stop,
-        Some(StopFailure::Failed(AgentError::Deadline))
+        Some(StopFailure::Failed(ref fault))
+            if matches!(fault.first(), StopCause::Close(CloseError::Kept { .. }))
     ));
     // So it is left, not carried on as a stop still under way.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 #[tokio::test]
@@ -2139,7 +2153,7 @@ async fn a_lease_held_once_the_answer_is_settled_keeps_only_the_history() {
     assert_eq!(summary(&fixture, &id), None);
     assert!(held.load().await.unwrap().snapshot().is_some());
     assert_eq!(
-        fixture.service.inner.retries.waiting_for(&id),
+        fixture.service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     drop(held);
@@ -2255,7 +2269,7 @@ impl ConversationRepository for PausingRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.inner.note_switch_failure(id, request_id, code)
     }
@@ -2300,7 +2314,7 @@ impl ConversationRepository for PausingRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.inner
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -2443,7 +2457,7 @@ async fn a_create_racing_a_delete_cannot_republish_it() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2554,7 +2568,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -2598,7 +2612,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock,
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2797,7 +2811,7 @@ async fn an_agent_that_keeps_refusing_keeps_our_history_until_its_own_copy_is_go
     let fixture = deleting();
     let id = talked_in(&fixture).await;
     let refusal = || {
-        Err(ConversationError::Agent(AgentError::Provider {
+        Err(ConversationError::not_started(&AgentError::Provider {
             code: -32603,
             diagnostic: None,
         }))
@@ -2854,10 +2868,10 @@ async fn an_agent_that_cannot_be_asked_or_refuses_leaves_the_deletion_unfinished
         let id = talked_in(&fixture).await;
         fixture
             .store
-            .answer(Err(ConversationError::Agent(failure.clone())));
+            .answer(Err(ConversationError::not_started(&failure)));
         let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
         assert!(
-            matches!(&failures.provider, Some(ConversationError::Agent(error)) if *error == failure),
+            matches!(&failures.provider, Some(ConversationError::Start(fault)) if *fault == StartFault::from(&failure)),
             "{failures:?}"
         );
         assert!(failures.stop.is_none() && failures.history.is_none());
@@ -3303,7 +3317,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
             provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3457,7 +3471,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock,
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3513,11 +3527,11 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
 async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use crate::application::error_code::error_code;
     use crate::application::{ShareGrantChange, ShareGrantTransition, ShareGrants};
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         ChangeWatchState, CommittedChangeWatch, StorageError,
     };
-    use nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_BATCH;
+    use nessa_product_values::shapes::SessionErrorCode;
+    use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::task::{Context, Poll, Waker};
 
     fn notice(watch: &mut CommittedChangeWatch) -> ChangeWatchState {
@@ -3565,7 +3579,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3658,10 +3672,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         ),
         "{read:?}"
     );
-    assert_eq!(
-        error_code(&read),
-        ConversationErrorCode::ConversationStateUnreadable
-    );
+    assert_eq!(error_code(&read), SessionErrorCode::SessionUnreadable);
     let attach = service
         .create(
             id.clone(),
@@ -3677,10 +3688,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         ),
         "{attach:?}"
     );
-    assert_eq!(
-        error_code(&attach),
-        ConversationErrorCode::ConversationStateUnreadable
-    );
+    assert_eq!(error_code(&attach), SessionErrorCode::SessionUnreadable);
     assert!(service
         .read(sibling.clone(), caller("read-sibling-again"))
         .await
@@ -3726,9 +3734,9 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
 #[tokio::test]
 async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
     use crate::application::error_code::error_code;
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
-    use nessa_sdk::infrastructure::session_storage::ROLE_COPYING_SESSION_BATCH;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
+    use nessa_product_values::shapes::SessionErrorCode;
+    use nessa_session_records::ROLE_COPYING_SESSION_BATCH;
     use std::path::Path;
 
     async fn open(root: &Path) -> (Arc<RecordStorage>, ConversationService) {
@@ -3759,7 +3767,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -3776,10 +3784,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
             matches!(&read, ConversationError::Storage(StorageError::Corrupt(_))),
             "{read:?}"
         );
-        assert_eq!(
-            error_code(&read),
-            ConversationErrorCode::ConversationStateUnreadable
-        );
+        assert_eq!(error_code(&read), SessionErrorCode::SessionUnreadable);
     }
 
     let root = tempfile::tempdir().unwrap();
@@ -3827,8 +3832,8 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
 /// a retry that records the deletion then discards it.
 #[tokio::test]
 async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
-    use nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_BATCH;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
+    use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::sync::atomic::Ordering;
 
     let root = tempfile::tempdir().unwrap();
@@ -3862,7 +3867,7 @@ async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4050,7 +4055,7 @@ impl ProviderSessionEraser for ForgetfulStore {
             Ok(ProviderSessionErasure::NotListed)
         } else {
             gone.push(session);
-            Err(ConversationError::Agent(AgentError::Transport(
+            Err(ConversationError::not_started(&AgentError::Transport(
                 "connection lost".into(),
             )))
         };
@@ -4210,7 +4215,7 @@ async fn the_agent_is_not_asked_while_the_history_is_leased_elsewhere() {
     // A first try read the provider session and could not settle it.
     fixture
         .store
-        .answer(Err(ConversationError::Agent(AgentError::Transport(
+        .answer(Err(ConversationError::not_started(&AgentError::Transport(
             "launch failed".into(),
         ))));
     incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
@@ -4295,7 +4300,7 @@ async fn a_reopen_racing_a_delete_is_not_recorded_after_the_deletion() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4373,7 +4378,7 @@ async fn a_delete_queued_behind_another_attempt_answers_from_its_tombstone() {
     *fixture.provider.close_gate.lock().unwrap() = Some(gate);
     fixture
         .store
-        .answer(Err(ConversationError::Agent(AgentError::Transport(
+        .answer(Err(ConversationError::not_started(&AgentError::Transport(
             "launch failed".into(),
         ))));
     let first = tokio::spawn({
@@ -4449,7 +4454,7 @@ async fn a_delete_spends_the_stop_and_lease_budgets_it_is_given() {
             provider_sessions: claude_erasers(),
             deletion_budgets: short,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4529,7 +4534,7 @@ fn over_with(
             provider_sessions,
             deletion_budgets: budgets,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4745,7 +4750,7 @@ async fn a_shutdown_ends_a_delete_waiting_to_stop_or_to_lease_and_it_is_left_unf
     // After the tombstone, answered as every such step is: deleted, unfinished.
     assert!(matches!(
         incomplete(answer).stop,
-        Some(StopFailure::Failed(AgentError::Closed))
+        Some(StopFailure::Failed(ref fault)) if fault.first() == &StopCause::GatewayStopping
     ));
     release.send(()).unwrap();
     shutting_down.await.unwrap().unwrap();
@@ -5037,7 +5042,7 @@ async fn a_person_s_delete_is_never_queued_behind_a_background_try() {
             Box::pin(async move {
                 let answer = asked.await;
                 if first {
-                    return Err(ConversationError::Agent(AgentError::Transport(
+                    return Err(ConversationError::not_started(&AgentError::Transport(
                         "lost".into(),
                     )));
                 }
@@ -5165,7 +5170,7 @@ async fn left_for_a_held_lease(
     let failures = incomplete(service.delete(id.clone(), caller("delete-1")).await);
     assert!(failures.history_leased_elsewhere && failures.history.is_none());
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     (service, id, held)
@@ -5177,7 +5182,7 @@ async fn a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go() {
     let (service, id, held) = left_for_a_held_lease(&fixture).await;
     // Its first timed try finds the lease still held, and spends one try.
     until(Duration::from_secs(3), "the first timed try", || {
-        service.inner.retries.waiting_for(&id) == Some((Waiting::ForRelease, 1))
+        service.inner.ending.retries.waiting_for(&id) == Some((Waiting::ForRelease, 1))
     })
     .await;
     drop(held);
@@ -5188,7 +5193,7 @@ async fn a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go() {
     )
     .await;
     assert!(history(&fixture.storage, &id).await.is_none());
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5218,7 +5223,7 @@ async fn a_delete_whose_agent_stops_after_the_stop_budget_is_finished_once_it_ha
     assert!(!tombstone(&fixture, &id).erased());
     // The same rule as a held lease: carried on in-process on its own timer...
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     // ...and finished once the agent's stop is confirmed, with no restart.
@@ -5230,7 +5235,7 @@ async fn a_delete_whose_agent_stops_after_the_stop_budget_is_finished_once_it_ha
         || tombstone(&fixture, &id).erased(),
     )
     .await;
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5241,13 +5246,13 @@ async fn a_lease_held_past_every_timed_try_is_left_for_the_next_start() {
     // Its own timer, DELETION_ATTEMPTS times, each finding the lease held:
     // the last timed try is the one after two have been spent.
     until(DELETION_RETRY_DELAY * 4, "two timed tries spent", || {
-        service.inner.retries.waiting_for(&id) == Some((Waiting::ForRelease, 2))
+        service.inner.ending.retries.waiting_for(&id) == Some((Waiting::ForRelease, 2))
     })
     .await;
     until(
         DELETION_RETRY_DELAY * (DELETION_ATTEMPTS * (DELETION_ATTEMPTS + 1) / 2 + 2),
         "the worker gives it up",
-        || service.inner.retries.waiting_for(&id).is_none(),
+        || service.inner.ending.retries.waiting_for(&id).is_none(),
     )
     .await;
     assert!(!tombstone(&fixture, &id).erased());
@@ -5277,7 +5282,7 @@ async fn a_release_wait_found_held_elsewhere_spends_no_try_and_finishes_once_let
     tokio::time::sleep(DELETION_RETRY_DELAY * 3 / 2).await;
     assert!(!tombstone(&fixture, &id).erased());
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0)),
         "a try found held is not spent"
     );
@@ -5288,7 +5293,7 @@ async fn a_release_wait_found_held_elsewhere_spends_no_try_and_finishes_once_let
         || tombstone(&fixture, &id).erased(),
     )
     .await;
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5298,11 +5303,11 @@ async fn a_lease_wait_is_not_spent_by_slots_freeing() {
     let (service, id, held) = left_for_a_held_lease(&fixture).await;
     // Other deletions free slots again and again before its own timer fires.
     for _ in 0..5 {
-        service.inner.retries.slot_freed();
+        service.inner.ending.retries.slot_freed();
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     drop(held);
@@ -5318,18 +5323,24 @@ async fn the_worker_carrying_deletions_on_ends_with_retirement() {
     let fixture = deleting();
     let id = new_id();
     assert!(fixture.service.carry_on_if_it_can_finish(&id, &capacity()));
-    assert!(fixture.service.inner.retries.running());
+    assert!(fixture.service.inner.ending.retries.running());
     // Idle: it has tried what was due — a conversation that is not there, so
     // left — and is waiting for the next wake when retirement comes.
     until(Duration::from_secs(2), "the worker has gone idle", || {
-        fixture.service.inner.retries.waiting_for(&id).is_none()
+        fixture
+            .service
+            .inner
+            .ending
+            .retries
+            .waiting_for(&id)
+            .is_none()
     })
     .await;
     fixture.service.shutdown().await.unwrap();
     until(
         Duration::from_secs(2),
         "the worker ends with retirement",
-        || !fixture.service.inner.retries.running(),
+        || !fixture.service.inner.ending.retries.running(),
     )
     .await;
 }
@@ -5400,8 +5411,8 @@ async fn nothing_is_carried_on_once_retirement_has_begun() {
     fixture.service.shutdown().await.unwrap();
     let id = new_id();
     assert!(!fixture.service.carry_on_if_it_can_finish(&id, &capacity()));
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
-    assert!(!fixture.service.inner.retries.running());
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
+    assert!(!fixture.service.inner.ending.retries.running());
 }
 
 #[test]
@@ -5535,7 +5546,7 @@ async fn a_finished_tombstone_that_cannot_be_written_is_reported_and_a_repeat_wr
     assert_eq!(summary(&fixture, &id), None);
     assert!(!tombstone(&fixture, &id).erased());
     // Not something this run can see change: nothing carries it on.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_finishing
@@ -5573,7 +5584,7 @@ async fn a_port_that_panics_after_the_fence_leaves_the_deletion_unfinished() {
     assert!(history(&fixture.storage, &id).await.is_some());
     assert!(summary(&fixture, &id).is_some());
     // Nothing this run can see will change: left for a repeat or the start.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture.audit.panics.store(false, Ordering::SeqCst);
     assert!(fixture
         .service
@@ -5614,7 +5625,7 @@ async fn a_history_read_that_cannot_be_kept_is_the_tombstone_s_failure() {
         .unwrap()
         .iter()
         .any(|release| release.cause == AttachmentReleaseCause::ConversationDeleted));
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_keeping_the_read
@@ -5645,7 +5656,7 @@ async fn an_answer_that_cannot_be_written_down_is_asked_for_again() {
     assert!(fixture.audit.records.lock().unwrap().is_empty());
     assert!(history(&fixture.storage, &id).await.is_some());
     assert!(summary(&fixture, &id).is_some());
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_settling
@@ -5739,13 +5750,18 @@ async fn a_person_s_delete_that_finishes_leaves_nothing_waiting() {
     let fixture = deleting();
     let id = talked_in(&fixture).await;
     // Waiting to be carried on — say, turned away for a slot earlier.
-    fixture.service.inner.retries.wait(&id, Waiting::ForSlot);
+    fixture
+        .service
+        .inner
+        .ending
+        .retries
+        .wait(&id, Waiting::ForSlot);
     assert!(fixture
         .service
         .delete(id.clone(), caller("delete-1"))
         .await
         .unwrap());
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 #[tokio::test]
@@ -5802,7 +5818,10 @@ async fn a_claim_found_held_is_tried_again_once_its_holder_lets_go() {
         started.elapsed()
     );
     assert_eq!(fixture.store.asked().len(), 1);
-    assert_eq!(fixture.service.inner.retries.waiting_for(&target), None);
+    assert_eq!(
+        fixture.service.inner.ending.retries.waiting_for(&target),
+        None
+    );
 }
 
 #[test]
@@ -5877,7 +5896,7 @@ async fn an_outstanding_deletion_counts_as_holding_resources() {
     impl ProviderSessionEraser for Outstanding {
         fn erase(
             &self,
-            _: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+            _: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
         ) -> ConversationFuture<'_, ProviderSessionErasure> {
             Box::pin(async { Ok(ProviderSessionErasure::NotSupported) })
         }

@@ -3,49 +3,64 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
+import { libraryRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 export default story(
   {
     rule: "ARTIFACT-011",
-    scenario: "chat-delete-removes-comments",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    scenario: "chat-delete-keeps-or-takes-artifacts",
+    needs: ["world.local", "agent.mock", "artifacts.listComments", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const owner = await people.owner.app()
-    const chat = await openChat(owner)
-    await runTurn(
-      owner,
-      world.agent("codex"),
-      chat,
-      "publish the plan",
-      [writeFile("outputs/plan.md", "# Plan\\n\\nOne.\\n"), publish("outputs/plan.md")],
-      "published",
-      abort,
-    )
-    const [plan] = await artifactsNamed(owner, chat, "plan.md")
-    assert.ok(plan)
-    const comment = {
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "kept until the chat goes",
+    const owner = await people.owner.client()
+    const published = async (name: string) => {
+      const chat = await openChat(owner)
+      await runTurn(
+        owner,
+        world.agent("codex"),
+        chat,
+        `publish ${name}`,
+        [writeFile(`outputs/${name}`, `# ${name}\n`), publish(`outputs/${name}`)],
+        "published",
+        abort,
+      )
+      const [artifact] = await artifactsNamed(owner, chat, name)
+      assert.ok(artifact)
+      return { chat, artifactId: artifact.artifactId }
     }
-    await owner.artifacts.comment(comment)
-    await owner.conversation.delete(chat)
-    assert.equal(
-      await refusal(owner.artifacts.comment({ ...comment, requestId: randomUUID() })),
-      "conversation_deleted",
-      "no comment is written for a deleted chat",
+    const kept = await published("kept.md")
+    const taken = await published("taken.md")
+    const comment = {
+      sessionId: kept.chat,
+      requestId: randomUUID(),
+      artifactId: kept.artifactId,
+      version: 1,
+      text: "stays with the artifact",
+    }
+    await owner.artifacts.addComment(...sameAsk(comment))
+
+    await owner.sessions.delete({ sessionId: kept.chat })
+    await owner.sessions.delete({
+      sessionId: taken.chat,
+      deleteArtifacts: true,
+    })
+
+    const { rows, whole } = await libraryRows(owner)
+    assert.equal(whole, true)
+    assert.deepEqual(
+      rows.map((row) => [row.name, row.artifactId, row.sessionId, row.reach]),
+      [["kept.md", kept.artifactId, undefined, "own"]],
+      "the artifact outlives its chat, unless it was asked to go too",
     )
     assert.equal(
       await refusal(
-        owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
+        owner.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
       ),
-      "conversation_deleted",
-      "a deleted chat's comments are gone",
+      "session_not_found",
+      "no comment is written through a deleted chat",
     )
   },
 )

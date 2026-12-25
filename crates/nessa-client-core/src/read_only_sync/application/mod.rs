@@ -5,7 +5,7 @@
 //! `reset` exposes attributed durable reset receipts through the cache port.
 //! `device` turns the gateway's pinned enrollment status into a read, a purge
 //! with its receipt, or neither. `follow` runs the bounded loop of one
-//! conversation subscription: subscribe, the recheck pass, then one pass per
+//! followed conversation: the recheck pass, then one pass per
 //! view whose cursor moved.
 //! `held_file` fetches one file a conversation holds, range by range, and
 //! keeps it only once its size and digest are the ones named.
@@ -30,6 +30,6 @@ pub(crate) use catalogue::{CachedCatalogueEntry, CachedCataloguePage};
 
 mod gateway;
 pub(crate) use gateway::{
-    Cancellation, GatewayAttempt, GatewayConnector, GatewayError, GatewayOutcome, GatewayPolicy,
-    GatewayStream, HeldFileRefusal, SubscriptionCode, SubscriptionRefusal,
+    Cancellation, FollowRefusal, GatewayAttempt, GatewayConnector, GatewayError, GatewayOutcome,
+    GatewayPolicy, GatewayStream, HeldFileRefusal,
 };

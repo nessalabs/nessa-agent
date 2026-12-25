@@ -13,8 +13,8 @@ summary: An agent's create_thread makes a thread and sends it the work the
 sources:
   - docs/state/tla/services/gateway/CreateThreadFirstMessage.tla
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
-  - crates/nessa-conversation/src/application/service/submission_settlement.rs
-  - crates/nessa-conversation/src/application/service/owned_threads.rs
+  - crates/nessa-conversation/src/application/service/sending/submission_settlement.rs
+  - crates/nessa-conversation/src/application/service/creating/owned_threads.rs
   - crates/nessa-server/src/composition/issue_briefs.rs
 model:
   spec: tla/services/gateway/CreateThreadFirstMessage.tla
@@ -69,11 +69,11 @@ Which access the thread starts at is
 - **The thread's command store** owns each send's answer. The first message
   goes under a turn id and request derived from the caller's request and a
   *generation*; a send under a request it already answered answers the same,
-  and refuses a different text as `request_conflict`.
+  and refuses a different text as `request_reused`.
 - **The thread's history** owns whether the first message's turn is on
   record. A send cut off after its attempt was saved is *spent*: it answers
   the same forever and never says whether its turn is there. The call reads
-  the history ([`settle_submission`](../../../../crates/nessa-conversation/src/application/service/submission_settlement.rs)),
+  the history ([`settle_submission`](../../../../crates/nessa-conversation/src/application/service/sending/submission_settlement.rs)),
   the same rule the [issue brief relay](issue-lead-brief.md) settles its
   sends by. A turn there is sent; none moves the call to the next
   generation, a new request and turn id, which a retry reaches in the same
@@ -97,7 +97,7 @@ sequenceDiagram
     S-->>T: made, or the one made before
     T->>C: first message, request first-0
     C-->>T: taken
-    T-->>A: threadId, executionId, reportsBack
+    T-->>A: sessionId, turnId, reportsBack
     C-->>A: report when the turn ends
 ```
 
@@ -112,30 +112,30 @@ stateDiagram-v2
     Made --> Sending: send under generation g
     Sending --> Sent: taken, or spent with its turn on record
     Sending --> Sending: spent with no turn / next generation
-    Sending --> Unconfirmed: not settled, or spent past the last generation / threadId and requestId in the answer
+    Sending --> Unconfirmed: not settled, or spent past the last generation / sessionId and requestId in the answer
     Sending --> Gone: the thread is gone / nothing sent
     Sending --> Conflict: same requestId, other text
     Unconfirmed --> Made: retry in the same turn, same requestId
     Checked --> Earlier: requestId made its thread in an earlier turn or with other arguments / history read
-    Checked --> Refused: requestId was used by a creation that made no thread / request_conflict
+    Checked --> Refused: requestId was used by a creation that made no thread / request_reused
     Sent --> [*]
 ```
 
 | Answer | What is true | What the caller can do |
 | --- | --- | --- |
-| `threadId`, `executionId` | the thread exists and its first message is on record | wait with `subscribe`, or end the turn and the report wakes it |
+| `sessionId`, `turnId` | the thread exists and its first message is on record | wait with `subscribe`, or end the turn and the report wakes it |
 | `first_message_not_sent: …` (not confirmed) | the thread exists; whether this call's first message is on record is not known (refused before a save, or the history could not be read) | in the same turn, call again with the same `requestId` and message, or `close_thread` it |
 | `command_unconfirmed` inside `first_message_not_sent` | every generation up to `LAST_FIRST_GENERATION` (in `conversation_tools.rs`) was spent without a turn on record | call again in the same turn; the retry reads the same history |
-| `first_message_not_sent: conversation_not_found` | the thread is gone; nothing was sent | nothing to retry |
-| `request_conflict` (another first message) | the same `requestId` was used for another text, which the answer says is or is not on record | use a new `requestId`, or `send_message` the thread |
-| `request_conflict` (earlier turn or other arguments) | the `requestId` made its thread in an earlier turn or with other arguments; the answer names the thread and whether a first message is on record, read from its history | use a new `requestId`, or `send_message` the thread |
-| `request_conflict` (made no thread) | the `requestId` was used by a creation that made no thread | use a new `requestId` |
+| `first_message_not_sent: session_not_found` | the thread is gone; nothing was sent | nothing to retry |
+| `request_reused` (another first message) | the same `requestId` was used for another text, which the answer says is or is not on record | use a new `requestId`, or `send_message` the thread |
+| `request_reused` (earlier turn or other arguments) | the `requestId` made its thread in an earlier turn or with other arguments; the answer names the thread and whether a first message is on record, read from its history | use a new `requestId`, or `send_message` the thread |
+| `request_reused` (made no thread) | the `requestId` was used by a creation that made no thread | use a new `requestId` |
 | any other refusal | nothing was made | fix what it names |
 
 A gateway restart ends the call and the agent's turn with it. What the
 stores saved stays. The SDK binds a request's thread to the turn that made
 it (`OwnershipError::RequestConflict`), so a retry from a later turn makes
-and sends nothing: it answers `request_conflict` with the thread and whether
+and sends nothing: it answers `request_reused` with the thread and whether
 its first message is on record, and the agent finishes with `send_message`
 or `close_thread`. Without
 a `requestId` the call's own id names the request, so a retry is a new
@@ -176,7 +176,7 @@ one.
 Not modelled: the person's own message in the new thread (it only queues;
 no rule here reads it); calls with no `requestId` (each is its own
 request, so none can collide); a thread deleted meanwhile (answered
-`conversation_not_found`, nothing sent); and a same-turn retry with other
+`session_not_found`, nothing sent); and a same-turn retry with other
 arguments, which the SDK refuses as it refuses a later turn's. The access the thread starts at is the
 [access model](create-thread-access.md)'s. The negative controls are in
 `scripts/state-docs/probes/create-thread.mjs`.

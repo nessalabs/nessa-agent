@@ -1,6 +1,5 @@
 //! Independent client/gateway processes use canonical credential, receiver and cache owners.
 use super::{private_write, uuid, Setup};
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::composition::native_pairing::{bind, prepare, start, NativeInputs};
@@ -11,10 +10,6 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
-use crate::conversation::infrastructure::{
-    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
-    NessaRecordReadSource, NessaRecordWatches,
-};
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
@@ -25,6 +20,10 @@ use nessa_auth::application::dto::{
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_auth::application::pairing::OwnerPhoneReservation;
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
+    NessaRecordReadSource, NessaRecordWatches,
+};
 
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
@@ -37,21 +36,16 @@ use nessa_client_core::{
     retained::RetainedEnrollmentClient,
 };
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReceiverReadScope;
 use nessa_protocol::pairing::wire::NativePairingStatus;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionChange, SessionSaveUnit, SessionStorage,
-};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::providers::ProviderIdentity;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
+use nessa_sdk::sessions::{SessionChange, SessionSaveUnit, SessionStorage};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::Id;
+use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::io::{self, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -62,12 +56,6 @@ use std::time::{Duration, Instant};
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};
 use tokio::runtime::Handle;
 
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 // Deterministic timing at the actual source port; replies still come from SDK storage.
 struct GatedRead {
     source: Arc<NessaRecordReadSource>,
@@ -343,12 +331,10 @@ async fn gateway_child() {
                 credential_id: uuid(),
                 issued_at: SystemClock.unix_seconds(),
                 expires_at: None,
-                grants: vec![
-                    grant("server.read"),
-                    grant("conversation.read"),
-                    grant("conversation.write"),
-                    grant("credential.manage"),
-                ],
+                grants: nessa_types::permissions::owner()
+                    .into_iter()
+                    .map(grant)
+                    .collect(),
             })
             .unwrap();
         (gateway, organization, owner, Some(boot.evidence))
@@ -429,10 +415,6 @@ async fn gateway_child() {
     // Gated reads need the receiver, known after the first start pairs.
     let receiver_slot = Arc::new(OnceLock::new());
     let heads = Arc::new(HeadHold::default());
-    // Built before bind: the socket answers `conversation.subscribe` from
-    // this service. The modes a `follow` runs against get one over the same
-    // owners; the others keep conversations unset, so they still answer
-    // `conversations_not_configured`.
     let semantic =
         (mode == "semantic").then(|| super::semantic::prepare(storage.clone(), metadata.clone()));
     let follows = matches!(
@@ -447,7 +429,8 @@ async fn gateway_child() {
         ProductDependencies {
             owner_phone_purpose: auth.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: if issued_owner {
                 Some(receivers.clone())
@@ -459,7 +442,9 @@ async fn gateway_child() {
             clock: Arc::new(SystemClock),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
     .with_passive_read(
@@ -501,12 +486,20 @@ async fn gateway_child() {
         state = state
             .with_conversations(service)
             // The model the setup conversation was created with.
-            .with_agents_catalog(super::semantic::catalog_for("model"));
+            .with_shown_agents(Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::of(
+                    super::semantic::catalog_for("model"),
+                ),
+            ));
     }
     if let Some(corpus) = &semantic {
         state = state
             .with_conversations(corpus.service.clone())
-            .with_agents_catalog(super::semantic::catalog());
+            .with_shown_agents(Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::of(
+                    super::semantic::catalog(),
+                ),
+            ));
     }
     // `NESSA_TUNNEL_PROGRAM`: the web tunnel is on, quick, with that program
     // standing in for cloudflared, as the stress check runs it.
@@ -534,6 +527,8 @@ async fn gateway_child() {
         Some(listener) => prepared.keep_bound_socket(listener),
         None => prepared,
     };
+    let sessions = crate::composition::sessions_area::sessions(&state, None);
+    let state = state.with_areas(sessions);
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
         .unwrap();
@@ -1078,17 +1073,15 @@ async fn change_device_grants(
 
 /// Stored metadata for the native reader; this fixture claims no file delivery.
 fn stored_phone_file(owner: &str) -> SessionChange {
-    use nessa_sdk::application::agent_execution::{
+    use nessa_sdk::{
+        executions::{ExecutionId, Initiation},
+        prompts::{UploadedFileReference, UserMessage},
+        values::{MediaType, Sha256Digest},
+    };
+    use nessa_sdk::{
         executions::{ExecutionRequest, SubmissionMode},
         permissions::ActionContext,
         sessions::{InvocationRecord, SubmissionAcknowledgement},
-    };
-    use nessa_sdk::domain::{
-        agent_execution::{
-            executions::{ExecutionId, Initiation},
-            prompts::{UploadedFileReference, UserMessage},
-        },
-        common::value_objects::{MediaType, Sha256Digest},
     };
     let reference = UploadedFileReference::new(
         Sha256Digest::from_bytes([7; 32]),
@@ -1120,6 +1113,7 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         result: None,
     }))

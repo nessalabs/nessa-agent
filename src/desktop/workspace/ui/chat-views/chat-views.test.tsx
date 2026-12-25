@@ -131,6 +131,21 @@ it("shows the chat beside a view with one draft, one read and focus kept in the 
   expect(paneField()?.value).toBe("from the side")
 })
 
+it("[DOCAWAY-001|test|opened-while-away] offers no chat beside a document whose chat isn't listed", async () => {
+  const { store } = await render()
+  const artifact = { kind: "artifact", artifactId: "trip" } as const
+  await act(async () => void store.dispatch(openView({ ...artifact, sessionId: "a" })))
+  await frames()
+  expect(sideChat()).not.toBeNull()
+  await act(
+    async () => void store.dispatch(openView({ ...artifact, sessionId: "home~away" })),
+  )
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(sideChat()).toBeNull()
+  expect(view()?.querySelector("[data-side-chat]")).toBeNull()
+})
+
 it("shows an artifact without a chat beside it until its chat reaches the window", async () => {
   const { store, fake } = await render()
   await act(

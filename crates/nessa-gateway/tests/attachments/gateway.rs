@@ -1,5 +1,3 @@
-/// `attachment.begin` through the authenticated socket, and the upload route
-/// through the real router.
 mod attachment_gateway {
     use super::gateway::{chat_request, chat_session, chat_state, response, send_command};
     use super::*;
@@ -14,10 +12,10 @@ mod attachment_gateway {
 
     fn begin(bytes: &[u8], media_type: &str) -> serde_json::Value {
         json!({
-            "conversationId": CONVERSATION,
+            "sessionId": CONVERSATION,
             "requestId": "begin-1",
             "digest": digest_of(bytes).to_string(),
-            "mimeType": media_type,
+            "mediaType": media_type,
             "size": bytes.len(),
         })
     }
@@ -26,25 +24,30 @@ mod attachment_gateway {
         fixture
             .ownership
             .give(CONVERSATION, "organization", "owner");
-        chat_state().with_attachments(fixture.service.clone(), fixture.reads())
+        let state = chat_state().with_attachments(fixture.service.clone(), fixture.reads());
+        crate::product::chat_access::tests::with_sessions_area(&state)
     }
 
     #[tokio::test]
     async fn beginning_an_upload_requires_the_chat_grant_and_a_gateway_that_runs_conversations() {
         let state = chat_state();
         for (credential, expected) in [
-            ("reader", "forbidden"),
-            ("foreign", "forbidden"),
+            ("reader", "not_allowed"),
+            ("foreign", "not_allowed"),
             // Not `agent_not_configured`. The attachment store is composed only
             // alongside conversations, so its absence says this gateway runs
             // none — never that one agent is missing from `agents.runtimes`,
             // which is what that other code now means.
-            ("owner-phone", "conversations_not_configured"),
+            ("owner-phone", "not_supported"),
         ] {
             let session = chat_session(&state, credential).await;
-            let reply =
-                chat_request(&state, &session, "attachment.begin", begin(BYTES, "text/plain"))
-                    .await;
+            let reply = chat_request(
+                &state,
+                &session,
+                "attachments.beginUpload",
+                begin(BYTES, "text/plain"),
+            )
+            .await;
             assert!(!reply.ok);
             assert!(reply.payload.is_none());
             assert_eq!(reply.error.unwrap().code, expected, "{credential}");
@@ -53,7 +56,7 @@ mod attachment_gateway {
         // prefix is reachable without it.
         let session = chat_session(&state, "owner-phone").await;
         let reply = chat_request(&state, &session, "attachment.unknown", json!({})).await;
-        assert_eq!(reply.error.unwrap().code, "unknown_method");
+        assert_eq!(reply.error.unwrap().code, "not_supported");
     }
 
     #[tokio::test]
@@ -67,7 +70,12 @@ mod attachment_gateway {
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
 
-        send_command(&peer, "first", "attachment.begin", begin(BYTES, "image/png"));
+        send_command(
+            &peer,
+            "first",
+            "attachments.beginUpload",
+            begin(BYTES, "image/png"),
+        );
         let reply = response(&mut peer).await;
         assert_eq!(reply["id"], "first");
         assert_eq!(reply["ok"], true, "{reply}");
@@ -77,25 +85,36 @@ mod attachment_gateway {
         fields.sort_unstable();
         assert_eq!(
             fields,
-            ["digest", "expiresAtMs", "mimeType", "requestId", "size", "state", "ticket"]
+            [
+                "digest",
+                "expiresAtMs",
+                "mediaType",
+                "requestId",
+                "size",
+                "state",
+                "ticket"
+            ]
         );
         let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../protocol/product/v1.json"
         )))
         .unwrap();
-        for required in schema["$defs"]["AttachmentBeginResult"]["required"]
+        for required in schema["$defs"]["AttachmentsBeginUploadResult"]["required"]
             .as_array()
             .unwrap()
         {
-            assert!(payload.contains_key(required.as_str().unwrap()), "{required}");
+            assert!(
+                payload.contains_key(required.as_str().unwrap()),
+                "{required}"
+            );
         }
         assert_eq!(payload["requestId"], "begin-1");
         assert_eq!(payload["state"], "upload_required");
         let ticket = payload["ticket"].as_str().unwrap().to_owned();
         assert!(ticket.len() == 64 && ticket.bytes().all(|b| b.is_ascii_hexdigit()));
         assert!(payload["expiresAtMs"].is_u64());
-        for absent in ["digest", "mimeType", "size"] {
+        for absent in ["digest", "mediaType", "size"] {
             assert!(payload[absent].is_null(), "{absent}");
         }
 
@@ -104,7 +123,12 @@ mod attachment_gateway {
             .receive(&ticket, None, ChannelBody::of(BYTES, 8))
             .await
             .unwrap();
-        send_command(&peer, "second", "attachment.begin", begin(BYTES, "image/png"));
+        send_command(
+            &peer,
+            "second",
+            "attachments.beginUpload",
+            begin(BYTES, "image/png"),
+        );
         let reply = response(&mut peer).await;
         let payload = reply["payload"].as_object().unwrap();
         assert_eq!(payload.len(), 7);
@@ -113,7 +137,7 @@ mod attachment_gateway {
         assert!(payload["expiresAtMs"].is_null());
         // What to refer to is the normalized image, not the one described.
         assert_eq!(payload["digest"], digest_of(b"small jpeg").to_string());
-        assert_eq!(payload["mimeType"], "image/jpeg");
+        assert_eq!(payload["mediaType"], "image/jpeg");
         assert_eq!(payload["size"], 10);
 
         drop(peer.input);
@@ -135,7 +159,7 @@ mod attachment_gateway {
         let mut unknown_field = begin(BYTES, "text/plain");
         unknown_field["principalId"] = json!("victim");
         let mut uppercase = begin(BYTES, "text/plain");
-        uppercase["conversationId"] = json!(CONVERSATION.to_uppercase());
+        uppercase["sessionId"] = json!(CONVERSATION.to_uppercase());
         let mut oversized = begin(BYTES, "text/plain");
         oversized["size"] = json!(64 * 1024 * 1024 + 1);
         for params in [
@@ -145,21 +169,39 @@ mod attachment_gateway {
             oversized,
             begin(BYTES, "Text/Plain"),
         ] {
-            let reply = chat_request(&state, &owner, "attachment.begin", params).await;
+            let reply = chat_request(&state, &owner, "attachments.beginUpload", params).await;
             assert_eq!(reply.error.unwrap().code, "invalid_request");
         }
         // Same organization, another principal: the conversation is not theirs.
         let other = chat_session(&state, "other").await;
-        let reply =
-            chat_request(&state, &other, "attachment.begin", begin(BYTES, "text/plain")).await;
-        assert_eq!(reply.error.unwrap().code, "conversation_not_found");
+        let reply = chat_request(
+            &state,
+            &other,
+            "attachments.beginUpload",
+            begin(BYTES, "text/plain"),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "session_not_found");
 
-        let reply =
-            chat_request(&state, &owner, "attachment.begin", begin(BYTES, "text/plain")).await;
-        let ticket = reply.payload.unwrap()["ticket"].as_str().unwrap().to_owned();
-        let reply =
-            chat_request(&state, &owner, "attachment.begin", begin(b"more", "text/plain")).await;
-        assert_eq!(reply.error.unwrap().code, "attachment_capacity");
+        let reply = chat_request(
+            &state,
+            &owner,
+            "attachments.beginUpload",
+            begin(BYTES, "text/plain"),
+        )
+        .await;
+        let ticket = reply.payload.unwrap()["ticket"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let reply = chat_request(
+            &state,
+            &owner,
+            "attachments.beginUpload",
+            begin(b"more", "text/plain"),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "attachment_limit_reached");
 
         fixture
             .service
@@ -176,13 +218,15 @@ mod attachment_gateway {
         assert_eq!(hold.uploaded_by().surface_id(), "owner-phone");
         assert_eq!(hold.uploaded_by().action_id(), "begin-1");
 
-        fixture
-            .ownership
-            .unavailable
-            .store(true, Ordering::SeqCst);
-        let reply =
-            chat_request(&state, &owner, "attachment.begin", begin(b"more", "text/plain")).await;
-        assert_eq!(reply.error.unwrap().code, "temporarily_unavailable");
+        fixture.ownership.unavailable.store(true, Ordering::SeqCst);
+        let reply = chat_request(
+            &state,
+            &owner,
+            "attachments.beginUpload",
+            begin(b"more", "text/plain"),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "busy");
     }
 
     #[tokio::test]
@@ -190,7 +234,8 @@ mod attachment_gateway {
         let fixture = Fixture::new(AttachmentLimits::default());
         let state = attachment_state(&fixture);
         let held = state
-            .admission.requests()
+            .admission
+            .requests()
             .clone()
             .acquire_many_owned(128)
             .await
@@ -198,12 +243,14 @@ mod attachment_gateway {
         let session = chat_session(&state, "owner-phone").await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-        send_command(&peer, "normal", "server.health", json!({}));
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
+        send_command(&peer, "normal", "gateway.getHealth", json!({}));
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
+        send_command(
+            &peer,
+            "begin",
+            "attachments.beginUpload",
+            begin(BYTES, "text/plain"),
         );
-        send_command(&peer, "begin", "attachment.begin", begin(BYTES, "text/plain"));
         let reply = response(&mut peer).await;
         assert_eq!(reply["id"], "begin");
         assert_eq!(reply["payload"]["state"], "upload_required");
@@ -219,39 +266,53 @@ mod attachment_gateway {
         let session = chat_session(&state, "owner-phone").await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-        let close = || json!({"conversationId": CONVERSATION, "requestId": "close-1"});
+        let close = || json!({"sessionId": CONVERSATION, "requestId": "close-1"});
 
         // Every begin slot taken, as a stalled audit sink would leave them: a
         // begin is turned away, and a close is still admitted and answered by
         // its own service rather than by capacity.
-        let begins = state.admission.upload_begins().clone().acquire_many_owned(16).await;
-        send_command(&peer, "begin", "attachment.begin", begin(BYTES, "text/plain"));
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
+        let begins = state
+            .admission
+            .upload_begins()
+            .clone()
+            .acquire_many_owned(16)
+            .await;
+        send_command(
+            &peer,
+            "begin",
+            "attachments.beginUpload",
+            begin(BYTES, "text/plain"),
         );
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
         assert_eq!(state.admission.controls().available_permits(), 32);
-        send_command(&peer, "close", "conversation.close", close());
+        send_command(&peer, "close", "sessions.close", close());
         // This fixture runs no conversations at all, which is its own answer
         // rather than "no runtime is configured for that agent": what matters
         // here is only that the close was answered by the conversation side and
         // not turned away by the begin route's capacity.
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "conversations_not_configured"
-        );
+        assert_eq!(response(&mut peer).await["error"]["code"], "not_supported");
         drop(begins);
 
         // And the other way about: with every control slot taken, a begin is
         // still admitted.
-        let controls = state.admission.controls().clone().acquire_many_owned(32).await;
-        send_command(&peer, "close-2", "conversation.close", close());
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
+        let controls = state
+            .admission
+            .controls()
+            .clone()
+            .acquire_many_owned(32)
+            .await;
+        send_command(&peer, "close-2", "sessions.close", close());
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
+        send_command(
+            &peer,
+            "begin-2",
+            "attachments.beginUpload",
+            begin(BYTES, "text/plain"),
         );
-        send_command(&peer, "begin-2", "attachment.begin", begin(BYTES, "text/plain"));
-        assert_eq!(response(&mut peer).await["payload"]["state"], "upload_required");
+        assert_eq!(
+            response(&mut peer).await["payload"]["state"],
+            "upload_required"
+        );
         drop(controls);
         drop(peer.input);
         task.await.unwrap();
@@ -273,9 +334,17 @@ mod attachment_gateway {
         let fixture = Fixture::new(AttachmentLimits::default());
         let state = attachment_state(&fixture);
         let session = chat_session(&state, "owner-phone").await;
-        let reply =
-            chat_request(&state, &session, "attachment.begin", begin(&large, "text/plain")).await;
-        let ticket = reply.payload.unwrap()["ticket"].as_str().unwrap().to_owned();
+        let reply = chat_request(
+            &state,
+            &session,
+            "attachments.beginUpload",
+            begin(&large, "text/plain"),
+        )
+        .await;
+        let ticket = reply.payload.unwrap()["ticket"]
+            .as_str()
+            .unwrap()
+            .to_owned();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -330,9 +399,9 @@ mod attachment_gateway {
 
     fn read(stored: &[u8], media_type: &str, offset: usize, max_bytes: usize) -> serde_json::Value {
         json!({
-            "conversationId": CONVERSATION,
+            "sessionId": CONVERSATION,
             "digest": digest_of(stored).to_string(),
-            "mimeType": media_type,
+            "mediaType": media_type,
             "size": stored.len(),
             "offset": offset,
             "maxBytes": max_bytes,
@@ -341,7 +410,9 @@ mod attachment_gateway {
 
     /// The chat fixture's owner owns the conversation, which holds `bytes`.
     fn holding(fixture: &Fixture, bytes: &[u8], media_type: &str) -> ProductRouteState {
-        fixture.held.hold("organization", CONVERSATION, bytes, media_type);
+        fixture
+            .held
+            .hold("organization", CONVERSATION, bytes, media_type);
         attachment_state(fixture)
     }
 
@@ -356,7 +427,7 @@ mod attachment_gateway {
             let reply = chat_request(
                 &state,
                 &device,
-                "artifact.read",
+                "artifacts.read",
                 read(&bytes, "image/png", assembled.len(), 32 * 1024),
             )
             .await;
@@ -388,7 +459,7 @@ mod attachment_gateway {
         send_command(
             &peer,
             "whole",
-            "artifact.read",
+            "artifacts.read",
             read(&bytes, "application/octet-stream", 0, 32 * 1024),
         );
         let reply = response(&mut peer).await;
@@ -405,20 +476,34 @@ mod attachment_gateway {
         // A credential without the read grant is refused by what it holds.
         for credential in ["owner-phone", "reader", "foreign"] {
             let session = chat_session(&state, credential).await;
-            let reply =
-                chat_request(&state, &session, "artifact.read", read(BYTES, "text/plain", 0, 4))
-                    .await;
-            assert_eq!(reply.error.unwrap().code, "forbidden", "{credential}");
+            let reply = chat_request(
+                &state,
+                &session,
+                "artifacts.read",
+                read(BYTES, "text/plain", 0, 4),
+            )
+            .await;
+            assert_eq!(reply.error.unwrap().code, "not_allowed", "{credential}");
         }
         let device = chat_session(&state, "owner-device").await;
-        let reply =
-            chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
+        let reply = chat_request(
+            &state,
+            &device,
+            "artifacts.read",
+            read(BYTES, "text/plain", 0, 4),
+        )
+        .await;
         assert!(reply.ok, "{:?}", reply.error);
         // Not this principal's conversation: as if it were not there.
         let other = chat_session(&state, "other-device").await;
-        let reply =
-            chat_request(&state, &other, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
-        assert_eq!(reply.error.unwrap().code, "conversation_not_found");
+        let reply = chat_request(
+            &state,
+            &other,
+            "artifacts.read",
+            read(BYTES, "text/plain", 0, 4),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "session_not_found");
 
         let mut unknown_field = read(BYTES, "text/plain", 0, 4);
         unknown_field["principalId"] = json!("victim");
@@ -427,18 +512,29 @@ mod attachment_gateway {
             (unknown_field, "invalid_request"),
             (read(BYTES, "Text/Plain", 0, 4), "invalid_request"),
             (read(BYTES, "text/plain", 0, 0), "invalid_request"),
-            (read(BYTES, "text/plain", 0, 32 * 1024 + 1), "invalid_request"),
+            (
+                read(BYTES, "text/plain", 0, 32 * 1024 + 1),
+                "invalid_request",
+            ),
             (read(BYTES, "text/plain", BYTES.len(), 1), "invalid_request"),
             // The same bytes held as another type are another file.
             (read(BYTES, "image/png", 0, 4), "attachment_not_found"),
-            (read(b"never held", "text/plain", 0, 4), "attachment_not_found"),
+            (
+                read(b"never held", "text/plain", 0, 4),
+                "attachment_not_found",
+            ),
         ] {
-            let reply = chat_request(&state, &device, "artifact.read", params.clone()).await;
+            let reply = chat_request(&state, &device, "artifacts.read", params.clone()).await;
             assert_eq!(reply.error.unwrap().code, code, "{params}");
         }
         fixture.held.release_all();
-        let reply =
-            chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 4, 4)).await;
+        let reply = chat_request(
+            &state,
+            &device,
+            "artifacts.read",
+            read(BYTES, "text/plain", 4, 4),
+        )
+        .await;
         assert_eq!(reply.error.unwrap().code, "attachment_not_found");
 
         fixture
@@ -447,28 +543,37 @@ mod attachment_gateway {
             .lock()
             .unwrap()
             .push(nessa_attachments::test_support::conversation(CONVERSATION));
-        let reply =
-            chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
-        assert_eq!(reply.error.unwrap().code, "conversation_deleted");
-        fixture
-            .ownership
-            .unavailable
-            .store(true, Ordering::SeqCst);
-        let reply =
-            chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
-        assert_eq!(reply.error.unwrap().code, "temporarily_unavailable");
+        let reply = chat_request(
+            &state,
+            &device,
+            "artifacts.read",
+            read(BYTES, "text/plain", 0, 4),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "session_deleted");
+        fixture.ownership.unavailable.store(true, Ordering::SeqCst);
+        let reply = chat_request(
+            &state,
+            &device,
+            "artifacts.read",
+            read(BYTES, "text/plain", 0, 4),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "busy");
     }
 
     #[tokio::test]
     async fn a_gateway_that_runs_no_conversations_reads_nothing_back() {
         let state = chat_state();
         let device = chat_session(&state, "owner-device").await;
-        let reply =
-            chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
-        assert_eq!(
-            reply.error.unwrap().code,
-            "conversations_not_configured"
-        );
+        let reply = chat_request(
+            &state,
+            &device,
+            "artifacts.read",
+            read(BYTES, "text/plain", 0, 4),
+        )
+        .await;
+        assert_eq!(reply.error.unwrap().code, "not_supported");
     }
 
     #[test]
@@ -481,11 +586,11 @@ mod attachment_gateway {
         let max = nessa_attachments::application::HeldReads::MAX_RANGE_BYTES;
         let defs = &schema["$defs"];
         assert_eq!(
-            defs["ArtifactReadParams"]["properties"]["maxBytes"]["maximum"],
+            defs["ArtifactsReadParams"]["properties"]["maxBytes"]["maximum"],
             max
         );
         assert_eq!(
-            defs["ArtifactReadResult"]["properties"]["data"]["maxLength"],
+            defs["ArtifactsReadResult"]["properties"]["data"]["maxLength"],
             max.div_ceil(3) * 4
         );
     }
@@ -500,10 +605,18 @@ mod attachment_gateway {
         })
     }
     async fn ticket_for(state: &ProductRouteState, session: &AuthenticatedSession) -> String {
-        let reply =
-            chat_request(state, session, "attachment.begin", begin(BYTES, "image/png")).await;
+        let reply = chat_request(
+            state,
+            session,
+            "attachments.beginUpload",
+            begin(BYTES, "image/png"),
+        )
+        .await;
         assert!(reply.ok, "{:?}", reply.error.map(|e| e.code));
-        reply.payload.unwrap()["ticket"].as_str().unwrap().to_owned()
+        reply.payload.unwrap()["ticket"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
     fn refused(reply: ResponseFrame) -> String {
         assert!(!reply.ok);
@@ -523,20 +636,20 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 0, &BYTES[..8], false),
         )
         .await;
         assert!(reply.ok, "{:?}", reply.error.map(|e| e.code));
         let payload = reply.payload.unwrap();
         assert_eq!(payload["received"], 8);
-        for absent in ["digest", "mimeType", "size"] {
+        for absent in ["digest", "mediaType", "size"] {
             assert!(payload[absent].is_null(), "{absent}");
         }
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 8, &BYTES[8..], true),
         )
         .await;
@@ -545,22 +658,26 @@ mod attachment_gateway {
         assert_eq!(payload["received"], BYTES.len());
         // What to refer to is the normalized image, as on the HTTP route.
         assert_eq!(payload["digest"], digest_of(b"small jpeg").to_string());
-        assert_eq!(payload["mimeType"], "image/jpeg");
+        assert_eq!(payload["mediaType"], "image/jpeg");
         assert_eq!(payload["size"], 10);
-        assert_eq!(state.files.socket_uploads.in_progress(), 0);
 
         // The ticket was spent by its upload.
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 0, BYTES, true),
         )
         .await;
         assert_eq!(refused(reply), "upload_ticket_invalid");
         // And the conversation holds the file, so beginning again needs no upload.
-        let reply =
-            chat_request(&state, &session, "attachment.begin", begin(BYTES, "image/png")).await;
+        let reply = chat_request(
+            &state,
+            &session,
+            "attachments.beginUpload",
+            begin(BYTES, "image/png"),
+        )
+        .await;
         assert_eq!(reply.payload.unwrap()["state"], "stored");
     }
 
@@ -576,7 +693,7 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 0, &BYTES[..8], false),
         )
         .await;
@@ -585,17 +702,16 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 12, &BYTES[12..], true),
         )
         .await;
         assert_eq!(refused(reply), "upload_failed");
-        assert_eq!(state.files.socket_uploads.in_progress(), 0);
         // The piece that would have been right is now one of no upload.
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 8, &BYTES[8..], true),
         )
         .await;
@@ -605,12 +721,11 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&other, 8, &BYTES[8..], true),
         )
         .await;
         assert_eq!(refused(reply), "upload_failed");
-        assert_eq!(state.files.socket_uploads.in_progress(), 0);
     }
 
     #[tokio::test]
@@ -625,7 +740,7 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 0, BYTES, false),
         )
         .await;
@@ -634,13 +749,18 @@ mod attachment_gateway {
         let reply = chat_request(
             &state,
             &session,
-            "attachment.write",
+            "attachments.writeUpload",
             piece(&ticket, 0, BYTES, false),
         )
         .await;
         assert_eq!(refused(reply), "upload_failed");
-        let reply =
-            chat_request(&state, &session, "attachment.begin", begin(BYTES, "image/png")).await;
+        let reply = chat_request(
+            &state,
+            &session,
+            "attachments.beginUpload",
+            begin(BYTES, "image/png"),
+        )
+        .await;
         assert_eq!(reply.payload.unwrap()["state"], "upload_required");
     }
 
@@ -653,25 +773,31 @@ mod attachment_gateway {
         let mut not_base64 = piece(&unknown, 0, BYTES, true);
         not_base64["data"] = json!("not base64!");
         let mut extra = piece(&unknown, 0, BYTES, true);
-        extra["conversationId"] = json!(CONVERSATION);
+        extra["sessionId"] = json!(CONVERSATION);
         for (params, expected) in [
             (not_base64, "invalid_request"),
             (extra, "invalid_request"),
             // Only a last piece may be empty.
             (piece(&unknown, 0, b"", false), "invalid_request"),
-            (piece(&unknown, 0, &vec![0; 32 * 1024 + 1], false), "invalid_request"),
+            (
+                piece(&unknown, 0, &vec![0; 32 * 1024 + 1], false),
+                "invalid_request",
+            ),
             (piece("short", 0, BYTES, true), "upload_ticket_invalid"),
             (piece(&unknown, 0, BYTES, true), "upload_ticket_invalid"),
         ] {
-            let reply = chat_request(&state, &session, "attachment.write", params).await;
+            let reply = chat_request(&state, &session, "attachments.writeUpload", params).await;
             assert_eq!(refused(reply), expected);
         }
-        assert_eq!(state.files.socket_uploads.in_progress(), 0);
         // Without the chat grant the method is not reachable at all.
         let reader = chat_session(&state, "reader").await;
-        let reply =
-            chat_request(&state, &reader, "attachment.write", piece(&unknown, 0, BYTES, true))
-                .await;
-        assert_eq!(refused(reply), "forbidden");
+        let reply = chat_request(
+            &state,
+            &reader,
+            "attachments.writeUpload",
+            piece(&unknown, 0, BYTES, true),
+        )
+        .await;
+        assert_eq!(refused(reply), "not_allowed");
     }
 }

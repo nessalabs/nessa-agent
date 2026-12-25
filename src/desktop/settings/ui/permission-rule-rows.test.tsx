@@ -6,7 +6,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PermissionRule } from "@nessa/client"
+import type { PermissionRule } from "@nessa/client/internal"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
 import { PermissionRulesProvider } from "./settings-wiring"
@@ -28,7 +28,7 @@ afterEach(async () => {
 })
 
 const rule: PermissionRule = {
-  id: "pr_one",
+  ruleId: "pr_one",
   revision: "1",
   workspace: "/work",
   source: "claude",
@@ -249,7 +249,7 @@ it("admits one revoke when two clicks precede the disabled render", async () => 
 
 const ruleIn = (id: string, workspace: string, tool: string): PermissionRule => ({
   ...rule,
-  id,
+  ruleId: id,
   workspace,
   tool,
 })

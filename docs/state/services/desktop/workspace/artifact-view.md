@@ -14,21 +14,24 @@ sources:
   - src/desktop/workspace/adapters/gateway/artifact-comment-pages.ts
   - src/desktop/workspace/model/artifact-comment-pending.ts
   - src/desktop/workspace/adapters/gateway/artifacts-gateway.ts
-sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+  - packages/nessa-client/src/presentation/client-follows.ts
+sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactView.tla
   config: tla/services/desktop/workspace/ArtifactView.cfg
 modelCheck:
+  sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
   checker: tlc-1.7.4
-  date: 2026-12-10T08:04:08.943Z
+  date: 2026-12-22T20:21:10.099Z
   config: tla/services/desktop/workspace/ArtifactView.cfg
-  modelDigest: 35564a45b12fdcafc6171ab0d63d438a7d36bf4ec6db194646ab7fd426f74e01
-  states: 874
+  modelDigest: 7657213f28bca1177c4c68872e2ef141a4c4ac4db2444350e6cccc8766e73726
+  states: 651
   held:
     - NeverShowsOlderVersion
     - OldAnswerNeverOverwrites
     - EachPartKeepsItsOwnOrder
+    - GoneIsDeleted
   broke: []
   unchecked: []
 ---
@@ -41,27 +44,33 @@ commit and owns no request number. Commits belong to the draft owner
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Reading: open / artifact.versions, artifact.comments
+    [*] --> Reading: open / artifacts.listVersions, artifacts.listComments
     Reading --> Showing: an answer with a newer change number
     Showing --> Showing: a newer version or comment list applies
     Showing --> Showing: an older or equal change number is dropped
-    Showing --> Reading: artifact.changed names a newer change / read again
-    Showing --> Gone: artifact.changed unpublished, or artifact_not_found
+    Showing --> Reading: its follow tells a newer change / read again
+    Showing --> Reading: it left its chat / followed by itself, read again
+    Showing --> Gone: artifact_not_found
     Reading --> Gone: artifact_not_found
     Gone --> [*]: close
     Showing --> [*]: close
 ```
 
-- **What it reads.** On open it asks `artifact.versions` and
-  `artifact.comments`; each answer carries the artifact's change number. The
+- **What it reads.** On open it asks `artifacts.listVersions` and
+  `artifacts.listComments`; each answer carries the artifact's change number. The
   versions answer gives the newest version and, from the same read, every
   version an agent made for a comment thread (the thread's "Edited · vN"), so
-  both apply or drop together under the version's change number. The `artifact.changed`
-  stream event says a newer version or comment change exists and is only a
-  reason to read again. One change number counts every version and comment
-  change of an artifact, and the gateway names a change that carried both a
-  new version and comments as a version; so a version announcement past the
-  comments shown reads the comments too. After a person's commit the draft owner's answer
+  both apply or drop together under the version's change number. The gateway
+  answers the versions a page at a time, and the client reads every page. The
+  newest version and the change number are those of the last page. That is safe
+  because a recorded version never changes and new ones only come at the end;
+  the name and title on earlier pages can be older, and the view does not use
+  them. What `artifacts.follow`
+  tells is that something changed, and is only a reason to read again.
+  One change number counts every version, comment, name and place of an
+  artifact. Whatever kind it names, each part whose number is lower is
+  read again, so a name changed and changed back is not missed. The first
+  thing a follow tells is the number, after a lost connection as well. After a person's commit the draft owner's answer
   causes the same read.
 - **Newer only, per part.** The view keeps one change number for the
   version it shows and another for the comment list it shows. An answer
@@ -70,16 +79,16 @@ stateDiagram-v2
   newer version was shown is still newer than the comments the view shows,
   and applies. So a read answered before a later change never brings back an
   older version or older comments, and never holds back the other part.
-- **One comment list is one change number.** `artifact.comments` answers a
-  page at a time, and a thread's older replies come from `artifact.replies`.
+- **One comment list is one change number.** `artifacts.listComments` answers a
+  page at a time, and a thread's older replies come from `artifacts.listReplies`.
   The gateway adapter reads every page and every older reply before it
   answers the view; when any page carries a change number other than the
   first page's, the threads moved between pages and it starts again from the
   first page. After a few attempts that all see the threads move it answers
-  unavailable, and the next `artifact.changed` reads again. So the view only
+  unavailable, and the next change reads again. So the view only
   ever applies a whole list read at one change number.
-- **A comment write only acknowledges.** The answer to `artifact.comment`,
-  `artifact.reply` or `artifact.resolve` is never merged into the list. When
+- **A comment write only acknowledges.** The answer to `artifacts.addComment`,
+  `artifacts.addReply` or `artifacts.resolveComment` is never merged into the list. When
   its change number is higher than the list's, the view reads the list
   again. Until then the rail shows what the person sent as a pending row,
   keyed by the write's request id; the row goes when a list at the
@@ -87,9 +96,11 @@ stateDiagram-v2
   refused, whose reason shows under the composer. The rail trims the text
   and refuses blank text, text holding NUL, and text over the protocol's
   byte limit before it sends.
-- **Removal is final, for both parts.** Once the artifact is gone (the event
-  says `unpublished`, or a version read is refused `artifact_not_found`),
-  nothing else applies to either part, and the view reads nothing more, until
+- **Leaving a chat is not removal.** When a chat no longer has the artifact, the
+  follow through that chat ends: the artifact was deleted, or only taken out of
+  that chat. The view follows the artifact by itself, which tells which.
+- **Removal is final, for both parts.** Once the artifact is gone (a version
+  read is refused `artifact_not_found` with and without the chat), nothing else applies to either part, and the view reads nothing more, until
   it closes.
 
 ## Rules the model checks
@@ -99,6 +110,7 @@ stateDiagram-v2
 | `NeverShowsOlderVersion` | While open, the view never shows an older version or older comments than it showed, and applies nothing after gone. |
 | `OldAnswerNeverOverwrites` | Each part applies only an answer newer than its own last applied change number. |
 | `EachPartKeepsItsOwnOrder` | An answer newer than its own part is never dropped because of the other part's number. |
+| `GoneIsDeleted` | The view shows the artifact gone only when it was deleted. |
 
 The model keeps the two parts' numbers apart exactly as
 `applyArtifactNews` (`model/artifact-view.ts`) does; one control compares a

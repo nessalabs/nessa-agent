@@ -47,7 +47,7 @@ Init ==
   /\ held = NoHeld /\ given = 0 /\ ups = {} /\ bridge = NoBridge
   /\ relayUp = TRUE /\ shown = "nothing" /\ honest = TRUE
 
-\* guest.hangUp: L forgets the dial and closes its bridge.
+\* guests.hangUp: L forgets the dial and closes its bridge.
 HangUp ==
   /\ held' = NoHeld /\ given' = 0
   /\ bridge' = NoBridge
@@ -85,7 +85,7 @@ Ask ==
   /\ UNCHANGED <<offer, seen, gen, held, given, ups, bridge, relayUp,
                  shown, honest>>
 
-\* O's answer reaches the window, which hands it to L (guest.dial). An
+\* O's answer reaches the window, which hands it to L (guests.dial). An
 \* answer of an older generation is dropped. L keeps the newer of the held
 \* and the handed statement, and answers success either way; when it took
 \* the handed one and a bridge is open, L refreshes P with it.

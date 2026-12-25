@@ -1,9 +1,3 @@
-/**
- * What the Devices page says about the Mac and the organizations the window
- * is signed in to. The Mac's own `org.linkStatus` is the only source of
- * whether and where it is linked; each organization's `org.keys` names it.
- */
-
 export interface OrganizationFacts {
   readonly gatewayId: string
   readonly organizationId: string

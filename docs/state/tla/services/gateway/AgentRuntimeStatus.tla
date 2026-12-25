@@ -4,7 +4,7 @@
 \* (the PATH copy "A" replaces the fallback copy "F"), a catalog snapshot
 \* publish (SnapshotId 1 -> 2 raises the minimum), a pin to copy "B"
 \* (agents.setExecutablePath), a file replaced on disk that nothing notices,
-\* and the two ways it is noticed: a Re-check (agents.recheckRuntimes) or an
+\* and the two ways it is noticed: a Re-check (agents.checkRuntimes) or an
 \* external re-probe (a spawn whose identity check failed). HostRuntimes is
 \* the only writer. Every input bumps the generation; a probe reads the
 \* inputs of its generation and its result is published only if no newer

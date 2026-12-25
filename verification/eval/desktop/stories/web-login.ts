@@ -4,6 +4,7 @@ import type { BrowserContext, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { everyCredential } from "../../src/client-steps.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const PANE_HOME = ".workspace-pane-home"
@@ -95,7 +96,7 @@ export default story(
     const userAgent = await desktopPage.evaluate(() => navigator.userAgent)
 
     const credentialIds = async () =>
-      (await client.credentials.list()).credentials.map((each) => each.id)
+      (await everyCredential(client)).credentials.map((each) => each.id)
 
     const pageErrors: string[] = []
     const signIn = async (
@@ -107,7 +108,7 @@ export default story(
       const minted =
         link !== undefined
           ? { code: new URL(link).hash.replace("#login=", ""), credentialId: undefined }
-          : await client.credentials.loginCode()
+          : await client.organization.createCredentialLoginCode()
       const target = link ?? `${gatewayUrl.origin}/#login=${minted.code}`
       const page = await context.newPage()
       page.on("pageerror", (error) =>
@@ -206,13 +207,13 @@ export default story(
 
       const started = await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({})
+          const { items: conversations } = await client.sessions.list()
           return (
             conversations.find(
               (each) =>
                 (each.title ?? "").includes(promptText) ||
                 (each.preview ?? "").includes(promptText),
-            )?.conversationId ?? null
+            )?.sessionId ?? null
           )
         },
         (id) => id !== null,
@@ -250,7 +251,9 @@ export default story(
       assert.ok(listed.includes(first.credentialId), "first credential is listed")
       assert.ok(listed.includes(second.credentialId), "second credential is listed")
 
-      await client.credentials.revoke(first.credentialId)
+      await client.organization.revokeCredential({
+        credentialId: first.credentialId,
+      })
       await waitFor(
         () => browserPost(first.page, "/browser/check"),
         (status) => status === 401,
@@ -262,7 +265,9 @@ export default story(
         204,
         "revoking first credential leaves second browser signed in",
       )
-      await client.credentials.revoke(second.credentialId)
+      await client.organization.revokeCredential({
+        credentialId: second.credentialId,
+      })
       assert.deepEqual(pageErrors, [], "signed-in browsers logged no page errors")
     } finally {
       for (const context of contexts) {

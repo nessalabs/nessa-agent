@@ -183,14 +183,19 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "pre-push.mjs",
     "pre-push-reaper.py",
     "check-changed.mjs",
+    "sdk-crates.mjs",
     "push-plan.mjs",
     "check-frontend-inputs.mjs",
     "documentation-only.mjs",
     "product-protocol/outputs.mjs",
+    "product-protocol/areas.mjs",
   ]) {
     mkdirSync(dirname(join(work, "scripts", name)), { recursive: true })
     copyFileSync(join(here, name), join(work, "scripts", name))
   }
+  const names = "protocol/product/names.json"
+  mkdirSync(dirname(join(work, names)), { recursive: true })
+  copyFileSync(join(here, "..", names), join(work, names))
   mkdirSync(join(work, HOOKS))
   copyFileSync(join(here, "..", HOOKS, "pre-push"), join(work, HOOKS, "pre-push"))
   chmodSync(join(work, HOOKS, "pre-push"), 0o755)

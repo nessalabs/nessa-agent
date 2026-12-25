@@ -249,7 +249,7 @@ describe("student-workspace core domain", () => {
   })
 })
 
-describe("student-workspace AppPackage manifest and static page", () => {
+describe("student-workspace PluginPackage manifest and static page", () => {
   it("[MNTAPP-004|test|student-workspace-package] conforms to PackageManifest with exact SHA-256 and byte length and honors Nessa host tokens and CSP", () => {
     const manifestBytes = readFileSync(resolve(HERE, "manifest.json"))
     const manifest = JSON.parse(manifestBytes.toString("utf8")) as {
@@ -288,7 +288,7 @@ describe("student-workspace AppPackage manifest and static page", () => {
     expect(manifest.server).toBeUndefined()
     expect(manifest.requestedCapabilities).toEqual([
       "artifacts.change",
-      "chats.change",
+      "sessions.change",
       "issues.change",
     ])
     expect(manifest.assets).toHaveLength(1)

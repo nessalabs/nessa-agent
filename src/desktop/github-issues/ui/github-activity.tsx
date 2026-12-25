@@ -18,7 +18,7 @@ import {
   ThumbsUp,
   UserCheck,
 } from "lucide-react"
-import type { GithubFeedComment } from "@nessa/client"
+import type { GithubFeedComment } from "@nessa/client/internal"
 import {
   formatAge,
   initialsOf,

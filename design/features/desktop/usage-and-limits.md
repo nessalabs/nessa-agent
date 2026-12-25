@@ -12,8 +12,8 @@ A member sees none of the amounts.
 The limits, their counters and who may read them are the gateway's
 (`design/features/gateway/budget-limits.md`,
 `docs/state/services/gateway/cost-limits.md`). The window reads
-`budget.list` and `usage.summary`, shows what they answer, and sends
-`budget.set` and `budget.remove` naming the revision it read. The mock Saurav
+`budgets.list` and `usage.getSummary`, shows what they answer, and sends
+`budgets.set` and `budgets.delete` naming the revision it read. The mock Saurav
 approved on 2026-12-06 is `claude.ai/artifact/KBKmxmKdrysJJpBZJhL8Bj`; the
 window's own chart is
 [the state page](../../../docs/state/services/desktop/workspace/usage-limits.md).
@@ -21,7 +21,7 @@ window's own chart is
 ## Requirements
 
 - **USAGE-001** [property]: The limit editor sends one change at a time. An answer to an older change moves nothing, a refusal keeps the scope, the period and what was typed, a change is sent only for an amount that parses to cents, nothing but its own answer moves a change in flight, and every limit the gateway holds opens as an amount Save accepts.
-- **USAGE-002**: A change names the revision the window last read or learned and a request id minted once for that change; after a refusal or a settle the limits are read again, and `revision_conflict` shows as "changed just now".
+- **USAGE-002**: A change names the revision the window last read or learned and a request id minted once for that change; after a refusal or a settle the limits are read again, and `revision_moved` shows as "changed just now".
   Required scenarios: names-revision-and-one-request-id, rereads-after-refusal
 - **USAGE-003**: A limit shows its share as a percent, with no meter, in a row, on the team page and under the total ("64% of $2,000"); the team page also names its amount and period ("$5 a day"); what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
   Required scenarios: quiet-limit-cell, editor-shows-detail
@@ -45,11 +45,11 @@ window's own chart is
 - [x] `tab` `usage-gateway.ts`, the Usage & limits tab and the limit editor.
 - [x] `team-page` Cost limit section and the person menu item.
 - [x] `chat-line` `costLimitWords`, the words a chat shows.
-- [x] `chat-wire` A turn with `ConversationMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and `verification/eval/enterprise/stories/budget-exhausted-window.ts`.
-- [x] `eval` Stories `usage-tab-admin.ts`, `usage-limits-set.ts`, and `budget-exhausted-window.ts` in `verification/eval/enterprise/stories/` replace stress steps `usageTab` and `budgetExhausted`, including checking `[data-usage-total]` against `usage.summary` and verifying the budget stop line in the window.
+- [x] `chat-wire` A turn with `SessionMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and `verification/eval/enterprise/stories/budget-exhausted-window.ts`.
+- [x] `eval` Stories `usage-tab-admin.ts`, `usage-limits-set.ts`, and `budget-exhausted-window.ts` in `verification/eval/enterprise/stories/` replace stress steps `usageTab` and `budgetExhausted`, including checking `[data-usage-total]` against `usage.getSummary` and verifying the budget stop line in the window.
 
 ## Verification
 
 - `src/desktop/usage/model/*.test.ts`, `src/desktop/usage/ui/usage-ui.test.tsx`, `src/desktop/settings/ui/usage-tab.test.tsx`, `src/desktop/settings/adapters/usage-gateway.test.ts`.
-- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens and the period is one button), `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the tab's total matches `usage.summary`, the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`, and no meter), `budget-exhausted-window.ts` (USAGE-007 `chat-wire`: a team turn over its daily limit shows `[data-usage-stop="team"]` in the window, and removing the limit lets the next turn succeed).
+- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens and the period is one button), `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the tab's total matches `usage.getSummary`, the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budgets.list`, and no meter), `budget-exhausted-window.ts` (USAGE-007 `chat-wire`: a team turn over its daily limit shows `[data-usage-stop="team"]` in the window, and removing the limit lets the next turn succeed).
 - The window over a fake gateway for screenshots: `verification/desktop/fixtures/cost-limits/`.

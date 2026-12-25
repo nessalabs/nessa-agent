@@ -37,20 +37,19 @@ You can use Nessa completely locally without signing in or creating an account.
 **Nessa Cloud** (`Settings › Connections › Accounts › Nessa Cloud`) is an optional, free sign-in provided so you can get a seamless, zero-setup experience when:
 
 - **Connecting your phone or paired devices across networks** over the hosted relay (`relay.nessalabs.ai:443`) without port forwarding or manual tunnels (you can also self-host a relay or opt out with `"relay": null`).
-- **Receiving incoming webhook events** (`eu1.hooks.nessalabs.ai`) so your local agents can react and respond to GitHub, Linear, Stripe, Sentry, or custom HTTP webhooks—even if your Mac was temporarily asleep—without exposing a public port.
+- **Receiving incoming webhook events** so your local agents can react and respond to GitHub, Linear, Stripe, Sentry, or custom HTTP webhooks—even if your Mac was temporarily asleep—without exposing a public port.
 
 **Privacy & why sign-in is asked:**
 
-- **Zero telemetry:** Nessa sends no usage analytics, telemetry, prompts, file contents, or conversation data to Nessa Cloud. Signing in only mints an offline-verifiable 30-day Ed25519 admission token bound to your local gateway's public key, stored encrypted in your local Nessa vault.
-- **End-to-end sealed:** Paired device traffic is end-to-end encrypted between your devices, and incoming webhooks are HPKE-sealed immediately at the edge to your Mac's local X25519 keypair (zero plaintext stored at rest; deleted upon delivery acknowledgement or TTL expiry).
-- **Per-account limits to prevent fraud and abuse:** Sign-in is asked on hosted endpoints solely to enforce sensible per-user limits on shared infrastructure. The free tier includes (per account):
-  - **10** active webhooks per gateway
-  - **1,000** incoming webhook events/day (**60** events/min burst per webhook)
-  - **256 KiB** max body and **8 KiB** max headers per webhook delivery
-  - **50 MiB/day** encrypted webhook egress
-  - **250** queued offline events (**10 MiB** max) retained for up to **48 hours** while your Mac is offline
+- **Zero telemetry:** Nessa sends no usage analytics or telemetry to Nessa Cloud, and never your chats with agents or your prompts. Your files and documents go there only when you publish a page or turn on copies yourself. A copy also carries, encrypted, its comments with their authors' names, and the title and id of the chat it was made in. Signing in gives this device a token of its own, stored encrypted in your local Nessa vault. The device also signs every request with its own key, so a copied token is worth nothing without it.
+- **End-to-end sealed:** Paired device traffic is end-to-end encrypted between your devices, and Nessa Cloud locks each incoming webhook for your Mac's own key as it arrives (it never stores one unlocked, and deletes it once your Mac has saved it, or after 14 days).
+- **Per-account limits to prevent fraud and abuse:** Sign-in is asked on hosted endpoints solely to enforce sensible per-user limits on shared infrastructure. For webhooks, each account starts with:
+  - **10,000** incoming webhooks a day (**1,000** in the first 7 days)
+  - **1 MiB** for each webhook, of which at most 16 KiB go into the message
+  - **50 MiB** waiting while your Mac is off, for up to **14 days**
+  - about **14** webhook addresses for each account on a Mac
 
-**Nessa Cloud and your devices.** When you sign in to Nessa Cloud on a Mac or an iPhone, Nessa Cloud keeps a short list of your signed-in devices so they can find each other: each device's public key, the relay it can be reached through, and its name and platform. Names, relays and platforms are encrypted at rest; public keys are public by design. Nessa Cloud never receives your chats, files or prompts — your iPhone talks to your Mac end-to-end encrypted, and the relay cannot read it. Being on the list never gives a device access: your Mac asks you before any iPhone can use it. Signing out removes that device from the list, and deleting your Nessa Cloud account removes all of them. While you're signed out, Nessa makes no requests to Nessa Cloud.
+**Nessa Cloud and your devices.** When you sign in to Nessa Cloud on a Mac or an iPhone, Nessa Cloud keeps a short list of your signed-in devices so they can find each other: each device's public key, the relay it can be reached through, and its name and platform. Names, relays and platforms are encrypted at rest; public keys are public by design. Of your work, Nessa Cloud stores only what you publish or copy there. Copies, and pages that aren't public, are encrypted before they leave your Mac. Anyone can read a public page. Your iPhone talks to your Mac end-to-end encrypted, and the relay cannot read it. Being on the list never gives a device access: your Mac asks you before any iPhone can use it. Signing out removes that device from the list, and deleting your Nessa Cloud account removes all of them. While you're signed out, Nessa makes no requests to Nessa Cloud.
 
 ## Useful commands
 

@@ -1,8 +1,8 @@
-import type { CredentialSource } from "./credential-source.js"
+import type { CredentialSource } from "../ports/credential-source.js"
 import type { NessaClientConfig } from "./client-config.js"
 import type { ClientInfo, ClientRole, SurfaceInfo } from "../protocol/index.js"
-import type { Stage } from "./stage.js"
-import type { GatewayEndpointSource } from "./gateway-endpoint.js"
+import type { Stage } from "../domain/stage.js"
+import type { GatewayEndpointSource } from "../ports/gateway-endpoint.js"
 
 /** Options for establishing a Nessa Client API session. */
 export type CommonConnectOptions = {
@@ -13,13 +13,10 @@ export type CommonConnectOptions = {
    * non-loopback URLs outside dev require wss. Authentication is required in every stage.
    */
   stage?: Stage
-  /** Gateway WebSocket URL. Explicit values bypass discovery. Product sessions use the /session endpoint. */
   url?: string
   /**
    * Trusted local endpoint publication source. Used only when `url` is omitted,
    * before credential loading, and consulted again for each retry or reconnect.
-   * Node supplies its private-file adapter automatically; native hosts inject
-   * their own boundary adapter.
    */
   endpointSource?: GatewayEndpointSource
   /** Caller role metadata; does not confer authorization. */
@@ -39,23 +36,11 @@ export type CommonConnectOptions = {
   config?: NessaClientConfig
 }
 
-/**
- * Mandatory-authentication product profile served at `/session`.
- * Connection setup retries transient transport failures up to three attempts by default,
- * with a fresh socket/challenge each time. Authentication and protocol rejection
- * are not retried. Established-session RPCs are never automatically replayed.
- */
 export type ProductConnectOptions = CommonConnectOptions & {
   profile?: "product"
   /** Require recovered transports to report the gateway ID from the first authenticated handshake. Defaults to false. */
   pinGatewayIdentity?: boolean
-  /**
-   * Explicit evidence is sent only in `session.authenticate`. Browser cookies use
-   * `/browser/session` over WSS, or numeric-loopback WS in dev/CI, and never load
-   * a native credential source.
-   */
   auth?: { credential: string } | { browserCookie: true }
-  /** Host storage override. Node otherwise loads the assigned private surface file. */
   credentialSource?: CredentialSource
 }
 

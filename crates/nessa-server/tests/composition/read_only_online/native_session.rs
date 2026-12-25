@@ -9,7 +9,8 @@ use nessa_client_core::{
     retained::{PhoneFence, ReadFailure, ReadStop, RetainedTranscript},
 };
 use nessa_device_client::{NativeSession, SessionFailure};
-use nessa_protocol::{conversation::domain::ConversationId, pairing::wire::NativePairingStatus};
+use nessa_protocol::pairing::wire::NativePairingStatus;
+use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::{ffi::OsStr, net::SocketAddr, path::Path, process::Command, sync::Arc};
 use uuid::Uuid;

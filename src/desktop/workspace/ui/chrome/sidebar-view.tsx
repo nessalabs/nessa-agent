@@ -7,7 +7,6 @@ import {
   useMemo,
   useReducer,
   useRef,
-  useState,
   type Dispatch,
   type ReactNode,
 } from "react"
@@ -15,11 +14,16 @@ import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
 import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
+import {
+  libraryToOpen,
+  openLibraryEventName,
+  type LibraryOpening,
+} from "../../../library/open-library"
 import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
-import { projectChosen } from "../../application/usecases/navigation"
+import { chatInFrontWent, projectChosen } from "../../application/usecases/navigation"
 import {
   initialSidebarView,
   nextSidebarView,
@@ -31,6 +35,7 @@ import {
   type SidebarViewState,
 } from "../../model/sidebar-view"
 import type { AppViewEntry } from "../../model/app-view"
+import { useKeptApps } from "./kept-apps"
 import {
   AppContent,
   PaneViews,
@@ -57,6 +62,7 @@ export function useSidebarViewState(
    * Tasks for work passes, so what it brings is never left under the panel.
    */
   dockPanel: () => void,
+  libraryPlace?: (at?: LibraryOpening) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
@@ -65,7 +71,12 @@ export function useSidebarViewState(
   // moment it is sent, not a commit later.
   const sent = useRef(state)
   const dispatch = useCallback(
-    (event: SidebarViewEvent) => {
+    (asked: SidebarViewEvent) => {
+      const elsewhere =
+        libraryPlace !== undefined && asked.type === "showLibrary"
+          ? () => libraryPlace(asked.at)
+          : null
+      const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
         event.type === "workspaceMoved" &&
@@ -75,19 +86,23 @@ export function useSidebarViewState(
         dockPanel()
       sent.current = next
       dispatchView(event)
+      elsewhere?.()
     },
-    [dockPanel],
+    [dockPanel, libraryPlace],
   )
   useEffect(() => {
     if (!places) return
-    const held = store.getState()
+    let held = store.getState()
     return store.subscribe(() => {
       const now = store.getState()
+      const before = held
+      held = now
       if (
-        selectInFront(now) !== selectInFront(held) ||
-        projectChosen(now.workspace, held.workspace) ||
-        !sameContent(now.workspace.content, held.workspace.content) ||
-        selectChannelCreation(now) !== selectChannelCreation(held)
+        (selectInFront(now) !== selectInFront(before) &&
+          !chatInFrontWent(now.workspace, before.workspace)) ||
+        projectChosen(now.workspace, before.workspace) ||
+        !sameContent(now.workspace.content, before.workspace.content) ||
+        selectChannelCreation(now) !== selectChannelCreation(before)
       )
         dispatch({ type: "workspaceMoved" })
     })
@@ -97,8 +112,16 @@ export function useSidebarViewState(
       const place = placeToOpen(event)
       if (place) dispatch({ type: "pick", place })
     }
+    const showLibrary = (event: Event) => {
+      const at = libraryToOpen(event)
+      if (at) dispatch({ type: "showLibrary", at: { ...at } })
+    }
     window.addEventListener(openPlaceEventName, open)
-    return () => window.removeEventListener(openPlaceEventName, open)
+    window.addEventListener(openLibraryEventName, showLibrary)
+    return () => {
+      window.removeEventListener(openPlaceEventName, open)
+      window.removeEventListener(openLibraryEventName, showLibrary)
+    }
   }, [dispatch])
   return useMemo(() => ({ state, dispatch }), [state, dispatch])
 }
@@ -308,25 +331,9 @@ export function PlaceView() {
   const views = useContext(PlaceContent)
   const appView = useAppContent()
   const mountedAppIds = useContext(MountedAppIds)
-  const [keptApps, setKeptApps] = useState<readonly string[]>([])
-  const activeAppId = view?.state.view === "app" ? view.state.appId : undefined
-
-  useEffect(() => {
-    if (!activeAppId) return
-    setKeptApps((prev) => (prev.includes(activeAppId) ? prev : [...prev, activeAppId]))
-  }, [activeAppId])
-
-  useEffect(() => {
-    if (mountedAppIds === undefined) return
-    const allowed = new Set(mountedAppIds)
-    setKeptApps((prev) => {
-      const next = prev.filter((id) => allowed.has(id))
-      return next.length === prev.length ? prev : next
-    })
-  }, [mountedAppIds])
-
-  const liveApps =
-    activeAppId && !keptApps.includes(activeAppId) ? [...keptApps, activeAppId] : keptApps
+  const activeAppId =
+    view?.state.view === "app" ? (view.state.appId ?? undefined) : undefined
+  const liveApps = useKeptApps(activeAppId, mountedAppIds)
 
   const activePlace =
     view?.state.view === "shared" ? (

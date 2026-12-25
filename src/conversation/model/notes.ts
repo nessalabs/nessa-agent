@@ -18,16 +18,12 @@ export type Note = {
    * `retired` will be given to none, for `retiredReason`.
    */
   deliveryState: "recorded" | "pending" | "assigned" | "retired"
-  /**
-   * Why no turn will take it. The view carries it exactly when the note is
-   * `retired`: the client refuses one that does not (`conversation-api.test.ts`).
-   */
   retiredReason?: "expired" | "permission_lost" | "withdrawn"
   /**
    * The last turn the conversation had accepted when the note was left, so it
    * is shown after that turn; absent when it was left before any turn.
    */
-  afterExecutionId?: string
+  afterTurnId?: string
 }
 
 /** Who left a note, and from which surface. */
@@ -46,7 +42,7 @@ export type NoteAuthor = {
 }
 
 /** Where each note is shown in a transcript (`placeNotes`). */
-export type NotePlacement<N extends Pick<Note, "afterExecutionId">> = {
+export type NotePlacement<N extends Pick<Note, "afterTurnId">> = {
   /**
    * Before the first turn shown: left before any turn, or after a turn the
    * bounded view left out, which is older than every turn it keeps.
@@ -79,7 +75,7 @@ export type NotePlacement<N extends Pick<Note, "afterExecutionId">> = {
  * The one rule for every transcript that shows them, so the panel and the
  * desktop window cannot place the same note in two different places.
  */
-export function placeNotes<N extends Pick<Note, "afterExecutionId">>(
+export function placeNotes<N extends Pick<Note, "afterTurnId">>(
   notes: readonly N[],
   shownExecutionIds: Iterable<string>,
   /**
@@ -96,15 +92,15 @@ export function placeNotes<N extends Pick<Note, "afterExecutionId">>(
     byWaiting: new Map(),
   }
   for (const note of notes) {
-    if (note.afterExecutionId === undefined) placement.before.push(note)
-    else if (shown.has(note.afterExecutionId))
-      placement.byExecution.set(note.afterExecutionId, [
-        ...(placement.byExecution.get(note.afterExecutionId) ?? []),
+    if (note.afterTurnId === undefined) placement.before.push(note)
+    else if (shown.has(note.afterTurnId))
+      placement.byExecution.set(note.afterTurnId, [
+        ...(placement.byExecution.get(note.afterTurnId) ?? []),
         note,
       ])
-    else if (waiting.has(note.afterExecutionId))
-      placement.byWaiting.set(note.afterExecutionId, [
-        ...(placement.byWaiting.get(note.afterExecutionId) ?? []),
+    else if (waiting.has(note.afterTurnId))
+      placement.byWaiting.set(note.afterTurnId, [
+        ...(placement.byWaiting.get(note.afterTurnId) ?? []),
         note,
       ])
     else placement.before.push(note)
@@ -132,7 +128,7 @@ export function noteAuthorLabel(
   return [
     `Note left by ${noteAuthors[author.kind]}`,
     ` in chat `,
-    { name: author.agent.conversationId },
+    { name: author.agent.sessionId },
     ", from ",
     { name: author.surface },
   ]

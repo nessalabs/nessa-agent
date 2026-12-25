@@ -11,8 +11,8 @@ summary: Kiro ships agents of its own (kiro_default, kiro_planner, kiro_guide),
   refused, never substituted, when Kiro does not offer it or moves off it.
 sources:
   - docs/state/tla/services/gateway/HarnessAgentChoice.tla
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/kiro/sessions/profile.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
+  - crates/nessa-acp/src/vendors/kiro/sessions/profile.rs
+  - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-server/src/composition/keyed_profile.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - catalog/models.json
@@ -40,7 +40,7 @@ model:
       out the report is kept for its answer, once settled any agent but the
       recorded one fails the session.
     RequestChange: The person picks another Kiro agent mid-chat
-      (conversation.setModel); the binding sends session/set_mode for it.
+      (sessions.setModel); the binding sends session/set_mode for it.
     ChangeAcknowledged: Kiro answers the change; the record moves to the new agent
       unless Kiro reported another one since the request, which fails the session.
     ChangeUncertain: The change's answer is lost; the session is failed rather than

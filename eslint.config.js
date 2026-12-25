@@ -3,6 +3,8 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+import { clientEntrance } from "./scripts/eslint/client-entrance.mjs"
+import { clientLayers } from "./scripts/eslint/client-layers.mjs"
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
 import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
@@ -13,6 +15,8 @@ import { oneSurface } from "./scripts/eslint/one-surface.mjs"
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
   rules: {
+    "client-entrance": clientEntrance,
+    "client-layers": clientLayers,
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
@@ -37,8 +41,8 @@ const markdownSeam = [
   },
   {
     selector:
-      "JSXOpeningElement[name.name='DocumentEditor']:not(:has(> JSXAttribute[name.name='renderImage']))",
-    message: `Give DocumentEditor renderImage={agentDocumentImage}: ${drawnByAgentMarkdown}`,
+      "JSXOpeningElement[name.name=/^(Live)?DocumentEditor$/]:not(:has(> JSXAttribute[name.name='renderImage']))",
+    message: `Give a document editor renderImage={agentDocumentImage}: ${drawnByAgentMarkdown}`,
   },
 ]
 
@@ -358,6 +362,19 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ["packages/nessa-client/src/**/*.{ts,tsx,mts,cts}"],
+    ignores: ["**/*.test.*", "packages/nessa-client/src/generated/**"],
+    linterOptions: { noInlineConfig: true },
+    languageOptions: { parser: tseslint.parser },
+    plugins: { nessa },
+    rules: { "nessa/client-layers": "error" },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,cts,js,mjs}"],
+    plugins: { nessa },
+    rules: { "nessa/client-entrance": "error" },
   },
   {
     // An answer's keys are the product schema's (#1559): the generated shapes

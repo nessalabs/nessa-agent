@@ -205,7 +205,7 @@ and the follower's relay in the one after.
 | --- | --- | --- |
 | `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway/src/env/namespace_lock.rs`) | yes |
 | `Expire` | the lease row's deadline, kept by the database's own clock; the core never compares clocks | yes |
-| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
+| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-session-store/src/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
 | `Write` in one commit (`WholeWritesReplayed`) | a chat save's unit and its completion reach the records store as one `append_batch` (`save_batch.rs`); SQLite and Postgres each commit that batch in one transaction (event-stream `SqliteStore::append_batch`, `PostgresStore::append_batch`). Before this, Postgres committed each event alone, so a leader killed between them left a save only it could finish, and its successor refused that chat (`leaderKill`). A save larger than one batch still spans commits, on either engine; the next writer's replay completes the sealed units of a save left open ([save takeover](../sdk/save-takeover.md)) | P2-3 |
@@ -383,9 +383,13 @@ replica pair ([deployment leader rules](../../../../design/features/gateway/depl
   the counter durably above a store's existing fence before any grant is
   made. `RecordStorage::stored_fence` reads that fence without raising it or
   creating anything, and a missing store counts as fence 0.
+  `SqlStore::sqlite_fence` does the same for the local SQL stores. It opens
+  them for writing, because a gateway killed part way through a write leaves
+  a journal that SQLite undoes on the next open and a read-only open refuses.
   Beside it, `deployment.incarnation` holds the store incarnation of the
-  local term: written once when absent and again only by an accepted
-  restore, so a restart keeps it and raises the epoch.
+  local term: written once when absent and again only by a restore,
+  when it is accepted and before it replaces the first database, or by a host
+  update that puts its copy back. So a restart keeps it and raises the epoch.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
 

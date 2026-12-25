@@ -1,13 +1,13 @@
 //! Correlated native model choices. The SDK owns native application evidence;
 //! this journal owns the matching committed conversation selection.
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::view::ConversationModelChangeEffect;
-use nessa_protocol::{agents::AgentId, product_contract::generated::ConversationErrorCode};
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::ConversationModelChangeEffect;
+use nessa_types::agents::AgentId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationModelSelection {
@@ -46,7 +46,7 @@ pub struct ConversationModelRequest {
     pub initiator_principal_id: PrincipalId,
     pub initiator_surface_id: String,
     pub agent: AgentId,
-    pub terminal_failure_code: Option<ConversationErrorCode>,
+    pub terminal_failure_code: Option<SessionErrorCode>,
     pub recovery: Option<ModelRecovery>,
     pub prior_identity: ProviderIdentity,
     pub requested_identity: ProviderIdentity,

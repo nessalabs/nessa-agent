@@ -398,7 +398,7 @@ mod tests {
         let store = MemoryTenancy::new();
         put(&store, "acme", TenancyState::Serving, 3).await;
         let front = front(&store).await;
-        let request = "GET /session HTTP/1.1\r\nHost: acme.cell.test\r\nX-Trace: 1\r\n\r\n";
+        let request = "GET /connection HTTP/1.1\r\nHost: acme.cell.test\r\nX-Trace: 1\r\n\r\n";
         let reply = ask(front, request).await;
         assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
         assert!(reply.ends_with(request), "{reply}");
@@ -440,10 +440,10 @@ mod tests {
     #[test]
     fn spec_cellfront_001_a_head_names_its_host_and_path() {
         assert_eq!(
-            head("GET /session?x=1 HTTP/1.1\r\nUser-Agent: a b\r\nHOST: Acme.Example.com \r\n\r\nbody"),
+            head("GET /connection?x=1 HTTP/1.1\r\nUser-Agent: a b\r\nHOST: Acme.Example.com \r\n\r\nbody"),
             Ok(Head {
                 host: "acme.example.com".into(),
-                path: "/session".into()
+                path: "/connection".into()
             })
         );
         assert_eq!(

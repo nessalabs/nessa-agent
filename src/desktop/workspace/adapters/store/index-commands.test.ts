@@ -1,5 +1,5 @@
 /** The index commands: loading, a read overtaken, following, marking read, and a resync. */
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
@@ -278,13 +278,13 @@ describe("following the source", () => {
     const offered = () => gatewayModels(store.getState().workspace, LOCAL_GATEWAY_ID)
     const heard = vi.fn()
     const unheard = store.subscribe(() => heard(offered()))
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     expect(heard).toHaveBeenLastCalledWith([])
-    learnAgents(described as AgentsDescribeResult)
+    learnAgents(described as AgentsListDetailsResult)
     expect(heard.mock.lastCall?.[0]).not.toEqual([])
     stop()
     heard.mockClear()
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     expect(heard).not.toHaveBeenCalled()
     unheard()
   })

@@ -3,7 +3,7 @@ use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
     application::{
         pairing::{OwnerDecision, PairingStore, PrivateKeyMaterial, VerifiedIntroduction},
-        ports::{Clock, PortFuture},
+        ports::PortFuture,
     },
     domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, PairingPhase, TerminalCause},
 };
@@ -16,8 +16,8 @@ use nessa_device_pairing::{
 };
 use nessa_protocol::pairing::{
     wire::{
-        decode_reply, encode_request, AccountIntroduction, NativePairingReply,
-        NativePairingRequest, NativePairingStatus,
+        decode_reply, encode_request, NativePairingReply, NativePairingRequest,
+        NativePairingStatus, PhoneOnListIntroduction,
     },
     EnrollmentChannel, NativeFrameError,
 };
@@ -34,28 +34,24 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 pub struct Verifier {
     pub refusal: Mutex<Option<IntroductionRefusal>>,
-    pub calls: Mutex<Vec<(DeviceKey, [u8; 32], u64)>>,
+    pub calls: Mutex<Vec<(DeviceKey, [u8; 32])>>,
 }
 impl IntroductionVerifier for Verifier {
     fn verify<'a>(
         &'a self,
-        wire: &'a AccountIntroduction,
+        introduction: &'a PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal> {
         Box::pin(async move {
-            self.calls
-                .lock()
-                .unwrap()
-                .push((device_key, gateway_key, now_ms));
+            self.calls.lock().unwrap().push((device_key, gateway_key));
             match *self.refusal.lock().unwrap() {
                 Some(refusal) => Err(refusal),
                 None => Ok(VerifiedIntroduction::new(
-                    wire.phone_key,
-                    wire.device_name.clone(),
-                    wire.platform.clone(),
-                    wire.attempt,
+                    [introduction.signature[0]; 32],
+                    introduction.device_name.clone(),
+                    introduction.platform.clone(),
+                    introduction.attempt,
                     [7; 32],
                 )),
             }
@@ -83,15 +79,16 @@ impl IntroductionAudit for Audit {
     }
 }
 
-pub fn wire(phone: u8, attempt: u8) -> AccountIntroduction {
-    AccountIntroduction {
+pub fn wire(phone: u8, attempt: u8) -> PhoneOnListIntroduction {
+    PhoneOnListIntroduction {
         attempt: AttemptId::new([attempt; AttemptId::LENGTH]),
-        phone_token: "phone-token".into(),
-        phone_key: [phone; 32],
+        account: "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1".into(),
+        device: "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1".into(),
+        sign_in: "sign_in_1".into(),
         device_name: "Ada’s iPhone".into(),
         platform: "ios".into(),
         issued_at_ms: NOW_MS,
-        signature: [0; 64],
+        signature: [phone; 64],
     }
 }
 
@@ -113,14 +110,16 @@ pub fn introduce_on(
     stream: TcpStream,
     pin: [u8; 44],
     seed: u8,
-    introduction: AccountIntroduction,
+    introduction: PhoneOnListIntroduction,
 ) -> Result<NativePairingReply, NativeFrameError> {
     let identity = phone(seed);
     let transport = NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin))
         .map_err(|_| NativeFrameError::Io(std::io::ErrorKind::ConnectionRefused))?;
     let mut channel = EnrollmentChannel::new(transport);
     channel
-        .send_envelope(&encode_request(&NativePairingRequest::Introduce(introduction)).unwrap())
+        .send_envelope(
+            &encode_request(&NativePairingRequest::IntroduceDevice(introduction)).unwrap(),
+        )
         .unwrap();
     channel
         .receive_envelope()
@@ -130,7 +129,7 @@ pub fn introduce_on(
 async fn introduce(
     fixture: &Fixture,
     seed: u8,
-    introduction: AccountIntroduction,
+    introduction: PhoneOnListIntroduction,
 ) -> (
     Result<NativePairingReply, NativeFrameError>,
     Result<(), NativeConnectionError>,
@@ -170,11 +169,7 @@ async fn spec_ndev_032_an_introduction_on_native_tls_claims_for_the_proved_key()
     let proved = phone(0x51).device_key();
     assert_eq!(
         verifier.calls.lock().unwrap().as_slice(),
-        &[(
-            proved,
-            fixture.gateway.identity().public_key(),
-            fixture.time.unix_milliseconds()
-        )]
+        &[(proved, fixture.gateway.identity().public_key())]
     );
     let record = fixture.registry.read_pairing(public.invitation()).unwrap();
     assert_eq!(record.phase(), PairingPhase::Claimed);

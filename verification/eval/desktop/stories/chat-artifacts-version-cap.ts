@@ -8,14 +8,18 @@ import {
   openChat,
   revise,
   runTurn,
-  openArtifactInWindow,
+  openArtifactWithoutLiveText,
 } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 const MAX_VERSIONS: number = JSON.parse(
   readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
 ).$defs.ArtifactVersion.maximum
+
+const NAME = `${"log-".repeat(60)}.md`
+const TITLE = "Log ".repeat(60).trim()
 
 export default story(
   {
@@ -25,7 +29,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -38,22 +42,33 @@ export default story(
       world.agent("codex"),
       chat,
       "publish the log",
-      [writeFile("outputs/log.md", "# Log\n\n1\n"), publish("outputs/log.md")],
+      [writeFile(`outputs/${NAME}`, `# ${TITLE}\n\n1\n`), publish(`outputs/${NAME}`)],
       "published",
       abort,
     )
-    const [log] = await artifactsNamed(owner, chat, "log.md")
+    const [log] = await artifactsNamed(owner, chat, NAME)
     assert.ok(log)
     for (let version = 1; version < MAX_VERSIONS; version += 1) {
-      await revise(owner, chat, log.artifactId, version, `# Log\n\n${version + 1}\n`)
+      await revise(owner, chat, log.artifactId, version, `# ${TITLE}\n\n${version + 1}\n`)
     }
     assert.equal(
-      await refusal(revise(owner, chat, log.artifactId, MAX_VERSIONS, "# Log\n\nmore\n")),
-      "version_cap",
+      await refusal(
+        revise(owner, chat, log.artifactId, MAX_VERSIONS, `# ${TITLE}\n\nmore\n`),
+      ),
+      "version_limit_reached",
+    )
+    const { versions } = await everyVersion(owner, {
+      sessionId: chat,
+      artifactId: log.artifactId,
+    })
+    assert.deepEqual(
+      versions.map(({ version }) => version),
+      Array.from({ length: MAX_VERSIONS }, (_, index) => index + 1),
+      "every version is read once, in order",
     )
     const window = await people.owner.window("chromium")
     const page = window.page
-    await openArtifactInWindow(page, chat, "log.md", abort)
+    await openArtifactWithoutLiveText(page, chat, NAME, abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
     await artifact

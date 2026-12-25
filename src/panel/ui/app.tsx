@@ -152,12 +152,12 @@ export function App({
   const asks = useOwnerAsks()
   const choices = useConversationChoices(chat.gatewayAvailable, followConversationChoices)
   const selectedAgent =
-    choices?.catalog.agents.find(
+    choices?.catalog.items.find(
       (agent) => agent.agent === chat.active.selection?.agent,
     ) ??
     (!chat.active.selection && !chat.active.serverConversationId
-      ? (choices?.catalog.agents.find((agent) => agent.agent === choices.chosenAgent) ??
-        choices?.catalog.agents.find(
+      ? (choices?.catalog.items.find((agent) => agent.agent === choices.chosenAgent) ??
+        choices?.catalog.items.find(
           (agent) => agent.agent === choices.catalog.defaultAgent,
         ))
       : undefined)
@@ -179,11 +179,8 @@ export function App({
     setSelection: chat.setSelection,
   })
   const selection = chat.active.selection
-  const modelValue = chat.active.remote?.runtime
-    ? {
-        agent: chat.active.remote.runtime.agent,
-        model: chat.active.remote.runtime.model,
-      }
+  const modelValue = chat.active.remote
+    ? { agent: chat.active.remote.agent, model: chat.active.remote.model }
     : selection
       ? { agent: selection.agent, model: selection.model }
       : !chat.active.serverConversationId && selectedAgent && selectedModel
@@ -402,6 +399,13 @@ export function App({
     [],
   )
 
+  const answerRef = React.useRef(chat.answer)
+  answerRef.current = chat.answer
+  const handleSendAgain = React.useCallback(
+    (words: string) => void answerRef.current(textContent(words)),
+    [],
+  )
+
   const generating = chat.active.phase !== "idle"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
@@ -604,6 +608,7 @@ export function App({
                   onProviderSignIn={onProviderSignIn}
                   canSignInToProvider={canSignInToProvider}
                   onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
+                  onSendAgain={handleSendAgain}
                 />
 
                 {attachments.viewed && (

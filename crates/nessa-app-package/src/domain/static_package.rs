@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nessa_apps_core::source::AppSource;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
 use super::command::{validate_commands, AppCommand, CommandDeclaration};
@@ -106,7 +106,7 @@ pub struct PackageManifest {
     entrypoint: String,
     icon: Option<String>,
     server: Option<AppServer>,
-    requested_capabilities: BTreeSet<AppRight>,
+    requested_capabilities: BTreeSet<PluginRight>,
     desktop: BTreeSet<DesktopRequest>,
     views: Vec<AppView>,
     commands: Vec<AppCommand>,
@@ -148,7 +148,7 @@ impl PackageManifest {
     }
 
     /// The capabilities the package declares it would like to use.
-    pub fn requested_capabilities(&self) -> &BTreeSet<AppRight> {
+    pub fn requested_capabilities(&self) -> &BTreeSet<PluginRight> {
         &self.requested_capabilities
     }
 
@@ -175,6 +175,12 @@ impl PackageManifest {
 
     pub fn source(&self) -> Option<&AppSource> {
         self.source.as_ref()
+    }
+
+    pub fn declared(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.assets
+            .iter()
+            .map(|(path, asset)| (path.as_str(), asset.size_bytes))
     }
 
     pub fn digest(&self) -> String {
@@ -291,7 +297,8 @@ pub(crate) fn validate_declarations(
     }
     let mut requested_capabilities = BTreeSet::new();
     for name in &input.requested_capabilities {
-        let capability = AppRight::named(name).ok_or(PackageError::InvalidRequestedCapabilities)?;
+        let capability =
+            PluginRight::named(name).ok_or(PackageError::InvalidRequestedCapabilities)?;
         if !requested_capabilities.insert(capability) {
             return Err(PackageError::InvalidRequestedCapabilities);
         }

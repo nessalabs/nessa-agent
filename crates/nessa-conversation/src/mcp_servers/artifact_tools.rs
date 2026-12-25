@@ -1,15 +1,15 @@
 use crate::application::{
-    AgentToolRequest, AgentToolSource, ArtifactsPage, CommentReader, ConversationService,
-    ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-};
-use crate::domain::{
-    ArtifactCommentLimits, ArtifactEdit, ArtifactEdits, CommentAuthor, CommentAuthorKind,
-    CommentId, CommentReply, CommentText,
+    AgentToolRequest, AgentToolSource, ArtifactReach, ArtifactsPage, CommentReader,
+    ConversationService, ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL,
+    LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
 use crate::mcp_servers::owner_ask::{parse, supplied};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactRecord};
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_artifacts::domain::{
+    ArtifactCommentLimits, CommentAuthor, CommentAuthorKind, CommentId, CommentReply, CommentText,
+};
+use nessa_conversation_core::ConversationId;
+use nessa_docs_core::edits::{TextEdit, MAX_EDITS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -52,7 +52,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "artifactId": identity("The artifact, as publish_file or the person's message named it."),
-                    "version": {"type": "integer", "minimum": 1, "maximum": ArtifactRecord::MAX_VERSIONS, "description": "The version to read. Leave it out for the newest, then name the version it answered for the next pages."},
+                    "version": {"type": "integer", "minimum": 1, "maximum": nessa_artifacts::domain::MAX_VERSIONS, "description": "The version to read. Leave it out for the newest, then name the version it answered for the next pages."},
                     "offset": {"type": "integer", "minimum": 0, "description": "The byte to start at: 0, or the next of the previous answer."},
                 },
                 "required": ["artifactId"],
@@ -62,7 +62,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": EDIT_ARTIFACT_TOOL,
-            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the newest version, so the person's changes stay; read the document again after a refusal. When you make the change for a comment thread you were asked from, pass its commentId: the new version is shown in that thread as made for it. Answers artifactId and the new version. Refused: not_a_document (its newest version is not markdown or HTML), comment_target_gone (the thread named was removed), lease_ended (your turn ended).",
+            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the document as it is now, so what people typed stays, also while they type; read the document again after a refusal. When you make the change for a comment thread you were asked from, pass its commentId: the new version is shown in that thread as made for it. Answers artifactId and the new version. Refused: not_a_document (its newest version is not markdown or HTML), comment_target_gone (the thread named was removed), lease_ended (your turn ended).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -70,7 +70,7 @@ pub(super) fn definitions() -> Vec<Value> {
                     "edits": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": ArtifactEdits::MAX_EDITS,
+                        "maxItems": MAX_EDITS,
                         "items": {
                             "type": "object",
                             "properties": {
@@ -230,7 +230,7 @@ pub(super) async fn run(
             let edits = edit
                 .edits
                 .into_iter()
-                .map(|pair| ArtifactEdit {
+                .map(|pair| TextEdit {
                     old: pair.old,
                     new: pair.new,
                 })
@@ -443,9 +443,8 @@ async fn list_comments(
         let thread = comment(thread)?;
         let page = service
             .artifact_replies(
-                conversation,
+                ArtifactReach::Chat(conversation, CommentReader::Checked),
                 admitted.caller(),
-                CommentReader::Checked,
                 id,
                 thread,
                 list.before.unwrap_or(ArtifactCommentLimits::PAST_NEWEST),
@@ -486,9 +485,8 @@ async fn list_comments(
     }
     let view = service
         .artifact_comments(
-            conversation,
+            ArtifactReach::Chat(conversation, CommentReader::Checked),
             admitted.caller(),
-            CommentReader::Checked,
             id,
             list.cursor,
         )

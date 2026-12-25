@@ -8,7 +8,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "pages-while-writes-land",
-    needs: ["world.local", "agent.mock", "artifact.library"],
+    needs: ["world.local", "agent.mock", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -46,7 +46,7 @@ export default story(
 
     const first = await libraryPage(owner, { limit: 1 })
     assert.deepEqual(
-      first.rows.map((row) => row.name),
+      first.items.map((row) => row.name),
       ["c.md"],
     )
     assert.ok(first.next, "a full page names where the next starts")
@@ -71,15 +71,15 @@ export default story(
       "the revise and the new publish to be listed",
     )
 
-    const walked = [...first.rows]
+    const walked = [...first.items]
     let next: Awaited<ReturnType<typeof libraryPage>>["next"] = first.next
     while (next) {
-      const page = await owner.artifacts.library({
+      const page = await owner.artifacts.list({
         sort: "newest",
         limit: 1,
-        cursor: next,
+        after: next,
       })
-      walked.push(...page.rows)
+      walked.push(...page.items)
       next = page.next
     }
     assert.deepEqual(

@@ -9,12 +9,14 @@ import {
   DropdownMenuSeparator,
 } from "@nessa-ui/react/dropdown-menu"
 import { openView, setArtifactChoices } from "../../adapters/store/commands"
-import { useMarkOpened } from "./use-artifact"
+import { useArtifactKey, useMarkOpened } from "./use-artifact"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
+import { parseQualifiedId } from "../../model/gateway-id"
 import type { ArtifactChoices, ChatView } from "../../model/chat-details"
 import type { ViewFrame } from "../chat-views/view-frame"
+import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "../chat-views/outputs-menu"
 import { ArtifactDocument } from "./artifact-document"
 import "./artifacts.css"
@@ -30,7 +32,9 @@ export function ArtifactFocus({
 }) {
   const { sessionId, artifactId } = view
   const dispatch = useWorkspaceDispatch()
-  useMarkOpened(sessionId, artifactId)
+  const { gatewayId } = parseQualifiedId(sessionId)
+  const artifact = useArtifactKey({ gatewayId, artifactId, sessionId })
+  useMarkOpened(artifact)
   const published = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.published,
   )
@@ -38,7 +42,7 @@ export function ArtifactFocus({
     () => published?.find((part) => part.artifactId === artifactId),
     [published, artifactId],
   )
-  const held = useWorkspaceSelector(
+  const isListed = useWorkspaceSelector(
     (state) => selectSession(state, sessionId) !== undefined,
   )
   const [width, setWidth] = artifactPageWidth.usePreference()
@@ -46,13 +50,18 @@ export function ArtifactFocus({
     (choices: Partial<ArtifactChoices>) => dispatch(setArtifactChoices(choices)),
     [dispatch],
   )
-  const { menu, dialogs } = useOutputsMenu({ sessionId, file, refresh: held })
+  const { menu, dialogs } = useOutputsMenu({
+    gatewayId,
+    sessionId,
+    file,
+    refresh: isListed,
+  })
   return (
     <>
       <ArtifactDocument
         key={`${sessionId}\n${artifactId}`}
-        sessionId={sessionId}
-        artifactId={artifactId}
+        artifact={artifact}
+        chat={sessionId}
         file={file}
         choices={view.artifact}
         onChoices={onChoices}
@@ -71,7 +80,7 @@ export function ArtifactFocus({
             data-artifact-mode={view.artifact.mode}
             data-artifact-width={kind === "document" ? width : undefined}
             menu={
-              kind !== "document" && !held ? undefined : (
+              kind !== "document" && !isListed && !menu ? undefined : (
                 <>
                   {kind === "document" ? (
                     <>
@@ -97,10 +106,10 @@ export function ArtifactFocus({
                           Wide
                         </DropdownMenuRadioItem>
                       </DropdownMenuRadioGroup>
-                      {held ? <DropdownMenuSeparator /> : null}
+                      {isListed || menu ? <DropdownMenuSeparator /> : null}
                     </>
                   ) : null}
-                  {held ? (
+                  {isListed ? (
                     <DropdownMenuItem
                       onSelect={() =>
                         void dispatch(
@@ -116,7 +125,7 @@ export function ArtifactFocus({
                       Show in Outputs
                     </DropdownMenuItem>
                   ) : null}
-                  {menu}
+                  <DropdownMenuItems>{menu}</DropdownMenuItems>
                 </>
               )
             }

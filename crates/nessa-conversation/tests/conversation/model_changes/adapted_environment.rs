@@ -4,17 +4,20 @@ use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
     LeaseHold, LeaseRelease, LeaseScope,
 };
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
-use nessa_sdk::application::agent_execution::providers::{
-    AgentProvider, ApprovalMode, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
-};
-use nessa_sdk::application::agent_execution::traces::LocalTraceStore;
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
 };
-use nessa_sdk::domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_sdk::domain::model_metadata::value_objects::EffortLevel;
+use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_ports::agent_execution::providers::{
+    AgentProvider, ApprovalMode, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
+};
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
+use nessa_session_view::domain::ConversationModelId;
 use std::sync::atomic::AtomicUsize;
+use uuid::Uuid;
 
 struct AdaptedProvider(Arc<dyn AgentProvider>);
 impl AgentProvider for AdaptedProvider {
@@ -152,7 +155,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
     assert_eq!(request.requested_identity.context(), "adapted:test");
     assert_ne!(request.requested_identity.context(), "test");
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let native = snapshot.model_change.unwrap();
     assert_eq!(native.change().before(), &request.prior_identity);
     assert_eq!(native.change().after(), &request.requested_identity);
@@ -220,7 +223,7 @@ async fn adapted_handoffs_bind_the_executable_target() {
             assert_eq!(native.requested_identity, bound);
         }
         let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         assert_eq!(history.provider, bound);
         assert_eq!(history.handoffs.len(), 1);
         assert_eq!(opens.load(Ordering::SeqCst), 2);

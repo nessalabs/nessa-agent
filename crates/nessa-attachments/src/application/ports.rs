@@ -1,7 +1,7 @@
 use crate::domain::{Attachment, Caller, Hold, HoldState, ImageModel, RetiredFrom, UploadTicket};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::{agent_execution::leases::LeaseId, common::value_objects::Sha256Digest};
+use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin};
 
 /// A boxed port future with a typed failure.
@@ -253,14 +253,14 @@ pub trait StagedUpload: Send {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReleaseScope<'a> {
-    AllBut(&'a [Attachment]),
+    All,
     Only(&'a Attachment),
 }
 
 impl ReleaseScope<'_> {
     pub fn covers(&self, file: &Attachment) -> bool {
         match self {
-            Self::AllBut(kept) => !kept.contains(file),
+            Self::All => true,
             Self::Only(only) => *only == file,
         }
     }
@@ -271,14 +271,6 @@ pub trait AttachmentStore: Send + Sync {
     /// Whether the conversation keeps exactly this stored file, usably, bytes
     /// included. A pending hold does not count.
     fn holds<'a>(
-        &'a self,
-        organization_id: &'a OrganizationId,
-        conversation_id: &'a ConversationId,
-        stored: &'a Attachment,
-    ) -> PortFuture<'a, bool, StoreUnavailable>;
-    /// Whether a hold of the conversation on exactly this file still stands,
-    /// kept or still pending: one that no release or revert has retired.
-    fn stands<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
@@ -436,9 +428,7 @@ pub enum ReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
-    /// The verified caller unpublished one file the conversation held.
-    FileUnpublished,
-    RevisionRefused,
+    RevisionSettled,
 }
 
 /// The verified request behind a release.
@@ -482,10 +472,6 @@ pub enum RevertCause {
     /// Kept apart from a deletion, which leaves a tombstone saying who and
     /// when; this says only that ownership could not be found.
     ConversationNotFound,
-    /// A published file held under its lease that its conversation would
-    /// not record: the lease had begun ending, or the conversation had no
-    /// room left. Taken back as soon as it was refused.
-    NotRecorded,
 }
 
 /// One consequential transition. Each variant carries the whole value it
@@ -529,17 +515,6 @@ pub enum AttachmentAuditRecord {
         was: HoldState,
         release: ReleaseEvidence,
     },
-    /// A file an environment published under a lease arrived at a file the
-    /// conversation already keeps. Nothing was read; `hold` is unchanged.
-    AlreadyPublished {
-        published: PublishedFile,
-        hold: Hold,
-    },
-    /// A file an environment published under a lease became no hold.
-    PublishRejected {
-        published: PublishedFile,
-        reason: UploadRejection,
-    },
     /// Unheld bytes were removed after the original retirement.
     /// Carries its actual predecessor and release-or-reversal evidence.
     BlobRemoved { removed: RemovedBlob },
@@ -552,81 +527,6 @@ pub enum AttachmentAuditRecord {
 /// drops the call.
 pub trait AttachmentAudit: Send + Sync {
     fn record(&self, record: AttachmentAuditRecord) -> PortFuture<'_, (), AuditUnavailable>;
-}
-
-/// Asked once a published file is held, before anything says the
-/// conversation keeps it: whether the conversation recorded the file under
-/// its lease. `false`, and the hold is taken back, so a published file is
-/// recorded only once held and not kept without its record.
-pub type PublishRecord = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;
-
-/// One file an environment offered by digest under a lease, for the
-/// conversation that lease runs (issue #701). Built by the conversation
-/// context from the lease's own record: who asked for its work, and which
-/// lease it is. Nothing here was checked against the bytes yet.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PublishedFile {
-    organization_id: OrganizationId,
-    conversation_id: ConversationId,
-    file: Attachment,
-    caller: Caller,
-    lease: Box<str>,
-    offered_at_ms: u64,
-}
-impl PublishedFile {
-    /// `None` for a lease id no record could carry: one [`LeaseId::new`]
-    /// refuses.
-    pub fn new(
-        organization_id: OrganizationId,
-        conversation_id: ConversationId,
-        file: Attachment,
-        caller: Caller,
-        lease: &str,
-    ) -> Option<Self> {
-        LeaseId::new(lease).is_ok().then(|| Self {
-            organization_id,
-            conversation_id,
-            file,
-            caller,
-            lease: lease.into(),
-            offered_at_ms: 0,
-        })
-    }
-    /// The same offer, as offered at `now_ms`: stamped by the service that
-    /// keeps it, on its own clock.
-    pub(crate) fn offered_at(mut self, now_ms: u64) -> Self {
-        self.offered_at_ms = now_ms;
-        self
-    }
-    pub fn organization_id(&self) -> &OrganizationId {
-        &self.organization_id
-    }
-    pub fn conversation_id(&self) -> &ConversationId {
-        &self.conversation_id
-    }
-    /// What the environment said the file is.
-    pub fn file(&self) -> &Attachment {
-        &self.file
-    }
-    /// Who asked for the work the lease runs.
-    pub fn caller(&self) -> &Caller {
-        &self.caller
-    }
-    pub fn lease(&self) -> &str {
-        &self.lease
-    }
-    pub fn offered_at_ms(&self) -> u64 {
-        self.offered_at_ms
-    }
-}
-
-/// What keeping a published file found.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PublishKept {
-    /// Read, verified, and now held under the lease that published it.
-    Held(Attachment),
-    /// The conversation already kept exactly this file; nothing was read.
-    AlreadyHeld(Attachment),
 }
 
 /// The transfer ended early.

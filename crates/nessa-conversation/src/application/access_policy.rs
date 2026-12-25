@@ -39,17 +39,17 @@
 //! question and the write.
 use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
-use nessa_types::app_rights::AppRight;
+use nessa_types::agents::AgentId;
+use nessa_types::app_rights::PluginRight;
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -155,8 +155,14 @@ pub enum AccessAction {
     /// Read the bytes of a file the conversation holds.
     ArtifactRead,
     /// Delete a file the conversation's agent published.
-    ArtifactUnpublish,
+    ArtifactDelete,
+    ArtifactLink,
+    ArtifactUnlink,
     ArtifactRevise,
+    ArtifactEdit,
+    ArtifactArrange,
+    LibraryRead,
+    LibraryEdit,
     AttachmentKeep,
     ArtifactComment,
     /// Deliver a note a grant holder left.
@@ -196,6 +202,9 @@ pub enum AccessAction {
     AppRecordsChange,
     AppMachinesRead,
     AppMachinesUse,
+    WorkflowsRead,
+    WorkflowsChange,
+    WorkflowsStartDue,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -231,7 +240,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 75] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -252,8 +261,14 @@ impl AccessAction {
         Self::Unshare,
         Self::Shares,
         Self::ArtifactRead,
-        Self::ArtifactUnpublish,
+        Self::ArtifactDelete,
+        Self::ArtifactLink,
+        Self::ArtifactUnlink,
         Self::ArtifactRevise,
+        Self::ArtifactEdit,
+        Self::ArtifactArrange,
+        Self::LibraryRead,
+        Self::LibraryEdit,
         Self::AttachmentKeep,
         Self::ArtifactComment,
         Self::NoteDeliver,
@@ -274,6 +289,9 @@ impl AccessAction {
         Self::AppRecordsChange,
         Self::AppMachinesRead,
         Self::AppMachinesUse,
+        Self::WorkflowsRead,
+        Self::WorkflowsChange,
+        Self::WorkflowsStartDue,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -323,8 +341,14 @@ impl AccessAction {
             Self::Unshare => "conversation.unshare",
             Self::Shares => "conversation.shares",
             Self::ArtifactRead => "artifact.read",
-            Self::ArtifactUnpublish => "artifact.unpublish",
+            Self::ArtifactDelete => "artifact.delete",
+            Self::ArtifactLink => "artifact.link",
+            Self::ArtifactUnlink => "artifact.unlink",
             Self::ArtifactRevise => "artifact.revise",
+            Self::ArtifactEdit => "artifact.edit",
+            Self::ArtifactArrange => "artifact.arrange",
+            Self::LibraryRead => "library.read",
+            Self::LibraryEdit => "library.edit",
             Self::AttachmentKeep => "attachment.keep",
             Self::ArtifactComment => "artifact.comment",
             Self::NoteDeliver => "note.deliver",
@@ -345,6 +369,9 @@ impl AccessAction {
             Self::AppRecordsChange => "app.records.change",
             Self::AppMachinesRead => "app.machines.read",
             Self::AppMachinesUse => "app.machines.use",
+            Self::WorkflowsRead => "workflows.read",
+            Self::WorkflowsChange => "workflows.change",
+            Self::WorkflowsStartDue => "workflows.start_due",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -418,6 +445,14 @@ pub enum AccessResource<'a> {
         organization: &'a OrganizationId,
         owner: &'a PrincipalId,
         setting: Setting,
+    },
+    Artifact {
+        owner: &'a Owner,
+        app_namespace: &'a AppNamespace,
+    },
+    Library {
+        owner: &'a Owner,
+        app_namespace: &'a AppNamespace,
     },
     Profile {
         organization: &'a OrganizationId,
@@ -543,8 +578,8 @@ pub struct RequestShape<'a> {
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
-    pub app_holds: Option<&'a [AppRight]>,
-    pub app_needs: Option<AppRight>,
+    pub app_holds: Option<&'a [PluginRight]>,
+    pub app_needs: Option<PluginRight>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -698,6 +733,7 @@ impl AutoPickFact {
 pub struct ThreadAccess {
     pub asked: &'static str,
     pub current: &'static str,
+    pub elsewhere: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -809,6 +845,10 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     /// The decision for `ask`. Never an error: an evaluator that cannot
     /// decide logs why and answers [`AccessDenial::Unavailable`].
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
+
+    fn built_from(&self) -> &str {
+        ""
+    }
 }
 
 pub const HOSTED_REFUSALS: [&str; 2] = ["hosted.no_person_owner", "hosted.no_person_conversation"];

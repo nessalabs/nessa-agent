@@ -8,26 +8,25 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeaseRefusal};
 use nessa_agent_launch::protocol::{
     HelperAnswer, HelperRefusal, HelperRequest, MintRefusal, MintRequest, HELPER_VERSION,
 };
 use nessa_agent_launch::spec::{
     config_file, launch_spec, process_environment, LaunchAgent, Placeholder,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::{HarnessHost, HarnessLaunch, HarnessProcess};
 use nessa_conversation::application::{LeaseRelease, LocalTeamRuns, SandboxFuture, SandboxRun};
 use nessa_deployment::LeaseTerm;
 use nessa_model_egress::application::{local_workload, TurnRevocations, TurnTokenMint};
 use nessa_model_egress::domain::RunRef;
 use nessa_model_egress::LOCAL_DEPLOYMENT;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::providers::{
-    HarnessHost, HarnessLaunch, HarnessProcess,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseEndCause, LeaseRefusal};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 
+use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use crate::local_team::{GateEffect, TurnGate};
 use crate::sandbox_runner::{turn_claims, RunningTurnFacts, SandboxConversations};
 
@@ -51,6 +50,7 @@ pub struct LocalTeamParts {
     pub agent_homes: PathBuf,
     pub sockets: PathBuf,
     pub token_ttl: Duration,
+    pub programs: Arc<dyn LocalPrograms>,
 }
 
 pub struct LocalTeamHosts {
@@ -389,12 +389,13 @@ impl HarnessHost for LocalTeamHost {
             TOKEN_SOCKET_VARIABLE.to_owned(),
             self.socket.to_string_lossy().into_owned(),
         );
-        let process = crate::core::infrastructure::process::start(
-            here.executable.executable(),
-            &here.arguments,
-            &here.workspace,
-            environment.into_iter().collect(),
-        )?;
+        let environment: Vec<(String, String)> = environment.into_iter().collect();
+        let process = self.parts.programs.start(ProgramStart {
+            executable: here.executable.executable(),
+            arguments: &here.arguments,
+            workspace: &here.workspace,
+            environment: &environment,
+        })?;
         Ok(HarnessProcess {
             input: Box::new(GatedInput {
                 inner: process.input,
@@ -470,14 +471,14 @@ mod tests {
         TURN_FACTS_VERSION,
     };
     use nessa_agent_launch::spec::EgressProvider;
+    use nessa_agent_ports::agent_execution::providers::{
+        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
+        HereLaunch,
+    };
     use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef};
     use nessa_deployment::{Epoch, StoreIncarnation};
     use nessa_model_egress::application::{BudgetRefusal, EgressStoreError, MintError};
     use nessa_sandbox::application::EgressError;
-    use nessa_sdk::application::agent_execution::providers::{
-        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
-        HereLaunch,
-    };
     use tokio::io::AsyncReadExt;
     use tokio::net::UnixStream;
 
@@ -631,6 +632,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: sockets.clone(),
             token_ttl: Duration::from_secs(60),
+            programs: crate::core::local_programs::tests::supervised(),
         });
         assert!(hosts
             .open("chat-elsewhere", "claude")
@@ -701,6 +703,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: short.path().join("sockets"),
             token_ttl: Duration::from_secs(60),
+            programs: crate::core::local_programs::tests::supervised(),
         });
         let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
         let admits = Arc::new(AtomicUsize::new(0));

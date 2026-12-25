@@ -19,6 +19,7 @@ import {
   type AwsEmulatorHandle,
 } from "./harness.ts"
 import { decodeEc2UserData, parseXmlTag } from "./protocol.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 30_000
 
@@ -90,12 +91,12 @@ describe("AWS emulator end-to-end", () => {
 
         const admin = await gw.signInAdmin()
         for (const method of [
-          "org.keys",
-          "org.attestGateway",
-          "org.attestSession",
-          "share.offer",
-          "share.offerRevoke",
-          "share.offers",
+          "organization.listKeys",
+          "organization.attestGateway",
+          "organization.attestGuest",
+          "shareOffers.create",
+          "shareOffers.revoke",
+          "shareOffers.list",
         ]) {
           assert.ok(
             !admin.client.productSession.methods.includes(method),
@@ -150,11 +151,13 @@ describe("AWS emulator end-to-end", () => {
 
             const chatId = await waitFor(
               async () => {
-                const listed = await admin.client.conversation.list()
-                for (const row of listed.conversations) {
-                  const view = await admin.client.conversation.read(row.conversationId)
+                const listed = await admin.client.sessions.list()
+                for (const row of listed.items) {
+                  const view = await admin.client.sessions.get({
+                    sessionId: row.sessionId,
+                  })
                   if (view.messages.some((msg) => msg.userText === openingPrompt)) {
-                    return row.conversationId
+                    return row.sessionId
                   }
                 }
                 return null
@@ -166,25 +169,25 @@ describe("AWS emulator end-to-end", () => {
             assert.ok(chatId)
             assert.equal(await gw.settle(admin, chatId, openingPrompt), "completed")
 
-            const resource = { kind: "conversation" as const, id: chatId }
+            const resource = { kind: "session" as const, id: chatId }
             const bobKey = `person:${bob.principalId}`
             const carolKey = `person:${carol.principalId}`
 
-            const bobBeforeShare = await bob.client.conversation.list()
+            const bobBeforeShare = await bob.client.sessions.list()
             assert.ok(
-              !bobBeforeShare.conversations.some(
-                (each) => each.conversationId === chatId,
-              ),
+              !bobBeforeShare.items.some((each) => each.sessionId === chatId),
               "unshared chat is hidden from bob",
             )
             assert.equal(
-              await refusalCode(bob.client.conversation.read(chatId)),
-              "conversation_not_found",
+              await refusalCode(bob.client.sessions.get({ sessionId: chatId })),
+              "session_not_found",
               "bob cannot read an unshared chat",
             )
 
             await shareFromWindow(adminPage, chatId, bob.principalId, "read", abort)
-            const readShare = (await admin.client.shares.list(resource)).shares.find(
+            const readShare = (
+              await admin.client.sharing.listShares({ resource })
+            ).items.find(
               (each) =>
                 each.subject.kind === "person" && each.subject.id === bob.principalId,
             )
@@ -214,28 +217,30 @@ describe("AWS emulator end-to-end", () => {
             )
             assert.equal(
               await refusalCode(
-                bob.client.conversation.message(
-                  chatId,
-                  "Viewers should not be able to comment",
-                  "record_only",
+                bob.client.sessions.addNote(
+                  {
+                    sessionId: chatId,
+                    text: "Viewers should not be able to comment",
+                    delivery: "record_only",
+                  },
                   { requestId: `comment-denied-${randomUUID()}` },
                 ),
               ),
-              "forbidden",
+              "not_allowed",
               "reader cannot comment",
             )
             assert.equal(
               await refusalCode(
-                bob.client.conversation.submit(
-                  bob.client.conversation.prepare(chatId, "Readers cannot send turns"),
-                ),
+                sendText(bob.client, chatId, "Readers cannot send turns"),
               ),
-              "forbidden",
+              "not_allowed",
               "reader cannot submit turns",
             )
 
             await changeShareFromWindow(adminPage, chatId, bobKey, "comment", abort)
-            const commentShare = (await admin.client.shares.list(resource)).shares.find(
+            const commentShare = (
+              await admin.client.sharing.listShares({ resource })
+            ).items.find(
               (each) =>
                 each.subject.kind === "person" && each.subject.id === bob.principalId,
             )
@@ -269,10 +274,10 @@ describe("AWS emulator end-to-end", () => {
                 `comment to appear labeled "${label} commented:"`,
               )
             }
-            const adminCandidate = (await bob.client.shares.candidates()).people.find(
-              (person) => person.principalId === admin.principalId,
-            )
-            assert.ok(adminCandidate, "bob sees admin in share.candidates")
+            const adminCandidate = (
+              await bob.client.sharing.getShareCandidates()
+            ).people.find((person) => person.principalId === admin.principalId)
+            assert.ok(adminCandidate, "bob sees admin in shares.getCandidates")
             const expectedOwner = adminCandidate.displayName?.trim() || "the owner"
             await waitFor(
               async () =>
@@ -287,16 +292,16 @@ describe("AWS emulator end-to-end", () => {
               AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
               `comment-only note with owner name (${expectedOwner}) to show above composer before typing`,
             )
-            const afterComment = await admin.client.conversation.read(chatId)
+            const afterComment = await admin.client.sessions.get({
+              sessionId: chatId,
+            })
             assert.ok(
               afterComment.notes.some((each) => each.text === commentText),
               "admin sees bob's persisted comment note",
             )
             let commentOnlyRefusal: unknown
             try {
-              await bob.client.conversation.submit(
-                bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
-              )
+              await sendText(bob.client, chatId, "Commenters cannot send turns")
             } catch (error) {
               commentOnlyRefusal = error
             }
@@ -312,7 +317,9 @@ describe("AWS emulator end-to-end", () => {
             )
 
             await changeShareFromWindow(adminPage, chatId, bobKey, "use", abort)
-            const useShare = (await admin.client.shares.list(resource)).shares.find(
+            const useShare = (
+              await admin.client.sharing.listShares({ resource })
+            ).items.find(
               (each) =>
                 each.subject.kind === "person" && each.subject.id === bob.principalId,
             )
@@ -336,7 +343,9 @@ describe("AWS emulator end-to-end", () => {
               timeout: 15_000,
             })
             assert.equal(await gw.settle(bob, chatId, followUpPrompt), "completed")
-            const transcript = await admin.client.conversation.read(chatId)
+            const transcript = await admin.client.sessions.get({
+              sessionId: chatId,
+            })
             assert.ok(
               transcript.messages.some((each) => each.userText === followUpPrompt),
               "admin sees bob's shared turn submitted from the window",
@@ -344,14 +353,14 @@ describe("AWS emulator end-to-end", () => {
 
             await shareFromWindow(adminPage, chatId, carol.principalId, "read", abort)
             assert.equal(
-              (await carol.client.conversation.read(chatId)).conversationId,
+              (await carol.client.sessions.get({ sessionId: chatId })).sessionId,
               chatId,
               "carol can read chat with read grant",
             )
             await changeShareFromWindow(adminPage, chatId, carolKey, "remove", abort)
             assert.equal(
-              await refusalCode(carol.client.conversation.read(chatId)),
-              "conversation_not_found",
+              await refusalCode(carol.client.sessions.get({ sessionId: chatId })),
+              "session_not_found",
               "carol loses read access after share removal",
             )
 
@@ -367,11 +376,13 @@ describe("AWS emulator end-to-end", () => {
             )
 
             const bobClose = bob.waitClose(20_000)
-            await admin.client.people.remove(bob.principalId)
+            await admin.client.organization.removePerson({
+              principalId: bob.principalId,
+            })
             const closed = await bobClose
             assert.ok(
               closed.code !== undefined || closed.reason !== undefined,
-              "bob's socket closed with close status after person.remove",
+              "bob's socket closed with close status after people.remove",
             )
             await assert.rejects(
               () => gw.connectWithToken(bob.token, "bob-reconnect-after-remove"),
@@ -451,7 +462,7 @@ describe("AWS emulator end-to-end", () => {
       },
       async (gw) => {
         const admin = await gw.signInAdmin()
-        const session = await admin.client.auth.session()
+        const session = await admin.client.connection.get()
         assert.equal(session.principalId, admin.principalId)
         await admin.close()
       },
@@ -484,14 +495,17 @@ describe("AWS emulator end-to-end", () => {
           account: "platform-team-egress",
         })
 
-        const chat = await admin.client.conversation.create({
+        const chat = await newChat(admin.client, {
           requestId: `budget-chat-${randomUUID()}`,
-          channelId: project.channelId,
+          projectId: project.projectId,
           agent: "codex",
           model: project.model,
         })
-        const chatId = chat.conversationId
-        await admin.client.team.setProfile(chatId, project.profileId)
+        const chatId = chat.sessionId
+        await admin.client.sessions.setProfile({
+          sessionId: chatId,
+          profileId: project.profileId,
+        })
         await gw.reply(
           admin,
           mockCodex,
@@ -501,25 +515,29 @@ describe("AWS emulator end-to-end", () => {
         )
         const teamScope = { kind: "team" as const, id: project.groupId }
 
-        const initialBudgets = await admin.client.budgets.list()
-        const tightBudget = await admin.client.budgets.set(
-          `budget-tight-${randomUUID()}`,
-          initialBudgets.revision,
-          teamScope,
-          "day",
-          1,
+        const initialBudgets = await admin.client.account.listBudgets()
+        const tightBudget = await admin.client.account.setBudget(
+          {
+            ifRevision: initialBudgets.revision,
+            scope: teamScope,
+            period: "day",
+            limitMicros: 1,
+          },
+          { requestId: `budget-tight-${randomUUID()}` },
         )
         assert.equal(
           await refusalCode(
-            dave.client.budgets.set(
-              `budget-denied-${randomUUID()}`,
-              tightBudget.revision,
-              teamScope,
-              "month",
-              1,
+            dave.client.account.setBudget(
+              {
+                ifRevision: tightBudget.revision,
+                scope: teamScope,
+                period: "month",
+                limitMicros: 1,
+              },
+              { requestId: `budget-denied-${randomUUID()}` },
             ),
           ),
-          "forbidden",
+          "not_allowed",
           "non-admin member cannot mutate budgets",
         )
 
@@ -548,7 +566,9 @@ describe("AWS emulator end-to-end", () => {
             blockedStatus === "failed" || blockedStatus === "cancelled",
             `expected budget-exhausted turn to fail or cancel, got ${String(blockedStatus)}`,
           )
-          const blockedView = await admin.client.conversation.read(chatId)
+          const blockedView = await admin.client.sessions.get({
+            sessionId: chatId,
+          })
           const blockedTurn = blockedView.messages.find(
             (each) => each.userText === blockedPrompt,
           ) as
@@ -575,19 +595,23 @@ describe("AWS emulator end-to-end", () => {
             "This team reached its cost limit.",
           )
 
-          await admin.client.budgets.set(
-            `budget-raised-${randomUUID()}`,
-            tightBudget.revision,
-            teamScope,
-            "day",
-            100_000_000,
+          await admin.client.account.setBudget(
+            {
+              ifRevision: tightBudget.revision,
+              scope: teamScope,
+              period: "day",
+              limitMicros: 100_000_000,
+            },
+            { requestId: `budget-raised-${randomUUID()}` },
           )
 
           const allowedPrompt = `Turn allowed after raising team day budget ${runTag}`
           await mockCodex.queueTurn(SMOKE_MODEL_TURN)
           await sendInFocusedPane(adminPage, allowedPrompt)
           assert.equal(await gw.settle(admin, chatId, allowedPrompt), "completed")
-          const allowedView = await admin.client.conversation.read(chatId)
+          const allowedView = await admin.client.sessions.get({
+            sessionId: chatId,
+          })
           const allowedTurn = allowedView.messages.find(
             (each) => each.userText === allowedPrompt,
           )
@@ -610,22 +634,23 @@ describe("AWS emulator end-to-end", () => {
           const nowMs = realTimer().wallNow?.() ?? 0
           const from = new Date(nowMs - dayMs).toISOString().slice(0, 10)
           const to = new Date(nowMs + 2 * dayMs).toISOString().slice(0, 10)
-          const summary = await admin.client.usage.summary({
+          const summary = await admin.client.account.getUsageSummary({
             from,
             to,
             by: "organization",
           })
           assert.equal(typeof summary.total.costMicros, "number")
           const allSummaryRows = async (
-            params: Parameters<typeof admin.client.usage.summary>[0],
+            params: Parameters<typeof admin.client.account.getUsageSummary>[0],
           ) => {
-            const rows: Awaited<ReturnType<typeof admin.client.usage.summary>>["rows"] =
-              []
+            const rows: Awaited<
+              ReturnType<typeof admin.client.account.getUsageSummary>
+            >["rows"] = []
             let cursor: string | undefined
             do {
-              const page = await admin.client.usage.summary({
+              const page = await admin.client.account.getUsageSummary({
                 ...params,
-                ...(cursor ? { cursor } : {}),
+                ...(cursor ? { after: cursor } : {}),
               })
               rows.push(...page.rows)
               cursor = page.next ?? undefined
@@ -633,13 +658,17 @@ describe("AWS emulator end-to-end", () => {
             return rows
           }
           const allLedgerRows = async () => {
-            const rows: Awaited<ReturnType<typeof admin.client.budgets.usage>>["rows"] =
-              []
+            const rows: Awaited<
+              ReturnType<typeof admin.client.account.listUsageModelRequests>
+            >["items"] = []
             let cursor: string | undefined
             do {
-              const page = await admin.client.budgets.usage({ limit: 200, cursor })
-              rows.push(...page.rows)
-              cursor = page.cursor ?? undefined
+              const page = await admin.client.account.listUsageModelRequests({
+                limit: 200,
+                after: cursor,
+              })
+              rows.push(...page.items)
+              cursor = page.next ?? undefined
             } while (cursor)
             return rows
           }
@@ -647,7 +676,7 @@ describe("AWS emulator end-to-end", () => {
           const ledger = await allLedgerRows()
           assert.ok(
             ledger.length > 0,
-            "modelUsage.list recorded the completed egress call",
+            "usage.listModelRequests recorded the completed egress call",
           )
 
           const eve = await gw.inviteAndSignIn(admin, `eve-${runTag}@nessa.test`, {
@@ -655,19 +684,17 @@ describe("AWS emulator end-to-end", () => {
             displayName: "Eve",
           })
           try {
-            const shareResource = { kind: "conversation" as const, id: chatId }
+            const shareResource = { kind: "session" as const, id: chatId }
             const eveSubject = { kind: "person" as const, id: eve.principalId }
             assert.equal(
-              await refusalCode(eve.client.conversation.read(chatId)),
-              "conversation_not_found",
+              await refusalCode(eve.client.sessions.get({ sessionId: chatId })),
+              "session_not_found",
               "non-member eve cannot read team chat before sharing",
             )
-            const eveShare = await admin.client.shares.grant({
-              requestId: `eve-use-${randomUUID()}`,
-              resource: shareResource,
-              subject: eveSubject,
-              access: "use",
-            })
+            const eveShare = await admin.client.sharing.setShare(
+              { resource: shareResource, subject: eveSubject, access: "use" },
+              { requestId: `eve-use-${randomUUID()}` },
+            )
             assert.equal(eveShare.applied, true)
 
             const teamRowsBefore = await allSummaryRows({ from, to, by: "team" })
@@ -701,7 +728,9 @@ describe("AWS emulator end-to-end", () => {
             } finally {
               await eveWindow.close()
             }
-            const afterEve = await admin.client.conversation.read(chatId)
+            const afterEve = await admin.client.sessions.get({
+              sessionId: chatId,
+            })
             const eveTurn = afterEve.messages.find((each) => each.userText === evePrompt)
             assert.ok(
               JSON.stringify(eveTurn?.parts ?? []).includes("status=200"),
@@ -719,7 +748,7 @@ describe("AWS emulator end-to-end", () => {
                 return (
                   eveLedger.find(
                     (row) =>
-                      row.conversationId === chatId &&
+                      row.sessionId === chatId &&
                       row.initiatorId === eve.principalId &&
                       row.outcome === "settled",
                   ) ?? null
@@ -729,7 +758,7 @@ describe("AWS emulator end-to-end", () => {
               AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
               "settled usage ledger row for eve's shared turn",
             )
-            assert.ok(eveRow, "modelUsage.list recorded eve's shared turn")
+            assert.ok(eveRow, "usage.listModelRequests recorded eve's shared turn")
             assert.equal(eveRow.owningGroupId, project.groupId)
             assert.equal(eveRow.payerKind, "team")
             assert.equal(eveRow.payerId, project.groupId)
@@ -751,14 +780,14 @@ describe("AWS emulator end-to-end", () => {
             const eveSummary = byPerson.find((row) => row.subject.id === eve.principalId)
             assert.ok(
               eveSummary && eveSummary.costMicros >= eveRow.costMicros,
-              "usage.summary by person charges eve for the shared turn",
+              "usage.getSummary by person charges eve for the shared turn",
             )
 
             const byTeam = await allSummaryRows({ from, to, by: "team" })
             const teamSummary = byTeam.find((row) => row.subject.id === project.groupId)
             assert.ok(
               teamSummary && teamSummary.costMicros >= teamCostBefore + eveRow.costMicros,
-              "usage.summary by team adds eve's shared turn cost to the owning team",
+              "usage.getSummary by team adds eve's shared turn cost to the owning team",
             )
           } finally {
             await eve.close()

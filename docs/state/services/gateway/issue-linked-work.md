@@ -7,15 +7,15 @@ parent: gateway
 summary: The gateway reads an issue's pull requests, checks and linked GitHub
   issues for the person who holds the GitHub sign-in, keeps one in-memory read
   per issue made by one fetch at a time within one sign-in generation, holds
-  back while GitHub's rate limit answers, and tells open issue feeds when a read
+  back while GitHub's rate limit answers, and tells who follows the issues when a read
   changed.
 sources:
   - docs/state/tla/services/gateway/IssueLinkedWork.tla
   - crates/nessa-issues/src/domain/linked_work.rs
   - crates/nessa-issues/src/application/linked_work.rs
   - crates/nessa-issues/src/infrastructure/cedar/policies.cedar
-  - crates/nessa-gateway/src/product/issue_github.rs
-  - crates/nessa-gateway/src/product/subscription/issues.rs
+  - crates/nessa-gateway-work/src/issues/linked.rs
+  - crates/nessa-gateway/src/product/following/issues.rs
   - crates/nessa-server/src/composition/issues.rs
   - crates/nessa-server/src/composition/issue_linked_work.rs
   - crates/nessa-server/src/composition/github_relay.rs
@@ -50,7 +50,7 @@ one owner.
 
 ## Who may read
 
-`issue.readGithub` is a person's method. The person must be allowed the
+`issues.getGithub` is a person's method. The person must be allowed the
 issue's project, and Cedar's `readGithub` must permit them: the principal
 is in the issue's owner (`principal in resource.owner`, in the same
 organization) and holds the gateway's GitHub sign-in. The issue's owner is a
@@ -99,7 +99,7 @@ stateDiagram-v2
   fresh. `now` reads again unless the held read is under 10 seconds old.
 - **The rate limit holds reads back.** After GitHub answers with its rate
   limit, nothing reads GitHub for a minute. An ask then gets the held read
-  marked not fresh with `retryAt`, or `issue_source_rate_limited` when
+  marked not fresh with `retryAtMs`, or `issue_source_rate_limited` when
   nothing is held.
 - **A read belongs to its generation.** The sign-in generation is taken
   when a fetch starts. Every sign-in gets a new one, even the same account
@@ -110,8 +110,8 @@ stateDiagram-v2
 - **A webhook is a speed-up.** A `pull_request`, `check_run`,
   `check_suite`, `workflow_run` or `pull_request_review` event for a
   repository bound to the gateway's GitHub inbox makes every held read that
-  depends on that repository stale, and tells the feeds showing it once with
-  `issue.githubChanged`. A held read depends on the issue's links and on the
+  depends on that repository stale, and gives each such issue a new mark, which
+  the project's follows tell. A held read depends on the issue's links and on the
   repositories of the pull requests and issues it found, so a pull request
   opened from another repository counts. It reads nothing itself; the next
   ask fetches. A fetch takes the webhook count when it starts, so what a
@@ -125,9 +125,10 @@ stateDiagram-v2
   rate limit holds reads back, and each unchanged part comes back as a 304.
 - **A new read is told.** When a fetch reads something different from what
   was held, `LinkedWork` records the issue as changed and wakes the
-  project's feeds. Each open feed sends `issue.githubChanged {issueId}`
-  after its own access check. Nothing reads GitHub because of a notice; the
-  sheet that gets one asks again and is answered from the held read.
+  project's follows. Each tells its owner the issues read again last, newest
+  first, each with a mark that differs after each change. Nothing reads GitHub
+  because of a mark; a sheet whose mark is new asks again and is answered from
+  the held read.
 
 ```mermaid
 sequenceDiagram
@@ -135,7 +136,7 @@ sequenceDiagram
     participant G as Gateway
     participant L as LinkedWork
     participant H as GitHub
-    W->>G: issue.readGithub(issue, cached)
+    W->>G: issues.getGithub(issue, cached)
     G->>G: project allowed, Cedar readGithub
     G->>L: read(owner, issue, links, cached)
     alt held read is fresh
@@ -147,11 +148,11 @@ sequenceDiagram
         L->>H: issue, timeline, pull, check runs, reviews
         H-->>L: answers
         L->>L: hold it if the generation is unchanged
-        L-)G: changed, wake the project's feeds
-        G-)W: issue.githubChanged(issue) on each open feed
+        L-)G: changed, wake the project's follows
+        G-)W: the issue with a new mark, on each follow
         L-->>G: new read
     end
-    G-->>W: read, readAt, fresh
+    G-->>W: read, readAtMs, fresh
 ```
 
 ## Model coverage

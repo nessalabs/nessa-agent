@@ -2,7 +2,7 @@ import {
   preparedSubmissionFields,
   executionTargetConversation,
   type PreparedSubmission,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   AttachmentStagingError,
   ControlFailedError,
@@ -33,8 +33,8 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
   const held = new Map<string, Blob>()
   const heldKey = (
     id: string,
-    file: { digest: string; mimeType: string; size: number },
-  ) => JSON.stringify([id, file.digest, file.mimeType, file.size])
+    file: { digest: string; mediaType: string; size: number },
+  ) => JSON.stringify([id, file.digest, file.mediaType, file.size])
   /** Lets go of everything `id` holds, as closing or deleting it does on the gateway. */
   const release = (id: string) => {
     for (const key of held.keys())
@@ -99,12 +99,12 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       // As the gateway says of a message that carried files and no text.
       const folded = said ? said.replace(/\s+/g, " ").trim() : ""
       return {
-        conversationId: view.conversationId,
+        sessionId: view.sessionId,
         title: null,
         preview: folded || (last ? "Attachment" : null),
         updatedAtMs: views.size - index,
         running: false,
-        archived: archived.has(view.conversationId),
+        archived: archived.has(view.sessionId),
       }
     })
     // As the gateway does: a conversation nothing was said in is not listed.
@@ -137,12 +137,12 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
   }
   const submit = async (input: PreparedSubmission) => {
     preparedSubmissionFields(input)
-    if (deleted.has(input.conversationId))
+    if (deleted.has(input.sessionId))
       throw new SubmissionRefusedError("conversation-deleted")
     // A conversation somebody is writing in is not archived, as on the gateway.
-    archived.delete(input.conversationId)
-    const view = get(input.conversationId)
-    if (!view.messages.some((message) => message.executionId === input.executionId)) {
+    archived.delete(input.sessionId)
+    const view = get(input.sessionId)
+    if (!view.messages.some((message) => message.turnId === input.turnId)) {
       // Demo behaviour only, nothing a real agent is promised to do: the echo
       // agent publishes back every image it was sent, under the turn that
       // sent it, so a published file can be shown and saved with no gateway.
@@ -150,10 +150,10 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       // does; the bytes stay held, as a record left out of the list does.
       input.attachments.forEach((image, index) =>
         view.artifacts.push({
-          executionId: input.executionId,
-          name: `echo-${index + 1}.${image.mimeType.slice("image/".length)}`,
+          turnId: input.turnId,
+          name: `echo-${index + 1}.${image.mediaType.slice("image/".length)}`,
           digest: image.digest,
-          mimeType: image.mimeType,
+          mediaType: image.mediaType,
           size: image.size,
         }),
       )
@@ -162,7 +162,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
         Math.max(0, view.artifacts.length - SCENARIO_ARTIFACTS_KEPT),
       )
       view.messages.push({
-        executionId: input.executionId,
+        turnId: input.turnId,
         userText: input.text,
         attachments: input.attachments.map((image) => ({ ...image })),
         files: input.files.map((file) => ({ ...file })),
@@ -174,12 +174,12 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       })
       view.transcriptState = "complete"
       view.revision = String(Number(view.revision) + 1)
-      changed(input.conversationId)
+      changed(input.sessionId)
       listsChanged()
     }
     return {
-      conversationId: input.conversationId,
-      executionId: input.executionId,
+      sessionId: input.sessionId,
+      turnId: input.turnId,
       disposition: "queued",
     }
   }
@@ -190,14 +190,16 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     async setUsageLimitAutoContinue() {
       throw new Error("Scenario does not offer usage-limit continuation.")
     },
-    async create(conversationId) {
+    async create(conversationId, selection) {
       if (scenario === "offline") throw new Error("Scenario: backend offline")
       // A deleted identity is never reopened, as the gateway's tombstone refuses it.
       if (deleted.has(conversationId))
         throw new SubmissionRefusedError("conversation-deleted")
       if (!views.has(conversationId))
         views.set(conversationId, {
-          conversationId,
+          sessionId: conversationId,
+          agent: selection?.agent ?? "scenario",
+          model: selection?.model ?? "scenario",
           approvalMode: "ask",
           approvalModes: [
             { id: "ask", name: "Provider asks", description: "Scenario mode." },
@@ -243,7 +245,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
           queueComplete: true,
           transcriptState: "complete_empty",
         })
-      return { conversationId }
+      return { sessionId: conversationId }
     },
     async list(listArchived) {
       return listing(listArchived)
@@ -297,9 +299,9 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       // Converts nothing: a scenario has no image library. It answers as a
       // gateway would for the four encodings that need no conversion, and
       // says so for anything that would; what it keeps is what was sent.
-      const mimeType = STORED_IMAGE_TYPES.find((type) => type === file.mimeType)
+      const mimeType = STORED_IMAGE_TYPES.find((type) => type === file.mediaType)
       if (!mimeType) throw new AttachmentStagingError("unsupported-image")
-      const stored = { digest: file.digest, mimeType, size: file.size }
+      const stored = { digest: file.digest, mediaType: mimeType, size: file.size }
       held.set(heldKey(id, stored), bytes)
       return stored
     },
@@ -310,25 +312,25 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       const bytes = held.get(heldKey(id, file))
       if (!bytes) throw new HeldFileReadError("not-held")
       if (signal.aborted) throw new HeldFileReadError("unavailable")
-      return new Blob([bytes], { type: file.mimeType })
+      return new Blob([bytes], { type: file.mediaType })
     },
     async reorder(id, executionIds) {
       const view = get(id)
       if (
         executionIds.length !== view.pending.length ||
         new Set(executionIds).size !== executionIds.length ||
-        executionIds.some((id) => !view.pending.some((item) => item.executionId === id))
+        executionIds.some((id) => !view.pending.some((item) => item.turnId === id))
       )
         return "queue_changed"
       const ordered = executionIds.flatMap((id) =>
-        view.pending.filter((item) => item.executionId === id),
+        view.pending.filter((item) => item.turnId === id),
       )
       let ordinary = false
       for (const item of ordered) {
         if (item.mode === "queued") ordinary = true
         else if (ordinary) return "priority_conflict"
       }
-      if (view.pending.every((item, index) => item.executionId === executionIds[index]))
+      if (view.pending.every((item, index) => item.turnId === executionIds[index]))
         return "unchanged"
       view.pending = ordered
       view.revision = String(Number(view.revision) + 1)
@@ -341,7 +343,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     async answerQuestion(target) {
       // The scripted gateway has no agent waiting, so answering only closes the
       // question the way a real one would.
-      const view = get(target.conversationId)
+      const view = get(target.sessionId)
       view.questions = view.questions.filter(
         (question) => question.questionId !== target.questionId,
       )
@@ -349,15 +351,15 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     async cancel() {},
     async stop(target) {
       const id = executionTargetConversation(target)
-      const executionId = target.executionId
+      const executionId = target.turnId
       const view = get(id)
       view.messages = view.messages.map((message) =>
-        message.executionId === executionId &&
+        message.turnId === executionId &&
         (message.status === "running" || message.status === "queued")
           ? { ...message, status: "cancelled" }
           : message,
       )
-      view.pending = view.pending.filter((item) => item.executionId !== executionId)
+      view.pending = view.pending.filter((item) => item.turnId !== executionId)
     },
     async close(id) {
       const view = get(id)

@@ -233,3 +233,31 @@ test *args:
 [positional-arguments]
 test *args:
     node scripts/just-test.mjs %*
+
+# Lines of our Rust compiled again after an edit to a crate, beside the limits: rebuild-cost [crate...].
+[unix]
+[positional-arguments]
+rebuild-cost *crates:
+    node scripts/architecture/rebuild-cost.mjs "$@"
+
+# Lines of our Rust compiled again after an edit to a crate, beside the limits: rebuild-cost [crate...].
+[windows]
+[positional-arguments]
+rebuild-cost *crates:
+    node scripts/architecture/rebuild-cost.mjs %*
+
+# Build and run the examples that use nessa-sdk from outside the workspace, and count the first one's crates.
+outside-example:
+    node scripts/outside-example.mjs
+
+# Edit a crate or file, time `cargo check` and `cargo build` of nessa-server, and take the edit back.
+[unix]
+[positional-arguments]
+rebuild-time +targets:
+    node scripts/architecture/rebuild-time.mjs "$@"
+
+# Edit a crate or file, time `cargo check` and `cargo build` of nessa-server, and take the edit back.
+[windows]
+[positional-arguments]
+rebuild-time +targets:
+    node scripts/architecture/rebuild-time.mjs %*

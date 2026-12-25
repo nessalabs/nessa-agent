@@ -7,7 +7,6 @@ export {
   useVaultTouchId,
   useVaultUnlock,
 } from "./ui/provider"
-export { VaultPassphraseControl } from "./ui/change-control"
 export { nativeVault } from "./adapters/native"
 export { gatewayVault } from "./adapters/gateway"
 export type { VaultSource } from "./application/ports"

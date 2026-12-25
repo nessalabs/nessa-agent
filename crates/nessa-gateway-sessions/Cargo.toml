@@ -1,0 +1,65 @@
+[package]
+name = "nessa-gateway-sessions"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for sessions and the projects they are in"
+
+[features]
+contract-tests = ["dep:nessa-conversation-core"]
+
+[dependencies]
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-attachments = { path = "../nessa-attachments" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-changes = { path = "../nessa-changes" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core", optional = true }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-https-archives = { path = "../nessa-https-archives" }
+nessa-images = { path = "../nessa-images" }
+nessa-issues = { path = "../nessa-issues" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+nessa-vault = { path = "../nessa-vault" }
+nessa-projection = { path = "../nessa-projection" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+async-trait = "0.1"
+base64 = "0.22"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
+nessa-conversation = { path = "../nessa-conversation", features = [
+    "contract-tests",
+    "test-support",
+] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
+nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tempfile = "3"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
+
+[lints]
+workspace = true

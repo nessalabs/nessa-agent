@@ -20,11 +20,6 @@
 //!
 //! - a paired device's record head, page and records watch
 //!   (`AdmitPassiveRead::execute`);
-//! - the socket's `conversation.read`, `artifact.read` and every view
-//!   subscription batch (`product::read_access`). The socket's lists
-//!   (`conversation.list`, `conversation.observe`, list subscriptions) are
-//!   the owner's own and refuse a paired device, which lists through its
-//!   catalogue.
 //!
 //! A paired device's catalogue pages are narrowed by the store in SQL, because
 //! a filtered page must still be a whole page; that is an index, and each
@@ -50,52 +45,48 @@ use super::metadata_target::load_conversation;
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConversationAccessPolicyEvaluator, ConversationCaller, ConversationError, ConversationFuture,
-    ConversationRepository, OwnerAccess, PairedRefusal, RequestShape, ShareTarget,
+    ConversationRepository, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, RequestShape,
+    ShareTarget,
 };
 use crate::application::ReceiverAuthority;
 use crate::domain::{
     Capabilities, Capability, Conversation, ReceiverBinding, ShareAccess, ToolPolicy,
 };
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, NoteRecord};
 use nessa_auth::application::ports::{AccessHold, AccessReader};
 use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
-use nessa_sdk::application::agent_execution::sessions::{NoteCandidates, NoteRecord};
-use nessa_sdk::domain::agent_execution::executions::Initiator;
-use std::sync::Arc;
-use tokio::sync::Notify;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::fence_capture::FenceCapture;
+use nessa_session_view::read_scope::ReadRefusal;
+use tokio::sync::watch;
 
-/// The empty grant log's incarnation. The first commit mints another.
-pub const EMPTY_GRANT_INCARNATION: &str = "none";
 /// Grant-log records kept per receiver. Older than this, a resume takes a snapshot.
 pub const GRANT_LOG_RETAINED: u64 = 1024;
 
-/// This receiver's grant log, as the subscription reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GrantStream {
+pub struct GrantLogPlace {
     pub incarnation: String,
-    pub head: u64,
-    /// The oldest retained log position. `None` when the log holds nothing.
-    pub oldest: Option<u64>,
+    pub position: u64,
 }
 
-/// One grant-log record, in commit order. `capabilities` is `None` on a tombstone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GrantLogRead {
+    pub start: bool,
+    pub entries: Vec<GrantLogEntry>,
+    pub head: GrantLogPlace,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GrantLogEntry {
-    pub position: u64,
+    pub position: Option<u64>,
     pub conversation_id: String,
-    pub capabilities: Option<String>,
-    pub policy: Option<String>,
-    pub policy_revision: Option<u64>,
+    pub held: Option<GrantHeld>,
 }
 
-/// One live grant on the receiver, for a full snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GrantSnapshotEntry {
-    pub conversation_id: String,
+pub struct GrantHeld {
     pub capabilities: String,
-    pub policy: Option<String>,
     pub policy_revision: u64,
 }
 
@@ -171,6 +162,31 @@ pub async fn paired_facts(
         .await
         .map_err(|_| PairedRefusal::Unavailable)?;
     Ok((conversation, held))
+}
+
+pub async fn paired_owner_may(
+    conversations: &dyn ConversationRepository,
+    grants: &dyn ShareGrants,
+    policy: &dyn ConversationAccessPolicyEvaluator,
+    binding: &ReceiverBinding,
+    signed_in_as: &PrincipalId,
+    action: AccessAction,
+    id: &ConversationId,
+) -> bool {
+    let facts = paired_facts(conversations, grants, &binding.receiver_id, id).await;
+    let Ok((conversation, held)) = facts else {
+        return false;
+    };
+    let party = PairedParty {
+        organization: &binding.organization_id,
+        signed_in_as,
+        binding_owner: &binding.owner_id,
+        receiver: &binding.receiver_id,
+    };
+    let held = held.map(|held| held.capabilities);
+    PairedAccess::new(policy, party)
+        .allows(action, &conversation, held)
+        .unwrap_or(false)
 }
 
 /// The host's verdict on the notes waiting in conversation `id` for its
@@ -307,7 +323,6 @@ pub struct GrantUse {
     pub conversation_id: ConversationId,
     /// The Cedar action, `conversation.comment` or `conversation.drive`.
     pub action: &'static str,
-    /// The socket method, such as `conversation.send` or `conversation.steer`.
     pub command: String,
     pub principal_id: PrincipalId,
     pub receiver_id: String,
@@ -351,7 +366,6 @@ impl ResourceKind {
     }
 }
 
-/// One grant as the owner sees it in `conversation.shares`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrant {
     pub conversation_id: ConversationId,
@@ -370,12 +384,6 @@ pub struct ShareGrant {
     pub granted_at_ms: u64,
 }
 
-/// The grants on one conversation, and the catalogue revision they were read
-/// with. A grant, a revoke, or a replacement of the receiver or credential
-/// moves `change_revision`. A change of capabilities or constraints, for the
-/// same receiver and credential, does not. `conversation.shares` names it on
-/// every page, so a later page belongs to the same read only when it names
-/// the same revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrantList {
     pub grants: Vec<ShareGrant>,
@@ -406,15 +414,8 @@ impl ShareGrantTransition {
 /// refused `InvalidInput` (row J30).
 pub const MAX_POLICY_REVISION: u64 = 9_007_199_254_740_991;
 
-/// The most grants one conversation holds. A grant past it is refused
-/// `InvalidInput`. `conversation.shares` returns them a page at a time, so
-/// one answer does not have to hold all of them (`docs/limits.md`).
 pub const MAX_SHARE_GRANTS_PER_CONVERSATION: i64 = 64;
 
-/// The most Drive grants one conversation holds. A grant or change past it
-/// is refused `InvalidInput` (row J9, `docs/limits.md`). One
-/// `conversation.shares` page fits the frame because of its page size, not
-/// because of this bound (row J10).
 pub const MAX_DRIVE_GRANTS_PER_CONVERSATION: i64 = 8;
 
 /// One owner decision about one paired party and one conversation, with who
@@ -474,6 +475,15 @@ pub trait ShareGrants: Send + Sync {
                 .into_iter()
                 .find(|grant| &grant.principal_id == principal && grant.receiver_id.is_none()))
         })
+    }
+
+    fn principal_conversations(
+        &self,
+        _principal: PrincipalId,
+        _credential: CredentialId,
+        _limit: usize,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, u64)>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
     }
 
     /// Acquire only this principal/resource synchronization gate. This grants no
@@ -594,37 +604,16 @@ pub trait ShareGrants: Send + Sync {
         receiver_id: &'a str,
         policy_revision: u64,
     ) -> ConversationFuture<'a, RevisionHold>;
-    /// Wakes after a grant-log append. A store with no log never wakes.
-    fn grant_log_notify(&self) -> Arc<Notify> {
-        Arc::new(Notify::new())
+    fn grant_log_changes(&self) -> watch::Receiver<u64> {
+        watch::channel(0).1
     }
-    /// This receiver's grant log head. The empty log is incarnation `none` at 0.
-    fn grant_stream<'a>(&'a self, receiver_id: &'a str) -> ConversationFuture<'a, GrantStream> {
-        let _ = receiver_id;
-        Box::pin(async {
-            Ok(GrantStream {
-                incarnation: EMPTY_GRANT_INCARNATION.to_owned(),
-                head: 0,
-                oldest: None,
-            })
-        })
-    }
-    /// Log records with `position` greater than `after`, in order.
-    fn grant_log_after<'a>(
+    fn grant_log_since<'a>(
         &'a self,
         receiver_id: &'a str,
-        after: u64,
-    ) -> ConversationFuture<'a, Vec<GrantLogEntry>> {
+        after: Option<GrantLogPlace>,
+    ) -> ConversationFuture<'a, GrantLogRead> {
         let _ = (receiver_id, after);
-        Box::pin(async { Ok(Vec::new()) })
-    }
-    /// The grants this receiver holds now.
-    fn grant_snapshot<'a>(
-        &'a self,
-        receiver_id: &'a str,
-    ) -> ConversationFuture<'a, Vec<GrantSnapshotEntry>> {
-        let _ = receiver_id;
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async { Err(ConversationError::MethodUnavailable) })
     }
 }
 
@@ -652,15 +641,12 @@ impl RevisionHold {
     }
 }
 
-/// What `conversation.share` answers: whether it changed anything, and the
-/// grant's policy revision once it was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantedShare {
     pub applied: bool,
     pub policy_revision: u64,
 }
 
-/// The owner's share commands: `conversation.share`, `.unshare`, `.shares`.
 pub struct ShareConversation<'a> {
     pub conversations: &'a dyn ConversationRepository,
     pub receivers: &'a dyn ReceiverAuthority,
@@ -679,33 +665,6 @@ pub struct ShareConversation<'a> {
 }
 
 impl ShareConversation<'_> {
-    /// Grant `credential`'s receiver `capabilities` on `id` with `policy`, or
-    /// replace the capabilities and constraints it holds there. A drive grant
-    /// needs a policy and any other grant takes none; either mistake is
-    /// `InvalidInput` and writes nothing (row J3). Comment and drive are
-    /// asked of Cedar (`grant.comment`, `grant.drive`) before they are
-    /// written. A denial writes nothing and carries the policy ids Cedar
-    /// named. The capability is the decision: a gateway principal is granted
-    /// comment or drive when those permits allow it. The use case does not
-    /// match a gateway principal on its own.
-    /// The credential must have an active receiver
-    /// binding and a registry answer about that exact credential, or
-    /// `ShareTargetNotPaired`. Whether the caller may share this
-    /// conversation with it is the access policy's (`conversation.share`):
-    /// the conversation the caller's and not deleted, the party paired by
-    /// the caller in its organization, holding `conversation.read` on this
-    /// gateway (an environment's credential serves and can never read, so a
-    /// share to it would record a reader that is not one). Ownership is
-    /// asked first (`conversation.act`), before the credential is looked
-    /// at, so a caller that may not act on `id` is told what acting on it
-    /// would tell it (`NotFound`, `Deleted`) whatever credential it names;
-    /// one that may is told `ShareTargetNotPaired` for a party the policy
-    /// refuses. The store asks ownership again in the transaction that
-    /// writes the grant (row G8). Either kind of party reads only what it is
-    /// granted (`docs/design/auth/peer-gateways.md`, row H8).
-    ///
-    /// Answers the grant's policy revision once the share is made, which a
-    /// later change to it names as `expected_policy_revision` (row J29).
     #[allow(clippy::too_many_arguments)]
     pub async fn share(
         &self,
@@ -912,8 +871,6 @@ impl ShareConversation<'_> {
         self.grants.grants(id).await
     }
 
-    /// The caller may list `id`'s shares, deleted or not
-    /// (`conversation.shares`).
     async fn owner_of(
         &self,
         caller: &ConversationCaller,

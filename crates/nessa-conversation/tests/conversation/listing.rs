@@ -22,26 +22,23 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{
+    executions::{ExecutionUpdate, PlanProgress},
+    sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture},
+};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::conversation::domain::{
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationTitle,
 };
-use nessa_protocol::conversation::view::{ConversationListEntry, ConversationObservationCursor};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationId, ConversationSummary},
-};
-use nessa_sdk::{
-    application::agent_execution::executions::{ExecutionUpdate, PlanProgress},
-    application::agent_execution::sessions::{
-        CommittedSession, SessionStorage, SessionStorageLease, StorageFuture,
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_session_view::view::{ConversationListEntry, ConversationObservationCursor};
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
+use nessa_types::agents::AgentId;
 use std::{
     collections::HashSet,
     sync::{
@@ -110,7 +107,7 @@ fn listing(limits: ConversationLimits) -> Listing {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -184,7 +181,7 @@ fn stored_with_agents(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1562,7 +1559,7 @@ struct AskedLimit(std::sync::Mutex<Vec<usize>>);
 impl ConversationListing for AskedLimit {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -1573,7 +1570,7 @@ impl ConversationListing for AskedLimit {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -1605,6 +1602,13 @@ impl ConversationListing for AskedLimit {
             })
         })
     }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
@@ -1634,7 +1638,7 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1657,7 +1661,7 @@ struct Answering(Vec<ListedConversation>);
 impl ConversationListing for Answering {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -1668,7 +1672,7 @@ impl ConversationListing for Answering {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -1710,6 +1714,13 @@ impl ConversationListing for Answering {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
@@ -1788,7 +1799,7 @@ fn answering(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2328,7 +2339,7 @@ async fn changes_since(
                 owner(),
                 false,
                 &scope,
-                &catalogue,
+                &crate::application::Catalogue::whole(catalogue.clone()),
                 crate::application::ChangePage {
                     since,
                     after,
@@ -2390,6 +2401,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     let person = PrincipalId::new("person").unwrap();
     let catalogue =
         nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let catalogue = crate::application::Catalogue::whole(catalogue);
     let scope = crate::application::ListScope {
         reader: &Reader::Owner,
         owner: &person,
@@ -2410,7 +2422,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     };
     let first = page(None).await.unwrap();
     let ids = |rows: &[(
-        Option<crate::application::ChangeCursor>,
+        crate::application::ChangeCursor,
         crate::application::ListChange,
     )]| {
         rows.iter()
@@ -2437,7 +2449,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
         stored.store.as_ref(),
         &mine[1],
         &crate::application::OwnerTransfer {
-            from: catalogue.clone(),
+            from: catalogue.owner.clone(),
             to: group,
             initiator: person.clone(),
             surface: "test".to_owned(),
@@ -2510,7 +2522,7 @@ async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still
                 owner(),
                 false,
                 &scope,
-                &catalogue,
+                &crate::application::Catalogue::whole(catalogue.clone()),
                 crate::application::ChangePage {
                     since: 0,
                     after,

@@ -1,4 +1,5 @@
 import { WorkspaceSendFailure } from "../send-failure"
+import { useSendWaits } from "../use-send-waits"
 import {
   createContext,
   useContext,
@@ -75,6 +76,7 @@ export function ReplyPill({
   const selection = useWorkspaceSelector((state) => selectComposerDraft(state, sessionId))
   const draft = selection?.text ?? ""
   const sending = useWorkspaceSelector((state) => selectSending(state, sessionId))
+  const held = useSendWaits(sessionId)
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
   const caret = useContext(ReplyCaret)
@@ -98,7 +100,7 @@ export function ReplyPill({
 
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
-    if (draft.trim() === "" || unsendable) return
+    if (held || draft.trim() === "" || unsendable) return
     void dispatch(
       sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
     )
@@ -148,9 +150,11 @@ export function ReplyPill({
           type="submit"
           className="desktop-send agents-reply-send"
           aria-label="Send"
-          disabled={draft.trim() === "" || unsendable !== undefined}
+          disabled={held || draft.trim() === "" || unsendable !== undefined}
           {...said(unsendable)}
-          {...tooltip(unsendable?.text ?? "Send", unsendable ? {} : { shortcut: "↩" })}
+          {...tooltip(held ? "Chat isn’t connected yet" : (unsendable?.text ?? "Send"), {
+            shortcut: held || unsendable ? undefined : "↩",
+          })}
         >
           <DesktopIcon name="send" />
         </button>

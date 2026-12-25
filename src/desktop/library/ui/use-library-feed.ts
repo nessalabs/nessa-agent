@@ -1,9 +1,11 @@
-import { artifactBounds } from "@nessa/client"
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
+import { artifactBounds } from "@nessa/client/internal"
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react"
 import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+import { LibraryHost } from "../library-host"
 import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { LibraryRefused } from "../../workspace/model/artifact-library"
+import { keptRows } from "../model/library-kept"
 import { askFor, LIBRARY_PAGE, type LibraryQuestion } from "../model/library-ask"
 import {
   noFeed,
@@ -14,6 +16,9 @@ import {
   type LibraryFeed,
   type LibraryTarget,
 } from "../model/library-feed"
+import { useKeptDocs } from "./use-kept-docs"
+
+const nowhere: readonly string[] = []
 
 export interface LibraryFeedView {
   readonly feed: LibraryFeed
@@ -24,18 +29,28 @@ export interface LibraryFeedView {
 export function useLibraryFeed(
   question: LibraryQuestion,
   gateways: readonly string[],
+  away: readonly string[] = nowhere,
 ): LibraryFeedView {
-  const { source } = useArtifactPorts()
+  const { source, liveDocs } = useArtifactPorts()
+  const kept = useKeptDocs(liveDocs, away)
   const channels = useWorkspaceSelector(selectChannels)
   const [feed, dispatch] = useReducer(stepLibraryFeed, noFeed)
   const held = useRef({ question, targets: [] as readonly LibraryTarget[] })
   const targets = useMemo(
-    () =>
-      gateways.map((gatewayId) => ({
+    (): readonly LibraryTarget[] => [
+      ...gateways.map((gatewayId) => ({
         gatewayId,
         ask: askFor(question, gatewayId, channels, artifactBounds.libraryQueryCharacters),
       })),
-    [question, gateways, channels],
+      ...away
+        .map((gatewayId) => ({
+          gatewayId,
+          ask: null,
+          kept: keptRows(question, kept, gatewayId),
+        }))
+        .filter(({ kept: rows }) => rows.length > 0),
+    ],
+    [question, gateways, channels, away, kept],
   )
   const targetsKey = JSON.stringify(targets)
   held.current = { question, targets }
@@ -45,9 +60,19 @@ export function useLibraryFeed(
     dispatch({ type: "asked", question: now, gateways: on, keep })
   }, [])
 
+  const askedFor = useRef<LibraryQuestion>(undefined)
   useEffect(() => {
-    ask(false)
+    const isSame = askedFor.current === held.current.question
+    askedFor.current = held.current.question
+    ask(isSame)
   }, [ask, targetsKey])
+
+  const { shown } = useContext(LibraryHost)
+  const wasShown = useRef(shown)
+  useEffect(() => {
+    if (shown && !wasShown.current) ask(true)
+    wasShown.current = shown
+  }, [ask, shown])
 
   useEffect(() => {
     const refresh = () => ask(true)

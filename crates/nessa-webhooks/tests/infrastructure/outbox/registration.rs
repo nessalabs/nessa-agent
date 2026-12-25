@@ -61,7 +61,7 @@ impl Registered {
                 credential_id: "owner-key".into(),
                 issued_at: 1,
                 expires_at: None,
-                grants: vec![grant("credential.manage")],
+                grants: vec![grant("organization.manage")],
             })
             .unwrap();
         let clock = Arc::new(Time(AtomicU64::new(10_000)));
@@ -101,7 +101,7 @@ impl Registered {
                 audience_id: "gateway".into(),
                 issued_at: 10,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             },
             config: RegistrationConfig {
                 destination: Destination::parse("https://recipient.test/private-only-fixture")
@@ -252,7 +252,7 @@ async fn auth_commit_and_uncertain_install_ack_recover_without_another_credentia
             })
             .execute(proposal)
             .await,
-            Err(RegistrationFailure::Store(OutboxError::Unavailable))
+            Err(RegistrationFailure::NotInstalled(OutboxError::Unavailable))
         ));
         assert_eq!(f.count("registrations"), i64::from(committed));
         f.reopen();
@@ -285,7 +285,7 @@ async fn conflicting_config_and_caller_inputs_do_not_rewrite_reserved_command() 
         match index {
             0 => changed.config.destination = Destination::parse("https://other.test/").unwrap(),
             1 => changed.config.key = Arc::new(MacKey::new([30; 32])),
-            2 => changed.issue.grants.push(grant("conversation.write")),
+            2 => changed.issue.grants.push(grant("sessions.change")),
             3 => changed.issue.expires_at = Some(99),
             4 => changed.issue.principal.id = "other-hook".into(),
             _ => unreachable!(),

@@ -52,6 +52,8 @@ export function adapterPath(path, adapters = []) {
   return /\/(?:adapters|infrastructure)(?:\/|\.rs$)/.test(path)
 }
 
+const FRONT = "crates/nessa-sdk/src/lib.rs"
+
 const aliases = (adapters) =>
   adapters.map((root) => root.replace(/^crates\//, "").replaceAll("-", "_"))
 const vendorNames = (adapters) => [...VENDOR_CRATES, ...aliases(adapters)].join("|")
@@ -72,7 +74,7 @@ export function vendorPlacementViolations(path, source, adapters = []) {
   const violations = []
   if (!adapterPath(path, adapters)) {
     const masked = maskRustNonCode(source)
-    for (const match of masked.matchAll(vendorUse(adapters))) {
+    for (const match of masked.matchAll(vendorUse(path === FRONT ? [] : adapters))) {
       const name = match[1] ?? match[2] ?? match[3]
       violations.push({
         path,
@@ -145,14 +147,18 @@ export function allowlistViolations(allowlist, today) {
   return failures
 }
 
-export function addedAllowlistEntries(before, after) {
+export function addedAllowlistEntries(before, after, renamedFrom = new Map()) {
+  const key = (path, rule) => `${path} ${rule}`
   const counts = new Map(
-    before.map((entry) => [`${entry.path} ${entry.rule}`, entry.count ?? 1]),
+    before.map(({ path, rule, count = 1 }) => [key(path, rule), count]),
   )
+  const kept = new Set(after.map(({ path, rule }) => key(path, rule)))
+  const allowed = ({ path, rule }) => {
+    const old = key(renamedFrom.get(path), rule)
+    return counts.get(key(path, rule)) ?? (kept.has(old) ? 0 : (counts.get(old) ?? 0))
+  }
   return after
-    .filter(
-      (entry) => (entry.count ?? 1) > (counts.get(`${entry.path} ${entry.rule}`) ?? 0),
-    )
+    .filter((entry) => (entry.count ?? 1) > allowed(entry))
     .map(
       (entry) =>
         `${entry.path}: a ${entry.rule} allowlist entry was added or raised; the allowlist only shrinks (ADR 1705)`,

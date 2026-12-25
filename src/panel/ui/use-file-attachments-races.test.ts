@@ -124,7 +124,7 @@ function appElement(targetStore: AppStore, targetResources: typeof resources) {
           followConversationChoices: (show) => {
             show({
               catalog: {
-                agents: [],
+                items: [],
                 defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
                 catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -461,7 +461,7 @@ it("attaches and sends the picked image once its read and upload have settled", 
   expect(send.mock.calls[0]![0]).toMatchObject({
     text: "include this image",
     files: [],
-    attachments: [{ mimeType: "image/png", size: 4 }],
+    attachments: [{ mediaType: "image/png", size: 4 }],
   })
 })
 

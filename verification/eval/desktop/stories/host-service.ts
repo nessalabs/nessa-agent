@@ -236,7 +236,7 @@ export default story(
         "--client",
         "laptop",
       )
-      assert.equal(wrong.receipt?.refusal, "wrongGateway")
+      assert.equal(wrong.receipt?.refusal, "wrong_gateway")
 
       const firstFile = join(scratch, "first.credential")
       writeFileSync(firstFile, issued.receipt?.credential ?? "", { mode: 0o600 })
@@ -275,7 +275,7 @@ export default story(
       const [tcpHost, tcpPort] = listening.tcp.split(":")
       const listed = processes.run(
         nessa,
-        ["call", "credential.list", "--params", "{}", "--credential-file", secondFile],
+        ["call", "credentials.list", "--params", "{}", "--credential-file", secondFile],
         {
           ...environment,
           NESSA_HOST: tcpHost,
@@ -292,13 +292,13 @@ export default story(
       )
       const credentials = (
         JSON.parse(listed.stdout) as {
-          readonly credentials: readonly {
+          readonly items: readonly {
             readonly id: string
             readonly principalId: string
-            readonly revokedAt: number | null
+            readonly revokedAtSeconds: number | null
           }[]
         }
-      ).credentials
+      ).items
       const currentCredential = credentials.find(
         (entry) => entry.id === again.receipt?.credentialId,
       )
@@ -315,7 +315,7 @@ export default story(
       assert.equal(
         credentials.filter(
           (entry) =>
-            entry.id.startsWith("host-client:laptop:") && entry.revokedAt === null,
+            entry.id.startsWith("host-client:laptop:") && entry.revokedAtSeconds === null,
         ).length,
         1,
         "only one live credential remains for the client key",

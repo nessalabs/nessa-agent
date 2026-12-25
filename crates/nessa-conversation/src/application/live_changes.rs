@@ -9,60 +9,78 @@
 //! then leaves its receiver changed, and nothing is missed
 //! (`a_change_after_subscribing_is_seen_and_changes_collapse`).
 
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
 };
 use tokio::sync::watch;
 
-/// One signal per conversation that somebody follows. A conversation nobody
-/// follows has no entry; its entry goes once its last receiver has.
+#[derive(Default)]
+struct Signals {
+    shown: watch::Sender<u64>,
+    awaited: watch::Sender<u64>,
+}
+
+impl Signals {
+    fn wake(&self) {
+        for sender in [&self.shown, &self.awaited] {
+            sender.send_modify(|generation| *generation = generation.wrapping_add(1));
+        }
+    }
+
+    fn heard(&self) -> bool {
+        self.shown.receiver_count() + self.awaited.receiver_count() > 0
+    }
+}
+
 #[derive(Default)]
 pub struct LiveChanges {
-    senders: Mutex<HashMap<ConversationId, watch::Sender<u64>>>,
+    signals: Mutex<HashMap<ConversationId, Signals>>,
 }
 
 impl LiveChanges {
-    /// Follow `id`'s live facts. The receiver starts as seen.
     pub fn subscribe(&self, id: &ConversationId) -> watch::Receiver<u64> {
-        let mut senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
-        // Entries nobody receives any more go here, so the map is bounded by
-        // the receivers alive plus this one.
-        senders.retain(|_, sender| sender.receiver_count() > 0);
-        senders
-            .entry(id.clone())
-            .or_insert_with(|| watch::channel(0).0)
-            .subscribe()
+        self.listen(id, |signals| &signals.shown)
+    }
+
+    pub fn subscribe_unseen(&self, id: &ConversationId) -> watch::Receiver<u64> {
+        self.listen(id, |signals| &signals.awaited)
+    }
+
+    fn listen(
+        &self,
+        id: &ConversationId,
+        on: impl Fn(&Signals) -> &watch::Sender<u64>,
+    ) -> watch::Receiver<u64> {
+        let mut signals = self.signals.lock().unwrap_or_else(PoisonError::into_inner);
+        signals.retain(|_, one| one.heard());
+        on(signals.entry(id.clone()).or_default()).subscribe()
     }
 
     /// Something live about `id` changed. Never waits.
     pub fn publish(&self, id: &ConversationId) {
-        let senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(sender) = senders.get(id) {
-            sender.send_modify(|generation| *generation = generation.wrapping_add(1));
+        let signals = self.signals.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(one) = signals.get(id) {
+            one.wake();
         }
     }
 
     /// Something live about every followed conversation changed. A gateway
     /// preference is one of those facts: each open transcript re-reads it.
     pub fn publish_followed(&self) {
-        let senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
-        for sender in senders.values() {
-            if sender.receiver_count() > 0 {
-                sender.send_modify(|generation| *generation = generation.wrapping_add(1));
-            }
-        }
+        let signals = self.signals.lock().unwrap_or_else(PoisonError::into_inner);
+        signals.values().for_each(Signals::wake);
     }
 
     /// Whether anybody follows `id`'s view now: a window or phone showing
     /// it. The parking sweep keeps such a conversation's agent running.
     pub fn followed(&self, id: &ConversationId) -> bool {
-        self.senders
+        self.signals
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
-            .is_some_and(|sender| sender.receiver_count() > 0)
+            .is_some_and(|one| one.shown.receiver_count() > 0)
     }
 
     /// A publisher bound to one conversation, for an owner that knows only
@@ -75,7 +93,7 @@ impl LiveChanges {
 
     #[cfg(test)]
     fn entries(&self) -> usize {
-        self.senders
+        self.signals
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .len()

@@ -1,15 +1,30 @@
 import { describe, expect, it } from "vitest"
-import type { AgentsApi, AgentsListResult, ConnectionState } from "@nessa/client"
+import { type AgentsListResult, type ConnectionState } from "@nessa/client/internal"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import {
   launchSourcesGateway,
   waitsForRestart,
   type LaunchSourcesClient,
 } from "./launch-sources-gateway"
 
-function client(
-  agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">,
-): LaunchSourcesClient {
-  return { agents, onConnectionStateChange: () => () => {} }
+function over(answers: Answers) {
+  const { calls, asked } = answeringClient(answers)
+  const client: LaunchSourcesClient = {
+    ...calls,
+    onConnectionStateChange: () => () => {},
+  }
+  return { gateway: launchSourcesGateway({ connected: async () => client }), asked }
+}
+
+const model = {
+  modelId: "m",
+  displayName: "M",
+  maxContextWindowTokens: 1,
+  reasoning: false,
+  imageInput: false,
+  effortLevels: [],
+  fastMode: false,
+  approvalModes: [{ id: "ask" as const, name: "Ask", description: "Asks first" }],
 }
 
 const catalog: AgentsListResult = {
@@ -24,24 +39,15 @@ const catalog: AgentsListResult = {
     { agent: "kiro", source: "mock" },
   ],
   runtimes: [],
-  agents: [
-    { agent: "claude", defaultModel: "m", models: [], launchSource: "default" },
-    { agent: "codex", defaultModel: "m", models: [], launchSource: "default" },
+  items: [
+    { agent: "claude", defaultModel: "m", models: [model], launchSource: "default" },
+    { agent: "codex", defaultModel: "m", models: [model], launchSource: "default" },
   ],
 }
 
 describe("launchSourcesGateway", () => {
   it("puts each stored choice beside what this run started from", async () => {
-    const gateway = launchSourcesGateway({
-      connected: () =>
-        Promise.resolve(
-          client({
-            list: () => Promise.resolve(catalog),
-            setLaunchSource: () => Promise.reject(new Error("unused")),
-            applyLaunchSources: () => Promise.reject(new Error("unused")),
-          }),
-        ),
-    })
+    const { gateway } = over({ "agents.list": () => catalog })
     const read = await gateway.read()
     expect(read).toMatchObject({
       ok: true,
@@ -75,52 +81,44 @@ describe("launchSourcesGateway", () => {
   })
 
   it("sends the attempt's id and says a refusal without a choice", async () => {
-    const sent: unknown[] = []
     let refuse = false
-    const gateway = launchSourcesGateway({
-      connected: () =>
-        Promise.resolve(
-          client({
-            list: () => Promise.reject(new Error("down")),
-            setLaunchSource: (agent, source, requestId) => {
-              sent.push({ agent, source, requestId })
-              return refuse
-                ? Promise.reject(new Error("invalid_request"))
-                : Promise.resolve({ applied: true })
-            },
-            applyLaunchSources: (requestId) =>
-              requestId === "down"
-                ? Promise.reject(new Error("unsupported"))
-                : Promise.resolve({ restarting: true }),
-          }),
-        ),
+    const { gateway, asked } = over({
+      "agents.list": () => {
+        throw refusing("internal_error")
+      },
+      "agents.setLaunchSource": () => {
+        if (refuse) throw refusing("invalid_request")
+        return { applied: true }
+      },
+      "agents.applyLaunchSources": () => {
+        if (refuse) throw refusing("gateway_cannot_restart")
+        return { restarting: true }
+      },
     })
     await expect(gateway.read()).resolves.toEqual({ ok: false })
     await expect(gateway.set("codex", "mock", "attempt")).resolves.toEqual({
       ok: true,
       applied: true,
     })
-    refuse = true
-    await expect(gateway.set("codex", "default", "again")).resolves.toEqual({ ok: false })
     await expect(gateway.apply("restart")).resolves.toEqual({
       ok: true,
       restarting: true,
     })
+    refuse = true
+    await expect(gateway.set("codex", "default", "again")).resolves.toEqual({ ok: false })
     await expect(gateway.apply("down")).resolves.toEqual({ ok: false })
-    expect(sent).toEqual([
+    expect(asked.slice(1).map(({ params }) => params)).toEqual([
       { agent: "codex", source: "mock", requestId: "attempt" },
+      { requestId: "restart" },
       { agent: "codex", source: "default", requestId: "again" },
+      { requestId: "down" },
     ])
   })
 
   it("tells listeners each time the connection it used comes back", async () => {
     const handlers: ((state: ConnectionState) => void)[] = []
     const used: LaunchSourcesClient = {
-      agents: {
-        list: () => Promise.resolve(catalog),
-        setLaunchSource: () => Promise.reject(new Error("unused")),
-        applyLaunchSources: () => Promise.reject(new Error("unused")),
-      },
+      ...answeringClient({ "agents.list": () => catalog }).calls,
       onConnectionStateChange: (handler) => {
         handlers.push(handler)
         return () => handlers.splice(handlers.indexOf(handler), 1)

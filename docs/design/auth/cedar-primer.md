@@ -74,7 +74,7 @@ Here is a real Nessa example:
 
 ```text
 Who?       terminal-client
-Do what?   server.read
+Do what?   machines.read
 On what?   gateway-1, owned by personal-org
 Holding?   The grants on the credential it presented.
 ```
@@ -82,7 +82,7 @@ Holding?   The grants on the credential it presented.
 | Cedar term | Nessa meaning | Where the facts come from |
 | --- | --- | --- |
 | Principal | The acting human, agent, or integration | Verified session identity, current membership, and the credential's grants |
-| Action | A permission name such as `server.read` | Server mapping from the requested method |
+| Action | A permission name such as `machines.read` | Server mapping from the requested method |
 | Resource | The particular gateway being accessed today | Server-owned gateway and organization identity |
 | Context | Extra facts about the request, such as how a credential is being issued | Supplied by Nessa's adapter |
 
@@ -116,12 +116,12 @@ Being an admin does not make a narrowly scoped credential unrestricted.
 Suppose an admin uses a credential containing only:
 
 ```text
-server.read on gateway-1 in personal-org
+machines.read on gateway-1 in personal-org
 ```
 
 That credential can read gateway health. It cannot manage credentials, even though
 the principal is an admin. To manage credentials, our policy requires both an
-active admin membership and an exact `credential.manage` grant.
+active admin membership and an exact `organization.manage` grant.
 
 For the current profile, access requires all of these to agree:
 
@@ -148,22 +148,22 @@ shows the whole enforcement decision, not a claim that Cedar verifies tokens.
 This policy is taken from our [checked-in policy file](../../../crates/nessa-auth/src/adapters/cedar/policies.cedar):
 
 ```cedar
-@id("credential.manage")
+@id("manage.permission")
 permit (
     principal is Nessa::Actor,
-    action == Nessa::Action::"credential.manage",
+    action in [Nessa::Action::"organization.manage", Nessa::Action::"plugins.manage"],
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
 };
 ```
 
-Read it as: an active admin whose credential holds the `credential.manage`
-grant on exactly this resource can perform the credential-management action on
-it, subject to the rest of the policy bundle.
+Read it as: an active admin whose credential holds the permission asked for
+on exactly this resource can do what that permission stands for on
+it (the real policy lists all of administration), subject to the rest of the policy bundle.
 
 The small pieces are:
 
@@ -173,10 +173,10 @@ The small pieces are:
 - `when`: the following condition must be true.
 - `&&`: both conditions must be true.
 - `principal.grants.contains({ ... })`: the credential holds this exact grant.
-- `@id("credential.manage")`: the policy's name. Every policy has one, and
+- `@id("manage.permission")`: the policy's name. Every policy has one, and
   the adapter refuses a bundle with a policy that does not, so a refusal can
   name the policies that decided it.
-- `Nessa::Action::"credential.manage"`: a typed action identifier, not a network call.
+- `Nessa::Action::"organization.manage"`: a typed action identifier, not a network call.
 
 A policy's opening section selects the requests it applies to. Its conditions
 then test the supplied attributes. [Official policy syntax](https://docs.cedarpolicy.com/policies/syntax-policy.html).
@@ -252,28 +252,28 @@ Examples of our complete current enforcement flow:
 | Unknown action | Deny | Our adapter accepts only the implemented action vocabulary |
 
 Passing the management check does not authorize arbitrary issuance. Two more
-Cedar actions decide what may be issued: `credential.issue` says who a new
+Cedar actions decide what may be issued: `credentials.issue` says who a new
 credential may be issued to, and `credential.hold` says which grants it may
 carry. Both read the issuing path as a fact in `context.path`, so an issue over
-the product protocol cannot hand out an admin membership or the
-`credential.manage` grant, while the local operator's bootstrap, surface
+the product protocol cannot hand out an admin membership or a
+permission of administration, while the local operator's bootstrap, surface
 provisioning and owner recovery can. The lifecycle code still checks the request's own shape, such
 as matching organizations and an active membership.
 
 ## 7. A request through the real application
 
-This sequence starts after the client has authenticated on `/session`:
+This sequence starts after the client has authenticated on `/connection`:
 
 ```mermaid
 sequenceDiagram
-    participant Client as NessaClient
+    participant Client as Nessa client
     participant Gateway as Product gateway
     participant Auth as AuthorizeAction
     participant Store as Current local snapshot
     participant Cedar as Embedded Cedar
     participant Handler as Health handler
-    Client->>Gateway: server.health
-    Gateway->>Gateway: Resolve server.read and trusted gateway resource
+    Client->>Gateway: gateway.getHealth
+    Gateway->>Gateway: Resolve machines.read and trusted gateway resource
     Gateway->>Auth: Check verified session and requested action
     Auth->>Store: Read current credential and membership
     Store-->>Auth: Coherent current snapshot
@@ -338,14 +338,15 @@ Recipient
   role: string
 
 Actions on an Actor            Request context
-  server.read                    (none)
-  credential.manage
-  conversation.read
-  conversation.write
+  machines.read                  permission: string, the action asked
+  organization.manage              and each other permission of administration
+  sessions.history
+  sessions.change                  and one for each other permission of a
+                                   person's own work
   environment.serve
 
 credential.hold on a Holder      action: string, path: string
-credential.issue on a Recipient  path: string
+credentials.issue on a Recipient  path: string
 ```
 
 We validate the policy bundle against this schema at startup. The adapter also
@@ -409,7 +410,7 @@ Some policies are built from stored data: a Drive grant's tool allow and deny
 patterns, the remembered permission rules, and a folder grant's command rules.
 Those are validated with the checked-in bundle once for the exact input they
 were built from, then reused
-([`validated.rs`](../../../crates/nessa-conversation/src/infrastructure/validated.rs)).
+([`validated.rs`](../../../crates/nessa-conversation-stores/src/infrastructure/validated.rs)).
 Each owner has one slot: a Drive grant, the remembered rule set, or the folder
 rule set. A slot holds the input and what validating it gave, a failure
 included. The same input reuses the answer. Any other input, such as a grant
@@ -428,7 +429,7 @@ stateDiagram-v2
 ```
 
 The exhaustive property test in
-[`tests/conversation/validated.rs`](../../../crates/nessa-conversation/tests/conversation/validated.rs)
+[`tests/conversation/validated.rs`](../../../crates/nessa-conversation-stores/tests/conversation/validated.rs)
 checks every sequence of up to six lookups against this model.
 
 There is still a cost. We construct request data, project entities, and evaluate
@@ -443,8 +444,8 @@ sets, we need measurements and a suitable freshness/admission contract.
 
 ## 12. How a new feature would use this
 
-The Cedar profile now includes `conversation.read` for passive sync admission.
-The existing `conversation.read` product view still requires `conversation.write`
+The Cedar profile now includes `sessions.history` for passive sync admission.
+The existing `sessions.get` product view still requires `sessions.read`
 because it can open an Agent; bounded passive routes land in #296 and #297.
 For another action, follow this path:
 

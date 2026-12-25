@@ -1,12 +1,15 @@
 //! Deterministic admission/retirement ordering without timing sleeps.
 use super::*;
+use crate::application::StopCause;
 use crate::conversation_test_support::fixture;
 use crate::desktop_runtime::{
     application::{retire, RetirementAudit, RetirementRecord},
     domain::{RetirementRequest, RunningRuntime},
 };
-use nessa_sdk::application::agent_execution::providers::SessionCloseRequest;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::SessionCloseRequest;
 use std::{future::Future, pin::Pin};
+use uuid::Uuid;
 
 #[tokio::test]
 async fn retirement_joins_admitted_commands_and_never_reopens_admission() {
@@ -242,7 +245,7 @@ async fn stalled_owner_cannot_starve_other_cleanup_and_retry_retains_original_ca
         .await
         .unwrap_err();
     assert!(matches!(error, ConversationError::Retirement(ref errors)
-        if errors.len() == 1 && ids.contains(&errors[0].0) && errors[0].1 == AgentError::Deadline));
+        if errors.len() == 1 && ids.contains(&errors[0].0) && errors[0].1.first() == &StopCause::OutOfTime));
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 2);
     release.send(()).unwrap();
     service
@@ -303,7 +306,7 @@ async fn stalled_opening_owner_cannot_prevent_another_owner_cleanup_or_later_ret
         .await
         .unwrap_err();
     assert!(matches!(error, ConversationError::Retirement(ref errors)
-        if errors.len() == 1 && errors[0].0 == blocked_id.to_string() && errors[0].1 == AgentError::Deadline));
+        if errors.len() == 1 && errors[0].0 == blocked_id.to_string() && errors[0].1.first() == &StopCause::OutOfTime));
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 1);
     release.send(()).unwrap();
     create.await.unwrap().unwrap();
@@ -333,7 +336,7 @@ impl crate::desktop_runtime::application::ConversationData for PresentData {
 #[tokio::test]
 async fn data_missing_needs_released_resources_as_well_as_missing_data() {
     use crate::desktop_runtime::domain::RetirementRefusal;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ResourceCleanup,
     };
     struct Accept;

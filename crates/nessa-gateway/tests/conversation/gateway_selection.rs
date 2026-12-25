@@ -1,8 +1,8 @@
 mod selection {
     use super::*;
     use crate::conversation::application::SwitchAuditPhase;
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+    use nessa_session_store::RecordStorage;
 
     #[tokio::test]
     async fn spec_model_070_requested_audit_refusal_replays_the_same_details() {
@@ -16,15 +16,15 @@ mod selection {
         let created = chat_request(
             &state,
             &session,
-            "conversation.create",
-            json!({"conversationId":id,"requestId":"create"}),
+            "sessions.create",
+            json!({"sessionId":id,"requestId":"create"}),
         )
         .await;
         assert!(created.ok, "{created:?}");
         provider.no_live_model.store(true, Ordering::SeqCst);
         *audit.refuse_switch_phase.lock().unwrap() = Some(SwitchAuditPhase::Requested);
         for _ in 0..2 {
-            let reply=chat_request(&state,&session,"conversation.setModel",json!({"conversationId":id,"requestId":"select","model":"second-model","agent":"claude"})).await;
+            let reply=chat_request(&state,&session,"sessions.setModel",json!({"sessionId":id,"requestId":"select","model":"second-model","agent":"claude"})).await;
             let refusal = reply.error.unwrap();
             assert_eq!(refusal.code, "audit_unavailable");
             assert_eq!(
@@ -49,29 +49,22 @@ mod selection {
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let session = chat_session(&state, "owner-panel").await;
         let id = "00000000-0000-4000-8000-00000000000b";
-        let target = |request: &str| json!({"conversationId":id,"requestId":request});
-        let params = |action: &str| json!({"conversationId":id,"requestId":action,"executionId":action,"text":action,"attachments":[],"files":[],"expectedSelection":{"agent":"claude","model":"test"}});
-        let created = chat_request(&state, &session, "conversation.create", target("create")).await;
+        let target = |request: &str| json!({"sessionId":id,"requestId":request});
+        let params = |action: &str| json!({"sessionId":id,"requestId":action,"turnId":action,"text":action,"attachments":[],"files":[],"ifSelection":{"agent":"claude","model":"test"}});
+        let created = chat_request(&state, &session, "sessions.create", target("create")).await;
         assert!(created.ok, "{created:?}");
-        let parked = chat_request(&state, &session, "conversation.close", target("seed")).await;
+        let parked = chat_request(&state, &session, "sessions.close", target("seed")).await;
         assert!(parked.ok, "{parked:?}");
         sessions.extend(&ConversationId::new(id).unwrap()).await;
-        let actions = [
-            ("conversation.send", "send"),
-            ("conversation.steer", "steer"),
-        ];
+        let actions = [("sessions.send", "send"), ("sessions.steer", "steer")];
         for (method, action) in actions {
             let reply = chat_request(&state, &session, method, params(action)).await;
             assert!(reply.ok, "{reply:?}");
             timeout(Duration::from_secs(10), async {
                 loop {
-                    let read = chat_request(
-                        &state,
-                        &session,
-                        "conversation.read",
-                        json!({"conversationId":id}),
-                    )
-                    .await;
+                    let read =
+                        chat_request(&state, &session, "sessions.get", json!({"sessionId":id}))
+                            .await;
                     if read
                         .payload
                         .as_ref()
@@ -79,7 +72,7 @@ mod selection {
                         .is_some_and(|messages| {
                             messages
                                 .iter()
-                                .any(|m| m["executionId"] == action && m["status"] == "completed")
+                                .any(|m| m["turnId"] == action && m["status"] == "completed")
                         })
                     {
                         break;
@@ -90,7 +83,7 @@ mod selection {
             .await
             .unwrap();
         }
-        let parked = chat_request(&state, &session, "conversation.close", target("park")).await;
+        let parked = chat_request(&state, &session, "sessions.close", target("park")).await;
         assert!(parked.ok, "{parked:?}");
         let before = provider.open_calls.load(Ordering::SeqCst);
         provider.no_live_model.store(true, Ordering::SeqCst);
@@ -102,8 +95,8 @@ mod selection {
         send_command(
             &peer,
             "pending",
-            "conversation.setModel",
-            json!({"conversationId":id,"requestId":"select","model":"second-model","agent":"claude"}),
+            "sessions.setModel",
+            json!({"sessionId":id,"requestId":"select","model":"second-model","agent":"claude"}),
         );
         timeout(Duration::from_secs(10), waiting)
             .await
@@ -114,7 +107,7 @@ mod selection {
             send_command(&peer, action, method, params(action));
             let reply = response(&mut peer).await;
             assert_eq!(reply["ok"], true, "{reply}");
-            assert_eq!(reply["payload"]["executionId"], action);
+            assert_eq!(reply["payload"]["turnId"], action);
             assert_eq!(reply["payload"]["disposition"], "settled");
             assert!(sessions
                 .first_prefix()

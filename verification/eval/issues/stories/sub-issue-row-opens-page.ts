@@ -13,14 +13,13 @@ export default story(
   },
   async ({ people }) => {
     await asApp(people, async (client) => {
-      const parent = await client.issues.create({
-        projectId: "default",
-        title: "Holds a child",
-      })
+      const parent = (
+        await client.issues.create({ projectId: "default", title: "Holds a child" })
+      ).issue
       await client.issues.create({
         projectId: "default",
         title: "The child itself",
-        parent: parent.issueId,
+        parentIssueId: parent.issueId,
       })
     })
     const window = await ownerWindow(people)

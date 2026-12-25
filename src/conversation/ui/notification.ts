@@ -125,14 +125,14 @@ export function conversationNotice(
   if (conversation.readError && outranksACommand(conversation.readError))
     return readNotice(conversation.readError)
   const unknown = conversation.turns.find(
-    (turn) => turn.from === "user" && turn.receipt === "unknown" && turn.executionId,
+    (turn) => turn.from === "user" && turn.receipt === "unknown" && turn.turnId,
   )
-  if (unknown?.from === "user" && unknown.executionId)
+  if (unknown?.from === "user" && unknown.turnId)
     return {
       title: "Delivery unknown",
       description:
         "Your message may have arrived. Retry checks without sending it again.",
-      retry: { kind: "submission", executionId: unknown.executionId },
+      retry: { kind: "submission", executionId: unknown.turnId },
     }
   // The refusal that set the conversation's error is current and comes first.
   const failed = [...conversation.turns]

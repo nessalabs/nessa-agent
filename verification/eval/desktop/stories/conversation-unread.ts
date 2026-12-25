@@ -3,6 +3,12 @@ import type { Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, story, waitFor } from "../../src/index.ts"
+import {
+  managePermissions,
+  readPermissions,
+  workPermissions,
+} from "../../src/permissions.ts"
+import { tellList } from "../pages/list-follow.ts"
 
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
@@ -34,34 +40,32 @@ const SESSION_READY = {
   membershipId: "membership",
   credentialId: "owner-credential",
   audienceId: "gateway",
-  expiresAt: 2_000_000_000,
+  expiresAtSeconds: 2_000_000_000,
   grants: [
-    GRANT("conversation.read"),
-    GRANT("conversation.write"),
-    GRANT("server.read"),
-    GRANT("credential.manage"),
+    ...readPermissions.map(GRANT),
+    ...workPermissions.map(GRANT),
+    ...managePermissions.map(GRANT),
   ],
   complete: true,
   methods: [
-    "server.health",
-    "workspace.publish",
-    "channel.list",
-    "apps.installed",
-    "terminal.list",
-    "remote.list",
-    "voice.status",
-    "agents.describe",
+    "gateway.getHealth",
+    "window.publish",
+    "projects.list",
+    "plugins.list",
+    "terminals.list",
+    "remoteGateways.list",
+    "voice.getStatus",
+    "agents.listDetails",
     "agents.list",
-    "agents.subscribe",
-    "agents.unsubscribe",
-    "conversation.subscribe",
-    "conversation.subscribeList",
-    "conversation.unsubscribe",
+    "agents.follow",
+    "follows.stop",
+    "sessions.followView",
+    "sessions.followList",
   ],
 }
 
 const LISTED = {
-  conversationId: CONVERSATION_ID,
+  sessionId: CONVERSATION_ID,
   title: TITLE,
   preview: "still going",
   createdAtMs: 1_700_000_000_000,
@@ -78,7 +82,7 @@ const AGENTS_LIST = {
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -125,14 +129,13 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
   return (socket: WebSocketRoute) => {
     const nonce = "unread-eval-nonce"
     let seq = 1
-    let subscriptions = 0
     socket.send(
       JSON.stringify({
         type: "event",
-        event: "session.challenge",
+        event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.onMessage((raw) => {
@@ -149,87 +152,74 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
       if (!frame || typeof frame.id !== "string") return
       const send = (result: Record<string, unknown>) =>
         socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
-      if (frame.method === "session.authenticate") {
+      if (frame.method === "connection.authenticate") {
         send(
           frame.params?.nonce === nonce
             ? { ok: true, payload: SESSION_READY }
-            : { ok: false, error: { code: "unauthorized", message: "nonce" } },
+            : { ok: false, error: { code: "not_signed_in", message: "nonce" } },
         )
         return
       }
-      if (frame.method === "server.health") {
+      if (frame.method === "gateway.getHealth") {
         send({ ok: true, payload: { ok: true, runtimeStatus: "ready", uptimeMs: 1 } })
         return
       }
-      if (frame.method === "channel.list") {
-        send({ ok: true, payload: { channels: [], complete: true } })
+      if (frame.method === "projects.list") {
+        send({ ok: true, payload: { items: [], complete: true } })
         return
       }
-      if (frame.method === "apps.installed") {
-        send({ ok: true, payload: { apps: [] } })
+      if (frame.method === "plugins.list") {
+        send({ ok: true, payload: { items: [] } })
         return
       }
-      if (frame.method === "conversation.subscribeList") {
+      if (frame.method === "sessions.followList") {
         const archived = frame.params?.archived === true
-        subscriptions += 1
-        const subscriptionId = String(subscriptions)
-        send({ ok: true, payload: { subscriptionId } })
-        seq += 1
-        socket.send(
-          JSON.stringify({
-            type: "event",
-            event: "conversation.listed",
-            seq,
-            stateVersion: 0,
-            payload: {
-              subscriptionId,
-              replace: true,
-              conversations: archived ? [] : [{ ...LISTED, archived }],
-              removed: [],
-              complete: true,
-              serverNowMs: 1_700_000_200_000,
-            },
-          }),
-        )
-        return
-      }
-      if (frame.method === "conversation.unsubscribe") {
         send({ ok: true, payload: {} })
+        const tell = (event: string, payload: unknown) => {
+          seq += 1
+          socket.send(
+            JSON.stringify({ type: "event", event, seq, stateVersion: 0, payload }),
+          )
+        }
+        const chats = archived ? [] : [LISTED]
+        tellList(tell, frame.params?.followId, chats, 1_700_000_200_000)
         return
       }
-      if (frame.method === "conversation.subscribe") {
+      if (frame.method === "sessions.followView") {
         seen.reads += 1
-        if (frame.params?.conversationId !== CONVERSATION_ID) {
-          seen.unexpected.push(
-            `conversation.subscribe ${String(frame.params?.conversationId)}`,
-          )
+        if (frame.params?.sessionId !== CONVERSATION_ID) {
+          seen.unexpected.push(`sessions.followView ${String(frame.params?.sessionId)}`)
         }
         send({
           ok: false,
           error: {
-            code: "temporarily_unavailable",
-            message: "temporarily_unavailable",
+            code: "busy",
+            message: "busy",
           },
         })
         return
       }
-      if (frame.method === "workspace.publish") {
+      if (frame.method === "window.publish") {
         send({ ok: true, payload: { revision: frame.params?.revision, applied: true } })
         return
       }
-      if (frame.method === "terminal.list") {
-        send({ ok: true, payload: { terminals: [] } })
-        return
-      }
-      if (frame.method === "remote.list") {
+      if (frame.method === "terminals.list") {
         send({ ok: true, payload: { items: [] } })
         return
       }
-      if (frame.method === "voice.status") {
+      if (frame.method === "accountKey.getStatus") {
+        send({ ok: false, error: { code: "not_available", message: "not_available" } })
+        return
+      }
+      if (frame.method === "remoteGateways.list") {
+        send({ ok: true, payload: { items: [] } })
+        return
+      }
+      if (frame.method === "voice.getStatus") {
         send({ ok: true, payload: { keySaved: false, model: "gpt-realtime" } })
         return
       }
-      if (frame.method === "agents.describe") {
+      if (frame.method === "agents.listDetails") {
         send({ ok: true, payload: agentsDescribed })
         return
       }
@@ -237,27 +227,23 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         send({ ok: true, payload: AGENTS_LIST })
         return
       }
-      if (frame.method === "agents.subscribe") {
-        subscriptions += 1
-        const subscriptionId = String(subscriptions)
-        send({ ok: true, payload: { subscriptionId } })
+      if (frame.method === "agents.follow") {
+        send({ ok: true, payload: {} })
         seq += 1
+        const followId = frame.params?.followId
         socket.send(
           JSON.stringify({
             type: "event",
-            event: "agents.listed",
+            event: "follows.changed",
             seq,
             stateVersion: 0,
-            payload: { subscriptionId, catalog: AGENTS_LIST },
+            payload: { followId, whole: true, change: AGENTS_LIST },
           }),
         )
         return
       }
-      if (frame.method === "agents.unsubscribe") {
-        send({
-          ok: true,
-          payload: { subscriptionId: String(frame.params?.subscriptionId ?? "") },
-        })
+      if (frame.method === "follows.stop") {
+        send({ ok: true, payload: {} })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")
@@ -343,7 +329,7 @@ export default story(
         assert.notEqual(note.text, UNCONFIRMED_COPY)
         assert.ok(note.note && note.chat, "transcript note and chat area measured")
         assert.ok(inside(note.note, note.chat), "transcript note sits inside chat area")
-        assert.ok(seen.reads >= 1, "gateway received conversation.subscribe attempt")
+        assert.ok(seen.reads >= 1, "gateway received sessions.followView attempt")
 
         await openAgents(page, peek === "beside")
         await waitFor(

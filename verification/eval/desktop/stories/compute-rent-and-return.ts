@@ -20,13 +20,16 @@ export default story(
       await openVault(owner)
 
       const cloud = "lambda" as const
-      const refused = await owner.compute
-        .connect({ cloud, key: "wrong" })
-        .catch((error: { refusal?: string }) => error.refusal)
+      const refused = await owner.machines
+        .connectComputeAccount({ cloud, key: "wrong" })
+        .catch((error: { code?: string }) => error.code)
       assert.equal(refused, "compute_key_refused")
-      const connected = await owner.compute.connect({ cloud, key: KEY })
+      const connected = await owner.machines.connectComputeAccount({
+        cloud,
+        key: KEY,
+      })
       assert.deepEqual(
-        connected.accounts.map((account) => [account.cloud, account.connected]),
+        connected.items.map((account) => [account.cloud, account.connected]),
         [
           ["boat", false],
           ["modal", false],
@@ -41,18 +44,21 @@ export default story(
         "a machine whose time was up before to be ended",
       )
 
-      const [offer] = (await owner.compute.offers({ cloud })).offers
+      const [offer] = (await owner.machines.listComputeOffers({ cloud })).items
       assert.equal(offer?.centsPerHour, 75)
       const ask = { cloud, group: "sweep", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
-      const started = await owner.compute.start(ask)
+      const started = await owner.machines.startComputeGroup(ask)
       assert.equal(started.machines.length, 1)
-      const again = await owner.compute.start(ask)
+      const again = await owner.machines.startComputeGroup(ask)
       assert.deepEqual(again.machines[0]?.id, started.machines[0]?.id)
       assert.equal(lambda.running(), 1)
 
-      assert.equal((await owner.compute.stop({ cloud, group: "sweep" })).stopped, 1)
+      assert.equal(
+        (await owner.machines.stopComputeGroup({ cloud, group: "sweep" })).stopped,
+        1,
+      )
       assert.equal(lambda.running(), 0)
-      assert.deepEqual((await owner.compute.groups({ cloud })).groups, [])
+      assert.deepEqual((await owner.machines.listComputeGroups({ cloud })).items, [])
 
       const records = (await world.records.read<AuditRecord>(COMPUTE_AUDIT)).map(
         ({ value }) => value,

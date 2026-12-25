@@ -30,7 +30,6 @@ pub enum DeferredOpenFailure {
     Unavailable,
 }
 
-/// What `conversation.read` asks before it opens an agent.
 pub trait DeferredConversationOpen: Send + Sync {
     /// Fetch a deferred conversation, or succeed when it is not deferred.
     ///

@@ -17,7 +17,7 @@ import {
   type PermissionTarget,
   type QuestionTarget,
   type QuestionChoice,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   type ApprovalMode,
   contentText,
@@ -221,8 +221,8 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     let prepared: PreparedSubmission
     try {
       prepared = prepareSubmission({
-        conversationId: serverId,
-        executionId,
+        sessionId: serverId,
+        turnId: executionId,
         requestId: actionId,
         mode: input.steering ? "steering" : "queued",
         text,
@@ -254,15 +254,12 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     let admissionAttempted = false
     try {
       const created = await extra.conversation.create(serverId, conv.selection)
-      if (created.conversationId !== serverId)
+      if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
       admissionAttempted = true
       const receipt = await extra.conversation.submit(prepared)
-      if (
-        receipt.conversationId !== prepared.conversationId ||
-        receipt.executionId !== executionId
-      )
+      if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
         throw new Error("Gateway returned a different submission identity.")
       dispatch(submissionAccepted({ id, executionId }))
       await stopAfterAdmission(operation, id, { dispatch, extra })
@@ -311,17 +308,6 @@ export const retryFailedTurn = createAsyncThunk<
 })
 
 /**
- * Put one draft image's original bytes on the gateway, and record how that went
- * on the file itself — including what the gateway stored them as, which is what
- * a message will name and may be nothing like the file.
- *
- * Runs at attach time, so it is also what first creates the gateway conversation
- * for a new tab: `attachment.begin` needs one to upload into. It never throws —
- * every ending is an upload state on the tile — and it changes only a file
- * still in a draft, so an upload that settles after its tile was removed
- * changes nothing.
- */
-/**
  * Ask for one step of a file's upload state, and say whether it was taken.
  *
  * The rules refuse a step that does not start where the file is, by leaving
@@ -360,7 +346,7 @@ export const stageAttachment = createAsyncThunk<
     dispatch(bindConversation({ id: target.conversationId, serverId }))
     try {
       const created = await extra.conversation.create(serverId, current.selection)
-      if (created.conversationId !== serverId)
+      if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(target.conversationId))
       // `signal` is this thunk's own: aborting the dispatched promise stops the
@@ -495,7 +481,7 @@ export function viewsEqual(left: ConversationView, right: ConversationView): boo
   if (
     left.revision !== right.revision ||
     left.messages.length !== right.messages.length ||
-    left.conversationId !== right.conversationId ||
+    left.sessionId !== right.sessionId ||
     left.lifecycle.phase !== right.lifecycle.phase ||
     left.tools.length !== right.tools.length ||
     left.pending.length !== right.pending.length ||
@@ -523,7 +509,7 @@ export function viewsEqual(left: ConversationView, right: ConversationView): boo
     if (
       !lastLeft ||
       !lastRight ||
-      lastLeft.executionId !== lastRight.executionId ||
+      lastLeft.turnId !== lastRight.turnId ||
       lastLeft.status !== lastRight.status ||
       lastLeft.error !== lastRight.error ||
       lastLeft.parts.length !== lastRight.parts.length
@@ -572,7 +558,7 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
     }
     const stop = extra.conversation.follow(serverId, {
       view: (view) => {
-        if (view.conversationId !== serverId) {
+        if (view.sessionId !== serverId) {
           // A gateway answering about a different conversation: a view the
           // panel cannot use, which the word alone reports as a stale one.
           console.warn(
@@ -714,7 +700,7 @@ export const controlConversation = createAsyncThunk<
     )
       return
     if (control.kind === "stop") {
-      const operation = extra.preparedOperations.get(id, control.target.executionId)
+      const operation = extra.preparedOperations.get(id, control.target.turnId)
       if (operation) operation.stopRequested = true
       // Cancellation can overtake creation or a retry; it never owns the ordinary
       // control busy state (PS6/PS12). The gateway resolves current authority.
@@ -737,7 +723,7 @@ export const controlConversation = createAsyncThunk<
     if (current.controlPending) return
     const retryOperation =
       control.kind === "retry"
-        ? extra.preparedOperations.get(id, control.target.executionId)
+        ? extra.preparedOperations.get(id, control.target.turnId)
         : undefined
     // Inflight intent stays available to Stop; only an unknown receipt permits retry.
     if (
@@ -746,7 +732,7 @@ export const controlConversation = createAsyncThunk<
         !current.turns.some(
           (turn) =>
             turn.from === "user" &&
-            turn.executionId === control.target.executionId &&
+            turn.turnId === control.target.turnId &&
             turn.receipt === "unknown",
         ))
     )
@@ -761,7 +747,7 @@ export const controlConversation = createAsyncThunk<
       if (control.kind === "close")
         dispatch(cancellationChanged({ id, status: "cancelling" }))
       const created = await extra.conversation.create(serverId, current.selection)
-      if (created.conversationId !== serverId)
+      if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
       switch (control.kind) {
@@ -808,14 +794,14 @@ export const controlConversation = createAsyncThunk<
           await extra.conversation.cancel(control.target)
           break
         case "retry": {
-          const executionId = control.target.executionId
+          const executionId = control.target.turnId
           const operation = retryOperation
           if (!operation) throw new Error("Retry intent was not captured.")
           dispatch(submissionReattempted({ id, executionId }))
           const receipt = await extra.conversation.submit(operation.prepared)
           if (
-            receipt.conversationId !== operation.prepared.conversationId ||
-            receipt.executionId !== executionId
+            receipt.sessionId !== operation.prepared.sessionId ||
+            receipt.turnId !== executionId
           )
             throw new Error("Gateway returned a different submission identity.")
           dispatch(submissionAccepted({ id, executionId }))
@@ -879,20 +865,17 @@ export const raiseAccess = createAsyncThunk<
 function capturedTurn(turns: readonly Turn[]): string | undefined {
   const running = [...turns]
     .reverse()
-    .find(
-      (turn) =>
-        turn.from === "assistant" && turn.status === "running" && turn.executionId,
-    )
-  if (running?.executionId) return running.executionId
+    .find((turn) => turn.from === "assistant" && turn.status === "running" && turn.turnId)
+  if (running?.turnId) return running.turnId
   for (const turn of [...turns].reverse()) {
-    if (turn.from !== "user" || !turn.executionId) continue
+    if (turn.from !== "user" || !turn.turnId) continue
     if (
       turn.receipt === "sending" ||
       turn.receipt === "accepted" ||
       turn.receipt === "queued" ||
       turn.receipt === "unknown"
     )
-      return turn.executionId
+      return turn.turnId
   }
   return undefined
 }
@@ -910,12 +893,12 @@ export const stopGenerating = createAsyncThunk<
     operation?.prepared.target ??
     (current?.serverConversationId
       ? executionTargets({
-          conversationId: current.serverConversationId,
+          sessionId: current.serverConversationId,
           messages: current.turns.flatMap((turn) =>
-            turn.executionId ? [{ executionId: turn.executionId }] : [],
+            turn.turnId ? [{ turnId: turn.turnId }] : [],
           ),
           pending: current.remote?.pending ?? [],
-        }).find((target) => target.executionId === executionId)
+        }).find((target) => target.turnId === executionId)
       : undefined)
   if (!target) return
   await dispatch(controlConversation({ id, control: { kind: "stop", target } })).unwrap()
@@ -1025,11 +1008,11 @@ const conversationSlice = createSlice({
       const { content, conversationId } = action.payload
       const prepared = preparedSubmissionFields(action.payload.prepared)
       return beginSend(
-        bindServerConversation(state, conversationId, prepared.conversationId),
+        bindServerConversation(state, conversationId, prepared.sessionId),
         {
           content,
           conversationId,
-          executionId: prepared.executionId,
+          executionId: prepared.turnId,
           actionId: prepared.requestId,
           mode: prepared.mode,
           retryTurnId: action.payload.retryTurnId,
@@ -1049,7 +1032,7 @@ const conversationSlice = createSlice({
     ) {
       const current = state.conversations.find((item) => item.id === action.payload.id)
       const turn = current?.turns.find(
-        (turn) => turn.from === "user" && turn.executionId === action.payload.executionId,
+        (turn) => turn.from === "user" && turn.turnId === action.payload.executionId,
       )
       if (turn?.from === "user" && turn.receipt !== "delivered") {
         turn.receipt = "accepted"

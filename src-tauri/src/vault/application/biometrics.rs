@@ -325,6 +325,7 @@ pub async fn execute_biometric(
                 Command {
                     operation: Operation::Unlock,
                     passphrase: Some(passphrase),
+                    code: None,
                     remember: false,
                 },
                 deadline,
@@ -356,12 +357,15 @@ pub fn settle_biometric(
 ) {
     let Some(passphrase) = passphrase else { return };
     let accepted = reply["ok"] == true && reply["status"]["state"] == "unlocked";
-    let changed =
-        reply["ok"] == true || refusal_code(reply) == Some("vault_changed_audit_unavailable");
+    let changed = reply["ok"] == true || refusal_code(reply) == Some("vault_changed_unrecorded");
     let save = match operation {
         Operation::Unlock | Operation::Setup => remember && accepted,
         Operation::ChangePassphrase => changed,
-        Operation::Status | Operation::Lock => false,
+        Operation::Status
+        | Operation::Lock
+        | Operation::MakeRecoveryCode
+        | Operation::ConfirmRecoveryCode
+        | Operation::UnlockWithRecoveryCode => false,
     };
     if save {
         store.save(passphrase, matches!(operation, Operation::ChangePassphrase));

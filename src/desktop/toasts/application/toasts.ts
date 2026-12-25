@@ -53,7 +53,11 @@ export function createToasts(ports: ToastsPorts): Toasts {
 
   return {
     raise: (failure) => dispatch({ type: "raised", failure, at: ports.now() }),
-    close: (id) => dispatch({ type: "closed", id }),
+    close: (id) => {
+      const closed = state.toasts.find((toast) => toast.id === id)
+      dispatch({ type: "closed", id })
+      closed?.seen?.()
+    },
     resolve: (key) => dispatch({ type: "resolved", key }),
     hold: (reason) => dispatch({ type: "held", reason, at: ports.now() }),
     release: (reason) => dispatch({ type: "released", reason, at: ports.now() }),

@@ -6,19 +6,22 @@ use crate::{
     },
 };
 use futures_util::{SinkExt, StreamExt};
+use nessa_telemetry::{send_to, OutsideCall, ServiceAnswer, RUN_HEADER};
 use serde::Deserialize;
 use std::time::Duration;
 use tokio_tungstenite::{
     tungstenite::{
-        client::IntoClientRequest, handshake::client::Request, protocol::WebSocketConfig,
+        client::IntoClientRequest, handshake::client::Request, http::HeaderValue,
+        protocol::WebSocketConfig,
     },
     MaybeTlsStream, WebSocketStream,
 };
 
+const SERVICE: &str = "nessa-cloud";
 const CHANGED: &str = "{\"type\":\"changed\"}";
 const MAX_RESPONSE_BYTES: usize = 2 * crate::github_relay::domain::contract::PAYLOAD_BYTES + 16_384;
 
-async fn bounded_body(mut response: reqwest::Response) -> Result<Vec<u8>, Failure> {
+async fn bounded_body(mut response: ServiceAnswer) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Offline)? {
         if chunk.len() > MAX_RESPONSE_BYTES - bytes.len() {
@@ -137,7 +140,10 @@ impl HttpRelaySource {
 }
 pub struct RelayWatch(WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>);
 impl RelayWatch {
-    async fn connect(request: Request) -> Result<Self, Failure> {
+    async fn connect(mut request: Request) -> Result<Self, Failure> {
+        let call = OutsideCall::begin(SERVICE, "GET", &["relay", "watch"]);
+        let run_id = HeaderValue::from_str(&call.run_id()).map_err(|_| Failure::InvalidResponse)?;
+        request.headers_mut().insert(RUN_HEADER, run_id);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(CHANGED.len()))
             .max_frame_size(Some(125)); // RFC 6455 control frames may carry 125 bytes.
@@ -146,7 +152,14 @@ impl RelayWatch {
             tokio_tungstenite::connect_async_with_config(request, Some(limits), false),
         )
         .await
+        .inspect_err(|_| call.failed("too_slow"))
         .map_err(|_| Failure::Offline)?
+        .inspect_err(|problem| match problem {
+            tokio_tungstenite::tungstenite::Error::Http(answer) => {
+                call.answered(answer.status().as_u16())
+            }
+            _ => call.failed("not_reached"),
+        })
         .map_err(|error| match error {
             tokio_tungstenite::tungstenite::Error::Http(response)
                 if response.status().as_u16() == 429 =>
@@ -155,6 +168,7 @@ impl RelayWatch {
             }
             _ => Failure::Offline,
         })?;
+        call.waits(false);
         tracing::debug!("GitHub relay watch connected");
         Ok(Self(socket))
     }
@@ -189,13 +203,13 @@ impl RelaySource for HttpRelaySource {
         url.query_pairs_mut()
             .append_pair("repository", binding.repository_id())
             .append_pair("after", &after.to_string());
-        let response = self
+        let request = self
             .http
             .get(url)
             .header("x-nessa-stage", self.stage.as_str())
             .header("x-github-user-id", binding.user_id())
-            .bearer_auth(token)
-            .send()
+            .bearer_auth(token);
+        let response = send_to(SERVICE, request)
             .await
             .map_err(|_| Failure::Offline)?;
         match response.status().as_u16() {

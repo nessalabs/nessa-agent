@@ -1,0 +1,133 @@
+.artifact-tab {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  color: var(--foreground);
+}
+
+.artifact-tab-page {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.artifact-tab-bar {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 12px 8px;
+}
+
+.artifact-tab-body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.artifact-tab-chat {
+  display: flex;
+  width: min(380px, 42%);
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--issues-line);
+}
+
+.artifact-tab-chat-head {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 16px 10px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+}
+
+.artifact-tab-chat-head > :first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-tab-chat-head strong {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.artifact-tab-chat-about {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 16px 0;
+  padding: 12px;
+  border-radius: var(--desktop-radius-md);
+  background: var(--desktop-hover);
+  font-size: var(--desktop-text-body);
+}
+
+.artifact-tab-chat-about > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.artifact-tab-chat-about > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.artifact-tab-chat-about small {
+  display: block;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.artifact-tab-chat-panes {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.artifact-tab-chat .workspace-pane-header,
+.artifact-tab-chat .workspace-heading,
+.artifact-tab-chat .desktop-header,
+.artifact-tab-chat .desktop-greeting {
+  display: none;
+}
+
+.artifact-chat-bubble {
+  margin-inline-end: 9px;
+}
+
+.artifact-chat-bubble svg {
+  width: 17px;
+  height: 17px;
+}
+
+.artifact-chat-bubble[aria-expanded="true"] {
+  background: var(--desktop-hover-strong);
+  color: var(--foreground);
+}
+
+@media (max-width: 760px) {
+  .artifact-tab:has(> .artifact-tab-chat) > .artifact-tab-page {
+    display: none;
+  }
+
+  .artifact-tab-chat {
+    width: 100%;
+    border-left: 0;
+  }
+}
+
+.artifact-tab-bar > .artifact-toolbar-icon {
+  display: none;
+}

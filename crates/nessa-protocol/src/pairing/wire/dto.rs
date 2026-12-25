@@ -1,5 +1,4 @@
 use super::{NativePairingStatus, NativeWireError, RecordCarrierMode};
-use crate::product::generated::RecordScope;
 use nessa_auth::domain::{
     pairing::{
         AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
@@ -7,6 +6,7 @@ use nessa_auth::domain::{
     },
     Action, AudienceId, CredentialId, Grant, OrganizationId, Resource, ResourceId,
 };
+use nessa_product_values::shapes::RecordScope;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -154,16 +154,14 @@ pub(super) enum WireRequest<'a> {
         public: WirePublic<'a>,
         credential: Cow<'a, str>,
     },
-    Introduce {
+    #[serde(rename_all = "camelCase")]
+    IntroduceDevice {
         attempt: [u8; AttemptId::LENGTH],
-        #[serde(rename = "phoneToken")]
-        phone_token: Cow<'a, str>,
-        #[serde(rename = "phoneKey")]
-        phone_key: [u8; 32],
-        #[serde(rename = "deviceName")]
+        account: Cow<'a, str>,
+        device: Cow<'a, str>,
+        sign_in: Cow<'a, str>,
         device_name: Cow<'a, str>,
         platform: Cow<'a, str>,
-        #[serde(rename = "issuedAtMs")]
         issued_at_ms: u64,
         signature: Cow<'a, [u8]>,
     },

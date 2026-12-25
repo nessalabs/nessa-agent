@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProfileChange, TeamProfile } from "../model/team-profiles"
 import { ProfilesSection } from "./profiles-section"
@@ -101,9 +101,7 @@ describe("team profiles section", () => {
   })
 
   it("keeps the sheet open and says why when the gateway refuses", async () => {
-    const onChange = vi.fn(() =>
-      Promise.reject(new NessaRpcError("profile_forbidden", "no")),
-    )
+    const onChange = vi.fn(() => Promise.reject(new NessaRpcError("not_allowed", "no")))
     shown([], onChange)
     press("Add profile")
     typeName("Builder")

@@ -14,9 +14,6 @@
 //! EventProgress correlates semantic reader replies with their start/prior
 //! checkpoint before consumers project events or retain cursor evidence.
 //! broadcast observations only prompt refresh and may supply local activity.
-//! The projection, the `ConversationView` it folds into, its `McpToolUis` port
-//! and the read scope checks are `nessa_protocol::conversation`, so a device's
-//! offline `retained_view` folds through the same projection a live read does.
 //! Service -> ConversationAttachments: a message may refer only to images this
 //! conversation uploaded, and closing the conversation lets them go.
 //! Passive read admission -> current auth, durable receiver binding, then
@@ -104,11 +101,6 @@
 //! serialized per conversation (`ConversationRecords`), and a delete that waits
 //! behind another attempt answers from its tombstone without one of its own.
 //!
-//! A view subscription (`docs/design/record-subscriptions.md`) reads through
-//! `ConversationService::read_at`, the same fold as a one-shot read, and is
-//! woken by the SDK's committed-change watch and by `LiveChanges`, which the
-//! service publishes wherever a live fact of the view changes.
-//!
 //! An MCP App's calls (#348), and its messages and model context (#390), are
 //! the service's too (`service/app_calls.rs`, `docs/design/mcp-app-calls.md`):
 //! each conversation's apps — their reviews, the contexts they give the
@@ -147,7 +139,9 @@ pub use team_turn::{
     FactsError, StampRefusal, StartRefusal, TeamTurnFacts, TeamTurnStart, TurnBy, TurnPriceStamp,
 };
 mod audit_records;
+mod callers_run;
 mod change_watch;
+mod stop_fault;
 /// The room an app's review takes of a view, which the schema states too.
 #[cfg(any(test, feature = "test-support"))]
 pub use app_reviews::MAX_APP_REVIEW_BYTES;
@@ -157,17 +151,7 @@ mod catalogue;
 pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
-mod artifact_comments;
-mod artifact_listing;
-pub use artifact_comments::{
-    ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
-    RepliesRead,
-};
-pub use artifact_listing::{
-    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatFacets, FileFacet, KindsBound,
-    ListedActor, ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken,
-    Replaced, Walk, WalkOrder, WalkedRow,
-};
+mod agent_pages;
 mod agent_tools;
 pub use agent_tools::{
     derived_id, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -177,8 +161,8 @@ mod app_call_policy;
 mod app_tools;
 pub(crate) use app_tools::is_app_tool;
 pub use app_tools::{
-    AppHoldings, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, USE_MACHINES_TOOL,
-    WRITE_RECORD_TOOL,
+    AppHoldings, CHANGE_WORKFLOWS_TOOL, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL,
+    READ_WORKFLOWS_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
 mod browser_policy;
 mod browser_reads;
@@ -200,7 +184,13 @@ mod drive_tools;
 mod environment;
 mod error;
 mod error_code;
+mod error_timing;
+#[cfg(unix)]
+mod launched_deletions;
 mod live_changes;
+mod refusal_causes;
+#[cfg(unix)]
+pub use launched_deletions::LaunchedDeletions;
 mod mcp_apps;
 mod metadata_target;
 mod setup_steps;
@@ -209,13 +199,20 @@ mod agent_switches;
 mod model_changes;
 mod owner_phone_policy;
 pub use metadata_target::ConversationMetadataReader;
-pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim};
+pub use ports::{
+    Catalogue, ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim,
+};
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod contract_tests;
 mod passive_read;
 mod permission_rules;
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod stand_ins;
 pub use passive_read::AdmittedCatalogueRead;
 mod local_team;
 mod org_sandbox;
 pub use local_team::LocalTeamRuns;
+mod other_machines;
 mod placement;
 pub use org_sandbox::{
     OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
@@ -225,8 +222,7 @@ mod ports;
 mod publish_file;
 pub use publish_file::{
     artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, FolderPath, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
-    PublishRefusal,
+    FolderFiles, FolderPath, PublishFuture,
 };
 mod provider_sessions;
 mod record_read;
@@ -241,8 +237,9 @@ mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
 #[cfg(unix)]
-pub(crate) use service::transcript;
+pub(crate) use service::reading::transcript;
 mod settings_audit;
+mod signed_in;
 pub use settings_audit::{
     HomeAt, SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome,
 };
@@ -283,16 +280,19 @@ pub use owner_phone_policy::{
     OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
 };
 pub use workspace_windows::{
-    CommandRefusal, FocusedConversation, PublishedWindow, WindowAnswer, WindowCommand, WindowFocus,
-    WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
+    CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
+    WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
-pub use error::{ConversationError, DeletionFailures, RuleBasisRefusal, StopFailure};
-pub use error_code::error_code;
+pub use error::{
+    ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
+};
+pub use error_code::{agent_exit, error_code};
+pub use error_timing::comes_before_the_work;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
@@ -301,9 +301,12 @@ pub use mcp_apps::{
     TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
     RESOURCE_TICKET_LIFETIME_MS,
 };
+pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
+pub use refusal_causes::{refusal_causes, trace_refusal_causes};
 pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
+pub use stop_fault::{StopCause, StopFault};
 // Composed only by the Unix gateway (`composition/local_auth.rs`).
 pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
@@ -314,15 +317,23 @@ pub use browser_policy::{
     BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
     OpenBrowserBridge,
 };
+pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 #[cfg(unix)]
-pub(crate) use service::browser_act::{site_host, BrowserRequest};
-pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
+pub(crate) use service::tools::browser_act::{site_host, BrowserRequest};
+pub use service::tools::browser_act::{
+    BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
+};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
+pub use agent_pages::{
+    AgentPages, AgentPublish, AgentPublished, NotPublished, PageAccessAsk, ReadyToPublish,
+    PUBLISH_PAGE_TOOL,
+};
 pub use agent_switches::{
     ConversationAgentSwitch, ConversationAgentSwitchState, SelectionRecord, SwitchAuditPhase,
     SwitchOrigin,
 };
+pub use app_reviews::ReviewAnswerer;
 pub use drive_tools::MAX_ADMITTED_POLICIES;
 pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
@@ -334,8 +345,9 @@ pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    RuleSubject, StoredPermissionRule,
+    PermissionRuleUnavailable, PublishedReview, RememberedRules, ReviewBoard, RuleCatalogError,
+    RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    MAX_WAITING_REVIEWS,
 };
 pub use ports::{
     can_show_anyway, AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor,
@@ -358,7 +370,6 @@ pub use ports::{
     StoredRuleQuestion, StoredRuleSource, SubmittedArtifact, SubmittedFile, SubmittedImage,
     SubmittedMessage, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions,
     UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
-    WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -371,7 +382,7 @@ pub use provider_sessions::{
 pub use record_read::{
     PrincipalRecordReadSource, PrincipalRecordScope, ReadRecords, RecordHead, RecordReadError,
     RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
-    RecordReadValue,
+    RecordReadValue, DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET,
 };
 pub use resource_shares::{
     AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,
@@ -381,6 +392,12 @@ pub use resource_shares::{
 };
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
+pub use service::{
+    artifact_view, library_place, AppArtifactSave, ArtifactAdmission, ArtifactChatRow,
+    ArtifactChatsPage, ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise,
+    EditArtifactError, FoldersPage, LibraryChange, NewArtifact, PlanWriteError, PublishFileError,
+    PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
+};
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
     DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
@@ -403,42 +420,38 @@ pub use service::{
     RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
-    AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,
+    AccessRequestOutcome, ChainEnd, Device, ThreadStart, TurnChain, TurnOrigin, TurnReading,
     ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX,
     LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    PLACE_REFUSED, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
-    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, ConversationAgent,
-    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationCaller,
-    ConversationDeletionBudgets, ConversationDependencies, ConversationLimits, ConversationService,
-    CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff, FailureRetry, FolderPack,
-    FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError,
-    HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead,
-    McpAppResource, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite, PlacedChannel,
-    PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
-    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
-    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, Continuation,
+    ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
+    ConversationCaller, ConversationDeletionBudgets, ConversationDependencies, ConversationLimits,
+    ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff,
+    FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold,
+    HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate,
+    McpAppMessage, McpAppRead, McpAppResource, OwnerTransferred, PendingReport, PinnedStart,
+    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
+    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
+    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
-    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
+    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
-};
-pub use service::{
-    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
-    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
-    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
 };
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_KINDS_ARTIFACTS,
-    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
-    SHARE_READ,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_FACETS,
+    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
-pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
@@ -448,7 +461,7 @@ pub use service::{
 };
 pub use service::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use service::{
-    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
@@ -456,18 +469,18 @@ pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
-pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]
 pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
-    binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
-    GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold, ShareConversation,
-    ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt, ShareGrantTransition,
-    ShareGrants, EMPTY_GRANT_INCARNATION, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
-    MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
+    binding_of, note_candidates, paired_facts, paired_owner_may, GrantHeld, GrantLogEntry,
+    GrantLogPlace, GrantLogRead, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind,
+    RevisionHold, ShareConversation, ShareGrant, ShareGrantChange, ShareGrantList,
+    ShareGrantReceipt, ShareGrantTransition, ShareGrants, GRANT_LOG_RETAINED,
+    MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 mod sign_in_reports;
 pub use sign_in_reports::{AgentSignInReports, TurnSignIn};

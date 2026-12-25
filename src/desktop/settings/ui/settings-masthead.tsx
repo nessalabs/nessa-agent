@@ -12,24 +12,22 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 export function SettingsMasthead({
   title,
   headingId,
-  aside,
+  actions,
   children,
 }: {
   title: string
   headingId: string
-  aside?: ReactNode
+  actions?: ReactNode
   /** The page's tabs, under the title. */
   children?: ReactNode
 }) {
   return (
     <div className="settings-masthead">
-      <div className="settings-masthead-row">
-        <PageHeader
-          title={title}
-          titleProps={{ id: headingId, className: "settings-title" }}
-        />
-        {aside}
-      </div>
+      <PageHeader
+        title={title}
+        actions={actions}
+        titleProps={{ id: headingId, className: "settings-title" }}
+      />
       {children}
     </div>
   )

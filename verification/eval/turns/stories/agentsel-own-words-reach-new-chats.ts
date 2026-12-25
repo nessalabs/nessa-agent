@@ -48,13 +48,13 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const control = dialog.locator('[data-reply-style="nessa"]')
-      const threads = control.locator('[data-reply-style-role="thread"]')
+      const threads = control.locator('[data-reply-style-role="session"]')
       const trigger = threads.locator("[data-choice-trigger]:enabled")
       await trigger.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.equal(await control.locator('[data-reply-style-view="thread"]').count(), 0)
+      assert.equal(await control.locator('[data-reply-style-view="session"]').count(), 0)
 
-      const writer = window.page.locator('[data-reply-style-writer="thread"]')
-      const field = writer.locator('[data-reply-style-text="thread"]')
+      const writer = window.page.locator('[data-reply-style-writer="session"]')
+      const field = writer.locator('[data-reply-style-text="session"]')
       const pickCustom = async () => {
         const option = window.page
           .locator('[role="menuitemradio"][data-value="custom"]')
@@ -108,20 +108,25 @@ export default story(
         abort,
         "focus to return to Threads choice trigger after Escape",
       )
-      assert.equal((await client.replyStyle.read()).nessa.thread, undefined)
+      assert.equal((await client.projects.getReplyStyle()).nessa.session, undefined)
 
       await pickCustom()
       await writer.waitFor({ state: "visible", timeout: STEP_MS })
       await field.fill(`  ${marker}  `)
-      assert.notEqual((await client.replyStyle.read()).nessa.thread?.mode, "custom")
+      assert.notEqual(
+        (await client.projects.getReplyStyle()).nessa.session?.mode,
+        "custom",
+      )
 
-      await writer.locator('[data-reply-style-save="thread"]').click({ timeout: STEP_MS })
+      await writer
+        .locator('[data-reply-style-save="session"]')
+        .click({ timeout: STEP_MS })
       await writer.waitFor({ state: "detached", timeout: STEP_MS })
       await waitFor(
-        () => client.replyStyle.read(),
+        () => client.projects.getReplyStyle(),
         (read) =>
-          read.effective.thread.mode === "custom" &&
-          read.effective.thread.text === marker,
+          read.effective.session.mode === "custom" &&
+          read.effective.session.text === marker,
         abort,
         "gateway to save trimmed Threads custom style",
       )
@@ -133,7 +138,7 @@ export default story(
         "Threads trigger to reflect custom choice",
       )
 
-      const viewButton = control.locator('[data-reply-style-view="thread"]')
+      const viewButton = control.locator('[data-reply-style-view="session"]')
       await viewButton.focus({ timeout: STEP_MS })
       await window.page.keyboard.press("Enter")
       await writer.waitFor({ state: "visible", timeout: STEP_MS })
@@ -166,9 +171,7 @@ export default story(
       }
 
       const beforeIds = new Set(
-        (await client.conversation.list({})).conversations.map(
-          (each) => each.conversationId,
-        ),
+        (await client.sessions.list()).items.map((each) => each.sessionId),
       )
       await claude.queueTurn({
         steps: [
@@ -186,9 +189,8 @@ export default story(
 
       const newChatId = await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({})
-          return conversations.find((each) => !beforeIds.has(each.conversationId))
-            ?.conversationId
+          const { items: conversations } = await client.sessions.list()
+          return conversations.find((each) => !beforeIds.has(each.sessionId))?.sessionId
         },
         (id) => id !== undefined,
         abort,
@@ -230,9 +232,12 @@ export default story(
       assert.equal(existingReply.includes(marker), false)
       assert.ok(existingReply.includes("How to write to the person:"))
 
-      const cleared = await client.replyStyle.set("thread", undefined)
-      assert.equal(cleared.nessa.thread, undefined)
-      assert.equal(cleared.effective.thread.mode, "plain")
+      const cleared = await client.projects.setReplyStyle({
+        role: "session",
+        mode: "default",
+      })
+      assert.equal(cleared.nessa.session, undefined)
+      assert.equal(cleared.effective.session.mode, "plain")
       assert.deepEqual(window.errors(), [])
     } finally {
       await window.close()

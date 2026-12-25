@@ -1,11 +1,13 @@
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { CallFailed } from "./call-errors.js"
+import { refusalCode } from "./refusal-code.js"
 import {
+  SessionErrorCode,
   GuestDialErrorCode,
-  OrgErrorCode,
-  SessionCloseReason,
-  type ShareOffersResult,
+  OrganizationErrorCode,
+  ConnectionCloseReason,
+  type ShareOffersListResult,
 } from "../generated/product.js"
 
 export const GUEST_REFRESH_MIN_MS = 1000
@@ -45,13 +47,17 @@ export function guestRefreshDelay(
 }
 
 const endedDial = new Set<string>([
-  GuestDialErrorCode.OrgNotLinked,
-  GuestDialErrorCode.GuestCapacity,
+  GuestDialErrorCode.OrganizationNotLinked,
+  GuestDialErrorCode.GuestLimitReached,
 ])
-const endedOrg = new Set<string>([OrgErrorCode.NoOffer, OrgErrorCode.NotAMember])
+const endedOrg = new Set<string>([
+  OrganizationErrorCode.NoOffer,
+  OrganizationErrorCode.NotAMember,
+])
 const busy = new Set<string>([
-  OrgErrorCode.OrgUnavailable,
-  GuestDialErrorCode.GuestUnavailable,
+  OrganizationErrorCode.Unavailable,
+  GuestDialErrorCode.Unavailable,
+  SessionErrorCode.Busy,
 ])
 const signAgain = new Set<string>([
   GuestDialErrorCode.StatementExpired,
@@ -61,14 +67,19 @@ const signAgain = new Set<string>([
 
 export function guestReachOutcome(error: unknown): GuestReachOutcome {
   if (error instanceof NessaConnectionClosedError) {
-    if (error.closeReason === SessionCloseReason.GuestAway) return "away"
-    if (error.closeReason === SessionCloseReason.GuestEnded) return "ended"
+    if (error.closeReason === ConnectionCloseReason.GuestAway) return "away"
+    if (error.closeReason === ConnectionCloseReason.GuestEnded) return "ended"
     return error.retryable ? "retry" : "ended"
   }
-  if (error instanceof NessaRpcError) {
-    if (endedOrg.has(error.code) || endedDial.has(error.code)) return "ended"
-    if (signAgain.has(error.code)) return "statement"
-    if (busy.has(error.code)) return "retry"
+  if (error instanceof CallFailed) {
+    if (error.reason === "timed_out") return "retry"
+    return error.cause === undefined ? "ended" : guestReachOutcome(error.cause)
+  }
+  const code = refusalCode(error)
+  if (code !== undefined) {
+    if (endedOrg.has(code) || endedDial.has(code)) return "ended"
+    if (signAgain.has(code)) return "statement"
+    if (busy.has(code)) return "retry"
   }
   return isRetryableConnectionError(error) ? "retry" : "ended"
 }
@@ -93,9 +104,9 @@ export class GuestReaches<S> {
     ) => void,
   ) {}
 
-  read(offers: ShareOffersResult): void {
+  read(offers: ShareOffersListResult): void {
     if (this.stopped) return
-    const reached = new Set(offers.offers.map((offer) => offer.gatewayKey))
+    const reached = new Set(offers.items.map((offer) => offer.gatewayKey))
     for (const [gatewayKey, reach] of this.reaches) {
       if (reached.has(gatewayKey)) continue
       this.reaches.delete(gatewayKey)

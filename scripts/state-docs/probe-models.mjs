@@ -6,10 +6,13 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { probes as desktop } from "./probes/desktop.mjs"
 import { probes as gateway } from "./probes/gateway-host.mjs"
+import { probes as sharedDoc } from "./probes/shared-doc.mjs"
 import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
 import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
 import { probes as installOwnership } from "./probes/install-ownership.mjs"
+import { probes as issueRequest } from "./probes/issue-request.mjs"
+import { probes as turnEnd } from "./probes/turn-end.mjs"
 import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
@@ -21,21 +24,37 @@ import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as agentHandles } from "./probes/agent-handles.mjs"
+import { probes as agentStartAndDrop } from "./probes/agent-start-and-drop.mjs"
+import { probes as outsideServer } from "./probes/outside-server.mjs"
+import { probes as agentSend } from "./probes/agent-send.mjs"
+import { probes as turnEvents } from "./probes/turn-events.mjs"
+import { probes as turnStop } from "./probes/turn-stop.mjs"
+import { probes as turnGoesOn } from "./probes/turn-goes-on.mjs"
 import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
-import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
-import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
-import { probes as artifactComments } from "./probes/artifact-comments.mjs"
+import { probes as pagePublish } from "./probes/page-publish.mjs"
+import { probes as liveDoc } from "./probes/live-doc.mjs"
+import { probes as clientCall } from "./probes/client-call.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
-import { probes as artifactIndex } from "./probes/artifact-index.mjs"
+import { probes as cloudArea } from "./probes/cloud-area.mjs"
+import { probes as cloudCall } from "./probes/cloud-call.mjs"
+import { probes as cloudSignIn } from "./probes/cloud-sign-in.mjs"
+import { probes as phoneCloudAccount } from "./probes/phone-cloud-account.mjs"
+import { probes as webhookHandOver } from "./probes/webhook-hand-over.mjs"
+import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
+import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
+import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
+import { probes as artifactStore } from "./probes/artifact-store.mjs"
+import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
 import { probes as dashboardTrace } from "./probes/dashboard-trace.mjs"
@@ -51,6 +70,9 @@ import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as vaultGuesses } from "./probes/vault-guesses.mjs"
+import { probes as vaultCodeFollows } from "./probes/vault-code-follows.mjs"
+import { probes as vaultLocks } from "./probes/vault-locks.mjs"
 import { probes as appSetupGrants } from "./probes/app-setup-grants.mjs"
 import { probes as appProjectChats } from "./probes/app-project-chats.mjs"
 import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
@@ -68,6 +90,9 @@ import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
+import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
+import { probes as awayPlace } from "./probes/away-place.mjs"
+import { probes as awayThread } from "./probes/away-thread.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as projectTabPlaces } from "./probes/project-tab-places.mjs"
@@ -113,13 +138,24 @@ import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as budgetExhausted } from "./probes/budget-exhausted.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
+import { probes as follow } from "./probes/follow.mjs"
 import { probes as antigravityLimit } from "./probes/antigravity-limit.mjs"
 import { probes as conversationAccount } from "./probes/conversation-account.mjs"
 import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
+import { probes as accountDeviceApproval } from "./probes/account-device-approval.mjs"
+import { probes as accountDeviceTrust } from "./probes/account-device-trust.mjs"
+import { probes as accountKeyTakeover } from "./probes/account-key-takeover.mjs"
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
+import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
+import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
+import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
+import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
+import { probes as signInDoor } from "./probes/sign-in-door.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
+import { probes as connectionWork } from "./probes/connection-work.mjs"
+import { probes as gatewayCall } from "./probes/gateway-call.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -147,8 +183,8 @@ import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as deploymentHost } from "./probes/deployment-host.mjs"
-import { probes as listFeed } from "./probes/list-feed.mjs"
-import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as followList } from "./probes/follow-list.mjs"
+import { probes as followView } from "./probes/follow-view.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
@@ -179,14 +215,18 @@ import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
+import { probes as threadKey } from "./probes/thread-key.mjs"
 
 const probes = [
   ...desktop,
   ...gateway,
+  ...sharedDoc,
   ...runtime,
   ...integration,
   ...macFirstLaunch,
   ...installOwnership,
+  ...issueRequest,
+  ...turnEnd,
   ...issuesCore,
   ...issuesSource,
   ...issuesDesktop,
@@ -198,21 +238,37 @@ const probes = [
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...agentHandles,
+  ...agentStartAndDrop,
+  ...outsideServer,
+  ...agentSend,
+  ...turnEvents,
+  ...turnStop,
+  ...turnGoesOn,
   ...agentStartStderr,
   ...sdkPrivateStart,
   ...midTurnInput,
   ...publishFile,
-  ...outputUnpublish,
   ...artifactEdits,
-  ...artifactVersions,
-  ...artifactComments,
+  ...pagePublish,
+  ...liveDoc,
+  ...clientCall,
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,
   ...artifactThreadWorking,
   ...namedFileNudge,
-  ...artifactIndex,
   ...artifactRecents,
+  ...cloudArea,
+  ...cloudCall,
+  ...cloudSignIn,
+  ...phoneCloudAccount,
+  ...webhookHandOver,
+  ...webhookTurn,
+  ...cloudSocket,
+  ...pageBuilders,
+  ...artifactStore,
+  ...libraryFolders,
   ...chatDetails,
   ...chatImageView,
   ...dashboardTrace,
@@ -228,6 +284,9 @@ const probes = [
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
+  ...vaultGuesses,
+  ...vaultCodeFollows,
+  ...vaultLocks,
   ...appSetupGrants,
   ...appProjectChats,
   ...permissionGrantGuide,
@@ -243,6 +302,10 @@ const probes = [
   ...sshWeb,
   ...hostBundle,
   ...cloudBoxInstall,
+  ...cloudBoxMachine,
+  ...awayPlace,
+  ...awayThread,
+  ...threadKey,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,
@@ -289,12 +352,23 @@ const probes = [
   ...modelAccountKeys,
   ...agentAccounts,
   ...antigravityLimit,
+  ...follow,
   ...conversationAccount,
   ...modelChangeSettle,
   ...agentAccountSignIn,
   ...agentAccountKeys,
+  ...accountDeviceApproval,
+  ...accountDeviceTrust,
+  ...accountKeyTakeover,
   ...accountIntroducedPhone,
+  ...accountKeyChoices,
+  ...accountKeyKeeping,
+  ...accountKeyPeople,
+  ...accountKeyUpkeep,
+  ...signInDoor,
   ...admissionAnswers,
+  ...connectionWork,
+  ...gatewayCall,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
@@ -322,8 +396,8 @@ const probes = [
   ...cellRouting,
   ...tenancyRow,
   ...deploymentHost,
-  ...listFeed,
-  ...listFirstRows,
+  ...followList,
+  ...followView,
   ...saveTakeover,
   ...personNames,
   ...membershipSources,

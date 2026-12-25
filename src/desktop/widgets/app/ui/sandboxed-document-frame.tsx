@@ -5,7 +5,7 @@ import {
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
@@ -21,12 +21,15 @@ export const pageOpenLink = "ui/open-link"
 export const pageOpen = pageMessages.open
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageActivated = "ui/activated"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
+export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
+export const pageFollowHeard = pageMessages.followHeard
 
 export interface HeardCall {
   readonly id: unknown
@@ -48,7 +51,11 @@ function isWait(value: unknown): value is number | undefined {
 export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
   listening(): void
+  pressed(): void
   heard(call: HeardCall): void
+  forgotten(id: unknown): void
+  followHeard(): void
+  attended(): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
@@ -162,6 +169,9 @@ if(field&&field.isConnected)field.focus({preventScroll:true})
 window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+window.addEventListener("keydown",function(event){
+if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
 },true);
 window.addEventListener("focus",function(){
 host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
@@ -448,7 +458,7 @@ export function SandboxedDocumentFrame({
               : "not_focused",
           )
         else if (refused && (typeof id === "string" || typeof id === "number"))
-          poster.current(refuseFor(id, refused))
+          poster.current(refuseFor(id, refused, { applied: "no" }))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element
@@ -456,9 +466,14 @@ export function SandboxedDocumentFrame({
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
       } else if (message.method === pagePressed) {
-        if (proven(message.params)) guard.current?.pressed()
+        if (!proven(message.params)) return
+        guard.current?.pressed()
+        callbacks.current.bridge?.pressed()
+      } else if (message.method === pageActivated) {
+        if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
+        callbacks.current.bridge?.attended()
       } else if (message.method === pageKey) {
         if (hasKeyboard() && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
@@ -466,6 +481,12 @@ export function SandboxedDocumentFrame({
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         callbacks.current.bridge?.heard(heardCall(event.data))
+      } else if (message.method === pageFollowHeard && poster.current) {
+        callbacks.current.bridge?.followHeard()
+      } else if (message.method === pageForget && poster.current) {
+        callbacks.current.bridge?.forgotten(
+          (message.params as { id?: unknown } | undefined)?.id,
+        )
       }
     }
 

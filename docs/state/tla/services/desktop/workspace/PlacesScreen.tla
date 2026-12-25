@@ -34,7 +34,7 @@ Views == {"tasks", "places", "shared", "library"}
 \* The steps that change only the window's columns, or only ask.
 ColumnSteps ==
   {"sidebarToggle", "listByAgent", "panelByAgent", "panelKey", "listKey", "ask",
-   "escape", "declinedWork"}
+   "escape", "declinedWork", "frontWent"}
 
 \* The person's own steps that must leave a hidden panel as it was.
 PersonSteps ==
@@ -99,6 +99,13 @@ BringInFront ==
   /\ maxed' = FALSE
   /\ Go("front", "tasks", entryFront)
   /\ UNCHANGED <<sidebar, list, panel>>
+
+\* The chat in front goes away by itself: deleted from another client, or no
+\* longer in the index. What the window falls back to was brought in front by
+\* nobody, so `front` does not count it and the screen stays.
+FrontWent ==
+  /\ Go("frontWent", view, entryFront)
+  /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 \* A window key that acts on the chats: a new chat, a pane closed or
 \* focused, a split. It may bring nothing new (the chat in front asked for
@@ -182,7 +189,7 @@ Ask ==
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 Next ==
-  \/ Flip \/ Pick \/ ShowShared \/ ShowLibrary \/ BringInFront \/ WorkKey \/ DeclinedWorkKey \/ Escape
+  \/ Flip \/ Pick \/ ShowShared \/ ShowLibrary \/ BringInFront \/ FrontWent \/ WorkKey \/ DeclinedWorkKey \/ Escape
   \/ SidebarToggle \/ ListByAgent \/ PanelByAgent
   \/ PanelButton \/ MaxButton \/ ListButton \/ PanelKey \/ ListKey \/ Ask
 
@@ -190,7 +197,8 @@ Spec == Init /\ [][Next]_vars
 
 \* Nothing is brought in front out of sight under a page.
 NothingHiddenUnderPage == OnPage => front = entryFront
-\* A change to the window's columns, or a key that only asks, never changes
+\* A change to the window's columns, a key that only asks, or the chat in
+\* front going away, never changes
 \* the screen.
 ColumnsKeepScreen == step \in ColumnSteps => view = was
 \* A page offers no right panel or session list controls.

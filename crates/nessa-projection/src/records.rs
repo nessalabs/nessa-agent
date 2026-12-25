@@ -1,31 +1,24 @@
 //! How one committed SDK record reads in a conversation view.
-//!
-//! The view's shapes are the protocol's (`nessa_protocol::conversation::view`);
-//! reading an SDK record into one is this crate's, so the protocol does not
-//! depend on the SDK. A conversion is [`ViewOf`] when it maps one value to one
-//! view value, and a function when it needs more than one record.
 use crate::view_of::{IntoView, ViewOf};
-use nessa_protocol::conversation::view::*;
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::{
-            CompactionReportingCapability, ElicitationForwardingCapability,
-            IncomingElicitationCapability, ModelSwitchReportingCapability,
-            NativeHookSuppressionCapability, OperationCapabilities, PermissionDeferralCapability,
-            PermissionDenialCapability, PolicyCloseSessionCapability, PolicyEndTurnCapability,
-            PreToolPolicyCapability, ProviderIdentity,
-        },
-        sessions::{
-            ArtifactRecord, ArtifactSource, CommittedViewState, HandoffKind, HandoffRecord,
-            NoteDelivery, NoteRecord, NoteRetirementReason, NoteState, SessionSnapshot,
-        },
+use nessa_agent_domain::agent_execution::{
+    executions::{AgentSource, Initiator},
+    permissions::PermissionEffect,
+    prompts::{ImageReference, LinkedFile, MessageSender, UploadedFileReference, UserMessage},
+};
+use nessa_agent_ports::agent_execution::{
+    providers::{
+        CompactionReportingCapability, ElicitationForwardingCapability,
+        IncomingElicitationCapability, ModelSwitchReportingCapability,
+        NativeHookSuppressionCapability, OperationCapabilities, PermissionDeferralCapability,
+        PermissionDenialCapability, PolicyCloseSessionCapability, PolicyEndTurnCapability,
+        PreToolPolicyCapability, ProviderIdentity,
     },
-    domain::agent_execution::{
-        executions::{AgentSource, Initiator},
-        permissions::PermissionEffect,
-        prompts::{ImageReference, LinkedFile, MessageSender, UploadedFileReference, UserMessage},
+    sessions::{
+        CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
+        NoteRetirementReason, NoteState, SessionSnapshot,
     },
 };
+use nessa_session_view::view::*;
 
 impl ViewOf<CommittedViewState> for ConversationTranscriptState {
     fn view_of(state: CommittedViewState) -> Self {
@@ -201,62 +194,6 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
     }
 }
 
-impl ViewOf<&ArtifactRecord> for ConversationArtifact {
-    fn view_of(record: &ArtifactRecord) -> Self {
-        let execution_id = record.turn().map(|turn| turn.as_str().to_owned());
-        let (source, actor_kind) = match &record.source {
-            ArtifactSource::Lease { lease, .. } => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::Lease,
-                    lease: Some(lease.as_str().into()),
-                    app: None,
-                },
-                ConversationArtifactActorKind::Agent,
-            ),
-            ArtifactSource::Person => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::Person,
-                    lease: None,
-                    app: None,
-                },
-                ConversationArtifactActorKind::Person,
-            ),
-            ArtifactSource::App { app } => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::App,
-                    lease: None,
-                    app: Some(app.as_str().into()),
-                },
-                ConversationArtifactActorKind::Person,
-            ),
-        };
-        Self {
-            artifact_id: record.id.to_string(),
-            version: record.version,
-            source,
-            actor: ConversationArtifactActor {
-                kind: actor_kind,
-                person: record.actor.principal_id().into(),
-                surface: record.actor.surface_id().into(),
-                person_name: None,
-                execution_id: match actor_kind {
-                    ConversationArtifactActorKind::Agent => execution_id.clone(),
-                    ConversationArtifactActorKind::Person => None,
-                },
-            },
-            recorded_at: record.recorded_at_ms,
-            execution_id,
-            name: record.name.as_str().into(),
-            digest: record.file.digest().to_string(),
-            mime_type: record.file.media_type().as_str().into(),
-            size: record.file.size(),
-            comment_id: record.comment.map(|comment| comment.to_string()),
-        }
-    }
-}
-
-/// `note` where it stands: `state` is its
-/// [`SessionSnapshot::note_state`](nessa_sdk::application::agent_execution::sessions::SessionSnapshot::note_state).
 pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
     ConversationNote {
         message_id: note.id.as_str().into(),
@@ -325,7 +262,7 @@ pub(crate) fn side_of(snapshot: &SessionSnapshot) -> Option<&str> {
 /// `handoff` as a view shows it.
 pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
     let agent = |identity: &ProviderIdentity| ConversationHandoffAgent {
-        agent: nessa_protocol::agents::of_session_provider(identity.name())
+        agent: nessa_types::agents::vendors::of_session_provider(identity.name())
             .map(|agent| agent.name().into()),
         model: identity.model_id().into(),
     };

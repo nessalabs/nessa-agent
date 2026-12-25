@@ -1,157 +1,106 @@
-//! Mandatory authenticated product WebSocket profile served at `/session`.
-//!
-//! `socket` owns authenticated receive admission and a separate bounded writer.
-//! Its queue/deadline ordering tests live in `tests/product/socket/writer.rs`.
-//! `record_read` and `catalogue_read` dispatch admitted reads; the page codecs,
-//! the shared encoded byte ceiling, the generated DTOs and the handshake rules
-//! are `nessa_protocol::product`, which a device client reads with too.
-//! Conversation application and infrastructure own read authority and SDK
-//! source work; this module does not infer that authority.
-//!
-//! ```text
-//! request -> socket -> conversation application -> record source
-//! response <- writer <- nessa_protocol passive_read writer <- record_read codec <- page
-//! ```
-//! Arrows show calls and returned data, not shared ownership of the source.
-//!
-//! `native` serves the same session over a protected native connection
-//! (`device_pairing`'s `openProduct`): only the credential verifier differs,
-//! through `socket::SessionProof`.
-//!
-//! `mcp_servers` translates `mcpServers.list`, `.save`, `.remove` and
-//! `.inspect` into `mcp_servers::application::McpServerSettings` (#391).
-//!
-//! `subscription` serves `conversation.subscribe*` and `agents.subscribe`: the
-//! one live read path a client follows a conversation, its list or the agent
-//! catalog by. Its frames share the socket's one writer and its one event
-//! numbering (`event_sequence`) with permission review notices.
-//!
-//! `turn_timing` notes, on this machine only, how long a send waited for the
-//! first reply text. `nessa doctor` reads that file; nothing is sent.
-//!
-//! `shared_chat` reads a peer cache into `conversation.list` and
-//! `conversation.read` for the owner's own surface. The cache stays its own
-//! database. A write on that chat is refused here; the grantor is not called.
-
+mod acting;
 mod admission;
-pub(crate) mod agents_describe;
-pub mod agents_listing;
-mod app_artifacts;
-mod app_conversations;
-mod app_records;
-mod app_references;
 mod app_session;
-mod artifact_comments;
-mod artifact_library;
-mod artifact_opened;
-mod attachment;
+mod app_tabs;
+mod areas;
+mod artifact_access;
 pub mod catalogue_read;
-mod enterprise;
 mod event_sequence;
-mod operational_limits;
+pub(crate) mod operational_limits;
 mod owner_phone;
 pub mod passive_read;
-mod phone;
-mod phone_endpoint;
 mod read_access;
 pub mod record_read;
-mod refusal_causes;
+mod refusals;
+pub(crate) mod request_runs;
+mod send_access;
 mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
+pub mod shown_agents;
+pub mod shown_workflows;
 mod socket;
 mod state;
-mod subscription;
 pub mod turn_timing;
 pub mod visitor;
-mod webhook_reset;
+mod webhook_places;
+pub use webhook_places::WebhookRefused;
 pub mod wire;
-mod workspace;
 
+pub(crate) use app_session::MOST_CALLS_WAITING;
+pub use artifact_access::ArtifactAccess;
+pub use chat_access::ChatAccess;
+pub use chat_views::NotRead;
+pub use conversation::wire_summary;
+pub(crate) use following::{MOST_ANSWERS_WAITING, MOST_EVENT_READERS};
 pub use guest::follow_guests;
-pub use guest_bridge_route::serve_bridge;
+pub use guest_bridge_route::{bridge_path, serve_bridge};
+pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
-pub use shares::restore_enterprise_offers;
+pub use org_link::ServiceLinks;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings,
-    ProductDependencies, ProductRouteState, SessionSettings,
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
-
-mod agent37;
-mod boat;
-mod budgets;
-mod changes;
-mod channel;
-mod cloud;
-mod cloud_aws;
-mod cloud_boxes;
-mod compute;
-mod conversation;
-mod directory;
-mod github;
-mod github_feed;
-mod groups;
-mod id_page;
-mod installed_apps;
-pub use installed_apps::{catalogue_fits, listing_fits};
-mod issue_github;
-mod issue_source;
-mod issues;
-mod model_accounts;
-pub use budgets::BudgetRoutes;
-pub use model_accounts::ModelAccountRoutes;
-mod people;
-mod provider_board;
-mod provider_probe;
-mod provider_slots;
-mod remote;
-mod team_profiles;
-pub use issues::{
-    entry_preview as issue_entry_preview, error_code as issue_error_code,
-    wire_entry as issue_entry_wire, wire_issue as issue_wire,
-};
-pub use team_profiles::RegistryPresence;
-mod guest;
-mod guest_bridge_route;
-mod guest_dial;
-mod mcp_apps;
-pub mod mcp_servers;
-mod native;
-mod nessa_cloud;
-mod nessa_cloud_hooks;
-mod org_attest;
-mod org_link;
-mod owners;
-mod pairing;
-mod pairing_waiting;
-mod peers;
-pub mod preview;
-mod reply_style;
-mod share_offers;
-mod shares;
-mod terminal;
-mod voice;
-
-pub use github::GithubRoutes;
-pub use native::{DeviceCredentials, NativeSessions};
-
-mod agent_accounts;
-mod agent_runtime;
+pub use tracker_access::{SelectedTracker, TrackerAccess};
 
 #[cfg(test)]
-pub use conversation::dispatch as dispatch_conversation;
+#[path = "../../tests/product/budgets.rs"]
+mod budgets;
+mod call_access;
+mod chat_access;
+mod chat_views;
+mod conversation;
+#[cfg(test)]
+#[path = "../../tests/product/groups.rs"]
+mod groups;
+mod guest;
+mod guest_bridge_route;
+mod hook_chats;
+mod issue_access;
+mod issue_slots;
+#[cfg(test)]
+#[path = "../../tests/product/model_accounts.rs"]
+mod model_accounts;
+#[cfg(test)]
+#[path = "../../tests/product/owners.rs"]
+mod owners;
+#[cfg(test)]
+#[path = "../../tests/product/people.rs"]
+mod people;
+#[cfg(test)]
+#[path = "../../tests/product/usage.rs"]
+mod usage;
+pub use hook_chats::{ChatClosed, ChatsForHooks};
+mod mcp_apps;
+pub(crate) mod method_list;
+#[cfg(test)]
+#[path = "../../tests/product/method_list.rs"]
+mod method_list_tests;
+mod native;
+mod org_link;
+mod pairing;
+mod pairing_waiting;
+mod provider_board;
+mod provider_connection;
+mod provider_probe;
+mod provider_slots;
+mod second_right;
+mod tracker_access;
+
+pub use native::{DeviceCredentials, NativeSessions};
 
 #[cfg(any(test, feature = "test-support"))]
 pub use socket::HostProductFixture;
 
-mod trusted_apps;
-mod usage;
-pub use usage::UsageRoutes;
-mod vault;
-pub use vault::VaultRoutes;
+mod artifacts;
+mod file_access;
+pub use file_access::FileAccess;
+mod library_door;
+pub use library_door::WhoseLibrary;
+mod following;
 
 #[cfg(test)]
 mod owner_surface_tests;

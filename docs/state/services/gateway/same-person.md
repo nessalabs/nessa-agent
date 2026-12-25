@@ -8,9 +8,9 @@ summary: An immutable invitation choice adds credential-bound attribution after
   activation, without granting access.
 sourceRevision: "9a3253951826e2ae0e5666f34298a8c9093ca9d7"
 sources:
-  - crates/nessa-gateway/src/product/pairing.rs
+  - crates/nessa-gateway-machines/src/device_linking/invitations.rs
   - packages/nessa-client/src/protocol/pairing-validate.ts
-  - packages/nessa-client/src/presentation/pairing-api.test.ts
+  - packages/nessa-client/src/protocol/answer-rules.test.ts
   - crates/nessa-server/src/composition/local_auth.rs
   - protocol/product/v1.json
   - crates/nessa-server/src/composition/auth_command.rs
@@ -23,16 +23,16 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/pairing/person_links.rs
   - crates/nessa-auth/src/adapters/local/registry/pairing/enrollment.rs
   - crates/nessa-device-pairing/src/application/activation.rs
-  - crates/nessa-conversation/src/infrastructure/store/person_links.rs
-  - crates/nessa-conversation/src/infrastructure/store/grant_database.rs
-  - crates/nessa-conversation/src/infrastructure/store/share_grants.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/person_links.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs
   - crates/nessa-server/tests/device_pairing/infrastructure/person_links.rs
-  - crates/nessa-conversation/tests/conversation/grant_database.rs
+  - crates/nessa-conversation-stores/tests/conversation/grant_database.rs
   - crates/nessa-peer-gateways/src/infrastructure/records.rs
   - crates/nessa-server/tests/device_pairing/mounted/same_person.rs
   - crates/nessa-server/tests/device_pairing/owner_routes.rs
   - crates/nessa-server/tests/peer_gateways/same_person.rs
-  - crates/nessa-gateway/tests/backup/deletion.rs
+  - crates/nessa-server/tests/backup/deletion.rs
 model:
   spec: tla/services/gateway/SamePerson.tla
   config: tla/services/gateway/SamePerson.cfg
@@ -88,7 +88,7 @@ to `auth/surfaces/nessa-cli.token`. A custom owner output is selected with
 credential, the supported API call is:
 
 ```sh
-nessa call pairing.create --params '{"enrollee":"gateway","samePerson":true}' \
+nessa call pairings.create --params '{"enrollee":"gateway","samePerson":true}' \
   --credential-file /absolute/path/to/owner.token
 ```
 
@@ -117,7 +117,7 @@ recorded on that page and in the
 
 ## Choice, activation and recovery
 
-`pairing.create` stores `samePerson` on the immutable invitation. The authenticated
+`pairings.create` stores `samePerson` on the immutable invitation. The authenticated
 exchange binds both true and false, and the client retains the exact choice.
 Changing it in transit prevents pairing. Restart before activation restores it.
 

@@ -5,6 +5,8 @@ use crate::core::process_memory::{before, NativeProcessMemory};
 use crate::core::{ending, logging, Launch, RunError};
 #[cfg(unix)]
 use crate::{core::log_file, env::Environment};
+use nessa_gateway_cloud::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
+use nessa_workflows_keel::{run_workflow_script, SCRIPT_COMMAND};
 
 /// Bootstrap logging, runtime, and the HTTP/WebSocket server.
 pub fn run() -> std::process::ExitCode {
@@ -34,6 +36,11 @@ pub fn run() -> std::process::ExitCode {
 }
 
 fn run_protected() -> std::process::ExitCode {
+    match std::env::args().nth(1).as_deref() {
+        Some(MOVING_COMMAND) => return move_app_content(),
+        Some(SCRIPT_COMMAND) => return run_workflow_script(),
+        _ => {}
+    }
     // Before the runtime starts its threads, so every one of them, and every
     // agent started later, has the raised limit.
     #[cfg(unix)]

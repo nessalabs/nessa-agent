@@ -1,5 +1,5 @@
 import { useId, useState, type ReactElement, type ReactNode } from "react"
-import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client"
+import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client/internal"
 import { Info, Pencil } from "lucide-react"
 import {
   ContextMenu,
@@ -73,7 +73,7 @@ function ConversationFacts({ conversation }: { conversation: Conversation }) {
   const remote = conversation.remote
   const runtime = remote?.runtime
   // Narrowed by asking setup's list, which owns what an agent is called.
-  const agent = runtime?.agent === undefined ? undefined : agentChoice(runtime.agent)
+  const agent = remote && agentChoice(remote.agent)
   return (
     <div className="flex flex-col gap-7 pb-4">
       {runtime ? (

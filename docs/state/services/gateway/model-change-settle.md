@@ -11,25 +11,26 @@ summary: The gateway settles each selection against SDK history before admitting
   or refusal code.
 sources:
   - crates/nessa-conversation-core/src/selection.rs
-  - crates/nessa-conversation/src/application/service/handoffs.rs
+  - crates/nessa-conversation/src/application/service/moving/handoffs.rs
   - crates/nessa-conversation/src/application/agent_switches.rs
-  - crates/nessa-conversation/src/infrastructure/schema.sql
-  - crates/nessa-conversation/src/infrastructure/store/agent_switches.rs
-  - crates/nessa-conversation/src/application/service/model_changes.rs
-  - crates/nessa-conversation/src/application/service/scheduled_messages.rs
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/store/agent_switches.rs
+  - crates/nessa-conversation/src/application/service/moving/model_changes.rs
+  - crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs
   - crates/nessa-conversation/src/application/service.rs
-  - crates/nessa-conversation/src/application/service/opening_resources.rs
+  - crates/nessa-conversation/src/application/service/moving/selection.rs
+  - crates/nessa-conversation/src/application/service/creating/opening_resources.rs
   - crates/nessa-conversation/src/application/environment.rs
-  - crates/nessa-conversation/src/application/service/mutation.rs
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation/src/application/service/sending/mutation.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/mutation_commands.rs
-  - crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
+  - crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelChangeSettle.tla
@@ -59,11 +60,11 @@ A conversation's model is two facts with two keepers. The agent's history
 records the model it runs (the SDK's provider identity), and metadata records
 the model the gateway committed. An opening prepares its agent from metadata,
 and the history refuses one that disagrees: the person sees
-`conversation_configuration_changed`.
+`session_setup_changed`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: conversation.setModel / request saved pending
+    [*] --> Pending: sessions.setModel / request saved pending
     Pending --> Claiming: native call applied / history holds the new model
     Claiming --> Claiming: a turn moved the history / facts read again, claim asked again
     Claiming --> Applied: claim lands / metadata commits the new model

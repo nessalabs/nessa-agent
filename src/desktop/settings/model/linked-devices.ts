@@ -23,7 +23,6 @@ export type Linking = "unknown" | "off" | "on" | "refused"
 /** What the host knows about a code it was shown. Expiry is the clock's. */
 export type CodeState = "open" | "used" | "cancelled"
 
-/** A code `pairing.create` returned. It is shown once; a later read has none. */
 export interface ShownCode {
   readonly invitationId: string
   readonly code: string
@@ -45,13 +44,6 @@ export interface WaitingDevice {
   readonly introduced?: IntroducedPhone
 }
 
-/**
- * A linked device: a non-revoked credential that is not this session's and
- * whose only grant is `conversation.read`. The wire's credential list has no
- * device marker, so a credential issued by hand with only that grant looks
- * the same. The fingerprint is joined from an enrollment that still names
- * the credential, which a finished one usually does not.
- */
 export interface LinkedDevice extends LinkedCredential {
   readonly fingerprint?: string
 }
@@ -73,7 +65,6 @@ export interface Enrollment {
   readonly introduced?: IntroducedPhone
 }
 
-/** How a saved linking change takes effect, as `pairing.setLinking` answered. */
 export type LinkingApply = "unchanged" | "restarting"
 
 /** A linking change the gateway saved. */
@@ -134,9 +125,8 @@ export type FailureKind =
   | "capacity"
   | "conflict"
   | "ineligible"
-  | "unauthorized"
+  | "notSignedIn"
   | "invalid"
-  | "temporarilyUnavailable"
   | "credentialMissing"
   | "unanswered"
 

@@ -75,7 +75,7 @@ export default story(
         wallNow,
         `eval-workspaces-${seed}`,
       )
-      stopFresh = adminSession.signIn.keepFresh(adminSession.client.auth)
+      stopFresh = adminSession.signIn.keepFresh(adminSession.client.connection)
 
       for (const engine of ["chromium", "webkit"] as const) {
         const ownerWindow = await people.owner.window(engine, {
@@ -167,25 +167,6 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)])
 
           await openSettings(page, stepAbort(), "Appearance")
-          const deviceGroup = page
-            .locator('.settings-nav-group[data-settings-kind="device"]')
-            .first()
-          const workspaceGroup = page
-            .locator('.settings-nav-group[data-settings-kind="workspace"]')
-            .first()
-          await deviceGroup.waitFor({ timeout: UI_TIMEOUT_MS })
-          await workspaceGroup.waitFor({ timeout: UI_TIMEOUT_MS })
-          assert.equal(
-            ((await deviceGroup.textContent()) ?? "").trim(),
-            "This device",
-            "Settings nav labels This device section",
-          )
-          assert.equal(
-            ((await workspaceGroup.textContent()) ?? "").trim(),
-            "Workspace",
-            "Settings nav labels Workspace section",
-          )
-
           await openSettings(page, stepAbort(), "People")
           const heading = page.locator("#settings-heading")
           await waitFor(
@@ -194,15 +175,12 @@ export default story(
             stepAbort(),
             "Settings heading to show People",
           )
+          await page
+            .locator(`[data-settings-environment="${orgGatewayId}"]`, {
+              hasText: orgWorkspaceLabel,
+            })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
 
-          const settingsBadge = page.locator(
-            `[data-settings-workspace="${orgGatewayId}"]`,
-          )
-          await settingsBadge.waitFor({ timeout: UI_TIMEOUT_MS })
-          assert.ok(
-            ((await settingsBadge.textContent()) ?? "").includes(orgWorkspaceLabel),
-            "The People page displays active organization workspace name",
-          )
           const inviteButton = page.getByRole("button", { name: "Invite…" })
           await inviteButton.waitFor({ timeout: UI_TIMEOUT_MS })
           await inviteButton.click({ timeout: 15_000 })
@@ -229,7 +207,7 @@ export default story(
 
           const hostedInvites = await waitFor(
             async () => {
-              const listed = (await adminSession!.client.people.invites()).invites
+              const listed = (await adminSession!.client.organization.listInvites()).items
               return listed.filter((each) => each.email === invitedEmail)
             },
             (matches) => matches.length === 1,
@@ -262,7 +240,7 @@ export default story(
           )
 
           await openSettings(page, stepAbort(), "People")
-          await page.locator('[data-settings-workspace="local"]').waitFor({
+          await page.locator('[data-settings-environment="local"]').waitFor({
             timeout: UI_TIMEOUT_MS,
           })
           const localPeople = page.locator("[data-local-workspace-people]")
@@ -320,7 +298,11 @@ export default story(
             stepAbort(),
             "Settings heading to show People after switching back",
           )
-          await settingsBadge.waitFor({ timeout: UI_TIMEOUT_MS })
+          await page
+            .locator(`[data-settings-environment="${orgGatewayId}"]`, {
+              hasText: orgWorkspaceLabel,
+            })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
           await page
             .locator("[data-people-page]")
             .getByText(/^Invited/)

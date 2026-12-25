@@ -100,7 +100,7 @@ agent identity/type. A transcript path is not a bounded, authorized context view
 Claude ACP [uses `canUseTool`](https://github.com/agentclientprotocol/claude-agent-acp/blob/c2e4815029ef3962787ecaefe208b0b6f8b81302/src/acp-agent.ts#L6903-L6940) to request ACP permission and
 [installs its own internal hooks](https://github.com/agentclientprotocol/claude-agent-acp/blob/c2e4815029ef3962787ecaefe208b0b6f8b81302/src/acp-agent.ts#L7901-L8158).
 JSON metadata cannot carry arbitrary JavaScript callbacks. The adapter does not
-request SDK hook-event reporting. Nessa's [profile](../../../crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/profile.rs)
+request SDK hook-event reporting. Nessa's [profile](../../../crates/nessa-acp/src/vendors/claude/sessions/profile.rs)
 requests `disableAllHooks: true` and empty `settingSources` for native configured
 hooks. That suppresses project and user hooks. Managed hooks still fire with
 `disableAllHooks`, and the managed hook alone matches the managed hook plus the
@@ -225,7 +225,7 @@ these observations do not expose pre-compaction or general model-switch vetoes.
 With the switch off, every launch asks for suppression and does not treat
 the ask as proof. The switch is on until someone turns it off: a gateway with
 no saved choice (`native-hooks.json` missing) allows Claude's and Codex's own
-hooks. The [binding](../../../crates/nessa-sdk/src/infrastructure/acp/vendors/codex/sessions/binding.rs)
+hooks. The [binding](../../../crates/nessa-acp/src/vendors/codex/sessions/binding.rs)
 puts `features.hooks: false` and `notify: []` in `CODEX_CONFIG` beside the model
 and, when the binding has them, the instructions. Each process start reads the current switch once and, when that start has
 allowed native hooks for Codex, both keys are omitted. Applies the next time
@@ -333,7 +333,7 @@ only `OPENCODE_PURE=1`, with `OPENCODE_DISABLE_PROJECT_CONFIG` unset, so that
 flag is not the same cell as project-config disabling. `permission.ask` remains
 without a trigger in this pin; the scripted run did not produce one.
 
-Nessa's [binding](../../../crates/nessa-sdk/src/infrastructure/acp/vendors/opencode/sessions/binding.rs),
+Nessa's [binding](../../../crates/nessa-acp/src/vendors/opencode/sessions/binding.rs),
 after [#162](https://github.com/nessalabs/nessa-agent/pull/162), gives the
 process a private `HOME` and XDG roots, removes `OPENCODE_CONFIG`,
 `OPENCODE_CONFIG_CONTENT`, and `OPENCODE_CONFIG_DIR`, and sets

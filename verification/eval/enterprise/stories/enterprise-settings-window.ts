@@ -14,7 +14,7 @@ export default story(
   {
     rule: "ENTORG-015",
     scenario: "settings-window-of-one",
-    needs: ["world.local", "world.window.chromium", "enterprise.status"],
+    needs: ["world.local", "world.window.chromium", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }) },
@@ -22,7 +22,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.client()
-    const status = await client.enterprise.status()
+    const status = await client.organization.getEnterprise()
     assert.equal(status.ofOne, true, "a fresh gateway is alone in its enterprise of one")
 
     const window = await people.owner.window("chromium")

@@ -514,10 +514,10 @@ mod tests {
         let first = FileDeletionLog::open(&directory).unwrap();
         let second = FileDeletionLog::open(&directory).unwrap();
         let base = first.load().await.unwrap();
-        let kept = DeletionFence::conversation("kept").unwrap();
+        let kept = DeletionFence::conversation("kept", 7, false).unwrap();
         let (next, _) = base.append(kept);
         first.store(&base, &next).await.unwrap();
-        let lost = DeletionFence::conversation("lost").unwrap();
+        let lost = DeletionFence::conversation("lost", 7, false).unwrap();
         let (other, _) = base.append(lost);
         let error = second.store(&base, &other).await.unwrap_err();
         assert_eq!(error, LogStoreError::Stale);
@@ -533,8 +533,8 @@ mod tests {
         let first = FileDeletionLog::open(&directory).unwrap();
         let second = FileDeletionLog::open(&directory).unwrap();
         let base = first.load().await.unwrap();
-        let (next_a, _) = base.append(DeletionFence::conversation("writer-a").unwrap());
-        let (next_b, _) = base.append(DeletionFence::conversation("writer-b").unwrap());
+        let (next_a, _) = base.append(DeletionFence::conversation("writer-a", 7, false).unwrap());
+        let (next_b, _) = base.append(DeletionFence::conversation("writer-b", 7, false).unwrap());
         let base_for_b = base.clone();
         let left = tokio::spawn(async move { first.store(&base, &next_a).await });
         let right = tokio::spawn(async move { second.store(&base_for_b, &next_b).await });
@@ -575,7 +575,7 @@ mod tests {
         .unwrap();
         held.lock().unwrap();
         let base = DeletionLog::default();
-        let (next, _) = base.append(DeletionFence::conversation("waiting").unwrap());
+        let (next, _) = base.append(DeletionFence::conversation("waiting", 7, false).unwrap());
         let task = tokio::spawn(async move { log.store(&base, &next).await });
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(

@@ -3,7 +3,7 @@ use super::*;
 use crate::read_only_sync::domain::{
     Billing, Deferral, Interest, LinkSpec, Presence, Quote, Route, Subscription,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_PAYLOAD_BYTES;
 use std::cell::Cell;
 use std::num::NonZeroU64;
@@ -123,7 +123,9 @@ fn the_conservative_quote_is_the_published_ceiling() {
         conservative_quote(
             &Interest::Artifact {
                 conversation: conversation(),
-                digest: nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes([1; 32]),
+                digest: nessa_agent_domain::common::value_objects::Sha256Digest::from_bytes(
+                    [1; 32]
+                ),
             },
             page
         ),

@@ -1,6 +1,6 @@
 import type { ModelRef } from "./workspace-index"
 
-export type DefaultsFailure = "invalid" | "forbidden" | "unavailable"
+export type DefaultsFailure = "invalid" | "not_allowed" | "unavailable"
 
 export type DefaultsState =
   | { readonly kind: "idle"; readonly seq: number }

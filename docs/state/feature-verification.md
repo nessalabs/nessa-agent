@@ -83,11 +83,11 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | Feature or index | Disposition | Model owner and saved result |
 | --- | --- | --- |
 | [Product client](services/client/README.md) | Component/feature index | Not a checked lifecycle |
+| [One call across a lost connection](services/client/call.md) | Direct model | 11 rules held; 1394 states |
 | [Wire requests and command uncertainty](services/client/commands.md) | Direct model | 4 rules held; 31 states |
 | [Managed connection](services/client/connection.md) | Direct model | 4 rules held; 15 states |
 | [Event handler registration generations](services/client/event-registration.md) | Direct model | 4 rules held; 13 states |
 | [Queue a native product submission](services/client/native-submissions.md) | Direct model | 6 rules held; 383 states |
-| [Subscription opening and bounded consumption](services/client/subscriptions.md) | Direct model | 4 rules held; 17 states |
 
 ## Credentials features
 
@@ -218,10 +218,15 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
 | [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Answer a store outage as a wait, not a sign-out](services/gateway/admission-answers.md) | Direct model | 4 rules held; 75 states |
+| [Carry one request through the gateway](services/gateway/gateway-call.md) | Direct model | 10 rules held; 1204 states |
+| [Keep work with the connection it belongs to](services/gateway/connection-work.md) | Direct model | 8 rules held; 608 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |
 | [GitHub reads](services/gateway/github-reads.md) | Direct model | 2 rules held; 15 states |
+| [Counting wrong vault passwords](services/gateway/vault-guesses.md) | Direct model | 4 rules held; 234 states |
+| [The ways into the vault](services/gateway/vault-locks.md) | Direct model | 6 rules held; 825 states |
+| [The account key follows the recovery code](services/gateway/vault-code-follows.md) | Direct model | 2 rules held; 185 states |
 | [Local vault](services/gateway/local-vault.md) | Direct model | 3 rules held; 28 states |
 | [Stop the captured parent turn and descendants](services/gateway/parent-stop.md) | Direct model | 4 rules held; 132 states |
 | [Enroll, read and forget peer gateways](services/gateway/peer-gateways.md) | Direct model | 6 rules held; 11 states |
@@ -305,7 +310,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [the first agent launch is warmed in the background](services/sdk/runtime/the-first-agent-launch-is-warmed-in-the-background.md) | Direct model | 3 rules held; 9 states |
 | [Usage limits and scheduled continuation](services/sdk/runtime/usage-limit-continuation.md) | Direct model | 5 rules held; 9 states |
 | [Submission scheduling and recovery](services/sdk/scheduling.md) | Direct model | 7 rules held; 81 states |
-| [Finish a captured Stop after restart](services/sdk/stop-recovery.md) | Direct model | 5 rules held; 42 states |
+| [Finish an unfinished turn after restart](services/sdk/stop-recovery.md) | Direct model | 7 rules held; 165 states |
 | [Send a message into a running turn, and stop it, the same way on every agent](services/sdk/mid-turn-input.md) | Direct model | 7 rules held; 962 states |
 | [Send a message into a running Codex turn, and stop it](services/sdk/mid-turn-input-codex.md) | Direct model | 7 rules held; 1521 states |
 

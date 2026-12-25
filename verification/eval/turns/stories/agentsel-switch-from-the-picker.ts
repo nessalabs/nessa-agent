@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat, pickModel } from "../pages/chat.ts"
 import { listedModels, type ListedModel } from "../pages/listed-models.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CODEX_MODEL = "gpt-6-astra"
 const CLAUDE_MODEL = "claude-sonnet-5"
@@ -28,16 +29,14 @@ export default story(
     const listed = await listedModels(client)
     const ownName = modelDisplayName(listed, CODEX_MODEL)
     const targetName = modelDisplayName(listed, CLAUDE_MODEL)
-    const created = await client.conversation.create({ agent: "codex" })
-    const conversationId = created.conversationId
+    const created = await newChat(client, { agent: "codex" })
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["first codex answer"] }, { do: "end" }],
     })
     const firstPrompt = "first turn before switch"
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, firstPrompt),
-    )
+    await sendText(client, conversationId, firstPrompt)
     const before = await waitForTurn(
       client,
       conversationId,
@@ -55,7 +54,7 @@ export default story(
     const switchLine = page.locator(`${chat.handoffLine}[data-handoff="switch"]`)
 
     const assertUnswitched = async () => {
-      const view = await client.conversation.read(conversationId)
+      const view = await client.sessions.get({ sessionId: conversationId })
       assert.equal(view.model, CODEX_MODEL)
       assert.equal(view.handoffs.length, 0)
       assert.equal(await switchLine.count(), 0)
@@ -83,7 +82,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.sessions.get({ sessionId: conversationId })
         return (
           view.model === CLAUDE_MODEL &&
           view.handoffs.filter((each) => each.kind === "switch").length === 1 &&

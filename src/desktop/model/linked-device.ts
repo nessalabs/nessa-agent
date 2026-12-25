@@ -8,9 +8,5 @@ export interface LinkedDevice {
   readonly credentialId: string
   /** When it was linked, Unix seconds. */
   readonly issuedAt: number
-  /**
-   * The owner's phone, which reads and writes every chat as the owner. It
-   * needs no share, so the share dialog does not offer it.
-   */
-  readonly fullAccess: boolean
+  readonly access: "full" | "shared" | "outdated"
 }

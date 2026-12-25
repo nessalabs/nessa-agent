@@ -486,20 +486,11 @@ export async function flushCompositor() {
 
 /** Stage-scoped shortcuts cache (or null outside Tauri — use bundled defaults). */
 export async function loadShortcuts(): Promise<
-  import("@nessa/client").ShortcutsDocument | null
+  import("@nessa/client/internal").ShortcutsDocument | null
 > {
   if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("load_shortcuts")
-}
-
-/** Persist configured shortcuts and re-register global summon on the host. */
-export async function applyShortcuts(
-  document: import("@nessa/client").ShortcutsDocument,
-): Promise<void> {
-  if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("apply_shortcuts", { document })
 }
 
 /**
@@ -1065,7 +1056,6 @@ export async function onLinkNotOpened(handler: (link: LinkNotOpened) => void) {
 export const NOTICE_ACCESS = ["unsupported", "not-asked", "allowed", "denied"] as const
 export type NoticeAccess = (typeof NOTICE_ACCESS)[number]
 
-/** Which waiting review a notice is for, as `permission.reviewWaiting` names it. */
 export interface NoticeReview {
   readonly conversationId: string
   readonly executionId: string
@@ -1595,8 +1585,17 @@ export async function writeClipboardText(text: string): Promise<void> {
 /** Transient local-vault input; the native host retains one app-owned connection.
  * Browser composition uses the gateway adapter instead of invoking this seam. */
 export async function vaultCommand(request: {
-  operation: "status" | "setup" | "unlock" | "lock" | "changePassphrase"
+  operation:
+    | "status"
+    | "setup"
+    | "unlock"
+    | "lock"
+    | "changePassphrase"
+    | "makeRecoveryCode"
+    | "confirmRecoveryCode"
+    | "unlockWithRecoveryCode"
   passphrase?: string
+  code?: string
   /** Setup and unlock: keep the accepted passphrase for Touch ID. */
   remember?: boolean
 }): Promise<unknown> {
@@ -1615,6 +1614,17 @@ export async function vaultBiometrics(request: {
   return invoke("vault_biometrics", { request })
 }
 
+export type PersonKeyRequest =
+  | { operation: "read"; gateway: string }
+  | { operation: "keep"; gateway: string; key: string }
+  | { operation: "forget"; gateway: string }
+
+export async function personKey(request: PersonKeyRequest): Promise<unknown> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("person_key", { request })
+}
+
 /* ——— Installed apps ——— */
 
 /** A verified package as the host is handed it and hands it back. */
@@ -1628,15 +1638,21 @@ export function canInstallApps(): boolean {
   return inTauri
 }
 
+export async function chooseAppFolder(): Promise<HostAppPackage | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<HostAppPackage | null>("installed_app_from_folder")
+}
+
 export async function acceptAppSetup(
-  review: { readonly appId: string; readonly digest: string },
+  review: { readonly pluginId: string; readonly digest: string },
   pkg: HostAppPackage,
   accepted: readonly string[],
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("installed_app_accept", {
-    appId: review.appId,
+    appId: review.pluginId,
     package: pkg,
     digest: review.digest,
     accepted,

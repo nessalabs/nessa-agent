@@ -1,4 +1,5 @@
 import type { ArtifactAsk } from "./artifacts"
+import type { PublishAsk } from "./publish-ask"
 import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
@@ -98,8 +99,9 @@ export type Part =
       readonly artifactId: string
       readonly version: number
       readonly name: string
+      readonly title?: string
       readonly digest: string
-      readonly mimeType: string
+      readonly mediaType: string
       readonly size: number
     }
 
@@ -352,7 +354,7 @@ export interface UnreadableMessage {
   readonly role: "unreadable"
   readonly at: number
   readonly parts: readonly Part[]
-  readonly unreadable: { readonly id: string; readonly afterExecutionId?: string }
+  readonly unreadable: { readonly id: string; readonly afterTurnId?: string }
   readonly note?: never
   readonly observedInput?: never
   readonly delivery?: never
@@ -504,6 +506,7 @@ export interface Approval {
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
   readonly browser?: BrowserAsk
+  readonly publish?: PublishAsk
 }
 
 /** Whether `approval` offers `choice`. A button and an answer both ask this. */
@@ -639,6 +642,7 @@ export interface Transcript {
   /** Files its agent published, newest first, as many as the view listed. */
   readonly published?: readonly FilePart[]
   readonly publishedTotal?: number
+  readonly publishedUnread?: boolean
   /** The approval preset its agent runs at; absent where the source did not say (`access.ts`). */
   readonly access?: SessionAccess
   /** The source's count of changes to this conversation; see `revision.ts`. */

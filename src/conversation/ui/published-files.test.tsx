@@ -47,35 +47,35 @@ const agentFeatures: AgentFeatures = {
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`
 const report: PublishedFile = {
-  executionId: "one",
+  turnId: "one",
   name: "report.pdf",
   digest: digest("a"),
-  mimeType: "application/pdf",
+  mediaType: "application/pdf",
   size: 2048,
 }
 const chart: PublishedFile = {
-  executionId: "two",
+  turnId: "two",
   name: "chart.png",
   digest: digest("b"),
-  mimeType: "image/png",
+  mediaType: "image/png",
   size: 3,
 }
 /** Published while no turn ran. */
 const loose: PublishedFile = {
   name: "notes.txt",
   digest: digest("c"),
-  mimeType: "text/plain",
+  mediaType: "text/plain",
   size: 5,
 }
 /** Published by a turn the bounded view left out. */
-const older: PublishedFile = { ...loose, executionId: "gone", name: "older.txt" }
+const older: PublishedFile = { ...loose, turnId: "gone", name: "older.txt" }
 
 function conversation(artifacts: PublishedFile[]): Conversation {
   const turn = (executionId: string, asked: string, said: string): Turn[] => [
     {
       id: `${executionId}:user`,
       from: "user" as const,
-      executionId,
+      turnId: executionId,
       receipt: "delivered" as const,
       content:
         executionId === "one"
@@ -84,7 +84,7 @@ function conversation(artifacts: PublishedFile[]): Conversation {
               {
                 type: "image-reference" as const,
                 digest: digest("d"),
-                mimeType: "image/webp" as const,
+                mediaType: "image/webp" as const,
                 size: 3,
               },
             ]
@@ -93,7 +93,7 @@ function conversation(artifacts: PublishedFile[]): Conversation {
     {
       id: `${executionId}:assistant`,
       from: "assistant" as const,
-      executionId,
+      turnId: executionId,
       text: said,
       status: "completed",
       parts: [{ offset: 0, kind: "text" as const, text: said, toolId: "", noticeId: "" }],
@@ -112,6 +112,8 @@ function conversation(artifacts: PublishedFile[]): Conversation {
     remote: {
       artifacts,
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Provider asks", description: "Asks." }],
       questions: [],
@@ -349,7 +351,7 @@ it("saves a file through the host's own way of saving, and says when it could no
   await settle()
   expect(read).toHaveBeenCalledWith(
     "server",
-    { digest: report.digest, mimeType: report.mimeType, size: report.size },
+    { digest: report.digest, mediaType: report.mediaType, size: report.size },
     expect.any(AbortSignal),
   )
   // The host was handed the verified bytes under the published name.

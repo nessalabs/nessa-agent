@@ -36,7 +36,7 @@ export default story(
       "seed idle-park conversation",
       abort,
     )
-    const before = await client.conversation.read(conversationId)
+    const before = await client.sessions.get({ sessionId: conversationId })
     const beforeRevision = before.lease?.revision ?? 0
 
     const timer = realTimer()

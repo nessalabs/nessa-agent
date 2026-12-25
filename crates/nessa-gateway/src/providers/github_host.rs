@@ -2,16 +2,18 @@ use super::board::Scope;
 use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
 use super::slot_reads::{self, SlotJob};
 use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
-use super::{McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT};
-use crate::github::application::{GithubConnections, GithubLease, Renewed};
+use super::{
+    McpConnections, McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT,
+};
+use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use futures_util::future::BoxFuture;
+use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::domain::Owner;
+use nessa_github_access::{GithubConnections, GithubLease, Renewed};
 use nessa_issues::application::{
     github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, ProviderWriteJournal,
     RunEnd, SyncOutcome, SyncReport, WallClock,
 };
-use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
-use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_timer::clock::timeout;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -19,9 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 pub const PROVIDER_DATA: &str = "NESSA_PROVIDER_DATA";
-pub const HANDED_TOKEN: &str = "NESSA_PROVIDER_GITHUB_TOKEN";
-pub const HANDED_ACCOUNT: &str = "NESSA_PROVIDER_GITHUB_ACCOUNT";
-pub const HANDED_LOGIN: &str = "NESSA_PROVIDER_GITHUB_LOGIN";
+pub use nessa_github::application::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
 const HANDED: [&str; 4] = [PROVIDER_DATA, HANDED_TOKEN, HANDED_ACCOUNT, HANDED_LOGIN];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,13 +64,19 @@ impl GithubSignIns for GithubConnections {
 pub struct ServeGithub {
     executable: PathBuf,
     environment: Vec<(String, String)>,
+    programs: Arc<dyn LocalPrograms>,
 }
 
 impl ServeGithub {
-    pub fn new(executable: PathBuf, environment: Vec<(String, String)>) -> Option<Self> {
+    pub fn new(
+        executable: PathBuf,
+        environment: Vec<(String, String)>,
+        programs: Arc<dyn LocalPrograms>,
+    ) -> Option<Self> {
         executable.is_absolute().then_some(Self {
             executable,
             environment,
+            programs,
         })
     }
 }
@@ -92,13 +98,14 @@ impl ProviderProcesses for ServeGithub {
             (HANDED_ACCOUNT.to_owned(), account.id.to_string()),
             (HANDED_LOGIN.to_owned(), account.login.clone()),
         ]);
-        crate::core::infrastructure::process::start(
-            &self.executable,
-            &[OsString::from("issue-provider"), OsString::from("github")],
-            Path::new(data),
-            environment,
-        )
-        .map_err(|_| NotStarted::Failed)
+        self.programs
+            .start(ProgramStart {
+                executable: &self.executable,
+                arguments: &[OsString::from("issue-provider"), OsString::from("github")],
+                workspace: Path::new(data),
+                environment: &environment,
+            })
+            .map_err(|_| NotStarted::Failed)
     }
 }
 
@@ -109,7 +116,7 @@ pub struct BuiltInGithub {
     mirrors: Arc<dyn MirrorStore>,
     journal: Arc<dyn ProviderWriteJournal>,
     run: String,
-    clock: Arc<dyn McpClock>,
+    connections: McpConnections,
     wall: Arc<dyn WallClock>,
     turns: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<Tenant>>>>,
 }
@@ -121,7 +128,7 @@ impl BuiltInGithub {
         data: PathBuf,
         mirrors: Arc<dyn MirrorStore>,
         journal: Arc<dyn ProviderWriteJournal>,
-        clock: Arc<dyn McpClock>,
+        connections: McpConnections,
         wall: Arc<dyn WallClock>,
     ) -> Self {
         Self {
@@ -131,7 +138,7 @@ impl BuiltInGithub {
             mirrors,
             journal,
             run: uuid::Uuid::new_v4().to_string(),
-            clock,
+            connections,
             wall,
             turns: Mutex::new(HashMap::new()),
         }
@@ -185,7 +192,7 @@ impl BuiltInGithub {
             control,
         } = self.processes.start(&directory, lease)?;
         *held = Tenant::Unreleased(control);
-        match Client::open(input, output, self.clock.clone()).await {
+        match Client::open(input, output, self.connections.over.as_ref()).await {
             Ok(client) => Ok(Opened {
                 client,
                 _held: held,
@@ -242,7 +249,7 @@ impl BuiltInGithub {
             scopes: Vec::new(),
             mirrors: self.mirrors.clone(),
             journal: self.journal.clone(),
-            clock: self.clock.clone(),
+            connections: self.connections.clone(),
             run: self.run.clone(),
         };
         let lease = self.sign_ins.lease();
@@ -332,7 +339,7 @@ impl BuiltInGithub {
                             .await
                             .is_ok();
                     if !finished {
-                        ran.outcome = MirrorOutcome::Unavailable;
+                        ran.cut_off();
                     }
                     audit = ran;
                     opened.finish().await;

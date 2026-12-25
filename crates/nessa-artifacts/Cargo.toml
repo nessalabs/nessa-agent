@@ -1,0 +1,41 @@
+[package]
+name = "nessa-artifacts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+autotests = false
+description = "The artifact store: versions, their bytes, the chats that link to them, and what a chat deletion does to them"
+
+[features]
+test-support = []
+
+[dependencies]
+nessa-artifacts-core = { path = "../nessa-artifacts-core" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-sql = { path = "../nessa-sql" }
+nessa-types = { path = "../nessa-types" }
+async-trait = "0.1"
+memchr = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-artifacts = { path = ".", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "artifacts"
+path = "tests/artifacts/main.rs"
+
+[lints]
+workspace = true

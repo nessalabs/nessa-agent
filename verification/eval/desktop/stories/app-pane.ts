@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
-import { openAppsSettings, settledApps } from "../pages/apps.ts"
+import { openAppPage, uninstallApp } from "../pages/apps.ts"
+import { sentPackage } from "../../src/client-steps.ts"
 import { messageText } from "../pages/composer.ts"
 
 const APP = "semester-notes"
@@ -81,7 +82,9 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.client()
     const pkg = semesterNotes()
-    const review = await owner.apps.review(pkg)
+    const review = await owner.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
     assert.deepEqual(
       review.views.map((view) => [view.id, view.opens, view.places]),
       [
@@ -90,8 +93,14 @@ export default story(
       ],
       "APPPANE-001 views-listed: the review names the app's views",
     )
-    await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-    await owner.apps.setMounted(APP, true, `eval-${randomUUID()}`)
+    await owner.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: `eval-${randomUUID()}` },
+    )
+    await owner.plugins.setPinned(
+      { pluginId: APP, sidebar: true },
+      { requestId: `eval-${randomUUID()}` },
+    )
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
@@ -259,9 +268,8 @@ export default story(
       /kept while panes move/,
     )
 
-    await openAppsSettings(page, abort)
-    await page.locator(`[data-installed-app-uninstall="${APP}"]`).click()
-    await settledApps(page, abort, `Uninstall ${APP}`)
+    await openAppPage(page, abort, APP)
+    await uninstallApp(page, abort, APP)
     await closeSettings(page, abort)
     await pane("aside").locator('[data-mounted-app-state="not_installed"]').waitFor()
     assert.equal(

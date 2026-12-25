@@ -1,11 +1,3 @@
-//! A granted chat, opened on the follower from the peer cache.
-//!
-//! The cache is the replica. It is not copied into this gateway's
-//! conversation metadata, and a message composed here is not sent to the
-//! grantor. The owner's existing `conversation.read` and `conversation.list`
-//! are the view. Cedar already admitted that owner surface; this module
-//! does not grant a write. The peer-write slice is what asks the grantor.
-
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -15,23 +7,21 @@ use nessa_client_core::retained::{
     EarlierMiss, PeerArtifact, ReadFailure, RetainedCache, RetainedCatalogueEntry,
     RetainedTranscript,
 };
+use nessa_contract_sessions::shapes::SessionObserveCursor;
 use nessa_peer_gateways::infrastructure::{
     read_granted_artifact, PeerCommands, PeerEntry, PeerLiveRecordSelection, PeerPhase, PeerRecord,
     PeerRecords,
 };
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::shapes::{SessionSummary, WorkOwner};
 use nessa_projection::{CommittedCursor, Projection};
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::{
     ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
     ConversationTranscriptState, ConversationView,
 };
-use nessa_protocol::product::generated::{
-    ConversationObserveCursor, ConversationSummary, WorkOwner,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
-use tokio::task::spawn_blocking;
 use uuid::Uuid;
 
 use super::state::ProductRouteState;
@@ -76,12 +66,11 @@ pub trait SharedChats: Send + Sync {
 pub struct SharedCatalogue {
     /// Chats whose caches were read, in peer order. The first peer to name an
     /// id is the one a later open of that id uses.
-    pub rows: Vec<ConversationSummary>,
+    pub rows: Vec<SessionSummary>,
     /// Every active peer cache was read.
     pub complete: bool,
 }
 
-/// A file range the transcript named, as `artifact.read` asks it.
 pub struct SharedFileRequest {
     /// The digest the view carries.
     pub digest: String,
@@ -142,7 +131,7 @@ impl SharedChats for PeerCacheChats {
         let records = Arc::clone(self.peers.records());
         let wall = Arc::clone(&self.wall);
         let monotonic = Arc::clone(&self.monotonic);
-        spawn_blocking(move || list_cached(&records, &active, wall, monotonic, archived))
+        nessa_telemetry::blocking(move || list_cached(&records, &active, wall, monotonic, archived))
             .await
             .map_err(|_| ConversationError::Unavailable)?
     }
@@ -168,7 +157,7 @@ impl SharedChats for PeerCacheChats {
         let id = id.clone();
         let before = before.clone();
         let after = after.cloned();
-        spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             find_earlier(
                 &records,
                 &active,
@@ -193,9 +182,11 @@ impl SharedChats for PeerCacheChats {
         let wall = Arc::clone(&self.wall);
         let monotonic = Arc::clone(&self.monotonic);
         let id = id.clone();
-        spawn_blocking(move || read_cached_file(&records, &active, wall, monotonic, &id, &file))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        nessa_telemetry::blocking(move || {
+            read_cached_file(&records, &active, wall, monotonic, &id, &file)
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
     }
 }
 
@@ -211,9 +202,11 @@ impl PeerCacheChats {
         let monotonic = Arc::clone(&self.monotonic);
         let id = id.clone();
         let live = self.peers.live_records_enabled();
-        spawn_blocking(move || find_cached(&records, &active, wall, monotonic, &id, project, live))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        nessa_telemetry::blocking(move || {
+            find_cached(&records, &active, wall, monotonic, &id, project, live)
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
     }
 }
 
@@ -256,6 +249,16 @@ pub(super) async fn open_replica(
         return Ok(None);
     };
     chats.open(id).await
+}
+
+pub(super) async fn may_be_copied(
+    state: &ProductRouteState,
+    session: &nessa_auth::application::session::AuthenticatedSession,
+    id: &ConversationId,
+) -> Result<bool, ConversationError> {
+    Ok(source(state).is_some()
+        && !local_conversation(state, id).await?
+        && catalogue_admitted(state, session, false).await?)
 }
 
 /// Turns before `before` when `id` is a granted chat the caller may read.
@@ -323,8 +326,8 @@ pub(super) async fn catalogue_admitted(
 /// page of this walk already returned. `Some` is where the next page starts
 /// when this one could not hold the rest. A remainder keeps the page incomplete.
 pub(super) fn append_bounded(
-    rows: &mut Vec<ConversationSummary>,
-    replicas: Vec<ConversationSummary>,
+    rows: &mut Vec<SessionSummary>,
+    replicas: Vec<SessionSummary>,
     limit: usize,
     complete: &mut bool,
     skip: usize,
@@ -335,10 +338,8 @@ pub(super) fn append_bounded(
     let mut replicas = replicas
         .into_iter()
         .filter(|replica| {
-            seen.insert(replica.conversation_id.clone())
-                && !rows
-                    .iter()
-                    .any(|row| row.conversation_id == replica.conversation_id)
+            seen.insert(replica.session_id.clone())
+                && !rows.iter().any(|row| row.session_id == replica.session_id)
         })
         .collect::<Vec<_>>();
     let rest = if skip >= replicas.len() {
@@ -381,7 +382,7 @@ pub(super) fn shared_membership(ids: Vec<String>) -> Option<Vec<String>> {
 }
 
 pub(super) fn append_catalogue(
-    rows: &mut Vec<ConversationSummary>,
+    rows: &mut Vec<SessionSummary>,
     catalogue: SharedCatalogue,
     limit: usize,
     complete: &mut bool,
@@ -422,7 +423,7 @@ pub(super) struct SharedMark {
 /// The mark in a cursor minted by [`shared_page_cursor`]. The id is a
 /// canonical UUID whose middle run [`ConversationId`] refuses, so a local
 /// catalogue cursor, which is the last conversation's id, cannot carry it.
-pub(super) fn shared_page_mark(cursor: &ConversationObserveCursor) -> Option<SharedMark> {
+pub(super) fn shared_page_mark(cursor: &SessionObserveCursor) -> Option<SharedMark> {
     let (fingerprint, offset) = cursor.id.split_once("-ffff-ffff-ffff-")?;
     if fingerprint.len() != 8 || offset.len() != 12 {
         return None;
@@ -437,10 +438,10 @@ pub(super) fn shared_page_mark(cursor: &ConversationObserveCursor) -> Option<Sha
 /// list it continues, and `offset` is where the next page starts. No `base`
 /// is the first observe of a walk.
 pub(super) fn shared_page_cursor(
-    base: Option<&ConversationObserveCursor>,
+    base: Option<&SessionObserveCursor>,
     offset: u64,
     fingerprint: u32,
-) -> ConversationObserveCursor {
+) -> SessionObserveCursor {
     let (incarnation, boundary, creation) = match base {
         Some(base) => {
             let creation = match base.creation.parse::<u64>() {
@@ -455,7 +456,7 @@ pub(super) fn shared_page_cursor(
         }
         None => ("shared".to_owned(), "0".to_owned(), "1".to_owned()),
     };
-    ConversationObserveCursor {
+    SessionObserveCursor {
         incarnation,
         boundary,
         creation,
@@ -471,10 +472,10 @@ pub(super) fn shared_page_cursor(
 
 /// A stable fingerprint of replica ids in order. A later page trusts its
 /// offset only when the list still hashes to the cursor's fingerprint.
-pub(super) fn replica_fingerprint(rows: &[ConversationSummary]) -> u32 {
+pub(super) fn replica_fingerprint(rows: &[SessionSummary]) -> u32 {
     let mut hash = 0x811c_9dc5u32;
     for row in rows {
-        for byte in row.conversation_id.bytes() {
+        for byte in row.session_id.bytes() {
             hash ^= u32::from(byte);
             hash = hash.wrapping_mul(0x0100_0193);
         }
@@ -487,11 +488,11 @@ pub(super) fn replica_fingerprint(rows: &[ConversationSummary]) -> u32 {
 /// the local row, including one that is archived or deleted, so the list
 /// must not show the peer's copy of it.
 pub(super) fn omit_local(
-    rows: Vec<ConversationSummary>,
+    rows: Vec<SessionSummary>,
     local: &HashSet<String>,
-) -> Vec<ConversationSummary> {
+) -> Vec<SessionSummary> {
     rows.into_iter()
-        .filter(|row| !local.contains(&row.conversation_id))
+        .filter(|row| !local.contains(&row.session_id))
         .collect()
 }
 
@@ -500,15 +501,15 @@ pub(super) fn omit_local(
 /// to prefer the local row.
 pub(super) async fn local_ids(
     state: &ProductRouteState,
-    rows: &[ConversationSummary],
+    rows: &[SessionSummary],
 ) -> Result<HashSet<String>, ConversationError> {
     let mut local = HashSet::new();
     for row in rows {
-        let Ok(id) = ConversationId::new(&row.conversation_id) else {
+        let Ok(id) = ConversationId::new(&row.session_id) else {
             continue;
         };
         if local_conversation(state, &id).await? {
-            local.insert(row.conversation_id.clone());
+            local.insert(row.session_id.clone());
         }
     }
     Ok(local)
@@ -583,14 +584,14 @@ fn list_cached(
 /// Its archived flag decides the list. A later peer's copy of that id is not
 /// a second chat, and it does not replace an archived copy with an active one.
 pub(super) fn choose_peer_rows(
-    peers: Vec<Vec<ConversationSummary>>,
+    peers: Vec<Vec<SessionSummary>>,
     archived: bool,
-) -> Vec<ConversationSummary> {
+) -> Vec<SessionSummary> {
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
     for peer in peers {
         for row in peer {
-            if !seen.insert(row.conversation_id.clone()) {
+            if !seen.insert(row.session_id.clone()) {
                 continue;
             }
             if row.archived == archived {
@@ -744,12 +745,9 @@ fn shared_range(
     );
     match read {
         Ok(bytes) => SharedFileRead::Range(bytes),
-        Err(ReadFailure::Product(ConversationErrorCode::InvalidRequest)) => {
-            SharedFileRead::Unavailable
-        }
+        Err(ReadFailure::Product(SessionErrorCode::InvalidRequest)) => SharedFileRead::Unavailable,
         Err(ReadFailure::Product(
-            ConversationErrorCode::ConversationNotFound
-            | ConversationErrorCode::ConversationDeleted,
+            SessionErrorCode::SessionNotFound | SessionErrorCode::SessionDeleted,
         )) => SharedFileRead::Missing,
         Err(ReadFailure::Product(_)) => SharedFileRead::NotHeld,
         Err(_) => SharedFileRead::Unavailable,
@@ -833,7 +831,7 @@ fn held_place(
 fn grant_rows(
     cache: &mut RetainedCache,
     receiver: &str,
-) -> Result<(Vec<ConversationSummary>, bool), ReadFailure> {
+) -> Result<(Vec<SessionSummary>, bool), ReadFailure> {
     let mut rows = Vec::new();
     let mut complete = true;
     for id in cache.conversation_ids(receiver)? {
@@ -855,8 +853,8 @@ fn grant_rows(
         let view = snapshot.view();
         // The fold's saved activity, not the clock of this read. An idle
         // chat stays where that time puts it.
-        rows.push(ConversationSummary {
-            conversation_id: view.conversation_id.clone(),
+        rows.push(SessionSummary {
+            session_id: view.conversation_id.clone(),
             title: view.title.clone(),
             preview: None,
             created_at_ms: snapshot.created_at_ms(),
@@ -865,7 +863,7 @@ fn grant_rows(
             running_since_ms: None,
             plan: None,
             archived: false,
-            channel_id: None,
+            project_id: None,
             ask: None,
             questions: None,
         });
@@ -899,7 +897,7 @@ fn peer_rows(
     peer: &ActivePeer,
     wall: &Arc<dyn WallClock>,
     monotonic: &Arc<dyn MonotonicClock>,
-) -> Result<(Vec<ConversationSummary>, bool), ReadFailure> {
+) -> Result<(Vec<SessionSummary>, bool), ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
     let Some(scope) = cache.saved_catalogue_scope(&peer.receiver)? else {
         return grant_rows(&mut cache, &peer.receiver);
@@ -941,14 +939,14 @@ fn peer_rows(
 /// grant frame is that membership: a row the snapshot still has after the
 /// grant was revoked is not listed.
 fn rows_still_granted(
-    rows: Vec<ConversationSummary>,
+    rows: Vec<SessionSummary>,
     granted: Option<&[String]>,
-) -> Vec<ConversationSummary> {
+) -> Vec<SessionSummary> {
     let Some(granted) = granted else {
         return rows;
     };
     rows.into_iter()
-        .filter(|row| granted.iter().any(|id| id == &row.conversation_id))
+        .filter(|row| granted.iter().any(|id| id == &row.session_id))
         .collect()
 }
 
@@ -956,35 +954,35 @@ fn rows_still_granted(
 /// the catalogue already lists stays that row. Its update time stays the
 /// catalogue's unless the retained transcript's saved activity is later.
 fn include_retained(
-    mut rows: Vec<ConversationSummary>,
-    retained: Vec<ConversationSummary>,
-) -> Vec<ConversationSummary> {
+    mut rows: Vec<SessionSummary>,
+    retained: Vec<SessionSummary>,
+) -> Vec<SessionSummary> {
     let mut position = std::collections::HashMap::new();
     for (index, row) in rows.iter().enumerate() {
-        position.insert(row.conversation_id.clone(), index);
+        position.insert(row.session_id.clone(), index);
     }
     for row in retained {
-        if let Some(index) = position.get(&row.conversation_id).copied() {
+        if let Some(index) = position.get(&row.session_id).copied() {
             if row.updated_at_ms > rows[index].updated_at_ms {
                 rows[index].updated_at_ms = row.updated_at_ms;
             }
             continue;
         }
-        position.insert(row.conversation_id.clone(), rows.len());
+        position.insert(row.session_id.clone(), rows.len());
         rows.push(row);
     }
     rows
 }
 
-fn summary_of(entry: &RetainedCatalogueEntry) -> Option<ConversationSummary> {
+fn summary_of(entry: &RetainedCatalogueEntry) -> Option<SessionSummary> {
     if entry.manifest().deleted {
         return None;
     }
     let metadata = entry.metadata()?;
     let summary = metadata.summary();
     let is_archived = summary.is_some_and(|summary| summary.archived());
-    Some(ConversationSummary {
-        conversation_id: metadata.id().to_string(),
+    Some(SessionSummary {
+        session_id: metadata.id().to_string(),
         title: summary
             .and_then(|summary| summary.title())
             .map(|title| title.as_str().to_owned()),
@@ -999,7 +997,7 @@ fn summary_of(entry: &RetainedCatalogueEntry) -> Option<ConversationSummary> {
         running_since_ms: None,
         plan: None,
         archived: is_archived,
-        channel_id: None,
+        project_id: None,
         ask: None,
         questions: None,
     })
@@ -1169,6 +1167,7 @@ mod tests {
     use super::include_retained;
 
     use async_trait::async_trait;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::dto::{
@@ -1178,27 +1177,30 @@ mod tests {
     use nessa_auth::application::ports::Clock;
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+    use nessa_product_values::shapes::SessionSummary;
     use nessa_projection::{CommittedCursor, Projection};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-    use nessa_protocol::conversation::view::{
+    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+    use nessa_session_view::domain::ConversationApprovalMode;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::view::{
         ConversationBound, ConversationCapabilities, ConversationEarlier,
         ConversationSelectionView, ConversationTranscriptState, ConversationView,
     };
-    use nessa_protocol::product::generated::ConversationSummary;
-    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_types::agents::AgentId;
     use serde_json::json;
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::ConversationLimits;
-    use crate::product::conversation::dispatch;
-    use crate::product::{ProductDependencies, ProductRouteState};
+    use crate::conversation::application::{
+        AccessAction, CommentReader, ConversationCaller, ConversationLimits,
+    };
+    use crate::product::chat_access::tests::dispatch;
+    use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
+    use nessa_gateway_frame::{testing::admitted, AdmittedAs};
 
-    fn summary(id: &str) -> ConversationSummary {
-        ConversationSummary {
-            conversation_id: id.to_owned(),
+    fn summary(id: &str) -> SessionSummary {
+        SessionSummary {
+            session_id: id.to_owned(),
             title: Some(id.to_owned()),
             preview: None,
             created_at_ms: 1,
@@ -1207,7 +1209,7 @@ mod tests {
             running_since_ms: None,
             plan: None,
             archived: false,
-            channel_id: None,
+            project_id: None,
             ask: None,
             questions: None,
         }
@@ -1220,10 +1222,7 @@ mod tests {
         copy.updated_at_ms = 50;
         let retained = vec![copy, summary("later")];
         let listed = include_retained(catalogue, retained);
-        let ids: Vec<_> = listed
-            .iter()
-            .map(|row| row.conversation_id.as_str())
-            .collect();
+        let ids: Vec<_> = listed.iter().map(|row| row.session_id.as_str()).collect();
         assert_eq!(ids, ["already", "later"]);
         assert_eq!(
             listed[0].updated_at_ms, 50,
@@ -1256,10 +1255,7 @@ mod tests {
     fn a_revoked_grant_drops_the_catalogue_row_the_snapshot_still_has() {
         let catalogue = vec![summary("revoked"), summary("kept")];
         let listed = super::rows_still_granted(catalogue, Some(&["kept".to_owned()]));
-        let ids: Vec<_> = listed
-            .iter()
-            .map(|row| row.conversation_id.as_str())
-            .collect();
+        let ids: Vec<_> = listed.iter().map(|row| row.session_id.as_str()).collect();
         assert_eq!(ids, ["kept"]);
         let before = super::rows_still_granted(vec![summary("revoked")], None);
         assert_eq!(before.len(), 1);
@@ -1306,15 +1302,15 @@ mod tests {
             }
             Ok(super::SharedCatalogue {
                 complete: true,
-                rows: vec![ConversationSummary {
-                    conversation_id: self.id.clone(),
+                rows: vec![SessionSummary {
+                    session_id: self.id.clone(),
                     title: self.view.title.clone(),
                     preview: Some("hello from the grantor".into()),
                     created_at_ms: 10,
                     updated_at_ms: 11,
                     running: false,
                     archived: false,
-                    channel_id: None,
+                    project_id: None,
                     ask: None,
                     questions: None,
                     running_since_ms: None,
@@ -1398,13 +1394,6 @@ mod tests {
         }
     }
 
-    struct NoAgents;
-    impl crate::agents::application::AgentProbe for NoAgents {
-        fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
-            None
-        }
-    }
-
     async fn ask(
         state: &ProductRouteState,
         session: &nessa_auth::application::session::AuthenticatedSession,
@@ -1479,7 +1468,7 @@ mod tests {
                 credential_id: "credential".into(),
                 issued_at: Wall.unix_seconds(),
                 expires_at: None,
-                grants: ["conversation.read", "conversation.write", "server.read"]
+                grants: nessa_types::permissions::person_and(&[])
                     .into_iter()
                     .map(grant)
                     .collect(),
@@ -1501,7 +1490,7 @@ mod tests {
             None => crate::conversation_test_support::fixture(limits).0,
         };
         let catalog = serde_json::from_value(json!({
-            "agents": [{
+            "items": [{
                 "agent": "claude",
                 "launchSource": "default",
                 "defaultModel": "model",
@@ -1531,8 +1520,9 @@ mod tests {
             ProductDependencies {
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 verifier: auth.clone(),
@@ -1540,11 +1530,13 @@ mod tests {
                 clock: Arc::new(Wall),
                 policy: policy.clone(),
                 uptime_clock: RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
             },
         )
         .with_conversations(Arc::new(service))
-        .with_agents_catalog(catalog)
+        .with_shown_agents(Arc::new(
+            crate::product::shown_agents::stand_in::ListedAgents::of(catalog),
+        ))
         .with_catalogue_owner(nessa_auth::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             nessa_auth::domain::PrincipalId::new("owner").unwrap(),
@@ -1597,15 +1589,9 @@ mod tests {
             },
         });
         let (state, session) = owner_state(empty).await;
-        let read = ask(
-            &state,
-            &session,
-            "conversation.read",
-            json!({ "conversationId": id }),
-        )
-        .await;
+        let read = ask(&state, &session, "sessions.get", json!({ "sessionId": id })).await;
         assert!(!read.ok, "{read:?}");
-        assert_eq!(read.error.unwrap().code, "temporarily_unavailable");
+        assert_eq!(read.error.unwrap().code, "busy");
     }
 
     #[tokio::test]
@@ -1613,46 +1599,37 @@ mod tests {
         let held = replica();
         let id = held.id.clone();
         let (state, session) = owner_state(held).await;
-        let read = ask(
-            &state,
-            &session,
-            "conversation.read",
-            json!({ "conversationId": id }),
-        )
-        .await;
+        let read = ask(&state, &session, "sessions.get", json!({ "sessionId": id })).await;
         assert!(read.ok, "{read:?}");
         let payload = read.payload.unwrap();
-        assert_eq!(payload["conversationId"], id);
+        assert_eq!(payload["sessionId"], id);
         assert_eq!(payload["title"], "from the grantor");
         assert_eq!(payload["capabilities"]["queue"], false);
         assert_eq!(payload["messages"], json!([]));
 
-        let listed = ask(&state, &session, "conversation.list", json!({})).await;
+        let listed = ask(&state, &session, "sessions.list", json!({})).await;
         assert!(listed.ok, "{listed:?}");
-        let rows = listed.payload.unwrap()["conversations"]
-            .as_array()
-            .unwrap()
-            .clone();
-        assert!(rows.iter().any(|row| row["conversationId"] == id));
+        let rows = listed.payload.unwrap()["items"].as_array().unwrap().clone();
+        assert!(rows.iter().any(|row| row["sessionId"] == id));
 
         let missing = ask(
             &state,
             &session,
-            "conversation.read",
-            json!({ "conversationId": "00000000-0000-4000-8000-000000000891" }),
+            "sessions.get",
+            json!({ "sessionId": "00000000-0000-4000-8000-000000000891" }),
         )
         .await;
         assert!(!missing.ok);
-        assert_eq!(missing.error.unwrap().code, "conversation_not_found");
+        assert_eq!(missing.error.unwrap().code, "session_not_found");
 
         let sent = ask(
             &state,
             &session,
-            "conversation.send",
+            "sessions.send",
             json!({
-                "conversationId": id,
+                "sessionId": id,
                 "requestId": "send-1",
-                "executionId": "turn-1",
+                "turnId": "turn-1",
                 "text": "a note composed on the follower",
                 "attachments": [],
                 "files": []
@@ -1665,34 +1642,118 @@ mod tests {
         let created = ask(
             &state,
             &session,
-            "conversation.create",
-            json!({ "conversationId": id, "requestId": "create-1" }),
+            "sessions.create",
+            json!({ "sessionId": id, "requestId": "create-1" }),
         )
         .await;
         assert!(!created.ok);
         assert_eq!(created.error.unwrap().code, "capabilities_refused");
 
+        let door = ChatAccess::over(state.clone());
+        let chat = ConversationId::new(&id).unwrap();
+        let owner = admitted(session.clone(), AdmittedAs::Owner);
+        for (method, answered) in [
+            ("sessions.getReceipt", true),
+            ("sessions.getNote", true),
+            ("reviews.read", true),
+            ("questions.read", true),
+            ("sessions.listDecisions", false),
+        ] {
+            let opened = door
+                .open(
+                    method,
+                    &owner,
+                    &chat,
+                    "read-1".to_owned(),
+                    AccessAction::Act,
+                )
+                .await;
+            assert_eq!(opened.is_ok(), answered, "{method}");
+        }
+        for when_deleted in [AccessAction::Act, AccessAction::Erase] {
+            for (admitted_as, code) in [
+                (AdmittedAs::Owner, "capabilities_refused"),
+                (
+                    AdmittedAs::Grant {
+                        receiver: "phone".to_owned(),
+                        policy_revision: 1,
+                    },
+                    "not_allowed",
+                ),
+                (
+                    AdmittedAs::Share {
+                        person: "ada".to_owned(),
+                    },
+                    "not_allowed",
+                ),
+            ] {
+                let caller = admitted(session.clone(), admitted_as);
+                let opened = door
+                    .open(
+                        "sessions.rename",
+                        &caller,
+                        &chat,
+                        "change-1".to_owned(),
+                        when_deleted,
+                    )
+                    .await;
+                assert_eq!(opened, Err(code));
+            }
+        }
+
+        let artifacts = ArtifactAccess::over(state.clone());
+        let caller = admitted(session.clone(), AdmittedAs::Owner);
+        assert_eq!(
+            artifacts
+                .to_change("artifacts.addComment", &caller, &chat)
+                .await,
+            Err("capabilities_refused")
+        );
+        assert_eq!(
+            artifacts.to_read(&caller, &chat).await,
+            Ok(CommentReader::Checked)
+        );
+        assert_eq!(artifacts.without_a_chat(&caller).await, Ok(()));
+        let themselves = ConversationCaller::signed_in(&session, "comment".to_owned());
+        for (admitted_as, opened) in [
+            (AdmittedAs::Owner, Ok(themselves.clone())),
+            (
+                AdmittedAs::Share {
+                    person: String::new(),
+                },
+                Err("not_allowed"),
+            ),
+        ] {
+            let caller = admitted(session.clone(), admitted_as);
+            assert_eq!(
+                artifacts
+                    .opens("artifacts.addComment", &caller, &chat, themselves.clone())
+                    .await,
+                opened
+            );
+        }
+
         let earlier = ask(
             &state,
             &session,
-            "conversation.readEarlier",
+            "sessions.getEarlier",
             json!({
-                "conversationId": id,
-                "before": { "executionId": "kept-turn" }
+                "sessionId": id,
+                "before": { "turnId": "kept-turn" }
             }),
         )
         .await;
         assert!(earlier.ok, "{earlier:?}");
         let page = earlier.payload.unwrap();
-        assert_eq!(page["conversationId"], id);
+        assert_eq!(page["sessionId"], id);
         assert_eq!(page["more"], false);
         let missing_point = ask(
             &state,
             &session,
-            "conversation.readEarlier",
+            "sessions.getEarlier",
             json!({
-                "conversationId": id,
-                "before": { "executionId": "no-such-turn" }
+                "sessionId": id,
+                "before": { "turnId": "no-such-turn" }
             }),
         )
         .await;
@@ -1700,21 +1761,17 @@ mod tests {
         assert_eq!(missing_point.error.unwrap().code, "invalid_request");
 
         let bare = serde_json::from_value(json!({
-            "agents": [],
+            "items": [],
             "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
             "launchSources": [],
             "runtimes": []
         }))
         .unwrap();
-        let state = state.with_agents_catalog(bare);
-        let read = ask(
-            &state,
-            &session,
-            "conversation.read",
-            json!({ "conversationId": id }),
-        )
-        .await;
+        let state = state.with_shown_agents(Arc::new(
+            crate::product::shown_agents::stand_in::ListedAgents::of(bare),
+        ));
+        let read = ask(&state, &session, "sessions.get", json!({ "sessionId": id })).await;
         assert!(read.ok, "{read:?}");
         let payload = read.payload.unwrap();
         assert_eq!(payload["title"], "from the grantor");
@@ -1732,42 +1789,33 @@ mod tests {
             OrganizationId::new("org").unwrap(),
             nessa_auth::domain::PrincipalId::new("other").unwrap(),
         ));
-        let read = ask(
-            &state,
-            &session,
-            "conversation.read",
-            json!({ "conversationId": id }),
-        )
-        .await;
+        let read = ask(&state, &session, "sessions.get", json!({ "sessionId": id })).await;
         assert!(!read.ok);
-        assert_eq!(read.error.unwrap().code, "conversation_not_found");
+        assert_eq!(read.error.unwrap().code, "session_not_found");
         let earlier = ask(
             &state,
             &session,
-            "conversation.readEarlier",
+            "sessions.getEarlier",
             json!({
-                "conversationId": id,
-                "before": { "executionId": "kept-turn" }
+                "sessionId": id,
+                "before": { "turnId": "kept-turn" }
             }),
         )
         .await;
         assert!(!earlier.ok);
-        assert_eq!(earlier.error.unwrap().code, "conversation_not_found");
-        let listed = ask(&state, &session, "conversation.list", json!({})).await;
+        assert_eq!(earlier.error.unwrap().code, "session_not_found");
+        let listed = ask(&state, &session, "sessions.list", json!({})).await;
         assert!(listed.ok, "{listed:?}");
-        let rows = listed.payload.unwrap()["conversations"]
-            .as_array()
-            .unwrap()
-            .clone();
-        assert!(rows.iter().all(|row| row["conversationId"] != id));
+        let rows = listed.payload.unwrap()["items"].as_array().unwrap().clone();
+        assert!(rows.iter().all(|row| row["sessionId"] != id));
         let missing = ask(
             &state,
             &session,
-            "conversation.send",
+            "sessions.send",
             json!({
-                "conversationId": "00000000-0000-4000-8000-000000000891",
+                "sessionId": "00000000-0000-4000-8000-000000000891",
                 "requestId": "send-missing",
-                "executionId": "turn-missing",
+                "turnId": "turn-missing",
                 "text": "not a chat",
                 "attachments": [],
                 "files": []
@@ -1777,11 +1825,11 @@ mod tests {
         let sent = ask(
             &state,
             &session,
-            "conversation.send",
+            "sessions.send",
             json!({
-                "conversationId": id,
+                "sessionId": id,
                 "requestId": "send-2",
-                "executionId": "turn-2",
+                "turnId": "turn-2",
                 "text": "not this principal",
                 "attachments": [],
                 "files": []
@@ -1795,8 +1843,8 @@ mod tests {
 
     #[test]
     fn a_full_catalogue_page_does_not_grow_past_its_bound() {
-        let summary = |id: &str| ConversationSummary {
-            conversation_id: id.to_owned(),
+        let summary = |id: &str| SessionSummary {
+            session_id: id.to_owned(),
             title: None,
             preview: None,
             created_at_ms: 1,
@@ -1805,7 +1853,7 @@ mod tests {
             running_since_ms: None,
             plan: None,
             archived: false,
-            channel_id: None,
+            project_id: None,
             ask: None,
             questions: None,
         };
@@ -1840,7 +1888,7 @@ mod tests {
             Some(2)
         );
         assert_eq!(continued.len(), 1);
-        assert_eq!(continued[0].conversation_id, "b");
+        assert_eq!(continued[0].session_id, "b");
         assert!(!complete);
         let mut same = Vec::new();
         complete = true;
@@ -1860,7 +1908,7 @@ mod tests {
         );
         assert_eq!(same.len(), 2);
         assert_eq!(same[0].title.as_deref(), Some("first"));
-        assert_eq!(same[1].conversation_id, "other");
+        assert_eq!(same[1].session_id, "other");
         assert!(complete);
         let mut partial = vec![summary("local")];
         complete = true;
@@ -1911,25 +1959,25 @@ mod tests {
             1,
             Some(fingerprint),
         );
-        assert_eq!(followed[0].conversation_id, "later");
+        assert_eq!(followed[0].session_id, "later");
         assert!(rest.next.is_none());
         let local = std::collections::HashSet::from([String::from("local")]);
         let replicas = super::omit_local(vec![summary("local"), summary("shared")], &local);
         assert_eq!(replicas.len(), 1);
-        assert_eq!(replicas[0].conversation_id, "shared");
+        assert_eq!(replicas[0].session_id, "shared");
     }
 
     #[test]
     fn the_first_peer_wins_before_the_archived_filter() {
-        let row = |id: &str, archived: bool| ConversationSummary {
-            conversation_id: id.to_owned(),
+        let row = |id: &str, archived: bool| SessionSummary {
+            session_id: id.to_owned(),
             title: Some(if archived { "old" } else { "new" }.into()),
             preview: None,
             created_at_ms: 1,
             updated_at_ms: 1,
             running: false,
             archived,
-            channel_id: None,
+            project_id: None,
             ask: None,
             questions: None,
             running_since_ms: None,
@@ -1943,7 +1991,7 @@ mod tests {
         };
         let active = super::choose_peer_rows(peers(), false);
         assert_eq!(active.len(), 1);
-        assert_eq!(active[0].conversation_id, "only-first");
+        assert_eq!(active[0].session_id, "only-first");
         let archived = super::choose_peer_rows(peers(), true);
         assert_eq!(archived.len(), 1);
         assert_eq!(archived[0].title.as_deref(), Some("old"));
@@ -1951,8 +1999,8 @@ mod tests {
 
     #[test]
     fn a_shared_page_cursor_is_later_than_the_local_one_and_names_its_offset() {
-        use nessa_protocol::product::generated::ConversationObserveCursor;
-        let local = ConversationObserveCursor {
+        use nessa_contract_sessions::shapes::SessionObserveCursor;
+        let local = SessionObserveCursor {
             incarnation: "metadata".into(),
             boundary: "4".into(),
             creation: "9".into(),
@@ -1984,7 +2032,7 @@ mod tests {
         assert!(super::shared_page_mark(&local).is_none());
         assert!(ConversationId::new(&next.id).is_err());
         assert!(ConversationId::new(&local.id).is_ok());
-        let near = ConversationObserveCursor {
+        let near = SessionObserveCursor {
             id: "ffffffff-0000-4000-8000-000000000000".into(),
             ..local
         };
@@ -1999,7 +2047,7 @@ mod tests {
     impl crate::conversation::application::ConversationListing for FullPage {
         fn changes(
             &self,
-            _: &nessa_auth::domain::Owner,
+            _: &crate::conversation::application::Catalogue,
             _: bool,
             _: u64,
             _: Option<crate::conversation::application::ChangeCursor>,
@@ -2066,12 +2114,11 @@ mod tests {
                                 1,
                             )
                             .unwrap(),
-                            nessa_protocol::agents::AgentId::CLAUDE,
-                            nessa_protocol::conversation::domain::ConversationModelId::new("model")
-                                .unwrap(),
-                            nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+                            nessa_types::agents::AgentId::CLAUDE,
+                            nessa_session_view::domain::ConversationModelId::new("model").unwrap(),
+                            nessa_session_view::domain::ConversationApprovalMode::Ask,
                         ),
-                        summary: nessa_protocol::conversation::domain::ConversationSummary::new(
+                        summary: nessa_session_view::domain::ConversationSummary::new(
                             None, None, 1, false,
                         )
                         .unwrap(),
@@ -2086,6 +2133,15 @@ mod tests {
                     cursor: None,
                 })
             })
+        }
+
+        fn owners_of_app(
+            &self,
+            _: &nessa_auth::domain::OrganizationId,
+            _: &nessa_auth::domain::PrincipalId,
+        ) -> crate::conversation::application::ConversationFuture<'_, Vec<nessa_auth::domain::Owner>>
+        {
+            Box::pin(async { Ok(Vec::new()) })
         }
 
         fn owners(
@@ -2106,37 +2162,37 @@ mod tests {
             Some(Arc::new(FullPage)),
         )
         .await;
-        let first = ask(&state, &session, "conversation.observe", json!({})).await;
+        let first = ask(&state, &session, "sessions.listAll", json!({})).await;
         assert!(first.ok, "{first:?}");
         let page = first.payload.unwrap();
         assert_eq!(page["complete"], false);
-        let rows = page["conversations"].as_array().unwrap();
+        let rows = page["items"].as_array().unwrap();
         assert_eq!(rows.len(), super::MAX_CATALOGUE_ENTRIES);
-        assert!(rows.iter().all(|row| row["conversationId"] != shared_id));
-        assert!(page["cursor"].is_object(), "{page}");
+        assert!(rows.iter().all(|row| row["sessionId"] != shared_id));
+        assert!(page["next"].is_object(), "{page}");
         let next = ask(
             &state,
             &session,
-            "conversation.observe",
-            json!({ "cursor": page["cursor"] }),
+            "sessions.listAll",
+            json!({ "after": page["next"] }),
         )
         .await;
         assert!(next.ok, "{next:?}");
         let rest = next.payload.unwrap();
         assert_eq!(rest["complete"], true);
-        assert!(rest.get("cursor").is_none());
-        let shared = rest["conversations"].as_array().unwrap();
+        assert!(rest.get("next").is_none());
+        let shared = rest["items"].as_array().unwrap();
         assert_eq!(shared.len(), 1);
-        assert_eq!(shared[0]["conversationId"], shared_id);
+        assert_eq!(shared[0]["sessionId"], shared_id);
 
         // A later local page: the cursor has to stay in that pass and move
         // forward, which is the only continuation the desktop follows.
         let later = ask(
             &state,
             &session,
-            "conversation.observe",
+            "sessions.listAll",
             json!({
-                "cursor": {
+                "after": {
                     "incarnation": "metadata",
                     "boundary": "4",
                     "creation": "9",
@@ -2148,21 +2204,21 @@ mod tests {
         assert!(later.ok, "{later:?}");
         let later = later.payload.unwrap();
         assert_eq!(later["complete"], false);
-        assert_eq!(later["cursor"]["incarnation"], "metadata");
-        assert_eq!(later["cursor"]["boundary"], "4");
-        assert_eq!(later["cursor"]["creation"], "10");
+        assert_eq!(later["next"]["incarnation"], "metadata");
+        assert_eq!(later["next"]["boundary"], "4");
+        assert_eq!(later["next"]["creation"], "10");
         let followed = ask(
             &state,
             &session,
-            "conversation.observe",
-            json!({ "cursor": later["cursor"] }),
+            "sessions.listAll",
+            json!({ "after": later["next"] }),
         )
         .await;
         assert!(followed.ok, "{followed:?}");
         let followed = followed.payload.unwrap();
         assert_eq!(followed["complete"], true);
-        assert!(followed.get("cursor").is_none());
-        assert_eq!(followed["conversations"][0]["conversationId"], shared_id);
+        assert!(followed.get("next").is_none());
+        assert_eq!(followed["items"][0]["sessionId"], shared_id);
     }
 
     #[tokio::test]
@@ -2170,45 +2226,26 @@ mod tests {
         let held = replica();
         let id = held.id.clone();
         let (state, session) = owner_state(held).await;
-        let digest = format!("sha256:{}", "ab".repeat(32));
-        let read = |conversation: &str, digest: &str| {
-            RequestFrame::new(
-                "request",
-                "artifact.read",
-                &json!({
-                    "conversationId": conversation,
-                    "digest": digest,
-                    "mimeType": "text/plain",
-                    "size": 4,
-                    "offset": 0,
-                    "maxBytes": 4
-                }),
+        let caller = nessa_gateway_frame::testing::owner(session);
+        let files = crate::product::FileAccess::over(state);
+        let read = async |chat: &str, digest: &str| {
+            let file = nessa_agent_ports::agent_execution::sessions::PublishedFile::new(
+                nessa_agent_domain::common::value_objects::Sha256Digest::parse(&format!(
+                    "sha256:{}",
+                    digest.repeat(32)
+                ))
+                .unwrap(),
+                nessa_agent_domain::common::value_objects::MediaType::parse("text/plain").unwrap(),
+                4,
             )
-            .unwrap()
+            .unwrap();
+            let chat = ConversationId::new(chat).unwrap();
+            files.of_a_chat(&caller, &chat, &file, 0, 4).await
         };
-        let reply = response(
-            super::super::attachment::dispatch_read(&state, &session, read(&id, &digest)).await,
-        );
-        assert!(reply.ok, "{reply:?}");
-        assert_eq!(reply.payload.unwrap()["data"], "AQIDBA==");
-        let missing = response(
-            super::super::attachment::dispatch_read(
-                &state,
-                &session,
-                read("00000000-0000-4000-8000-000000000891", &digest),
-            )
-            .await,
-        );
-        assert!(!missing.ok);
-        let other = response(
-            super::super::attachment::dispatch_read(
-                &state,
-                &session,
-                read(&id, &format!("sha256:{}", "cd".repeat(32))),
-            )
-            .await,
-        );
-        assert!(!other.ok);
-        assert_eq!(other.error.unwrap().code, "attachment_not_found");
+        assert_eq!(read(&id, "ab").await, Ok(vec![1, 2, 3, 4]));
+        assert!(read("00000000-0000-4000-8000-000000000891", "ab")
+            .await
+            .is_err());
+        assert_eq!(read(&id, "cd").await, Err("attachment_not_found"));
     }
 }

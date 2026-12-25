@@ -1,0 +1,42 @@
+[package]
+name = "nessa-publish"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+publish = false
+description = "Publishing an artifact as a Nessa page: what this gateway saves, what it sends to Nessa pages, and what it says when an answer is lost"
+
+[features]
+# An in-memory Nessa pages that follows the contract and can lose answers on demand.
+stand-in = []
+
+[dependencies]
+nessa-account-key = { path = "../nessa-account-key" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-local-database = { path = "../nessa-local-database" }
+nessa-publish-core = { path = "../nessa-publish-core" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+base64 = "0.22"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
+url = "2"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-publish = { path = ".", features = ["stand-in"] }
+axum = "0.8"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+
+[lints]
+workspace = true

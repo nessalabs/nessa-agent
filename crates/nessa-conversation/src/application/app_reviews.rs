@@ -5,11 +5,6 @@
 //! conversation is opening, or before, or across a close, is kept all the
 //! same (`docs/design/mcp-app-calls.md`, "A conversation's apps").
 //!
-//! The reviews are gateway-owned, shown in the conversation's `permissions`
-//! beside the agent's, answered through the same `conversation.answer` and
-//! `conversation.cancel`, and each ended exactly once — allowed, denied,
-//! expired, or withdrawn.
-//!
 //! Under the same lock (#390): the context each mount last gave the model,
 //! held until a message admitted while the conversation is idle takes it.
 //! Taken, it leaves the mount at once, and belongs to that message. A
@@ -38,15 +33,15 @@ use super::mcp_apps::{
     McpAppWithdrawal,
 };
 use crate::domain::BrowserTool;
+use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
+use nessa_agent_domain::agent_execution::prompts::{AppModelContext, UserMessage};
+use nessa_product_values::limits::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
     ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
-    ConversationReviewEntry, ConversationReviewKind,
+    ConversationPublishAsk, ConversationReviewEntry, ConversationReviewKind,
 };
-use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
-use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
-use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
@@ -104,7 +99,10 @@ fn options(
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
     match ask {
-        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserTabs => &TOOL,
+        ReviewAsk::RunTool
+        | ReviewAsk::WriteFolder
+        | ReviewAsk::BrowserTabs
+        | ReviewAsk::PublishPage => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
         ReviewAsk::BrowserRead => &BROWSER_READ,
         ReviewAsk::BrowserEffect => &BROWSER_EFFECT,
@@ -142,18 +140,18 @@ pub enum ReviewAsk {
     BrowserEffect,
     BrowserRead,
     BrowserTabs,
+    PublishPage,
 }
 
 impl ReviewAsk {
-    /// What the review says it asks, in the view (`ConversationPermission.ask`):
-    /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
             Self::RunTool
             | Self::WriteFolder
             | Self::BrowserEffect
             | Self::BrowserRead
-            | Self::BrowserTabs => ConversationPermissionAsk::Tool,
+            | Self::BrowserTabs
+            | Self::PublishPage => ConversationPermissionAsk::Tool,
             Self::SendMessage => ConversationPermissionAsk::Message,
         }
     }
@@ -560,6 +558,30 @@ impl AppReviews {
             ask,
             browser,
         );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    pub fn open_publish(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        app: &McpAppRef,
+        server: &str,
+        publish: ConversationPublishAsk,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let arguments = serde_json::to_string(&publish).map_err(|_| ReviewRefusal::TooLarge)?;
+        let review = ConversationPermission {
+            publish: Some(publish),
+            ..review_of(
+                &format!("{:032x}", Uuid::new_v4().as_u128()),
+                &permission_id,
+                ReviewAsk::PublishPage,
+                app,
+                server,
+                super::PUBLISH_PAGE_TOOL,
+                &arguments,
+            )
+        };
         self.admit_review(epoch, permission_id, app, review)
     }
 
@@ -1021,6 +1043,7 @@ fn review_of(
             ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
             ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
             ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
+            ReviewAsk::PublishPage => "An agent asks to publish a page".to_owned(),
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),
@@ -1035,6 +1058,7 @@ fn review_of(
         ask: ask.shown(),
         deadline: None,
         browser: None,
+        publish: None,
     }
 }
 

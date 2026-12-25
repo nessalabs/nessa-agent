@@ -52,7 +52,7 @@ pub struct WebApp {
     pages: HashMap<String, Page>,
     assets: HashMap<String, Vec<Encoding>>,
     files: Box<dyn AssetFiles>,
-    providers: Vec<String>,
+    reached: Vec<String>,
     served: ServedOrigin,
 }
 
@@ -66,15 +66,13 @@ impl WebApp {
         &self.served
     }
 
-    /// Let the page call a hosted gateway's identity provider at `origin`.
-    pub fn with_identity_provider(mut self, origin: String) -> Self {
-        self.providers.push(origin);
+    pub fn reaching(mut self, origin: String) -> Self {
+        self.reached.push(origin);
         self
     }
 
-    /// Origins of the identity providers the page may call.
-    pub fn providers(&self) -> &[String] {
-        &self.providers
+    pub fn reached(&self) -> &[String] {
+        &self.reached
     }
 
     pub fn new(
@@ -103,7 +101,7 @@ impl WebApp {
             pages,
             assets,
             files,
-            providers: Vec::new(),
+            reached: Vec::new(),
             served: ServedOrigin::Loopback,
         })
     }

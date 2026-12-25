@@ -4,59 +4,71 @@ import {
   type GuestReachView,
 } from "../application/guest-reach.js"
 import { NessaClientConfig } from "../application/client-config.js"
-import { StageConfigError } from "../application/stage.js"
+import { StageConfigError } from "../domain/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
-import type { CredentialSource } from "../application/credential-source.js"
-import { RetryableConnectError } from "../application/connect-retry.js"
-import { NessaClient } from "./nessa-client.js"
+import type { CredentialSource } from "../ports/credential-source.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import type { ClientGroups } from "./client-groups.js"
 
 /** How long a bridged session waits for the window's credential before the reach tries again. */
 export const GUEST_CREDENTIAL_MS = 15_000
 
-export type GuestReachOptions = {
+export type Connect<Client> = (options: ProductConnectOptions) => Promise<Client>
+
+export type GuestReachOptions<
+  Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
+> = {
   /** A session on the organization's gateway, as the teammate. */
-  org: NessaClient
+  org: { readonly organization: Pick<ClientGroups["organization"], "attestGuest"> }
   /** A session on the teammate's own gateway, which holds the guest key and bridges. */
-  laptop: NessaClient
+  laptop: {
+    readonly sharing: Pick<
+      ClientGroups["sharing"],
+      "getGuestKey" | "dialGuest" | "hangUpGuest"
+    >
+  }
   /** How the window connects to its own gateway: the bridged sessions open there with the same bearer credential (a browser cookie session has no guest route). */
   connect: Omit<ProductConnectOptions, "auth"> & {
     url: string
     auth?: { credential: string }
   }
-  changed(gatewayKey: string, view: GuestReachView<NessaClient> | undefined): void
+  changed(gatewayKey: string, view: GuestReachView<Client> | undefined): void
 }
 
-/** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
-export function guestReaches(options: GuestReachOptions): GuestReaches<NessaClient> {
+export function guestReaches<
+  Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
+>(options: GuestReachOptions<Client>, connect: Connect<Client>): GuestReaches<Client> {
   if (options.connect.auth !== undefined && !("credential" in options.connect.auth))
     throw new StageConfigError(
       "guestReaches needs a bearer credential; a browser cookie session has no guest route",
     )
-  return new GuestReaches(guestReachPorts(options), options.changed)
+  return new GuestReaches(guestReachPorts(options, connect), options.changed)
 }
 
-export function guestReachPorts(
-  options: GuestReachOptions,
-): GuestReachPorts<NessaClient> {
+function guestReachPorts<
+  Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
+>(options: GuestReachOptions<Client>, connect: Connect<Client>): GuestReachPorts<Client> {
   const bridged = new NessaClientConfig({
     retry: { maxAttempts: 1 },
     reconnect: { enabled: false },
     requestTimeoutMs: options.connect.config?.requestTimeoutMs,
   })
   return {
-    guestKey: async () => (await options.laptop.guest.key()).guestKey,
+    guestKey: async () => (await options.laptop.sharing.getGuestKey()).guestKey,
     attest: (gatewayKey, guestKey) =>
-      options.org.org.attestSession({ gatewayKey, guestKey }),
+      options.org.organization.attestGuest({ gatewayKey, guestKey }),
     dial: async (gatewayKey, statement) =>
-      (await options.laptop.guest.dial({ gatewayKey, statement })).path,
-    hangUp: (gatewayKey) => options.laptop.guest.hangUp({ gatewayKey }),
+      (await options.laptop.sharing.dialGuest({ gatewayKey, statement })).path,
+    hangUp: async (gatewayKey) => {
+      await options.laptop.sharing.hangUpGuest({ gatewayKey })
+    },
     open: (path, signal) => {
       const url = new URL(options.connect.url)
       url.pathname = path
       const credentialSource = options.connect.credentialSource
       return untilAborted(
         () =>
-          NessaClient.connect({
+          connect({
             ...options.connect,
             ...(credentialSource
               ? {

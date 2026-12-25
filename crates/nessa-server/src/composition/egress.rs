@@ -10,7 +10,7 @@ use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::env::{self as gateway_env, Environment};
-use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
+use nessa_gateway_machines::{Ledger as BudgetLedger, ModelKeys as SavedModelKeys};
 use nessa_model_egress::application::local_workload;
 use nessa_model_egress::application::reconcile::FINAL_AFTER_MS;
 use nessa_model_egress::application::{
@@ -321,7 +321,7 @@ type Secrets = (
 );
 
 async fn secrets(config: Environment) -> Result<Secrets, RunError> {
-    let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
+    let reader = nessa_telemetry::blocking(move || super::stores::secrets::reader(&config))
         .await
         .map_err(|error| failed("deployment secrets")(&error))??;
     Ok((
@@ -444,7 +444,7 @@ impl Place {
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
         let path = gateway_env::egress_ledger(&self.namespace);
-        tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
+        nessa_telemetry::blocking(move || -> Result<Ledger, RunError> {
             let directory = path.parent().unwrap_or_else(|| Path::new("."));
             nessa_local_storage::create_directory(directory)
                 .map_err(|error| failed("ledger")(&error))?;
@@ -476,23 +476,23 @@ fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
     ]
 }
 
-pub(super) fn model_account_routes(
+pub(super) fn model_keys(
     accounts: Arc<dyn ModelAccountStore>,
     secrets: Option<&super::stores::secrets::DeploymentSecrets>,
-) -> Option<Arc<ModelAccountRoutes>> {
+) -> Option<SavedModelKeys> {
     let Some(secrets) = secrets else {
-        tracing::warn!("no secrets store for model keys; model account methods answer model_account_store_unavailable");
+        tracing::warn!("no secrets store for model keys; model account methods answer unavailable");
         return None;
     };
-    Some(Arc::new(ModelAccountRoutes::new(
+    Some(SavedModelKeys {
         accounts,
-        Arc::new(secrets.clone()),
-        upstreams(),
-    )))
+        keys: Arc::new(secrets.clone()),
+        providers: upstreams(),
+    })
 }
 
 pub(super) struct LedgerRoutes {
-    pub(super) budgets: Arc<BudgetRoutes>,
+    pub(super) budgets: BudgetLedger,
     pub(super) usage: Arc<dyn UsageQuery>,
     reports: FileReportAccounts,
     days: Arc<dyn ProviderDays>,
@@ -567,7 +567,7 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
     let place = match Place::of(config) {
         Ok(place) => place,
         Err(error) => {
-            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer budget_store_unavailable");
+            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer unavailable");
             return None;
         }
     };
@@ -576,10 +576,10 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
         opened: tokio::sync::Mutex::new(None),
     });
     Some(LedgerRoutes {
-        budgets: Arc::new(BudgetRoutes {
+        budgets: BudgetLedger {
             limits: ledger.clone(),
             usage: ledger.clone(),
-        }),
+        },
         usage: ledger.clone(),
         reports: FileReportAccounts::new(ledger.place.report_accounts()),
         days: ledger.clone(),

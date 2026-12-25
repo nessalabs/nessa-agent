@@ -49,6 +49,7 @@ import {
 import { paneItemOf } from "../../model/pane-item"
 import { workspaceActions } from "../../adapters/store/slice"
 import {
+  selectInFront,
   selectSession,
   selectSessionListChosen,
   selectSidebarOpen,
@@ -826,6 +827,34 @@ describe("the sidebar's Places view", () => {
         )
       expect(other).toBeDefined()
       await act(async () => store.dispatch(selectChannel({ channelId: other?.id ?? "" })))
+      expect(mark()?.dataset.view).toBe("tasks")
+      await act(async () => root.unmount())
+    })
+  for (const [name, Layout] of [
+    ["three columns", ThreeColumns],
+    ["sessions in the sidebar", SessionsInSidebar],
+  ] as const)
+    it(`[SIDEBAR-003|test|chat-behind-deleted-elsewhere] keeps the page in ${name} when the chat behind it goes`, async () => {
+      const { store, root } = await render(Layout)
+      const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+      await act(async () => store.dispatch(openSession({ sessionId: "a" })))
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("places")
+      const { sessions } = store.getState().workspace
+      await act(async () =>
+        store.dispatch(
+          workspaceActions.sessionRemoved({
+            sessionId: "a",
+            revision: (sessions.a?.revision ?? 0) + 1,
+            draftId: "after",
+          }),
+        ),
+      )
+      const fellBackTo = selectInFront(store.getState())
+      expect(fellBackTo).not.toBe("s:a")
+      expect(mark()?.dataset.view).toBe("places")
+      await act(async () => void store.dispatch(newSession()))
+      expect(selectInFront(store.getState())).not.toBe(fellBackTo)
       expect(mark()?.dataset.view).toBe("tasks")
       await act(async () => root.unmount())
     })

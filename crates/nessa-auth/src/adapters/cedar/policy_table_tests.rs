@@ -9,9 +9,10 @@ use crate::domain::{
 };
 use nessa_policy_table::{Change, Decision as Table, Row};
 use nessa_types::app_rights::{
-    AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
-    AppRightReach as Reach,
+    AppMethodRight, AppRightAccess as Access, AppRightGroup as Group, AppRightReach as Reach,
+    PluginRight,
 };
+use nessa_types::permissions::{owner, MANAGE, PAIRED_READER, READ, WORK};
 
 const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
@@ -32,6 +33,7 @@ struct Target {
     organization: &'static str,
     owner: Option<&'static str>,
     panel: Option<&'static str>,
+    account: Option<&'static str>,
     call: Option<AppCall>,
 }
 
@@ -65,6 +67,7 @@ fn gateway() -> Target {
         organization: ORG,
         owner: None,
         panel: None,
+        account: None,
         call: None,
     }
 }
@@ -76,14 +79,14 @@ fn app_actor() -> Actor {
     }
 }
 
-const CREATES_CHAT: (Group, Access) = (Group::Chats, Access::Change);
+const CREATES_CHAT: (Group, Access) = (Group::Sessions, Access::Change);
 const CREATES_ISSUE: (Group, Access) = (Group::Issues, Access::Change);
 const STARTS_CALL: (Group, Access) = (Group::Voice, Access::Change);
 
 fn app_call(
     (group, access): (Group, Access),
     reach: Reach,
-    rights: &[AppRight],
+    rights: &[PluginRight],
     asks: &[&str],
 ) -> Target {
     Target {
@@ -136,6 +139,9 @@ fn resource(target: &Target) -> Resource {
     }
     if let Some(panel) = target.panel {
         resource = resource.with_panel_membership(MembershipId::new(panel).unwrap());
+    }
+    if let Some(person) = target.account {
+        resource = resource.with_account_person(PrincipalId::new(person).unwrap());
     }
     if let Some(call) = &target.call {
         resource = resource.with_app_call(call.clone());
@@ -247,32 +253,18 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
-    ("server.read", &[Member, Admin], "server.read"),
-    ("conversation.read", &[Member, Admin], "conversation.read"),
-    ("conversation.write", &[Member, Admin], "conversation.write"),
-    ("visitor.statement", &[Member, Admin], "server.read"),
-    ("environment.serve", &[Member], "environment.serve"),
-    ("credential.manage", &[Admin], "credential.manage"),
-    ("group.manage", &[Admin], "credential.manage"),
-    ("person.manage", &[Admin], "credential.manage"),
-    ("org.policy.set", &[Admin], "credential.manage"),
-    ("usage.read", &[Admin], "credential.manage"),
-    ("budget.manage", &[Admin], "credential.manage"),
-    ("runtime.manage", &[Admin], "credential.manage"),
-];
-
-const GRANTS: [&str; 6] = [
-    "server.read",
-    "conversation.read",
-    "conversation.write",
-    "environment.serve",
-    "credential.manage",
-    "app.identity",
-];
+const APART: [&str; 2] = ["environment.serve", "app.identity"];
 
 fn granted_rows(rows: &mut Vec<Row<Ask>>) {
-    for (action, roles, grant) in GRANTED {
+    let either: &[MembershipRole] = &[Member, Admin];
+    let held = WORK
+        .into_iter()
+        .chain(READ)
+        .map(|permission| (permission, either));
+    let administration = MANAGE.map(|permission| (permission, &[Admin][..]));
+    let serving = [("environment.serve", &[Member][..])];
+    for (grant, roles) in serving.into_iter().chain(administration).chain(held) {
+        let action = grant;
         for role in [Member, Admin] {
             let ask = Ask::Actor(actor(role, &[grant]), action, gateway());
             rows.push(if roles.contains(&role) {
@@ -290,8 +282,11 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "inactive-refused",
             Ask::Actor(inactive, action, gateway()),
         ));
-        let others: Vec<&'static str> =
-            GRANTS.into_iter().filter(|other| *other != grant).collect();
+        let others: Vec<&'static str> = owner()
+            .into_iter()
+            .chain(APART)
+            .filter(|other| *other != grant)
+            .collect();
         rows.push(deny(
             "ungranted-refused",
             Ask::Actor(actor(role, &others), action, gateway()),
@@ -315,14 +310,35 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
+fn account_rows(rows: &mut Vec<Row<Ask>>) {
+    let whose = |action, account| {
+        let target = Target {
+            account: Some(account),
+            ..gateway()
+        };
+        Ask::Actor(actor(Admin, &[action]), action, target)
+    };
+    for action in ["copies.read", "copies.change", "accountKey.change"] {
+        rows.push(allow("account-its-person", whose(action, "principal-1")));
+        rows.push(deny("account-another-admin", whose(action, "principal-2")));
+    }
+    for action in ["accountKey.read", "pages.publish"] {
+        rows.push(allow("account-every-admin", whose(action, "principal-2")));
+    }
+}
+
 fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
-    let admin = || actor(Admin, &["credential.manage"]);
+    let admin = || actor(Admin, &["plugins.manage"]);
     let with = |owner: Option<&'static str>, panel: Option<&'static str>| Target {
         owner,
         panel,
         ..gateway()
     };
     let issue = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.issue", target);
+    let others: Vec<&'static str> = owner()
+        .into_iter()
+        .filter(|other| *other != "plugins.manage")
+        .collect();
     rows.push(allow(
         "app-owner-issues",
         issue(admin(), with(Some(MEMBERSHIP), None)),
@@ -348,23 +364,37 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
     rows.push(deny(
         "member-cannot-issue-app",
         issue(
-            actor(Member, &["credential.manage"]),
+            actor(Member, &["plugins.manage"]),
             with(Some(MEMBERSHIP), None),
         ),
     ));
     rows.push(deny(
         "ungranted-admin-cannot-issue-app",
-        issue(actor(Admin, &["server.read"]), with(Some(MEMBERSHIP), None)),
+        issue(actor(Admin, &others), with(Some(MEMBERSHIP), None)),
+    ));
+    rows.push(deny(
+        "ungranted-admin-cannot-issue-app",
+        issue(
+            Actor {
+                grants: vec![("plugins.manage", "gateway-2")],
+                ..actor(Admin, &[])
+            },
+            with(Some(MEMBERSHIP), None),
+        ),
+    ));
+    rows.push(deny(
+        "inactive-refused",
+        issue(
+            Actor {
+                active: false,
+                ..admin()
+            },
+            with(Some(MEMBERSHIP), None),
+        ),
     ));
 }
 
 const PERSON_KINDS: [PrincipalKind; 3] = [Human, Agent, Integration];
-const PERSON_HOLDS: [&str; 4] = [
-    "server.read",
-    "credential.manage",
-    "conversation.read",
-    "conversation.write",
-];
 const ADMIN_PATHS: [IssuePath; 5] = [
     Bootstrap,
     SurfaceProvision,
@@ -377,38 +407,28 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     for kind in PERSON_KINDS {
         rows.push(allow(
             "person-holds",
-            Ask::Hold(kind, "server.read", Bootstrap),
+            Ask::Hold(kind, "machines.read", Bootstrap),
         ));
         rows.push(deny(
             "person-holds",
             Ask::Hold(kind, "environment.serve", Bootstrap),
         ));
     }
-    for action in PERSON_HOLDS {
+    for action in owner() {
         rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
-        if action != "conversation.read" {
+        if !PAIRED_READER.contains(&action) {
             rows.push(deny("peer-holds", Ask::Hold(Gateway, action, Bootstrap)));
         }
     }
-    rows.push(deny(
-        "administration-not-product",
-        Ask::Hold(Human, "credential.manage", ProductIssue),
-    ));
+    for action in MANAGE {
+        rows.push(deny(
+            "administration-not-product",
+            Ask::Hold(Human, action, ProductIssue),
+        ));
+    }
     rows.push(allow(
         "administration-not-product",
-        Ask::Hold(Human, "server.read", ProductIssue),
-    ));
-    rows.push(allow(
-        "app-author-stored",
-        Ask::Hold(Integration, "app.author", StoredOnLoad),
-    ));
-    rows.push(deny(
-        "app-author-stored",
-        Ask::Hold(Human, "app.author", StoredOnLoad),
-    ));
-    rows.push(deny(
-        "app-author-stored",
-        Ask::Hold(Integration, "app.author", ProductIssue),
+        Ask::Hold(Human, "machines.read", ProductIssue),
     ));
     rows.push(deny(
         "app-identity-only",
@@ -424,13 +444,13 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(deny(
         "app-identity-only",
-        Ask::Hold(Integration, "server.read", AppIssue),
+        Ask::Hold(Integration, "machines.read", AppIssue),
     ));
     rows.push(deny(
         "app-identity-only",
         Ask::Hold(Integration, "app.author", AppIssue),
     ));
-    for action in ["conversation.read", "environment.serve"] {
+    for action in PAIRED_READER.into_iter().chain(["environment.serve"]) {
         rows.push(allow(
             "peer-holds",
             Ask::Hold(Gateway, action, StoredOnLoad),
@@ -438,7 +458,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     }
     rows.push(deny(
         "peer-holds",
-        Ask::Hold(Gateway, "server.read", StoredOnLoad),
+        Ask::Hold(Gateway, "machines.read", StoredOnLoad),
     ));
     rows.push(deny(
         "peer-holds",
@@ -446,12 +466,13 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold(Integration, "conversation.read", WebhookIssue),
+        Ask::Hold(Integration, "sessions.history", WebhookIssue),
     ));
     for (kind, action) in [
-        (Integration, "server.read"),
-        (Human, "conversation.read"),
-        (Gateway, "conversation.read"),
+        (Integration, "machines.read"),
+        (Integration, "artifacts.read"),
+        (Human, "sessions.history"),
+        (Gateway, "sessions.history"),
     ] {
         rows.push(deny(
             "webhook-reads-only",
@@ -460,7 +481,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     }
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold(Integration, "server.read", ProductIssue),
+        Ask::Hold(Integration, "machines.read", ProductIssue),
     ));
 }
 
@@ -582,7 +603,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-fn admits(right: AppRight, (group, access): (Group, Access), reach: Reach) -> bool {
+fn admits(right: PluginRight, (group, access): (Group, Access), reach: Reach) -> bool {
     right.covers().is_none_or(|held| {
         held.group == group
             && (held.access == access || held.access == Access::Change)
@@ -592,8 +613,8 @@ fn admits(right: AppRight, (group, access): (Group, Access), reach: Reach) -> bo
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
-    for right in AppRight::ALL {
-        for asked in AppRight::ALL {
+    for right in PluginRight::ALL {
+        for asked in PluginRight::ALL {
             let Some(AppMethodRight {
                 group,
                 access,
@@ -624,7 +645,7 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             continue;
         };
         let need = (group, access);
-        let others: Vec<AppRight> = AppRight::ALL
+        let others: Vec<PluginRight> = PluginRight::ALL
             .into_iter()
             .filter(|other| !admits(*other, need, reach))
             .collect();
@@ -657,7 +678,7 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
                 app_actor(),
                 Target {
                     call: Some(AppCall {
-                        method: "conversation.delete".to_owned(),
+                        method: "sessions.delete".to_owned(),
                         rights: vec![right],
                         need: None,
                         asks: vec![],
@@ -679,17 +700,25 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
     for asked in ["environment", "linkedFiles"] {
         rows.push(deny(
             "app-asks-refused",
-            call(app_call(CREATES_CHAT, Reach::Own, &AppRight::ALL, &[asked])),
+            call(app_call(
+                CREATES_CHAT,
+                Reach::Own,
+                &PluginRight::ALL,
+                &[asked],
+            )),
         ));
     }
-    let without = |left_out: AppRight| {
-        AppRight::ALL
+    let without = |left_out: PluginRight| {
+        PluginRight::ALL
             .into_iter()
             .filter(|right| !right.includes(left_out))
             .collect::<Vec<_>>()
     };
     for reach in [Reach::Own, Reach::Everywhere] {
-        for right in [AppRight::ChatsChangeEverywhere, AppRight::Everything] {
+        for right in [
+            PluginRight::SessionsChangeEverywhere,
+            PluginRight::Everything,
+        ] {
             rows.push(allow(
                 "app-full-access",
                 call(app_call(CREATES_CHAT, reach, &[right], &["fullAccess"])),
@@ -709,7 +738,7 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             call(app_call(
                 need,
                 Reach::Own,
-                &[AppRight::Everything],
+                &[PluginRight::Everything],
                 &[asked],
             )),
         ));
@@ -719,31 +748,31 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         call(app_call(
             CREATES_CHAT,
             Reach::Own,
-            &without(AppRight::ChatsChangeEverywhere),
+            &without(PluginRight::SessionsChangeEverywhere),
             &["fullAccess"],
         )),
     ));
-    let saves = |rights: &[AppRight]| {
+    let saves = |rights: &[PluginRight]| {
         let saves = (Group::Artifacts, Access::Change);
         call(app_call(saves, Reach::Everywhere, rights, &["startChat"]))
     };
     rows.push(allow(
         "app-saves-where-it-starts-chats",
         saves(&[
-            AppRight::ArtifactsChangeEverywhere,
-            AppRight::ChatsChangeEverywhere,
+            PluginRight::ArtifactsChangeEverywhere,
+            PluginRight::SessionsChangeEverywhere,
         ]),
     ));
     for missing in [
-        AppRight::ArtifactsChangeEverywhere,
-        AppRight::ChatsChangeEverywhere,
+        PluginRight::ArtifactsChangeEverywhere,
+        PluginRight::SessionsChangeEverywhere,
     ] {
         rows.push(deny(
             "app-saves-where-it-starts-chats",
             saves(&without(missing)),
         ));
     }
-    let calls = |rights: &[AppRight]| {
+    let calls = |rights: &[PluginRight]| {
         call(app_call(
             STARTS_CALL,
             Reach::Everywhere,
@@ -751,29 +780,44 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             &["startCall"],
         ))
     };
-    for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
+    rows.push(deny(
+        "app-call-is-its-chats",
+        call(app_call(
+            STARTS_CALL,
+            Reach::Everywhere,
+            &PluginRight::ALL,
+            &["startCall", "decisionsCall"],
+        )),
+    ));
+    for chats in [
+        PluginRight::SessionsChange,
+        PluginRight::SessionsChangeEverywhere,
+    ] {
         rows.push(allow(
             "app-call-changes-chats",
-            calls(&[AppRight::VoiceChangeEverywhere, chats]),
+            calls(&[PluginRight::VoiceChangeEverywhere, chats]),
         ));
     }
     for rights in [
-        &[AppRight::VoiceChangeEverywhere][..],
+        &[PluginRight::VoiceChangeEverywhere][..],
         &[
-            AppRight::VoiceChangeEverywhere,
-            AppRight::ChatsReadEverywhere,
+            PluginRight::VoiceChangeEverywhere,
+            PluginRight::SessionsReadEverywhere,
         ],
-        &without(AppRight::VoiceChangeEverywhere),
+        &without(PluginRight::VoiceChangeEverywhere),
     ] {
         rows.push(deny("app-call-changes-chats", calls(rights)));
     }
-    for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
+    for chats in [
+        PluginRight::SessionsChange,
+        PluginRight::SessionsChangeEverywhere,
+    ] {
         rows.push(allow(
             "app-lead-in-own-project",
             call(app_call(
                 CREATES_ISSUE,
                 Reach::Own,
-                &[AppRight::IssuesChange, chats],
+                &[PluginRight::IssuesChange, chats],
                 &["startLead"],
             )),
         ));
@@ -783,17 +827,76 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         call(app_call(
             CREATES_ISSUE,
             Reach::Everywhere,
-            &AppRight::ALL,
+            &PluginRight::ALL,
             &["startLead"],
         )),
     ));
     for rights in [
-        &[AppRight::IssuesChange, AppRight::ChatsReadEverywhere][..],
-        &[AppRight::ChatsChange, AppRight::IssuesRead][..],
+        &[
+            PluginRight::IssuesChange,
+            PluginRight::SessionsReadEverywhere,
+        ][..],
+        &[PluginRight::SessionsChange, PluginRight::IssuesRead][..],
     ] {
         rows.push(deny(
             "app-lead-in-own-project",
             call(app_call(CREATES_ISSUE, Reach::Own, rights, &["startLead"])),
+        ));
+    }
+    for reach in [Reach::Own, Reach::Everywhere] {
+        let naming = |chats: PluginRight| {
+            call(app_call(
+                CREATES_ISSUE,
+                reach,
+                &[PluginRight::IssuesChangeEverywhere, chats],
+                &["namedChat"],
+            ))
+        };
+        for chats in [
+            PluginRight::SessionsChange,
+            PluginRight::SessionsChangeEverywhere,
+        ] {
+            rows.push(allow("app-names-a-chat-it-may-send-to", naming(chats)));
+        }
+        rows.push(deny(
+            "app-names-a-chat-it-may-send-to",
+            naming(PluginRight::SessionsReadEverywhere),
+        ));
+    }
+}
+
+fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {
+    let call = |rights: &[PluginRight], asks: &[&str]| {
+        Ask::Actor(
+            app_actor(),
+            "appCredential.call",
+            app_call((Group::Window, Access::Change), Reach::Own, rights, asks),
+        )
+    };
+    let opens = |right: &PluginRight| right.includes(PluginRight::WindowChange);
+    for right in PluginRight::ALL {
+        for asks in [&["webPage"][..], &[]] {
+            let row = if opens(&right) { allow } else { deny };
+            rows.push(row("app-opens-its-tabs", call(&[right], asks)));
+        }
+    }
+    rows.push(deny(
+        "app-opens-its-tabs",
+        call(&PluginRight::ALL, &["otherChat"]),
+    ));
+    for need in [CREATES_CHAT, CREATES_ISSUE] {
+        rows.push(deny(
+            "app-opens-its-tabs",
+            Ask::Actor(
+                app_actor(),
+                "appCredential.call",
+                app_call(
+                    need,
+                    Reach::Own,
+                    &[PluginRight::SessionsChange, PluginRight::IssuesChange],
+                    &["webPage"],
+                ),
+            ),
         ));
     }
 }
@@ -802,31 +905,31 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
     let using = |target: Target| Ask::Actor(app_actor(), "appCredential.use", target);
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.create", 9_999, 0, false)),
+        using(app_use(AppCall::CREATES, 9_999, 0, false)),
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_use("conversation.create", 10_000, 0, false)),
+        using(app_use(AppCall::CREATES, 10_000, 0, false)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.read", 10_000, 0, false)),
+        using(app_use("sessions.get", 10_000, 0, false)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 31, true)),
+        using(app_use(AppCall::SENDS, 0, 31, true)),
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 32, true)),
+        using(app_use(AppCall::SENDS, 0, 32, true)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 32, false)),
+        using(app_use(AppCall::SENDS, 0, 32, false)),
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_call(CREATES_CHAT, Reach::Own, &AppRight::ALL, &[])),
+        using(app_call(CREATES_CHAT, Reach::Own, &PluginRight::ALL, &[])),
     ));
     for refused in [
         Actor {
@@ -847,7 +950,7 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
             Ask::Actor(
                 refused,
                 "appCredential.use",
-                app_use("conversation.read", 0, 0, false),
+                app_use("sessions.get", 0, 0, false),
             ),
         ));
     }
@@ -856,20 +959,20 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
 fn standing_rows(rows: &mut Vec<Row<Ask>>) {
     use crate::application::ports::PersonStanding::{NotAPerson, Removed, Suspended, Unlisted};
     for standing in [Suspended, Removed, Unlisted, NotAPerson] {
-        let mut who = actor(Member, &["server.read"]);
+        let mut who = actor(Member, &["machines.read", "agents.read"]);
         who.standing = standing;
         rows.push(deny(
             &format!("human with standing {} denied", standing.as_str()),
-            Ask::Actor(who, "server.read", gateway()),
+            Ask::Actor(who, "machines.read", gateway()),
         ));
     }
     for kind in [Integration, Gateway] {
-        let mut who = actor(Member, &["server.read"]);
+        let mut who = actor(Member, &["machines.read", "agents.read"]);
         who.principal_kind = kind;
         who.standing = NotAPerson;
         rows.push(allow(
             &format!("{kind:?} with not_a_person allowed"),
-            Ask::Actor(who, "server.read", gateway()),
+            Ask::Actor(who, "machines.read", gateway()),
         ));
     }
 }
@@ -898,23 +1001,25 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     let paired_visitor = Actor {
         issuance: IssuanceCause::DevicePairing,
-        ..actor(Member, &["server.read"])
+        ..actor(Member, &["organization.visit"])
     };
     rows.push(deny(
         "paired-device-refused-visitor-statement",
-        Ask::Actor(paired_visitor, "visitor.statement", gateway()),
+        Ask::Actor(paired_visitor, "organization.visit", gateway()),
     ));
 }
 
 fn table() -> Vec<Row<Ask>> {
     let mut rows = Vec::new();
     granted_rows(&mut rows);
+    account_rows(&mut rows);
     app_issue_rows(&mut rows);
     hold_rows(&mut rows);
     issue_rows(&mut rows);
     session_rows(&mut rows);
     app_call_rows(&mut rows);
     app_ask_rows(&mut rows);
+    app_tab_rows(&mut rows);
     app_use_rows(&mut rows);
     standing_rows(&mut rows);
     owner_surface_rows(&mut rows);
@@ -952,6 +1057,13 @@ fn spec_authz_001_other_organization_refused() {
 }
 
 #[test]
+fn spec_copy_025_only_the_person_signed_in_uses_their_copies_and_key() {
+    holds("account-its-person");
+    holds("account-another-admin");
+    holds("account-every-admin");
+}
+
+#[test]
 fn spec_authz_002_app_owner_issues() {
     holds("app-owner-issues");
 }
@@ -984,11 +1096,6 @@ fn spec_authz_003_person_holds() {
 #[test]
 fn spec_authz_003_administration_not_product() {
     holds("administration-not-product");
-}
-
-#[test]
-fn spec_authz_003_app_author_stored() {
-    holds("app-author-stored");
 }
 
 #[test]
@@ -1057,6 +1164,11 @@ fn spec_authz_006_app_within_limits() {
 }
 
 #[test]
+fn spec_apptab_001_an_app_opens_only_pages_and_its_own_projects_tabs_with_workspace_change() {
+    holds("app-opens-its-tabs");
+}
+
+#[test]
 fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_chats() {
     holds("app-lead-in-own-project");
 }
@@ -1085,6 +1197,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         |policy, attribute: &str| (policy, dropped(&format!("resource has {attribute}")));
     let invalid = vec![
         unguarded("app_credential.owner_only", "ownerMembershipId"),
+        unguarded("nessa_account.its_person_only", "accountPerson"),
         unguarded("app_call.shape", "appAsks"),
         unguarded("app_call.shape", "appRights"),
         unguarded("app_call.right", "appRights"),
@@ -1098,10 +1211,7 @@ fn every_access_policy_mutant_breaks_a_row() {
     ];
     let either_role = r#"(principal.role == "member" || principal.role == "admin")"#;
     let equivalent = [
-        ("server.read", dropped(either_role), ROLE_CLOSED),
-        ("conversation.read", dropped(either_role), ROLE_CLOSED),
-        ("conversation.write", dropped(either_role), ROLE_CLOSED),
-        ("visitor.statement", dropped(either_role), ROLE_CLOSED),
+        ("work.permission", dropped(either_role), ROLE_CLOSED),
         (
             "issue.admin",
             dropped(r#"principal.role == "admin""#),

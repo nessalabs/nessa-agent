@@ -34,7 +34,7 @@ export async function waitForCards(
 
 export async function chooseFilter(
   page: Page,
-  filter: "type" | "from" | "app",
+  filter: "type" | "from" | "app" | "where",
   label: string,
 ) {
   await page.locator(`[data-library-filter="${filter}"]`).click()

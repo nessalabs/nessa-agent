@@ -15,12 +15,12 @@ phone or a second window sees the same one. The owner is
 
 | Fact | Owner | Kept in |
 | --- | --- | --- |
-| Which app, and GitHub's addresses | `github/infrastructure/app.rs` | `protocol/defaults/github-app.json`, or the file `NESSA_GITHUB_APP` names (checks point it at a fake GitHub on this machine) |
+| Which app, and GitHub's addresses | `nessa-github/src/application/app.rs` | `protocol/defaults/github-app.json`, or the file `NESSA_GITHUB_APP` names (checks point it at a fake GitHub on this machine) |
 | Signed out, waiting for a code, or signed in | `GithubConnections` | memory, and an encrypted vault entry when signed in |
 | The token and whose it is | `GithubTokenVault` | injected entry in the session-unlocked local vault. The key stays in gateway memory. A plaintext `sign-in.json` is deleted and not read ([1195](../adr/done/1195-isolate-github-sign-in.md)) |
 | Each step, for the owner to look back on | `DurableGithubAudit` | `<namespace>/conversations/audit/github`, one private file per record, never a token or a code; a `connect-ended` record names what decided it (`github_answered`, `deadline_passed`, `github_unreachable`, `store_failed`) |
 | What an agent can read through Nessa's sign-in | `GithubConnections` and the built-in `nessa-github` tool | a gateway-side request using the current sign-in, never an agent environment variable |
-| What the person sees | `src/desktop/settings/ui/github-row.tsx` | nothing: it reads `github.status` |
+| What the person sees | `src/desktop/settings/ui/github-row.tsx` | nothing: it reads `github.getStatus` |
 
 ## The flow
 
@@ -41,7 +41,7 @@ sequenceDiagram
     loop every interval, until approved, refused or expired
         G->>H: POST /login/oauth/access_token (device_code)
         H-->>G: authorization_pending
-        S->>G: github.status (every 2 s while a code is shown)
+        S->>G: github.getStatus (every 2 s while a code is shown)
     end
     P->>H: enters the code, authorizes Nessa
     G->>H: POST /login/oauth/access_token
@@ -49,7 +49,7 @@ sequenceDiagram
     G->>H: GET /user (Bearer token)
     H-->>G: id, login
     G->>G: audit connected, save and verify encrypted vault entry, then Connected
-    S->>G: github.status
+    S->>G: github.getStatus
     G-->>S: connected {account}
     A->>G: read_repository(owner, repository)
     G->>G: verify source turn and current sign-in
@@ -97,9 +97,21 @@ derived from the passphrase and held only in the gateway while the vault is
 unlocked; it is not written beside the ciphertext. A plaintext
 `<namespace>/github/sign-in.json` is removed without being read, including
 while the vault is locked. Nessa is alpha, so that file is not imported.
+It is also removed when its folder can't be locked, and before the vault's entry
+on Disconnect, so an interrupted Disconnect can't bring it back. A stored sign-in
+over 16,384 bytes is not read as one.
 An agent command that knows the path can open the ciphertext and does not
 obtain the token bytes
 ([1195](../adr/done/1195-isolate-github-sign-in.md)).
+
+Each sign-in and sign-out leaves its evidence in
+`<namespace>/conversations/audit/github`: one private file for each record, named
+by its operation and event, published once and synced. A name already taken is a
+fault, because an operation writes each event once. It says what decided the event:
+the caller, GitHub's answer, or for an ending the cause it carries, and a failure on
+this computer is never given as GitHub's answer. An account is named by its id and
+login. A token or a code is never in it. Between operations the only order is
+`observedAtMs`, on the wall clock.
 
 ## Read cancellation and vault ordering
 
@@ -132,12 +144,15 @@ locked generation before changing live-event bindings or calling the sign-in own
 A disconnect rechecks after an awaited live-event change, before it reaches the
 sign-in owner. The owner independently captures its generation before its own
 provider and storage work. A stale queued command therefore cannot borrow the
-new unlock. `a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock`
-exercises G22 through the product dispatcher and encrypted token store.
+new unlock. `spec_workarea_016_a_sign_out_waiting_for_a_connect_leaves_the_next_unlock_alone`
+exercises G22 through the way in, with a stand-in vault and store.
 For G23, the SQLite selection owner checks the admitted generation while it
 commits, under the vault's unlock guard. If a lock or unlock intervened, the
-transaction rolls back with `vault_locked`. Store and product tests pause an
-old selection, restore a new binding, then resume both disable and disconnect.
+transaction rolls back with `vault_locked`.
+`an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one` pauses such a
+commit over the real vault and SQLite;
+`spec_workarea_016_a_vault_that_locks_while_live_events_change_stops_there` shows
+that neither method goes on after it.
 
 Every change takes `changes` first (a tokio mutex), so each sees the state
 the last one left. A read (`status`, `token`) takes only the state and never
@@ -147,7 +162,7 @@ waiting.
 
 | # | State | Event | Result | Record |
 | --- | --- | --- | --- | --- |
-| G1 | signed out | connect | `connect-requested` recorded first; a record that cannot be kept refuses `github_audit_unavailable` and nothing changes | connect-requested |
+| G1 | signed out | connect | `connect-requested` recorded first; a record that cannot be kept refuses `audit_unavailable` and nothing changes | connect-requested |
 | G2 | signed out | connect, GitHub unreachable, rate-limited or answer unreadable | signed out, `last: unreachable`, refused `github_unreachable`; an end that cannot be recorded adds `unrecorded` | connect-ended |
 | G3 | signed out | connect, GitHub refuses the app | signed out, `last: rejected`, refused `github_rejected`; an end that cannot be recorded adds `unrecorded` | connect-ended |
 | G4 | signed out | connect, code given | connecting; poll starts at GitHub's interval (never under 1 s) | — |
@@ -162,12 +177,12 @@ waiting.
 | G12 | connecting | token; account read never answers (or keeps failing) before the code would expire | signed out, `last: unreachable` | connect-ended |
 | G13 | connecting | token; the record cannot be kept | signed out, `last: audit_unavailable`; never saved, never given out | — |
 | G14 | connecting | token; the encrypted entry cannot be saved | rollback deletion is attempted (a save can fail after writing it), then signed out, `last: store_unavailable`; never given out | connected, then connect-ended: the later record is what holds |
-| G15 | connecting, before approval completion owns the gate | cancel, or disconnect | signed out, `last: cancelled`, poll stopped; stands even when its record cannot be kept, which is refused `github_audit_unavailable` and adds `unrecorded` | connect-cancelled |
+| G15 | connecting, before approval completion owns the gate | cancel, or disconnect | signed out, `last: cancelled`, poll stopped; stands even when its record cannot be kept, which is refused `audit_unavailable` and adds `unrecorded` | connect-cancelled |
 | G15a | approval receipts pending | cancel, or disconnect | waits for completion under the same generation gate; cancel leaves a completed sign-in held, while disconnect deletes it; a failed completion retains its actual result | existing completion/cancel/disconnect records |
 | G16 | signed out (after G15) | the cancelled attempt's late answer | dropped: not the attempt waiting (`a_cancelled_attempts_late_approval_is_dropped`) | — |
-| G17 | connected | disconnect | `disconnect-requested` recorded first, then the encrypted entry deleted, then signed out; if `disconnected` is refused, still signed out with `unrecorded`, refused `github_audit_unavailable` | disconnect-requested, disconnected |
-| G18 | connected | disconnect, the encrypted entry cannot be deleted | still connected, refused `github_storage_unavailable`; if `disconnect-failed` is refused too, connected with `unrecorded` | disconnect-failed |
-| G19 | signed out | cancel, or disconnect | answers signed out; disconnect first deletes any credential entry left by G14 (refused `github_storage_unavailable` if it cannot) | — |
+| G17 | connected | disconnect | `disconnect-requested` recorded first, then the encrypted entry deleted, then signed out; if `disconnected` is refused, still signed out with `unrecorded`, refused `audit_unavailable` | disconnect-requested, disconnected |
+| G18 | connected | disconnect, the encrypted entry cannot be deleted | still connected, refused `unavailable`; if `disconnect-failed` is refused too, connected with `unrecorded` | disconnect-failed |
+| G19 | signed out | cancel, or disconnect | answers signed out; disconnect first deletes any credential entry left by G14 (refused `unavailable` if it cannot) | — |
 | G20 | (start) | the gateway starts | a plaintext `sign-in.json` is removed before agents start, whether or not the vault is unlocked, and is not read; a failed removal stops startup and, on the connections owner, reports `last: store_unavailable`. No secret is loaded while the vault is locked; after unlock, restore the saved sign-in or signed out; unreadable saved data reports `last: store_unavailable` | `a_locked_startup_removes_a_plaintext_sign_in`, `a_plaintext_sign_in_that_cannot_be_removed_fails_startup` |
 | G21 | connecting | the gateway stops | the code attempt is gone; an approved credential durably saved before the stop can be restored after unlocking the vault | — |
 | G22 | a product GitHub command queued for an old vault unlock | the vault locks and unlocks before the command gate opens | refuse `vault_locked` before changing live bindings or the newer sign-in; the new generation owns any later command | — |
@@ -179,21 +194,24 @@ GitHub's Settings › Applications for that.
 
 ## Methods
 
-`github.status`, `github.connect`, `github.cancel`, `github.disconnect`
-(`protocol/product/manifest.json`), each `credential.manage` in Cedar and
+`github.getStatus`, `github.connect`, `github.cancelConnect`, `github.disconnect`
+(`protocol/product/manifest.json`), each `issues.manage` in Cedar and
 taking `{}`. Each answers a `GithubConnection` (`protocol/product/v1.json`).
-`github_not_configured` when the gateway runs without agents or could not
-read its app. See the [protocol table](../../protocol/README.md).
+`not_supported` when the gateway runs without agents or could not
+read its app. The handlers are in `crates/nessa-gateway-work/src/github`, under
+[WORKAREA-013 to 019](../features/gateway/work-area.md). See the [protocol table](../../protocol/README.md).
 
 ## Checks
 
-- Owner sign-in orderings: `crates/nessa-gateway/tests/github/mod.rs`, with a scripted
+- Owner sign-in orderings: `crates/nessa-github-access/tests/sign_in/main.rs`, with a scripted
   GitHub, a memory store and a recording audit on a manual clock.
-- Read cancellation and vault generations: `tests/github/reads.rs`; real loopback
-  HTTP cancellation and Disconnect: `tests/github/read_http.rs` (both under
-  `crates/nessa-server`).
+- Read cancellation and vault generations: `tests/sign_in/reads.rs`; real loopback
+  HTTP cancellation and Disconnect: `tests/sign_in/read_http.rs` (both under
+  `crates/nessa-github-access`).
 - The HTTP answers, fixed repository path, app file, encrypted vault entry and audit:
-  tests beside each in `github/infrastructure` and `github/domain`.
+  tests beside each in `nessa-github`, `nessa-github-https` and `nessa-gateway-work/src/github`.
+- Every `github.*` method and each refusal, through the way in:
+  `crates/nessa-gateway-work/tests/github_methods.rs`.
 - The broker's fixed tool schemas and argument rejection:
   `composition/github_tools.rs`; the shell command environment drops the
   Nessa sign-in (`crates/nessa-mcp/src/main.rs`).
@@ -222,8 +240,8 @@ deleted by a local disconnect. See [relay ADR 1117](../adr/todo/1117-github-rela
 for the L1–L10 ordering matrix and [the relay runbook](../../packages/github-webhooks/README.md)
 for private App-token authorization, capacity and gap acknowledgement.
 
-`github.liveEvents` takes `{ enabled, acceptGaps? }` and the same
-`credential.manage` admission as the existing GitHub methods. `GithubConnection`
+`github.setLiveEvents` takes `{ enabled, acceptGaps? }` and the same
+`issues.manage` admission as the existing GitHub methods. `GithubConnection`
 includes optional `liveEvents` counts where this build stage has a configured
 relay. Alpha/CI/prod are unconfigured and cannot fall back to dev. A reported gap
 requires an explicit **Continue with retained events** action. No event starts a

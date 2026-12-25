@@ -1,53 +1,17 @@
 import {
   NessaCloudErrorCode,
-  NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
+  failedRun,
+  refusalAmong,
+  refusalCode,
+  type ClientGroups,
   type NessaCloudAccount,
-  type NessaCloudApi,
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
-export interface NessaCloudClient {
-  readonly nessaCloud?: NessaCloudApi
-}
-
-function requireNessaCloud(client: NessaCloudClient): NessaCloudApi {
-  if (!client.nessaCloud) {
-    throw new Error("Nessa Cloud unavailable")
-  }
-  return client.nessaCloud
-}
-
-export interface NessaCloudProviderOption {
-  readonly id: NessaCloudProvider
-  readonly label: string
-  readonly shortLabel: string
-}
-
-export const NESSA_CLOUD_PROVIDERS: readonly NessaCloudProviderOption[] = [
-  {
-    id: NessaCloudProvider.Google,
-    label: "Continue with Google",
-    shortLabel: "Google",
-  },
-  {
-    id: NessaCloudProvider.Apple,
-    label: "Continue with Apple",
-    shortLabel: "Apple",
-  },
-  {
-    id: NessaCloudProvider.Github,
-    label: "Continue with GitHub",
-    shortLabel: "GitHub",
-  },
-  {
-    id: NessaCloudProvider.Email,
-    label: "Continue with email",
-    shortLabel: "email",
-  },
-]
+export type NessaCloudCalls = Pick<ClientGroups, "cloud">
 
 const tierLabels: Record<NessaCloudTier, string> = {
   [NessaCloudTier.Free]: "Free",
@@ -64,6 +28,10 @@ const signInFailures: Record<NessaCloudSignInCause, string> = {
     "Nessa Cloud could not verify the sign-in response. Try again.",
   [NessaCloudSignInCause.VaultLocked]:
     "Nessa was locked before sign-in finished. Unlock Nessa and try again.",
+  [NessaCloudSignInCause.NessaCloudUnreachable]:
+    "Nessa could not reach Nessa Cloud. Check your connection and try again.",
+  [NessaCloudSignInCause.SignedOutByNessaCloud]:
+    "This computer was removed from your Nessa Cloud account. Sign in again to use it.",
   [NessaCloudSignInCause.NessaCloudStorageUnavailable]:
     "Nessa could not save the Nessa Cloud connection in your vault.",
   [NessaCloudSignInCause.NessaCloudAuditUnavailable]:
@@ -73,28 +41,21 @@ const signInFailures: Record<NessaCloudSignInCause, string> = {
 const refusals: Record<NessaCloudErrorCode, string> = {
   [NessaCloudErrorCode.VaultLocked]:
     "Unlock Nessa to change your Nessa Cloud connection.",
-  [NessaCloudErrorCode.NessaCloudNotConfigured]:
-    "Nessa Cloud is not configured on this gateway.",
-  [NessaCloudErrorCode.InvalidRequest]: "The gateway did not understand the request.",
-  [NessaCloudErrorCode.NessaCloudStorageUnavailable]:
+  [NessaCloudErrorCode.CloudNotSetUp]: "Nessa Cloud is not configured on this gateway.",
+  [NessaCloudErrorCode.Unavailable]:
     "Nessa could not reach your encrypted vault. Try again.",
-  [NessaCloudErrorCode.NessaCloudAuditUnavailable]:
+  [NessaCloudErrorCode.AuditUnavailable]:
     "Nessa could not record this account change. Try again.",
-  [NessaCloudErrorCode.NessaCloudCallbackUnavailable]:
+  [NessaCloudErrorCode.CloudSignInUnavailable]:
     "Nessa could not open a local sign-in callback on this Mac.",
 }
 
-export function tierLabel(tier: NessaCloudTier): string {
+export function tierLabel(tier: `${NessaCloudTier}`): string {
   return Object.hasOwn(tierLabels, tier) ? tierLabels[tier] : "Free"
 }
 
 export function accountLabel(account: NessaCloudAccount): string {
-  return account.username ?? account.email ?? account.userId
-}
-
-export function providerShortLabel(provider: NessaCloudProvider | undefined): string {
-  const match = NESSA_CLOUD_PROVIDERS.find((option) => option.id === provider)
-  return match ? match.shortLabel : "your browser"
+  return account.name ?? account.email ?? account.account
 }
 
 export function nessaCloudSignInFailureText(
@@ -116,10 +77,32 @@ export function nessaCloudErrorText(
   return fallback
 }
 
+export interface NessaCloudProblem {
+  readonly text: string
+  readonly runId?: string | undefined
+}
+
+export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
+
+const cloudRefusal = refusalAmong(NessaCloudErrorCode)
+
+export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
+  const isMalformed = refusalCode(cause) === "invalid_request"
+  return {
+    text: isMalformed
+      ? "The gateway did not understand the request."
+      : nessaCloudErrorText(cloudRefusal(cause), fallback),
+    runId: failedRun(cause),
+  }
+}
+
+export const nessaCloudSignInElsewhere = "A sign-in started somewhere else is waiting"
+
 export function nessaCloudDetail(
   status: NessaCloudStatus | undefined,
   unread: boolean,
   defaultDetail: string,
+  plan?: string,
 ): string {
   if (unread) return defaultDetail
   if (status === undefined) return "Checking…"
@@ -127,12 +110,12 @@ export function nessaCloudDetail(
     return "Locked"
   }
   if (status.signIn?.state === "waiting") {
-    return status.signIn.provider
-      ? `Finish signing in with ${providerShortLabel(status.signIn.provider)} in your browser.`
-      : "Finish signing in in your browser."
+    if (status.signIn.url === undefined) return `${nessaCloudSignInElsewhere}.`
+    return "Finish in your browser."
   }
   if (status.state === "connected" && status.account) {
-    return `Connected as ${accountLabel(status.account)} · ${tierLabel(status.account.tier)}`
+    const account = `Connected as ${accountLabel(status.account)}`
+    return plan === undefined ? account : `${account} · ${plan}`
   }
   return defaultDetail
 }
@@ -161,7 +144,7 @@ export function nessaCloudDirectoryText(
 
 export interface NessaCloudGateway {
   read(): Promise<NessaCloudStatus>
-  signIn(provider?: NessaCloudProvider): Promise<NessaCloudStatus>
+  signIn(): Promise<NessaCloudStatus>
   cancelSignIn(): Promise<NessaCloudStatus>
   disconnect(): Promise<NessaCloudStatus>
   open(url: string): void
@@ -169,16 +152,15 @@ export interface NessaCloudGateway {
 }
 
 export function nessaCloudGateway(
-  connected: () => Promise<NessaCloudClient>,
+  connected: () => Promise<NessaCloudCalls>,
   open: (url: string) => void,
   pollMs = 2000,
 ): NessaCloudGateway {
   return {
-    read: async () => requireNessaCloud(await connected()).status(),
-    signIn: async (provider) =>
-      requireNessaCloud(await connected()).signIn(provider ? { provider } : undefined),
-    cancelSignIn: async () => requireNessaCloud(await connected()).cancelSignIn(),
-    disconnect: async () => requireNessaCloud(await connected()).disconnect(),
+    read: async () => (await connected()).cloud.getStatus(),
+    signIn: async () => (await connected()).cloud.signIn(),
+    cancelSignIn: async () => (await connected()).cloud.cancelSignIn(),
+    disconnect: async () => (await connected()).cloud.disconnect(),
     open,
     pollMs,
   }

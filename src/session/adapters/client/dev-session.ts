@@ -1,19 +1,23 @@
 import {
-  NessaClient,
-  type HealthResult,
-  type ProductSessionReady,
+  CallFailed,
+  endedCall,
+  RetryableConnectError,
+  type ServerHealthResult,
+  type ConnectionReady,
   type CredentialSource,
   type GatewayEndpointSource,
   type Stage,
   type SurfaceKind,
-} from "@nessa/client"
+  connectWindow,
+  type WindowClient,
+} from "@nessa/client/internal"
 
 import { host } from "../../../host"
 
 export type EstablishedDevSession = {
-  client: NessaClient
-  hello: ProductSessionReady
-  health: HealthResult
+  client: WindowClient
+  hello: ConnectionReady
+  health: ServerHealthResult
 }
 
 /** Thrown when connect succeeded but a post-connect probe failed. */
@@ -34,11 +38,16 @@ export class SessionHealthError extends Error {
  * for every rule that asks why an attempt failed.
  */
 export function attemptFailure(error: unknown): unknown {
-  return error instanceof SessionHealthError ? error.cause : error
+  const failure = error instanceof SessionHealthError ? error.cause : error
+  if (!endedCall(failure)) return failure
+  if (failure.cause !== undefined) return failure.cause
+  return failure instanceof CallFailed
+    ? new RetryableConnectError(failure.message, failure.runId)
+    : failure
 }
 
 export type ConnectDevSessionDeps = {
-  connect?: typeof NessaClient.connect
+  connect?: typeof connectWindow
   credentialSource?: CredentialSource
   endpointSource?: GatewayEndpointSource
   stage?: Stage
@@ -59,7 +68,7 @@ function gatewaySessionUrl(baseUrl: string): string {
 export async function connectDevSession(
   deps: ConnectDevSessionDeps = {},
 ): Promise<EstablishedDevSession> {
-  const connect = deps.connect ?? NessaClient.connect.bind(NessaClient)
+  const connect = deps.connect ?? connectWindow
   const stage = deps.stage ?? "dev"
   const client = await connect({
     profile: "product",
@@ -79,12 +88,13 @@ export async function connectDevSession(
     },
   })
   try {
-    const health = await client.server.health()
+    const health = await client.connection.getGatewayHealth()
     return { client, hello: client.productSession, health }
   } catch (error) {
     client.close()
+    const failure = attemptFailure(error)
     throw new SessionHealthError(
-      error instanceof Error ? error.message : "Session probe failed",
+      failure instanceof Error ? failure.message : "Session probe failed",
       error,
     )
   }
@@ -96,8 +106,8 @@ export function connectAppSession(
     ConnectDevSessionDeps,
     "connect" | "endpointSource" | "stage" | "gatewayBaseUrl"
   > = {},
-): Promise<NessaClient> {
-  const connect = deps.connect ?? NessaClient.connect.bind(NessaClient)
+): Promise<WindowClient> {
+  const connect = deps.connect ?? connectWindow
   return connect({
     profile: "product",
     stage: deps.stage ?? "dev",

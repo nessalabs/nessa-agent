@@ -114,7 +114,7 @@ const within = (scope: HTMLElement, selector: string) => {
   return found
 }
 const wireCodes =
-  /share_target_not_paired|share_grant_changed|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
+  /device_not_paired|revision_moved|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
 /** The source's calls, by method, a read being its grants and its choices. */
 const methods = (sharing: ReturnType<typeof inMemorySharing>) =>
   sharing.calls.map((call) => call.method)
@@ -137,7 +137,7 @@ describe("the share dialog", () => {
   it("with no linked device, says so in one line and offers the way to link one", async () => {
     const opened: unknown[] = []
     const record = (event: Event) =>
-      opened.push(event instanceof CustomEvent ? event.detail : undefined)
+      opened.push(event instanceof CustomEvent ? event.detail.tab : undefined)
     window.addEventListener("nessa:open-settings", record)
     try {
       const store = await render(inMemorySharing({ now: testNow, targets: [] }))

@@ -1,9 +1,4 @@
-export interface BrowserAgentSignal {
-  tab: string
-  active: boolean
-  reset?: boolean
-  tabs?: string[]
-}
+import type { BrowserAgentChanged } from "@nessa/client/internal"
 
 const counts = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -38,11 +33,11 @@ export function subscribeAgentTabs(listener: () => void): () => void {
   }
 }
 
-export function applyAgentSignal(signal: BrowserAgentSignal): void {
+export function applyAgentSignal(signal: BrowserAgentChanged): void {
   if (signal.reset) {
     for (const release of holds.values()) release()
     holds.clear()
-    for (const tab of signal.tabs ?? []) {
+    for (const tab of signal.tabs) {
       if (tab.length > 0) holds.set(tab, holdAgentTab(tab))
     }
     return
@@ -59,17 +54,20 @@ export function applyAgentSignal(signal: BrowserAgentSignal): void {
 }
 
 export function clearAgentTabs(): void {
-  applyAgentSignal({ tab: "", active: false, reset: true })
+  applyAgentSignal({ tab: "", active: false, reset: true, tabs: [] })
 }
 
 export interface BrowserAgentListener {
-  on(event: "browser.agent", handler: (signal: BrowserAgentSignal) => void): () => void
+  on(
+    event: "window.agentTabsChanged",
+    handler: (signal: BrowserAgentChanged) => void,
+  ): () => void
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
 
 export function followAgentTabs<C>(
   clients: (listener: (client: C) => void) => () => void,
-  listen: (client: C, handler: (signal: BrowserAgentSignal) => void) => () => void,
+  listen: (client: C, handler: (signal: BrowserAgentChanged) => void) => () => void,
   watch: (client: C, handler: (state: { status: string }) => void) => () => void,
 ): () => void {
   let unsubscribe: (() => void) | undefined

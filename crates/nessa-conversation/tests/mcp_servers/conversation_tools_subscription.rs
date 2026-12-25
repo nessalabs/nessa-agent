@@ -11,15 +11,15 @@ use crate::conversation_test_support::{
 };
 use crate::domain::Conversation;
 use crate::domain::Creation;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedEvent, CommittedEventPage, CommittedEventReader, EventFuture, EventReadError,
     SessionChange, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
-use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
-use nessa_sync::replication::domain::Id;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use std::{collections::VecDeque, sync::Mutex};
 use tokio::sync::oneshot;
 
@@ -45,7 +45,7 @@ async fn source_admission_cancel_and_deadline_release_the_tool_reader_slot() {
         let (release, read_release) = oneshot::channel();
         *metadata.metadata_load_gate.lock().unwrap() = Some((entered, read_release));
         let tools = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         tools.attach(service.clone());
         let (stop, stopped) = watch::channel(false);
@@ -125,7 +125,12 @@ impl SessionStorage for GatedStorage {
                     Some((gate.entered, gate.release));
             }
             Ok(Box::new(Reader {
-                cursor: CommittedEventCursor::new(id, Id::new("incarnation").unwrap(), 0, None),
+                cursor: CommittedEventCursor::new(
+                    id,
+                    StreamIncarnation::new("incarnation").unwrap(),
+                    0,
+                    None,
+                ),
                 gate: self.gate.clone(),
                 block: matches!(self.phase, Phase::Read),
             }) as Box<dyn CommittedEventReader>)
@@ -266,7 +271,7 @@ async fn reader_open_reauthorization_and_read_obey_cancellation_and_setup_deadli
 async fn repeated_cancelled_observers_cannot_exceed_detached_source_capacity() {
     let (service, _provider, metadata, _storage) = support::fixture(ConversationLimits::default());
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let mut releases = Vec::new();
@@ -399,7 +404,12 @@ impl SessionStorage for DeliveryStorage {
         Box::pin(async move {
             Ok(Box::new(DeliveryReader {
                 phase: self.phase,
-                cursor: CommittedEventCursor::new(id, Id::new("incarnation").unwrap(), 1, None),
+                cursor: CommittedEventCursor::new(
+                    id,
+                    StreamIncarnation::new("incarnation").unwrap(),
+                    1,
+                    None,
+                ),
                 gate: self.gate.clone(),
                 metadata: self.metadata.clone(),
                 first: true,
@@ -438,23 +448,21 @@ impl CommittedEventReader for DeliveryReader {
                 }
             }
             if matches!(self.phase, DeliveryPhase::Capacity) {
-                return Err(
-                    nessa_sdk::application::agent_execution::sessions::EventReadError::Capacity,
-                );
+                return Err(nessa_agent_ports::agent_execution::sessions::EventReadError::Capacity);
             }
             if matches!(
                 self.phase,
                 DeliveryPhase::Page | DeliveryPhase::FinalAuthorize
             ) {
-                use nessa_sdk::application::agent_execution::sessions::{
-                    CommittedEvent, CommittedEventPage, SessionChange,
-                };
-                use nessa_sdk::domain::agent_execution::executions::{
+                use nessa_agent_domain::agent_execution::executions::{
                     ExecutionId, ExecutionOutcome,
+                };
+                use nessa_agent_ports::agent_execution::sessions::{
+                    CommittedEvent, CommittedEventPage, SessionChange,
                 };
                 let next = CommittedEventCursor::new(
                     self.cursor.session().clone(),
-                    Id::new("incarnation").unwrap(),
+                    StreamIncarnation::new("incarnation").unwrap(),
                     1,
                     Some(1),
                 );
@@ -582,13 +590,13 @@ async fn delivery_reauthorizes_page_idle_and_cached_deadline_after_target_deleti
                 assert_eq!(
                     result.unwrap_err(),
                     if deleted {
-                        "conversation_deleted"
+                        "session_deleted"
                     } else {
                         "event_source_preparing"
                     }
                 );
             } else if deleted {
-                assert_eq!(result.unwrap_err(), "conversation_deleted");
+                assert_eq!(result.unwrap_err(), "session_deleted");
             } else {
                 let value = result.unwrap();
                 assert!(value["cursor"].is_string());
@@ -630,11 +638,7 @@ async fn blocked_delivery_authorization_cancels_or_times_out_without_cursor() {
         }
         assert_eq!(
             work.await.unwrap().unwrap_err(),
-            if cancel {
-                "cancelled"
-            } else {
-                "temporarily_unavailable"
-            }
+            if cancel { "cancelled" } else { "busy" }
         );
         service.shutdown().await.unwrap();
     }
@@ -690,7 +694,7 @@ impl CommittedEventReader for ScriptedReader {
 fn progress_cursor(incarnation: &str, position: u64, index: Option<u64>) -> CommittedEventCursor {
     CommittedEventCursor::new(
         SessionId::new(id().to_string()).unwrap(),
-        Id::new(incarnation).unwrap(),
+        StreamIncarnation::new(incarnation).unwrap(),
         position,
         index,
     )
@@ -864,7 +868,7 @@ async fn an_ended_turn_whose_history_cannot_be_read_is_refused_not_answered_with
         scripted_follow(EventStart::Beginning, vec![page], 0)
             .await
             .unwrap_err(),
-        "temporarily_unavailable"
+        "busy"
     );
 }
 

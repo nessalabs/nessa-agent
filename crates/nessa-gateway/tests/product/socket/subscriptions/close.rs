@@ -24,6 +24,7 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
         "organization".into(),
         "principal".into(),
         root.path().join("audit"),
+        crate::core::local_programs::tests::supervised(),
     )
     .unwrap()
     .for_project("qa-tracker".into(), "default")
@@ -31,13 +32,13 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
     .persistent(&instance)
     .unwrap();
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, FULL);
+    grants(&authority, &full());
     let probe = if regrant {
         let registry = authority.clone();
         probe
             .observe_first_intent(move || {
-                grants(&registry, &["server.read"]);
-                grants(&registry, FULL);
+                grants(&registry, &["machines.read", "agents.read"]);
+                grants(&registry, &full());
                 registry.snapshot.lock().unwrap().revision += 2;
             })
             .0
@@ -63,10 +64,10 @@ async fn prepare(permit: bool) -> (TempDir, Client, Arc<Authority>, Value) {
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
     fs::write(root.path().join("scenario"), "close-ok").unwrap();
     fs::write(root.path().join("upstream"), "v1").unwrap();
-    let mut params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("sync", "issue.sync", params.clone());
+    let mut params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
-    client.send("board", "issue.list", params.clone());
+    client.send("board", "issues.list", params.clone());
     let board = client.reply("board").await.0;
     let card = &board["payload"]["providerBoard"]["issues"][0];
     assert!(card["closeToken"].is_string());
@@ -76,7 +77,7 @@ async fn prepare(permit: bool) -> (TempDir, Client, Arc<Authority>, Value) {
 }
 
 async fn send(client: &mut Client, params: &Value) -> Value {
-    client.send("close", "providers.closeIssue", params.clone());
+    client.send("close", "issueProviders.closeIssue", params.clone());
     let (response, events) = client.reply("close").await;
     assert!(events.is_empty());
     response
@@ -96,10 +97,10 @@ fn checkpoint(root: &TempDir) -> String {
 
 async fn assert_refresh(root: &TempDir, client: &mut Client, params: &Value, conflict: bool) {
     fs::write(root.path().join("scenario"), "close-refresh").unwrap();
-    let board = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("refresh", "issue.sync", board.clone());
+    let board = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("refresh", "issues.syncSource", board.clone());
     assert_eq!(client.reply("refresh").await.0["ok"], true);
-    client.send("after", "issue.list", board);
+    client.send("after", "issues.list", board);
     let after = client.reply("after").await.0;
     let cards = after["payload"]["providerBoard"]["issues"]
         .as_array()
@@ -159,15 +160,15 @@ async fn spec_provider_018_close_denied() {
     let (root, mut client, _, params) = prepare(false).await;
     assert_eq!(
         send(&mut client, &params).await["error"]["code"],
-        "forbidden"
+        "not_allowed"
     );
     assert!(!root.path().join("dispatch").exists());
     client.close().await;
 
     let (root, mut client, authority, params) = prepare(true).await;
-    for field in ["providerSourceVersion", "issueId", "closeToken"] {
+    for field in ["ifSourceRevision", "issueId", "closeToken"] {
         let mut stale = params.clone();
-        stale[field] = if field == "providerSourceVersion" {
+        stale[field] = if field == "ifSourceRevision" {
             json!(2)
         } else {
             json!("0".repeat(64))
@@ -179,9 +180,12 @@ async fn spec_provider_018_close_denied() {
         assert_eq!(send(&mut client, &params).await["ok"], false);
     }
     fs::write(root.path().join("scenario"), "close-hold").unwrap();
-    client.send("held", "providers.closeIssue", params);
+    client.send("held", "issueProviders.closeIssue", params);
     started(&root).await;
-    grants(&authority, &["server.read", "credential.manage"]);
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     fs::write(root.path().join("release"), "").unwrap();
     assert_eq!(client.reply("held").await.0["ok"], false);
     assert!(!root.path().join("dispatch").exists());
@@ -239,7 +243,7 @@ async fn superseded_before_read_only_reports_shareable_conflicts() {
     fs::write(root.path().join("scenario"), "close-private").unwrap();
     assert_eq!(
         send(&mut client, &params).await["error"]["code"],
-        "issues_unavailable"
+        "unavailable"
     );
     fs::write(root.path().join("scenario"), "close-ok").unwrap();
     assert_eq!(
@@ -254,12 +258,16 @@ async fn superseded_before_read_only_reports_shareable_conflicts() {
 async fn revoke_after_apply_withholds_close_outcome() {
     let (root, mut client, authority, params) = prepare(true).await;
     fs::write(root.path().join("scenario"), "close-after").unwrap();
-    client.send("held", "providers.closeIssue", params);
+    client.send("held", "issueProviders.closeIssue", params);
     started(&root).await;
-    grants(&authority, &["server.read", "credential.manage"]);
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     fs::write(root.path().join("release"), "").unwrap();
     let response = client.reply("held").await.0;
     assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["applied"], "unknown", "{response}");
     assert!(response.get("payload").is_none());
     assert_eq!(
         fs::read_to_string(root.path().join("upstream")).unwrap(),
@@ -272,10 +280,29 @@ async fn revoke_after_apply_withholds_close_outcome() {
 }
 
 #[tokio::test]
+async fn spec_workarea_043_a_second_close_under_a_held_name_changes_nothing() {
+    let (root, mut client, _, params) = prepare(true).await;
+    fs::write(root.path().join("scenario"), "close-hold").unwrap();
+    client.send("held", "issueProviders.closeIssue", params.clone());
+    started(&root).await;
+    client.send("held", "issueProviders.closeIssue", params.clone());
+    let second = client.reply("held").await.0;
+    assert_eq!(second["error"]["code"], "busy");
+    assert_eq!(second["error"]["applied"], "no");
+    fs::write(root.path().join("release"), "").unwrap();
+    let first = client.reply("held").await.0;
+    assert_eq!(first["payload"]["outcome"], "applied", "{first}");
+    fs::write(root.path().join("scenario"), "board").unwrap();
+    client.send("held", "issueProviders.closeIssue", params);
+    assert_eq!(client.reply("held").await.0["ok"], false);
+    client.close().await;
+}
+
+#[tokio::test]
 async fn disconnect_before_write_fences_the_detached_attempt() {
     let (root, client, _, params) = prepare(true).await;
     fs::write(root.path().join("scenario"), "close-hold").unwrap();
-    client.send("held", "providers.closeIssue", params);
+    client.send("held", "issueProviders.closeIssue", params);
     started(&root).await;
     client.close().await;
     fs::write(root.path().join("release"), "").unwrap();
@@ -300,7 +327,7 @@ async fn regrant_during_initial_audit_does_not_launch() {
     fs::write(root.path().join("scenario"), "close-regrant").unwrap();
     assert_eq!(
         send(&mut client, &params).await["error"]["code"],
-        "forbidden"
+        "not_allowed"
     );
     assert!(!root.path().join("read-close-regrant").exists());
     assert!(!root.path().join("dispatch").exists());

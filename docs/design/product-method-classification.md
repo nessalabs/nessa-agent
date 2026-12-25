@@ -7,11 +7,12 @@ type sketch, migration and regression plan.
 
 Status: the identity slice and the lane and capacity part of the cutover are
 implemented. The generator emits `ProductMethod` (with `as_str`, `parse`,
-`grant`, `lane` and typed `ProductParams`) and `ProductLane`; each manifest
+`grant`, `lane` and whether it `takes` given params) and `ProductLane`; each manifest
 method declares its `lane`, which selects both the socket's response lane and
 the gateway pool in `product/admission.rs` (`Admission`); the top-level
 handler route is an exhaustive match on `ProductMethod`, and a request passes
-`Request`, `Admitted` and `Authorized` on its way to it. Still string-based, and
+`Request`, `Admitted` and `Authorized` on its way to it. A method that moved to an
+area goes from `Admitted` through [the one way in](../../design/features/gateway/gateway-call.md) instead. Still string-based, and
 still proposed below: the admission plan (`paired_action`, the own-check list,
 paired-share actions), handler modules' own exact-name cases, and the synthetic
 extension compile probe. The catalogue below is the snapshot the design was
@@ -33,15 +34,15 @@ independent choices from the original string:
    App work has no socket-owned server permit, and connection-owned paths branch
    before these pools; and
 4. `product/read_access.rs` selects Drive and Comment paired access from exact
-   names, gives every other conversation write the Write default, and separately
-   lists methods whose own read/list/follow admission is authoritative. Its share
-   handler also applies paired Share/Unshare/Shares checks after manifest-grant
-   admission.
+   names, gives every other method of a person's own work the Write default, and separately
+   lists methods whose own read/list/follow admission is authoritative. For
+   Share/Unshare/Shares, `ChatGrantsArea` in `nessa-gateway-people` asks the paired
+   check after manifest-grant admission.
 
 Handler modules make further exact-name choices. Subscriptions have
 connection-owned dispatch before the ordinary handler; the handshake and
-`auth.session` have lifecycle-owned dispatch. Unknown strings are refused as
-`unknown_method`, but they currently inherit the Ordinary lane on their way to
+`connection.get` have lifecycle-owned dispatch. Unknown strings are refused as
+`not_supported`, but they currently inherit the Ordinary lane on their way to
 that refusal, subject to existing request validation, session checks and lane
 capacity. An invalid or saturated request can therefore be refused earlier.
 
@@ -63,7 +64,7 @@ The extension path therefore crosses these owners:
 | Handler route | product socket and handler module | Add a top-level route and the handler's exact method case |
 | Response capacity | product socket | Add a lane case only when the Ordinary default is wrong |
 | Execution capacity | product socket | Select a server pool; otherwise the ordinary-request pool is inherited |
-| Paired admission shape | `product/read_access.rs` | Update the own-check list, Drive/Comment choice, or compound paired share action |
+| Paired admission shape | `product/read_access.rs`; `chat_grants/changing.rs` and `listing.rs` in `nessa-gateway-people` | Update the own-check list or Drive/Comment choice; the compound paired share action |
 | Policy verdict | Cedar behind the access ports | Keep deciding whether the admitted principal may act |
 | Client presentation | generated client plus the consuming feature | Add the typed call and its product behavior |
 
@@ -78,9 +79,9 @@ Current source owners (reviewed at `9812c3c`):
 [generator](../../scripts/generate-product-protocol.mjs),
 [socket](../../crates/nessa-gateway/src/product/socket.rs),
 [paired access](../../crates/nessa-gateway/src/product/read_access.rs),
-[subscriptions](../../crates/nessa-gateway/src/product/subscription/mod.rs), and
+[follows](../../crates/nessa-gateway/src/product/following/mod.rs), and
 [writer tests](../../crates/nessa-gateway/tests/product/socket/writer.rs),
-[artifact reader](../../crates/nessa-gateway/src/product/attachment.rs),
+[artifact reader](../../crates/nessa-gateway/src/product/file_access.rs),
 [record admission](../../crates/nessa-gateway/src/product/record_read/dispatch.rs), and
 [catalogue admission](../../crates/nessa-gateway/src/product/catalogue_read/dispatch.rs).
 
@@ -96,16 +97,16 @@ admission, not downstream application policies inside a successful handler.
 | Plan path | Existing owner and stages retained |
 | --- | --- |
 | Authentication | Socket challenge/authentication; authenticated repetition retains its refusal path |
-| CurrentSession | Socket's `auth.session` path and browser presence |
+| CurrentSession | Socket's `connection.get` path and browser presence |
 | Manifest | `read_access::admit_request` asks the generated grant; no extra socket-level paired action for this method |
 | Request(Drive / Comment / CatalogueWrite) | `read_access::admit_request` consumes this typed static shape; preserves owner fallback, paired facts and current pairing-grant substitution for Drive/Comment; Cedar decides the result |
 | ManifestThenConversationRead | Request owner admits generated grant, then conversation handler calls `admit_conversation` |
 | ManifestThenList | Request owner admits generated grant, then conversation handler calls `admit_list` |
 | ManifestThenArtifactRead | Request owner admits generated grant, then attachment reader calls `admit_conversation` before artifact effects |
 | PassiveRecord / PassiveCatalogue | Record/catalogue read facade constructs `AdmitPassiveRead`: generated passive grant, current identity/binding, metadata/grant and policy checks before source work |
-| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `dispatch_share` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
-| FollowConversation / FollowList / FollowAgents | Subscription owner calls `authorize_batch` before registration and before each batch; conversation follow retains pairing-grant substitution, list follow calls `admit_list`, and agents follow asks its manifest grant |
-| UnsubscribeConversation / UnsubscribeAgents | Socket calls `admit_now` inline before connection-owned stop; conversation unsubscribe retains paired-follow grant substitution and token ownership |
+| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `ChatGrantsArea` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
+| FollowConversation | The follow engine asks before and after each read: `admit_now`, then `admit_conversation`, which retains pairing-grant substitution |
+| FollowList / FollowAgents | The follow engine asks before and after each read; the list's read calls `admit_list`, and agents follow asks its manifest grant |
 
 The other fields select a handler entry point, response lane and execution
 capacity. Capacity values name the existing Controls, RecordReads, Deletions,
@@ -136,103 +137,102 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 
 | Method | Handler owner | Response lane | Execution capacity | Admission plan |
 | --- | --- | --- | --- | --- |
-| `session.authenticate` | `socket` | Ordinary | Authentication | Authentication |
-| `auth.session` | `socket` | Ordinary | Requests | CurrentSession |
-| `server.health` | `socket` | Ordinary | Requests | Manifest |
-| `server.reach` | `socket` | Ordinary | Requests | Manifest |
-| `credential.issue` | `socket` | Ordinary | Requests | Manifest |
-| `credential.issueWindow` | `socket` | Ordinary | Requests | Manifest |
-| `credential.list` | `socket` | Ordinary | Requests | Manifest |
-| `credential.revoke` | `socket` | Ordinary | Requests | Manifest |
-| `browser.loginCode` | `socket` | Ordinary | Requests | Manifest |
-| `conversation.create` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.read` | `conversation` | Ordinary | Requests | ManifestThenConversationRead |
-| `conversation.recordsHead` | `record_read` | Record | RecordReads | PassiveRecord |
-| `conversation.recordsPage` | `record_read` | Record | RecordReads | PassiveRecord |
-| `conversation.list` | `conversation` | Ordinary | Requests | ManifestThenList |
-| `conversation.observe` | `conversation` | Ordinary | Requests | ManifestThenList |
-| `conversation.send` | `conversation` | Ordinary | Requests | Request(Drive) |
-| `conversation.steer` | `conversation` | Ordinary | Requests | Request(Drive) |
-| `conversation.remove` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `conversation.stop` | `conversation` | Control | Controls | Request(Drive) |
-| `conversation.receipt` | `conversation` | Ordinary | Requests | Request(Drive) |
-| `conversation.message` | `conversation` | Ordinary | Requests | Request(Comment) |
-| `conversation.messageStatus` | `conversation` | Ordinary | Requests | Request(Comment) |
-| `conversation.answer` | `conversation` | Control | Controls | Request(Drive) |
-| `conversation.answerQuestion` | `conversation` | Control | Controls | Request(Drive) |
-| `conversation.cancel` | `conversation` | Control | Controls | Request(Drive) |
-| `conversation.close` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `conversation.archive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `conversation.unarchive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `conversation.rename` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `conversation.decisions` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.pauseAutoPick` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.delete` | `conversation` | Ordinary | Deletions | Request(CatalogueWrite) |
-| `conversation.reorder` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `artifact.read` | `attachment::dispatch_read` | Ordinary | ArtifactReads | ManifestThenArtifactRead |
-| `attachment.begin` | `attachment` | Ordinary | UploadBegins | Request(CatalogueWrite) |
-| `attachment.write` | `attachment::dispatch_write` | Ordinary | Requests | Manifest |
+| `connection.authenticate` | `socket` | Ordinary | Authentication | Authentication |
+| `connection.get` | `socket` | Ordinary | Requests | CurrentSession |
+| `gateway.getHealth` | `socket` | Ordinary | Requests | Manifest |
+| `gateway.getReach` | `socket` | Ordinary | Requests | Manifest |
+| `credentials.issue` | `socket` | Ordinary | Requests | Manifest |
+| `credentials.issueForWindow` | `socket` | Ordinary | Requests | Manifest |
+| `credentials.list` | `socket` | Ordinary | Requests | Manifest |
+| `credentials.revoke` | `socket` | Ordinary | Requests | Manifest |
+| `credentials.createLoginCode` | `socket` | Ordinary | Requests | Manifest |
+| `sessions.create` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `sessions.get` | `conversation` | Ordinary | Requests | ManifestThenConversationRead |
+| `sessions.getRecordsHead` | `record_read` | Record | RecordReads | PassiveRecord |
+| `sessions.listRecords` | `record_read` | Record | RecordReads | PassiveRecord |
+| `sessions.list` | `conversation` | Ordinary | Requests | ManifestThenList |
+| `sessions.listAll` | `conversation` | Ordinary | Requests | ManifestThenList |
+| `sessions.send` | `conversation` | Ordinary | Requests | Request(Drive) |
+| `sessions.steer` | `conversation` | Ordinary | Requests | Request(Drive) |
+| `turns.remove` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `turns.stop` | `conversation` | Control | Controls | Request(Drive) |
+| `sessions.getReceipt` | `conversation` | Ordinary | Requests | Request(Drive) |
+| `sessions.addNote` | `conversation` | Ordinary | Requests | Request(Comment) |
+| `sessions.getNote` | `conversation` | Ordinary | Requests | Request(Comment) |
+| `reviews.answer` | `conversation` | Control | Controls | Request(Drive) |
+| `questions.answer` | `conversation` | Control | Controls | Request(Drive) |
+| `reviews.cancel` | `conversation` | Control | Controls | Request(Drive) |
+| `sessions.close` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.archive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.unarchive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.rename` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.listDecisions` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `decisions.setAutoPick` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `sessions.delete` | `conversation` | Ordinary | Deletions | Request(CatalogueWrite) |
+| `sessions.reorderTurns` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `artifacts.read` | `nessa-gateway-work` `artifacts/files.rs` | Ordinary | ArtifactReads | ManifestThenArtifactRead |
+| `attachments.beginUpload` | `nessa-gateway-sessions` `attachments` | Ordinary | UploadBegins | Request(CatalogueWrite) |
+| `attachments.writeUpload` | `nessa-gateway-sessions` `attachments` | Ordinary | Requests | Manifest |
 | `agents.list` | `socket` | Ordinary | Requests | Manifest |
 | `agents.setNativeHooks` | `socket` | Ordinary | Requests | Manifest |
-| `agents.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowAgents |
-| `agents.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeAgents |
-| `conversation.setApprovalMode` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.switchAgent` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.fork` | `conversation` | Ordinary | Requests | Request(CatalogueWrite), then Act on the source (its owner only) |
-| `agents.runtimeStatus` | `agent_runtime` | Ordinary | Requests | Manifest |
-| `agents.recheckRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
+| `agents.follow` | `following` | Ordinary | ConnectionOwned | FollowAgents |
+| `follows.stop` | `following` | Ordinary | ConnectionOwned | StopFollowing |
+| `sessions.setApprovalMode` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `sessions.setAgent` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `sessions.fork` | `conversation` | Ordinary | Requests | Request(CatalogueWrite), then Act on the source (its owner only) |
+| `agents.listRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
+| `agents.checkRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
 | `agents.setExecutablePath` | `agent_runtime` | Ordinary | Requests | Manifest |
-| `conversation.catalogueHead` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
-| `conversation.catalogueManifest` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
-| `conversation.catalogueResolve` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
-| `mcp.callTool` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
-| `mcp.readResource` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
-| `mcp.releaseApp` | `mcp_apps` | Control | Controls | Request(CatalogueWrite) |
-| `mcp.sendMessage` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
-| `mcp.updateModelContext` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
+| `sessions.getCatalogHead` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
+| `sessions.listCatalog` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
+| `sessions.getCatalogEntry` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
+| `mcpApps.callTool` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
+| `mcpApps.getResource` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
+| `mcpApps.release` | `mcp_apps` | Control | Controls | Request(CatalogueWrite) |
+| `mcpApps.sendMessage` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
+| `mcpApps.setModelContext` | `mcp_apps` | App | AppOwned | Request(CatalogueWrite) |
 | `mcpServers.list` | `mcp_servers` | Ordinary | Requests | Manifest |
 | `mcpServers.save` | `mcp_servers` | Ordinary | Requests | Manifest |
-| `mcpServers.remove` | `mcp_servers` | Ordinary | Requests | Manifest |
-| `mcpServers.inspect` | `mcp_servers` | Ordinary | Requests | Manifest |
+| `mcpServers.delete` | `mcp_servers` | Ordinary | Requests | Manifest |
+| `mcpServers.check` | `mcp_servers` | Ordinary | Requests | Manifest |
 | `mcpServers.authorize` | `mcp_servers` | Ordinary | Requests | Manifest |
 | `mcpServers.revoke` | `mcp_servers` | Ordinary | Requests | Manifest |
-| `pairing.create` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.pending` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.status` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.approve` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.deny` | `pairing` | Control | Controls | Manifest |
-| `pairing.cancel` | `pairing` | Control | Controls | Manifest |
-| `pairing.setLinking` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.setTunnel` | `pairing` | Ordinary | Requests | Manifest |
-| `pairing.tunnel` | `pairing` | Ordinary | Requests | Manifest |
-| `github.status` | `github` | Ordinary | Requests | Manifest |
+| `pairings.create` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.list` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.get` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.approve` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.deny` | `pairing` | Control | Controls | Manifest |
+| `pairings.cancel` | `pairing` | Control | Controls | Manifest |
+| `pairings.setLinking` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.setTunnel` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.getTunnel` | `pairing` | Ordinary | Requests | Manifest |
+| `github.getStatus` | `github` | Ordinary | Requests | Manifest |
 | `github.connect` | `github` | Ordinary | Requests | Manifest |
-| `github.cancel` | `github` | Ordinary | Requests | Manifest |
+| `github.cancelConnect` | `github` | Ordinary | Requests | Manifest |
 | `github.disconnect` | `github` | Ordinary | Requests | Manifest |
-| `peer.enroll` | `peers` | Ordinary | Requests | Manifest |
-| `peer.list` | `peers` | Ordinary | Requests | Manifest |
-| `peer.forget` | `peers` | Ordinary | Requests | Manifest |
-| `peer.relay` | `peers` | Ordinary | Requests | Manifest |
-| `peer.follow` | `peers` | Ordinary | Requests | Manifest |
-| `remote.list` | `remote` | Ordinary | Requests | Manifest |
-| `remote.add` | `remote` | Ordinary | Requests | Manifest |
-| `remote.remove` | `remote` | Ordinary | Requests | Manifest |
-| `remote.credential` | `remote` | Ordinary | Requests | Manifest |
-| `channel.create` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
-| `channel.list` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
-| `channel.setHome` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
-| `cloud.boxes.ensure` | `cloud_boxes` | Ordinary | Requests | Manifest |
-| `grants.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
-| `grants.page` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
-| `grants.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
-| `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
-| `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
-| `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
-| `conversation.share` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Share) |
-| `conversation.unshare` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Unshare) |
-| `conversation.shares` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Shares) |
-| `conversation.permissionRules` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
-| `conversation.revokePermissionRule` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `peerGateways.add` | `peers` | Ordinary | Requests | Manifest |
+| `peerGateways.list` | `peers` | Ordinary | Requests | Manifest |
+| `peerGateways.remove` | `peers` | Ordinary | Requests | Manifest |
+| `peerGateways.setRelay` | `peers` | Ordinary | Requests | Manifest |
+| `peerGateways.setCopied` | `peers` | Ordinary | Requests | Manifest |
+| `remoteGateways.list` | `remote` | Ordinary | Requests | Manifest |
+| `remoteGateways.add` | `remote` | Ordinary | Requests | Manifest |
+| `remoteGateways.remove` | `remote` | Ordinary | Requests | Manifest |
+| `remoteGateways.getCredential` | `remote` | Ordinary | Requests | Manifest |
+| `projects.create` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
+| `projects.list` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
+| `projects.setHome` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
+| `boxes.ensure` | `cloud_boxes` | Ordinary | Requests | Manifest |
+| `grants.follow` | `following` | Ordinary | ConnectionOwned | FollowGrants |
+| `boxes.remove` | `cloud_boxes` | Ordinary | Requests | Manifest |
+| `sessions.followView` | `following` | Ordinary | ConnectionOwned | FollowConversation |
+| `sessions.follow` | `following` | Ordinary | ConnectionOwned | FollowConversation |
+| `sessions.followList` | `following` | Ordinary | ConnectionOwned | FollowList |
+| `grants.set` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Share) |
+| `grants.revoke` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Unshare) |
+| `grants.list` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Shares) |
+| `permissionRules.list` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
+| `permissionRules.revoke` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 
 Catalogue membership checked against all **74** current manifest methods.
 
@@ -245,9 +245,9 @@ Catalogue membership checked against all **74** current manifest methods.
 | A method arm omits handler, lane, execution capacity, or admission plan | Required `MethodPlan` fields make that arm fail Rust compilation |
 | A new method silently inherits a catch-all plan | The synthetic extension compile probe fails if the unedited classifier compiles |
 | Existing method is assigned the wrong handler/lane/capacity/admission plan | Table-driven gateway tests compare the plan with reviewed expectations |
-| A selected handler does not implement its assigned method | Per-method handler tests reject `unknown_method`; classification compilation alone cannot detect this |
+| A selected handler does not implement its assigned method | Per-method handler tests reject `not_supported`; classification compilation alone cannot detect this |
 | Generated names/actions disagree with the manifest | Generator tests and the renamed membership/action test fail |
-| Unknown input becomes known or bypasses refusal | Socket test fails before handler effects and asserts `unknown_method` after successful existing admission prerequisites |
+| Unknown input becomes known or bypasses refusal | Socket test fails before handler effects and asserts `not_supported` after successful existing admission prerequisites |
 | Control work can be starved by ordinary saturation | Existing saturated-lane socket tests fail; the migration adds one typed-method counterpart |
 
 The implementation proof adds a generator fixture with a synthetic granted
@@ -294,7 +294,7 @@ adds exact test names to the PR, rather than treating this design as executed pr
 | --- | --- | --- |
 | Authentication method before and after authentication | Existing challenge/authentication path; `already_authenticated` after authentication | Socket handshake tests |
 | Valid known ordinary/app/record method | Its current handler, admission facts and lane; one parsed identity reaches execution | Per-method table, handler and socket tests |
-| Unknown name, valid session and available Ordinary slot | `unknown_method`, no handler effects | Socket unknown-method test |
+| Unknown name, valid session and available Ordinary slot | `not_supported`, no handler effects | Socket unknown-method test |
 | Unknown name with invalid frame, expired session or saturated Ordinary lane | Existing validation/authentication/capacity refusal ordering; no early parser response that bypasses it | Socket validation, expiry and saturation tests |
 | Ordinary or App work held while a control arrives | Control admission and bounded response delivery keep their independent capacity | Existing writer/control saturation tests plus typed-method counterpart |
 | Paired Drive, Comment, catalogue Write and own-check method | Same target, initiator and Cedar question before effects; unchanged policy verdict authority | Paired-access and socket tests |

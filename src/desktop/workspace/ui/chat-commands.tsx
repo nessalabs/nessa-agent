@@ -78,7 +78,7 @@ function useRunChatCommand() {
     const conversationId = commandedChat(store.getState(), sessionId)
     if (!commands || conversationId === undefined) return false
     if (pane !== undefined) dispatch(focusPane({ pane }))
-    commands.pick(view, { id, reference: { kind: "chat", conversationId } })
+    commands.pick(view, { id, reference: { kind: "session", sessionId: conversationId } })
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(openAppView({ app: view, beside: opens === "beside" }))
     return true

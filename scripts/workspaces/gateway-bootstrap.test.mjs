@@ -74,12 +74,12 @@ test("a gateway that is not answering is drained only when no process of it runs
   assert.deepEqual(JSON.parse(run("drain").stdout), { drained: true }, "unreadable pid")
 })
 
-test("a healthy gateway is drained only when server.drain says plainly that it is", (t) => {
+test("a healthy gateway is drained only when gateway.drain says plainly that it is", (t) => {
   const { program, run } = sandbox(t)
   program("curl", "exit 0")
   program(
     "nessa",
-    `[ "$1 $2" = "call server.drain" ] || exit 9
+    `[ "$1 $2" = "call gateway.drain" ] || exit 9
 [ -n "$FAIL" ] && exit 1
 echo "$ANSWER"`,
   )
@@ -116,7 +116,7 @@ test("reopen asks a healthy gateway to admit work again, and has nothing to do o
   const { root, program, run } = sandbox(t)
   program(
     "nessa",
-    `[ "$1 $2" = "call server.reopen" ] || exit 9
+    `[ "$1 $2" = "call gateway.reopen" ] || exit 9
 touch "${root}/reopened"
 echo '{}'`,
   )
@@ -139,7 +139,7 @@ test("create starts both processes and prints the app tunnel and the desktop cre
   // as `nessa server --provision-local` does, and records how it was started.
   program(
     "nessa",
-    `if [ "$1 $2" = "call server.reopen" ]; then
+    `if [ "$1 $2" = "call gateway.reopen" ]; then
   [ "$5" = --credential-file ] && [ "$6" = "$NESSA_DATA_DIR/auth/surfaces/nessa-cli.token" ] && [ -s "$6" ] || exit 22
   touch "${root}/reopened"
   exit 0

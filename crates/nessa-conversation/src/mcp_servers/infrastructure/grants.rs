@@ -5,9 +5,10 @@
 //! owner's own (`McpOwner::stand_in_grant`), so it also carries the results
 //! that open's stand-ins forward (#435).
 use crate::mcp_servers::domain::{session_token, TokenDigest};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::acp::sessions::{StandInGrant, StandInGrants};
-use nessa_sdk::infrastructure::mcp::{McpOwner, McpServers, MCP_SESSION_VARIABLE};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    McpOwner, StandInGrant, StandInGrants, MCP_SESSION_VARIABLE,
+};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -34,7 +35,6 @@ pub struct ConversationGrants {
 }
 
 struct Grants {
-    servers: McpServers,
     tokens: Arc<dyn TokenSource>,
     live: Mutex<HashMap<TokenDigest, McpOwner>>,
     /// Counts revocations, so what the gateway serves itself under a grant
@@ -43,12 +43,9 @@ struct Grants {
 }
 
 impl ConversationGrants {
-    /// Grants whose tokens come from `tokens`, and whose revocation closes
-    /// their sessions on `servers`.
-    pub fn new(servers: McpServers, tokens: Arc<dyn TokenSource>) -> Self {
+    pub fn new(tokens: Arc<dyn TokenSource>) -> Self {
         Self {
             inner: Arc::new(Grants {
-                servers,
                 tokens,
                 live: Mutex::default(),
                 revocations: tokio::sync::watch::Sender::new(0),
@@ -120,7 +117,7 @@ impl Drop for Revoke {
             .lock()
             .expect("grants")
             .remove(&self.digest);
-        self.grants.servers.revoke(&self.owner);
+        self.owner.revoke();
         self.grants
             .revocations
             .send_modify(|count| *count = count.wrapping_add(1));

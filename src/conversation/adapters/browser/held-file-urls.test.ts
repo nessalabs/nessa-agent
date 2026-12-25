@@ -8,7 +8,7 @@ import {
   type ObjectUrls,
 } from "./held-file-urls"
 
-const image = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+const image = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
 const other = { ...image, digest: `sha256:${"b".repeat(64)}` }
 const nth = (index: number) => ({
   ...image,

@@ -1,53 +1,47 @@
-/**
- * The `DecisionSource` over the window's gateway client:
- * `client.conversation.decisions`, which the client has already checked
- * against the schema (`conversationDecisions`), read into the model's words.
- * A session's id is its conversation's (`gateway-source.ts`). A
- * conversation the gateway does not hold, one not started yet or one
- * deleted, has asked nothing: its decisions are none, not a failed read.
- */
-import { NessaRpcError, type ConversationApi, type OwnerDecision } from "@nessa/client"
+import {
+  refusalCode,
+  type ClientGroups,
+  type OwnerDecision,
+} from "@nessa/client/internal"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { askFrom } from "./gateway-views"
 
-/** What reading decisions asks of the window's gateway client. */
-export interface DecisionsClient {
-  readonly conversation: Pick<ConversationApi, "decisions" | "pauseAutoPick">
-}
-
-export function asDecisionsClient(client: object): DecisionsClient {
-  const { conversation } = client as Partial<DecisionsClient>
-  if (!conversation?.decisions || !conversation.pauseAutoPick)
-    throw new Error("This gateway cannot read a chat's decisions.")
-  return { conversation }
+export type DecisionsCalls = {
+  readonly sessions: Pick<
+    ClientGroups["sessions"],
+    "listDecisions" | "setDecisionAutoPick"
+  >
 }
 
 export function decisionsGateway({
   connected,
 }: {
-  connected: (gatewayId: string) => Promise<DecisionsClient>
+  connected: (gatewayId: string) => Promise<DecisionsCalls>
 }): DecisionSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = parseQualifiedId(sessionId)
-    return { conversation: (await connected(gatewayId)).conversation, rawId }
+    return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {
     async decisions(sessionId) {
-      const { conversation, rawId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       try {
-        const { decisions } = await conversation.decisions(rawId)
+        const { items: decisions } = await sessions.listDecisions({
+          sessionId: conversationId,
+        })
         return decisions.map(decisionFrom)
       } catch (error) {
-        if (error instanceof NessaRpcError && error.code === "conversation_not_found")
-          return []
+        if (refusalCode(error) === "session_not_found") return []
         throw error
       }
     },
     async pauseAutoPick(sessionId, askId, paused) {
-      const { conversation, rawId } = await reach(sessionId)
-      return conversation.pauseAutoPick(rawId, askId, paused)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return (
+        await sessions.setDecisionAutoPick({ sessionId: conversationId, askId, paused })
+      ).applied
     },
   }
 }

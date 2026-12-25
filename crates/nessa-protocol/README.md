@@ -9,7 +9,7 @@ device client; this crate depends on neither. Decided in
 nessa-server ──▶ nessa-protocol ◀── device client
                       │
                       ▼
-      nessa-auth, nessa-types, nessa-sync
+      nessa-auth, nessa-product-values, nessa-types, nessa-sync
 ```
 
 Arrows are compile-time dependencies.
@@ -24,8 +24,8 @@ a server framework, HTTP client, async TLS stack or WebSocket library anywhere
 in this crate's graph (`node scripts/check-runtime-dependencies.mjs`).
 
 **Generated code.** `protocol/generated_*.rs` are written by
-`scripts/generate-protocol-types.mjs`; `product/generated.rs` and
-`product_contract/generated.rs` by `scripts/generate-product-protocol.mjs`.
+`scripts/generate-protocol-types.mjs`. The product contract is generated into the
+`nessa-contract-<area>` crates, not here.
 Change the generator, never the file; `pnpm protocol:check` compares bytes.
 
 **Layer words.** `scripts/check-architecture.mjs` refuses a `use` naming
@@ -38,12 +38,10 @@ layer may import `nessa_protocol::product_contract::…` but not
 
 | Path | Responsibility |
 | --- | --- |
-| `src/protocol/` | Wire frames (`frames.rs`), unique-key JSON (`json.rs`), the health response and payload bound (`encode.rs`), default shortcuts, and the generated payload types and method/event catalogue. |
-| `src/product_contract/` | The product contract's generated outcome values and close policy. `outcome.rs` is the one projection of a close reason. |
-| `src/product/generated.rs` | Generated product DTOs, method and event names, bounds, and wire-shape validators. |
+| `src/protocol/` | Wire frames (`frames.rs`), unique-key JSON (`json.rs`), the payload bound (`encode.rs`), default shortcuts, and the generated payload types. |
+| `src/product_contract/` | The product contract's close policy. `outcome.rs` is the one projection of a close reason. |
 | `src/product/handshake.rs` | Version overlap and the refusal-to-close rule both handshake directions apply. |
 | `src/product/passive_read.rs` | Passive read transport conversion and the capped response encoder. |
-| `src/product/record_read.rs`, `src/product/catalogue_read.rs` | The record and catalogue page codecs, both directions in one file each. |
 | `src/pairing/frames.rs` | The one length-prefixed frame reader and encoder. |
 | `src/pairing/wire/` | The enrollment envelope codec; `status.rs` is the status it encodes. |
 | `src/pairing/enrollment_channel.rs` | Enrollment envelopes over Auth's TLS transport. |
@@ -51,9 +49,5 @@ layer may import `nessa_protocol::product_contract::…` but not
 | `src/pairing/socket/` | The deadline-and-wake socket (`deadline_stream.rs`, `wake.rs`) and the worker-fault mapping (`worker.rs`). |
 | `src/clock.rs` | The monotonic clock port the socket's deadlines read. |
 | `src/relay.rs` | The relay preamble: the bounded frames a gateway and a reader speak to a relay before it joins them, read exactly so the bytes after `Joined` stay on the socket (tests in `tests/relay/`). |
-| `src/agents/` | `AgentId`, the agent names a conversation uses. |
-| `src/conversation/domain/` | Conversation identity, model and approval choice, the summary a list shows, and catalogue identity. |
-| `src/conversation/view.rs` | The `conversation.read` shape and its size bound. Folding committed SDK records into it is [`nessa-projection`](../nessa-projection/README.md), so this crate does not depend on the SDK; `PACKAGE_DENYLISTS` refuses `nessa-sdk` in its graph. |
-| `src/conversation/catalogue_metadata.rs`, `src/conversation/catalogue_payload.rs` | A catalogue entry's metadata and its one stored representation. |
-| `src/conversation/read_scope.rs` | The read scope a passive read is admitted for, the checks of a source scope against it (catalogue scope identity included). Which access errors become which refusal, and which wire code a refusal answers with, are the gateway's (`access_refusal`, `refusal_code`). |
+| `src/agents/` | The generated limits on an agent program's path, notes and rechecks. |
 | `tests/` | Unit tests, mirroring `src/` and included with `#[path]`. |

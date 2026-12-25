@@ -13,6 +13,7 @@ import { runTurn } from "./artifacts.ts"
 import { openLibrary, waitForCards } from "./pages/library.ts"
 import { publish, writeFile } from "./steps/artifacts.ts"
 import { makeChannel } from "./stores.ts"
+import { everyProject, newChat } from "../src/client-steps.ts"
 
 const FILES = { "rows.csv": "spreadsheet", "page.html": "page", "plan.md": "document" }
 const AGENTS = ["claude", "opencode", "kiro", "codex"] as const
@@ -76,16 +77,16 @@ export async function drawnIconsInTheWindow(
 ): Promise<void> {
   const owner = await people.owner.app()
   const channelId = await makeChannel(owner, randomUUID())
-  const project = (await owner.channels.list()).channels.find(
-    (each) => each.channelId === channelId,
+  const project = (await everyProject(owner)).channels.find(
+    (each) => each.projectId === channelId,
   )?.name
   assert.ok(project, "the project has a name")
   for (const agent of AGENTS) {
-    const { conversationId } = await owner.conversation.create({
-      conversationId: randomUUID(),
+    const { sessionId: conversationId } = await newChat(owner, {
+      sessionId: randomUUID(),
       requestId: randomUUID(),
       agent,
-      channelId,
+      projectId: channelId,
     })
     await runTurn(
       owner,

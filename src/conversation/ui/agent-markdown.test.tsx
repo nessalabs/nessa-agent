@@ -121,7 +121,7 @@ const chat: Conversation = {
       id: "exec-1:user",
       from: "user",
       content: textContent("Show me"),
-      executionId: "exec-1",
+      turnId: "exec-1",
       receipt: "delivered",
     },
     {
@@ -130,7 +130,7 @@ const chat: Conversation = {
       text: reply,
       parts: [{ offset: 0, kind: "text", text: reply, toolId: "", noticeId: "" }],
       status: "complete",
-      executionId: "exec-1",
+      turnId: "exec-1",
     },
   ],
 }

@@ -19,13 +19,14 @@ use std::{
 
 const POLL: Duration = Duration::from_millis(10);
 /// What an eval build can do, as its acknowledgements list it.
-pub const FEATURES: [&str; 6] = [
+pub const FEATURES: [&str; 7] = [
     "sim-clock",
     "slow-store",
     "flags",
     "login-shell",
     "model-choices",
     "catalog-agents",
+    "key-store",
 ];
 
 /// One complete line of `clock.jsonl`: the totals after warp `seq`.
@@ -204,9 +205,16 @@ pub(crate) fn login_shell() -> Option<PathBuf> {
 const LOGIN_SHELL: &str = "login-shell";
 const CATALOG_AGENTS: &str = "catalog-agents.json";
 const PROGRAMS: &str = "programs";
+const KEY_STORE: &str = "key-store";
 
 pub(crate) fn catalog_agents() -> Option<PathBuf> {
     live().map(|live| live.folder.join(CATALOG_AGENTS))
+}
+
+pub(crate) fn key_store() -> Option<PathBuf> {
+    live()
+        .map(|live| live.folder.join(KEY_STORE))
+        .filter(|store| store.is_dir())
 }
 
 pub(crate) fn program(basename: &str) -> Option<PathBuf> {

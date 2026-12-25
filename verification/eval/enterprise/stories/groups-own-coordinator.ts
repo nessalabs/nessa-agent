@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, person, story } from "../../src/index.ts"
 import { refused } from "../refusal.ts"
 import { teamWith } from "../team-work.ts"
+import { everyProject, newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,26 +21,30 @@ export default story(
     const ada = await people.ada.client()
     const { groupId } = await teamWith(owner, people.ada.membershipId)
     const team = { kind: "group" as const, id: groupId }
-    const own = (await ada.channels.list()).channels.find(
-      (channel) => channel.channelId === "default",
+    const own = (await everyProject(ada)).channels.find(
+      (channel) => channel.projectId === "default",
     )
-    const coordinator = own?.coordinatorConversationId
+    const coordinator = own?.coordinatorSessionId
     assert.ok(coordinator, "ada's Conversations channel names a coordinator")
-    await ada.conversation.create({
-      conversationId: coordinator,
+    await newChat(ada, {
+      sessionId: coordinator,
       agent: agents.codex.kind,
     })
-    const loose = await ada.conversation.create({ agent: agents.codex.kind })
+    const loose = await newChat(ada, { agent: agents.codex.kind })
     const move = (
       conversationId: string,
       to: typeof team | { kind: "person"; id: string },
       tag: string,
-    ) => ada.channels.transfer({ requestId: `${tag}-${seed}`, conversationId, to })
+    ) =>
+      ada.organization.setOwner(
+        { sessionId: conversationId, to },
+        { requestId: `${tag}-${seed}` },
+      )
     assert.equal(
       await refused(move(coordinator, team, "coordinator"), channelRefusal),
       "invalid_request",
     )
-    const given = await move(loose.conversationId, team, "loose")
+    const given = await move(loose.sessionId, team, "loose")
     assert.deepEqual(
       given.to,
       team,
@@ -47,19 +52,23 @@ export default story(
     )
     assert.equal(
       await refused(
-        owner.groups.delete((await owner.groups.list()).revision, groupId),
+        owner.organization.deleteGroup({
+          ifRevision: (await owner.organization.listGroups()).revision,
+          groupId,
+        }),
         groupRefusal,
       ),
       "group_owns_resources",
     )
-    await move(
-      loose.conversationId,
-      { kind: "person", id: people.ada.principalId },
-      "back",
-    )
-    await owner.groups.delete((await owner.groups.list()).revision, groupId)
+    await move(loose.sessionId, { kind: "person", id: people.ada.principalId }, "back")
+    await owner.organization.deleteGroup({
+      ifRevision: (await owner.organization.listGroups()).revision,
+      groupId,
+    })
     assert.ok(
-      !(await owner.groups.list()).groups.some((group) => group.id === groupId),
+      !(await owner.organization.listGroups()).items.some(
+        (group) => group.groupId === groupId,
+      ),
       "with the ordinary conversation back, the team owns nothing: the coordinator never moved",
     )
   },

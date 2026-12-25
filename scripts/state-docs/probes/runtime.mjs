@@ -110,6 +110,23 @@ export const probes = [
       ),
   },
   {
+    document: "client-connection",
+    name: "Give up a gateway after two silent steps",
+    expectedRules: ["AnsweringGatewayIsKept"],
+    mutate: (spec) => replaceExactlyOnce(spec, "AnswerWithin == 3", "AnswerWithin == 2"),
+  },
+  {
+    document: "client-connection",
+    name: "Stay connected a step longer than allowed",
+    expectedRules: ["SilenceEndsTheConnection"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "asked /\\ quiet + 1 = AnswerWithin",
+        "asked /\\ quiet = AnswerWithin",
+      ),
+  },
+  {
     document: "client-commands",
     name: "Settle a new wire request with an old reply",
     expectedRules: ["ReplyNeedsCurrentWire"],
@@ -129,6 +146,17 @@ export const probes = [
         spec,
         'Register == phase = "Opening" /\\ grant /\\ phase\' = "Open" /\\ UNCHANGED <<grant, listed, physicalReleased>>',
         'Register == phase = "Opening" /\\ phase\' = "Open" /\\ UNCHANGED <<grant, listed, physicalReleased>>',
+      ),
+  },
+  {
+    document: "mcp-sessions",
+    name: "Revoke a grant and leave its open session",
+    expectedRules: ["NoOpenAfterRevoke"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'phase\' = (IF phase = "Opening" THEN "Opening" ELSE "Closed")',
+        "phase' = phase",
       ),
   },
   {
@@ -275,17 +303,6 @@ export const probes = [
       ),
   },
   {
-    document: "client-subscriptions",
-    name: "Admit the next abandoned-target subscription before cleanup",
-    expectedRules: ["AbortedOpenClosedBeforeNext"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        'NextOpen == phase = "Closed" /\\ closeDone /\\ nextSent\' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>',
-        "NextOpen == TRUE /\\ nextSent' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>",
-      ),
-  },
-  {
     document: "client-event-registration",
     name: "Let an old unsubscribe remove a replacement registration",
     expectedRules: ["ReplacementSurvivesOldHandle"],
@@ -347,8 +364,34 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
-        'AdmitSuccessor == phase = "Settled" /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed',
+        'AdmitSuccessor == phase = "Settled" /\\ Read # "Finished"',
+      ),
+  },
+  {
+    document: "sdk-stop-recovery",
+    name: "Read a finished turn without a result as cut off",
+    expectedRules: ["FinishedTurnNeverRunsAgain"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        replaceExactlyOnce(
+          spec,
+          'cause \\notin Stops /\\ saved = "Nothing"',
+          'cause \\notin Stops /\\ saved # "Result"',
+        ),
+        '/\\ (cause \\in Reported => saved # "Outcome") ',
+        "",
+      ),
+  },
+  {
+    document: "sdk-stop-recovery",
+    name: "Settle only a turn that has no result",
+    expectedRules: ["NoTurnIsLeftWithoutAnEnding"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'SaveSourceEdge == phase = "Unfinished" /\\ (cause \\in Reported => saved # "Outcome")',
+        'SaveSourceEdge == phase = "Unfinished" /\\ saved # "Result"',
       ),
   },
   {
@@ -358,8 +401,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed /\\ ~declined',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed',
       ),
   },
 ]

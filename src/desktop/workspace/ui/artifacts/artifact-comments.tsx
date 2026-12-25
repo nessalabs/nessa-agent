@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"
@@ -23,6 +23,7 @@ import type { PendingComment } from "../../model/artifact-comment-pending"
 export interface CommentDraft {
   readonly quote?: string
   readonly anchor?: ArtifactAnchor
+  readonly version?: number
   readonly ask?: boolean
   readonly thread?: string
 }
@@ -30,6 +31,7 @@ export interface CommentDraft {
 export interface CommentPost {
   readonly text: string
   readonly anchor?: ArtifactAnchor
+  readonly version?: number
   readonly quote?: string
   readonly ask: boolean
   readonly replyTo?: string
@@ -50,7 +52,7 @@ export function CommentsRail({
   onResolve,
   quotable,
   offered,
-  askable,
+  asksOffered,
   pending,
   resolveRefusal,
 }: {
@@ -70,11 +72,12 @@ export function CommentsRail({
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
   offered: boolean
-  askable: boolean
+  asksOffered: boolean
 }) {
   const [text, setText] = useState("")
   const [context, setContext] = useState<CommentDraft | undefined>(draft)
-  const [ask, setAsk] = useState(draft?.ask ?? false)
+  const [askChosen, setAsk] = useState(draft?.ask ?? false)
+  const ask = askChosen && asksOffered
   const [replyTo, setReplyTo] = useState<ArtifactComment>()
   const [refused, setRefused] = useState<ArtifactRefusal>()
   const [sending, setSending] = useState(false)
@@ -128,6 +131,7 @@ export function CommentsRail({
       ask,
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
+      ...(context?.version !== undefined && !replyTo ? { version: context.version } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
     setSending(false)
@@ -192,7 +196,7 @@ export function CommentsRail({
             <p className="artifact-comments-empty">
               {quotable
                 ? "Select text to comment on it."
-                : askable
+                : asksOffered
                   ? "Ask the agent to change this page."
                   : "No comments yet."}
             </p>
@@ -331,7 +335,7 @@ export function CommentsRail({
               onChange={(event) => {
                 const typed = event.target.value
                 if (
-                  askable &&
+                  asksOffered &&
                   !ask &&
                   namesAgent(typed, agent) &&
                   !namesAgent(text, agent)
@@ -347,7 +351,7 @@ export function CommentsRail({
               }}
             />
             <div className="artifact-composer-row">
-              {askable ? (
+              {asksOffered ? (
                 <button
                   type="button"
                   className="artifact-ask-chip"
@@ -463,12 +467,12 @@ const SELECTION_ACTIONS_PILL = { roomAbove: 48, halfWidth: 110 }
 
 export function SelectionActions({
   surface,
-  askable,
   onComment,
+  asksOffered,
 }: {
   surface: RefObject<HTMLElement | null>
-  askable: boolean
   onComment: (draft: CommentDraft) => void
+  asksOffered: boolean
 }) {
   const [place, setPlace] = useState<{
     quote: string
@@ -533,7 +537,7 @@ export function SelectionActions({
         <MessageSquare />
         Comment
       </button>
-      {askable ? (
+      {asksOffered ? (
         <>
           <span aria-hidden="true" />
           <button

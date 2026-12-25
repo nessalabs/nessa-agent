@@ -74,7 +74,7 @@ export default story(
       )
       assert.ok(parked)
 
-      await client.conversation.read(conversationId)
+      await client.sessions.get({ sessionId: conversationId })
       const parkedAgain = await waitFor(
         async () => (await followedView(client, conversationId, abort)).lease,
         (lease) =>

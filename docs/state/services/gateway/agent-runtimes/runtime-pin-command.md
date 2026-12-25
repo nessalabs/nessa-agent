@@ -10,10 +10,10 @@ summary: "An admin pins the file an agent's own program is. The path is
   still starts the generation, so what is published follows what is stored."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway/src/product/agent_runtime.rs
-  - crates/nessa-gateway/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs
-  - crates/nessa-gateway/src/agents/application/runtime_commands.rs
+  - crates/nessa-gateway-machines/src/agent_programs/mod.rs
+  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/application/runtime_commands.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RuntimePinCommand.tla
@@ -102,7 +102,7 @@ stateDiagram-v2
 
 ## Re-check budget
 
-`agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
+`agents.checkRuntimes` is a command under `agents.manage`. A managed gateway
 refuses it first. A request id the same principal used among the gateway's
 last `x-recheckBudget.remembered` Re-checks answers that Re-check's generations again (the same agent) or
 `request_reused` (another), and spends nothing. Each gateway then accepts
@@ -111,7 +111,7 @@ monotonic clock (`RecheckCommands`, reading the generated
 `RECHECKS_PER_WINDOW` and `RECHECK_WINDOW_MS`); the next one answers `rate_limited` with `retryAfterMs` (rounded up), spends nothing
 and starts no capture. A Re-check HostRuntimes refuses still counts. The
 ledger lock is not held while HostRuntimes looks again: the request id is
-remembered first, a concurrent duplicate is answered `temporarily_unavailable`,
+remembered first, a concurrent duplicate is answered `busy`,
 and a refused or panicked look forgets the id (a drop guard) so its retry is
 tried again.
 
@@ -129,8 +129,8 @@ Single flight of the capture itself is `HostEnvironment`'s.
 
 ## Status on the wire
 
-`agents.runtimeStatus`, `agents.list` (`runtimes`) and every `agents.listed`
-frame read the one published status. The agents subscription wakes on
+`agents.listRuntimes`, `agents.list` (`runtimes`) and every `agents.follow`
+frame read the one published status. A follow of the agents wakes on
 `HostRuntimes::changes()`, so a window waiting for a Re-check or pin
 generation receives it there.
 

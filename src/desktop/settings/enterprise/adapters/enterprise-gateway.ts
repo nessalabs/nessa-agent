@@ -1,11 +1,11 @@
 import {
   enterpriseRefusal,
-  NessaRpcError,
-  type EnterpriseApi,
+  refusalCode,
+  type ClientGroups,
   type EnterpriseErrorCode,
   type EnterpriseLeaveErrorCode,
-  type OrgPolicyErrorCode,
-} from "@nessa/client"
+  type OrganizationPolicyErrorCode,
+} from "@nessa/client/internal"
 import type { LeaveRefusal, OrgRule, OrgRuleRead, RuleRefusal } from "../model/org-edit"
 import type {
   EnterpriseReadFailure,
@@ -13,9 +13,7 @@ import type {
   EnterpriseStatus,
 } from "../model/enterprise-page"
 
-export interface EnterpriseClient {
-  readonly enterprise: EnterpriseApi
-}
+export type EnterpriseCalls = Pick<ClientGroups, "organization">
 
 export interface EnterpriseGateway {
   status(): Promise<EnterpriseStatus>
@@ -24,32 +22,33 @@ export interface EnterpriseGateway {
   leave(): Promise<void>
 }
 
-const ruleCodes: Readonly<Record<OrgPolicyErrorCode | "forbidden", RuleRefusal>> = {
+const ruleCodes: Readonly<
+  Record<OrganizationPolicyErrorCode | "not_allowed", RuleRefusal>
+> = {
   invalid_request: "failed",
-  revision_conflict: "conflict",
-  org_policy_capacity: "capacity",
-  org_policy_unavailable: "unavailable",
-  forbidden: "forbidden",
+  revision_moved: "conflict",
+  organization_policy_limit_reached: "capacity",
+  unavailable: "unavailable",
+  not_allowed: "not_allowed",
 }
 
 const leaveCodes: Readonly<
-  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "forbidden", LeaveRefusal>
+  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "not_allowed", LeaveRefusal>
 > = {
   enterprise_of_one: "ofOne",
   enterprise_refused: "refused",
   enterprise_publication_too_large: "tooLarge",
-  enterprise_unavailable: "unavailable",
-  enterprise_not_configured: "unavailable",
-  forbidden: "forbidden",
+  unavailable: "unavailable",
+  not_supported: "unavailable",
+  not_allowed: "not_allowed",
 }
 
 function coded<K extends string, T extends string>(
   table: Readonly<Record<K, T>>,
   error: unknown,
 ): T | undefined {
-  return error instanceof NessaRpcError && Object.hasOwn(table, error.code)
-    ? table[error.code as K]
-    : undefined
+  const code = refusalCode(error)
+  return code !== undefined && Object.hasOwn(table, code) ? table[code as K] : undefined
 }
 
 export const ruleFailure = (error: unknown): RuleRefusal =>
@@ -59,8 +58,8 @@ export const leaveFailure = (error: unknown): LeaveRefusal =>
   coded(leaveCodes, error) ?? "failed"
 
 const refusals: Readonly<Record<EnterpriseErrorCode, EnterpriseRefusal>> = {
-  enterprise_not_configured: "notConfigured",
-  enterprise_unavailable: "noView",
+  not_supported: "notConfigured",
+  unavailable: "noView",
 }
 
 export function enterpriseFailure(error: unknown): EnterpriseReadFailure {
@@ -71,21 +70,21 @@ export function enterpriseFailure(error: unknown): EnterpriseReadFailure {
 export function enterpriseGateway({
   connected,
 }: {
-  connected: () => Promise<EnterpriseClient>
+  connected: () => Promise<EnterpriseCalls>
 }): EnterpriseGateway {
   return {
     async status() {
-      const { enterprise } = await connected()
-      const status = await enterprise.status()
+      const { organization } = await connected()
+      const status = await organization.getEnterprise()
       return {
         name: status.name,
         ofOne: status.ofOne,
         role: status.role,
-        organizations: status.organizations.map((organization) => ({
-          organizationId: organization.organizationId,
-          name: organization.name,
-          state: organization.state,
-          yours: organization.yours,
+        organizations: status.organizations.map((each) => ({
+          organizationId: each.organizationId,
+          name: each.name,
+          state: each.state,
+          yours: each.yours,
         })),
         complete: status.complete,
         view: {
@@ -96,8 +95,8 @@ export function enterpriseGateway({
       }
     },
     async rule() {
-      const { enterprise } = await connected()
-      const read = await enterprise.policy()
+      const { organization } = await connected()
+      const read = await organization.getPolicy()
       return {
         revision: read.revision,
         chosen: read.chosen,
@@ -109,9 +108,9 @@ export function enterpriseGateway({
       }
     },
     async setRule(revision, rule) {
-      const { enterprise } = await connected()
-      const saved = await enterprise.setPolicy({
-        revision,
+      const { organization } = await connected()
+      const saved = await organization.setPolicy({
+        ifRevision: revision,
         rule: {
           directory: rule.listed ? "listed" : "hidden",
           sharingOut: rule.sharingOut,
@@ -121,8 +120,8 @@ export function enterpriseGateway({
       return saved.revision
     },
     async leave() {
-      const { enterprise } = await connected()
-      await enterprise.leave()
+      const { organization } = await connected()
+      await organization.leaveEnterprise()
     },
   }
 }

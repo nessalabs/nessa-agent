@@ -1,11 +1,11 @@
 {
-  "SessionChallenge": {
+  "ConnectionChallenge": {
     "minVersion": 1,
     "maxVersion": 1,
     "nonce": "fixture-nonce",
-    "expiresAt": 200
+    "expiresAtSeconds": 200
   },
-  "SessionAuthenticateParams": {
+  "ConnectionAuthenticateParams": {
     "minVersion": 1,
     "maxVersion": 1,
     "nonce": "fixture-nonce",
@@ -18,7 +18,7 @@
       "instance": "fixture-window"
     }
   },
-  "ProductSessionReady": {
+  "ConnectionReady": {
     "version": 1,
     "gatewayId": "gateway",
     "buildVersion": "0.2.1",
@@ -27,41 +27,44 @@
     "membershipId": "member",
     "credentialId": "owner-credential",
     "audienceId": "gateway",
-    "expiresAt": 200,
+    "expiresAtSeconds": 200,
     "grants": [],
     "complete": true,
-    "methods": ["server.health"]
+    "methods": ["gateway.getHealth"]
   },
-  "CredentialRevokeParams": {
+  "CredentialsRevokeParams": {
     "requestId": "revoke-1",
     "credentialId": "reader-1"
   },
-  "CredentialListParams": {},
-  "BrowserLoginCodeResult": {
+  "CredentialsListParams": {},
+  "CredentialsCreateLoginCodeResult": {
     "code": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "credentialId": "browser-1",
-    "expiresAt": 320
+    "expiresAtSeconds": 320
   },
-  "SessionTermination": {
+  "ConnectionEnded": {
     "code": "gateway_overloaded",
     "retryable": true,
     "retryAfterMs": 1500
   },
-  "ConversationCreateParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsCreateParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "create"
   },
-  "ConversationSendParams": {
-    "expectedAskId": "0123456789abcdef0123456789abcdef",
-    "expectedSelection": { "agent": "claude", "model": "claude-haiku-4-5-20251001" },
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionSendParams": {
+    "ifAskId": "0123456789abcdef0123456789abcdef",
+    "ifSelection": {
+      "agent": "claude",
+      "model": "claude-haiku-4-5-20251001"
+    },
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "send",
-    "executionId": "execution",
+    "turnId": "execution",
     "text": "Hello",
     "attachments": [
       {
         "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-        "mimeType": "image/png",
+        "mediaType": "image/png",
         "size": 1
       }
     ],
@@ -71,29 +74,29 @@
       }
     ]
   },
-  "AttachmentBeginParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "AttachmentsBeginUploadParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "attach",
     "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    "mimeType": "image/png",
+    "mediaType": "image/png",
     "size": 1
   },
-  "AttachmentBeginResult": {
+  "AttachmentsBeginUploadResult": {
     "requestId": "attach",
     "state": "upload_required",
     "ticket": "0000000000000000000000000000000000000000000000000000000000000000",
     "expiresAtMs": 1,
     "digest": null,
-    "mimeType": null,
+    "mediaType": null,
     "size": null
   },
-  "ConversationView": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionView": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "revision": "1",
     "serverNowMs": 1700000000000,
     "messages": [
       {
-        "executionId": "execution-1",
+        "turnId": "execution-1",
         "turn": 0,
         "userText": "Prepare a deployment",
         "attachments": [],
@@ -121,7 +124,7 @@
         "elicitationForwarding": "unknown",
         "preToolPolicy": "unsupported_not_implemented",
         "policyEndTurn": "unsupported",
-        "policyCloseSession": "unsupported",
+        "policyCloseAgentSession": "unsupported",
         "incomingElicitation": "supported_with_correlated_round_trip"
       }
     },
@@ -136,18 +139,21 @@
       {
         "artifactId": "0123456789abcdef0123456789abcdef",
         "version": 1,
-        "source": { "kind": "lease", "lease": "lease-1" },
+        "source": {
+          "kind": "lease",
+          "lease": "lease-1"
+        },
         "actor": {
           "kind": "agent",
           "person": "owner",
           "surface": "panel",
-          "executionId": "run-1"
+          "turnId": "run-1"
         },
-        "recordedAt": 1700000000000,
-        "executionId": "run-1",
+        "recordedAtMs": 1700000000000,
+        "turnId": "run-1",
         "name": "itinerary.pdf",
         "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-        "mimeType": "application/pdf",
+        "mediaType": "application/pdf",
         "size": 2048
       }
     ],
@@ -155,7 +161,7 @@
     "unreadable": [
       {
         "id": "12",
-        "afterExecutionId": "run-0"
+        "afterTurnId": "run-0"
       }
     ],
     "unreadableTruncated": false,
@@ -166,8 +172,8 @@
         "acceptedAtMs": 1700000000000,
         "delivery": "next_turn",
         "deliveryState": "assigned",
-        "executionId": "run-1",
-        "afterExecutionId": "run-0",
+        "turnId": "run-1",
+        "afterTurnId": "run-0",
         "author": {
           "kind": "grant",
           "surface": "phone"
@@ -179,7 +185,7 @@
         "handoffId": "0c1e2d3f4a5b2f1d1c1e3b7a4c7e9a51",
         "kind": "switch",
         "atMs": 1700000000500,
-        "afterExecutionId": "run-1",
+        "afterTurnId": "run-1",
         "from": {
           "agent": "claude",
           "model": "claude-sonnet-5"
@@ -193,7 +199,7 @@
     "title": "Flights to Lisbon",
     "questions": [
       {
-        "question": "0123456789abcdef0123456789abcdef",
+        "questionSetId": "0123456789abcdef0123456789abcdef",
         "message": "Which environment should I deploy to?"
       }
     ],
@@ -205,6 +211,7 @@
         "description": "The provider requests approval where its native policy requires it."
       }
     ],
+    "agent": "claude",
     "model": "claude-sonnet-5",
     "runtime": {
       "agent": "claude",
@@ -216,32 +223,32 @@
       "workspace": "/tmp"
     }
   },
-  "ConversationPeekResult": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
-    "executionId": null
+  "SessionsGetActiveTurnResult": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": null
   },
-  "ConversationPartPosition": {
+  "SessionPartPosition": {
     "part": 2,
     "byte": 120
   },
-  "ConversationPoint": {
-    "executionId": "execution-1",
+  "SessionPoint": {
+    "turnId": "execution-1",
     "at": {
       "part": 0,
       "byte": 0
     }
   },
-  "ConversationReadEarlierParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsGetEarlierParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "before": {
-      "executionId": "execution-2"
+      "turnId": "execution-2"
     }
   },
-  "ConversationEarlier": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionEarlier": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "messages": [
       {
-        "executionId": "execution-1",
+        "turnId": "execution-1",
         "turn": 0,
         "userText": "Prepare a deployment",
         "attachments": [],
@@ -255,29 +262,29 @@
     "more": false,
     "truncated": false
   },
-  "ConversationReadParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001"
+  "SessionsGetParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001"
   },
-  "ConversationListParams": {
+  "SessionsListParams": {
     "archived": true
   },
-  "ConversationArchiveParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsArchiveParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "archive-1"
   },
-  "ConversationRenameParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsRenameParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "rename-1",
     "title": "Lisbon in May"
   },
-  "ConversationDeleteParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsDeleteParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "delete-1"
   },
-  "ConversationListResult": {
-    "conversations": [
+  "SessionsListResult": {
+    "items": [
       {
-        "conversationId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "00000000-0000-4000-8000-000000000001",
         "title": "Flights to Lisbon",
         "preview": "Done. Confirmation K7Q2PX is in your inbox.",
         "createdAtMs": 1790200000000,
@@ -286,7 +293,7 @@
         "archived": false
       },
       {
-        "conversationId": "00000000-0000-4000-8000-000000000002",
+        "sessionId": "00000000-0000-4000-8000-000000000002",
         "title": null,
         "preview": null,
         "createdAtMs": 1790100000000,
@@ -304,82 +311,82 @@
     "complete": true,
     "serverNowMs": 1790100200000
   },
-  "ConversationRemoveParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "TurnsRemoveParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "executionId": "execution"
+    "turnId": "execution"
   },
-  "ConversationStopParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "TurnsStopParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "executionId": "execution"
+    "turnId": "execution"
   },
-  "ConversationCommandReceipt": {
+  "SessionCommandReceipt": {
     "requestId": "action",
     "stage": "settled",
     "outcome": "cancelled"
   },
-  "ConversationReceiptParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
-    "requestId": "action",
+  "SessionsGetReceiptParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "ofRequestId": "action",
     "operation": "stop",
-    "executionId": "execution"
+    "turnId": "execution"
   },
-  "ConversationReceiptResult": {
+  "SessionsGetReceiptResult": {
     "found": true,
-    "requestId": "action",
+    "ofRequestId": "action",
     "stage": "attempted"
   },
-  "ConversationAnswerParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "ReviewsAnswerParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "executionId": "execution",
-    "review": "0123456789abcdef0123456789abcdef",
+    "turnId": "execution",
+    "reviewId": "0123456789abcdef0123456789abcdef",
     "permissionId": "permission",
     "optionId": "allow"
   },
-  "ConversationCancelParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "ReviewsCancelParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "executionId": "execution",
-    "review": "0123456789abcdef0123456789abcdef",
+    "turnId": "execution",
+    "reviewId": "0123456789abcdef0123456789abcdef",
     "permissionId": "permission",
     "reason": "User withdrew this review"
   },
-  "ConversationCloseParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsCloseParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action"
   },
-  "ConversationReceipt": {
-    "executionId": "execution",
+  "SessionReceipt": {
+    "turnId": "execution",
     "disposition": "queued"
   },
-  "ConversationMutationResult": {
+  "SessionMutationResult": {
     "requestId": "action",
     "applied": true
   },
-  "ConversationReorderParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsReorderTurnsParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "reorder-1",
-    "executionIds": ["execution-2", "execution-1"]
+    "turnIds": ["execution-2", "execution-1"]
   },
-  "ConversationReorderResult": {
+  "SessionsReorderTurnsResult": {
     "requestId": "reorder-1",
     "outcome": "applied"
   },
-  "ConversationSharesCursor": {
+  "SessionSharesCursor": {
     "grantedAtMs": 1,
     "credentialId": "phone"
   },
-  "ConversationSharesParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
-    "pageSize": 8,
-    "cursor": {
+  "GrantsListParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "limit": 8,
+    "after": {
       "grantedAtMs": 1,
       "credentialId": "phone"
     }
   },
-  "ConversationSharesResult": {
+  "GrantsListResult": {
     "items": [
       {
         "credentialId": "phone",
@@ -387,21 +394,21 @@
         "policy": {
           "preset": "read_only_tools"
         },
-        "policyRevision": 1,
+        "revision": 1,
         "grantedAtMs": 1
       }
     ],
     "changeRevision": 1,
-    "cursor": {
+    "next": {
       "grantedAtMs": 1,
       "credentialId": "phone"
     }
   },
-  "ConversationAnswerQuestionParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "QuestionsAnswerParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "executionId": "execution",
-    "question": "0123456789abcdef0123456789abcdef",
+    "turnId": "execution",
+    "questionSetId": "0123456789abcdef0123456789abcdef",
     "questionId": "1",
     "choices": [
       {
@@ -412,7 +419,7 @@
     ]
   },
   "AgentsListResult": {
-    "agents": [
+    "items": [
       {
         "agent": "claude",
         "launchSource": "default",
@@ -479,21 +486,21 @@
     "snapshotId": 1,
     "gatewayEpoch": "0123456789abcdef0123456789abcdef"
   },
-  "ConversationSetApprovalModeParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsSetApprovalModeParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "mode-1",
     "mode": "ask"
   },
-  "ConversationSetApprovalModeResult": {
+  "SessionsSetApprovalModeResult": {
     "requestId": "mode-1",
     "mode": "ask"
   },
-  "ConversationRecordsHeadParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsGetRecordsHeadParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "accessEpoch": "3",
     "receiverId": "receiver"
   },
-  "ConversationRecordsHeadResult": {
+  "SessionsGetRecordsHeadResult": {
     "scope": {
       "receiver": "receiver",
       "origin": "gateway",
@@ -504,8 +511,8 @@
     },
     "head": "1"
   },
-  "ConversationRecordsPageParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsListRecordsParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "accessEpoch": "3",
     "request": {
       "scope": {
@@ -523,7 +530,7 @@
       "maxRecordBytes": 65546
     }
   },
-  "ConversationRecordsPageResult": {
+  "SessionsListRecordsResult": {
     "request": {
       "scope": {
         "receiver": "receiver",
@@ -539,7 +546,7 @@
       "maxPayloadBytes": 65546,
       "maxRecordBytes": 65546
     },
-    "records": [
+    "items": [
       {
         "position": "1",
         "id": "record-1",
@@ -547,11 +554,11 @@
       }
     ]
   },
-  "McpCallToolParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "McpAppsCallToolParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "app": {
-      "executionId": "execution",
+    "mountId": {
+      "turnId": "execution",
       "toolId": "tool",
       "instanceId": "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"
     },
@@ -559,23 +566,23 @@
     "tool": "delete_rows",
     "argumentsJson": "{\"id\":1}"
   },
-  "McpCallToolResult": {
+  "McpAppsCallToolResult": {
     "resultJson": "{\"content\":[{\"type\":\"text\",\"text\":\"deleted\"}],\"isError\":false}"
   },
-  "McpReadResourceParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "McpAppsGetResourceParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "app": {
-      "executionId": "execution",
+    "mountId": {
+      "turnId": "execution",
       "toolId": "tool",
       "instanceId": "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"
     },
     "server": "charts",
     "uri": "ui://charts/view.html"
   },
-  "McpReadResourceResult": {
+  "McpAppsGetResourceResult": {
     "uri": "ui://charts/view.html",
-    "mimeType": "text/html;profile=mcp-app",
+    "mediaType": "text/html;profile=mcp-app",
     "size": 42,
     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
     "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -594,34 +601,34 @@
     },
     "prefersBorder": true
   },
-  "McpReleaseAppParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "McpAppsReleaseParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "app": {
-      "executionId": "execution",
+    "mountId": {
+      "turnId": "execution",
       "toolId": "tool",
       "instanceId": "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"
     }
   },
-  "McpSendMessageParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "McpAppsSendMessageParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "app": {
-      "executionId": "execution",
+    "mountId": {
+      "turnId": "execution",
       "toolId": "tool",
       "instanceId": "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"
     },
     "server": "charts",
     "text": "Plot May next to April"
   },
-  "McpSendMessageResult": {
-    "executionId": "app-0123456789abcdef0123456789abcdef"
+  "McpAppsSendMessageResult": {
+    "turnId": "app-0123456789abcdef0123456789abcdef"
   },
-  "McpUpdateModelContextParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "McpAppsSetModelContextParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "action",
-    "app": {
-      "executionId": "execution",
+    "mountId": {
+      "turnId": "execution",
       "toolId": "tool",
       "instanceId": "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"
     },
@@ -630,13 +637,17 @@
     "structuredContentJson": "{\"month\":4,\"week\":2}"
   },
   "AgentRuntimeCommandErrorCode": "rate_limited",
-  "AgentExecutableInvalidDetails": { "reason": "not_executable" },
-  "AgentRuntimeRateLimitedDetails": { "retryAfterMs": 9000 },
+  "AgentExecutableInvalidDetails": {
+    "reason": "not_executable"
+  },
+  "AgentRuntimeRateLimitedDetails": {
+    "retryAfterMs": 9000
+  },
   "McpRemoteErrorDetails": {
     "code": -32602,
     "message": "Invalid params"
   },
-  "PhoneEndpointParams": {},
+  "PhonesGetEndpointParams": {},
   "PhoneOwnerSource": {
     "ownerId": "owner",
     "organizationId": "organization",
@@ -649,21 +660,70 @@
     "class": "gateway-owner-conversation-read-write",
     "grants": [
       {
-        "action": "conversation.read",
+        "action": "sessions.history",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
         }
       },
       {
-        "action": "conversation.write",
+        "action": "agents.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
         }
       },
       {
-        "action": "server.read",
+        "action": "artifacts.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "artifacts.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "issues.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "issues.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "machines.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "projects.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "sessions.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "sessions.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
@@ -689,21 +749,70 @@
       "class": "gateway-owner-conversation-read-write",
       "grants": [
         {
-          "action": "conversation.read",
+          "action": "sessions.history",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
           }
         },
         {
-          "action": "conversation.write",
+          "action": "agents.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
           }
         },
         {
-          "action": "server.read",
+          "action": "artifacts.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "artifacts.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "issues.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "issues.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "machines.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "projects.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "sessions.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "sessions.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -732,21 +841,70 @@
         "class": "gateway-owner-conversation-read-write",
         "grants": [
           {
-            "action": "conversation.read",
+            "action": "sessions.history",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
             }
           },
           {
-            "action": "conversation.write",
+            "action": "agents.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
             }
           },
           {
-            "action": "server.read",
+            "action": "artifacts.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "artifacts.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "issues.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "issues.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "machines.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "projects.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "sessions.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "sessions.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -760,7 +918,7 @@
       2, 2, 2, 2
     ]
   },
-  "PhoneAuthorizeParams": {
+  "PhonesAuthorizeParams": {
     "original": {
       "requestId": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
       "discovery": {
@@ -781,21 +939,70 @@
           "class": "gateway-owner-conversation-read-write",
           "grants": [
             {
-              "action": "conversation.read",
+              "action": "sessions.history",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
               }
             },
             {
-              "action": "conversation.write",
+              "action": "agents.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
               }
             },
             {
-              "action": "server.read",
+              "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "artifacts.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "machines.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "projects.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -815,8 +1022,8 @@
       3, 3, 3, 3, 3, 3, 3, 3
     ]
   },
-  "PhoneStatusParams": {
-    "requestId": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  "PhonesGetAuthorizationParams": {
+    "ofRequestId": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     "originalDigest": [
       4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
       4, 4, 4, 4
@@ -843,21 +1050,70 @@
           "class": "gateway-owner-conversation-read-write",
           "grants": [
             {
-              "action": "conversation.read",
+              "action": "sessions.history",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
               }
             },
             {
-              "action": "conversation.write",
+              "action": "agents.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
               }
             },
             {
-              "action": "server.read",
+              "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "artifacts.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "machines.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "projects.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -888,90 +1144,34 @@
     },
     "cleanupPending": false
   },
-  "ConversationSubscribeEventsParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+  "SessionsFollowParams": {
+    "followId": "f1",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "kinds": ["turn.ended"]
   },
-  "ConversationEvent": {
+  "SessionEvent": {
     "id": "ended",
-    "cursor": "ended",
     "kind": "turn.ended",
-    "executionId": "turn",
+    "turnId": "turn",
     "status": "settled",
     "outcome": "completed"
   },
-  "ConversationEvents": {
-    "subscriptionId": "1",
-    "cursor": "7",
-    "events": [
-      {
-        "id": "1",
-        "cursor": "1",
-        "kind": "turn.accepted",
-        "executionId": "turn",
-        "status": "accepted"
-      },
-      {
-        "id": "2",
-        "cursor": "2",
-        "kind": "turn.started",
-        "executionId": "turn",
-        "status": "running"
-      },
-      {
-        "id": "3",
-        "cursor": "3",
-        "kind": "turn.ended",
-        "executionId": "turn",
-        "status": "settled",
-        "outcome": "completed"
-      },
-      {
-        "id": "4",
-        "cursor": "4",
-        "kind": "tool.updated",
-        "executionId": "turn",
-        "toolId": "tool"
-      },
-      {
-        "id": "5",
-        "cursor": "5",
-        "kind": "state.changed",
-        "status": "opened"
-      },
-      {
-        "id": "6",
-        "cursor": "6",
-        "kind": "state.changed",
-        "executionId": "turn",
-        "status": "waiting_permission"
-      },
-      {
-        "id": "7",
-        "cursor": "7",
-        "kind": "state.changed",
-        "executionId": "turn",
-        "status": "settlement_updated",
-        "outcome": "failed"
-      }
-    ]
-  },
-  "ConversationExpectedSelection": {
+  "SessionExpectedSelection": {
     "agent": "claude",
     "model": "claude-haiku-4-5-20251001"
   },
-  "ConversationSwitchAgentResult": {
+  "SessionsSetAgentResult": {
     "requestId": "switch",
     "applied": true,
     "approvalMode": "ask"
   },
-  "ConversationSetModelParams": {
+  "SessionsSetModelParams": {
     "agent": "claude",
-    "conversationId": "00000000-0000-4000-8000-000000000001",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "mode-1",
     "model": "claude-haiku-4-5-20251001"
   },
-  "ConversationSetModelResult": {
+  "SessionsSetModelResult": {
     "requestId": "mode-1",
     "model": "claude-haiku-4-5-20251001",
     "approvalMode": "ask",
@@ -983,29 +1183,29 @@
     "requestedModel": "claude-haiku-4-5-20251001",
     "status": "changing"
   },
-  "ConversationPermissionReviewParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
-    "review": "0123456789abcdef0123456789abcdef",
+  "ReviewsReadParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "reviewId": "0123456789abcdef0123456789abcdef",
     "offset": 32768,
     "maxBytes": 32768
   },
-  "ConversationPermissionReviewResult": {
+  "ReviewsReadResult": {
     "offset": 32768,
     "totalBytes": 32770,
     "data": "e30="
   },
-  "ConversationQuestionReviewParams": {
-    "conversationId": "00000000-0000-4000-8000-000000000001",
-    "question": "0123456789abcdef0123456789abcdef",
+  "QuestionsReadParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "questionSetId": "0123456789abcdef0123456789abcdef",
     "offset": 0,
     "maxBytes": 32768
   },
-  "ConversationQuestionReviewResult": {
+  "QuestionsReadResult": {
     "offset": 0,
     "totalBytes": 2,
     "data": "e30="
   },
-  "WorkspacePublishParams": {
+  "WindowPublishParams": {
     "windowId": "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6",
     "revision": 3,
     "window": {
@@ -1038,8 +1238,8 @@
               "heightPercent": 100,
               "focused": true,
               "item": {
-                "kind": "conversation",
-                "conversationId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
+                "kind": "session",
+                "sessionId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
               }
             }
           ]
@@ -1063,44 +1263,44 @@
       ]
     }
   },
-  "WorkspacePublishResult": {
+  "WindowPublishResult": {
     "revision": 3,
     "applied": true
   },
-  "WorkspaceCommand": {
+  "WindowAsk": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "commandId": 7,
     "action": {
-      "kind": "open_conversation",
-      "conversationId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6",
+      "kind": "open_session",
+      "sessionId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6",
       "place": "beside"
     }
   },
-  "WorkspaceAnswerParams": {
+  "WindowAnswerParams": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "commandId": 7,
     "outcome": "applied",
     "revision": 4
   },
-  "WorkspaceAnswerResult": {
+  "WindowAnswerResult": {
     "settled": true
   },
-  "WorkspaceArrangeParams": {
+  "WindowArrangeParams": {
     "action": {
       "kind": "panel",
       "open": true
     }
   },
-  "WorkspaceClosePaneParams": {
+  "WindowClosePaneParams": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
-    "conversationId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
+    "sessionId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
   },
   "WorkspaceControlResult": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "revision": 4,
     "changed": true
   },
-  "IssueReadResult": {
+  "IssuesGetResult": {
     "issue": {
       "issueId": "iss_0123456789abcdef0123456789abcdef",
       "number": 7,
@@ -1120,20 +1320,20 @@
         "kind": "person",
         "id": "person"
       },
-      "createdAt": 10,
-      "updatedAt": 20,
-      "version": 3,
+      "createdAtMs": 10,
+      "updatedAtMs": 20,
+      "revision": 3,
       "changeSeq": 12,
       "helpers": [],
       "childCount": 2,
       "doneChildren": 1,
       "entryCount": 5,
-      "lastEntryAt": 18
+      "lastEntryAtMs": 18
     },
     "entries": [
       {
         "entryId": "ent_0123456789abcdef0123456789abcdef",
-        "at": 20,
+        "atMs": 20,
         "author": {
           "kind": "person",
           "id": "person"
@@ -1148,10 +1348,10 @@
     ],
     "moreEntries": false
   },
-  "ChangesReadParams": {
-    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
+  "ChangesListParams": {
+    "sessionId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
   },
-  "ChangesReadResult": {
+  "ChangesListResult": {
     "state": "ready",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "root": "/Users/ada/src/nessa",
@@ -1161,7 +1361,7 @@
       "baseRef": "refs/remotes/origin/HEAD",
       "baseCommit": "1111111111111111111111111111111111111111"
     },
-    "files": [
+    "items": [
       {
         "path": "crates/a.rs",
         "oldPath": null,
@@ -1193,8 +1393,8 @@
     },
     "truncated": false
   },
-  "ChangesFileParams": {
-    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
+  "ChangesReadFileParams": {
+    "sessionId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "path": "crates/a.rs",
     "side": "old",
@@ -1203,16 +1403,16 @@
     "offset": 0,
     "maxBytes": 32768
   },
-  "ChangesFileResult": {
+  "ChangesReadFileResult": {
     "state": "ready",
     "size": 10,
     "offset": 0,
     "data": "Zm4gYSgpIHt9Cg=="
   },
-  "ChangesGuideReadParams": {
-    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
+  "ChangesGetGuideParams": {
+    "sessionId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
   },
-  "ChangesGuideReadResult": {
+  "ChangesGetGuideResult": {
     "root": "/Users/ada/src/nessa",
     "guide": {
       "overview": {
@@ -1304,9 +1504,9 @@
     },
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
-  "ChangesGuideSetParams": {
-    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
-    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ChangesSetGuideParams": {
+    "sessionId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
+    "ifVersion": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "guide": {
       "overview": {
         "title": "Show the change beside the chat",
@@ -1396,12 +1596,12 @@
       }
     }
   },
-  "ChangesGuideSetResult": {
+  "ChangesSetGuideResult": {
     "root": "/Users/ada/src/nessa",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
-  "AgentsRuntimeStatusResult": {
-    "agents": [
+  "AgentsListRuntimesResult": {
+    "items": [
       {
         "agent": "claude",
         "state": "outdated",
@@ -1417,11 +1617,11 @@
     "snapshotId": 1,
     "gatewayEpoch": "0123456789abcdef0123456789abcdef"
   },
-  "AgentsRecheckRuntimesParams": {
+  "AgentsCheckRuntimesParams": {
     "agent": "claude",
     "requestId": "recheck-1"
   },
-  "AgentsRecheckRuntimesResult": {
+  "AgentsCheckRuntimesResult": {
     "generations": [
       {
         "agent": "claude",

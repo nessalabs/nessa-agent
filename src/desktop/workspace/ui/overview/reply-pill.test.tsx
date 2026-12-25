@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client"
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"

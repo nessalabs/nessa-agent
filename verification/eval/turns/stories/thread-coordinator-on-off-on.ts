@@ -24,7 +24,7 @@ export default story(
     const page = window.page
 
     const made = await makeChannel(page, client, { name: "eval-coord-channel" }, abort)
-    const coordinatorId = made.coordinatorConversationId
+    const coordinatorId = made.coordinatorSessionId
     assert.ok(typeof coordinatorId === "string")
 
     const startRow = page.locator(
@@ -102,10 +102,10 @@ export default story(
       "the ordinary thread turn to complete",
     )
     assert.equal(threadTurn.turn.status, "completed")
-    const summary = (await client.conversation.list({})).conversations.find(
-      (each) => each.conversationId === threadId,
+    const summary = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === threadId,
     )
-    assert.equal(summary?.channelId, made.channelId)
+    assert.equal(summary?.projectId, made.projectId)
     assert.equal(
       replyText(threadTurn.turn).includes(COORDINATOR_JOB),
       false,

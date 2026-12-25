@@ -43,18 +43,17 @@ use nessa_catalog::{
     application::{CatalogAdmission, CatalogReader},
     infrastructure::baseline,
 };
-use nessa_gateway::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal,
 };
-use nessa_protocol::conversation::{domain::ConversationId, view::ConversationLifecyclePhase};
 use nessa_sdk::{
-    application::agent_execution::providers::{
-        ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource,
-    },
-    domain::agent_execution::prompts::ImageReference,
-    infrastructure::session_storage::InMemoryStorage,
+    prompts::ImageReference,
+    providers::{ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource},
+    session_storage::InMemoryStorage,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationLifecyclePhase;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, RuntimeRefusal, RuntimeState};
 use std::os::unix::fs::PermissionsExt;
 
@@ -267,7 +266,7 @@ fn fixed_agent() -> ConversationAgent {
         execution_audit: Arc::new(AcceptingAudit),
         reserved_output_tokens: 4096,
         readiness: None,
-        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
     }
 }
 
@@ -382,7 +381,7 @@ fn resolver_keyed(
             let rules = root.join("permission-rules");
             nessa_local_storage::create_directory(&rules).unwrap();
             Arc::new(
-                crate::conversation::infrastructure::PermissionMemory::open(
+                nessa_conversation_stores::infrastructure::PermissionMemory::open(
                     &rules.join("permission-rules.sqlite3"),
                     Arc::new(SystemClock),
                 )
@@ -395,7 +394,7 @@ fn resolver_keyed(
             Arc::new(SystemClock),
         ),
         telemetry: nessa_telemetry::Telemetry::off(),
-        agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        agent_clock: Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         team_homes: None,
     })
 }
@@ -418,7 +417,7 @@ fn explicit_opencode(
     config.runtimes.insert(
         AgentId::OPENCODE.name().into(),
         AgentRuntime {
-            command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(command),
+            command: nessa_sdk::providers::ExecutableUseSnapshot::unmanaged(command),
             staged_runtime: Vec::new(),
             args,
             model: model.into(),
@@ -730,7 +729,7 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
 #[tokio::test]
 async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     use crate::conversation::application::{ConversationError, ProviderSessionEraser};
-    use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+    use nessa_sdk::sessions::ExecutionSessionId;
     let root = tempfile::tempdir().unwrap();
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
@@ -753,7 +752,7 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(matches!(
         eraser.erase(session()).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::Start(_))
     ));
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 2);
     eraser.settled().await;
@@ -883,9 +882,8 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
 }
 
 fn fixture_wrapper(root: &Path, name: &str, expected_model: &str) -> PathBuf {
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/opencode_acp_test_handler.py",
-    );
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../nessa-acp/tests/acp/contracts/fixtures/opencode_acp_test_handler.py");
     let wrapper = root.join(name);
     let source = format!(
         r#"#!/usr/bin/env python3
@@ -1083,10 +1081,10 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         Some(root.join("workspace").to_string_lossy().into_owned()),
@@ -1962,8 +1960,8 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::permissions::ActionContext;
 
     let agent = AgentId::CODEX;
     let root = tempfile::tempdir().unwrap();
@@ -1984,7 +1982,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         "currentValue":"global.openai.gpt-6-astra","options":[
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -2317,7 +2315,7 @@ fn kiro_status(root: &Path, body: &str) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\ntouch '{}'\n{body}\n",
+            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\n[ \"$KIRO_NO_AUTO_UPDATE\" = 1 ] || exit 8\ntouch '{}'\n{body}\n",
             asked.display()
         ),
     )
@@ -2571,9 +2569,9 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     publisher.join().unwrap();
 }
 
-fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+fn verified(version: &str) -> nessa_gateway_machines::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
-    nessa_gateway::agents::application::VerifiedVersion {
+    nessa_gateway_machines::agents::application::VerifiedVersion {
         agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
@@ -2646,8 +2644,8 @@ async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_oth
 #[test]
 fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
 {
-    use nessa_gateway::agents::application::StandardSignIn;
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_gateway_machines::agents::application::StandardSignIn;
+    use nessa_sdk::agents::AgentError;
     assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
     assert_eq!(
         standard_sign_in(Some(&AgentError::AuthenticationRequired {

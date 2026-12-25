@@ -5,14 +5,14 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: Settings › Teams, the New project owner question and a project's Access
-  read what the gateway answers (group.list, owner.choices, owner.people) and
+  read what the gateway answers (groups.list, owners.list, owners.listPeople) and
   send changes naming what they read. The gateway alone decides who may own what
   and which team change is saved; the window shows its refusal and reads again.
   An answer to an older read is dropped by its sequence number, and a read
   started for another page is never shown for this one.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamOwners.tla
-  - crates/nessa-gateway/src/product/owners.rs
+  - crates/nessa-gateway-people/src/owners.rs
   - crates/nessa-auth/src/adapters/local/registry/groups.rs
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/teams/ui/use-team-read.ts
@@ -46,26 +46,26 @@ modelCheck:
 
 Teams show only in Advanced mode. Three places use them:
 
-- **Settings › Teams** lists the organization's teams (`group.list`, admins
-  only) and opens one team's page: its people (`group.members`), the teams
+- **Settings › Teams** lists the organization's teams (`groups.list`, admins
+  only) and opens one team's page: its people (`groups.listMembers`), the teams
   inside it, and the projects it owns. Its ⋯ menu renames it, moves it into
   another team, or deletes it.
 - **New project** asks "Who should own it?" after the name, when the person
-  reaches at least one team. The answers are `owner.choices`: you, then each
+  reaches at least one team. The answers are `owners.list`: you, then each
   team you reach, deepest first.
 - **Project settings › Access** shows the owner, **Change…** to move the
-  project to another owner (`owner.transfer`), and who can use it
-  (`owner.people`).
+  project to another owner (`owners.set`), and who can use it
+  (`owners.listPeople`).
 
 ## One owner for each fact
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| Which teams exist, their names and places | the group registry | shows `group.list` at its revision |
-| Who is in a team, Everyone included | the group registry: the root lists every person in the organization, the same people who reach it | shows `group.members`, never counts it itself |
-| Who the person may give work to | the registry's closure, the same read the access policy makes | shows `owner.choices`, never filters it |
-| Who may see who reaches an owner | Cedar's `owner.list`, the rule that lets them list that owner's work | shows `owner.people`, or its refusal |
-| Whether a give, delete or move is allowed | the gateway (`channel.create`, `owner.transfer`, `group.*`) | shows the refusal's reason |
+| Which teams exist, their names and places | the group registry | shows `groups.list` at its revision |
+| Who is in a team, Everyone included | the group registry: the root lists every person in the organization, the same people who reach it | shows `groups.listMembers`, never counts it itself |
+| Who the person may give work to | the registry's closure, the same read the access policy makes | shows `owners.list`, never filters it |
+| Who may see who reaches an owner | Cedar's `owner.list`, the rule that lets them list that owner's work | shows `owners.listPeople`, or its refusal |
+| Whether a give, delete or move is allowed | the gateway (`projects.create`, `owners.set`, `groups.*`) | shows the refusal's reason |
 | Who owns a project | the channel store (`Channel.owner`) | reads it again after a move |
 
 The window never works out whether a team may be deleted, moved or given
@@ -82,7 +82,7 @@ stateDiagram-v2
     Shown --> Sending: rename, move, delete or give, naming the revision read
     Sending --> Reading: saved
     Sending --> Refused: refused with a code
-    Refused --> Reading: revision_conflict / read again
+    Refused --> Reading: revision_moved / read again
     Refused --> Shown: any other code / its reason shown
 ```
 
@@ -93,15 +93,15 @@ sequenceDiagram
     participant W as Window
     participant G as Gateway
     participant R as Registry
-    W->>G: owner.choices
+    W->>G: owners.list
     G->>R: closure of the caller
     R-->>G: groups reached, with who reaches each
     G-->>W: you, then each team, deepest first
-    W->>G: owner.transfer to a team
+    W->>G: owners.set to a team
     G->>R: hold admission, read the closure again
     alt the person reaches both owners now
         G-->>W: moved
-        W->>G: channel.list, owner.choices again
+        W->>G: projects.list, owners.list again
     else they no longer do
         G-->>W: forbidden, nothing moved
     end

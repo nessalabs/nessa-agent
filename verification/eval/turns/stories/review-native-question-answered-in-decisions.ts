@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const QUESTION = {
   message: "Two things before I publish the notes",
@@ -52,12 +53,11 @@ export default story(
       ],
     })
     const asking = "ask two-page native question"
-    await client.conversation.submit(client.conversation.prepare(conversationId, asking))
+    await sendText(client, conversationId, asking)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.conversation.list({})
-      return conversations.find((each) => each.conversationId === conversationId)
-        ?.questions
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.questions
     }
     await waitFor(
       rowQuestions,
@@ -110,7 +110,7 @@ export default story(
     const { turn } = await waitForTurn(
       client,
       conversationId,
-      new Set([firstTurn.executionId]),
+      new Set([firstTurn.turnId]),
       asking,
       abort,
       "native question turn to complete after all pages are decided",

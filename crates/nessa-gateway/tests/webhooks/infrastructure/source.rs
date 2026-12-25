@@ -5,20 +5,17 @@ use crate::conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
     RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadValue,
 };
-use crate::conversation::infrastructure::{NessaRecordReadSource, TestReadGate};
 use crate::webhooks::application::{ReadWebhookRecords, WebhookReadFailure};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{
+    providers::ProviderIdentity,
+    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
+};
 use nessa_auth::application::credential_admin::CredentialAdmin;
-use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
-};
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::domain::{Id, Limits, PageRequest, Scope};
 use nessa_webhooks::application::{
     MacKey, RegisterWebhook, Registration, RegistrationConfig, RegistrationIntent,
@@ -64,7 +61,7 @@ pub(super) async fn registered(f: &Fixture) -> (SqlOutbox, Registration, PathBuf
             issued_at: 1,
             expires_at: Some(100),
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -874,9 +871,9 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
     }
     #[derive(serde::Deserialize)]
     struct WirePage {
-        records: Vec<Box<serde_json::value::RawValue>>,
+        items: Vec<Box<serde_json::value::RawValue>>,
     }
-    let encoded = nessa_protocol::product::record_read::encode_page(
+    let encoded = nessa_product_codecs::record_read::encode_page(
         "synthetic",
         &value.request,
         nessa_sync::replication::domain::Page {
@@ -886,9 +883,9 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
     )
     .unwrap();
     let wire: WireResponse = serde_json::from_str(&encoded).unwrap();
-    assert_eq!(wire.payload.records.len(), value.records.len());
+    assert_eq!(wire.payload.items.len(), value.records.len());
     let mut ids = Vec::new();
-    for (record, raw) in value.records.iter().zip(&wire.payload.records) {
+    for (record, raw) in value.records.iter().zip(&wire.payload.items) {
         let message = record_message(
             Uuid::new_v4(),
             f.clock.unix_milliseconds(),
@@ -932,7 +929,7 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
         let envelope: Envelope = serde_json::from_slice(&delivery.body).unwrap();
         assert_eq!(
             envelope.record.get(),
-            wire.payload.records[delivery.position as usize - 1].get()
+            wire.payload.items[delivery.position as usize - 1].get()
         );
     }
 

@@ -64,7 +64,7 @@ export function beginSend(
     from: "user",
     content: input.content,
     receipt: "sending",
-    executionId: input.executionId,
+    turnId: input.executionId,
     actionId: input.actionId,
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,
@@ -248,7 +248,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
     case "conversation-capacity":
       return "The gateway has too many conversations open to take this one. The message is back in the draft; close a conversation or try again shortly."
     case "app-limit-reached":
-      return "This app already has as many conversations as it may keep or run, so the message was not sent. It is back in the draft; stop or delete some of the app's conversations in Settings › Apps, then try again."
+      return "This app already has as many conversations as it may keep or run, so the message was not sent. It is back in the draft; stop the app in Settings › Plugins or delete some of its conversations, then try again."
     case "conversation-state-unreadable":
       return "Nessa cannot read this conversation's saved state, so the message was not sent. It is back in the draft; start a new conversation to send it."
     case "source-gone":
@@ -445,9 +445,7 @@ export function failSend(
   if (!conv) return tabs
   const failedTurn = conv.turns.find(
     (turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "sending",
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending",
   )
   if (!failedTurn) return tabs
   const recoveredDraft =
@@ -462,7 +460,7 @@ export function failSend(
     conv.turns.some(
       (turn) =>
         turn.from === "user" &&
-        turn.executionId !== executionId &&
+        turn.turnId !== executionId &&
         ["sending", "accepted", "queued", "unknown"].includes(turn.receipt),
     )
   return replaceConversation(tabs, {
@@ -475,9 +473,7 @@ export function failSend(
     draftReset:
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "sending"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending"
         ? {
             ...turn,
             receipt: uncertain ? "unknown" : "failed",
@@ -502,9 +498,7 @@ export function reattemptSend(
   return replaceConversation(tabs, {
     ...conv,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.executionId === executionId &&
-      turn.receipt === "unknown"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "unknown"
         ? { ...turn, observedInput: conv.remote?.latestInputId ?? null }
         : turn,
     ),

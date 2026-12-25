@@ -7,6 +7,7 @@ import {
   switchCoordinator,
 } from "../pages/channels.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
+import { everyProject, newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -17,17 +18,15 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const ordinary = await client.conversation.create({ agent: "claude" })
+    const ordinary = await newChat(client, { agent: "claude" })
     await world.agent("claude").queueTurn({
       steps: [{ do: "text", chunks: ["ordinary seed"] }, { do: "end" }],
     })
     const seedPrompt = "ordinary chat in conversations"
-    await client.conversation.submit(
-      client.conversation.prepare(ordinary.conversationId, seedPrompt),
-    )
+    await sendText(client, ordinary.sessionId, seedPrompt)
     const seed = await waitForTurn(
       client,
-      ordinary.conversationId,
+      ordinary.sessionId,
       new Set(),
       seedPrompt,
       abort,
@@ -35,14 +34,14 @@ export default story(
     )
     assert.equal(seed.turn.status, "completed")
 
-    const builtIn = (await client.channels.list()).channels.find(
-      (each) => each.channelId === "default",
+    const builtIn = (await everyProject(client)).channels.find(
+      (each) => each.projectId === "default",
     )
     assert.ok(builtIn !== undefined)
     assert.equal(builtIn.coordinatorOn, true)
-    const coordinatorId = builtIn.coordinatorConversationId
+    const coordinatorId = builtIn.coordinatorSessionId
     assert.ok(typeof coordinatorId === "string")
-    assert.notEqual(ordinary.conversationId, coordinatorId)
+    assert.notEqual(ordinary.sessionId, coordinatorId)
 
     const conversations = { ...builtIn, windowId: "gateway-conversations" }
     const window = await people.owner.window("chromium")
@@ -72,10 +71,10 @@ export default story(
       "Conversations to list its coordinator first",
     )
 
-    const listedOwn = (await client.conversation.list({})).conversations.find(
-      (each) => each.conversationId === ordinary.conversationId,
+    const listedOwn = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === ordinary.sessionId,
     )
-    assert.equal(listedOwn?.channelId, undefined)
+    assert.equal(listedOwn?.projectId, undefined)
 
     assert.equal(await startRow.count(), 1)
     await startRow.click({ timeout: STEP_MS })

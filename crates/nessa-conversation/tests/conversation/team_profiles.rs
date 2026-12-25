@@ -1,16 +1,20 @@
 use super::*;
 use crate::application::agent_profiles::{
-    profile_id_from_entropy, AgentProfile, OrganizationGroups, OrganizationRoot, ProfileChange,
-    ProfileName, TeamProfiles,
+    profile_id_from_entropy, AgentProfile, AgentProfiles, BindingApplied, BindingRequest,
+    OrganizationGroups, OrganizationRoot, ProfileApplied, ProfileBindings, ProfileChange,
+    ProfileName, ProfileSet, TeamProfiles,
 };
 use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamRegistryError};
 use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_auth::domain::{GroupId, MembershipRole};
 use nessa_deployment_core::Revision;
-use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_mcp_authorization::application::team_connectors::{
+    ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
+    TeamConnector, TeamConnectors, TeamStoreError,
+};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Groups;
 
@@ -48,7 +52,144 @@ struct Team {
     _directory: tempfile::TempDir,
 }
 
+struct GoneWhenMoved(Arc<TeamProfileStore>);
+
+#[async_trait::async_trait]
+impl ProfileBindings for GoneWhenMoved {
+    async fn bind(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        owner: &GroupId,
+        request: Option<&BindingRequest>,
+    ) -> Result<BindingApplied, TeamStoreError> {
+        match request {
+            None => Ok(BindingApplied::ProfileGone),
+            asked => {
+                let bound = self
+                    .0
+                    .bind(organization, conversation, profile, owner, asked);
+                bound.await
+            }
+        }
+    }
+
+    async fn binding_reply(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        request: &BindingRequest,
+    ) -> Result<Option<BindingApplied>, TeamStoreError> {
+        let reply = self
+            .0
+            .binding_reply(organization, conversation, profile, request);
+        reply.await
+    }
+
+    async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError> {
+        self.0.unbind(conversation).await
+    }
+
+    async fn erase(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+    ) -> Result<(), TeamStoreError> {
+        self.0.erase(organization, conversation).await
+    }
+
+    async fn bound(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<ProfileId>, TeamStoreError> {
+        self.0.bound(conversation).await
+    }
+}
+
+struct NoAnswer {
+    store: Arc<TeamProfileStore>,
+    error: TeamStoreError,
+    to_repeats_too: bool,
+}
+
+impl NoAnswer {
+    fn lost(&self, expected: Revision) -> Result<(), TeamStoreError> {
+        if self.to_repeats_too || expected != Revision::new(u64::MAX) {
+            return Err(self.error.clone());
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl AgentProfiles for NoAnswer {
+    async fn read(&self, organization: &OrganizationId) -> Result<ProfileSet, TeamStoreError> {
+        AgentProfiles::read(&*self.store, organization).await
+    }
+
+    async fn bound_counts(
+        &self,
+        organization: &OrganizationId,
+    ) -> Result<std::collections::BTreeMap<ProfileId, u64>, TeamStoreError> {
+        self.store.bound_counts(organization).await
+    }
+
+    async fn apply(
+        &self,
+        organization: &OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ProfileChange,
+    ) -> Result<ProfileApplied, TeamStoreError> {
+        let store = &*self.store;
+        let applied = AgentProfiles::apply(store, organization, expected, request, change).await;
+        self.lost(expected).and(applied)
+    }
+}
+
+#[async_trait::async_trait]
+impl TeamConnectors for NoAnswer {
+    async fn read(&self, organization: &OrganizationId) -> Result<ConnectorSet, TeamStoreError> {
+        TeamConnectors::read(&*self.store, organization).await
+    }
+
+    async fn apply(
+        &self,
+        organization: &OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ConnectorChange,
+    ) -> Result<ConnectorApplied, TeamStoreError> {
+        let store = &*self.store;
+        let applied = TeamConnectors::apply(store, organization, expected, request, change).await;
+        self.lost(expected).and(applied)
+    }
+}
+
 fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
+    team_binding(policy, |store| store)
+}
+
+fn team_binding(
+    policy: crate::infrastructure::CedarConversationAccessPolicy,
+    bindings: fn(Arc<TeamProfileStore>) -> Arc<dyn ProfileBindings>,
+) -> Team {
+    team_over(policy, |store| TeamProfiles {
+        profiles: store.clone(),
+        bindings: bindings(store.clone()),
+        connectors: store.clone(),
+        roots: Arc::new(Groups),
+        accounts: store,
+        prices: Arc::new(Priced),
+    })
+}
+
+fn team_over(
+    policy: crate::infrastructure::CedarConversationAccessPolicy,
+    stores: impl FnOnce(Arc<TeamProfileStore>) -> TeamProfiles,
+) -> Team {
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
         Arc::new(policy.with_groups(closure.clone()));
@@ -68,14 +209,7 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
         )
         .unwrap(),
     ));
-    stored.service.bind_team_profiles(TeamProfiles {
-        profiles: store.clone(),
-        bindings: store.clone(),
-        connectors: store.clone(),
-        roots: Arc::new(Groups),
-        accounts: store.clone(),
-        prices: Arc::new(Priced),
-    });
+    stored.service.bind_team_profiles(stores(store.clone()));
     Team {
         stored,
         store,
@@ -168,7 +302,7 @@ async fn spec_tprof_004_registry_access() {
     };
     assert_eq!(
         save(&team, MembershipRole::Member, &renamed).await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     assert_eq!(
         save(&team, MembershipRole::Admin, &profile(4, "ghost")).await,
@@ -279,7 +413,7 @@ async fn spec_tprof_003_bind_usable() {
                 Ok(()),
             )
             .await,
-        Err(TeamRegistryError::Refused("profile_in_use"))
+        Err(TeamRegistryError::ProfileInUse)
     );
     team.stored.service.shutdown().await.unwrap();
 }
@@ -427,9 +561,58 @@ async fn spec_tprof_005_revision_fence() {
     );
     assert_eq!(
         remove(removed.revision, "again").await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_change_is_in_doubt_only_when_its_own_save_got_no_answer() {
+    let lost = || TeamStoreError::Unavailable("the connection broke".to_owned());
+    for (error, to_repeats_too, told) in [
+        (lost(), false, TeamRegistryError::Unsettled),
+        (lost(), true, TeamRegistryError::Unavailable),
+        (
+            TeamStoreError::Deposed,
+            false,
+            TeamRegistryError::Unavailable,
+        ),
+    ] {
+        let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+        let team = team_over(policy, |store| {
+            let lossy = Arc::new(NoAnswer {
+                store: store.clone(),
+                error,
+                to_repeats_too,
+            });
+            TeamProfiles {
+                profiles: lossy.clone(),
+                bindings: store.clone(),
+                connectors: lossy,
+                roots: Arc::new(Groups),
+                accounts: store,
+                prices: Arc::new(Priced),
+            }
+        });
+        let ours = profile(1, "team");
+        assert_eq!(save(&team, MembershipRole::Admin, &ours).await, Err(told));
+        let connector = TeamConnector {
+            id: ConnectorId::from_entropy([1; 10]),
+            owner: GroupId::new("team").unwrap(),
+            kind: ConnectorKind::remote_mcp("https://slack.example/mcp").unwrap(),
+            name: ConnectorName::new("Slack").unwrap(),
+        };
+        let caller = owner();
+        let who = RegistryCaller {
+            caller: &caller,
+            role: MembershipRole::Admin,
+        };
+        let service = &team.stored.service;
+        let made = ConnectorChange::Create(connector);
+        let made = service.change_connector(who, Revision::new(0), "make", made);
+        assert_eq!(made.await, Err(told));
+        service.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]
@@ -452,7 +635,7 @@ async fn spec_tprof_005_replay_before_current_checks() {
             now,
         )
     };
-    let unknown = || Err(TeamRegistryError::Refused("profile_model_unknown"));
+    let unknown = || Err(TeamRegistryError::ModelUnknown);
     let saved = saving(Ok(())).await.unwrap();
     assert!(saved.applied);
     assert_eq!(
@@ -470,10 +653,7 @@ async fn spec_tprof_005_replay_before_current_checks() {
         true,
         unknown(),
     );
-    assert_eq!(
-        fresh.await,
-        Err(TeamRegistryError::Refused("profile_model_unknown"))
-    );
+    assert_eq!(fresh.await, Err(TeamRegistryError::ModelUnknown));
     let taken = team.stored.service.change_profile(
         who,
         saved.revision,
@@ -520,7 +700,7 @@ async fn spec_tprof_005_replay_at_a_refreshed_revision() {
     );
     assert_eq!(
         saving(&other, saved.revision).await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     team.stored.service.shutdown().await.unwrap();
 }
@@ -654,6 +834,218 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
         .unwrap();
     assert_eq!(bound(&org.id).await, Some(0));
     team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_moved() {
+    use crate::application::{ChannelError, TransferredWork};
+    use nessa_auth::domain::{Owner, OwnerRef};
+    let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+    let team = team_binding(policy, |store| Arc::new(GoneWhenMoved(store)));
+    let org = profile(2, "root");
+    save(&team, MembershipRole::Admin, &org).await.unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let to = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Group(GroupId::new("root").unwrap()),
+    );
+    let work = TransferredWork::Conversation(chat.clone());
+    let service = &team.stored.service;
+    let cut_short = service
+        .transfer_owner(&owner(), &work, to.clone(), Some(&org.id))
+        .await;
+    assert!(
+        matches!(cut_short, Err(ChannelError::Unavailable)),
+        "{cut_short:?}"
+    );
+    let moved = ConversationRepository::load(team.stored.store.as_ref(), &chat).await;
+    assert_eq!(moved.unwrap().unwrap().owner(), &to);
+    service.shutdown().await.unwrap();
+}
+
+struct HalfMoved {
+    team: Team,
+    store: nessa_artifacts::application::ArtifactStore,
+    chat: ConversationId,
+    artifact: nessa_agent_ports::agent_execution::sessions::ArtifactId,
+    to: nessa_auth::domain::Owner,
+}
+
+impl HalfMoved {
+    async fn owner(&self) -> Option<nessa_auth::domain::Owner> {
+        self.store
+            .artifact(self.artifact)
+            .await
+            .unwrap()
+            .map(|artifact| artifact.owner.owner)
+    }
+
+    async fn transfer(&self) -> Result<(), String> {
+        let work = crate::application::TransferredWork::Conversation(self.chat.clone());
+        self.team
+            .stored
+            .service
+            .transfer_owner(&owner(), &work, self.to.clone(), None)
+            .await
+            .map(drop)
+            .map_err(|error| format!("{error:?}"))
+    }
+}
+
+async fn half_moved() -> HalfMoved {
+    use crate::conversation_test_support::{bind_artifact_store, publish_named};
+    use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+    use nessa_artifacts::{
+        application::ArtifactStore,
+        infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
+    };
+    use nessa_auth::domain::{Owner, OwnerRef};
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let faults = Faults::default();
+    let store = ArtifactStore::new(
+        Arc::new(FaultyRecords::new(
+            Arc::new(MemoryRecords::default()),
+            faults.clone(),
+        )),
+        Arc::new(MemoryBytes::default()),
+    );
+    bind_artifact_store(&team.stored.service, store.clone());
+    let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
+        n + 1
+    })
+    .pop()
+    .unwrap();
+    let load = || async {
+        ConversationRepository::load(team.stored.store.as_ref(), &chat)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    publish_named(&store, &load().await, 1).await;
+    let to = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Group(GroupId::new("team").unwrap()),
+    );
+    faults.next(RecordsFault::Offline);
+    let work = crate::application::TransferredWork::Conversation(chat.clone());
+    let cut_short = team
+        .stored
+        .service
+        .transfer_owner(&owner(), &work, to.clone(), None)
+        .await;
+    assert!(
+        matches!(cut_short, Err(crate::application::ChannelError::Storage)),
+        "{cut_short:?}"
+    );
+    assert_eq!(load().await.owner(), &to);
+    let moved = HalfMoved {
+        team,
+        store,
+        chat,
+        artifact: ArtifactId::from_bytes([1; 16]),
+        to,
+    };
+    assert_ne!(moved.owner().await, Some(moved.to.clone()));
+    moved
+}
+
+#[tokio::test]
+async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repeated() {
+    let half = half_moved().await;
+    half.transfer().await.unwrap();
+    assert_eq!(half.owner().await, Some(half.to.clone()));
+    half.team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_012_a_delete_after_a_half_done_transfer_deletes_the_artifact() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    for _ in 0..2 {
+        service
+            .delete_artifact(owner(), half.artifact)
+            .await
+            .unwrap();
+        assert_eq!(half.owner().await, None);
+    }
+    let kept = half.store.audit(half.artifact).await.unwrap();
+    assert!(kept
+        .iter()
+        .any(|entry| entry.action == nessa_artifacts::application::AuditAction::OwnerMoved));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
+    use crate::application::{ArtifactReach, CommentAsk};
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let ask = CommentAsk::Thread {
+        version: 1,
+        anchor: None,
+        text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
+    };
+    service
+        .write_artifact_comment(
+            ArtifactReach::Artifact,
+            owner(),
+            owner(),
+            half.artifact,
+            ask,
+        )
+        .await
+        .unwrap();
+    assert_eq!(half.owner().await, Some(half.to.clone()));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_012_a_refused_change_by_the_artifacts_id_moves_no_owner() {
+    use crate::application::{ArtifactReach, CommentAsk};
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let before = half.owner().await;
+    let stranger = || {
+        let mut caller = owner();
+        caller.principal_id = PrincipalId::new("stranger").unwrap();
+        caller
+    };
+    let ask = CommentAsk::Thread {
+        version: 1,
+        anchor: None,
+        text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
+    };
+    assert!(service
+        .write_artifact_comment(
+            ArtifactReach::Artifact,
+            stranger(),
+            stranger(),
+            half.artifact,
+            ask,
+        )
+        .await
+        .is_err());
+    assert!(service
+        .delete_artifact(stranger(), half.artifact)
+        .await
+        .is_err());
+    assert!(service
+        .unlink_artifact(stranger(), half.artifact, half.chat.clone())
+        .await
+        .is_err());
+    assert_eq!(half.owner().await, before);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_013_erasing_an_owner_spares_what_a_half_done_transfer_gave_away() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    service.delete_principal(&owner()).await.unwrap();
+    assert!(half.owner().await.is_some());
+    service.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -919,16 +1311,26 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     assert_eq!(recorded[0].host.as_deref(), Some("github.com"));
     assert!(!recorded[0].allowed);
     assert_eq!(recorded[1].method, "tools/call");
+    assert!(!refused.undecided);
+    assert!(recorded[0].undecided, "no agent of the chat was running");
+    assert!(!recorded[1].undecided, "it is a connector of another kind");
+    let without_profile = service.github_installation(&unbound, "github.com").await;
+    assert!(matches!(
+        without_profile,
+        Err(ConversationError::ProfileRequired)
+    ));
+    let refused = audit.0.lock().unwrap().pop().unwrap();
+    assert!(!refused.allowed && !refused.undecided);
     service.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
     use crate::application::model_accounts::{ModelAccountChange, ModelAccountStore};
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_agent_launch::spec::EgressProvider;
-    use nessa_sdk::application::agent_execution::commands::MutationFailure;
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_ports::agent_execution::commands::MutationFailure;
+    use nessa_session_store::RecordStorage;
 
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let first = AgentProfile {
@@ -999,8 +1401,7 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
             .iter()
             .any(|row| {
                 row.execution_id == "on-first"
-                    && row.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                    && row.status == nessa_session_view::view::ConversationMessageStatus::Completed
             })
         {
             tokio::task::yield_now().await;
@@ -1071,8 +1472,7 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
             .iter()
             .any(|row| {
                 row.execution_id == "on-second"
-                    && row.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                    && row.status == nessa_session_view::view::ConversationMessageStatus::Completed
             })
         {
             tokio::task::yield_now().await;
@@ -1109,4 +1509,25 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
     assert_eq!(team.stored.provider.messages.lock().unwrap().len(), 2);
     service.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_012_an_edit_by_the_artifacts_id_asks_the_new_owner_and_holds_it() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let mut stranger = owner();
+    stranger.principal_id = PrincipalId::new("stranger").unwrap();
+    assert!(matches!(
+        service.editable_artifact(&stranger, half.artifact).await,
+        Err(ConversationError::ArtifactNotFound)
+    ));
+    let edit = service.editable_artifact(&owner(), half.artifact).await;
+    let (artifact, admitted) = edit.unwrap();
+    assert_eq!(artifact.owner.owner, half.to);
+    let mut moving = Box::pin(half.transfer());
+    let brief = std::time::Duration::from_millis(50);
+    assert!(tokio::time::timeout(brief, &mut moving).await.is_err());
+    drop(admitted);
+    moving.await.unwrap();
+    service.shutdown().await.unwrap();
 }

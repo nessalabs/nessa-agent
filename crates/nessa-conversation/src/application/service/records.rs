@@ -16,11 +16,11 @@
 //! (`summary_writes_of_one_conversation_do_not_wait_for_another`).
 
 use super::{
-    handoffs::ForkSeed, mutation::SubmissionPermit, resumption::Retry, team_profiles::ChangedBy,
-    AppReviews, ConversationError, ConversationService,
+    moving::handoffs::ForkSeed, sending::mutation::SubmissionPermit, sending::resumption::Retry,
+    sharing::team_profiles::ChangedBy, AppReviews, ConversationError, ConversationService,
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::HandoffIntent;
+use nessa_agent_ports::agent_execution::sessions::HandoffIntent;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak},
@@ -57,9 +57,10 @@ pub(super) enum Gate {
     /// metadata and audit writes.
     Creation,
     Publishes,
+    ThreadFamilies,
 }
 
-const GATES: usize = 6;
+const GATES: usize = 7;
 
 impl Gate {
     fn index(self) -> usize {
@@ -70,6 +71,7 @@ impl Gate {
             Self::Creations => 3,
             Self::Creation => 4,
             Self::Publishes => 5,
+            Self::ThreadFamilies => 6,
         }
     }
 }
@@ -214,6 +216,10 @@ impl ConversationRecords {
 
     pub(super) fn publishes(&self) -> Gates<'_> {
         self.gate(Gate::Publishes)
+    }
+
+    pub(super) fn thread_families(&self) -> Gates<'_> {
+        self.gate(Gate::ThreadFamilies)
     }
 
     /// Read or change `id`'s record. `change` must not reach back into the

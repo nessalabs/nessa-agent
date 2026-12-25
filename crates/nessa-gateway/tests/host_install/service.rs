@@ -475,7 +475,7 @@ impl RunningGateway for Machine {
     }
     fn login_code(&self, _: &ListenRecord) -> Result<Value, HostFailure> {
         self.step()?;
-        Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAt": 120}))
+        Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAtSeconds": 120}))
     }
 }
 
@@ -619,6 +619,24 @@ fn an_unhealthy_version_rolls_code_and_data_back_exactly() {
         })
         .count();
     assert_eq!(aside, 1);
+}
+
+#[test]
+fn spec_follow_027_a_rollback_renames_the_stores() {
+    let machine = installed(&["2"]);
+    stage(&machine, "2").unwrap();
+    crate::env::write_fresh_incarnation(&machine.paths.data).unwrap();
+    activate(&machine, "2").unwrap_err();
+    settled(&machine);
+    let named = crate::env::incarnation_file(&machine.paths.data);
+    assert!(!named.exists(), "the next start names them");
+
+    std::fs::create_dir(&named).unwrap();
+    activate(&machine, "2").unwrap_err();
+    assert!(
+        !machine.paths.data.exists(),
+        "named as before, not put back"
+    );
 }
 
 #[test]

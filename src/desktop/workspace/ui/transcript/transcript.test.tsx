@@ -433,8 +433,9 @@ describe("a transcript", () => {
       ],
       approvals: [],
     }
-    const opened: (string | undefined)[] = []
-    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail)
+    const opened: unknown[] = []
+    const onOpen = (event: Event) =>
+      opened.push((event as CustomEvent<{ tab?: string }>).detail.tab)
     window.addEventListener("nessa:open-settings", onOpen)
     await shown(fakeSource(), stopped)
     const line = host.querySelector<HTMLElement>("[data-usage-stop]")
@@ -470,7 +471,7 @@ describe("a transcript", () => {
               text: "[Thread report] Thread t1 finished the turn you sent it (execution x1): completed.\n\nIts reply:\nDone.",
             },
           ],
-          agent: { conversationId: "t1", executionId: "x1" },
+          agent: { sessionId: "t1", turnId: "x1" },
           terminal: {
             status: "failed",
             costLimit: { scope: "organization", period: "day" },
@@ -1609,7 +1610,7 @@ describe("provider recovery ownership", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],
@@ -1658,7 +1659,7 @@ describe("provider recovery ownership", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],
@@ -1734,7 +1735,7 @@ describe("provider recovery ownership", () => {
       messages: [
         {
           turn: 0,
-          executionId: "m1",
+          turnId: "m1",
           userText: "Why cargo fails?",
           attachments: [],
           files: [],
@@ -1745,7 +1746,7 @@ describe("provider recovery ownership", () => {
       ],
       pending: [
         {
-          executionId: retry.id,
+          turnId: retry.id,
           text: "Try again",
           attachments: [],
           files: [],
@@ -1757,7 +1758,7 @@ describe("provider recovery ownership", () => {
       if (phase !== "queued") {
         accepted.pending = []
         accepted.messages[1] = {
-          executionId: retry.id,
+          turnId: retry.id,
           turn: 1,
           userText: "Try again",
           attachments: [],
@@ -1844,7 +1845,7 @@ it("keeps an older failed outbox message from hiding a later observed refusal", 
         messages: [
           {
             turn: 0,
-            executionId,
+            turnId: executionId,
             userText: "Later wire input",
             attachments: [],
             files: [],
@@ -2453,7 +2454,7 @@ describe("usage limit card", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],

@@ -13,6 +13,10 @@ use crate::{
     },
     conversation_test_support::MemoryRepository,
 };
+use nessa_agent_domain::{
+    agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
+};
+use nessa_agent_ports::agent_execution::providers::{UserImageError, UserImageSource};
 use nessa_attachments::application::{
     AttachmentLimits, AttachmentStore, ConversationOwnership, Ownership, OwnershipUnavailable,
 };
@@ -21,12 +25,8 @@ use nessa_attachments::test_support::{
     conversation, digest_of, organization, principal, Fixture, StubNormalizer, CONVERSATION,
     OTHER_CONVERSATION,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::{
-    application::agent_execution::providers::{UserImageError, UserImageSource},
-    domain::{agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType},
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 
 fn image(bytes: &[u8], media_type: ImageMediaType) -> ImageReference {
@@ -143,8 +143,6 @@ async fn ownership_is_the_conversation_contexts_own_rule_read_without_opening_an
     }
 }
 
-/// Uploading acts on the conversation and reading a held file back is
-/// `artifact.read`; the policy answers both alike today.
 async fn ownership_by_its_access_policy(action: AccessAction) {
     let repository = Arc::new(MemoryRepository::default());
     repository
@@ -320,9 +318,9 @@ async fn a_release_in_nobodys_name_is_refused_as_invalid_and_lets_go_of_nothing(
 #[tokio::test]
 async fn a_held_file_reads_back_for_a_fetch_only_as_its_owner_and_while_held() {
     use crate::conversation::application::{HeldRange, HeldRangeError};
+    use nessa_agent_domain::common::value_objects::MediaType as Declared;
+    use nessa_agent_ports::agent_execution::sessions::PublishedFile;
     use nessa_attachments::application::HeldReads;
-    use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-    use nessa_sdk::domain::common::value_objects::MediaType as Declared;
     let fixture = Fixture::new(AttachmentLimits::default());
     let bytes: Vec<u8> = (0..HeldReads::MAX_RANGE_BYTES * 2 + 5)
         .map(|i| (i % 7) as u8)

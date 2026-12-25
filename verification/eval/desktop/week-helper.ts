@@ -1,11 +1,12 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import type { FrameLocator, Locator, Page } from "playwright"
 import type { PersonClient } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { closeSettings, openSettings } from "../src/window-settings.ts"
 import { openChat } from "../turns/pages/chat.ts"
-import { answerSetup } from "./pages/apps.ts"
+import { answerSetup, pressAdd } from "./pages/apps.ts"
 import { motionSettled } from "./pages/motion.ts"
+import { approveVersion, sentPackage } from "../src/client-steps.ts"
 
 export const WEEK_HELPER = "week-helper"
 export const WEEK_HELPER_SAYS = "Sum up what we decided this week"
@@ -27,17 +28,17 @@ addEventListener("message", function (event) {
   if (answered) answered(event.data)
 })
 document.getElementById("list").onclick = function () {
-  call("conversation.list", {}).then(function (answer) {
-    var chats = answer.result ? answer.result.conversations : []
-    first = chats.length ? chats[0].conversationId : null
+  call("sessions.list", {}).then(function (answer) {
+    var chats = answer.result ? answer.result.items : []
+    first = chats.length ? chats[0].sessionId : null
     document.getElementById("chats").textContent = answer.error ? answer.error.message : "found " + chats.length
   })
 }
 document.getElementById("send").onclick = function () {
   var id = crypto.randomUUID()
   document.getElementById("said").textContent = ""
-  call("conversation.send", {
-    conversationId: first, requestId: id, executionId: id,
+  call("sessions.send", {
+    sessionId: first, requestId: id, turnId: id,
     text: ${JSON.stringify(says)}, attachments: [], files: []
   }).then(function (answer) {
     document.getElementById("said").textContent = answer.error ? answer.error.message : "sent"
@@ -55,7 +56,7 @@ function weekHelper(says: string) {
     entrypoint: "index.html",
     icon: null,
     source: "labs.example.com",
-    requestedCapabilities: ["chats.change.everywhere"],
+    requestedCapabilities: ["sessions.change.everywhere"],
     views: [{ id: "home", title: "Week helper", places: ["pane"], opens: "beside" }],
     assets: [
       {
@@ -79,24 +80,20 @@ export async function addWeekHelper(
   says = WEEK_HELPER_SAYS,
 ): Promise<void> {
   const pkg = weekHelper(says)
-  const { digest } = await owner.apps.review(pkg)
-  await owner.apps.approveVersion(
-    WEEK_HELPER,
-    digest,
-    { approved: true, package: pkg },
-    randomUUID(),
-  )
+  const { digest } = await owner.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await approveVersion(owner, WEEK_HELPER, digest, pkg)
   await openSettings(page, abort, "Plugins")
-  await page
-    .locator(`[data-plugin="catalogue:${WEEK_HELPER}:${digest}"] [data-plugin-add]`)
-    .click()
-  const ask = page.locator(`[data-setup-critical="chats.change.everywhere"]`)
+  await pressAdd(page, WEEK_HELPER, digest)
+  const ask = page.locator(`[data-setup-critical="sessions.change.everywhere"]`)
   await ask.waitFor()
   await allow(ask)
   await answerSetup(page, abort, WEEK_HELPER, true)
   await waitFor(
-    () => owner.apps.installed(),
-    (apps) => apps.some((app) => app.appId === WEEK_HELPER && app.setup?.step === "live"),
+    () => owner.plugins.list().then(({ items: apps }) => apps),
+    (apps) =>
+      apps.some((app) => app.pluginId === WEEK_HELPER && app.setup?.step === "live"),
     abort,
     "the plugin to be set up",
   )

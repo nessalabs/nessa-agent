@@ -40,7 +40,7 @@ const dependencies = createDesktopDependencies({ gateway: () => connectClient() 
 const store = makeDesktopStore(dependencies)
 ```
 
-The default connector uses the authenticated product session at `/session`.
+The default connector uses the authenticated product session at `/connection`.
 Host composition injects the credential source; client metadata does not supply
 authority. Alternate connectors implement the current typed ready/close contract,
 and the SDK owns connection recovery for each client instance.
@@ -184,7 +184,7 @@ will be introduced with their real ports/adapters; there is no fake-everything f
 
 ## Product authentication composition
 
-The `/session` route receives `ProductDependencies`: credential verifier,
+The `/connection` route receives `ProductDependencies`: credential verifier,
 current access reader, absolute clock, embedded policy evaluator, and health clock.
 A separate administration port handles lifecycle operations. The serving router
 does not mount the legacy `AppState` shared-token handler. `composition/local_auth.rs` selects the real
@@ -223,7 +223,7 @@ request permits outlive disconnected sockets, and controls have reserved capacit
 One application-owned `AgentCredentialSource` is injected into Claude readiness
 and provider opening, so both consumers observe the same stage/instance keychain
 namespace; tests substitute that port without changing composition policy.
-The panel's ConversationEffects calls the existing authenticated NessaClient and
+The panel's ConversationEffects calls the existing authenticated client and
 reads bounded replacement views. See [gateway chat](../guides/gateway-chat.md).
 
 ### Browser authentication composition
@@ -231,7 +231,7 @@ reads bounded replacement views. See [gateway chat](../guides/gateway-chat.md).
 `src/composition/browser.tsx` creates a dependency scope and store after the
 same-origin browser session API confirms sign-in. The HTTP adapter is injected
 with `fetch`; the SDK's explicit browser-cookie authentication uses WSS (or numeric-loopback WS in dev/CI) without
-loading a native credential source. The server's `browser_session` context owns
+loading a native credential source. `nessa-browser-sessions` owns
 session records and a storage port, with the private persistent journal adapter
 selected in composition. The domain owns idle deadlines; the injected browser
 renewal lifecycle checks visible sessions and tolerates temporary outages. HTTP adapters translate cookies to session IDs; verified identity

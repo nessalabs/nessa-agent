@@ -1,4 +1,4 @@
-import { deadlinePendingLine } from "@nessa/client"
+import { deadlinePendingLine } from "@nessa/client/internal"
 import { memo, useEffect, useId, useState } from "react"
 import { useNow } from "../../../../clock"
 import { IconButton } from "../../../ui/icon-button"
@@ -119,23 +119,8 @@ export const ApprovalCard = memo(function ApprovalCard({
         </p>
       )}
       {/* While the review is read, `command` is only the tool's name: nothing to show yet. */}
-      {approval.loading === "reading" ? (
-        <p className="workspace-approval-loading" role="status">
-          Loading…
-        </p>
-      ) : approval.loading === "failed" ? (
-        <p className="workspace-approval-loading" role="status">
-          Couldn’t load this review
-          <button
-            type="button"
-            className="workspace-button workspace-approval-retry"
-            onClick={() =>
-              void dispatch(retryReview({ sessionId, approvalId: approval.id }))
-            }
-          >
-            Try again
-          </button>
-        </p>
+      {approval.loading ? (
+        <ApprovalLoading sessionId={sessionId} approval={approval} />
       ) : approval.browser ? (
         <BrowserApprovalBody review={approval.id} ask={approval.browser} />
       ) : gist ? (
@@ -192,7 +177,7 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
   return reason === "" || reason === lead
 }
 
-function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
+export function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const now = useNow(1000)
   const left = Math.max(0, Math.ceil((deadline.dueAtMs - now) / 1000))
   const whole = Math.max(1, Math.ceil(deadline.waitMs / 1000))
@@ -373,5 +358,34 @@ function CopyCommand({ command }: { command: string }) {
         {said === "refused" ? "Couldn’t copy" : said === "copied" ? "Copied" : ""}
       </span>
     </>
+  )
+}
+
+export function ApprovalLoading({
+  sessionId,
+  approval: { id, loading },
+}: {
+  sessionId: string
+  approval: Approval
+}) {
+  const dispatch = useWorkspaceDispatch()
+  if (!loading) return null
+  return (
+    <p className="workspace-approval-loading" role="status">
+      {loading === "reading" ? (
+        "Loading…"
+      ) : (
+        <>
+          Couldn’t load this review
+          <button
+            type="button"
+            className="workspace-button workspace-approval-retry"
+            onClick={() => void dispatch(retryReview({ sessionId, approvalId: id }))}
+          >
+            Try again
+          </button>
+        </>
+      )}
+    </p>
   )
 }

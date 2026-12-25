@@ -1,10 +1,10 @@
 use super::{invoke, CallFailure, Gateway};
-use crate::browser_session::domain::value_objects::LoginCode;
+use nessa_browser_sessions::domain::value_objects::LoginCode;
 use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 pub fn web_link(gateway: &mut dyn Gateway, address: SocketAddr) -> Result<String, CallFailure> {
-    let payload = invoke(gateway, "browser.loginCode", json!({}))?;
+    let payload = invoke(gateway, "credentials.createLoginCode", json!({}))?;
     let code = payload["code"]
         .as_str()
         .and_then(LoginCode::new)

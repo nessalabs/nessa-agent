@@ -1,7 +1,6 @@
 use super::{clone_observe_cursor, observe_room, rows_within_frame, success, ObserveRoom};
-use nessa_protocol::product::generated::{
-    ConversationObserveCursor, ConversationObserveResult, ConversationSummary,
-};
+use nessa_contract_sessions::shapes::{SessionObserveCursor, SessionsListAllResult};
+use nessa_product_values::shapes::SessionSummary;
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 const BUDGET: usize = MAX_PAYLOAD_BYTES as usize;
@@ -31,9 +30,9 @@ fn one_row_that_does_not_fit_leaves_the_page_unfinished() {
     assert_eq!(observe_room(1, 1, 0), ObserveRoom::Unfinished);
 }
 
-fn row(index: usize, bytes: usize) -> ConversationSummary {
+fn row(index: usize, bytes: usize) -> SessionSummary {
     serde_json::from_value(serde_json::json!({
-        "conversationId": format!("00000000-0000-4000-8000-{index:012}"),
+        "sessionId": format!("00000000-0000-4000-8000-{index:012}"),
         "title": null,
         "preview": "t".repeat(bytes),
         "createdAtMs": index,
@@ -67,10 +66,10 @@ fn page(
                 .collect()
         };
         let next = (end < total).then_some(end);
-        let result = ConversationObserveResult {
-            conversations: rows(),
+        let result = SessionsListAllResult {
+            items: rows(),
             complete: next.is_none(),
-            cursor: next.map(|end| ConversationObserveCursor {
+            next: next.map(|end| SessionObserveCursor {
                 incarnation: "i".to_owned(),
                 boundary: "1".to_owned(),
                 creation: end.to_string(),
@@ -78,21 +77,17 @@ fn page(
                 owner: None,
             }),
         };
-        let empty = ConversationObserveResult {
-            conversations: Vec::new(),
+        let empty = SessionsListAllResult {
+            items: Vec::new(),
             complete: false,
-            cursor: result.cursor.as_ref().map(clone_observe_cursor),
+            next: result.next.as_ref().map(clone_observe_cursor),
         };
-        let fitting = rows_within_frame("r", &empty, &result.conversations);
-        match observe_room(room, result.conversations.len(), fitting) {
+        let fitting = rows_within_frame("r", &empty, &result.items);
+        match observe_room(room, result.items.len(), fitting) {
             ObserveRoom::Send => {
                 let text = success("r", &result).to_wire_text().unwrap();
                 assert!(text.len() <= BUDGET, "a sent frame is {} bytes", text.len());
-                let ids = result
-                    .conversations
-                    .into_iter()
-                    .map(|row| row.conversation_id)
-                    .collect();
+                let ids = result.items.into_iter().map(|row| row.session_id).collect();
                 return (Page::Sent { rows: ids, next }, ask + 1);
             }
             ObserveRoom::Retry(fewer) => {
@@ -131,9 +126,7 @@ fn walk(total: usize, first_room: usize, size: &dyn Fn(usize, usize) -> usize) {
             }
         }
     }
-    let expected: Vec<_> = (0..total)
-        .map(|index| row(index, 0).conversation_id)
-        .collect();
+    let expected: Vec<_> = (0..total).map(|index| row(index, 0).session_id).collect();
     assert_eq!(
         seen, expected,
         "a finished walk is every row once, in order"

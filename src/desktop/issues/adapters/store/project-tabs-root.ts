@@ -1,4 +1,4 @@
-import { isGeneral } from "../../model/general-tabs"
+import { homeOf, spaceOf } from "../../model/space"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -6,11 +6,13 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  defaultChannelOf,
   isDefaultChannel,
   paneIds,
   paneShowingItem,
   withPanes,
   type WorkspaceState,
+  sessionOf,
 } from "../../../workspace/application/workspace-state"
 import {
   pageItem,
@@ -29,7 +31,8 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
+import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
+import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
   paneCount,
   panesOf,
@@ -38,10 +41,15 @@ import {
   singlePane,
   type PaneLayout,
 } from "../../../split-panes/model/pane-layout"
-import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import {
+  DEFAULT_CHANNEL_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../../../workspace/model/gateway-id"
 import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
+  chatPlace,
   followed,
   frontsUnheld,
   pageClosed,
@@ -77,6 +85,11 @@ const movesTabs = isAnyOf(
   placesActions.parkedHidden,
   placesActions.parkedUnparked,
   placesActions.splitToTab,
+  placesActions.appTabOpened,
+  placesActions.appClosed,
+  placesActions.artifactOpened,
+  placesActions.artifactChatShown,
+  placesActions.artifactChatHidden,
 )
 
 const opens = isAnyOf(
@@ -99,16 +112,24 @@ const opens = isAnyOf(
 const namesItsTab = isAnyOf(
   placesActions.tabSelected,
   placesActions.browserOpened,
+  placesActions.appTabOpened,
   placesActions.newTabChosen,
   placesActions.parkedUnparked,
   placesActions.parkedShown,
 )
 
+const leavesPanes = isAnyOf(placesActions.appTabOpened, placesActions.appClosed)
+
 const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
 
 type Drawn =
   | { readonly kind: "lead"; readonly project: string }
-  | { readonly kind: "chat"; readonly project: string; readonly sessionId: string }
+  | {
+      readonly kind: "chat"
+      readonly project: string
+      readonly sessionId: string
+      readonly about?: ArtifactAsk
+    }
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
   | { readonly kind: "page"; readonly project: string; readonly pageId: string }
 
@@ -116,9 +137,20 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   const shown = shownTab(places)
   if (shown === null) return null
   const { project, tab } = shown
-  if (tab === null) return { kind: "lead", project }
+  if (tab === null) {
+    const home = homeOf(project)
+    return home === "lead" || home === "none" ? { kind: "lead", project } : null
+  }
   if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
+  if (tab.kind === "artifact") {
+    const { sessionId, shown } = tab.chat
+    if (!shown || sessionId === null) return null
+    const { artifactId, version } = tab.file
+    return hasNewChat(tab)
+      ? { kind: "chat", project, sessionId, about: { artifactId, version } }
+      : { kind: "chat", project, sessionId }
+  }
   if (tab.kind === "terminal")
     return { kind: "terminal", project, terminalId: tab.terminalId }
   if (tab.kind === "browser") return { kind: "page", project, pageId: tab.id }
@@ -129,6 +161,22 @@ function channelOfItem(workspace: WorkspaceState, item: string): string | undefi
   if (Object.hasOwn(workspace.sessions, item)) return workspace.sessions[item]?.channelId
   if (Object.hasOwn(workspace.drafts, item)) return workspace.drafts[item]?.channelId
   return undefined
+}
+
+export function channelOfPlace(workspace: WorkspaceState, place: string): string {
+  return spaceOf(place).kind === "project" ? place : defaultChannelOf(workspace)
+}
+
+export function shownChannel({ workspace, issues }: Root): string | undefined {
+  const { shown } = issues.places
+  if (shown.kind === "page") return shown.project
+  return shown.kind === "project" ? channelOfPlace(workspace, shown.project) : undefined
+}
+
+export function channelOfDraft(place: string, sessionId: string): string {
+  return spaceOf(place).kind === "project"
+    ? place
+    : qualifyEntityId(parseQualifiedId(sessionId).gatewayId, DEFAULT_CHANNEL_ID)
 }
 
 export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
@@ -165,6 +213,10 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
   }
   if (item.kind === "session") {
     const project = channelOfItem(workspace, item.sessionId)
+    const place = chatPlace(issues.places, item.sessionId)
+    const lead = project !== undefined && leadOf(workspace, project) === item.sessionId
+    if (!lead && place !== null && homeOf(place) === "app")
+      return { kind: "chat", project: place, lead, sessionId: item.sessionId }
     if (
       project === undefined ||
       isDefaultChannel(project) ||
@@ -174,7 +226,7 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     return {
       kind: "chat",
       project,
-      lead: leadOf(workspace, project) === item.sessionId,
+      lead,
       sessionId: item.sessionId,
     }
   }
@@ -252,7 +304,7 @@ function openDrawn(
       }),
     )
   const listed =
-    Object.hasOwn(root.workspace.sessions, drawn.sessionId) ||
+    sessionOf(root.workspace, drawn.sessionId) !== undefined ||
     Object.hasOwn(root.workspace.drafts, drawn.sessionId)
   return reducer(
     root,
@@ -260,8 +312,9 @@ function openDrawn(
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
-          channelId: drawn.project,
+          channelId: channelOfDraft(drawn.project, drawn.sessionId),
           restore: false,
+          ...(drawn.about ? { about: drawn.about } : {}),
         }),
   )
 }
@@ -491,12 +544,35 @@ function coordinatorAlone(state: Root, action: Action): Action {
   return placesActions.splitToTab(target)
 }
 
+export function splitStays(state: Root, sessionId: string): boolean {
+  const split = workspaceActions.openedBeside({ sessionId, room: undefined })
+  return placedByTab(state, coordinatorAlone(state, split)) === split
+}
+
 const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)
 
-function besideATab(state: Root, action: Action): Action {
-  if (!workspaceActions.openApp.match(action) || shownTab(state.issues.places) === null)
-    return action
-  return workspaceActions.openedAppBeside(action.payload)
+function inItsOwnPlace(action: Action): Action {
+  if (workspaceActions.openedAppBeside.match(action))
+    return workspaceActions.openApp(action.payload)
+  if (workspaceActions.openedPageBeside.match(action))
+    return workspaceActions.openPage({ pageId: action.payload.pageId })
+  if (workspaceActions.openedBeside.match(action))
+    return workspaceActions.openSession({ sessionId: action.payload.sessionId })
+  if (workspaceActions.openedTerminalBeside.match(action))
+    return workspaceActions.openTerminal({ terminalId: action.payload.terminalId })
+  if (workspaceActions.draftCreated.match(action)) {
+    const { beside: _, target: __, room: ___, ...draft } = action.payload
+    return workspaceActions.draftCreated(draft)
+  }
+  return action
+}
+
+function placedByTab(state: Root, action: Action): Action {
+  const shown = shownTab(state.issues.places)
+  if (shown?.tab?.kind === "artifact") return inItsOwnPlace(action)
+  return shown !== null && workspaceActions.openApp.match(action)
+    ? workspaceActions.openedAppBeside(action.payload)
+    : action
 }
 
 function closedWith(state: Root, action: Action): Root {
@@ -568,13 +644,55 @@ function keepingPages(reducer: RootReducer): RootReducer {
   }
 }
 
+function onlyChat(layout: PaneLayout | null, sessionId: string): PaneLayout | null {
+  if (layout === null || paneCount(layout) === 1) return layout
+  return singlePane(paneItemKey({ kind: "session", sessionId }))
+}
+
+function withArtifactPanes(root: Root): Root {
+  const { places } = root.issues
+  const { panes, tabLayouts } = root.workspace
+  const front = tabKeyOf(places)
+  let drawn = panes
+  let layouts = tabLayouts
+  for (const [project, { tabs }] of Object.entries(places.projects))
+    for (const tab of tabs) {
+      if (tab.kind !== "artifact") continue
+      const { shown, sessionId } = tab.chat
+      const key = `${project}/${tab.id}`
+      const kept = (layout: PaneLayout | null) =>
+        shown && sessionId !== null ? onlyChat(layout, sessionId) : null
+      if (key === front) drawn = kept(drawn)
+      const saved = layouts[key] ?? null
+      if (kept(saved) !== saved) layouts = { ...layouts, [key]: kept(saved) }
+    }
+  if (drawn === panes && layouts === tabLayouts) return root
+  return {
+    ...root,
+    workspace: withPanes({ ...root.workspace, tabLayouts: layouts }, drawn),
+  }
+}
+
+const showsArtifact = (root: Root): boolean =>
+  shownTab(root.issues.places)?.tab?.kind === "artifact"
+
+const drops = isAnyOf(workspaceActions.sessionDropped, workspaceActions.pageDropped)
+
+function splitsArtifactChat(before: Root, action: Action, after: Root): boolean {
+  return (
+    drops(action) && showsArtifact(before) && paneCountOf(after) > paneCountOf(before)
+  )
+}
+
+const paneCountOf = ({ workspace: { panes } }: Root) => (panes ? paneCount(panes) : 0)
+
 function projectTabs(reducer: RootReducer): RootReducer {
   const reduce: RootReducer = (held, given) => {
     const shown = held?.issues === undefined ? null : shownTab(held.issues.places)
     const state =
       held !== undefined &&
       shown !== null &&
-      !isGeneral(shown.project) &&
+      homeOf(shown.project) === "lead" &&
       opensApp(given) &&
       drawnConversation(held.issues.places) === null
         ? reduce(
@@ -588,9 +706,10 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const action =
       state?.issues === undefined
         ? given
-        : besideATab(state, coordinatorAlone(state, given))
+        : placedByTab(state, coordinatorAlone(state, given))
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
+    if (splitsArtifactChat(state, action, reduced)) return state
     const forgot = forgetGone(state, reduced)
     const gone =
       namesItsTab(action) || forgot.issues.places === state.issues.places
@@ -600,8 +719,15 @@ function projectTabs(reducer: RootReducer): RootReducer {
             frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
           )
     const next = swapPanes(state, gone)
+    if (
+      leavesPanes(action) &&
+      tabKeyOf(state.issues.places) === tabKeyOf(next.issues.places)
+    )
+      return next
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
+    if (workspaceActions.activeWorkspaceChanged.match(action) && showsArtifact(next))
+      return drawn ? openDrawn(reducer, next, drawn, undefined) : next
     const focused = focusedPaneItem(next)
     const paneMoved = selectInFront(next) !== selectInFront(state)
     const opened =
@@ -626,7 +752,10 @@ function projectTabs(reducer: RootReducer): RootReducer {
     )
     return followPanes(state, next, moved, focused)
   }
-  return reduce
+  return (held, action) => {
+    const after = reduce(held, action)
+    return after === held || after.issues === undefined ? after : withArtifactPanes(after)
+  }
 }
 
 function leftBesidePage(

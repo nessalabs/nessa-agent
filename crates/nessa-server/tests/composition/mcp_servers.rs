@@ -12,7 +12,7 @@ use crate::mcp_servers::domain::{
 };
 use crate::mcp_servers::infrastructure::launch_digest;
 use nessa_deployment::SlotId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::{
     acp::sessions::StdioMcpServer,
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers},
@@ -59,7 +59,7 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
 fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name() {
     let tools: Arc<dyn BuiltInServer> =
         crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
     let name = "nessa-agents";
     let configured = launches(&[server("mcptest", &["/s.mjs"]), server(name, &["/own.mjs"])]);
@@ -272,6 +272,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -305,6 +306,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
             BTreeMap::new(),
             false,
             Vec::new(),
+            Default::default(),
         )
         .await
         .unwrap();
@@ -356,7 +358,7 @@ async fn answered(
 #[tokio::test]
 async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
     use crate::mcp_servers::infrastructure::{Answer, Refusal};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
+    use nessa_sdk::sessions::SessionId;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let configured = server("mcptest", &["/s.mjs"]);
@@ -368,6 +370,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -379,7 +382,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
     let token = opened
         .environment()
         .iter()
-        .find(|(name, _)| name == nessa_sdk::infrastructure::mcp::MCP_SESSION_VARIABLE)
+        .find(|(name, _)| name == nessa_sdk::mcp::MCP_SESSION_VARIABLE)
         .map(|(_, token)| token.clone())
         .expect("the agents' opens carry a token");
     let digest = handed_digest(&config, "mcptest");
@@ -418,7 +421,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
     nessa_local_storage::create_directory(socket.parent().unwrap()).unwrap();
     std::fs::write(&socket, b"not a socket").unwrap();
     assert_eq!(
-        crate::mcp_servers::infrastructure::bind(&socket)
+        nessa_conversation_local::mcp_servers::relay_socket::bind(&socket)
             .await
             .unwrap_err()
             .kind(),
@@ -432,6 +435,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap();
@@ -448,7 +452,8 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new()
+        Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -483,6 +488,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
             BTreeMap::new(),
             false,
             Vec::new(),
+            Default::default(),
         )
         .await;
         match refused {
@@ -503,13 +509,13 @@ struct EveryChatPersonal;
 impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     async fn session(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
     ) -> crate::mcp_servers::application::TeamSession {
         crate::mcp_servers::application::TeamSession::Personal
     }
     async fn admit(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &nessa_mcp_authorization::application::team_connectors::ConnectorId,
         _: &str,
     ) -> Result<crate::mcp_servers::application::TeamStandIn, String> {
@@ -517,12 +523,11 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     }
     async fn open(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
-        _: nessa_sdk::infrastructure::mcp::McpOwner,
-    ) -> Result<nessa_sdk::infrastructure::mcp::McpSession, nessa_sdk::infrastructure::mcp::McpError>
-    {
-        Err(nessa_sdk::infrastructure::mcp::McpError::Unreachable)
+        _: nessa_sdk::mcp::McpOwner,
+    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp::McpError> {
+        Err(nessa_sdk::mcp::McpError::Unreachable)
     }
 }
 
@@ -548,14 +553,9 @@ async fn refused(
 }
 
 /// A token one open of `config` carries, and the grant that keeps it live.
-fn token(
-    config: &AgentsConfig,
-) -> (
-    nessa_sdk::infrastructure::acp::sessions::StandInGrant,
-    String,
-) {
+fn token(config: &AgentsConfig) -> (nessa_sdk::acp::sessions::StandInGrant, String) {
     let (opened, grant) = config.stand_ins.opened(Some(
-        &nessa_sdk::domain::agent_execution::sessions::SessionId::new("conversation").unwrap(),
+        &nessa_sdk::sessions::SessionId::new("conversation").unwrap(),
     ));
     let token = opened.environment()[0].1.clone();
     (grant.expect("a grant"), token)
@@ -576,6 +576,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -615,6 +616,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -724,6 +726,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -748,7 +751,8 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
     use super::settings;
     use crate::mcp_servers::application::{McpServerInitiator, McpServerSettingsError};
     use crate::mcp_servers::domain::{ServerEdit, ServerSave, MANAGED_SERVER_NAME};
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
@@ -769,6 +773,7 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         BTreeMap::new(),
         true,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -961,6 +966,7 @@ async fn composed_in(
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -988,7 +994,7 @@ fn saved(name: &str, args: Vec<String>) -> crate::mcp_servers::domain::ServerEdi
 /// The real file and its lock, with each read counted and the next publish
 /// held until it is let go.
 struct Held {
-    files: crate::mcp_servers::infrastructure::OsConfigFiles,
+    files: nessa_conversation_local::mcp_servers::OsConfigFiles,
     reads: std::sync::atomic::AtomicUsize,
     publishing: std::sync::atomic::AtomicBool,
     gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
@@ -996,7 +1002,7 @@ struct Held {
 impl Held {
     fn new(path: PathBuf) -> Arc<Self> {
         Arc::new(Self {
-            files: crate::mcp_servers::infrastructure::OsConfigFiles::new(path),
+            files: nessa_conversation_local::mcp_servers::OsConfigFiles::new(path),
             reads: Default::default(),
             publishing: Default::default(),
             gate: Default::default(),
@@ -1383,7 +1389,7 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     let child_pid_file = root.path().join("child");
     let listed_file = root.path().join("listed");
     let fixture = format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     );
     let arguments = [
@@ -1459,6 +1465,104 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     );
 }
 
+#[tokio::test]
+async fn spec_devrun_010_a_change_of_the_mcp_servers_is_told_in_the_run_of_its_request() {
+    use super::settings;
+    use crate::mcp_servers::domain::ServerEdit;
+    let (root, config_path, composed, config) = composed_in(b"{}").await;
+    let settings = settings(&composed, &config, config_path, root.path().join("audit"))
+        .unwrap()
+        .expect("UTF-8 paths compose settings");
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        let first = settings.list().await.unwrap().revision;
+        let stored = settings
+            .edit(caller(), first.clone(), saved("ana", vec!["/s.mjs".into()]))
+            .await
+            .unwrap()
+            .revision;
+        settings
+            .edit(caller(), first, saved("ben", Vec::new()))
+            .await
+            .unwrap_err();
+        settings.inspect(caller(), "ana").await.unwrap_err();
+        let remove = ServerEdit::Remove { name: "ana".into() };
+        settings.edit(caller(), stored, remove).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "mcp_server.save_requested",
+            "mcp_server.saved live_set=replaced durable=yes",
+            "mcp_server.save_requested",
+            "mcp_server.save_refused failure=revision_conflict",
+            "mcp_server.inspect_requested",
+            "mcp_server.inspect_failed failure=gone started=yes",
+            "mcp_server.remove_requested",
+            "mcp_server.removed live_set=replaced durable=yes",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_server_saved_but_held_back_is_not_told_as_in_use() {
+    use crate::mcp_servers::application::{
+        McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
+        McpServerChangeRequest, McpServerOutcome,
+    };
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableMcpServerAudit::new(
+        root.path().join("audit"),
+        Arc::new(super::super::local_auth::SystemClock),
+    )
+    .unwrap();
+    let ended = |operation: &str, action, outcome| McpServerAuditRecord {
+        operation_id: operation.into(),
+        cause: McpServerCause::GatewayStopping,
+        request: McpServerChangeRequest {
+            action,
+            target: "ana".into(),
+            previous_name: None,
+            revision: "revision".into(),
+            server: None,
+        },
+        phase: McpServerAuditPhase::Outcome(outcome),
+    };
+    let failed = |reason| McpServerOutcome::Failed {
+        reason,
+        before: None,
+    };
+    let inspected = McpServerOutcome::Inspected {
+        tools: 3,
+        cut: Some(crate::mcp_servers::application::InspectCut::Bytes),
+    };
+    let told = nessa_telemetry::testing::Told::new();
+    let run = told.begin();
+    run.within(|| {
+        for record in [
+            ended("1", McpServerAction::Save, failed("authorization_held")),
+            ended("2", McpServerAction::Remove, failed("authorization_held")),
+            ended("3", McpServerAction::Save, failed("busy")),
+            ended("4", McpServerAction::Inspect, inspected.clone()),
+        ] {
+            audit.record(&record).unwrap();
+        }
+        audit
+            .record(&ended("4", McpServerAction::Inspect, inspected.clone()))
+            .unwrap_err();
+    });
+    assert_eq!(
+        told.in_run(&run),
+        [
+            "mcp_server.saved_not_in_use failure=authorization_held",
+            "mcp_server.removed_not_shut_out failure=authorization_held",
+            "mcp_server.save_failed failure=busy",
+            "mcp_server.inspected tools=3 cut=bytes",
+        ]
+    );
+}
+
 /// An inspection that was not started — shutdown before its launch, or the
 /// client refusing it — is recorded `failed`, `stopping`, with
 /// `started: false` in so many words.
@@ -1468,7 +1572,7 @@ fn a_stopping_record_says_the_server_was_not_started() {
         McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
         McpServerChangeRequest, McpServerOutcome,
     };
-    use crate::mcp_servers::infrastructure::DurableMcpServerAudit;
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
     let root = tempfile::tempdir().unwrap();
     let audit = root.path().join("audit");
     DurableMcpServerAudit::new(
@@ -1620,7 +1724,8 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
 /// end, and refused as not a regular file when one is there.
 #[test]
 fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
     let root = tempfile::tempdir().unwrap();
     let config_path = root.path().join("config.json");
@@ -1677,7 +1782,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         ContextDrop, McpAppAsk, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     };
     use nessa_auth::domain::OrganizationId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
     use std::sync::Arc;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
@@ -1689,6 +1794,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1822,6 +1928,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1881,7 +1988,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
 async fn duplicate_built_in_names_are_refused_before_configured_servers_are_taken() {
     let namespace = tempfile::tempdir().unwrap();
     let tools = crate::mcp_servers::conversation_tools::ConversationTools::new(
-        std::sync::Arc::new(nessa_protocol::agents::AgentRegistry::compiled()),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
     );
     let mut config = agents(vec![server("configured", &[])]);
     let result = compose(
@@ -1891,6 +1998,7 @@ async fn duplicate_built_in_names_are_refused_before_configured_servers_are_take
         BTreeMap::new(),
         false,
         vec![tools.clone(), tools],
+        Default::default(),
     )
     .await;
     assert!(matches!(result, Err(RunError::Agent(_))));

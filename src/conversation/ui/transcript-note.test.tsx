@@ -51,14 +51,14 @@ const turn = (executionId: string, asked: string, said: string): Turn[] => [
   {
     id: `${executionId}:user`,
     from: "user",
-    executionId,
+    turnId: executionId,
     receipt: "delivered",
     content: textContent(asked),
   },
   {
     id: `${executionId}:assistant`,
     from: "assistant",
-    executionId,
+    turnId: executionId,
     text: said,
     status: "completed",
     parts: [{ offset: 0, kind: "text", text: said, toolId: "", noticeId: "" }],
@@ -76,6 +76,8 @@ function conversation(notes: Note[], turns: Turn[]): Conversation {
     remote: {
       artifacts: [],
       notes,
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Provider asks", description: "Asks." }],
       questions: [],
@@ -163,14 +165,14 @@ it("shows each note right after the turn or waiting input it followed, and one l
   const waiting: Turn = {
     id: "three:user",
     from: "user",
-    executionId: "three",
+    turnId: "three",
     receipt: "queued",
     content: textContent("Third ask"),
   }
   const alsoWaiting: Turn = {
     id: "four:user",
     from: "user",
-    executionId: "four",
+    turnId: "four",
     receipt: "queued",
     content: textContent("Fourth ask"),
   }
@@ -178,14 +180,14 @@ it("shows each note right after the turn or waiting input it followed, and one l
     conversation(
       [
         note("first"),
-        note("after-one", { afterExecutionId: "one" }),
+        note("after-one", { afterTurnId: "one" }),
         // Its turn is older than every turn the bounded view kept.
-        note("dropped", { afterExecutionId: "gone" }),
+        note("dropped", { afterTurnId: "gone" }),
         // Left between two inputs waiting: it follows the first, not both.
-        note("between-waiting", { afterExecutionId: "three" }),
-        note("after-waiting", { afterExecutionId: "four" }),
-        note("after-two", { afterExecutionId: "two" }),
-        note("also-after-one", { afterExecutionId: "one" }),
+        note("between-waiting", { afterTurnId: "three" }),
+        note("after-waiting", { afterTurnId: "four" }),
+        note("after-two", { afterTurnId: "two" }),
+        note("also-after-one", { afterTurnId: "one" }),
       ],
       [
         ...turn("one", "First ask", "First answer"),

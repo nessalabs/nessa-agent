@@ -20,7 +20,49 @@ impl Drop for OwnedChild {
         let _ = self.0.wait();
     }
 }
-fn run(reply: &'static str) {
+const CHANGE: Asked = Asked {
+    operation: "changePassphrase",
+    method: "vault.setPassphrase",
+    secret: Some(("passphrase", "disposable replacement bridge phrase")),
+    lost: "vault_change_unconfirmed",
+};
+const CONFIRM: Asked = Asked {
+    operation: "confirmRecoveryCode",
+    method: "vault.confirmRecoveryCode",
+    secret: Some(("code", "disposable bridge code")),
+    lost: "vault_recovery_code_not_confirmed",
+};
+const RECOVER: Asked = Asked {
+    operation: "unlockWithRecoveryCode",
+    method: "vault.unlockWithRecoveryCode",
+    secret: CONFIRM.secret,
+    lost: "unavailable",
+};
+const MAKE: Asked = Asked {
+    operation: "makeRecoveryCode",
+    method: "vault.createRecoveryCode",
+    secret: None,
+    lost: "unavailable",
+};
+#[derive(Clone, Copy)]
+struct Asked {
+    operation: &'static str,
+    method: &'static str,
+    secret: Option<(&'static str, &'static str)>,
+    lost: &'static str,
+}
+impl Asked {
+    fn params(&self) -> Value {
+        self.secret
+            .map_or_else(|| json!({}), |(name, typed)| json!({ name: typed }))
+    }
+    fn command(&self) -> Value {
+        let mut command = self.params();
+        command["operation"] = self.operation.into();
+        command
+    }
+}
+fn run(asked: Asked, reply: &'static str) {
     let root = tempfile::tempdir().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -35,26 +77,27 @@ fn run(reply: &'static str) {
             .set_write_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let mut socket = accept(stream).unwrap();
-        socket.send(Message::Text(json!({"type":"event","event":"session.challenge","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAt":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAtSeconds":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
         let auth = socket.read().unwrap();
         let auth: Value = serde_json::from_str(auth.to_text().unwrap()).unwrap();
-        assert_eq!(auth["method"], "session.authenticate");
+        assert_eq!(auth["method"], "connection.authenticate");
         assert_eq!(auth["params"]["credential"], "synthetic-bridge-credential");
-        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAt":null,"grants":[],"complete":true,"methods":["vault.changePassphrase"]}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAtSeconds":null,"grants":[],"complete":true,"methods":["vault.setPassphrase"]}}).to_string().into())).unwrap();
         let request = socket.read().unwrap();
         let request: Value = serde_json::from_str(request.to_text().unwrap()).unwrap();
         observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(request["method"], "vault.changePassphrase");
-        assert_eq!(
-            request["params"],
-            json!({"passphrase":"disposable replacement bridge phrase"})
-        );
+        assert_eq!(request["method"], asked.method);
+        assert_eq!(request["params"], asked.params());
         if reply == "lost" {
             return;
         }
         let response = match reply {
             "committed" => {
                 json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"locked"}})
+                    .to_string()
+            }
+            "made" => {
+                json!({"type":"res","id":request["id"],"ok":true,"payload":{"code":"made code"}})
                     .to_string()
             }
             "correlation" => {
@@ -64,8 +107,8 @@ fn run(reply: &'static str) {
             "malformed" => "{not-json}".to_owned(),
             "payload-null" => json!({"type":"res","id":request["id"],"ok":true,"payload":null}).to_string(),
             "payload-unlocked" => json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"unlocked"}}).to_string(),
-            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-            code => json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal"}})
+            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+            code => json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal","applied":"unknown"}})
                 .to_string(),
         };
         socket.send(Message::Text(response.into())).unwrap();
@@ -108,12 +151,7 @@ fn run(reply: &'static str) {
         receive.recv_timeout(Duration::from_secs(10)).unwrap(),
         Some(json!({"ready":true}))
     );
-    writeln!(
-        input,
-        "{}",
-        json!({"operation":"changePassphrase","passphrase":"disposable replacement bridge phrase"})
-    )
-    .unwrap();
+    writeln!(input, "{}", asked.command()).unwrap();
     input.flush().unwrap();
     let result = receive
         .recv_timeout(Duration::from_secs(10))
@@ -121,7 +159,8 @@ fn run(reply: &'static str) {
         .unwrap();
     let expected = match reply {
         "committed" => json!({"ok":true,"status":{"state":"locked"}}),
-        "forbidden" | "unauthorized" => json!({"ok":false,"code":"vault_forbidden"}),
+        "made" => json!({"ok":true,"made":{"code":"made code"}}),
+        "not_allowed" | "not_signed_in" => json!({"ok":false,"code":"vault_forbidden"}),
         "lost"
         | "correlation"
         | "malformed"
@@ -129,7 +168,7 @@ fn run(reply: &'static str) {
         | "payload-null"
         | "payload-unlocked"
         | "missing-ok" => {
-            json!({"ok":false,"code":"vault_change_not_confirmed"})
+            json!({"ok":false,"code":asked.lost})
         }
         code => json!({"ok":false,"code":code}),
     };
@@ -151,16 +190,16 @@ fn run(reply: &'static str) {
 fn retained_cli_routes_change_and_preserves_publication_audit_outcomes() {
     for reply in [
         "committed",
-        "vault_change_unchanged",
-        "vault_change_unchanged_audit_unavailable",
-        "vault_change_not_confirmed",
-        "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable",
-        "vault_busy",
-        "forbidden",
-        "unauthorized",
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded",
+        "busy",
+        "not_allowed",
+        "not_signed_in",
     ] {
-        run(reply);
+        run(CHANGE, reply);
     }
 }
 #[test]
@@ -174,6 +213,26 @@ fn retained_cli_lost_answers_are_uncertain_without_replay() {
         "payload-unlocked",
         "missing-ok",
     ] {
-        run(reply);
+        run(CHANGE, reply);
+    }
+}
+#[test]
+fn retained_cli_routes_recovery_codes_and_names_what_a_lost_answer_may_have_done() {
+    for (asked, replies) in [
+        (MAKE, ["made", "vault_password_change_needed", "lost"]),
+        (CONFIRM, ["committed", "vault_wrong_recovery_code", "lost"]),
+        (
+            CONFIRM,
+            [
+                "vault_recovery_code_not_confirmed",
+                "correlation",
+                "malformed",
+            ],
+        ),
+        (RECOVER, ["committed", "vault_wrong_recovery_code", "lost"]),
+    ] {
+        for reply in replies {
+            run(asked, reply);
+        }
     }
 }

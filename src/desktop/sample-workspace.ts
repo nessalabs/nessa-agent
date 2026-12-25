@@ -28,10 +28,19 @@ import {
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
+  sampleTrips,
   sampleWidgetSession,
+  sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
+import type { CloudSources } from "./cloud"
+import type { LiveDocs } from "./live-docs"
+import { sampleDocs, sampleDocScene } from "./live-docs/adapters/in-memory/sample-docs"
+import type { FolderSource } from "./library"
+import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
+import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
+import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
 import type {
@@ -68,14 +77,39 @@ export interface SampleParts {
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
+  readonly cloud?: CloudSources
+  readonly liveDocs?: LiveDocs
+  readonly libraryFolders?: FolderSource
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
-export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
+export const sampleWorkspace = sampleWorkspaceFor("")
+
+export function sampleWorkspaceFor(search: string): SampleWorkspace {
+  const scene = sampleCloudScene(search)
+  const docs = sampleDocScene(search)
+  return (timers) => sampleParts(timers, scene, docs)
+}
+
+function sampleParts(
+  { now, elapsed, after }: SampleTimers,
+  scene: ReturnType<typeof sampleCloudScene>,
+  docs: ReturnType<typeof sampleDocScene>,
+): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
-  const source = inMemorySource({ now, after })
+  const trips = scene ? sampleTrips(scene.tripVersions) : undefined
+  const artifacts = inMemoryArtifacts({
+    seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
+    now,
+    digestOf: sampleArtifactDigest,
+    folderOf: (artifact) => folders?.folderOf(artifact),
+  })
+  const folders: InMemoryFolders | undefined = scene
+    ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
+    : undefined
+  const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   return {
     source,
     subagents: joinSubagentSources(
@@ -105,16 +139,39 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
     }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
-    artifacts: inMemoryArtifacts({
-      seeds: sampleArtifactSeeds,
-      now,
-      digestOf: sampleArtifactDigest,
-    }),
+    artifacts,
+    ...(docs
+      ? {
+          liveDocs: sampleDocs(docs, {
+            after,
+            textOf: ({ artifactId }) => artifacts.text(artifactId),
+          }),
+        }
+      : {}),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: ["student-workspace"],
     }),
+    ...(scene
+      ? {
+          cloud: sampleCloud(
+            scene,
+            { now, after },
+            undefined,
+            (from, to, { folderId, channelId }) => {
+              const inside =
+                folderId === undefined ? undefined : folders?.keep(to, folderId)
+              artifacts.copy(
+                from.artifactId,
+                to.artifactId,
+                inside?.channelId ?? channelId,
+              )
+            },
+          ),
+        }
+      : {}),
+    ...(folders ? { libraryFolders: folders } : {}),
   }
 }
 export { seedParkingMock } from "./issues/fixture/parking-mock"

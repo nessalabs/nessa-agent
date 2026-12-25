@@ -18,14 +18,14 @@ sources:
   - crates/nessa-catalog/src/application/snapshot.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-types/src/agents/vendors/mod.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
-  - crates/nessa-gateway/src/product/agents_describe.rs
+  - crates/nessa-acp/src/vendors/mod.rs
+  - crates/nessa-acp/src/vendors/fixture/mod.rs
+  - crates/nessa-gateway-machines/src/agent_programs/describe.rs
   - crates/nessa-types/src/agents/launch.rs
   - crates/nessa-types/src/agents/standard.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
+  - crates/nessa-acp/src/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
 sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
@@ -83,14 +83,14 @@ validated with models, prices and runtime rules in one publish
 Compiled agents (Claude, Codex, OpenCode, Kiro, Antigravity) are in every
 snapshot. Standard-acp agents come from the catalog's `agents.json`; each is
 listed only while this host's enablement (written by `agents.setEnabled`,
-Cedar `runtime.manage`, [contract C7](https://github.com/nessalabs/nessa-agent/issues/2109))
+Cedar `agents.manage`, [contract C7](https://github.com/nessalabs/nessa-agent/issues/2109))
 matches its current launch digest.
 
 ```mermaid card=lifecycle title="Registry in the catalog snapshot (owner: catalog service)"
 stateDiagram-v2
     [*] --> Live: start [baseline + override + enablements]
     Live --> Live: publish [merged snapshot valid] / new SnapshotId (add, retire, digest change)
-    Live --> Live: agents.setEnabled [Cedar runtime.manage permits] / audit, new SnapshotId
+    Live --> Live: agents.setEnabled [Cedar agents.manage permits] / audit, new SnapshotId
     Live --> Live: publish refused [entry invalid] / keep snapshot, audit
     class Live working
 ```
@@ -98,9 +98,9 @@ stateDiagram-v2
 ### One snapshot per answer
 
 Each request takes one `Arc<CatalogSnapshot>` and answers every view from it
-(`agents.describe`, `agents.list`, `GET /onboarding/described`, the thread
+(`agents.listDetails`, `agents.list`, `GET /onboarding/described`, the thread
 tool schema) with its `SnapshotId`. After a publish the gateway sends
-`agents.listed`. A client drops an answer whose `SnapshotId` is older than
+`agents.follow`. A client drops an answer whose `SnapshotId` is older than
 one it holds. (Checked by test, not by the model: a single reader taking one
 value is not an interleaving.)
 
@@ -170,7 +170,7 @@ conversation answer `agent_unavailable` too. Which refusal a create or open
 gets is decided by the catalog-owning source, never by the conversation
 service: `CurrentAgentResolver::resolve` refuses an agent the snapshot it read
 does not list, and a listed catalog agent whose program is not installed, with
-`agent_unavailable`; `ConversationAgentSource::unresolved` answers
+`agent_unavailable`; `SessionAgentSource::unresolved` answers
 `agent_not_configured` only for a compiled agent the snapshot lists. Session
 deletion keeps its untyped refusal until standard session erasure (P2b part 2b). One
 catalog-listing use wraps every agent's program in composition

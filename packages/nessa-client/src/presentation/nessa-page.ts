@@ -7,15 +7,19 @@ import {
   type PageTheme,
 } from "../protocol/page-messages.js"
 import { refusalCode } from "../application/refusal-code.js"
-import type { PageLink } from "../transport/page-link.js"
-import type { NessaClient } from "./nessa-client.js"
+import type { PageLink } from "../application/page-link.js"
+import type { ChatFiles } from "../application/client-files.js"
+import type { PluginFollows } from "./client-follows.js"
+import type { PluginGroups } from "./client-groups.js"
 
 export interface PageOpenOptions {
   readonly opens?: "here" | "beside"
 }
 
+export type PageClient = PluginGroups & PluginFollows & { readonly files: ChatFiles }
+
 export interface NessaPage {
-  readonly client: NessaClient
+  readonly client: PageClient
   refusal(error: unknown): string | undefined
   readonly context: PageContext | undefined
   readonly theme: PageTheme
@@ -52,7 +56,7 @@ function audience<T>() {
 
 export function createNessaPage(
   link: PageLink,
-  client: NessaClient,
+  client: PageClient,
   first: PageTheme,
   wear: (context: PageHostContext) => void,
 ): NessaPage {

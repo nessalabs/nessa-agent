@@ -12,14 +12,14 @@
  * What it holds is replaced, never changed: a read hands out values that stay
  * as they were.
  */
-import { toolPolicyBounds } from "@nessa/client"
+import { toolPolicyBounds } from "@nessa/client/internal"
 import { SharingError, type SharingSource } from "../../application/ports"
 import type { ShareGrant, ShareTarget, SharingFailure } from "../../model/sharing"
 
 /** The sample's linked devices. */
 export const sampleShareTargets: readonly ShareTarget[] = [
-  { credentialId: "sample-phone", issuedAt: 1_760_000_000, fullAccess: false },
-  { credentialId: "sample-tablet", issuedAt: 1_759_000_000, fullAccess: false },
+  { credentialId: "sample-phone", issuedAt: 1_760_000_000, access: "shared" },
+  { credentialId: "sample-tablet", issuedAt: 1_759_000_000, access: "shared" },
 ]
 
 type Method = "grants" | "choices" | "share" | "unshare"

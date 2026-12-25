@@ -8,7 +8,6 @@
     "slowStore": { "seed": 7, "maxMs": 40 },
     "flags": [
       "store-fence-off",
-      "artifact-drain-held",
       "access-unavailable",
       "policy-unavailable",
       "enterprise-store-unavailable"
@@ -24,7 +23,8 @@
       "flags",
       "login-shell",
       "model-choices",
-      "catalog-agents"
+      "catalog-agents",
+      "key-store"
     ],
     "clock": 2,
     "faults": 1,

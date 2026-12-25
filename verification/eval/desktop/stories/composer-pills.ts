@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { newChat, sendText } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
 const COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
@@ -26,16 +27,16 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["pills ready"] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId: chatId, agent: agent.kind })
-    await client.conversation.submit(client.conversation.prepare(chatId, "seed pills"))
+    await newChat(client, { sessionId: chatId, agent: agent.kind })
+    await sendText(client, chatId, "seed pills")
     const settled = await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) => view.messages.some((message) => message.status === "completed"),
       abort,
       "seeded chat to settle",
     )
-    await client.conversation.rename(chatId, title)
-    const seen = new Set(settled.messages.map((message) => message.executionId))
+    await client.sessions.rename({ sessionId: chatId, title })
+    const seen = new Set(settled.messages.map((message) => message.turnId))
 
     const page = await hostWindow.page.context().newPage()
     try {
@@ -107,16 +108,16 @@ export default story(
 
       const sent = `/code-review @src/__init__.py against PR ${LINK} @pkg/__init__.py if a < b`
       const answered = await waitFor(
-        () => client.conversation.read(chatId),
+        () => client.sessions.get({ sessionId: chatId }),
         (view) =>
           view.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           ),
         abort,
         "message with pills to be answered",
       )
       const said = answered.messages
-        .filter((message) => !seen.has(message.executionId))
+        .filter((message) => !seen.has(message.turnId))
         .flatMap((message) => message.parts ?? [])
         .map((part) => part.text ?? "")
         .join("")

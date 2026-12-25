@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../conversations.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 import { isAtEnd } from "../pages/transcript.ts"
 
 const TRANSCRIPT = ".workspace-transcript"
@@ -62,7 +63,7 @@ export default story(
     await page.setViewportSize({ width: 1280, height: 760 })
 
     const conversationId = randomUUID()
-    await client.conversation.create({ conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
     const sentPrompts: string[] = []
     for (let turn = 1; turn <= TOTAL_TURNS; turn += 1) {
       const prompt = `Long chat turn ${turn} prompt line`
@@ -91,9 +92,7 @@ export default story(
               ]
             : [{ do: "text", chunks: [body] }, { do: "end" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       assert.equal(await settled(client, conversationId, prompt, abort), "completed")
     }
 

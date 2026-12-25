@@ -186,7 +186,7 @@ export interface TeamChanges {
 }
 
 const alreadyDone: Readonly<Record<"add" | "remove", string>> = {
-  add: "group_already_member",
+  add: "group_member_exists",
   remove: "group_not_member",
 }
 

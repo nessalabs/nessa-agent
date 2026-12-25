@@ -254,8 +254,8 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     let fixture = Fixture::new(
         MembershipRole::Member,
         vec![
-            grant("server.read", "server-a"),
-            grant("credential.manage", "credential-a"),
+            grant("machines.read", "server-a"),
+            grant("organization.manage", "credential-a"),
         ],
     );
     let session = fixture.authenticate(b"correct secret", "server-1").unwrap();
@@ -264,7 +264,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "server.read",
+            "machines.read",
             resource("organization-1", "server-a")
         ),
         Ok(Decision::Allow)
@@ -272,7 +272,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "credential.manage",
+            "organization.manage",
             resource("organization-1", "credential-a")
         ),
         Ok(Decision::Deny)
@@ -281,12 +281,12 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     fixture.store.replace(snapshot(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     ));
     assert_eq!(
         fixture.authorize(
             &session,
-            "credential.manage",
+            "organization.manage",
             resource("organization-1", "credential-a")
         ),
         Ok(Decision::Allow)
@@ -294,7 +294,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "credential.manage",
+            "organization.manage",
             resource("organization-1", "credential-b")
         ),
         Ok(Decision::Deny)
@@ -310,7 +310,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "credential.manage",
+            "organization.manage",
             resource("organization-2", "credential-a")
         ),
         Ok(Decision::Deny)
@@ -321,7 +321,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
 fn authorization_reloads_state_after_login() {
     let fixture = Fixture::new(
         MembershipRole::Admin,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     );
     let session = fixture.authenticate(b"correct secret", "server-1").unwrap();
     let target = || resource("organization-1", "credential-a");
@@ -329,22 +329,22 @@ fn authorization_reloads_state_after_login() {
     let mut stale = snapshot(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     );
     stale.revision = 0;
     fixture.store.replace(stale);
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Err(AccessError::StaleRevision)
     );
 
     fixture.store.replace(snapshot(
         MembershipRole::Member,
         MembershipStatus::Active,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     ));
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Ok(Decision::Deny)
     );
 
@@ -354,40 +354,40 @@ fn authorization_reloads_state_after_login() {
         vec![],
     ));
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Ok(Decision::Deny)
     );
 
     fixture.store.replace(snapshot(
         MembershipRole::Admin,
         MembershipStatus::Disabled,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     ));
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Err(AccessError::InactiveMembership)
     );
 
     let mut revoked = snapshot(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     );
     revoked.credential.restore_revoked_at(150).unwrap();
     fixture.store.replace(revoked);
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Err(AccessError::CredentialRevoked)
     );
 
     fixture.store.replace(snapshot(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        vec![grant("credential.manage", "credential-a")],
+        vec![grant("organization.manage", "credential-a")],
     ));
     fixture.clock.set(PROOF_EXPIRES_AT);
     assert_eq!(
-        fixture.authorize(&session, "credential.manage", target()),
+        fixture.authorize(&session, "organization.manage", target()),
         Err(AccessError::CredentialExpired)
     );
 }
@@ -432,7 +432,7 @@ fn cedar_allows_serving_only_to_a_member_holding_the_grant() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "conversation.read",
+            "sessions.history",
             resource("organization-1", "gateway-a")
         ),
         Ok(Decision::Deny)
@@ -444,7 +444,7 @@ fn cedar_allows_serving_only_to_a_member_holding_the_grant() {
         ),
         (
             MembershipRole::Member,
-            vec![grant("conversation.read", "gateway-a")],
+            vec![grant("sessions.history", "gateway-a")],
         ),
     ] {
         fixture

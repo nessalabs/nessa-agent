@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, nessaClient, story } from "../../src/index.ts"
-import { refused } from "../refusal.ts"
+import { gateway, story } from "../../src/index.ts"
+import { refusalCode } from "../group-turns.ts"
 
 export default story(
   {
@@ -10,26 +10,36 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ people }) => {
-    const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
-      id: (await admin.auth.session()).principalId,
+      id: (await admin.connection.get()).principalId,
     }
-    const read = await admin.budgets.list()
-    const set = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
-    const retried = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
+    const read = await admin.account.listBudgets()
+    const set = await admin.account.setBudget(
+      { ifRevision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
+      { requestId: "set" },
+    )
+    const retried = await admin.account.setBudget(
+      { ifRevision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
+      { requestId: "set" },
+    )
     assert.equal(retried.revision, set.revision, "a retry answers its first result")
     assert.equal(
-      await refused(
-        admin.budgets.set("set", set.revision, scope, "day", 1),
-        budgetRefusal,
+      await refusalCode(
+        admin.account.setBudget(
+          { ifRevision: set.revision, scope, period: "day", limitMicros: 1 },
+          { requestId: "set" },
+        ),
       ),
-      "invalid_request",
+      "request_reused",
       "a request id reused for another change is refused",
     )
-    const nothing = await admin.budgets.remove("none", set.revision, scope, "month")
+    const nothing = await admin.account.deleteBudget(
+      { ifRevision: set.revision, scope, period: "month" },
+      { requestId: "none" },
+    )
     assert.equal(nothing.revision, set.revision, "removing no limit moves no revision")
-    assert.equal((await admin.budgets.list()).revision, set.revision)
+    assert.equal((await admin.account.listBudgets()).revision, set.revision)
   },
 )

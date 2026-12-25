@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
+import {
+  AwsSetupErrorCode,
+  type AwsProfile,
+  type AwsSetupView,
+} from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -55,7 +59,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
   }
   const gateway: AwsSetupGateway = {
     pollMs: 5,
-    profiles: async () => ok({ profiles, truncated: false }),
+    profiles: async () => ok({ items: profiles, truncated: false }),
     read: async () => ok(state.open),
     begin: async (profile, region) => {
       asked.push(`begin ${profile} ${region ?? ""}`.trim())
@@ -364,7 +368,7 @@ it("reads the setup again after any press the gateway refused", async () => {
   const { gateway, state } = gatewayAt(view("foreign"))
   gateway.close = async () => {
     state.open = undefined
-    return { ok: false, refusal: AwsSetupErrorCode.AwsAuditUnavailable }
+    return { ok: false, refusal: AwsSetupErrorCode.AuditUnavailable }
   }
   await show(gateway)
   await press("another-profile")
@@ -449,7 +453,7 @@ it("offers no retry on a gateway that does not set up AWS", async () => {
   const { gateway } = gatewayAt(undefined)
   gateway.read = async () => ({
     ok: false,
-    refusal: AwsSetupErrorCode.AwsSetupUnavailable,
+    refusal: AwsSetupErrorCode.NotSupported,
   })
   await show(gateway)
   expect(page()).toBe("failed")

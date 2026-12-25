@@ -4,7 +4,8 @@ import { story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { AGENT, activity, appWorld } from "../apps.ts"
 import { settled } from "../conversations.ts"
-import { answerSetup } from "../pages/apps.ts"
+import { answerSetup, pressAdd } from "../pages/apps.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 import { messageHint } from "../pages/composer.ts"
 
 const SIDE_CHAT = "side-chat"
@@ -20,23 +21,21 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const chat = randomUUID()
-    await owner.conversation.create({ conversationId: chat, agent: AGENT })
-    await owner.conversation.submit(owner.conversation.prepare(chat, "Fix the retry."))
+    await newChat(owner, { sessionId: chat, agent: AGENT })
+    await sendText(owner, chat, "Fix the retry.")
     assert.equal(await settled(owner, chat, "Fix the retry.", abort), "completed")
-    const shipped = (await owner.apps.catalogue()).find((app) => app.appId === SIDE_CHAT)
+    const shipped = (await owner.plugins.listCatalog()).items.find(
+      (app) => app.pluginId === SIDE_CHAT,
+    )
     assert.ok(shipped, "SIDECHAT-001 ships-with-nessa")
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
     await openSettings(page, abort, "Plugins")
+    await pressAdd(page, SIDE_CHAT, shipped.digest)
     await page
-      .locator(
-        `[data-plugins-section="nessa"] [data-plugin="catalogue:${SIDE_CHAT}:${shipped.digest}"] [data-plugin-add]`,
-      )
-      .click()
-    await page
-      .locator('[data-setup-critical="chats.change.everywhere"]')
+      .locator('[data-setup-critical="sessions.change.everywhere"]')
       .getByRole("switch")
       .click()
     await answerSetup(page, abort, SIDE_CHAT, true)
@@ -56,7 +55,7 @@ export default story(
     )
     await focused.waitFor()
     const chatPane = `article[data-pane-key="${await panes.first().getAttribute("data-pane-key")}"]`
-    const before = await owner.conversation.read(chat)
+    const before = await owner.sessions.get({ sessionId: chat })
     await page
       .locator(chatPane)
       .getByRole("button", { name: "Pane Actions" })
@@ -64,13 +63,13 @@ export default story(
       .click()
     await page.getByRole("menuitem", { name: "Start side chat" }).click()
 
-    const { conversations } = await waitFor(
-      () => owner.conversation.list(),
-      (list) => list.conversations.length === 2,
+    const { items: conversations } = await waitFor(
+      () => owner.sessions.list(),
+      (list) => list.items.length === 2,
       abort,
       "the side chat to be made",
     )
-    const side = conversations.find((each) => each.conversationId !== chat)
+    const side = conversations.find((each) => each.sessionId !== chat)
     assert.ok(side)
     await waitFor(
       () => page.locator(`[data-app-pane="${SIDE_CHAT}"]`).count(),
@@ -98,19 +97,20 @@ export default story(
     await page.keyboard.type(QUESTION)
     await page.keyboard.press("Enter")
     assert.equal(
-      await settled(owner, side.conversationId, QUESTION, abort),
+      await settled(owner, side.sessionId, QUESTION, abort),
       "completed",
       "the side chat answers",
     )
-    const { conversations: listed } = await owner.conversation.list()
-    const titleOf = (id: string) =>
-      listed.find((each) => each.conversationId === id)?.title
+    const { items: listed } = await owner.sessions.list()
+    const titleOf = (id: string) => listed.find((each) => each.sessionId === id)?.title
     assert.equal(
-      titleOf(side.conversationId),
+      titleOf(side.sessionId),
       `Side chat: ${titleOf(chat)}`,
       "SIDECHAT-001 named-after-its-chat",
     )
-    const sideView = await owner.conversation.read(side.conversationId)
+    const sideView = await owner.sessions.get({
+      sessionId: side.sessionId,
+    })
     assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
     const sidePane = page.locator("[data-pane-focused]")
     assert.equal(
@@ -133,7 +133,7 @@ export default story(
       0,
       "SIDECHAT-001 first-chat-unchanged: it does not show the side chat",
     )
-    const after = await owner.conversation.read(chat)
+    const after = await owner.sessions.get({ sessionId: chat })
     assert.deepEqual(
       after.messages.map((message) => message.userText),
       before.messages.map((message) => message.userText),

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const NEXT = "quokka-next"
 
@@ -25,18 +26,17 @@ export default story(
     ])
     const client = await people.owner.app()
     const listed = async () =>
-      (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
+      (await client.agents.list()).items.some((agent) => agent.agent === QUOKKA)
     const described = async () =>
-      (await client.agents.describe()).agents.find((agent) => agent.name === QUOKKA)
+      (await client.agents.listDetails()).items.find((agent) => agent.name === QUOKKA)
     const enabled = async () => (await described())?.enabled
     const launchDigest = async () => (await described())?.launch?.launchDigest ?? ""
 
     await waitFor(enabled, (value) => value === false, abort, "quokka to be offered")
     const first = await launchDigest()
     await client.agents.setEnabled(
-      QUOKKA,
-      { enabled: true, launchDigest: first },
-      "enable-first",
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: first },
+      { requestId: "enable-first" },
     )
     await waitFor(listed, (value) => value, abort, "the enabled quokka to be listed")
     const { conversationId } = await seedConversation(
@@ -61,15 +61,12 @@ export default story(
     await quokka.queueTurn({
       steps: [{ do: "text", chunks: ["Ran anyway."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "a turn after the launch changed"),
-    )
+    await sendText(client, conversationId, "a turn after the launch changed")
 
     await assert.rejects(
       client.agents.setEnabled(
-        QUOKKA,
-        { enabled: true, launchDigest: first },
-        "enable-stale",
+        { agent: QUOKKA, enabled: true, ifLaunchDigest: first },
+        { requestId: "enable-stale" },
       ),
       (error: unknown) =>
         typeof error === "object" &&
@@ -81,9 +78,8 @@ export default story(
     const changed = await launchDigest()
     assert.notEqual(changed, first, "a changed program keeps its digest")
     await client.agents.setEnabled(
-      QUOKKA,
-      { enabled: true, launchDigest: changed },
-      "enable-next",
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: changed },
+      { requestId: "enable-next" },
     )
     await waitFor(listed, (value) => value, abort, "the re-enabled quokka to be listed")
     const refused = await waitForTurn(
@@ -120,8 +116,8 @@ export default story(
     }
     await waitFor(
       async () =>
-        (await client.conversation.read(conversationId)).lifecycle.phase === "absent" ||
-        nextLaunches() >= 2,
+        (await client.sessions.get({ sessionId: conversationId })).lifecycle.phase ===
+          "absent" || nextLaunches() >= 2,
       (ended) => ended,
       abort,
       "the harness of the launch nobody enabled to be ended",
@@ -129,9 +125,7 @@ export default story(
     await next.queueTurn({
       steps: [{ do: "text", chunks: ["On the new launch."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "a turn once the old harness ended"),
-    )
+    await sendText(client, conversationId, "a turn once the old harness ended")
     const resumed = await waitForTurn(
       client,
       conversationId,
@@ -146,14 +140,14 @@ export default story(
     publishCatalogAgents(world.controlDir, [])
     await waitFor(
       async () =>
-        (await client.agents.describe()).agents.some((agent) => agent.name === QUOKKA),
+        (await client.agents.listDetails()).items.some((agent) => agent.name === QUOKKA),
       (value) => !value,
       abort,
       "a retired catalog agent to leave the description",
     )
     assert.equal(await listed(), false, "a retired catalog agent stays listed")
     await assert.rejects(
-      client.conversation.create({ agent: QUOKKA }),
+      newChat(client, { agent: QUOKKA }),
       (error: unknown) =>
         typeof error === "object" &&
         error !== null &&

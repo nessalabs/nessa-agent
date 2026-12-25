@@ -1,5 +1,5 @@
 import * as React from "react"
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 import defaults from "../../../protocol/defaults/shortcuts.v1.json"
 import { host, loadShortcuts, matchesAccelerator, onSummoned } from "../../host"
 import { hostLinger, type LingerSource } from "../adapters/linger"
@@ -14,7 +14,7 @@ import { listenForDismiss } from "./dismiss-shortcut"
 import { createReadinessCheck } from "../application/readiness-check"
 import type { ShortcutPlatform } from "../model/shortcut-display"
 import type { AgentReadinessSource } from "../application/ports"
-import { summonAccelerator } from "../model/shortcut-display"
+import { summonAccelerator } from "../model/summon-accelerator"
 import {
   beginOnboarding,
   canGoBack,

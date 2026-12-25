@@ -1,4 +1,4 @@
-import type { BoatApi } from "@nessa/client"
+import type { ClientGroups } from "@nessa/client/internal"
 import type { CloudPlaces } from "../../application/ports"
 import type { GatewayRegistryPort } from "../../application/gateway-registry"
 import type { GatewaySnapshot } from "../../model/gateway-id"
@@ -12,10 +12,11 @@ export const REACH_WAIT_MS = 3 * 60_000
  * own client and the window's gateway registry.
  */
 export function cloudPlaces(options: {
-  readonly connected: () => Promise<{
-    readonly boat: BoatApi
-    readonly productSession?: { readonly gatewayId: string }
-  }>
+  readonly connected: () => Promise<
+    Pick<ClientGroups, "machines"> & {
+      readonly productSession?: { readonly gatewayId: string }
+    }
+  >
   readonly registry: GatewayRegistryPort
   readonly open: (url: string) => void
   readonly after: (ms: number, run: () => void) => () => void
@@ -26,7 +27,7 @@ export function cloudPlaces(options: {
   const wait = (ms: number) => new Promise<void>((done) => options.after(ms, done))
   return {
     async boat() {
-      const status = await (await options.connected()).boat.status()
+      const status = await (await options.connected()).machines.getBoatStatus()
       return status.state === "connected"
         ? "connected"
         : status.state === "locked"
@@ -34,8 +35,8 @@ export function cloudPlaces(options: {
           : "signed-out"
     },
     async signIn() {
-      const { boat } = await options.connected()
-      const started = await boat.signIn()
+      const { machines } = await options.connected()
+      const started = await machines.signInBoat()
       if (started.state === "connected") return "connected"
       if (started.state === "locked") return "locked"
       if (started.signIn?.state === "waiting" && started.signIn.url)
@@ -43,7 +44,7 @@ export function cloudPlaces(options: {
       const until = options.now() + SIGN_IN_WAIT_MS
       while (options.now() < until) {
         await wait(pollMs)
-        const status = await boat.status()
+        const status = await machines.getBoatStatus()
         if (status.state === "connected") return "connected"
         if (status.state === "locked") return "locked"
         if (status.signIn?.state !== "waiting") return "failed"

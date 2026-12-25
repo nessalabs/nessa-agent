@@ -2,7 +2,7 @@ use super::{
     after_dispatch, ExchangeError, HostedAddress, LocalProduct, LocalProductError,
     LocalProductIdentity, ProductStream,
 };
-use nessa_protocol::product::generated::VaultStatus;
+use nessa_contract_machines::shapes::VaultStatus;
 use serde_json::{json, Value};
 use std::{
     net::{TcpListener, TcpStream},
@@ -57,7 +57,7 @@ fn send(socket: &mut WebSocket<TcpStream>, response: Value) {
 }
 fn assert_uncertain(error: LocalProductError) {
     assert!(
-        matches!(error, LocalProductError::Vault(code) if code.as_str() == "vault_change_not_confirmed"),
+        matches!(error, LocalProductError::Vault(code) if code.as_str() == "vault_change_unconfirmed"),
         "{error:?}"
     );
 }
@@ -66,7 +66,7 @@ fn assert_uncertain(error: LocalProductError) {
 fn lost_correlated_and_invalid_change_answers_preserve_uncertainty() {
     for bad in ["closed", "correlation", "payload", "unknown-error"] {
         let (mut client, worker) = peer(move |mut socket, request| {
-            assert_eq!(request["method"], "vault.changePassphrase");
+            assert_eq!(request["method"], "vault.setPassphrase");
             if bad == "closed" {
                 return;
             }
@@ -78,14 +78,14 @@ fn lost_correlated_and_invalid_change_answers_preserve_uncertainty() {
                     json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"unrecognized"}})
                 }
                 _ => {
-                    json!({"type":"res","id":request["id"],"ok":false,"error":{"code":"unknown-provider-text","message":"redacted synthetic refusal"}})
+                    json!({"type":"res","id":request["id"],"ok":false,"error":{"code":"unknown-provider-text","message":"redacted synthetic refusal","applied":"unknown"}})
                 }
             };
             send(&mut socket, response);
             assert!(socket.read().is_err(), "change must not be replayed");
         });
         let result: Result<VaultStatus, _> = client.request(
-            "vault.changePassphrase",
+            "vault.setPassphrase",
             json!({"passphrase":"disposable replacement phrase"}),
         );
         assert_uncertain(result.err().unwrap());
@@ -97,25 +97,25 @@ fn lost_correlated_and_invalid_change_answers_preserve_uncertainty() {
 #[test]
 fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
     for code in [
-        "vault_change_unchanged",
-        "vault_change_unchanged_audit_unavailable",
-        "vault_change_not_confirmed",
-        "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable",
-        "vault_busy",
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded",
         "vault_locked",
-        "vault_session_owned",
+        "vault_held_elsewhere",
         "vault_passphrase_policy",
-        "vault_forbidden",
+        "busy",
+        "unavailable",
     ] {
         let (mut client, worker) = peer(move |mut socket, request| {
             send(
                 &mut socket,
-                json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal"}}),
+                json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal","applied":"unknown"}}),
             );
         });
         let result: Result<Value, _> = client.request(
-            "vault.changePassphrase",
+            "vault.setPassphrase",
             json!({"passphrase":"disposable replacement phrase"}),
         );
         assert!(matches!(result, Err(LocalProductError::Vault(actual)) if actual.as_str() == code));
@@ -127,14 +127,14 @@ fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
 fn cancellation_after_dispatch_is_an_uncertain_change() {
     let (seen, receive) = mpsc::sync_channel(1);
     let (mut client, server) = peer(move |mut socket, request| {
-        assert_eq!(request["method"], "vault.changePassphrase");
+        assert_eq!(request["method"], "vault.setPassphrase");
         seen.send(()).unwrap();
         assert!(socket.read().is_err());
     });
     let cancellation = client.cancellation().unwrap();
     let caller = thread::spawn(move || {
         client.request::<Value>(
-            "vault.changePassphrase",
+            "vault.setPassphrase",
             json!({"passphrase":"disposable replacement phrase"}),
         )
     });
@@ -154,13 +154,30 @@ fn non_mutation_transport_errors_keep_their_existing_meaning() {
         LocalProductError::Rejected,
     ] {
         assert_eq!(
-            after_dispatch::<()>("vault.status", Err(error), || {}),
+            after_dispatch::<()>("vault.getStatus", Err(error), || {}),
             Err(error)
         );
         assert_uncertain(
-            after_dispatch::<()>("vault.changePassphrase", Err(error), || {})
+            after_dispatch::<()>("vault.setPassphrase", Err(error), || {})
                 .err()
                 .unwrap(),
+        );
+    }
+    for (method, lost) in [
+        (
+            "vault.confirmRecoveryCode",
+            Some("vault_recovery_code_not_confirmed"),
+        ),
+        ("vault.createRecoveryCode", None),
+        ("vault.unlockWithRecoveryCode", None),
+    ] {
+        let error = after_dispatch::<()>(method, Err(LocalProductError::Transport), || {});
+        assert_eq!(
+            match error {
+                Err(LocalProductError::Vault(code)) => Some(code.as_str().to_owned()),
+                _ => None,
+            },
+            lost.map(str::to_owned)
         );
     }
     for error in [
@@ -169,7 +186,7 @@ fn non_mutation_transport_errors_keep_their_existing_meaning() {
         LocalProductError::Denied,
     ] {
         assert_eq!(
-            after_dispatch::<()>("vault.changePassphrase", Err(error), || {}),
+            after_dispatch::<()>("vault.setPassphrase", Err(error), || {}),
             Err(error)
         );
     }
@@ -192,7 +209,7 @@ fn an_unconfirmed_change_retires_transport_before_the_client_is_dropped() {
     assert_uncertain(
         client
             .request::<Value>(
-                "vault.changePassphrase",
+                "vault.setPassphrase",
                 json!({"passphrase":"disposable replacement phrase"}),
             )
             .err()
@@ -211,24 +228,22 @@ fn a_recognized_preseal_refusal_keeps_the_existing_owner_connection() {
     let (mut client, worker) = peer(move |mut socket, first| {
         send(
             &mut socket,
-            json!({"type":"res","id":first["id"],"ok":false,"error":{"code":"vault_busy","message":"redacted synthetic refusal"}}),
+            json!({"type":"res","id":first["id"],"ok":false,"error":{"code":"busy","message":"redacted synthetic refusal","applied":"unknown"}}),
         );
         let second = socket.read().unwrap();
         let second: Value = serde_json::from_str(second.to_text().unwrap()).unwrap();
-        assert_eq!(second["method"], "vault.status");
+        assert_eq!(second["method"], "vault.getStatus");
         send(
             &mut socket,
             json!({"type":"res","id":second["id"],"ok":true,"payload":{"state":"unlocked"}}),
         );
     });
     let changed: Result<Value, _> = client.request(
-        "vault.changePassphrase",
+        "vault.setPassphrase",
         json!({"passphrase":"disposable replacement phrase"}),
     );
-    assert!(
-        matches!(changed, Err(LocalProductError::Vault(code)) if code.as_str() == "vault_busy")
-    );
-    let state: Value = client.request("vault.status", json!({})).unwrap();
+    assert!(matches!(changed, Err(LocalProductError::Vault(code)) if code.as_str() == "busy"));
+    let state: Value = client.request("vault.getStatus", json!({})).unwrap();
     assert_eq!(state["state"], "unlocked");
     worker.join().unwrap();
 }
@@ -253,9 +268,9 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
                 "payload-null" => json!({"type":"res","id":id,"ok":true,"payload":null}).to_string(),
                 "payload-unknown" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"unrecognized"}}).to_string(),
                 "payload-unlocked" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"unlocked"}}).to_string(),
-                "missing-ok" => json!({"type":"res","id":id,"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-                "string-ok" => json!({"type":"res","id":id,"ok":"false","error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-                "contradictory" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
+                "missing-ok" => json!({"type":"res","id":id,"error":{"code":"vault_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+                "string-ok" => json!({"type":"res","id":id,"ok":"false","error":{"code":"vault_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+                "contradictory" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"error":{"code":"vault_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
                 "extra" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"extra":true}).to_string(),
                 "duplicate-ok" => format!("{{\"type\":\"res\",\"id\":{id},\"ok\":true,\"ok\":true,\"payload\":{{\"state\":\"locked\"}}}}"),
                 _ => format!("{{\"type\":\"res\",\"id\":{id},\"ok\":true,\"payload\":{{\"state\":\"unlocked\",\"state\":\"locked\"}}}}"),
@@ -276,7 +291,7 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
         assert_uncertain(
             client
                 .request::<Value>(
-                    "vault.changePassphrase",
+                    "vault.setPassphrase",
                     json!({"passphrase":"disposable replacement phrase"}),
                 )
                 .err()
@@ -287,7 +302,9 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
             "invalid answer must retire transport while client is retained"
         );
         assert!(
-            client.request::<Value>("vault.status", json!({})).is_err(),
+            client
+                .request::<Value>("vault.getStatus", json!({}))
+                .is_err(),
             "late reply must not satisfy a new request"
         );
         drop(client);
@@ -297,7 +314,7 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
 
 #[test]
 fn bounded_valid_notices_preserve_correlation_and_change_uncertainty() {
-    for method in ["vault.status", "vault.changePassphrase"] {
+    for method in ["vault.getStatus", "vault.setPassphrase"] {
         let (mut client, worker) = peer(|mut socket, _| {
             for sequence in 1..=65 {
                 send(
@@ -306,13 +323,13 @@ fn bounded_valid_notices_preserve_correlation_and_change_uncertainty() {
                 );
             }
         });
-        let params = if method == "vault.changePassphrase" {
+        let params = if method == "vault.setPassphrase" {
             json!({"passphrase":"generated synthetic replacement phrase"})
         } else {
             json!({})
         };
         let error = client.request::<Value>(method, params).unwrap_err();
-        if method == "vault.changePassphrase" {
+        if method == "vault.setPassphrase" {
             assert_uncertain(error);
         } else {
             assert_eq!(error, LocalProductError::Correlation);
@@ -325,7 +342,7 @@ fn bounded_valid_notices_preserve_correlation_and_change_uncertainty() {
 #[test]
 fn a_timed_out_exchange_is_not_read_by_the_next_call() {
     let (mut client, worker) = peer(move |mut socket, request| {
-        assert_eq!(request["method"], "server.health");
+        assert_eq!(request["method"], "gateway.getHealth");
         thread::sleep(Duration::from_millis(200));
         let _ = socket.send(Message::Text(
             json!({"type":"res","id":request["id"],"ok":true,"payload":{"ok":true,"late":true}})
@@ -338,7 +355,7 @@ fn a_timed_out_exchange_is_not_read_by_the_next_call() {
         );
     });
     let timed_out = client
-        .exchange("server.health", json!({}), Duration::from_millis(30))
+        .exchange("gateway.getHealth", json!({}), Duration::from_millis(30))
         .expect_err("the wait is the call's budget");
     assert!(
         matches!(
@@ -349,7 +366,7 @@ fn a_timed_out_exchange_is_not_read_by_the_next_call() {
     );
     assert!(client.retired());
     let again = client
-        .exchange("server.health", json!({}), Duration::from_secs(1))
+        .exchange("gateway.getHealth", json!({}), Duration::from_secs(1))
         .expect_err("a retired connection is not reused");
     assert!(matches!(
         again,

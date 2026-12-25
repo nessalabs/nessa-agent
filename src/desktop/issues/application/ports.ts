@@ -1,27 +1,24 @@
 import type { BoardOwner } from "../model/board-key"
-import type { FeedCursor, ProjectCopy } from "../model/issue-copy"
+import type { ProjectCopy } from "../model/issue-copy"
 import type {
   Issue,
   IssueCard,
   IssueEntry,
-  IssueChangesFrame,
-  IssueCursor,
   IssueEntryAck,
-  IssueGithubFrame,
   IssueGithubRefresh,
-  IssuePageResult,
-  IssueReadGithubResult,
-  IssueReadResult,
-  IssueSourceFrame,
-  IssueCountsFrame,
+  IssuesGetGithubResult,
+  IssuesGetResult,
+  IssuesListChildrenResult,
+  IssuesFollowed,
+  IssueProjectCount,
+  FollowOptions,
   IssueSourceResult,
   ProviderBoard,
-  GithubRepositoriesResult,
+  GithubListRepositoriesResult,
   IssueSlotCall,
-  IssueSlotCallResult,
+  IssuesCallSlotResult,
   IssueSlotRead,
-  SubscriptionEnd,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { McpAppPorts } from "../../widgets"
 
 export interface StartLead {
@@ -29,7 +26,7 @@ export interface StartLead {
   readonly model?: string
 }
 
-export type LeadPick = { readonly threadId: string } | { readonly startLead: StartLead }
+export type LeadPick = { readonly sessionId: string } | { readonly startLead: StartLead }
 
 export {
   nessaSource,
@@ -37,22 +34,12 @@ export {
   type SourceSeen,
   type SourceSync,
 } from "../model/issue-source"
-import type { SourceSeen } from "../model/issue-source"
+import type { KnownSource } from "../model/issue-source"
 import type { IssueTextBounds } from "../model/issue-text"
 
-export interface IssueFeed {
-  readonly id: string
-  readonly head: IssueCursor
-  readonly resumed: boolean
-  close(): Promise<void>
-}
-
-export interface IssueFeedEvents {
-  changes(frame: IssueChangesFrame): void
-  ended(end: SubscriptionEnd): void
-  sourceChanged?(frame: IssueSourceFrame): void
-  counts?(frame: IssueCountsFrame): void
-  githubChanged?(frame: IssueGithubFrame): void
+export interface Followed {
+  readonly start: boolean
+  readonly changes: readonly IssuesFollowed[]
 }
 
 export interface IssuesGateway {
@@ -60,16 +47,14 @@ export interface IssuesGateway {
   projectOf(projectId: string): string
   follow(
     project: string,
-    events: IssueFeedEvents,
-    options: { after?: IssueCursor; signal?: AbortSignal },
-  ): Promise<IssueFeed>
-  page(
-    subscriptionId: string,
-    options: { cursor?: { number: number }; closedSince?: number; parent?: string },
-  ): Promise<IssuePageResult>
-  read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
+    options: Pick<FollowOptions, "shown" | "signal" | "onState"> & {
+      closedSince: number
+    },
+  ): AsyncIterable<Followed>
+  children(issueId: string, cursor?: number): Promise<IssuesListChildrenResult>
+  read(issueId: string, options?: { before?: string }): Promise<IssuesGetResult>
   readText(params: {
-    issue: string
+    issueId: string
     entryId?: string
     field?: "description" | "body" | "from" | "to"
   }): Promise<{ text: string; bytes: number }>
@@ -77,23 +62,22 @@ export interface IssuesGateway {
     project: string
     title: string
     description?: string
-    parent?: string
-    leadThreadId?: string
+    parentIssueId?: string
+    leadSessionId?: string
     startLead?: StartLead
   }): Promise<Issue>
   setStatus(params: {
-    issue: string
-    version: number
+    issueId: string
+    ifRevision: number
     action: "close" | "cancel" | "reopen" | "park" | "unpark"
   }): Promise<Issue>
   handOff(params: {
-    issue: string
-    version: number
-    threadId?: string | null
+    issueId: string
+    ifRevision: number
+    sessionId?: string | null
     startLead?: StartLead
   }): Promise<Issue>
-  comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
-  readSource(project: string): Promise<IssueSourceResult>
+  comment(params: { issueId: string; body: string }): Promise<IssueEntryAck>
   setSource(params: {
     project: string
     source: {
@@ -101,7 +85,7 @@ export interface IssuesGateway {
       repository?: string
       providerId?: string
     }
-    sourceVersion?: number
+    ifSourceRevision?: number
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
   providerBoard?(
@@ -110,10 +94,10 @@ export interface IssuesGateway {
     poll: boolean,
     open?: ProviderOpen,
   ): Promise<ProviderBoard | undefined>
-  repositories(): Promise<GithubRepositoriesResult>
-  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  repositories(): Promise<GithubListRepositoriesResult>
+  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssuesGetGithubResult>
   slot?(issueId: string): Promise<IssueSlotRead>
-  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssueSlotCallResult>
+  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssuesCallSlotResult>
   slotClose?(pageId: string): Promise<void>
 }
 
@@ -134,13 +118,7 @@ export interface IssuesTimers {
   now(): number
 }
 
-export interface IssuesDependencies {
-  readonly issues?: IssuesSource
-  readonly issueTimers: IssuesTimers
-  readonly newId: () => string
-}
-
-export type { IssueCard, IssueCursor }
+export type { IssueCard }
 
 export interface IssueDetailData {
   readonly description: string
@@ -152,44 +130,24 @@ export interface IssueDetailData {
 export type IssuesCopy = ProjectCopy<IssueCard, IssueDetailData>
 
 export interface IssuesEvents {
-  feedSubscribing(at: { project: string }): void
-  feedSubscribed(at: {
-    project: string
-    feed: number
-    head: FeedCursor
-    resumed: boolean
-  }): void
-  feedPage(at: {
-    project: string
-    feed: number
-    issues: readonly IssueCard[]
-    complete: boolean
-    cursor?: number
-  }): void
-  feedFrame(at: {
-    project: string
-    feed: number
-    after: FeedCursor
-    cursor: FeedCursor
-    issues: readonly IssueCard[]
-  }): void
+  feedFollowing(at: { project: string }): void
+  feedStart(at: { project: string; feed: number; issues: readonly IssueCard[] }): void
+  feedChanges(at: { project: string; feed: number; issues: readonly IssueCard[] }): void
+  feedLive(at: { project: string; feed: number }): void
   feedDown(at: {
     project: string
     feed: number
-    connectionLost: boolean
+    catchingUp?: boolean
     code?: string
   }): void
   feedRefused(at: { project: string; feed: number; code: string }): void
   feedReopened(at: { project: string }): void
   feedReleased(at: { project: string; feed: number }): void
-  sourceAsked(at: { project: string; feed: number }): void
-  sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
-  sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
-  sourceRefused(at: { project: string; feed: number; code: string }): void
+  sourceArrived(at: { project: string; feed: number; source: KnownSource }): void
   countsFrame(at: {
     project: string
     feed: number
-    projects: readonly { projectId: string; open: number }[]
+    projects: readonly IssueProjectCount[]
   }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {

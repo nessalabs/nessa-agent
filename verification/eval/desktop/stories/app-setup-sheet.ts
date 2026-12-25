@@ -2,9 +2,13 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { refusal } from "../conversations.ts"
-import { hostWindow, settledApps, sheetCoveredBy } from "../pages/apps.ts"
-
-const CREATE_APP_KIND = '[data-setting="create-app"] [data-create-app-kind]'
+import {
+  hostWindow,
+  offerApp,
+  pressAdd,
+  settledApps,
+  sheetCoveredBy,
+} from "../pages/apps.ts"
 
 export default story(
   {
@@ -15,14 +19,11 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
+    const appId = `sheet-${randomUUID().slice(0, 8)}`
+    const offered = await offerApp(owner, appId, "node")
     const { window, host } = await hostWindow(people.owner, abort)
     const { page } = window
-    const appId = `sheet-${randomUUID().slice(0, 8)}`
-
-    await page.locator(CREATE_APP_KIND).first().click()
-    await page.getByRole("menuitemradio", { name: /node/i }).first().click()
-    await page.locator("[data-create-app-id]").fill(appId)
-    await page.locator("[data-create-app]").click()
+    await pressAdd(page, appId, offered)
 
     const sheet = page.locator(`[data-setup-sheet="${appId}"]`)
     await sheet.waitFor()
@@ -32,15 +33,15 @@ export default story(
       "the sheet is drawn over Settings",
     )
     assert.equal(
-      await sheet.locator('[data-setup-trust="local"]').innerText(),
-      "Local app · not checked by Nessa",
+      await sheet.locator("[data-setup-trust]").innerText(),
+      "Approved by your team",
     )
     assert.equal(
       await sheet.locator('[data-setup-critical="localCode"]').count(),
       1,
       "running its program is a red card of its own",
     )
-    await sheet.locator('[data-setup-ask="chats.change"] [role="switch"]').click()
+    await sheet.locator('[data-setup-ask="sessions.change"] [role="switch"]').click()
     await sheet.locator('[data-setup-ask="localCode"] [role="switch"]').click()
     const digest = await sheet.getAttribute("data-setup-digest")
     await sheet.locator("[data-setup-accept]").click()
@@ -59,16 +60,18 @@ export default story(
       "the computer is told only what was left on",
     )
     const installed = await waitFor(
-      () => owner.apps.installed(),
-      (apps) => apps.find((app) => app.appId === appId)?.setup?.step === "live",
+      () => owner.plugins.list().then(({ items: apps }) => apps),
+      (apps) => apps.find((app) => app.pluginId === appId)?.setup?.step === "live",
       abort,
       "the app's setup to reach live",
     )
-    const setup = installed.find((app) => app.appId === appId)?.setup
+    const setup = installed.find((app) => app.pluginId === appId)?.setup
     assert.ok(setup?.projectId, "setup made the app's own project")
     assert.equal(
-      await refusal(owner.apps.issueCredential(appId, randomUUID())),
-      "app_requests_nothing",
+      await refusal(
+        owner.plugins.issueCredential({ pluginId: appId }, { requestId: randomUUID() }),
+      ),
+      "plugin_requests_nothing",
       "what was turned off on the sheet is not issued",
     )
     assert.deepEqual(window.errors(), [])

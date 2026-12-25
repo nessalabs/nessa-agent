@@ -5,7 +5,7 @@ store each file is kept in, holds that say which conversation keeps it,
 images fitted to the selected model, and reading a held file back.
 
 ```text
-nessa-server ──▶ nessa-attachments ──▶ nessa-sdk, nessa-protocol, nessa-auth
+nessa-server ──▶ nessa-attachments ──▶ nessa-agent-ports, nessa-agent-domain, nessa-conversation-core, nessa-auth
                                   └──▶ nessa-local-storage, nessa-images, nessa-timer
 ```
 

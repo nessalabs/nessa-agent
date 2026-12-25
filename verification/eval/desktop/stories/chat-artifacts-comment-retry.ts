@@ -4,12 +4,13 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "comment-thread-retry-makes-one",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -27,53 +28,51 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const asked = {
-      conversationId: chat,
+      sessionId: chat,
       requestId: randomUUID(),
       artifactId: plan.artifactId,
       version: 1,
       anchor: { quote: "One.", prefix: "", suffix: "" },
       text: "Why one?",
     }
-    const first = await owner.artifacts.comment(asked)
+    const first = await owner.artifacts.addComment(...sameAsk(asked))
     assert.deepEqual(
-      await owner.artifacts.comment(asked),
+      await owner.artifacts.addComment(...sameAsk(asked)),
       first,
       "a retry writes nothing",
     )
     const replyId = randomUUID()
     const reply = {
-      conversationId: chat,
+      sessionId: chat,
       requestId: replyId,
       artifactId: plan.artifactId,
       commentId: first.comment.commentId,
       text: "Because.",
     }
-    await owner.artifacts.reply(reply)
-    await owner.artifacts.reply(reply)
+    await owner.artifacts.addReply(...sameAsk(reply))
+    await owner.artifacts.addReply(...sameAsk(reply))
     assert.equal(
       await refusal(
-        owner.artifacts.reply({
-          ...reply,
-          requestId: randomUUID(),
-          commentId: "c".repeat(32),
-        }),
+        owner.artifacts.addReply(
+          { ...reply, commentId: "c".repeat(32) },
+          { requestId: randomUUID() },
+        ),
       ),
       "comment_target_gone",
       "a reply names an existing thread",
     )
-    const { comments } = await owner.artifacts.comments({
-      conversationId: chat,
+    const { items: comments } = await owner.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(comments.length, 1, "one thread")
     assert.equal(comments[0]?.replies.length, 1, "one reply")
     assert.equal(
       await refusal(
-        owner.artifacts.comment({
-          ...asked,
-          requestId: randomUUID(),
-          artifactId: "d".repeat(32),
-        }),
+        owner.artifacts.addComment(
+          { ...asked, artifactId: "d".repeat(32) },
+          { requestId: randomUUID() },
+        ),
       ),
       "artifact_not_found",
       "a comment names a listed artifact",

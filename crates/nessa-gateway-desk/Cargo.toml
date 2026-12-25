@@ -1,0 +1,66 @@
+[package]
+name = "nessa-gateway-desk"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The person's own desk in the gateway: terminals, and setting up a gateway on another machine"
+
+[features]
+# Terminals (docs/design/terminals.md). The serving process supervises
+# nessa-terminal-helper and does not link libghostty-vt.
+terminals = []
+# The helper binary's engine. Enabling this in the same cargo invocation as
+# nessa-server links libghostty-vt into nessa; build the helper on its own.
+terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
+
+[dependencies]
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-host-core = { path = "../nessa-host-core" }
+nessa-host-release = { path = "../nessa-host-release" }
+nessa-login-shell = { path = "../nessa-login-shell" }
+nessa-processes = { path = "../nessa-processes" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
+async-trait = "0.1"
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+base64 = "0.22"
+fs2 = "0.4"
+hex = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "http2", "stream", "json"] }
+ruzstd = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.6"
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, default-features = false, features = ["ghostty"] }
+pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, features = ["ghostty"] }
+# The terminal helper runs in a process scope of its own.
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+
+[dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tokio = { version = "1", features = ["test-util"] }
+
+[lints]
+workspace = true

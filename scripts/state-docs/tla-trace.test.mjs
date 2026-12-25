@@ -4,7 +4,7 @@ import { dirname, join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
-import { parseTlaTraceModule, parseTlaValue } from "./tla-trace.mjs"
+import { parseTlaTraceModule, parseTlaValue, withoutProperties } from "./tla-trace.mjs"
 
 const execFileAsync = promisify(execFile)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -128,6 +128,20 @@ STATE_2 == x = [a |-> 2, b |-> "done"]
     { x: { a: 1, b: "ok" } },
     { x: { a: 2, b: "done" } },
   ])
+})
+
+test("a simulation leaves out temporal properties, which a cut run cannot judge", () => {
+  const config = [
+    "SPECIFICATION Spec",
+    "PROPERTIES",
+    "  Arrives",
+    "INVARIANT Held",
+    "PROPERTY Ends",
+  ]
+  assert.equal(
+    withoutProperties(config.join("\n")),
+    ["SPECIFICATION Spec", "INVARIANT Held"].join("\n"),
+  )
 })
 
 test("tla-trace CLI validates arguments and strict integers cleanly", async () => {

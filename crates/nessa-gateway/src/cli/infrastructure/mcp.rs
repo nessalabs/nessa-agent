@@ -4,7 +4,7 @@
 //! process authenticated. One call at a time: the product socket is one
 //! exchange, and a second line waits until it finishes.
 use crate::cli::application::{invoke, refusal_body, skills, tools, Gateway};
-use nessa_sdk::infrastructure::mcp::{
+use nessa_mcp_protocol::{
     answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
 };
 use serde::Deserialize;

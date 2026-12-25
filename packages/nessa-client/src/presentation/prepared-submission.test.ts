@@ -1,32 +1,29 @@
 import { expect, it, vi } from "vitest"
+import { Refusal } from "../application/call-errors.js"
+import { answeringClient } from "../entrances/testing.js"
+import { clientChat, type ClientChat } from "../application/client-chat.js"
 import {
-  createConversationApi,
   prepareSubmission,
   type PreparedSubmission,
-} from "./conversation-api.js"
-import {
-  executionTargets,
-  type ExecutionTarget,
-} from "../application/execution-target.js"
-import { NessaConversationMutationError } from "../application/conversation-mutation-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+} from "../application/prepared-submission.js"
+import { executionTargets, type ExecutionTarget } from "../domain/execution-target.js"
 
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 const intent = {
-  conversationId: first,
-  executionId: "same-turn",
+  sessionId: first,
+  turnId: "same-turn",
   requestId: "action",
   mode: "steering" as const,
   text: "original",
 }
 
 it("captures message identities and copied references before any request (PS1)", async () => {
-  const request = vi.fn(async () => ({ executionId: "same-turn", disposition: "queued" }))
-  const api = createConversationApi({ request }, () => "generated")
+  const request = vi.fn(async () => ({ turnId: "same-turn", disposition: "queued" }))
+  const api = clientChat({ request } as never, 1_000)
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   const file = { path: "/tmp/original" }
@@ -35,7 +32,7 @@ it("captures message identities and copied references before any request (PS1)",
   const input = { ...intent, attachments: images, files }
   const prepared = prepareSubmission(input)
   expect(request).not.toHaveBeenCalled()
-  input.conversationId = second
+  input.sessionId = second
   input.text = "edited"
   image.size = 2
   file.path = "/tmp/edited"
@@ -45,70 +42,81 @@ it("captures message identities and copied references before any request (PS1)",
   expect(Object.isFrozen(prepared.target)).toBe(true)
   expect(Object.isFrozen(prepared.attachments[0])).toBe(true)
   expect(Object.isFrozen(prepared.files[0])).toBe(true)
-  const receipt = await api.submit(prepared)
-  expect(receipt.conversationId).toBe(first)
+  const receipt = await api.send(prepared)
+  expect(receipt.sessionId).toBe(first)
   expect(receipt.target).toBe(prepared.target)
-  expect(request).toHaveBeenCalledExactlyOnceWith("conversation.steer", {
-    conversationId: first,
-    executionId: "same-turn",
-    requestId: "action",
-    text: "original",
-    attachments: [{ digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 1 }],
-    files: [{ path: "/tmp/original" }],
-  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "sessions.steer",
+    {
+      sessionId: first,
+      turnId: "same-turn",
+      text: "original",
+      attachments: [
+        { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 1 },
+      ],
+      files: [{ path: "/tmp/original" }],
+    },
+    { requestId: "action", signal: undefined, timeoutMs: 1_000 },
+  )
 })
 
 it.each([
-  ["queued", "conversation.send"],
-  ["steering", "conversation.steer"],
+  ["queued", "sessions.send"],
+  ["steering", "sessions.steer"],
 ] as const)(
   "keeps the original owner ask when submitting and retrying %s",
   async (mode, method) => {
     const request = vi.fn(async () => ({
-      executionId: "same-turn",
+      turnId: "same-turn",
       disposition: "queued",
     }))
-    const api = createConversationApi({ request }, () => "generated")
-    const options = { ...intent, mode, expectedAskId: "a".repeat(32) }
-    const prepared = api.prepare(first, "answer", [], [], options)
-    options.expectedAskId = "b".repeat(32)
-    await api.submit(prepared)
-    await api.submit(prepared)
+    const api = clientChat({ request } as never, 1_000)
+    const options = { ...intent, mode, ifAskId: "a".repeat(32) }
+    const prepared = prepareSubmission({ ...options, text: "answer" })
+    options.ifAskId = "b".repeat(32)
+    await api.send(prepared)
+    await api.send(prepared)
     expect(request).toHaveBeenCalledTimes(2)
     expect(request).toHaveBeenNthCalledWith(
       1,
       method,
-      expect.objectContaining({ expectedAskId: "a".repeat(32) }),
+      expect.objectContaining({ ifAskId: "a".repeat(32) }),
+      expect.objectContaining({ requestId: "action" }),
     )
     expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
   },
 )
 
 it.each(["queued", "steering"] as const)(
-  "treats a stale owner ask as a settled refusal only for the guarded %s command",
+  "takes the gateway's word on whether a %s with a stale owner ask was refused",
   async (mode) => {
-    const request = vi.fn(async () => {
-      throw new NessaRpcError("stale_permission", "question replaced")
+    const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => {
+      throw new Refusal(
+        "sessions.send",
+        "stale_permission",
+        fields.ifAskId === undefined ? "unknown" : "no",
+        { message: "question replaced", listed: true },
+      )
     })
-    const api = createConversationApi({ request }, () => "generated")
-    const prepared = prepareSubmission({ ...intent, mode, expectedAskId: "a".repeat(32) })
-    await expect(api.submit(prepared)).rejects.toMatchObject({
+    const api = clientChat({ request } as never, 1_000)
+    const prepared = prepareSubmission({ ...intent, mode, ifAskId: "a".repeat(32) })
+    await expect(api.send(prepared)).rejects.toMatchObject({
       code: "stale_permission",
-      uncertain: false,
+      applied: "no",
     })
     await expect(
-      api.submit(prepareSubmission({ ...intent, mode })),
+      api.send(prepareSubmission({ ...intent, requestId: "other", mode })),
     ).rejects.toMatchObject({
       code: "stale_permission",
-      uncertain: true,
+      applied: "unknown",
     })
   },
 )
 
 it.each(["", "A".repeat(32), "a".repeat(31), "x".repeat(32), Object("a".repeat(32))])(
   "rejects an invalid ask target %s before submission",
-  (expectedAskId) => {
-    expect(() => prepareSubmission({ ...intent, expectedAskId })).toThrow(TypeError)
+  (ifAskId) => {
+    expect(() => prepareSubmission({ ...intent, ifAskId })).toThrow(TypeError)
   },
 )
 
@@ -116,14 +124,14 @@ it.each(["queued", "steering"] as const)(
   "%s carries the decided question it follows up on, on every attempt",
   async (mode) => {
     const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({
-      executionId: fields.executionId,
+      turnId: fields.turnId,
       disposition: "queued",
     }))
-    const api = createConversationApi({ request }, () => "generated")
+    const api = clientChat({ request } as never, 1_000)
     const followUpOf = "c".repeat(32)
-    const prepared = api.prepare(first, "Change of plan", [], [], { mode, followUpOf })
-    await api.submit(prepared)
-    await api.submit(prepared)
+    const prepared = prepareSubmission({ ...intent, mode, followUpOf })
+    await api.send(prepared)
+    await api.send(prepared)
     expect(request.mock.calls[0]?.[1]).toMatchObject({ followUpOf })
     expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
   },
@@ -132,100 +140,61 @@ it.each(["queued", "steering"] as const)(
 it.each([
   { followUpOf: "" },
   { followUpOf: "x".repeat(32) },
-  { followUpOf: "c".repeat(32), expectedAskId: "a".repeat(32) },
+  { followUpOf: "c".repeat(32), ifAskId: "a".repeat(32) },
 ])("rejects a follow-up of %o before submission", (named) => {
   expect(() => prepareSubmission({ ...intent, ...named })).toThrow(TypeError)
 })
 
-it("fills optional identities once and preserves queued and steering modes (PS2)", async () => {
-  let next = 0
-  const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({
-    executionId: fields.executionId,
-    disposition: "queued",
-  }))
-  const api = createConversationApi({ request }, () => `generated-${next++}`)
-  const prepared = api.prepare(first, "message")
-  expect(prepared).toMatchObject({
-    executionId: "generated-0",
-    requestId: "generated-1",
-    mode: "queued",
-  })
-  await api.submit(prepared)
-  await api.submit(prepared)
-  expect(next).toBe(2)
-  expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
-})
-
-it("rejects forged or copied prepared values and targets before effects (PS3)", () => {
+it("rejects forged or copied prepared values before effects (PS3)", async () => {
   const request = vi.fn()
-  const api = createConversationApi({ request }, () => "id")
+  const api = clientChat({ request } as never, 1_000)
   const prepared = prepareSubmission(intent)
   for (const copy of [
     { ...prepared },
-    { ...prepared, conversationId: second },
+    { ...prepared, sessionId: second },
     JSON.parse(JSON.stringify(prepared)),
   ])
-    expect(() => api.submit(copy)).toThrow(TypeError)
-  for (const copy of [
-    { ...prepared.target },
-    { ...prepared.target, conversationId: second },
-    JSON.parse(JSON.stringify(prepared.target)),
-  ]) {
-    expect(() => api.stop(copy)).toThrow(TypeError)
-    expect(() => api.remove(copy)).toThrow(TypeError)
-  }
+    await expect(api.send(copy)).rejects.toThrow(TypeError)
   expect(request).not.toHaveBeenCalled()
 })
 
-it("captures same execution names from each whole view without mixing conversations (PS4)", async () => {
+it("captures same execution names from each whole view without mixing conversations (PS4)", () => {
   const view = {
-    conversationId: first,
-    messages: [{ executionId: "same-turn" }],
-    pending: [{ executionId: "queued" }],
+    sessionId: first,
+    messages: [{ turnId: "same-turn" }],
+    pending: [{ turnId: "queued" }],
   }
   const targets = executionTargets(view)
-  const other = executionTargets({ ...view, conversationId: second })
-  view.conversationId = second
-  view.messages[0]!.executionId = "replacement"
-  const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({
-    requestId: fields.requestId,
-    applied: true,
-  }))
-  const api = createConversationApi({ request }, () => "action")
-  await api.remove(targets[1]!)
-  await api.remove(other[0]!)
-  expect(request.mock.calls.map((call) => call[1])).toEqual([
-    { conversationId: first, executionId: "queued", requestId: "action" },
-    { conversationId: second, executionId: "same-turn", requestId: "action" },
+  const other = executionTargets({ ...view, sessionId: second })
+  view.sessionId = second
+  view.messages[0]!.turnId = "replacement"
+  expect(targets).toEqual([
+    { sessionId: first, turnId: "same-turn" },
+    { sessionId: first, turnId: "queued" },
   ])
-  expect(targets[0]).toMatchObject({ conversationId: first, executionId: "same-turn" })
+  expect(other[0]).toEqual({ sessionId: second, turnId: "same-turn" })
 })
 
-it("rejects mismatched receipt then retries the original intent, ignoring public error fields (PS5)", async () => {
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce({ executionId: "other", disposition: "queued" })
-    .mockResolvedValue({ executionId: "same-turn", disposition: "queued" })
-  const api = createConversationApi({ request }, () => "id")
+it("rejects mismatched receipt, and sends the original intent again (PS5)", async () => {
+  const answers = ["other", "same-turn"]
+  const sent: unknown[] = []
+  const client = answeringClient({
+    "sessions.steer": (params) => {
+      sent.push(params)
+      return { turnId: answers.shift()!, disposition: "injected" }
+    },
+  })
+  const api = client.chat
   const prepared = prepareSubmission(intent)
-  const error = await api.submit(prepared).catch((cause: unknown) => cause)
-  expect(error).toBeInstanceOf(NessaConversationMutationError)
-  const failed = error as NessaConversationMutationError<
-    Awaited<ReturnType<typeof api.submit>>
-  >
-  Reflect.set(failed, "conversationId", second)
-  Reflect.set(failed, "executionId", "forged")
-  const receipt = await failed.retry()
+  await expect(api.send(prepared)).rejects.toMatchObject({ reason: "unreadable" })
+  const receipt = await api.send(prepared)
   expect(receipt.target).toBe(prepared.target)
-  expect(receipt.conversationId).toBe(first)
-  expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
+  expect(receipt.sessionId).toBe(first)
+  expect(sent[1]).toEqual(sent[0])
 })
 
 // Compiled by normal client:typecheck; these declarations never execute effects.
-function staticContract(
-  api: ReturnType<typeof createConversationApi>,
-  prepared: PreparedSubmission,
-) {
+function staticContract(api: ClientChat, prepared: PreparedSubmission) {
   // @ts-expect-error independent fields cannot manufacture a prepared value
   const raw: PreparedSubmission = {
     ...intent,
@@ -234,21 +203,15 @@ function staticContract(
     target: prepared.target,
   }
   // @ts-expect-error independent IDs cannot manufacture a control target
-  const target: ExecutionTarget = { conversationId: first, executionId: "same-turn" }
-  // @ts-expect-error the independent-ID stop API is gone
-  api.stop(first, "same-turn")
-  // @ts-expect-error the independent-ID remove API is gone
-  api.remove(first, "same-turn")
-  // @ts-expect-error prepare is the only path into submit
-  api.submit(first, "message")
-  // @ts-expect-error no compatibility sending API remains
-  api.send(first, "message")
+  const target: ExecutionTarget = { sessionId: first, turnId: "same-turn" }
+  // @ts-expect-error only a prepared message can be sent
+  api.send(first)
   // @ts-expect-error captured image metadata is immutable as well as its list
   prepared.attachments[0]!.size = 2
   // @ts-expect-error captured file paths cannot be edited independently
   prepared.files[0]!.path = "/changed"
   // @ts-expect-error message identity cannot be edited independently
-  prepared.conversationId = second
+  prepared.sessionId = second
   return [raw, target]
 }
 void staticContract
@@ -257,7 +220,7 @@ it("validates copied image references when source getters change (PS14)", () => 
   let reads = 0
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     get size() {
       return ++reads <= 2 ? 1 : 99_999_999
     },
@@ -282,11 +245,11 @@ it("validates copied file paths when source getters change (PS14)", () => {
 
 it("captures enclosing conversation before reading its child execution identities (PS18)", () => {
   const view = {
-    conversationId: first,
+    sessionId: first,
     messages: [
       {
-        get executionId() {
-          view.conversationId = second
+        get turnId() {
+          view.sessionId = second
           return "captured"
         },
       },
@@ -294,13 +257,13 @@ it("captures enclosing conversation before reading its child execution identitie
     pending: [],
   }
   const captured = executionTargets(view)
-  expect(captured).toEqual([{ conversationId: first, executionId: "captured" }])
+  expect(captured).toEqual([{ sessionId: first, turnId: "captured" }])
 })
 
 it("captures owned arrays without calling caller slice, map, species or iterator (PS19)", async () => {
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   const file = { path: "/original" }
@@ -336,11 +299,11 @@ it("captures owned arrays without calling caller slice, map, species or iterator
   image.size = 2
   file.path = "/edited"
   const request = vi.fn(async (_method: string, _fields: unknown) => ({
-    executionId: intent.executionId,
+    turnId: intent.turnId,
     disposition: "queued",
   }))
-  const api = createConversationApi({ request }, () => "id")
-  await api.submit(prepared)
+  const api = clientChat({ request } as never, 1_000)
+  await api.send(prepared)
   expect(request.mock.calls[0]![1]).toMatchObject({
     attachments: [{ size: 1 }],
     files: [{ path: "/original" }],
@@ -357,7 +320,7 @@ it("rejects oversized source lists before reading their entries and accepts the 
   expect(() => prepareSubmission({ ...intent, attachments: images })).toThrow(TypeError)
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   expect(
@@ -370,19 +333,19 @@ it("publishes one validated receipt snapshot without rereading adapter getters (
   let identities = 0,
     dispositions = 0
   const request = vi.fn(async () => ({
-    get executionId() {
-      return ++identities === 1 ? intent.executionId : "other"
+    get turnId() {
+      return ++identities === 1 ? intent.turnId : "other"
     },
     get disposition() {
       return ++dispositions === 1 ? "queued" : "invalid"
     },
   }))
-  const api = createConversationApi({ request }, () => "id")
+  const api = clientChat({ request } as never, 1_000)
   const prepared = prepareSubmission(intent)
-  const receipt = await api.submit(prepared)
+  const receipt = await api.send(prepared)
   expect(receipt).toMatchObject({
-    conversationId: first,
-    executionId: intent.executionId,
+    sessionId: first,
+    turnId: intent.turnId,
     disposition: "queued",
   })
   expect(receipt.target).toBe(prepared.target)
@@ -390,59 +353,26 @@ it("publishes one validated receipt snapshot without rereading adapter getters (
   expect(dispositions).toBe(1)
 })
 
-it.each(["conversationId", "executionId", "requestId", "text"] as const)(
-  "rejects caller-owned %s scalars before preparing or any effect (PS24)",
+it.each(["sessionId", "turnId", "requestId", "text"] as const)(
+  "rejects caller-owned %s scalars while preparing (PS24)",
   (field) => {
-    const coercion = vi.fn(() => (field === "conversationId" ? first : "original"))
+    const coercion = vi.fn(() => (field === "sessionId" ? first : "original"))
     const caller = { trim: coercion, toString: coercion, toJSON: coercion }
     const value = caller as unknown as string
-    const request = vi.fn()
-    const api = createConversationApi({ request }, () => "generated")
     expect(() => prepareSubmission({ ...intent, [field]: value })).toThrow(TypeError)
-    expect(() =>
-      api.prepare(
-        field === "conversationId" ? value : first,
-        field === "text" ? value : "original",
-        [],
-        [],
-        {
-          executionId: field === "executionId" ? value : "execution",
-          requestId: field === "requestId" ? value : "request",
-        },
-      ),
-    ).toThrow(TypeError)
-    expect(request).not.toHaveBeenCalled()
     expect(coercion).not.toHaveBeenCalled()
     expect(Object.isFrozen(caller)).toBe(false)
   },
 )
 
-it("rejects nonprimitive scalar create/read/control inputs before effects (PS24)", async () => {
-  const coercion = vi.fn(() => first)
-  const value = {
-    trim: coercion,
-    toString: coercion,
-    toJSON: coercion,
-  } as unknown as string
-  const request = vi.fn()
-  const api = createConversationApi({ request }, () => "generated")
-  expect(() => api.create({ conversationId: value })).toThrow(TypeError)
-  expect(() => api.create({ conversationId: first, requestId: value })).toThrow(TypeError)
-  await expect(api.read(value)).rejects.toThrow(TypeError)
-  expect(() => api.close(value)).toThrow(TypeError)
-  expect(() => api.close(first, { requestId: value })).toThrow(TypeError)
-  expect(request).not.toHaveBeenCalled()
-  expect(coercion).not.toHaveBeenCalled()
-})
-
-it.each(["conversationId", "executionId"] as const)(
+it.each(["sessionId", "turnId"] as const)(
   "rejects a nonprimitive %s in a trusted target projection (PS24)",
   (field) => {
     const value = { toString: () => first, toJSON: () => second } as unknown as string
     expect(() =>
       executionTargets({
-        conversationId: field === "conversationId" ? value : first,
-        messages: [{ executionId: field === "executionId" ? value : "execution" }],
+        sessionId: field === "sessionId" ? value : first,
+        messages: [{ turnId: field === "turnId" ? value : "execution" }],
         pending: [],
       }),
     ).toThrow(TypeError)

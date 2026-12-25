@@ -20,7 +20,7 @@ Sources:
 
 ## Observations and assumptions
 
-- `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
+- `metadata.sqlite3` (`crates/nessa-conversation-stores/src/infrastructure/schema.sql`,
   `PRAGMA user_version = 26`) stores `conversations.role`, `channel_helpers`,
   `helper_notes`, extended `helper_settings`, and screening/learn columns on
   `owner_decisions`. Alpha stores are reset, not migrated.
@@ -32,9 +32,9 @@ Sources:
   Cedar's decision alone; the core only says whether the ask is still
   screening.
 - Dual-layer Cedar enforces helper isolation:
-  `crates/nessa-conversation/src/infrastructure/access_policy/cedar/` governs
+  `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/` governs
   MCP/RPC actions (`helper.only_allowed_actions`, `decision.settle`), and
-  `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/` via
+  `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/` via
   `DriveToolHook` governs native harness tools (`Nessa::Helper`, read-only
   native tools + exact helper MCP allowlist).
 - Helper `prediction` is stored privately on `owner_decisions.prediction_json`
@@ -91,7 +91,7 @@ Sources:
   Required scenarios: helper-hidden-from-chat-lists, group-project-routes-to-asked-of, uninstall-cleans-helper-state
 - **DHLP-007**: `decision_screen` stores `prediction` privately in `owner_decisions.prediction_json` and never returns it in any RPC or log row; Overview folds confirmed person decisions into `totals.guessed` / `totals.predicted` (`"Guessed your choice in X of Y decisions"`).
   Required scenarios: prediction-private-and-agreement-folded
-- **DHLP-008**: `decision.explain` triggers an exactly-once `reason-<askId>` helper turn (which may call `rule.change` `propose`), and confirming a project rule converts matching helper notes into rule pointers (`ruleId`, `ruleRev`); a rule in someone's own default project changes only that person's notes. People can inspect and delete notes (`decision.forgetNote`).
+- **DHLP-008**: `decisions.explain` triggers an exactly-once `reason-<askId>` helper turn (which may call `projects.changeRule` `propose`), and confirming a project rule converts matching helper notes into rule pointers (`ruleId`, `ruleRev`); a rule in someone's own default project changes only that person's notes. People can inspect and delete notes (`decisions.deleteHelperNote`).
   Required scenarios: reason-turn-exactly-once-and-proposes-rule, rule-confirm-converts-matching-note, forget-helper-note
 - **DHLP-009**: Helper settings support `screen`, `sendBack` (off by default), `askWhy`, `ruleQuestions`, and `model` (reusing `CatalogueModelPicker`), with per-project inherit/own overrides and `rev` CAS; every new and updated RPC/event frame-fits strictly within `MAX_PAYLOAD_BYTES` (65,536) with truthful `truncated` flags.
   Required scenarios: helper-settings-model-and-cas, payload-frame-fit-and-truncation, ui-helper-overview-and-bfs

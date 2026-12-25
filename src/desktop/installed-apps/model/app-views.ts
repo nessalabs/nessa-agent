@@ -15,7 +15,7 @@ export const wholeAppView = {
 } satisfies DeclaredView
 
 interface HasViews {
-  readonly appId: string
+  readonly pluginId: string
   readonly views: readonly DeclaredView[]
 }
 
@@ -42,10 +42,10 @@ export function paneViews(apps: readonly HasViews[]): readonly AppViewEntry[] {
     app.views
       .filter((view) => view.places.includes("pane"))
       .map((view) => ({
-        appId: app.appId,
+        appId: app.pluginId,
         view: view.id,
-        title: view.title ?? appName(app.appId),
-        appName: appName(app.appId),
+        title: view.title ?? appName(app.pluginId),
+        appName: appName(app.pluginId),
         opens: view.opens,
       })),
   )

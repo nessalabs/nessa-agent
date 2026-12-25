@@ -4,12 +4,10 @@ use crate::read_only_sync::{
     application::{CacheError, CachePolicy},
     domain::CacheReset,
 };
+use nessa_agent_ports::agent_execution::sessions::{CommittedViewState, StorageError};
 use nessa_local_database::rusqlite::params;
-use nessa_sdk::{
-    application::agent_execution::sessions::{CommittedViewState, StorageError},
-    infrastructure::session_storage::{
-        physical_record_schema, TranscriptError, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    },
+use nessa_session_records::{
+    physical_record_schema, TranscriptError, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
 use nessa_sync::replication::{
     application::{ReplicaStore, StoreError},
@@ -656,7 +654,7 @@ fn a_checkpoint_main_wrote_is_dropped() {
         .connection
         .execute(
             "UPDATE transcript_checkpoints SET payload = ?1",
-            params![nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_CHECKPOINT],
+            params![nessa_session_records::UNMARKED_SESSION_CHECKPOINT],
         )
         .unwrap();
     drop(first);
@@ -1404,8 +1402,7 @@ fn a_grant_frame_keeps_the_last_record_and_its_transcript() {
         .apply_grant_entries(
             "recv",
             false,
-            "inc",
-            3,
+            "inc:3",
             &[present.clone(), absent.clone(), restored],
         )
         .unwrap();
@@ -1423,7 +1420,7 @@ fn a_grant_frame_keeps_the_last_record_and_its_transcript() {
         "a later grant in the same frame keeps the transcript"
     );
     cache
-        .apply_grant_entries("recv", false, "inc", 4, &[present, absent])
+        .apply_grant_entries("recv", false, "inc:4", &[present, absent])
         .unwrap();
     assert!(cache.grant_ids("recv").unwrap().is_empty());
     let gone: i64 = cache
@@ -1455,7 +1452,7 @@ fn a_replacement_drops_a_transcript_that_has_no_grant_row() {
     }
     let kept = ("conv-y".to_owned(), false, Some("read".to_owned()), 1_i64);
     cache
-        .apply_grant_entries("recv", false, "inc", 4, std::slice::from_ref(&kept))
+        .apply_grant_entries("recv", false, "inc:4", std::slice::from_ref(&kept))
         .unwrap();
     // conv-x was copied and the commit did not land. An incremental frame
     // does not know that, so the transcript stays.
@@ -1489,15 +1486,15 @@ fn a_replacement_drops_a_transcript_that_has_no_grant_row() {
         )
         .unwrap();
     assert_eq!(kept_transcript, 1);
-    let cursor: i64 = cache
+    let place: String = cache
         .connection
         .query_row(
-            "SELECT position FROM grant_cursors WHERE receiver = 'recv'",
+            "SELECT place FROM grant_places WHERE receiver = 'recv'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(cursor, 4, "the replacement does not move the cursor");
+    assert_eq!(place, "inc:4", "the replacement does not move the place");
 }
 
 #[test]
@@ -1516,7 +1513,7 @@ fn an_incremental_revoke_reports_a_transcript_that_has_no_grant_row() {
         .unwrap();
     let kept = ("conv-y".to_owned(), false, Some("read".to_owned()), 1_i64);
     cache
-        .apply_grant_entries("recv", false, "inc", 4, std::slice::from_ref(&kept))
+        .apply_grant_entries("recv", false, "inc:4", std::slice::from_ref(&kept))
         .unwrap();
     let revoked = ("conv-x".to_owned(), true, None, 5_i64);
     let removed = cache
@@ -1535,19 +1532,19 @@ fn an_incremental_revoke_reports_a_transcript_that_has_no_grant_row() {
         gone, 0,
         "the incremental tombstone drops the uncommitted transcript"
     );
-    let cursor: i64 = cache
+    let place: String = cache
         .connection
         .query_row(
-            "SELECT position FROM grant_cursors WHERE receiver = 'recv'",
+            "SELECT place FROM grant_places WHERE receiver = 'recv'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(cursor, 4, "the withdrawal does not move the cursor");
+    assert_eq!(place, "inc:4", "the withdrawal does not move the place");
 }
 
 #[test]
-fn a_revoke_lands_before_the_cursor_moves() {
+fn a_revoke_lands_before_the_place_moves() {
     let root = tempfile::tempdir().unwrap();
     let mut cache = cache(&cache_path(root.path(), "revoke-first.sqlite3"));
     let blob = [0_u8, 0, 0, 0, 0, 0, 0, 1];
@@ -1562,7 +1559,7 @@ fn a_revoke_lands_before_the_cursor_moves() {
         .unwrap();
     let kept = ("conv-x".to_owned(), false, Some("read".to_owned()), 1_i64);
     cache
-        .apply_grant_entries("recv", false, "inc", 1, &[kept])
+        .apply_grant_entries("recv", false, "inc:1", &[kept])
         .unwrap();
     let revoked = ("conv-x".to_owned(), true, None, 2_i64);
     let added = ("conv-y".to_owned(), false, Some("read".to_owned()), 2_i64);
@@ -1579,16 +1576,16 @@ fn a_revoke_lands_before_the_cursor_moves() {
         )
         .unwrap();
     assert_eq!(transcript, 0);
-    let cursor: i64 = cache
+    let place: String = cache
         .connection
         .query_row(
-            "SELECT position FROM grant_cursors WHERE receiver = 'recv'",
+            "SELECT place FROM grant_places WHERE receiver = 'recv'",
             [],
             |row| row.get(0),
         )
         .unwrap();
     assert_eq!(
-        cursor, 1,
-        "the addition's cursor waits until its copy finishes"
+        place, "inc:1",
+        "the addition's place waits until its copy finishes"
     );
 }

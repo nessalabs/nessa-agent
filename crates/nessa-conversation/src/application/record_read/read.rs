@@ -2,12 +2,15 @@
 
 use super::super::{AdmitPassiveRead, PassiveRead};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };
 use nessa_sync::replication::domain::{CapabilityError, Page, PageRequest, Scope};
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, time::Duration};
+
+pub const DISCOVERY_STEPS_PER_READ: usize = 128;
+pub const READ_WORK_BUDGET: Duration = Duration::from_millis(200);
 
 /// Refusals keep admission, physical identity, and source failures distinct.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { UNLOCK_DIALOG } from "../pages/vault.ts"
+import { UNLOCK_DIALOG, vaultStatus } from "../pages/vault.ts"
 
 const TOUCH_ID_ROW = '[data-setting="vault-touch-id"]'
 
@@ -40,32 +40,32 @@ export default story(
       now,
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "vault.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "vault.getStatus",
       ],
       beforeGoto: async (page) => {
         await page.exposeFunction("__NESSA_VAULT_COMMAND", (request: VaultRequest) => {
           if (request.operation === "status") {
-            return { ok: true, status: { state: vaultState } }
+            return { ok: true, status: vaultStatus(vaultState) }
           }
           if (request.operation === "lock") {
             vaultState = "locked"
-            return { ok: true, status: { state: "locked" } }
+            return { ok: true, status: vaultStatus("locked") }
           }
           if (request.operation === "unlock") {
             if (request.passphrase !== VAULT_PHRASE) {
@@ -75,9 +75,9 @@ export default story(
             if (request.remember && touchId.available) {
               touchId.saved = VAULT_PHRASE
             }
-            return { ok: true, status: { state: "unlocked" } }
+            return { ok: true, status: vaultStatus("unlocked") }
           }
-          return { ok: false, code: "vault_unavailable" }
+          return { ok: false, code: "unavailable" }
         })
         await page.exposeFunction(
           "__NESSA_VAULT_BIOMETRICS",
@@ -105,15 +105,15 @@ export default story(
                 return { refused: "biometric_missing" }
               }
               vaultState = "unlocked"
-              return { ok: true, status: { state: "unlocked" } }
+              return { ok: true, status: vaultStatus("unlocked") }
             }
             return { available: false, saved: false }
           },
         )
       },
       handle: (method) => {
-        if (method === "vault.status") {
-          return { ok: true, payload: { state: vaultState } }
+        if (method === "vault.getStatus") {
+          return { ok: true, payload: vaultStatus(vaultState) }
         }
         return undefined
       },
@@ -157,7 +157,7 @@ export default story(
         true,
         "Touch ID checkbox must be ticked by default",
       )
-      await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PHRASE)
+      await dialog.getByLabel("Password", { exact: true }).fill(VAULT_PHRASE)
       await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => dialog.count(),
@@ -223,7 +223,7 @@ export default story(
         abort,
         "Touch ID remember checkbox to return after fingerprints changed",
       )
-      await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PHRASE)
+      await dialog.getByLabel("Password", { exact: true }).fill(VAULT_PHRASE)
       await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => dialog.count(),

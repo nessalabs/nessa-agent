@@ -10,9 +10,9 @@ summary: A conversation's save is several facts, and a writer can die between
   again and the old writer can add nothing more.
 sources:
   - docs/state/tla/services/sdk/SaveTakeover.tla
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/save_group.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record.rs
+  - crates/nessa-session-store/src/record_writer.rs
+  - crates/nessa-session-records/src/save_group.rs
+  - crates/nessa-session-store/src/record.rs
   - crates/nessa-server/src/composition/leader.rs
   - verification/eval/enterprise/stories/pair-leader-kill-mid-save.ts
 diagramLinks: {}
@@ -113,15 +113,15 @@ position before the takeover. Each breaks its rule.
 
 ## Where it is tested
 
-- `crates/nessa-sdk/src/infrastructure/session_storage/record.rs`: a reopened
+- `crates/nessa-session-store/src/record.rs`: a reopened
   conversation whose save was left open reads its sealed units as published,
   a second opening finds nothing open, the original exact retry extends the
   completed prefix, and a later
   reopen tells no watcher.
-- `crates/nessa-sdk/tests/infrastructure/session_storage/`: a killed child's
+- `crates/nessa-session-store/tests/session_storage/`: a killed child's
   cut unit leaves nothing open; a completed prefix with a sealed extension is
   completed by the next opening, which notifies watchers.
-- `crates/nessa-sdk/tests/application/agent_execution/agents/initialization.rs`:
+- `crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization.rs`:
   the next opening completes `prepare`'s sealed unit, and fails while the store
   refuses appends.
 - The eval story LEAD-001 `kills-mid-save-leave-every-chat-readable`: the leader is killed while six

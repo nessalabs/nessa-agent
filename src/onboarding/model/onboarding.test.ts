@@ -1,12 +1,10 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
 import {
-  describedAtOrAfter,
-  describedStamp,
+  windowAgents,
   learnAgents,
   subscribeAgents,
-  subscribeDescribedStamp,
   agentChoices,
   setupAgents,
   agentChoice,
@@ -464,35 +462,35 @@ describe("going back a step", () => {
 describe("agent descriptions in snapshot order", () => {
   const answer = (gatewayEpoch: string, snapshotId: number, names: string[]) =>
     ({
-      ...(described as AgentsDescribeResult),
+      ...(described as AgentsListDetailsResult),
       gatewayEpoch,
       snapshotId,
-      agents: (described as AgentsDescribeResult).agents.filter((agent) =>
+      items: (described as AgentsListDetailsResult).items.filter((agent) =>
         names.includes(agent.name),
       ),
-    }) satisfies AgentsDescribeResult
+    }) satisfies AgentsListDetailsResult
 
   it("drops an older snapshot's answer that lands after a newer one", () => {
     learnAgents(answer("order-a", 4, ["claude", "codex"]))
     learnAgents(answer("order-a", 3, ["claude"]))
     expect(agentChoices().map((choice) => choice.id)).toEqual(["claude", "codex"])
-    expect(describedStamp()).toEqual({ gatewayEpoch: "order-a", snapshotId: 4 })
+    expect(windowAgents.stamp()).toEqual({ gatewayEpoch: "order-a", snapshotId: 4 })
   })
 
   it("keeps any answer from another gateway process", () => {
     learnAgents(answer("order-b", 9, ["claude", "codex"]))
     learnAgents(answer("order-c", 1, ["claude"]))
     expect(agentChoices().map((choice) => choice.id)).toEqual(["claude"])
-    expect(describedAtOrAfter({ gatewayEpoch: "order-c", snapshotId: 1 })).toBe(true)
-    expect(describedAtOrAfter({ gatewayEpoch: "order-c", snapshotId: 2 })).toBe(false)
-    expect(describedAtOrAfter({ gatewayEpoch: "order-b", snapshotId: 1 })).toBe(false)
+    expect(windowAgents.atOrAfter({ gatewayEpoch: "order-c", snapshotId: 1 })).toBe(true)
+    expect(windowAgents.atOrAfter({ gatewayEpoch: "order-c", snapshotId: 2 })).toBe(false)
+    expect(windowAgents.atOrAfter({ gatewayEpoch: "order-b", snapshotId: 1 })).toBe(false)
   })
 
   it("tells stamp watchers about a newer snapshot that describes the same agents", () => {
     learnAgents(answer("order-d", 1, ["claude"]))
     const stamps: unknown[] = []
     let changes = 0
-    const stopStamp = subscribeDescribedStamp(() => stamps.push(describedStamp()))
+    const stopStamp = windowAgents.subscribeStamp(() => stamps.push(windowAgents.stamp()))
     const stopChanges = subscribeAgents(() => (changes += 1))
     learnAgents(answer("order-d", 2, ["claude"]))
     learnAgents(answer("order-d", 1, ["claude"]))

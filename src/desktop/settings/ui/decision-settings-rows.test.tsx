@@ -8,7 +8,12 @@ import type {
   EasyChoiceSettings,
 } from "../adapters/decision-settings-gateway"
 import { DecisionSettingsRows } from "./decision-settings-rows"
-import { DecisionSettingsProvider } from "./settings-wiring"
+import { environmentChatSettings } from "../adapters/environment-settings-gateway"
+import type { EnvironmentList } from "../application/environment-settings"
+import {
+  EnvironmentsProvider,
+  type WorkspaceSettingsGateways,
+} from "./environments-provider"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -48,12 +53,33 @@ function keeping(
 
 const settle = () => act(async () => {})
 
+const environments: EnvironmentList = {
+  list: () => [{ id: "local", name: "This Mac", online: true, keepsPeople: true }],
+  subscribe: () => () => {},
+}
+
+function settingsOver(decisionSettings: DecisionSettingsGateway) {
+  const gatewaysOf = () => ({ decisionSettings }) as unknown as WorkspaceSettingsGateways
+  return {
+    environments,
+    descriptionsOf: undefined,
+    gatewaysOf,
+    chat: environmentChatSettings(environments, gatewaysOf),
+  }
+}
+
 async function draw(gateway: DecisionSettingsGateway | undefined) {
+  const source = gateway && settingsOver(gateway)
   act(() =>
     root.render(
-      <DecisionSettingsProvider gateway={gateway}>
+      <EnvironmentsProvider
+        source={source}
+        decisions={gateway}
+        host={{ kind: "local", name: "This Mac" }}
+        newId={() => "id"}
+      >
         <DecisionSettingsRows />
-      </DecisionSettingsProvider>,
+      </EnvironmentsProvider>,
     ),
   )
   await settle()
@@ -155,21 +181,27 @@ it("rests with no gateway", async () => {
   expect(levelButton()?.disabled).toBe(true)
 })
 
-it("rests both menus while a change is being saved", async () => {
+it("keeps a choice made while another is being saved, and sends it on the revision that saved", async () => {
   const gateway = keeping()
+  const save = gateway.set.getMockImplementation()
   let finish = () => {}
-  gateway.set.mockImplementationOnce(
-    (next) =>
-      new Promise((resolve) => {
-        finish = () => resolve({ ...next, rev: next.rev + 1 })
-      }),
-  )
+  gateway.set.mockImplementationOnce(async (next) => {
+    await new Promise<void>((resolve) => (finish = resolve))
+    return save?.(next) ?? next
+  })
   await draw(gateway)
   await choose("helper")
-  const unit = () =>
-    container.querySelector<HTMLButtonElement>("[data-auto-pick-unit]")?.disabled
-  expect([levelButton()?.disabled, unit()]).toEqual([true, true])
+  await choose("you")
+  expect(gateway.set).toHaveBeenCalledTimes(1)
   finish()
   await settle()
-  expect([levelButton()?.disabled, unit()]).toEqual([false, false])
+  await settle()
+  expect(gateway.set).toHaveBeenCalledTimes(2)
+  expect(gateway.set).toHaveBeenLastCalledWith({
+    easyChoices: "you",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 2,
+  })
+  expect(level()?.dataset.autoPick).toBe("you")
 })

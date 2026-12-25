@@ -41,7 +41,10 @@ export default story(
     assert.deepEqual(first.settingSources, ["user", "project", "local"])
     assert.equal(record(first.settings).disableAllHooks, undefined)
 
-    await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
+    await client.agents.setNativeHooks(
+      { agent: "claude", enabled: false },
+      { requestId: "eval-native-hooks-off" },
+    )
     await seedConversation(
       client,
       (turn) => claude.queueTurn(turn),

@@ -64,15 +64,17 @@ export default story(
         (text) => text.includes("built app saw image/png"),
         "the agent's reply to show in the built app",
       )
-      const [chat] = (await client.conversation.list({})).conversations
+      const [chat] = (await client.sessions.list()).items
       const sent = await waitFor(
-        () => client.conversation.read(chat.conversationId),
+        () => client.sessions.get({ sessionId: chat.sessionId }),
         (view) => view.messages.at(-1)?.status === "completed",
         abort,
         "the built app's turn to complete",
       )
       assert.deepEqual(
-        sent.messages.at(-1)?.attachments?.map(({ mimeType, size }) => [mimeType, size]),
+        sent.messages
+          .at(-1)
+          ?.attachments?.map(({ mediaType: mimeType, size }) => [mimeType, size]),
         [["image/png", Buffer.from(PNG, "base64").length]],
       )
     } catch (error) {

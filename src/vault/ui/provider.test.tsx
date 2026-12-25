@@ -5,7 +5,9 @@ import { createPortal } from "react-dom"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { expect, it, vi } from "vitest"
 import { VaultProvider, useVaultUnlock } from "./provider"
-import { VaultRefusal, type VaultSource, type VaultState } from "../application/ports"
+import { VaultDialog } from "./dialog"
+import { VaultRefusal, type VaultState } from "../application/ports"
+import { standingAt, vaultAt } from "../testing/standing"
 vi.mock("./dialog", () => ({
   VaultDialog: ({
     view,
@@ -30,16 +32,12 @@ function ProtectedUse() {
 it("keeps the mounted dialog subscribed after StrictMode replay and a later transport failure", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   let state: VaultState | "failed" = "unlocked"
-  const source: VaultSource = {
+  const source = vaultAt("unlocked", {
     status: vi.fn(async () => {
-      if (state === "failed") throw new VaultRefusal("vault_unavailable")
-      return state
+      if (state === "failed") throw new VaultRefusal("unavailable")
+      return standingAt(state)
     }),
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
-    changePassphrase: async () => "locked",
-  }
+  })
   const container = document.createElement("div")
   document.body.append(container)
   const root = createRoot(container)
@@ -47,7 +45,7 @@ it("keeps the mounted dialog subscribed after StrictMode replay and a later tran
     await act(async () =>
       root.render(
         <StrictMode>
-          <VaultProvider source={source} autoUnlock>
+          <VaultProvider dialog={VaultDialog} source={source} autoUnlock>
             <ProtectedUse />
           </VaultProvider>
         </StrictMode>,
@@ -65,22 +63,54 @@ it("keeps the mounted dialog subscribed after StrictMode replay and a later tran
   }
 })
 
+it("[VAULTSCREEN-011|test|another-still-waits] keeps the dialog while someone else still waits for the same unlock", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  const draw = (first: boolean, second: boolean, autoUnlock = false) =>
+    act(async () =>
+      root.render(
+        <VaultProvider dialog={VaultDialog} source={vault} autoUnlock={autoUnlock}>
+          {first ? <ProtectedUse key="first" /> : null}
+          {second ? <ProtectedUse key="second" /> : null}
+        </VaultProvider>,
+      ),
+    )
+  const vault = vaultAt("locked")
+  const dialog = () => document.body.querySelector('[data-vault-dialog="unlock"]')
+  const askAll = () =>
+    act(async () => {
+      for (const button of container.querySelectorAll("button")) button.click()
+    })
+  try {
+    await draw(true, true)
+    await askAll()
+    expect(dialog()).not.toBeNull()
+    await draw(false, true)
+    expect(dialog()).not.toBeNull()
+    await draw(false, false)
+    expect(dialog()).toBeNull()
+    await draw(true, false, true)
+    await askAll()
+    await draw(false, false, true)
+    expect(dialog()).not.toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
 it("places protected-use dialogs in their surface layer and cancels when that requester leaves", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const source: VaultSource = {
-    status: async () => "locked",
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
-    changePassphrase: async () => "locked",
-  }
+  const source = vaultAt("locked")
   const container = document.createElement("div")
   document.body.append(container)
   const layer = document.createElement("div")
   document.body.append(layer)
   const root = createRoot(container)
   const view = (shown: boolean) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       <PortalContainerProvider container={layer}>
         {shown ? <ProtectedUse /> : null}
       </PortalContainerProvider>

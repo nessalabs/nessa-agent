@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { sendAndExpectReply } from "../pages/workspace.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 import { messageText } from "../pages/composer.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -25,14 +26,14 @@ export default story(
       [chatA, "open chat A"],
       [chatB, "open chat B"],
     ] as const) {
-      await client.conversation.create({ conversationId: chat, agent: "codex" })
+      await newChat(client, { sessionId: chat, agent: "codex" })
       await agents.codex.queueTurn({
         steps: [{ do: "text", chunks: [`${opening} ready`] }, { do: "end" }],
       })
-      await client.conversation.submit(client.conversation.prepare(chat, opening))
+      await sendText(client, chat, opening)
       await waitFor(
         async () =>
-          (await client.conversation.read(chat)).messages.some(
+          (await client.sessions.get({ sessionId: chat })).messages.some(
             (msg) => msg.userText === opening && msg.status === "completed",
           ),
         (done) => done,
@@ -66,7 +67,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatA)
+        const view = await client.sessions.get({ sessionId: chatA })
         return view.messages.some(
           (msg) => msg.userText === "turn in chat A" && msg.status === "completed",
         )
@@ -97,7 +98,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatA)
+        const view = await client.sessions.get({ sessionId: chatA })
         return view.messages.some(
           (msg) => msg.userText === "second turn in chat A" && msg.status === "completed",
         )

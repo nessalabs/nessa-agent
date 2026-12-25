@@ -28,6 +28,7 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::{
         ActivationError, Approval, CleanupError, PairingReceivers, PublicationGuard,
@@ -41,13 +42,10 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel,
 };
-use nessa_server::device_pairing::ConversationReceivers;
+use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
-    conversation::{
-        domain::{PairedReceiver, ReceiverBinding},
-        infrastructure::LocalReceiverAuthority,
-    },
+    conversation::domain::{PairedReceiver, ReceiverBinding},
 };
 use std::{
     net::{SocketAddr, TcpStream},
@@ -319,11 +317,6 @@ fn transitions(fixture: &Fixture, credential: &CredentialId) -> Option<ReceiverB
     fixture.receivers.binding(credential).unwrap()
 }
 
-/// Rows A1, A2, A6, A10: approval stages, pairs and publishes; the device's
-/// status delivers the credential with its receiver and current epoch, again
-/// on a repeat and to no other key; the client replaces its pending record
-/// with it; and the gateway authenticates that key as that credential, scoped
-/// to `conversation.read`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn approval_stages_pairs_and_publishes_a_device_credential() {
     let (fixture, receivers) = fixture().await;
@@ -401,9 +394,9 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
         session.context().principal_id(),
         &PrincipalId::new("owner").unwrap()
     );
-    assert!(allows(&fixture, &session, "conversation.read").await);
-    assert!(!allows(&fixture, &session, "credential.manage").await);
-    assert!(!allows(&fixture, &session, "conversation.write").await);
+    assert!(allows(&fixture, &session, "sessions.history").await);
+    assert!(!allows(&fixture, &session, "machines.manage").await);
+    assert!(!allows(&fixture, &session, "sessions.change").await);
     claimed.finish(&fixture).await;
 }
 

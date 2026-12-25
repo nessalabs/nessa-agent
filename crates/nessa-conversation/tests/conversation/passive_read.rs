@@ -21,15 +21,16 @@ use nessa_auth::domain::{
     Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_stream, ConversationApprovalMode, ConversationId, ConversationModelId,
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{
+    conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
 };
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sync::replication::catalogue::{
     CataloguePass, EntryKey, ManifestEntry, ManifestPage, ManifestRequest, ResolvedEntry,
 };
 use nessa_sync::replication::domain::{Id, Page, PageRequest, Scope};
+use nessa_types::agents::AgentId;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -410,7 +411,7 @@ struct ConversationReadGrant;
 
 impl PassiveReadGrants for ConversationReadGrant {
     fn grant(&self, _: PassiveRead) -> Option<&'static str> {
-        Some("conversation.read")
+        Some("sessions.history")
     }
 }
 
@@ -429,7 +430,7 @@ fn access() -> Access {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 resource,
             )],
         )
@@ -1560,7 +1561,7 @@ async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
 async fn metadata_query_target_fences_passive_admission_and_shares() {
     use crate::application::{ConversationCaller, ConversationError, ShareConversation};
     use crate::conversation_test_support::MemoryRepository;
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
     let fixture = GrantFixture::new().await;
     fixture
         .change(crate::application::ShareGrantTransition::Grant(

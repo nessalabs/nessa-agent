@@ -8,6 +8,7 @@ import {
   type DeploymentReplica,
   type PostgresDeployment,
 } from "../postgres-deployment.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const suffix = (deployment: string) => deployment.replaceAll("-", "_")
 
@@ -50,7 +51,7 @@ async function readable(
 ): Promise<boolean> {
   const client = await cell.connect(replica)
   try {
-    return await client.conversation.read(conversationId).then(
+    return await client.sessions.get({ sessionId: conversationId }).then(
       () => true,
       () => false,
     )
@@ -66,7 +67,7 @@ async function createChat(
   const client = await cell.connect(replica)
   try {
     const id = randomUUID()
-    await client.conversation.create({ conversationId: id, agent: "claude" })
+    await newChat(client, { sessionId: id, agent: "claude" })
     return id
   } finally {
     client.close()

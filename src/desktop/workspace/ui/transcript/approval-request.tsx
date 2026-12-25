@@ -15,6 +15,8 @@
  * sideways instead, its cut edge faded, by the trackpad or — the block then
  * taking the keyboard, in both engines — the arrow keys.
  */
+import { linkText } from "../../../publish"
+import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { useLayoutEffect, useRef } from "react"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -79,10 +81,11 @@ export function approvalHead(
  * (`said.tsx`, E2-1 on #390).
  */
 export function approvalRequest(
-  approval: Pick<Approval, "origin" | "ask" | "command">,
+  approval: Pick<Approval, "origin" | "ask" | "command" | "publish">,
   agent: string,
 ): Said {
   const asker = approvalAsker(approval.origin, agent)
+  if (approval.publish) return [...asker, " asks: ", ...publishAskLine(approval.publish)]
   if (approval.ask === "message") return approvalHead(approval, agent)
   return approval.origin.kind === "app"
     ? [...asker, " wants to run ", named(approval.command)]
@@ -101,9 +104,27 @@ export const answerTips: Readonly<
   message: { deny: "Don’t send it", once: "Send it once" },
 }
 
+const askedFor: Readonly<Record<PublishAsk["access"], string>> = {
+  public: "everyone",
+  link: "anyone with the link",
+  private: "people you add",
+}
+
+export function publishAskLine(ask: PublishAsk): Said {
+  const { act } = publishAskWords(ask)
+  const who = askedFor[ask.access]
+  const at = ask.url === undefined ? [] : [" at ", named(linkText(ask.url))]
+  return [`${act} for ${who}: `, named(ask.title), ...at]
+}
+
+export function publishAskTitle(ask: PublishAsk): Said {
+  return [`${publishAskWords(ask).act} `, named(ask.title), "?"]
+}
+
 export function approvalReason(
-  approval: Pick<Approval, "origin" | "reason" | "why">,
+  approval: Pick<Approval, "origin" | "reason" | "publish" | "why">,
 ): Said {
+  if (approval.publish) return publishAskTitle(approval.publish)
   return approval.origin.kind === "app"
     ? naming(approval.reason, [approval.origin.tool, approval.origin.server])
     : [approval.why === undefined ? approval.reason : named(approval.why)]
@@ -117,6 +138,18 @@ export const answerNames: Readonly<Record<ApprovalChoice, string>> = {
   deny: "Deny",
   always: "Always allow",
   once: "Allow once",
+}
+
+export function answerNamesOf({
+  publish,
+}: Pick<Approval, "publish">): Readonly<Record<ApprovalChoice, string>> {
+  return publish
+    ? { ...answerNames, deny: "Not now", once: publishAskWords(publish).act }
+    : answerNames
+}
+
+export function answerTipsOf({ publish, ask }: Pick<Approval, "publish" | "ask">) {
+  return publish ? { deny: "Don’t publish it", once: "Publish it" } : answerTips[ask]
 }
 
 /** The first word of a label, shown when the card is too narrow for the whole. */
@@ -163,12 +196,6 @@ function commandParts(command: string, name: string | undefined) {
       : undefined
   const rest = lead === undefined ? shownCommand(command) : command.slice(lead.length)
   return { lead, rest }
-}
-
-/** The text `ApprovalCommand` draws for a command, after the prompt. */
-export function drawnCommand(command: string, name?: string): string {
-  const { lead, rest } = commandParts(command, name)
-  return lead === undefined ? rest : shownName(lead) + rest
 }
 
 /**
@@ -251,6 +278,7 @@ export function ApprovalActions({
   tips = {},
   compact = false,
   alwaysNamed = false,
+  names = answerNames,
 }: {
   /** The review's answers. Each is a button; an answer it does not list is not drawn. */
   options: readonly ApprovalOption[]
@@ -267,6 +295,7 @@ export function ApprovalActions({
   /** Each answer's tooltip, where the card offers one (its shortcut, say). */
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
   alwaysNamed?: boolean
+  names?: Readonly<Record<ApprovalChoice, string>>
 }) {
   const denies = options.filter((option) => option.choice === "deny")
   const always = options.filter((option) => option.choice === "always")
@@ -325,7 +354,7 @@ export function ApprovalActions({
               {...tips.deny}
               onClick={answer(refuse)}
             >
-              <span>{answerNames.deny}</span>
+              <span>{names.deny}</span>
             </button>
           ) : null}
           {allow ? (
@@ -341,7 +370,7 @@ export function ApprovalActions({
                 {...tips[allow.choice]}
                 onClick={answer(allow)}
               >
-                <span>{answerNames[allow.choice]}</span>
+                <span>{names[allow.choice]}</span>
               </button>
               {more}
             </div>
@@ -384,7 +413,7 @@ export function ApprovalActions({
               {...tips.deny}
               onClick={answer(refuse)}
             >
-              {answerNames.deny}
+              {names.deny}
             </button>
           ) : null}
           {others.length > 0 ? (
@@ -420,7 +449,7 @@ export function ApprovalActions({
               <button
                 type="button"
                 className="workspace-button workspace-approval-always"
-                aria-label={alwaysNamed ? allowAlways.label : answerNames.always}
+                aria-label={alwaysNamed ? allowAlways.label : names.always}
                 title={allowAlways.label}
                 data-answer={allowAlways.choice}
                 data-option={allowAlways.id}
@@ -429,10 +458,10 @@ export function ApprovalActions({
                 onClick={answer(allowAlways)}
               >
                 <span className="workspace-approval-long" aria-hidden="true">
-                  {alwaysNamed ? allowAlways.label : answerNames.always}
+                  {alwaysNamed ? allowAlways.label : names.always}
                 </span>
                 <span className="workspace-approval-short" aria-hidden="true">
-                  {shortOf(answerNames.always)}
+                  {shortOf(names.always)}
                 </span>
               </button>
             ) : null}
@@ -448,7 +477,7 @@ export function ApprovalActions({
                 {...tips.once}
                 onClick={answer(allowOnce)}
               >
-                {answerNames.once}
+                {names.once}
               </button>
             ) : null}
           </div>

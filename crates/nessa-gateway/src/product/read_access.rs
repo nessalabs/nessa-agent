@@ -1,21 +1,3 @@
-//! Share grants on the socket (issues 704, 707): the paired party a session
-//! is, the one question every socket read asks before it reads a
-//! conversation or a list, the one admission of every socket request
-//! ([`admit_request`]), and the owner's `conversation.share`, `.unshare` and
-//! `.shares` commands.
-//!
-//! What a paired party may do is the conversation access policy's
-//! (`ConversationAccessPolicyEvaluator`, ADR 803 step 3): this module names
-//! the action a method is ([`paired_action`]), reads the facts the policy is
-//! asked with, and maps its answer to a wire code. It also maps a share's
-//! role and policy between the wire and the domain. `conversation.read`,
-//! `artifact.read` and every view subscription batch
-//! (`subscription::authorize_batch`) ask [`admit_conversation`]; a paired
-//! device is admitted to that batch on [`admit_paired_read`];
-//! `conversation.list`, `conversation.observe` and every list batch ask
-//! [`admit_list`]. A gateway that pairs no device has no receiver binding, so
-//! every session is the owner's and reads exactly as before (row G11).
-//!
 //! ```text
 //! paired session ──▶ binding_of (identity, binding lifecycle)
 //!   ──▶ paired_facts: the conversation, the grant its receiver holds
@@ -24,38 +6,27 @@
 //! ```
 use std::sync::Arc;
 
-use super::{
-    conversation::{caller, conversation_id},
-    socket::{admit_grant, failure, failure_with_details, success},
-    state::ProductRouteState,
-};
+use super::{conversation::conversation_id, socket::admit_grant, state::ProductRouteState};
+use crate::conversation::application::PublishedReview;
 use crate::conversation::application::{
-    binding_of, error_code, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
+    binding_of, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
     CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse,
-    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, Reader,
-    ReceiverBinding, RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure,
-    SelectReviewNotice, ShareConversation, ShareGrant, SharedRefusal, SharedUse,
-    MAX_POLICY_REVISION,
+    GrantedConversationRead, PairedAccess, PairedParty, PairedRefusal, Reader, ReceiverBinding,
+    RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, SelectReviewNotice,
+    SharedRefusal, SharedUse,
 };
-use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
-use crate::conversation::infrastructure::PublishedReview;
-use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
-use nessa_protocol::product::generated::{
-    action_for_method, ConversationCapability, ConversationMutationResult, ConversationShare,
-    ConversationShareParams, ConversationShareResult, ConversationSharesCursor,
-    ConversationSharesParams, ConversationSharesResult, ConversationToolPolicy,
-    ConversationToolPreset, ConversationUnshareParams, MAX_SHARE_PAGE,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::agent_execution::{
+use crate::product::method_list::action_for_method;
+use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, GrantInitiator, Initiation},
     permissions::PermissionId,
 };
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::PrincipalId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_protocol::protocol::RequestFrame;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
+use nessa_types::permissions::{PAIRED_READER, WORK};
 
 /// The paired receiver this session is bound to, when it is paired.
 pub(super) async fn paired_receiver(
@@ -139,7 +110,7 @@ pub(super) async fn library_reader(
 ) -> Result<(), &'static str> {
     match catalogue_reader(state, session).await?.reader {
         Reader::Owner => Ok(()),
-        _ => Err("forbidden"),
+        _ => Err("not_allowed"),
     }
 }
 
@@ -240,15 +211,6 @@ async fn unpaired_may_see_review(
     })
 }
 
-/// Admit a paired credential's peek, earlier-turns or subscription read through
-/// pairing's grant.
-///
-/// Returns false for unpaired sessions or other methods so their caller asks
-/// the manifest grant. Paired credentials ask `conversation.read`, with the
-/// existing `conversation.write` fallback. This admits no target: peek and
-/// subscription tasks still ask [`admit_conversation`]. Unsubscribe retires only
-/// a subscription admitted earlier. Lists ask their catalogue admission and
-/// per-row read policy after the method grant.
 pub(super) async fn admit_paired_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -256,17 +218,15 @@ pub(super) async fn admit_paired_read(
 ) -> Result<bool, &'static str> {
     if !matches!(
         method,
-        "conversation.peek"
-            | "conversation.readEarlier"
-            | "conversation.subscribe"
-            | "conversation.subscribeEvents"
-            | "conversation.list"
-            | "conversation.observe"
-            | "conversation.subscribeList"
-            | "conversation.unsubscribe"
-            | "grants.subscribe"
-            | "grants.page"
-            | "grants.unsubscribe"
+        "sessions.getActiveTurn"
+            | "sessions.getEarlier"
+            | "sessions.followView"
+            | "sessions.follow"
+            | "turns.followView"
+            | "sessions.list"
+            | "sessions.listAll"
+            | "sessions.followList"
+            | "grants.follow"
     ) {
         return Ok(false);
     }
@@ -275,16 +235,14 @@ pub(super) async fn admit_paired_read(
     }
     match admit_grant(state, session, PAIRING_GRANT).await {
         Ok(()) => Ok(true),
-        Err("forbidden") => admit_grant(state, session, "conversation.write")
-            .await
-            .map(|()| true),
+        Err("not_allowed") => {
+            let own = action_for_method(method).ok_or("not_supported")?;
+            admit_grant(state, session, own).await.map(|()| true)
+        }
         Err(code) => Err(code),
     }
 }
 
-/// Whether `session` may read conversation `id` (`conversation.read`). An
-/// ungranted id answers `conversation_not_found`, as one that does not exist
-/// does (row G12).
 pub(super) async fn admit_conversation(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -293,12 +251,12 @@ pub(super) async fn admit_conversation(
     let reader = reader(state, session).await?;
     if let Reader::OwnerPhone(phone) = &reader {
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
-            return Err("temporarily_unavailable");
+            return Err("busy");
         };
         let target = load_conversation(conversations.as_ref(), id)
             .await
-            .map_err(|_| "temporarily_unavailable")?
-            .ok_or("conversation_not_found")?;
+            .map_err(|_| "busy")?
+            .ok_or("session_not_found")?;
         return phone
             .admit_conversation(&target, AccessAction::Read)
             .map(|()| None)
@@ -354,7 +312,7 @@ pub(super) async fn peer_artifact_read(
         return Ok(None);
     }
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return Err("temporarily_unavailable");
+        return Err("busy");
     };
     let access = PairedAccess::new(access_policy(state)?, party(&binding, session));
     let (conversation, held) = paired_facts(
@@ -396,11 +354,11 @@ pub(super) async fn admit_command_target(
         return Ok(());
     };
     let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
-        return Err("temporarily_unavailable");
+        return Err("busy");
     };
     if let Some(target) = load_conversation(repository.as_ref(), id)
         .await
-        .map_err(|_| "temporarily_unavailable")?
+        .map_err(|_| "busy")?
     {
         let action = if target.deletion().is_some() {
             when_deleted
@@ -417,10 +375,10 @@ pub(super) async fn admit_command_target(
 /// A list/index is buffered as one response. Every actual returned candidate
 /// asks target policy; a failure refuses the whole batch without a cursor or
 /// partial metadata disclosure. Ordinary/legacy readers keep their admission.
-pub(super) async fn admit_index_rows(
+pub(super) async fn admit_index_rows<'a>(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    rows: &[nessa_protocol::product::generated::ConversationSummary],
+    ids: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), ConversationError> {
     let Some(phone) = super::owner_phone::current(state, session)
         .await
@@ -431,8 +389,8 @@ pub(super) async fn admit_index_rows(
     let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
         return Err(ConversationError::Metadata);
     };
-    for row in rows {
-        let id = conversation_id(&row.conversation_id)?;
+    for id in ids {
+        let id = conversation_id(id)?;
         let target = load_conversation(repository.as_ref(), &id)
             .await?
             .ok_or(ConversationError::Metadata)?;
@@ -478,73 +436,34 @@ pub(super) async fn admit_list(
     Ok(scope)
 }
 
-/// The action a paired party's `conversation.write` method is: a Drive
-/// command starts and steers a turn, stops it, reads, answers or cancels its
-/// permission request, answers its question, or looks up those commands'
-/// receipts (row J11); a Comment command leaves a note or reads where the
-/// caller's own note stands (row J17); any other is `conversation.write`
-/// (deleting, archiving, exporting, re-sharing, changing the model, issue
-/// 707), asked on the catalogue the binding reads because not every such
-/// method names a conversation. Which role allows which, and that none
-/// allows the rest, is the policy's.
 fn paired_action(method: &str) -> AccessAction {
     match method {
-        "conversation.send"
-        | "conversation.steer"
-        | "conversation.stop"
-        | "conversation.answer"
-        | "conversation.permissionReview"
-        | "conversation.questionReview"
-        | "conversation.answerQuestion"
-        | "conversation.cancel"
-        | "conversation.receipt" => AccessAction::Drive,
-        "conversation.message" | "conversation.messageStatus" => AccessAction::Comment,
+        "sessions.send"
+        | "sessions.steer"
+        | "turns.stop"
+        | "reviews.answer"
+        | "reviews.read"
+        | "questions.read"
+        | "questions.answer"
+        | "reviews.cancel"
+        | "sessions.getReceipt" => AccessAction::Drive,
+        "sessions.addNote" | "sessions.getNote" => AccessAction::Comment,
         _ => AccessAction::Write,
     }
 }
 
-/// The methods behind Cedar's `conversation.write` that a paired session
-/// reaches only to be admitted again by its grants: the read and the view
-/// subscription ask [`admit_conversation`], the lists ask [`admit_list`],
-/// and an unsubscribe ends only what was admitted. Rows G12 and G13.
-const ADMITTED_BY_ITS_OWN_CHECK: [&str; 12] = [
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.list",
-    "conversation.observe",
-    "conversation.subscribe",
-    "conversation.subscribeEvents",
-    "conversation.peek",
-    "conversation.subscribeList",
-    "conversation.unsubscribe",
-    "grants.subscribe",
-    "grants.page",
-    "grants.unsubscribe",
+const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
+    "sessions.get",
+    "sessions.getEarlier",
+    "sessions.list",
+    "sessions.listAll",
+    "sessions.followView",
+    "sessions.follow",
+    "turns.followView",
+    "sessions.getActiveTurn",
+    "sessions.followList",
 ];
 
-/// The one admission of a socket request, after its session was found
-/// current. The owner's surfaces, and every method outside Cedar's
-/// `conversation.write`, are admitted by the method's grant as before. Paired
-/// peek asks [`admit_paired_read`] before the manifest fallback, then its handler
-/// still asks current target read admission.
-///
-/// A paired session holding `conversation.write` would otherwise act as its
-/// owner, so for it every `conversation.write` method that its grants do
-/// not admit again ([`ADMITTED_BY_ITS_OWN_CHECK`]) asks the access policy
-/// for its paired action ([`paired_action`], rows J12, J17). A method no
-/// role names is asked `conversation.write` on the binding's catalogue, and
-/// refused `forbidden` before anything about a conversation is read. A
-/// Drive or Comment command asks Cedar for the grant pairing mints,
-/// `conversation.read`, and then the access policy for the action on the
-/// one conversation the command names, with the role its receiver holds
-/// there and what the command carries, so a Drive grant is what lets the
-/// holder drive that conversation and no other (row J11), a Comment or
-/// Drive grant what lets it leave notes there, and a driver sends text only
-/// (row J14). A peer gateway is admitted by the same capability. Refused,
-/// it is told `forbidden` when it may read the conversation, and otherwise
-/// what a read would tell it: a peer gateway learns no more from a refused
-/// command than from a refused read.
-///
 /// Admitted, a request is answered with who it is from: a turn it starts, or
 /// a note it leaves, is saved with the grant that admitted it and the
 /// grant's policy revision as read for this command, never a copy of its
@@ -560,7 +479,7 @@ pub(super) async fn admit_request(
     }
     let method = frame.method.as_str();
     let as_owner = || async {
-        let action = action_for_method(method).ok_or("unknown_method")?;
+        let action = action_for_method(method).ok_or("not_supported")?;
         admit_grant(state, session, action).await?;
         Ok(Initiation::owner())
     };
@@ -574,13 +493,11 @@ pub(super) async fn admit_request(
     {
         return as_owner().await;
     }
-    // Ordinary reads and subscription tasks ask the same paired-read owner
-    // before the manifest's owner-surface fallback.
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }
-    let writes = action_for_method(method) == Some("conversation.write");
-    if !writes || ADMITTED_BY_ITS_OWN_CHECK.contains(&method) {
+    let work = action_for_method(method).is_some_and(|action| WORK.contains(&action));
+    if !work || ADMITTED_BY_ITS_OWN_CHECK.contains(&method) {
         return as_owner().await;
     }
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
@@ -620,7 +537,7 @@ pub(super) async fn admit_request(
         .map_err(paired_code)?;
     // Every paired permit asks for a grant held, so an admitted command
     // always has one.
-    let held = held.ok_or("forbidden")?;
+    let held = held.ok_or("not_allowed")?;
     if matches!(action, AccessAction::Comment | AccessAction::Drive) {
         // The audit names the grant's principal and the epoch just read, and
         // the person when a same-person link is committed. A failure refuses
@@ -651,15 +568,13 @@ pub(super) async fn admit_request(
         .map_err(|_| refusal_code(ReadRefusal::Unverifiable))
 }
 
-/// The grant pairing mints a device (`device_pairing`), which a Drive
-/// command or a Comment note asks Cedar for in place of `conversation.write`.
-const PAIRING_GRANT: &str = "conversation.read";
+const PAIRING_GRANT: &str = PAIRED_READER[0];
 
 /// The command's request id, or the frame id when the command names none.
 fn command_request_id(frame: &RequestFrame) -> String {
-    frame
-        .params
-        .get("requestId")
+    ["requestId", "ofRequestId"]
+        .iter()
+        .find_map(|name| frame.params.get(name))
         .and_then(serde_json::Value::as_str)
         .filter(|id| !id.trim().is_empty())
         .unwrap_or(frame.id.as_str())
@@ -678,7 +593,7 @@ async fn shared_or_owner(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    let action = action_for_method(frame.method.as_str()).ok_or("unknown_method")?;
+    let action = action_for_method(frame.method.as_str()).ok_or("not_supported")?;
     admit_grant(state, session, action).await?;
     shared_standing(state, session, frame).await
 }
@@ -690,8 +605,8 @@ async fn admit_guest(
 ) -> Result<Initiation, &'static str> {
     match super::socket::guest_admits(state, session, &frame.method) {
         Ok(true) => shared_standing(state, session, frame).await,
-        Ok(false) => Err("forbidden"),
-        Err(_) => Err("temporarily_unavailable"),
+        Ok(false) => Err("not_allowed"),
+        Err(_) => Err("busy"),
     }
 }
 
@@ -707,6 +622,9 @@ pub(super) async fn shared_standing(
     let Some(service) = state.conversation.service.as_ref() else {
         return Ok(Initiation::owner());
     };
+    if r#use == SharedUse::Comment && super::artifacts::names_no_chat(frame) {
+        return Ok(Initiation::owner());
+    }
     let id = drive_target(frame)?;
     let caller = super::conversation::caller(session, frame.id.clone());
     match service
@@ -715,11 +633,14 @@ pub(super) async fn shared_standing(
     {
         Ok(CommandStanding::Owner) => Ok(Initiation::owner()),
         Ok(CommandStanding::Shared { person, .. }) => Ok(Initiation::shared(person)),
-        Err(SharedRefusal::NotFound) => Err(ConversationErrorCode::ConversationNotFound.as_str()),
-        Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
-        Err(SharedRefusal::CommentOnly) => Err(ConversationErrorCode::ShareCommentOnly.as_str()),
-        Err(SharedRefusal::Forbidden) => Err("forbidden"),
-        Err(SharedRefusal::Unavailable) => Err("temporarily_unavailable"),
+        Err(SharedRefusal::NotFound) => Err(SessionErrorCode::SessionNotFound.as_str()),
+        Err(SharedRefusal::Deleted) if frame.method.starts_with("artifacts.") => {
+            Err(SessionErrorCode::SessionNotFound.as_str())
+        }
+        Err(SharedRefusal::Deleted) => Err(SessionErrorCode::SessionDeleted.as_str()),
+        Err(SharedRefusal::CommentOnly) => Err(SessionErrorCode::ShareCommentOnly.as_str()),
+        Err(SharedRefusal::Forbidden) => Err("not_allowed"),
+        Err(SharedRefusal::Unavailable) => Err("busy"),
     }
 }
 
@@ -727,25 +648,31 @@ pub(super) async fn shared_standing(
 /// the Drive and Comment commands, and reading or pausing the decisions a
 /// person's own turns asked them, which are theirs to see while they may
 /// use the chat. Every other command is never admitted through a share.
-fn shared_use(method: &str) -> Option<SharedUse> {
+pub(super) fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
-        "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
-        "artifact.comment" | "artifact.reply" | "artifact.resolve" => Some(SharedUse::Comment),
-        _ => match paired_action(method) {
-            AccessAction::Drive => Some(SharedUse::Drive),
-            AccessAction::Comment => Some(SharedUse::Comment),
-            _ => None,
-        },
+        "sessions.listDecisions" | "decisions.setAutoPick" => Some(SharedUse::Drive),
+        "artifacts.addComment" | "artifacts.addReply" | "artifacts.resolveComment" => {
+            Some(SharedUse::Comment)
+        }
+        _ => paired_use(method),
+    }
+}
+
+pub(super) fn paired_use(method: &str) -> Option<SharedUse> {
+    match paired_action(method) {
+        AccessAction::Drive => Some(SharedUse::Drive),
+        AccessAction::Comment => Some(SharedUse::Comment),
+        _ => None,
     }
 }
 
 fn drive_target(frame: &RequestFrame) -> Result<ConversationId, &'static str> {
     frame
         .params
-        .get("conversationId")
+        .get("sessionId")
         .and_then(serde_json::Value::as_str)
         .and_then(|id| conversation_id(id).ok())
-        .ok_or(ConversationErrorCode::InvalidRequest.as_str())
+        .ok_or(SessionErrorCode::InvalidRequest.as_str())
 }
 
 /// What a command carries, as far as the policy may care: images named by
@@ -761,7 +688,7 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
     RequestShape {
         attachments: non_empty("attachments"),
         files: non_empty("files"),
-        receipt_operation: (frame.method == "conversation.receipt")
+        receipt_operation: (frame.method == "sessions.getReceipt")
             .then(|| {
                 frame
                     .params
@@ -777,10 +704,10 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
 /// not see is one that does not exist.
 fn paired_code(refusal: PairedRefusal) -> &'static str {
     match refusal {
-        PairedRefusal::NotFound => ConversationErrorCode::ConversationNotFound.as_str(),
-        PairedRefusal::Deleted => ConversationErrorCode::ConversationDeleted.as_str(),
-        PairedRefusal::Forbidden => "forbidden",
-        PairedRefusal::Unavailable => ConversationErrorCode::TemporarilyUnavailable.as_str(),
+        PairedRefusal::NotFound => SessionErrorCode::SessionNotFound.as_str(),
+        PairedRefusal::Deleted => SessionErrorCode::SessionDeleted.as_str(),
+        PairedRefusal::Forbidden => "not_allowed",
+        PairedRefusal::Unavailable => SessionErrorCode::Busy.as_str(),
     }
 }
 
@@ -788,444 +715,13 @@ fn paired_code(refusal: PairedRefusal) -> &'static str {
 /// conversation it cannot see.
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
-        ReadRefusal::WrongOwner => ConversationErrorCode::ConversationNotFound.as_str(),
-        ReadRefusal::Unauthorized => "unauthorized",
-        ReadRefusal::Unverifiable => ConversationErrorCode::TemporarilyUnavailable.as_str(),
+        ReadRefusal::WrongOwner => SessionErrorCode::SessionNotFound.as_str(),
+        ReadRefusal::Unauthorized => "not_signed_in",
+        ReadRefusal::Unverifiable => SessionErrorCode::Busy.as_str(),
         ReadRefusal::InvalidRequest
         | ReadRefusal::Forbidden
         | ReadRefusal::WrongReceiver
-        | ReadRefusal::StaleEpoch => "forbidden",
-    }
-}
-
-/// `conversation.share`, `.unshare` and `.shares`. The socket has already
-/// asked Cedar for `credential.manage`.
-pub(super) async fn dispatch_share(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let Some((receivers, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return failure(
-            &frame.id,
-            ConversationErrorCode::ConversationsNotConfigured.as_str(),
-        );
-    };
-    let policy = match access_policy(state) {
-        Ok(policy) => policy,
-        Err(code) => return failure(&frame.id, code),
-    };
-    let shares = ShareConversation {
-        conversations: conversations.as_ref(),
-        receivers: receivers.as_ref(),
-        grants: grants.as_ref(),
-        access: state.access.as_ref(),
-        gateway: &state.gateway,
-        policy,
-        inventory: state.conversation.fence_capture.as_deref(),
-    };
-    // Sharing is the owner's: a paired device signs in as its owner's
-    // principal, so the policy is asked about it as the paired party it is,
-    // not only refused by the grant its credential lacks (row G8).
-    match paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(binding)) => {
-            if let Err(code) = paired_share(state, session, &binding, &frame).await {
-                return failure(&frame.id, code);
-            }
-        }
-        Err(code) => return failure(&frame.id, code),
-    }
-    let now = state.clock.unix_milliseconds();
-    let result: Result<OutgoingMessage, ConversationError> = async {
-        match frame.method.as_str() {
-            "conversation.share" => {
-                let params: ConversationShareParams = serde_json::from_value(frame.params)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let id = conversation_id(&params.conversation_id)?;
-                let credential = CredentialId::new(params.credential_id)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let requested_policy = params.policy.map(tool_policy).transpose()?;
-                let caller = caller(session, params.request_id.clone());
-                let selected_capabilities = capabilities(&params.capabilities)?;
-                let expected = expected_revision(params.expected_policy_revision)?;
-                let webhook = if let Some(runtime) = state.accounts.webhooks.as_deref() {
-                    caller.actor()?;
-                    // Preserve shape/owner refusal before any target lookup.
-                    ShareAccess::new(selected_capabilities, requested_policy.clone())
-                        .map_err(|_| ConversationError::InvalidInput)?;
-                    let conversation = load_conversation(conversations.as_ref(), &id)
-                        .await?
-                        .ok_or(ConversationError::NotFound)?;
-                    OwnerAccess::new(policy).admit(&conversation, &caller)?;
-                    runtime
-                        .is_webhook(&credential)
-                        .await
-                        .map_err(|_| ConversationError::Metadata)?
-                } else {
-                    false
-                };
-                let granted = if webhook {
-                    let runtime = state
-                        .accounts
-                        .webhooks
-                        .as_ref()
-                        .ok_or(ConversationError::Metadata)?;
-                    let owner = runtime.clone();
-                    let grants = grants.clone();
-                    let conversations = conversations.clone();
-                    let policy = state
-                        .reads
-                        .conversation_access
-                        .clone()
-                        .ok_or(ConversationError::Metadata)?;
-                    let clock = state.clock.clone();
-                    let gateway = state.gateway.clone();
-                    runtime
-                        .retain_grant(false, async move {
-                            ShareWebhookConversation {
-                                registrations: owner.store(),
-                                admission: AdmitDelivery {
-                                    credentials: owner.credentials(),
-                                    grants: grants.as_ref(),
-                                    conversations: conversations.as_ref(),
-                                    policy: policy.as_ref(),
-                                    clock: clock.as_ref(),
-                                    gateway: &gateway,
-                                },
-                            }
-                            .execute(
-                                caller,
-                                id,
-                                credential,
-                                selected_capabilities,
-                                requested_policy,
-                                expected,
-                                now,
-                            )
-                            .await
-                        })
-                        .await?
-                } else {
-                    shares
-                        .share(
-                            caller,
-                            id,
-                            credential,
-                            selected_capabilities,
-                            requested_policy,
-                            expected,
-                            now,
-                        )
-                        .await?
-                };
-                if granted.applied {
-                    recheck_review_visibility(state);
-                }
-                Ok(success(
-                    &frame.id,
-                    &ConversationShareResult {
-                        request_id: params.request_id,
-                        applied: granted.applied,
-                        policy_revision: granted.policy_revision,
-                    },
-                ))
-            }
-            "conversation.unshare" => {
-                let params: ConversationUnshareParams = serde_json::from_value(frame.params)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let id = conversation_id(&params.conversation_id)?;
-                let credential = CredentialId::new(params.credential_id)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let caller = caller(session, params.request_id.clone());
-                let expected = expected_revision(params.expected_policy_revision)?;
-                let webhook = if let Some(runtime) = state.accounts.webhooks.as_deref() {
-                    caller.actor()?;
-                    let conversation = load_conversation(conversations.as_ref(), &id)
-                        .await?
-                        .ok_or(ConversationError::NotFound)?;
-                    OwnerAccess::new(policy).admit_to(
-                        AccessAction::Unshare,
-                        &conversation,
-                        &caller.organization_id,
-                        &caller.principal_id,
-                    )?;
-                    runtime
-                        .is_webhook(&credential)
-                        .await
-                        .map_err(|_| ConversationError::Metadata)?
-                } else {
-                    false
-                };
-                let applied = if webhook {
-                    let runtime = state
-                        .accounts
-                        .webhooks
-                        .as_ref()
-                        .ok_or(ConversationError::Metadata)?;
-                    let conversations = conversations.clone();
-                    let receivers = receivers.clone();
-                    let grants = grants.clone();
-                    let access = state.access.clone();
-                    let gateway = state.gateway.clone();
-                    let policy = state
-                        .reads
-                        .conversation_access
-                        .clone()
-                        .ok_or(ConversationError::Metadata)?;
-                    let inventory = state.conversation.fence_capture.clone();
-                    runtime
-                        .retain_grant(true, async move {
-                            ShareConversation {
-                                conversations: conversations.as_ref(),
-                                receivers: receivers.as_ref(),
-                                grants: grants.as_ref(),
-                                access: access.as_ref(),
-                                gateway: &gateway,
-                                policy: policy.as_ref(),
-                                inventory: inventory.as_deref(),
-                            }
-                            .unshare(caller, id, credential, expected, now)
-                            .await
-                        })
-                        .await?
-                } else {
-                    shares
-                        .unshare(caller, id, credential, expected, now)
-                        .await?
-                };
-                if applied {
-                    recheck_review_visibility(state);
-                }
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
-            }
-            "conversation.shares" => {
-                let params: ConversationSharesParams = serde_json::from_value(frame.params)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let page_size = usize::try_from(params.page_size)
-                    .ok()
-                    .filter(|size| (1..=MAX_SHARE_PAGE).contains(size))
-                    .ok_or(ConversationError::InvalidInput)?;
-                if let Some(cursor) = &params.cursor {
-                    CredentialId::new(cursor.credential_id.clone())
-                        .map_err(|_| ConversationError::InvalidInput)?;
-                    if cursor.granted_at_ms > MAX_POLICY_REVISION {
-                        return Err(ConversationError::InvalidInput);
-                    }
-                }
-                let id = conversation_id(&params.conversation_id)?;
-                let listed = shares
-                    .shares(&caller(session, frame.id.clone()), &id)
-                    .await?;
-                let page = share_page(&listed.grants, params.cursor.as_ref(), page_size);
-                Ok(success(
-                    &frame.id,
-                    &ConversationSharesResult {
-                        items: page.items,
-                        cursor: page.cursor,
-                        change_revision: listed.change_revision,
-                    },
-                ))
-            }
-            _ => Err(ConversationError::InvalidInput),
-        }
-    }
-    .await;
-    result.unwrap_or_else(|error| match &error {
-        ConversationError::CapabilitiesRefused { policies } => failure_with_details(
-            &frame.id,
-            error_code(&error).as_str(),
-            serde_json::json!({ "policies": policies }),
-        ),
-        _ => failure(&frame.id, error_code(&error).as_str()),
-    })
-}
-
-/// A share that landed can change which waiting reviews a socket may see.
-/// The board's generation does not move, so the publishers are asked directly.
-fn recheck_review_visibility(state: &ProductRouteState) {
-    if let Some(board) = state.conversation.permission_rules.as_ref() {
-        board.recheck_visibility();
-    }
-}
-
-/// Whether a paired party may take the share action `frame` names on the
-/// conversation it names (`conversation.share`, `.unshare`, `.shares`).
-/// Refused `forbidden` whatever stopped it: the policy, or a request naming
-/// nothing it could be asked about.
-pub(super) async fn paired_share(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    binding: &ReceiverBinding,
-    frame: &RequestFrame,
-) -> Result<(), &'static str> {
-    let action = match frame.method.as_str() {
-        "conversation.share" | "conversation.webhook.reset" => AccessAction::Share,
-        "conversation.unshare" => AccessAction::Unshare,
-        "conversation.shares" | "conversation.webhook.cursor" => AccessAction::Shares,
-        _ => return Err("forbidden"),
-    };
-    let (Some((_, conversations, grants)), Some(id)) = (
-        state.reads.passive_read.as_ref(),
-        frame
-            .params
-            .get("conversationId")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|id| conversation_id(id).ok()),
-    ) else {
-        return Err("forbidden");
-    };
-    let access = PairedAccess::new(access_policy(state)?, party(binding, session));
-    let Ok((conversation, held)) = paired_facts(
-        conversations.as_ref(),
-        grants.as_ref(),
-        &binding.receiver_id,
-        &id,
-    )
-    .await
-    else {
-        return Err("forbidden");
-    };
-    match access.allows(
-        action,
-        &conversation,
-        held.as_ref().map(|held| held.capabilities),
-    ) {
-        Ok(true) => Ok(()),
-        Ok(false) | Err(_) => Err("forbidden"),
-    }
-}
-
-fn capabilities(
-    names: &[ConversationCapability],
-) -> Result<crate::conversation::domain::Capabilities, ConversationError> {
-    crate::conversation::domain::Capabilities::from_names(names.iter().map(|name| name.as_str()))
-        .map_err(|_| ConversationError::InvalidInput)
-}
-
-fn wire_capabilities(
-    capabilities: crate::conversation::domain::Capabilities,
-) -> Vec<ConversationCapability> {
-    capabilities
-        .names()
-        .map(|name| match name {
-            "comment" => ConversationCapability::Comment,
-            "drive" => ConversationCapability::Drive,
-            _ => ConversationCapability::Read,
-        })
-        .collect()
-}
-
-fn preset(preset: ConversationToolPreset) -> ToolPreset {
-    match preset {
-        ConversationToolPreset::ReadOnlyTools => ToolPreset::ReadOnlyTools,
-        ConversationToolPreset::NoShell => ToolPreset::NoShell,
-        ConversationToolPreset::AskEverything => ToolPreset::AskEverything,
-        ConversationToolPreset::All => ToolPreset::All,
-    }
-}
-
-fn wire_preset(preset: ToolPreset) -> ConversationToolPreset {
-    match preset {
-        ToolPreset::ReadOnlyTools => ConversationToolPreset::ReadOnlyTools,
-        ToolPreset::NoShell => ConversationToolPreset::NoShell,
-        ToolPreset::AskEverything => ConversationToolPreset::AskEverything,
-        ToolPreset::All => ConversationToolPreset::All,
-    }
-}
-
-/// The policy revision a share or revoke was built on, held to the schema's
-/// bound; past it is `InvalidInput` (row J30). 0 names no grant held.
-fn expected_revision(value: Option<u64>) -> Result<Option<u64>, ConversationError> {
-    match value {
-        Some(revision) if revision > MAX_POLICY_REVISION => Err(ConversationError::InvalidInput),
-        _ => Ok(value),
-    }
-}
-
-/// A wire policy as the domain's: `preset` alone, or `allow` and `deny`
-/// together, each checked by `ToolRules::new`. Any other shape is
-/// `InvalidInput` (row J3).
-fn tool_policy(policy: ConversationToolPolicy) -> Result<ToolPolicy, ConversationError> {
-    match (policy.preset, policy.allow, policy.deny) {
-        (Some(named), None, None) => Ok(ToolPolicy::preset(preset(named))),
-        (None, Some(allow), Some(deny)) => ToolRules::new(allow, deny)
-            .map(ToolPolicy::rules)
-            .map_err(|_| ConversationError::InvalidInput),
-        _ => Err(ConversationError::InvalidInput),
-    }
-}
-
-fn wire_policy(policy: &ToolPolicy) -> ConversationToolPolicy {
-    match policy.tools() {
-        ToolChoice::Preset(named) => ConversationToolPolicy {
-            preset: Some(wire_preset(*named)),
-            allow: None,
-            deny: None,
-        },
-        ToolChoice::Rules(rules) => ConversationToolPolicy {
-            preset: None,
-            allow: Some(rules.allow().to_vec()),
-            deny: Some(rules.deny().to_vec()),
-        },
-    }
-}
-
-struct SharePage {
-    items: Vec<ConversationShare>,
-    cursor: Option<ConversationSharesCursor>,
-}
-
-/// One page of `grants`, already oldest first (`granted_at_ms`, then
-/// credential). `cursor` names the last grant the previous page returned;
-/// this page is the grants strictly after that pair. The cursor on the
-/// result names this page's last grant when further grants remain, and is
-/// absent when the page finishes the list.
-fn share_page(
-    grants: &[ShareGrant],
-    cursor: Option<&ConversationSharesCursor>,
-    page_size: usize,
-) -> SharePage {
-    let start = match cursor {
-        None => 0,
-        Some(cursor) => grants
-            .iter()
-            .position(|grant| {
-                (grant.granted_at_ms, grant.credential_id.as_str())
-                    > (cursor.granted_at_ms, cursor.credential_id.as_str())
-            })
-            .unwrap_or(grants.len()),
-    };
-    let end = start.saturating_add(page_size).min(grants.len());
-    let slice = &grants[start..end];
-    let cursor = if end < grants.len() {
-        slice.last().map(|grant| ConversationSharesCursor {
-            granted_at_ms: grant.granted_at_ms,
-            credential_id: grant.credential_id.as_str().to_owned(),
-        })
-    } else {
-        None
-    };
-    SharePage {
-        items: slice.iter().map(listed).collect(),
-        cursor,
-    }
-}
-
-/// One grant as `conversation.shares` lists it (row J7).
-fn listed(grant: &ShareGrant) -> ConversationShare {
-    ConversationShare {
-        credential_id: grant.credential_id.as_str().to_owned(),
-        capabilities: wire_capabilities(grant.access.capabilities()),
-        policy: grant.access.policy().map(wire_policy),
-        policy_revision: grant.policy_revision,
-        granted_at_ms: grant.granted_at_ms,
+        | ReadRefusal::StaleEpoch => "not_allowed",
     }
 }
 

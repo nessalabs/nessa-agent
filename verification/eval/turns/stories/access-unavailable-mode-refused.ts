@@ -32,44 +32,47 @@ export default story(
     const window = await people.owner.window("chromium")
     try {
       let refusedCalls = 0
-      await window.page.routeWebSocket(/\/session$/, (ws) => {
-        const server = ws.connectToServer()
-        ws.onMessage((raw) => {
-          if (typeof raw === "string") {
-            try {
-              const frame = JSON.parse(raw) as {
-                id?: string
-                method?: string
-                params?: { mode?: string }
-              }
-              if (
-                frame.method === "conversation.setApprovalMode" &&
-                frame.params?.mode === "full" &&
-                frame.id
-              ) {
-                refusedCalls += 1
-                ws.send(
-                  JSON.stringify({
-                    type: "res",
-                    id: frame.id,
-                    ok: false,
-                    error: {
-                      code: "approval_mode_unavailable",
-                      message: "Full access is not available for this model",
-                    },
-                  }),
-                )
+      await window.page.routeWebSocket(
+        /\/(?:browser\/session|connection)(?:\?|$)/,
+        (ws) => {
+          const server = ws.connectToServer()
+          ws.onMessage((raw) => {
+            if (typeof raw === "string") {
+              try {
+                const frame = JSON.parse(raw) as {
+                  id?: string
+                  method?: string
+                  params?: { mode?: string }
+                }
+                if (
+                  frame.method === "sessions.setApprovalMode" &&
+                  frame.params?.mode === "full" &&
+                  frame.id
+                ) {
+                  refusedCalls += 1
+                  ws.send(
+                    JSON.stringify({
+                      type: "res",
+                      id: frame.id,
+                      ok: false,
+                      error: {
+                        code: "approval_mode_unavailable",
+                        message: "Full access is not available for this model",
+                      },
+                    }),
+                  )
+                  return
+                }
+              } catch {
+                server.send(raw)
                 return
               }
-            } catch {
-              server.send(raw)
-              return
             }
-          }
-          server.send(raw)
-        })
-        server.onMessage((raw) => ws.send(raw))
-      })
+            server.send(raw)
+          })
+          server.onMessage((raw) => ws.send(raw))
+        },
+      )
 
       await window.page.reload({ waitUntil: "domcontentloaded" })
       await waitFor(
@@ -83,7 +86,7 @@ export default story(
       await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const shield = dock.locator(chat.accessShield)
-      const before = await client.conversation.read(conversationId)
+      const before = await client.sessions.get({ sessionId: conversationId })
       assert.equal(before.approvalMode, "ask")
 
       await pickAccessMode(window.page, dock, "full", abort)
@@ -105,12 +108,12 @@ export default story(
         "access shield tooltip to explain unavailable access choice",
       )
 
-      const afterIdle = await client.conversation.read(conversationId)
+      const afterIdle = await client.sessions.get({ sessionId: conversationId })
       assert.equal(afterIdle.approvalMode, "ask")
       assert.deepEqual(afterIdle.approvalModeChange, before.approvalModeChange)
       assert.deepEqual(
-        afterIdle.messages.map((turn) => turn.executionId),
-        before.messages.map((turn) => turn.executionId),
+        afterIdle.messages.map((turn) => turn.turnId),
+        before.messages.map((turn) => turn.turnId),
       )
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: 1_000 }),
@@ -154,7 +157,10 @@ export default story(
         "mid-turn conversation to settle after refused Full",
       )
       assert.equal(midTurn.status, "completed")
-      assert.equal((await client.conversation.read(conversationId)).approvalMode, "ask")
+      assert.equal(
+        (await client.sessions.get({ sessionId: conversationId })).approvalMode,
+        "ask",
+      )
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: 1_000 }),
         ACCESS_VALUES.ask,

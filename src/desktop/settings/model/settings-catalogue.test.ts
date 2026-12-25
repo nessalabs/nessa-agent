@@ -10,7 +10,6 @@ import {
   settingsCategory,
   settingsCategoryKind,
   settingsEntries,
-  settingsKindLabel,
   settingsScopes,
   settingsTab,
   showsTabs,
@@ -98,7 +97,7 @@ describe("the settings catalogue", () => {
     })
     expect(setting("vault-passphrase")).toMatchObject({
       tab: "security",
-      label: "Vault passphrase",
+      label: "Vault password",
     })
     expect(setting("reply-style")).toMatchObject({
       tab: "replies",
@@ -115,6 +114,7 @@ describe("the settings catalogue", () => {
       "mode",
       "experimental",
       "mock-agents",
+      "outside-apps",
       "setup",
     ])
     expect(settingsTab("experimental")).toMatchObject({
@@ -222,8 +222,6 @@ describe("the settings catalogue", () => {
       "enterprise",
       "usage",
     ])
-    expect(settingsKindLabel("device")).toBe("This device")
-    expect(settingsKindLabel("workspace")).toBe("Workspace")
   })
 })
 

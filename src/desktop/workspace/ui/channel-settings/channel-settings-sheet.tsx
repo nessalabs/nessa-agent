@@ -44,7 +44,7 @@ import "./channel-settings.css"
 
 const defaultsFailureText: Record<DefaultsFailure, string> = {
   invalid: "That model can’t start chats here. Pick another.",
-  forbidden: "You can’t change this project.",
+  not_allowed: "You can’t change this project.",
   unavailable: "Couldn’t save that. Try again in a moment.",
 }
 
@@ -64,7 +64,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
         step(
           changed
             ? { type: "saved", seq }
-            : { type: "refused", seq, failure: "forbidden" },
+            : { type: "refused", seq, failure: "not_allowed" },
         ),
       )
       .catch((error: unknown) => {
@@ -73,7 +73,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
           type: "refused",
           seq,
           failure:
-            failure === "invalid" || failure === "forbidden" ? failure : "unavailable",
+            failure === "invalid" || failure === "not_allowed" ? failure : "unavailable",
         })
       })
   }
@@ -122,7 +122,7 @@ export function ChannelCoordinatorControl({ channelId }: { channelId: string }) 
       })
       .catch((error: unknown) => {
         setFailed(
-          channelFailure(error) === "forbidden"
+          channelFailure(error) === "not_allowed"
             ? "You can’t change this project."
             : "Couldn’t save that. Try again in a moment.",
         )
@@ -369,7 +369,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
       : switching.phase === "committing"
         ? "Switching…"
         : switching.phase === "failed"
-          ? failedText[switching.cause]
+          ? (switching.said ?? failedText[switching.cause])
           : null
   const row = (place: Place, at: number, label: string, detail: React.ReactNode) => (
     <button

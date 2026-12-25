@@ -142,11 +142,10 @@ export const followConversations =
         const current = () => !stopped && generation === requestId
         const publish = () => {
           if (!current() || !active || !archived) return
-          const namedArchived = archived.conversations.map((row) => row.conversationId)
+          const namedArchived = archived.conversations.map((row) => row.sessionId)
           if (archived.complete) knownArchived = new Set(namedArchived)
           else {
-            for (const row of active.conversations)
-              knownArchived.delete(row.conversationId)
+            for (const row of active.conversations) knownArchived.delete(row.sessionId)
             for (const id of namedArchived) knownArchived.add(id)
           }
           dispatch(
@@ -217,7 +216,7 @@ export const listConversations = createAsyncThunk<
     ])
     return {
       rows: rows.conversations,
-      archivedIds: archived.conversations.map((row) => row.conversationId),
+      archivedIds: archived.conversations.map((row) => row.sessionId),
       complete: rows.complete && archived.complete,
     }
   } catch (error) {
@@ -497,16 +496,14 @@ const historySlice = createSlice({
           : state.archivedIds.filter((id) => id !== serverConversationId)
         if (archived)
           state.rows =
-            state.rows?.filter((row) => row.conversationId !== serverConversationId) ??
-            null
+            state.rows?.filter((row) => row.sessionId !== serverConversationId) ?? null
       })
       // Out of the list at once, whether or not the next read of it succeeds;
       // an undo of it could only be refused now.
       .addCase(conversationDeleted, (state, action) => {
         known(state.deletedIds, action.payload)
         withdrawUndoOf(state, action.payload)
-        state.rows =
-          state.rows?.filter((row) => row.conversationId !== action.payload) ?? null
+        state.rows = state.rows?.filter((row) => row.sessionId !== action.payload) ?? null
       })
   },
 })

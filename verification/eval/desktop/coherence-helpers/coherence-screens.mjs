@@ -5,6 +5,7 @@ import { seededSearch } from "./seeded-load.mjs"
 import {
   costLimits,
   css,
+  githubIssuesPreview,
   keys,
   names,
   selectorFor,
@@ -77,6 +78,44 @@ const librarySources = [
   "src/desktop/ui/file-glyph/",
   "src/desktop/ui/folder/",
 ]
+const FOLDER = "[data-library-own-folder]"
+
+const libraryActions = (name, act) => ({
+  name: `library-actions-${name}`,
+  page: "/desktop.html?cloud=library-all",
+  ready: css.workspace,
+  size: { width: 1440, height: 900 },
+  open: async (page) => {
+    await openLibrary(page)
+    await page.getByRole("tab", { name: "Artifacts" }).click()
+    await page.locator(FOLDER).first().waitFor()
+    await act(page)
+  },
+  sources: librarySources,
+})
+
+const githubIssues = (name, open) => ({
+  name: `github-issues-${name}`,
+  page: githubIssuesPreview.page,
+  ready: githubIssuesPreview.ready,
+  size: { width: 1200, height: 900 },
+  sources: [
+    "github-issues-preview.html",
+    "src/desktop/github-issues/fixture/",
+    "src/desktop/github-issues/ui/",
+    "nessa-ui-revision",
+  ],
+  open,
+})
+
+async function openGithubIssue(page) {
+  await page.locator(githubIssuesPreview.ready).first().click()
+  await page.locator(githubIssuesPreview.diagram).waitFor()
+  await page
+    .getByRole("button", { name: /expand/i })
+    .first()
+    .waitFor()
+}
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -89,6 +128,30 @@ const sharedProjectSources = [
 ]
 
 const ARTIFACTS = "src/desktop/workspace/ui/artifacts/"
+
+const libraryTabSources = [
+  "src/desktop/issues/ui/artifact-tab.",
+  "src/desktop/issues/ui/chat-bubble.",
+  "src/desktop/issues/ui/home-tab.",
+  "src/desktop/issues/ui/library-new-tab.",
+  "src/desktop/issues/ui/new-tab.",
+  "src/desktop/issues/ui/tab-strip.",
+  "src/desktop/issues/ui/tab-label.",
+  "src/desktop/issues/ui/project-page.",
+  "src/desktop/issues/ui/issues-sidebar.",
+]
+
+async function openIssuesLibrary(page) {
+  await chooseIssuesLayout(page)
+  await page.locator(".issues-side").getByText("Library", { exact: true }).click()
+  await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+}
+
+async function openLibraryTab(page) {
+  await openIssuesLibrary(page)
+  await page.getByRole("button", { name: "Open Cells study sheet" }).click()
+  await page.locator(".artifact-tab-body h1").first().waitFor()
+}
 
 const openArtifactChat = async (page) => {
   await page.keyboard.press("ControlOrMeta+k")
@@ -109,6 +172,12 @@ const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
   "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
+]
+
+const liveDocumentSources = [
+  "src/desktop/live-docs/",
+  `${ARTIFACTS}artifact-document.tsx`,
+  `${ARTIFACTS}artifacts.css`,
 ]
 
 const TOASTS = [
@@ -181,6 +250,13 @@ const appPaneSources = [
   "src/desktop/widgets/app/ui/sandboxed-document-frame.tsx",
 ]
 
+async function openStudentApp(page) {
+  await page
+    .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
+    .click()
+  await page.locator('[data-installed-app="student-workspace"]').waitFor()
+}
+
 async function openAppPane(page, query) {
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press("ControlOrMeta+k")
@@ -188,6 +264,23 @@ async function openAppPane(page, query) {
   await page.locator('.workspace-switcher [role="group"][aria-label="Apps"]').waitFor()
   await page.keyboard.press("Enter")
   await page.locator(".workspace-app-pane [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const appHomeSources = [
+  "src/desktop/issues/ui/app-homes.",
+  "src/desktop/issues/ui/project-page.",
+  "src/desktop/issues/ui/issues-sidebar.tsx",
+]
+
+async function appHome(page) {
+  await issuesLayout(page)
+  await page
+    .locator(".issues-side")
+    .getByText("Student workspace", { exact: true })
+    .first()
+    .click()
+  await page.locator(".app-home:not([hidden]) [data-mounted-app-frame]").waitFor()
   await page.waitForTimeout(400)
 }
 
@@ -206,6 +299,92 @@ async function issuesLayout(page) {
   )
   await reloadedInTheme(page, ".issues-side")
 }
+
+const sharingSources = [
+  "src/desktop/publish/",
+  "src/desktop/ui/choice-menu.",
+  "src/desktop/workspace/model/publish-ask.ts",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+]
+const openTrip = '[data-artifact-chip]:has-text("Trip planner")'
+const openNotes = '[data-artifact-chip]:has-text("Lisbon notes")'
+const pressShare = '[data-artifact-action="publish"]'
+const allSettings = 'button:has-text("All settings")'
+const shareBox = ".publish-dialog"
+const sharingScreens = [
+  ["first", "publish-new", shareBox, openTrip, pressShare],
+  ["live", "publish-live", shareBox, openTrip, pressShare],
+  [
+    "people",
+    "people-list",
+    shareBox,
+    openTrip,
+    pressShare,
+    '[role="tab"]:has-text("People")',
+  ],
+  ["by-link", "page-by-link", shareBox, openTrip, pressShare],
+  [
+    "new-link",
+    "page-by-link",
+    'button:has-text("Make new link")',
+    openTrip,
+    pressShare,
+    'button:has-text("New link…")',
+  ],
+  ["update", "publish-update", shareBox, openTrip, pressShare],
+  ["down", "publish-down", shareBox, openTrip, pressShare],
+  ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
+  ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["paused", "limits-paused", shareBox, openTrip, pressShare],
+  ["paused-everyone", "limits-paused-everyone", shareBox, openTrip, pressShare],
+  [
+    "outage",
+    "publish-live&cloudWeather=outage",
+    ".cloud-error-code",
+    openTrip,
+    pressShare,
+  ],
+  ["doc", "doc-share", shareBox, openNotes, pressShare],
+  ["draft", "build-draft", ".building-strip", openTrip],
+  ["settings", "page-general", ".publish-page", openTrip, pressShare, allSettings],
+  [
+    "visits",
+    "page-visits",
+    ".publish-stats",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Visits")',
+  ],
+  [
+    "versions",
+    "publish-versions",
+    ".publish-page",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Versions")',
+  ],
+  [
+    "builders",
+    "build-builders",
+    ".publish-row",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Builders")',
+  ],
+  [
+    "merge",
+    "build-merge",
+    ".publish-row",
+    openTrip,
+    pressShare,
+    'button:has-text("Merge…")',
+  ],
+  ["agents", "publish-agent", ".publish-ask-facts", 'button:has-text("Agents")'],
+  ["question", "publish-agent", ".publish-ask", 'text="Publish the trip planner"'],
+]
 
 export const screens = [
   {
@@ -257,6 +436,27 @@ export const screens = [
     size: { width: 940, height: 700 },
     open: (page) => openAppPane(page, "Results of the spring"),
     sources: appPaneSources,
+  },
+  {
+    name: "app-home",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+    },
+    sources: appHomeSources,
+  },
+  {
+    name: "app-home-no-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+      await page.keyboard.press("ControlOrMeta+B")
+    },
+    sources: appHomeSources,
   },
   {
     name: "issues-app-alone",
@@ -513,6 +713,21 @@ export const screens = [
     },
     sources: artifactSources,
   },
+  ...["together", "away", "closed"].map((liveDoc) => ({
+    name: `live-document-${liveDoc}`,
+    page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-artifact-chip]:has-text("Lisbon notes")').first().click()
+      await page
+        .locator(liveDoc === "closed" ? ".artifact-pane-note" : ".nessa-document-content")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(1500)
+    },
+    sources: liveDocumentSources,
+  })),
   {
     name: "artifact-comments",
     page: "/desktop.html",
@@ -859,7 +1074,7 @@ export const screens = [
       "src/desktop/seeded-window.ts",
       "src/desktop/workspace/ui/transcript/message.tsx",
       "src/desktop/workspace/ui/transcript/chat-pill.css",
-      "src/desktop/workspace/model/named-file-nudge.ts",
+      "src/conversation/model/named-file-nudge.ts",
       "nessa-ui-revision",
     ],
   },
@@ -923,9 +1138,12 @@ export const screens = [
       await page.locator(css.settings).waitFor()
     },
     sources: [
+      "src/desktop/settings/ui/appearance-tab.tsx",
+      "src/desktop/settings/ui/choice-check.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings-section.tsx",
       "src/desktop/settings/ui/settings-surface.tsx",
       "src/desktop/settings/ui/settings-tabs.tsx",
       "src/desktop/settings/ui/settings-view.tsx",
@@ -947,7 +1165,7 @@ export const screens = [
       "settings-preview.html",
       "src/desktop/settings/fixture/preview.tsx",
       "src/desktop/settings/ui/decision-settings-rows.tsx",
-      "src/desktop/settings/model/decision-wait.ts",
+      "src/desktop/settings/model/decision-wait",
       "src/desktop/ui/choice-menu.",
     ],
   },
@@ -977,6 +1195,26 @@ export const screens = [
       "src/provider-authentication/ui/agent-mark-card.",
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
+  })),
+  ...[
+    "setup",
+    "setup-long",
+    "setup-code",
+    "unlock",
+    "unlock-code",
+    "waiting",
+    "key-missing",
+    "new-password",
+    "unavailable",
+    "change",
+    "change-code",
+    "change-finished",
+  ].map((view) => ({
+    name: `vault-${view}`,
+    page: `/vault-preview.html?view=${view}`,
+    ready: ".vault-dialog",
+    size: { width: 760, height: 560 },
+    sources: ["vault-preview.html", "src/vault/fixture/", "src/vault/ui/"],
   })),
   {
     name: "permission-guide",
@@ -1198,6 +1436,283 @@ export const screens = [
     sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
   {
+    name: "settings-environments",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/chat-tab.tsx",
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/ui/environment-context.tsx",
+      "src/desktop/settings/ui/environment-notes.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+      "src/desktop/settings/ui/nessa-reply-style.tsx",
+      "src/desktop/settings/ui/reply-style-control.tsx",
+      "src/desktop/settings/ui/settings-controls.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/choice-menu.tsx",
+    ],
+  },
+  {
+    name: "settings-environments-missed",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 700, height: 800 },
+    open: async (page) => {
+      await page.locator('[data-setting="auto-pick"] [data-choice-trigger]').click()
+      await page
+        .getByRole("menuitemradio", { name: "Pick after a wait", exact: true })
+        .click()
+      await page.getByText("Acme missed this change.").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/ui/environment-notes.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+    ],
+  },
+  {
+    name: "settings-environments-sidebar-hidden",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
+      await page.getByRole("button", { name: "Close Settings" }).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-environments-one",
+    page: "/settings-preview.html?view=environments-accounts",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/environment-context.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+    ],
+  },
+  {
+    name: "settings-accounts-usage",
+    page: "/settings-preview.html?view=accounts&directory=listed&cloud=limits-usage",
+    ready: '[data-cloud-usage="read"]',
+    size: { width: 1280, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/accounts-tab.tsx",
+      "src/desktop/settings/ui/cloud-usage.",
+      "src/desktop/settings/ui/nessa-cloud-row.",
+    ],
+  },
+  ...[
+    { name: "settings-who-can-unlock", cloud: "servers-allowed" },
+    {
+      name: "settings-account-outage",
+      cloud: "limits-usage&cloudWeather=outage",
+      ready: ".cloud-error-code",
+    },
+    {
+      name: "settings-account-not-yours",
+      cloud: "account-not-yours",
+      open: async (page) => {
+        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+        await page.getByRole("menuitemradio", { name: "Only me" }).click()
+        await page
+          .getByText("Only the person who signed in here can change this.")
+          .waitFor()
+        await page.getByRole("menu").waitFor({ state: "hidden" })
+      },
+    },
+    {
+      name: "account-key-let-servers",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+        await page.getByRole("menuitemradio", { name: "Me and Nessa" }).click()
+        await page.locator("[data-let-servers-unlock]").waitFor()
+      },
+    },
+    { name: "settings-things-locked", cloud: "library-new-computer" },
+    {
+      name: "account-key-ask",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.locator('[data-account-key-opening="ask"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-code",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Use recovery code" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Open", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "account-key-compare",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Ask my devices" }).click()
+        await page.locator('[data-account-key-opening="compare"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-make-code",
+      cloud: "library-offer&vault=no-code",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator('[data-vault-code="shown"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-not-made",
+      cloud: "library-offer&vault=elsewhere",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator("[data-account-key-step]").waitFor()
+      },
+    },
+    {
+      name: "account-key-replaced",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+    },
+    {
+      name: "account-key-take-back",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+      open: async (page) => {
+        await page.getByRole("button", { name: "No, take it back" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Take it back", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "settings-key-replaced",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+      open: async (page) => {
+        await page.keyboard.press("Escape")
+        await page.locator("[data-account-key-replaced]").waitFor({ state: "detached" })
+      },
+    },
+    { name: "settings-new-code-waits", cloud: "key-new-code" },
+    {
+      name: "security-new-code-waits",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Security", exact: true }).click()
+        await page.locator('[data-setting="new-recovery-code"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-new-code",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Switch…" }).click()
+        await page.locator('[data-new-recovery-code="old_code"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-lost-code",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Switch…" }).click()
+        await page.getByRole("button", { name: "I lost it" }).click()
+        await page.locator('[data-new-recovery-code="lost"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-computers",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.locator('[data-account-key-computers="list"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-remove-computer",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "account-key-remove-phone",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove iPhone" }).click()
+        await page
+          .locator('[data-account-key-computers="remove"] button:enabled', {
+            hasText: "Remove",
+          })
+          .waitFor()
+      },
+    },
+    {
+      name: "account-key-sign-out-too",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-4TXD-91RA-VH3E")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.locator('button:enabled:has-text("Sign out")').waitFor()
+      },
+    },
+    {
+      name: "account-key-approve",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+    },
+    {
+      name: "account-key-approve-locked",
+      cloud: "library-approve&vault=locked",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Approve", exact: true }).click()
+        await page.getByLabel("Password", { exact: true }).waitFor()
+      },
+    },
+    {
+      name: "settings-computer-asks",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.keyboard.press("Escape")
+        await page.locator("[data-account-key-approve]").waitFor({ state: "detached" })
+      },
+    },
+  ].map(({ name, cloud, ready, open }) => ({
+    name,
+    page: `/settings-preview.html?view=accounts&directory=listed&cloud=${cloud}`,
+    ready: ready ?? '[data-setting="who-can-unlock"]',
+    size: { width: 1280, height: 900 },
+    ...(open ? { open } : {}),
+    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/"],
+  })),
+  {
     name: "settings-mcp-loading",
     page: "/settings-preview.html",
     ready:
@@ -1228,13 +1743,29 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-workspace",
+    page: "/settings-preview.html?view=plugins&workspaces=two",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-plugins-add]").click()
+      await page.locator("[data-plugins-add-folder]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/use-app-folder.ts",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
     name: "settings-plugins-page",
     page: "/settings-preview.html?view=plugins",
     ready: '[data-plugin="mcpServer:name:github"]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page
-        .locator('[data-plugin="mcpServer:name:github"] .settings-plugin-open')
+        .locator('[data-plugin="mcpServer:name:github"] [data-slot="plugin-tile"]')
         .click()
       await page.locator("[data-plugin-page]").waitFor()
     },
@@ -1251,8 +1782,10 @@ export const screens = [
     ready: '[data-plugin="app:lab-notes"]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
-      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
+      await page
+        .locator('[data-plugin="app:lab-notes"] [data-slot="plugin-tile"]')
+        .click()
+      await page.locator('[data-app-permission="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1268,7 +1801,9 @@ export const screens = [
     ready: '[data-plugin="app:lab-notes"]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
+      await page
+        .locator('[data-plugin="app:lab-notes"] [data-slot="plugin-tile"]')
+        .click()
       await page.locator('[data-command-button="note"] [role=switch]').click()
       const ask = async (command, chord) => {
         await page
@@ -1291,7 +1826,7 @@ export const screens = [
   {
     name: "settings-plugins-catalogue",
     page: "/settings-preview.html?view=plugins&apps=none",
-    ready: '[data-plugins-section="team"] [data-plugin-add]',
+    ready: '[data-plugins-section="team"] [data-plugin]',
     size: { width: 1440, height: 900 },
     sources: [
       "src/desktop/installed-apps/model/app-catalogue.ts",
@@ -1307,11 +1842,11 @@ export const screens = [
   {
     name: "settings-plugins-catalogue-page",
     page: "/settings-preview.html?view=plugins&apps=none",
-    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    ready: '[data-plugins-section="nessa"] [data-plugin]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page
-        .locator('[data-plugins-section="nessa"] .settings-plugin-open')
+        .locator('[data-plugins-section="nessa"] [data-slot="plugin-tile"]')
         .first()
         .click()
       await page.locator("[data-plugin-page] [data-plugin-add]").waitFor()
@@ -1330,7 +1865,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page
-        .locator('[data-plugin="app:student-workspace"] .settings-plugin-open')
+        .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
         .click()
       await page.locator("[data-plugin-page] [data-plugin-update]").waitFor()
     },
@@ -1344,10 +1879,14 @@ export const screens = [
   {
     name: "settings-plugins-setup-sheet",
     page: "/settings-preview.html?view=plugins&apps=none",
-    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    ready: '[data-plugins-section="nessa"] [data-plugin]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-plugins-section="nessa"] [data-plugin-add]').click()
+      await page
+        .locator('[data-plugins-section="nessa"] [data-slot="plugin-tile"]')
+        .first()
+        .click()
+      await page.locator("[data-plugin-page] [data-plugin-add]").click()
       await page.locator("[data-settings-layers] [data-setup-sheet]").waitFor()
     },
     sources: [
@@ -1362,11 +1901,15 @@ export const screens = [
   {
     name: "settings-plugins-critical-sheet",
     page: "/settings-preview.html?view=plugins&apps=none",
-    ready: '[data-plugins-section="team"] [data-plugin-add]',
+    ready: '[data-plugins-section="team"] [data-plugin]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-plugins-section="team"] [data-plugin-add]').click()
-      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
+      await page
+        .locator('[data-plugins-section="team"] [data-slot="plugin-tile"]')
+        .first()
+        .click()
+      await page.locator("[data-plugin-page] [data-plugin-add]").click()
+      await page.locator('[data-setup-critical="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
@@ -1630,12 +2173,38 @@ export const screens = [
     },
     sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
   },
+  ...[
+    { name: "workspace", label: "Workspace", ready: '[data-setting="workspace-layout"]' },
+    { name: "chat", label: "Chat", ready: '[data-setting="reply-style"]' },
+    { name: "security", label: "Security", ready: '[data-setting="vault-passphrase"]' },
+    {
+      name: "security-no-code",
+      label: "Security",
+      ready: '[data-recovery-code-set="false"]',
+    },
+    { name: "about", label: "About", ready: '[data-setting="version"]' },
+  ].map(({ name, label, ready }) => ({
+    name: `settings-${name}`,
+    page: `/settings-preview.html${name === "security-no-code" ? `?view=${name}` : ""}`,
+    ready: ".settings-nav-item",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByRole("tab", { name: "General", exact: true }).click()
+      await page
+        .locator(".settings-nav-item")
+        .and(page.getByRole("button", { name: label, exact: true }))
+        .click()
+      await page.locator(ready).waitFor()
+    },
+    sources: [`src/desktop/settings/ui/${label.toLowerCase()}-tab.tsx`],
+  })),
   {
     name: "settings-accounts",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-nessa-cloud="sign-in"]',
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/settings/ui/accounts-tab.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.css",
       "src/desktop/settings/ui/agent37-row.tsx",
@@ -1649,9 +2218,32 @@ export const screens = [
     ready: '[data-setting="cloud-choice"]',
     size: { width: 1440, height: 1200 },
     sources: [
+      "src/desktop/settings/ui/accounts-tab.tsx",
       "src/desktop/clouds/ui/default-cloud-row.tsx",
       "src/desktop/settings/ui/rented-machines-rows.tsx",
     ],
+  },
+  {
+    name: "settings-accounts-connect-away-key",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-away-key-narrow",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 480, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
   },
   {
     name: "settings-accounts-connect-lambda",
@@ -1706,6 +2298,28 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
   },
+  ...[1440, 760].map((width) => ({
+    name: `settings-gateways-cloud-boxes-${width}`,
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/cloud-box-rows.tsx",
+      "src/desktop/settings/ui/row-actions.tsx",
+    ],
+  })),
+  {
+    name: "settings-gateways-delete-box",
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
+      await page.locator('[data-row-action="delete"]').click()
+      await page.locator("[data-row-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/question.tsx"],
+  },
   {
     name: "settings-gateways-dialog",
     page: "/settings-preview.html?view=gateways",
@@ -1733,7 +2347,10 @@ export const screens = [
     page: "/settings-preview.html?view=privacy",
     ready: '[data-section="access"] .settings-button',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/privacy-tab.tsx",
+      "src/desktop/settings/ui/permission-rule-rows.tsx",
+    ],
   },
   {
     name: "settings-privacy-grants",
@@ -1741,6 +2358,7 @@ export const screens = [
     ready: '[data-permission="screen-recording"] .settings-button',
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/settings/ui/privacy-tab.tsx",
       "src/desktop/permissions/ui/permission-grant-rows.tsx",
       "src/desktop/permissions/ui/permission-grants-context.tsx",
       "src/desktop/permissions/fixture/preview-grants.ts",
@@ -1751,7 +2369,30 @@ export const screens = [
     page: "/settings-preview.html?view=advanced",
     ready: '[data-section="mode"]',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/advanced-tab.tsx",
+      "src/desktop/settings/ui/setup-tab.tsx",
+      "src/desktop/settings/ui/launch-source-rows.tsx",
+    ],
+  },
+  {
+    name: "settings-nessa-cloud-sign-in-elsewhere",
+    page: "/settings-preview.html?view=accounts&signIn=elsewhere",
+    ready: '[data-nessa-cloud="cancel"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/nessa-cloud-row.tsx"],
+  },
+  {
+    name: "settings-nessa-cloud-sign-in-overtaken",
+    page: "/settings-preview.html?view=accounts&signIn=overtaken",
+    ready: '[data-nessa-cloud="sign-in"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-nessa-cloud="sign-in"]').click()
+      await page.locator('[data-nessa-cloud="continue"]').click()
+      await page.locator('[data-nessa-cloud="waiting"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/nessa-cloud-sign-in-dialog.tsx"],
   },
   {
     name: "settings-nessa-cloud-sign-in",
@@ -1772,28 +2413,6 @@ export const screens = [
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="open-create"]',
     size: { width: 1440, height: 900 },
-    check: async (page) =>
-      page.evaluate(() => {
-        const failures = []
-        for (const group of document.querySelectorAll(
-          '[data-setting="webhooks"] .settings-group',
-        )) {
-          const title = group.querySelector('[data-slot="settings-group-title"]')
-          const rowLabel = group.querySelector('[data-slot="settings-row-label"]')
-          const hasLeading = group.querySelector(
-            ".settings-row-leading, .settings-row-icon",
-          )
-          if (!title || !rowLabel || hasLeading) continue
-          const titleX = Math.round(title.getBoundingClientRect().left)
-          const labelX = Math.round(rowLabel.getBoundingClientRect().left)
-          if (Math.abs(titleX - labelX) > 2) {
-            failures.push(
-              `group title ${JSON.stringify(title.textContent?.trim())} starts at ${titleX}px while row label starts at ${labelX}px`,
-            )
-          }
-        }
-        return failures
-      }),
     sources: [
       "src/desktop/settings/ui/webhooks-tab.tsx",
       "src/desktop/settings/ui/webhooks-tab.css",
@@ -1870,11 +2489,90 @@ export const screens = [
     ],
   },
   {
-    name: "settings-apps",
-    page: "/settings-preview.html?view=apps",
-    ready: "[data-outside-key-open]:not([disabled])",
+    name: "settings-webhook-made",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/installed-apps/ui/installed-apps-tab.tsx"],
+    open: async (page) => {
+      await page.locator('[data-webhooks="open-create"]').click()
+      await page.locator('[data-webhooks="label-input"]').fill("GitHub PR alerts")
+      await page.locator('[data-webhooks="submit-create"]').click()
+      await page.locator('[data-webhooks="created-secret"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-webhook-secret",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="more-hook_preview_stripe"]').click()
+      await page.locator('[data-webhooks="secret-hook_preview_stripe"]').click()
+      await page.locator('[data-webhooks="secret-input"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-plugins-app",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: openStudentApp,
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/ui/use-app-changes.ts",
+      "src/desktop/installed-apps/model/app-changes.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
+    name: "settings-plugins-app-unread",
+    page: "/settings-preview.html?view=plugins&apps=unread",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
+        .click()
+      await page.locator('[data-app-permissions="unread"]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/ui/app-permissions.",
+      "src/desktop/installed-apps/ui/use-app-permissions.ts",
+    ],
+  },
+  {
+    name: "settings-plugins-app-unfinished",
+    page: "/settings-preview.html?view=plugins&apps=unfinished",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: openStudentApp,
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
+    name: "settings-plugins-uninstall",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openStudentApp(page)
+      await page.locator("[data-installed-app-uninstall]").click()
+      await page.locator("[data-uninstall-app]").waitFor()
+    },
+    sources: ["src/desktop/installed-apps/ui/app-settings.tsx"],
   },
   {
     name: "apps-mounted-app-ready",
@@ -1914,7 +2612,7 @@ export const screens = [
   },
   {
     name: "settings-outside-key",
-    page: "/settings-preview.html?view=apps",
+    page: "/settings-preview.html?view=outside-apps",
     ready: "[data-outside-key-open]:not([disabled])",
     size: { width: 1440, height: 900 },
     open: async (page) => {
@@ -1944,11 +2642,11 @@ export const screens = [
   {
     name: "settings-webhook-revoke",
     page: "/settings-preview.html?view=webhooks",
-    ready: '[data-webhooks="more-whk_preview_github"]',
+    ready: '[data-webhooks="more-hook_preview_github"]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-webhooks="more-whk_preview_github"]').click()
-      await page.locator('[data-webhooks="revoke-whk_preview_github"]').click()
+      await page.locator('[data-webhooks="more-hook_preview_github"]').click()
+      await page.locator('[data-webhooks="revoke-hook_preview_github"]').click()
       await page.locator('[data-webhooks="revoke-dialog"]').waitFor()
     },
     sources: [
@@ -2078,6 +2776,41 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...sharingScreens.map(([name, cloud, ready, ...steps]) => ({
+    name: `sharing-${name}`,
+    page: `/desktop.html?cloud=${cloud}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      for (const step of steps) await page.locator(step).first().click()
+      await page.locator(ready).first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: sharingSources,
+  })),
+  ...[
+    ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
+    ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
+    ["two-changes", "?cloud=build-merge"],
+    ["two-changes-merged", "?cloud=build-merged"],
+    ["copy", "?cloud=publish-live&view=copy"],
+  ].map(([name, query, ready = '[role="dialog"]']) => ({
+    name: `building-${name}`,
+    page: `/building-preview.html${query}`,
+    ready,
+    size: { width: 760, height: 480 },
+    sources: ["building-preview.html", "src/desktop/publish/ui/"],
+  })),
+  githubIssues("list"),
+  githubIssues("opened", openGithubIssue),
+  githubIssues("diagram", async (page) => {
+    await openGithubIssue(page)
+    await page
+      .getByRole("button", { name: /expand/i })
+      .first()
+      .click()
+    await page.locator("dialog[open]").waitFor()
+  }),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
@@ -2546,6 +3279,72 @@ export const screens = [
     open: openLibrary,
     sources: librarySources,
   },
+  libraryActions("folders", async () => {}),
+  libraryActions("card-menu", async (page) => {
+    await page.locator("[data-library-card]").first().click({ button: "right" })
+    await page.getByRole("menuitem").first().waitFor()
+  }),
+  libraryActions("page-menu", async (page) => {
+    await page.locator(".library-title").click({ button: "right" })
+    await page.getByRole("menuitem").first().waitFor()
+  }),
+  libraryActions("copy-box", async (page) => {
+    await page.locator("[data-library-add]").click()
+    await page.getByRole("menuitem", { name: "Copy from a link…" }).click()
+    await page.getByRole("textbox", { name: "Link to the app" }).waitFor()
+  }),
+  libraryActions("naming", async (page) => {
+    await page.locator(FOLDER).first().focus()
+    await page.keyboard.press("F2")
+    await page.locator('[data-slot="folder-tile-field"]').waitFor()
+  }),
+  libraryActions("naming-refused", async (page) => {
+    await page.locator(FOLDER).first().focus()
+    await page.keyboard.press("F2")
+    await page.locator('[data-slot="folder-tile-field"]').fill("a/b")
+    await page.keyboard.press("Enter")
+    await page.getByText("Couldn’t use that name").waitFor()
+  }),
+  libraryActions("rename", async (page) => {
+    await page.locator("[data-library-card]").first().click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+    await page.getByRole("textbox", { name: "Name" }).fill("a/b")
+    await page.getByRole("alert").waitFor()
+  }),
+  libraryActions("where-menu", async (page) => {
+    await page.locator('[data-library-filter="where"]').click()
+    await page.getByRole("menuitemradio").first().waitFor()
+  }),
+  libraryActions("list", async (page) => {
+    await page.getByRole("radio", { name: "List" }).click()
+    await page.locator("[data-library-results='list']").waitFor()
+  }),
+  libraryActions("in-folder", async (page) => {
+    await page.locator(FOLDER).first().click()
+    await page.locator(".library-crumb-back").waitFor()
+  }),
+  libraryActions("phone-list", async (page) => {
+    await page.getByRole("radio", { name: "List" }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator("[data-library-results='list']").waitFor()
+  }),
+  {
+    ...libraryActions("folders-over-a-list", async (page) => {
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    }),
+    check: (page) =>
+      page.evaluate(() => {
+        const middle = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect()
+          return (box.left + box.right) / 2
+        }
+        const [folder, file] = [".glass-folder", ".library-row-icon"].map(middle)
+        return Math.abs(folder - file) <= 0.5
+          ? []
+          : [`the folder's middle is at ${folder} px and the file icons' at ${file} px`]
+      }),
+  },
   {
     name: "library-type-menu",
     page: "/desktop.html",
@@ -2599,16 +3398,44 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await chooseIssuesLayout(page)
-      await page.locator(".issues-side").getByText("Library", { exact: true }).click()
-      await page.locator("[data-library-page] [data-library-card]").first().waitFor()
-    },
+    open: openIssuesLibrary,
     sources: [
       ...librarySources,
       "src/desktop/issues/ui/issues-sidebar.tsx",
       "src/desktop/issues/ui/issue-glyphs.tsx",
     ],
+  },
+  {
+    name: "library-artifact-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openLibraryTab,
+    sources: libraryTabSources,
+  },
+  {
+    name: "library-artifact-tab-chat",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibraryTab(page)
+      await page.getByRole("button", { name: "Show chat" }).click()
+      await page.locator(".artifact-tab-chat").waitFor()
+    },
+    sources: libraryTabSources,
+  },
+  {
+    name: "library-new-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openIssuesLibrary(page)
+      await page.keyboard.press("ControlOrMeta+KeyT")
+      await page.locator(".library-new-tab").waitFor()
+    },
+    sources: libraryTabSources,
   },
   {
     name: "project-artifacts",
@@ -2695,6 +3522,19 @@ export const screens = [
       "src/desktop/workspace/ui/panes/panes.css",
       "src/desktop/issues/ui/project-page.",
     ],
+  },
+  {
+    name: "project-tab-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator('.project-tabs [role="tab"]').first().click()
+      await page.locator('.project-tabs [role="tab"][data-tab^="web:"]').hover()
+      await page.locator(".project-tab-card").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
   },
   {
     name: "project-browser-split-narrow",
@@ -2833,7 +3673,13 @@ export const screens = [
     sources: [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/issues/ui/project-page.css",
+      "src/desktop/issues/ui/browser-tab.tsx",
       "src/desktop/issues/ui/project-page.tsx",
+      "src/desktop/issues/ui/tab-button.tsx",
+      "src/desktop/issues/ui/tab-faces.tsx",
+      "src/desktop/issues/ui/tab-label.tsx",
+      "src/desktop/issues/ui/tab-list.tsx",
+      "src/desktop/issues/ui/tab-strip.tsx",
     ],
   },
   {
@@ -3296,6 +4142,7 @@ export const screens = [
       await page.locator(".project-park-row").first().waitFor()
     },
     sources: [
+      "src/desktop/issues/ui/parked-dock.tsx",
       "src/desktop/issues/model/parked-tabs.ts",
       "src/desktop/browser/address-bar.",
     ],

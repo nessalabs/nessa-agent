@@ -1,0 +1,45 @@
+{
+  "includes": [
+    {
+      "from": "crates/nessa-conversation/src/lib.rs",
+      "to": "crates/nessa-conversation-stores/src/shared.rs",
+      "modules": [
+        "infrastructure",
+        "stores",
+        "conversation_test_support",
+        "app_call_test_support",
+        "owner_phone_test_support",
+        "catalogue_receiver_store"
+      ],
+      "files": 62
+    },
+    {
+      "from": "crates/nessa-gateway-cloud/tests/methods/computer/mod.rs",
+      "to": "crates/nessa-copies/tests/copies/served.rs"
+    },
+    {
+      "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",
+      "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "to": "crates/nessa-backup/tests/planning_assertions.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "to": "crates/nessa-backup/tests/verification_fixture.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_verifier.rs",
+      "to": "crates/nessa-backup/tests/verification_fixture.rs"
+    },
+    {
+      "from": "crates/nessa-session-store/src/ownership.rs",
+      "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
+    },
+    {
+      "from": "crates/nessa-shared-docs/tests/shared/local_cloud.rs",
+      "to": "crates/nessa-account-key/tests/support/mod.rs"
+    }
+  ]
+}

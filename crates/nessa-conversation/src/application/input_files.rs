@@ -8,23 +8,21 @@ use super::{
     HeldRangeError, HeldSource, HeldSourceFailure,
 };
 use futures_util::FutureExt;
+use nessa_agent_domain::agent_execution::{
+    executions::ExecutionId,
+    leases::LeaseId,
+    prompts::{LinkedFile, UploadedFileReference},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
+    sessions::PublishedFile,
+};
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
-        sessions::PublishedFile,
-    },
-    domain::agent_execution::{
-        executions::ExecutionId,
-        leases::LeaseId,
-        prompts::{LinkedFile, UploadedFileReference},
-    },
-};
+use nessa_conversation_core::ConversationId;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -107,7 +105,7 @@ pub struct ConversationInputFiles {
     audit: Arc<dyn ConversationFileLinkAudit>,
     clock: Arc<dyn Clock>,
     organization: OrganizationId,
-    sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+    sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
     conversation: ConversationId,
     lease: LeaseId,
     workspace: String,
@@ -123,7 +121,7 @@ impl ConversationInputFiles {
         audit: Arc<dyn ConversationFileLinkAudit>,
         clock: Arc<dyn Clock>,
         organization: OrganizationId,
-        sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+        sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
         conversation: ConversationId,
         lease: LeaseId,
         workspace: String,
@@ -332,7 +330,7 @@ impl InputFileResolver for ConversationInputFiles {
                 .map_err(|_| AgentError::Busy)?;
             let deadline = this.timer.sleep(std::time::Duration::from_secs(120));
             let (mut answer, response) = tokio::sync::oneshot::channel();
-            tokio::spawn(async move {
+            nessa_telemetry::spawn(async move {
                 let _permit = permit;
                 let (cancel, stopping) = watch::channel(answer.is_closed());
                 let work = async {

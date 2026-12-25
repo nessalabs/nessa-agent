@@ -1,378 +1,537 @@
 {
-  "auth.session": {
+  "connection.get": {
     "readOnly": true,
     "destructive": false
   },
-  "server.health": {
+  "gateway.getHealth": {
     "readOnly": true,
     "destructive": false
   },
-  "server.reach": {
+  "gateway.getReach": {
     "readOnly": true,
     "destructive": false
   },
-  "server.activity": {
+  "gateway.getActivity": {
     "readOnly": true,
     "destructive": false
   },
-  "server.drain": {
+  "gateway.drain": {
     "readOnly": false,
     "destructive": false
   },
-  "server.reopen": {
+  "gateway.reopen": {
     "readOnly": false,
     "destructive": false
   },
-  "credential.issue": {
+  "credentials.issue": {
     "readOnly": false,
     "destructive": false
   },
-  "credential.list": {
+  "credentials.list": {
     "readOnly": true,
     "destructive": false
   },
-  "credential.revoke": {
+  "credentials.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "share.grant": { "readOnly": false, "destructive": false },
-  "share.revoke": { "readOnly": false, "destructive": true },
-  "share.list": { "readOnly": true, "destructive": false },
-  "share.received": { "readOnly": true, "destructive": false },
-  "share.candidates": { "readOnly": true, "destructive": false },
-  "share.chats": { "readOnly": true, "destructive": false },
-  "org.link": { "readOnly": false, "destructive": false },
-  "org.gatewayProof": { "readOnly": false, "destructive": false },
-  "org.unlink": { "readOnly": false, "destructive": true },
-  "enterprise.status": { "readOnly": true, "destructive": false },
-  "org.linkStatus": { "readOnly": true, "destructive": false },
-  "enterprise.leave": { "readOnly": false, "destructive": true },
-  "enterprise.inspectInvite": { "readOnly": true, "destructive": false },
-  "enterprise.join": { "readOnly": false, "destructive": false },
-  "enterprise.repin": { "readOnly": false, "destructive": false },
-  "enterprise.invites": { "readOnly": true, "destructive": false },
-  "enterprise.prepareAdmin": { "readOnly": true, "destructive": false },
-  "enterprise.invite": { "readOnly": false, "destructive": false },
-  "enterprise.withdrawInvite": { "readOnly": false, "destructive": true },
-  "enterprise.removeOrg": { "readOnly": false, "destructive": true },
-  "enterprise.setPolicy": { "readOnly": false, "destructive": false },
-  "enterprise.setIdentity": { "readOnly": false, "destructive": false },
-  "enterprise.admins.set": { "readOnly": false, "destructive": false },
-  "enterprise.person.rename": { "readOnly": false, "destructive": false },
-  "enterprise.person.suspend": { "readOnly": false, "destructive": true },
-  "enterprise.person.remove": { "readOnly": false, "destructive": true },
-  "enterprise.person.restore": { "readOnly": false, "destructive": false },
-  "enterprise.people": { "readOnly": true, "destructive": false },
-  "org.policy.get": { "readOnly": true, "destructive": false },
-  "directory.search": { "readOnly": true, "destructive": false },
-  "directory.teams": { "readOnly": true, "destructive": false },
-  "org.policy.set": { "readOnly": false, "destructive": false },
-  "apps.approveVersion": { "readOnly": false, "destructive": false },
-  "apps.blockSource": { "readOnly": false, "destructive": true },
-  "guest.refresh": { "readOnly": false, "destructive": false },
-  "guest.key": { "readOnly": false, "destructive": false },
-  "guest.dial": { "readOnly": false, "destructive": false },
-  "guest.hangUp": { "readOnly": false, "destructive": false },
-  "visitor.statement": { "readOnly": false, "destructive": false },
-  "org.keys": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "org.attestGateway": {
+  "shares.set": {
     "readOnly": false,
     "destructive": false
   },
-  "org.attestSession": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "share.offer": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "share.offerRevoke": {
+  "shares.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "share.offers": {
+  "shares.list": {
     "readOnly": true,
     "destructive": false
   },
-  "group.list": {
+  "shares.listReceived": {
     "readOnly": true,
     "destructive": false
   },
-  "group.members": {
+  "shares.getCandidates": {
     "readOnly": true,
     "destructive": false
   },
-  "group.create": {
+  "shares.listSessions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.link": {
     "readOnly": false,
     "destructive": false
   },
-  "person.rename": {
+  "organization.proveGateway": {
     "readOnly": false,
     "destructive": false
   },
-  "person.membership": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "person.invite": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "person.invites": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "person.withdrawInvite": {
+  "organization.unlink": {
     "readOnly": false,
     "destructive": true
   },
-  "person.remove": {
+  "enterprise.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.getLink": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.leave": {
     "readOnly": false,
     "destructive": true
   },
-  "person.restore": {
+  "enterprise.getInvite": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.join": {
     "readOnly": false,
     "destructive": false
   },
-  "person.setRole": {
+  "enterprise.renewLink": {
     "readOnly": false,
     "destructive": false
   },
-  "group.rename": {
+  "enterprise.listInvites": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.prepareChange": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.createInvite": {
     "readOnly": false,
     "destructive": false
   },
-  "group.move": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "group.delete": {
+  "enterprise.revokeInvite": {
     "readOnly": false,
     "destructive": true
   },
-  "group.addMember": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "group.removeMember": {
+  "enterprise.removeOrganization": {
     "readOnly": false,
     "destructive": true
   },
-  "browser.loginCode": {
+  "enterprise.setPolicy": {
     "readOnly": false,
     "destructive": false
   },
-  "remote.list": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "remote.remove": {
-    "readOnly": false,
-    "destructive": true
-  },
-  "conversation.create": {
+  "enterprise.setIdentity": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.read": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.recordsHead": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.recordsPage": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.list": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.observe": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.send": {
+  "enterprise.setAdmins": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.steer": {
+  "enterprise.renamePerson": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.remove": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.stop": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.receipt": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.message": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.messageStatus": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.answer": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.permissionReview": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.questionReview": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.answerQuestion": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.cancel": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.close": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.archive": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.unarchive": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.rename": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.decisions": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "conversation.pauseAutoPick": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "decision.explain": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "decision.log": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "decision.overview": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "decision.helperSettings": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "decision.setHelper": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "decision.helperQueue": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "decision.showAnyway": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "decision.forgetNote": {
+  "enterprise.suspendPerson": {
     "readOnly": false,
     "destructive": true
   },
-  "project.rules": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "rule.change": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.delete": {
+  "enterprise.removePerson": {
     "readOnly": false,
     "destructive": true
   },
-  "conversation.reorder": {
+  "enterprise.restorePerson": {
     "readOnly": false,
     "destructive": false
   },
-  "artifact.read": {
+  "enterprise.listPeople": {
     "readOnly": true,
     "destructive": false
   },
-  "artifact.unpublish": {
+  "organization.getPolicy": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.searchPeople": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.listTeams": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.setPolicy": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "plugins.setVersionApproved": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "plugins.setSourceBlocked": {
     "readOnly": false,
     "destructive": true
   },
-  "artifact.get": { "readOnly": true, "destructive": false },
-  "artifact.versions": { "readOnly": true, "destructive": false },
-  "artifact.library": { "readOnly": true, "destructive": false },
-  "artifact.opened": { "readOnly": false, "destructive": false },
-  "artifact.revise": { "readOnly": false, "destructive": false },
-  "artifact.comments": { "readOnly": true, "destructive": false },
-  "artifact.replies": { "readOnly": true, "destructive": false },
-  "artifact.comment": { "readOnly": false, "destructive": false },
-  "artifact.reply": { "readOnly": false, "destructive": false },
-  "artifact.resolve": { "readOnly": false, "destructive": false },
-  "attachment.begin": {
+  "guests.refresh": {
     "readOnly": false,
     "destructive": false
   },
-  "agentAccount.list": {
+  "guests.getKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.dial": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.hangUp": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "visitors.attest": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.listKeys": {
     "readOnly": true,
     "destructive": false
   },
-  "agentAccount.add": {
+  "organization.attestGateway": {
     "readOnly": false,
     "destructive": false
   },
-  "agentAccount.rename": {
+  "organization.attestGuest": {
     "readOnly": false,
     "destructive": false
   },
-  "agentAccount.setDefault": {
+  "shareOffers.create": {
     "readOnly": false,
     "destructive": false
   },
-  "agentAccount.setKey": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "agentAccount.remove": {
+  "shareOffers.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "agentAccount.signInCommand": {
+  "shareOffers.list": {
     "readOnly": true,
+    "destructive": false
+  },
+  "groups.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "groups.listMembers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "groups.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "people.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.getMembershipSource": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "invites.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "invites.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "invites.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "people.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "people.restore": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "people.setRole": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "groups.addMember": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.removeMember": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "credentials.createLoginCode": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "remoteGateways.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "remoteGateways.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "sessions.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.getRecordsHead": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.listRecords": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.listAll": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.send": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.steer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "turns.remove": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "turns.stop": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.getReceipt": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessions.addNote": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.getNote": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "reviews.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "reviews.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "questions.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "questions.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "reviews.cancel": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.archive": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.unarchive": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.listDecisions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decisions.setAutoPick": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decisions.explain": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decisions.listSettled": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decisions.getOverview": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decisions.getHelper": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decisions.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decisions.getHelperQueue": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decisions.showAnyway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decisions.deleteHelperNote": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "projects.listRules": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projects.changeRule": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "sessions.reorderTurns": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.listVersions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.markOpened": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.addVersion": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.listComments": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.listReplies": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.addComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.addReply": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.resolveComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "attachments.beginUpload": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentAccounts.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.setDefault": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.setKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentAccounts.getSignInCommand": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awayKeys.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awayKeys.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awayKeys.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "awayKeys.lend": {
+    "readOnly": false,
     "destructive": false
   },
   "agents.list": {
     "readOnly": true,
     "destructive": false
   },
-  "agents.describe": {
+  "agents.listDetails": {
     "readOnly": true,
     "destructive": false
   },
@@ -388,15 +547,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "agents.unsubscribe": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "agents.runtimeStatus": {
+  "agents.listRuntimes": {
     "readOnly": true,
     "destructive": false
   },
-  "agents.recheckRuntimes": {
+  "agents.checkRuntimes": {
     "readOnly": false,
     "destructive": false
   },
@@ -408,43 +563,43 @@
     "readOnly": false,
     "destructive": false
   },
-  "conversation.setApprovalMode": {
+  "sessions.setApprovalMode": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.setUsageLimitAutoContinue": {
+  "gateway.setAutoContinue": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.catalogueHead": {
+  "sessions.getCatalogHead": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.catalogueManifest": {
+  "sessions.listCatalog": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.catalogueResolve": {
+  "sessions.getCatalogEntry": {
     "readOnly": true,
     "destructive": false
   },
-  "mcp.callTool": {
+  "mcpApps.callTool": {
     "readOnly": false,
     "destructive": false
   },
-  "mcp.readResource": {
+  "mcpApps.getResource": {
     "readOnly": false,
     "destructive": false
   },
-  "mcp.releaseApp": {
+  "mcpApps.release": {
     "readOnly": false,
     "destructive": false
   },
-  "mcp.sendMessage": {
+  "mcpApps.sendMessage": {
     "readOnly": false,
     "destructive": false
   },
-  "mcp.updateModelContext": {
+  "mcpApps.setModelContext": {
     "readOnly": false,
     "destructive": false
   },
@@ -456,11 +611,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "mcpServers.remove": {
+  "mcpServers.delete": {
     "readOnly": false,
     "destructive": true
   },
-  "mcpServers.inspect": {
+  "mcpServers.check": {
     "readOnly": false,
     "destructive": false
   },
@@ -472,103 +627,103 @@
     "readOnly": false,
     "destructive": true
   },
-  "apps.trusted": {
+  "plugins.listTrusted": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.untrust": {
+  "plugins.revokeTrust": {
     "readOnly": false,
     "destructive": true
   },
-  "apps.starter": {
+  "plugins.createStarter": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.review": {
+  "plugins.review": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.installed": {
+  "plugins.list": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.read": {
+  "plugins.getPackage": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.catalogue": {
+  "plugins.listCatalog": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.catalogueRead": {
+  "plugins.getCatalogPackage": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.setMounted": {
+  "plugins.setPinned": {
     "readOnly": false,
     "destructive": false
   },
-  "apps.permissions": {
+  "plugins.getPermissions": {
     "readOnly": true,
     "destructive": false
   },
-  "apps.setPermission": {
+  "plugins.setPermission": {
     "readOnly": false,
     "destructive": false
   },
-  "phone.endpoint": {
+  "phones.getEndpoint": {
     "readOnly": true,
     "destructive": false
   },
-  "phone.authorize": {
+  "phones.authorize": {
     "readOnly": false,
     "destructive": false
   },
-  "phone.status": {
+  "phones.getAuthorization": {
     "readOnly": true,
     "destructive": false
   },
-  "pairing.create": {
+  "pairings.create": {
     "readOnly": false,
     "destructive": false
   },
-  "pairing.pending": {
+  "pairings.list": {
     "readOnly": true,
     "destructive": false
   },
-  "pairing.status": {
+  "pairings.get": {
     "readOnly": true,
     "destructive": false
   },
-  "pairing.approve": {
+  "pairings.approve": {
     "readOnly": false,
     "destructive": false
   },
-  "pairing.deny": {
+  "pairings.deny": {
     "readOnly": false,
     "destructive": true
   },
-  "pairing.cancel": {
+  "pairings.cancel": {
     "readOnly": false,
     "destructive": false
   },
-  "pairing.setLinking": {
+  "pairings.setLinking": {
     "readOnly": false,
     "destructive": false
   },
-  "pairing.setTunnel": {
+  "pairings.setTunnel": {
     "readOnly": false,
     "destructive": false
   },
-  "pairing.tunnel": {
+  "pairings.getTunnel": {
     "readOnly": true,
     "destructive": false
   },
-  "github.liveEvents": {
+  "github.setLiveEvents": {
     "readOnly": false,
     "destructive": false
   },
-  "github.status": {
+  "github.getStatus": {
     "readOnly": true,
     "destructive": false
   },
@@ -576,11 +731,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "devices.list": {
+  "machines.getOverview": {
     "readOnly": true,
     "destructive": false
   },
-  "github.cancel": {
+  "github.cancelConnect": {
     "readOnly": false,
     "destructive": false
   },
@@ -588,15 +743,23 @@
     "readOnly": false,
     "destructive": true
   },
-  "github.repositories": {
+  "github.listRepositories": {
     "readOnly": true,
     "destructive": false
   },
-  "github.feed": {
+  "github.getFeed": {
     "readOnly": true,
     "destructive": false
   },
-  "github.comments": {
+  "github.listIssues": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.getDescription": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.listComments": {
     "readOnly": true,
     "destructive": false
   },
@@ -604,179 +767,175 @@
     "readOnly": false,
     "destructive": false
   },
-  "github.reactComment": {
+  "github.addReaction": {
     "readOnly": false,
     "destructive": false
   },
-  "github.unreactComment": {
+  "github.removeReaction": {
     "readOnly": false,
     "destructive": false
   },
-  "peer.enroll": {
+  "peerGateways.add": {
     "readOnly": false,
     "destructive": false
   },
-  "peer.list": {
+  "peerGateways.list": {
     "readOnly": true,
     "destructive": false
   },
-  "peer.forget": {
+  "peerGateways.remove": {
     "readOnly": false,
     "destructive": true
   },
-  "peer.relay": {
+  "peerGateways.setRelay": {
     "readOnly": false,
     "destructive": false
   },
-  "peer.follow": {
+  "peerGateways.setCopied": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.unsubscribe": {
+  "grants.set": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.share": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.unshare": {
+  "grants.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "conversation.shares": {
+  "grants.list": {
     "readOnly": true,
     "destructive": false
   },
-  "directory.share": {
+  "folderGrants.set": {
     "readOnly": false,
     "destructive": false
   },
-  "directory.revoke": {
+  "folderGrants.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "directory.grants": {
+  "folderGrants.list": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.permissionRules": {
+  "permissionRules.list": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.revokePermissionRule": {
+  "permissionRules.revoke": {
     "readOnly": false,
     "destructive": true
   },
-  "workspace.publish": {
+  "window.publish": {
     "readOnly": false,
     "destructive": false
   },
-  "workspace.read": {
+  "window.get": {
     "readOnly": true,
     "destructive": false
   },
-  "workspace.arrange": {
+  "window.arrange": {
     "readOnly": false,
     "destructive": false
   },
-  "workspace.closePane": {
+  "window.closePane": {
     "readOnly": false,
     "destructive": true
   },
-  "channel.create": {
+  "projects.create": {
     "readOnly": false,
     "destructive": false
   },
-  "owner.transfer": {
+  "owners.set": {
     "readOnly": false,
     "destructive": false
   },
-  "owner.choices": {
+  "owners.list": {
     "readOnly": true,
     "destructive": false
   },
-  "owner.people": {
+  "owners.listPeople": {
     "readOnly": true,
     "destructive": false
   },
-  "channel.list": {
+  "projects.list": {
     "readOnly": true,
     "destructive": false
   },
-  "channel.setCoordinator": {
+  "projects.setCoordinator": {
     "readOnly": false,
     "destructive": false
   },
-  "channel.setDefaults": {
+  "projects.setDefaults": {
     "readOnly": false,
     "destructive": false
   },
-  "channel.setHome": {
+  "projects.setHome": {
     "readOnly": false,
     "destructive": false
   },
-  "channel.folderPack": {
+  "projects.packFolder": {
     "readOnly": false,
     "destructive": false
   },
-  "channel.folderRead": {
+  "projects.readFolderPack": {
     "readOnly": true,
     "destructive": false
   },
-  "channel.icon": {
+  "projects.getIcon": {
     "readOnly": true,
     "destructive": false
   },
-  "channel.folderSeed": {
+  "projects.writeFolderPack": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.readEarlier": {
+  "sessions.getEarlier": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.whoami": {
+  "sessions.getIdentity": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.readTranscript": {
+  "sessions.getTranscript": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.searchTranscript": {
+  "sessions.searchTranscript": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.readAttachment": {
+  "attachments.read": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.peek": {
+  "sessions.getActiveTurn": {
     "readOnly": true,
     "destructive": false
   },
-  "conversation.setModel": {
+  "sessions.setModel": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.switchAgent": {
+  "sessions.setAgent": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.startFresh": {
+  "sessions.startFresh": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.fork": {
+  "sessions.fork": {
     "readOnly": false,
     "destructive": false
   },
-  "vault.status": {
+  "vault.getStatus": {
     "readOnly": true,
     "destructive": false
   },
-  "vault.setup": {
+  "vault.create": {
     "readOnly": false,
     "destructive": false
   },
@@ -784,7 +943,7 @@
     "readOnly": false,
     "destructive": false
   },
-  "vault.changePassphrase": {
+  "vault.setPassphrase": {
     "readOnly": false,
     "destructive": true
   },
@@ -792,11 +951,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "boat.status": {
+  "boat.getStatus": {
     "readOnly": true,
     "destructive": false
   },
-  "boat.save": {
+  "boat.connect": {
     "readOnly": false,
     "destructive": false
   },
@@ -812,11 +971,11 @@
     "readOnly": false,
     "destructive": true
   },
-  "agent37.status": {
+  "agent37.getStatus": {
     "readOnly": true,
     "destructive": false
   },
-  "agent37.save": {
+  "agent37.connect": {
     "readOnly": false,
     "destructive": false
   },
@@ -824,103 +983,107 @@
     "readOnly": false,
     "destructive": true
   },
-  "cloud.read": {
+  "boxes.getProvider": {
     "readOnly": true,
     "destructive": false
   },
-  "cloud.choose": {
+  "boxes.setProvider": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.profiles": {
+  "awsSetup.listProfiles": {
     "readOnly": true,
     "destructive": false
   },
-  "cloud.aws.begin": {
+  "awsSetup.begin": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.read": {
+  "awsSetup.get": {
     "readOnly": true,
     "destructive": false
   },
-  "cloud.aws.plan": {
+  "awsSetup.plan": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.back": {
+  "awsSetup.goBack": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.approve": {
+  "awsSetup.approve": {
     "readOnly": false,
     "destructive": true
   },
-  "cloud.aws.remove": {
+  "awsSetup.delete": {
     "readOnly": false,
     "destructive": true
   },
-  "cloud.aws.again": {
+  "awsSetup.retry": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.close": {
+  "awsSetup.close": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.aws.gateway": {
+  "awsSetup.getGateway": {
     "readOnly": true,
     "destructive": false
   },
-  "cloud.boxes.list": {
+  "boxes.list": {
     "readOnly": true,
     "destructive": false
   },
-  "cloud.boxes.create": {
+  "boxes.create": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.boxes.ensure": {
+  "boxes.ensure": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.boxes.wake": {
+  "boxes.wake": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.boxes.sleep": {
+  "boxes.sleep": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.boxes.rename": {
+  "boxes.rename": {
     "readOnly": false,
     "destructive": false
   },
-  "cloud.boxes.delete": {
+  "boxes.delete": {
     "readOnly": false,
     "destructive": true
   },
-  "conversation.webhook.cursor": {
+  "boxes.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "sessions.getWebhookCursor": {
     "readOnly": false,
     "destructive": false
   },
-  "conversation.webhook.reset": {
+  "sessions.resetWebhookCursor": {
     "readOnly": false,
     "destructive": true
   },
-  "conversation.resetSandbox": {
+  "sessions.resetSandbox": {
     "readOnly": false,
     "destructive": true
   },
-  "voice.status": {
+  "voice.getStatus": {
     "readOnly": true,
     "destructive": false
   },
-  "voice.saveKey": {
+  "voice.setKey": {
     "readOnly": false,
     "destructive": false
   },
-  "voice.forgetKey": {
+  "voice.deleteKey": {
     "readOnly": false,
     "destructive": true
   },
@@ -928,7 +1091,7 @@
     "readOnly": false,
     "destructive": false
   },
-  "voice.read": {
+  "voice.callTool": {
     "readOnly": true,
     "destructive": false
   },
@@ -940,129 +1103,404 @@
     "readOnly": false,
     "destructive": false
   },
-  "replyStyle.read": {
+  "replyStyles.get": {
     "readOnly": true,
     "destructive": false
   },
-  "replyStyle.set": {
+  "replyStyles.set": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.create": {
+  "issues.create": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.list": {
+  "issues.list": {
     "readOnly": true,
     "destructive": false
   },
-  "issue.read": {
+  "issues.get": {
     "readOnly": true,
     "destructive": false
   },
-  "issue.readText": {
+  "issues.getText": {
     "readOnly": true,
     "destructive": false
   },
-  "issue.update": {
+  "issues.update": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.setStatus": {
+  "issues.setStatus": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.handOff": {
+  "issues.setLead": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.setHelper": {
+  "issues.setHelper": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.comment": {
+  "issues.addComment": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.linkExternal": {
+  "issues.setExternalLink": {
     "readOnly": false,
     "destructive": false
   },
-  "changes.read": {
+  "changes.list": {
     "readOnly": true,
     "destructive": false
   },
-  "changes.file": {
+  "changes.readFile": {
     "readOnly": true,
     "destructive": false
   },
-  "changes.guide.read": {
+  "changes.getGuide": {
     "readOnly": true,
     "destructive": false
   },
-  "changes.guide.set": {
+  "changes.setGuide": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.readSource": {
+  "issues.getSource": {
     "readOnly": true,
     "destructive": false
   },
-  "issue.setSource": {
+  "issues.setSource": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.sync": {
+  "issues.syncSource": {
     "readOnly": false,
     "destructive": false
   },
-  "issue.readGithub": {
+  "issues.getGithub": {
     "readOnly": true,
     "destructive": false
   },
-  "budget.list": { "readOnly": true, "destructive": false },
-  "budget.set": { "readOnly": false, "destructive": false },
-  "budget.remove": { "readOnly": false, "destructive": true },
-  "modelUsage.list": { "readOnly": true, "destructive": false },
-  "usage.summary": { "readOnly": true, "destructive": false },
-  "modelAccount.get": { "readOnly": true, "destructive": false },
-  "modelAccount.setKey": { "readOnly": false, "destructive": false },
-  "modelAccount.clearKey": { "readOnly": false, "destructive": true },
-  "profile.list": { "readOnly": true, "destructive": false },
-  "profile.save": { "readOnly": false, "destructive": false },
-  "profile.remove": { "readOnly": false, "destructive": true },
-  "profile.attachConnector": { "readOnly": false, "destructive": false },
-  "profile.detachConnector": { "readOnly": false, "destructive": false },
-  "connector.list": { "readOnly": true, "destructive": false },
-  "connector.create": { "readOnly": false, "destructive": false },
-  "connector.remove": { "readOnly": false, "destructive": true },
-  "connector.authorize": { "readOnly": false, "destructive": false },
-  "connector.revoke": { "readOnly": false, "destructive": true },
-  "conversation.setProfile": { "readOnly": false, "destructive": false },
-  "githubApp.read": { "readOnly": true, "destructive": false },
-  "githubApp.register": { "readOnly": false, "destructive": false },
-  "nessaCloud.status": { "readOnly": true, "destructive": false },
-  "nessaCloud.signIn": { "readOnly": false, "destructive": false },
-  "nessaCloud.cancelSignIn": { "readOnly": false, "destructive": false },
-  "nessaCloud.disconnect": { "readOnly": false, "destructive": true },
-  "nessaCloudHooks.list": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.create": { "readOnly": false, "destructive": false },
-  "nessaCloudHooks.revoke": { "readOnly": false, "destructive": true },
-  "nessaCloudHooks.quota": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.deadLetters": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.dismissDeadLetter": { "readOnly": false, "destructive": false },
-  "compute.accounts": { "readOnly": true, "destructive": false },
-  "compute.connect": { "readOnly": false, "destructive": false },
-  "compute.disconnect": { "readOnly": false, "destructive": true },
-  "compute.prices": { "readOnly": true, "destructive": false },
-  "compute.offers": { "readOnly": true, "destructive": false },
-  "compute.groups": { "readOnly": true, "destructive": false },
-  "compute.group": { "readOnly": true, "destructive": false },
-  "compute.start": { "readOnly": false, "destructive": true },
-  "compute.stop": { "readOnly": false, "destructive": true },
-  "compute.addresses": { "readOnly": true, "destructive": false },
-  "compute.run": { "readOnly": false, "destructive": true },
-  "compute.startJob": { "readOnly": false, "destructive": true },
-  "compute.readJob": { "readOnly": true, "destructive": false },
-  "compute.stopJob": { "readOnly": false, "destructive": true }
+  "budgets.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "budgets.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "budgets.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "usage.listModelRequests": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "usage.getSummary": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelKeys.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelKeys.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "modelKeys.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentProfiles.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentProfiles.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentProfiles.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentProfiles.addConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentProfiles.removeConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "connectors.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "connectors.authorize": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "sessions.setProfile": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "githubApp.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "githubApp.register": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.cancelSignIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "webhooks.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "webhooks.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "webhooks.setSigningSecret": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "webhooks.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "webhooks.listDeadLetters": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "webhooks.removeDeadLetter": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.createBlank": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "artifacts.listSessions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.linkSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.unlinkSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "folders.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "pages.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.findByArtifact": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listReleases": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listSaves": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.getStanding": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listVisits": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.listComputers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.find": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.getUsage": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeAccounts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeAccounts.connect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "computeAccounts.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computePrices.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeOffers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.start": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeGroups.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeGroups.listAddresses": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.runScript": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeJobs.start": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeJobs.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeJobs.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "workflows.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflows.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "workflows.runScript": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.getStep": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.stop": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.retry": {
+    "readOnly": false,
+    "destructive": false
+  }
 }

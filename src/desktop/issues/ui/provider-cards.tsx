@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import {
-  NessaRpcError,
+  refusalCode,
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
 import { AgentMarkdown } from "../../../conversation"
 import { ChangeReview } from "../../ui/change-review"
@@ -207,10 +207,7 @@ export function useProviderCards(
             setTalking({
               ...key,
               talk: {
-                state:
-                  failure instanceof NessaRpcError && failure.code === "forbidden"
-                    ? "revoked"
-                    : "unavailable",
+                state: refusalCode(failure) === "not_allowed" ? "revoked" : "unavailable",
               },
             })
         },

@@ -313,10 +313,9 @@ impl fmt::Debug for RelayFrame {
 /// Longest relay address: a DNS name's limit.
 pub const MAX_RELAY_ADDRESS: usize = 255;
 
-/// The Nessa zero-knowledge relay a gateway names in its `config.json` when
-/// native linking is turned on from Settings and no `relay` key is saved.
-/// A paired device never assumes it: it dials the relay `server.reach` names.
 pub const DEFAULT_NATIVE_RELAY: &str = "relay.nessalabs.ai:443";
+
+const RELAY_URL_SCHEME: &str = "tcp://";
 
 /// Where a relay listens: `host:port`, where the host is a name or an
 /// address (an IPv6 one in brackets). Unlike a gateway's native address it
@@ -337,6 +336,16 @@ impl RelayAddress {
     /// The `host:port` to dial.
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn url(&self) -> String {
+        format!("{RELAY_URL_SCHEME}{}", self.0)
+    }
+
+    pub fn from_url(url: &str) -> Result<Self, String> {
+        url.strip_prefix(RELAY_URL_SCHEME)
+            .ok_or_else(|| "relay must be tcp://host:port".to_owned())
+            .and_then(|address| Self::try_from(address.to_owned()))
     }
 }
 

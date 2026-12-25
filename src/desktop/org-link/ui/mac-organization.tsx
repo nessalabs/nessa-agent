@@ -35,7 +35,7 @@ function useOrganizations(ports: OrgLinkPorts): readonly OrganizationFacts[] {
                 gatewayId,
                 organizationId: keys.organizationId,
                 name: keys.organizationName,
-                keys: keys.keys,
+                keys: keys.items,
                 ...(keys.relay === undefined ? {} : { relay: keys.relay }),
               },
             ]

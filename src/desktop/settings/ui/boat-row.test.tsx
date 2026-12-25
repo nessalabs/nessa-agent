@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { vaultAt } from "../../../vault/testing/standing"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaBoatError, type BoatStatus } from "@nessa/client"
+import type { BoatStatus } from "@nessa/client/internal"
 import type { BoatGateway } from "../adapters/boat-gateway"
-import { VaultProvider, useVaultUnlock, type VaultSource } from "../../../vault"
+import { VaultProvider, useVaultUnlock } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { BoatRow } from "./boat-row"
 import { BoatProvider } from "./settings-wiring"
 
@@ -85,7 +87,7 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
   expect(row()).toContain("Not connected")
   await act(async () => button("Sign in with Boat")?.click())
   expect(calls).toEqual(["read", "signIn", `open ${URL_}`])
-  expect(row()).toContain("Finish signing in in your browser")
+  expect(row()).toContain("Finish in your browser")
   // Open Boat again reopens the same page.
   await act(async () => button("Open Boat")?.click())
   expect(calls.at(-1)).toBe(`open ${URL_}`)
@@ -114,7 +116,7 @@ it("cancels a sign-in still waiting for the browser", async () => {
       </BoatProvider>,
     ),
   )
-  expect(row()).toContain("Finish signing in")
+  expect(row()).toContain("Finish in your browser")
   await act(async () => button("Cancel")?.click())
   expect(calls).toContain("cancel")
   expect(button("Sign in with Boat")).toBeDefined()
@@ -129,7 +131,7 @@ it("says why a sign-in ended, and how a refused start reads", async () => {
     },
   ])
   gateway.signIn = async () => {
-    throw new NessaBoatError(new Error("unclassified"))
+    throw new Error("unclassified")
   }
   await act(async () =>
     root.render(
@@ -163,13 +165,7 @@ it("rests without a connected gateway", async () => {
 
 it("reads again when a vault dialog elsewhere on the page closes", async () => {
   const { gateway, calls } = fixture([])
-  const source: VaultSource = {
-    status: async () => "locked",
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
-    changePassphrase: async () => "locked",
-  }
+  const source = vaultAt("locked")
   function Elsewhere() {
     const ensure = useVaultUnlock()
     return (
@@ -180,7 +176,7 @@ it("reads again when a vault dialog elsewhere on the page closes", async () => {
   }
   await act(async () =>
     root.render(
-      <VaultProvider source={source}>
+      <VaultProvider dialog={VaultDialog} source={source}>
         <BoatProvider gateway={gateway}>
           <BoatRow />
           <Elsewhere />

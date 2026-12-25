@@ -1,59 +1,26 @@
-# Agent entry point
+# The agent and what it owns
 
-Construct one `Agent` for a conversation. Give it an execution provider and a
-`SessionManager`, register hooks, then submit messages. The public API is the Rust SDK;
-the TypeScript gateway client does not yet expose agent chat RPCs.
+[Embed an agent](../../../../docs/guides/embed-an-agent.md) shows how a program uses an `Agent`. This
+page says what happens behind it. A `SessionManager` opened with no id begins a session under a fresh
+UUID v4, and `agent.session_id()` is the key that opens it again. The session names the
+conversation. Each message has an id of its own, which its caller may choose; sending it again
+under that id joins the first one.
 
-```rust,ignore
-let provider = Arc::new(AcpBinding<Claude>::new(config, &model, limits, audit)?);
-let storage = Arc::new(RecordStorage::new("./sessions")?);
-storage.initialize().await?;
-let clock = Arc::new(RuntimeMessageCommitClock::new());
-let manager = SessionManager::open(None, storage, clock).await?; // Fresh local UUID v4.
-let session_id = manager.id().clone(); // Retain this key to reopen the conversation.
-let agent = Agent::prepare(provider, manager, audit.clone()).await?;
-let authorization = agent.authorize_attachment(AttachmentRequest::CallerRequested(verified_actor.clone()))?;
-agent.start_attachment(authorization)?.wait().await?;
-
-agent.add_hook(BeforeInvocation, |context: &InvocationContext<'_>| {
-    tracing::debug!(execution = context.request.execution_id.as_str(), "Invoking agent");
-    Ok(())
-});
-
-let receipt = agent.enqueue(request, Submitter::owner(verified_actor)).await?;
-let result = receipt.wait().await?;
-```
-
-`request` is an `ExecutionRequest`: a fresh execution ID, validated `PromptText`,
-and explicit input/output token budgets. `verified_actor` is an `ActionContext`
-constructed by the host after authorization. A `Submitter` pairs it with the
-turn's `Initiation`: `Submitter::owner` for the conversation's owner. Every turn's
-tools run unchecked for now; the record says so. The SDK does not guess token counts
-or treat a caller-supplied principal string as authenticated identity. See the
-[complete queued interaction](../../src/application/agent_execution/agents/agent.rs)
-and the [executable provider composition example](../../examples/claude_acp.rs) for composition.
-
-Omit the local key with `SessionManager::open(None, storage, clock)` to create a fresh
-UUID v4 session. For a named or existing session, pass `Some(SessionId::new("test-session")?)`.
-Save `manager.id().clone()` to reopen a generated session; `None` always creates a new key.
-This session UUID identifies the conversation. Each new logical submission also
-needs a separate `ExecutionId`; retries preserve that submission ID. The SDK does
-not generate execution IDs automatically.
+A caller's `Actor`, or a host's own `ActionContext`, is recorded with what was asked. The engine does
+not check who that is, and it does not guess token counts.
 
 ## Ownership and call flow
 
 ```text
-host / future chat RPC
+host
     -> SessionManager::open(optional local SessionId, storage, monotonic clock)
         -> SessionStorage::open -> SessionStorageLease [exclusive writer lease]
-    -> Agent::prepare(provider, session_manager, audit)
+    -> Agent::open(AgentParts: provider, session, audit, actor, hooks, models, lifetime)
         -> load saved snapshot and verify provider identity without provider I/O
-    -> authorize_attachment(attributed request) -> Waiting
-    -> start_attachment(single-use authorization) -> Starting
+    -> Agent::start -> authorize_attachment -> start_attachment -> Starting
         -> AgentProvider::open(saved provider context or None)
         -> save attached context identity -> Attached
-    -> Agent::add_hook(event, callback)
-    -> Agent::enqueue(request, submitter)
+    -> Agent::send(message) -> enqueue_with_notes(request, submitter)
         -> capability validation + saved queue admission
         -> wait for the single invocation slot
         -> save submitted input, caller attribution, and initiation
@@ -67,9 +34,9 @@ host / future chat RPC
 Arrows mean calls or delivery order. `Agent` owns orchestration and all public
 controls: invocation, queued admission, steering, withdrawal, observation,
 permission responses, and close. Clones share the provider context, manager, hook registrations, and
-invocation gate. Overlapping immediate `invoke` calls return `Busy`; sequential
-calls reuse context. Queued admission can succeed while an invocation is active.
-Use `enqueue` for FIFO follow-ups, `enqueue_steering` for priority at the next
+invocation gate. Every message goes through the queue, so one can be taken while an
+invocation is active, and the next one reuses its context.
+`enqueue_with_notes` is for FIFO follow-ups, `enqueue_steering` for priority at the next
 invocation boundary, and `steer` for provider-supported live injection. See
 [scheduling](scheduling.md) for admission, cancellation, and delivery guarantees.
 
@@ -90,8 +57,8 @@ were dropped. The adapter carries the cause into closure and permission audit;
 cleanup confirmation is a separate result.
 
 An agent that participates in a parent/child ownership tree installs one
-`OwnedLifetime` before attachment. `Agent::close` still stops only this
-attachment and can reopen. `Agent::end_owned_lifetime` seals descendant admission,
+`OwnedLifetime` before attachment. A close of the agent stops only this
+attachment. `OwnershipCoordinator::end_lifetime` seals descendant admission,
 stops this attachment, and joins the descendant drain. The host retains the
 coordinator and ends the lifetime explicitly. Explicit close, execution failure, session
 failure, deadline, and a dropped event consumer stay attachment-only. A second
@@ -119,7 +86,7 @@ regression verifies that distinction across an actual SQLite restart.
 
 ## Model capabilities and provider operations
 
-`agent.capabilities()` returns the immutable effective model capabilities selected
+`agent.about().model_limits()` returns the immutable effective model capabilities selected
 at creation: modalities, model features, and configured token limits. Every input
 is validated against them before provider dispatch. Each new message also has a
 4 MiB UTF-8 byte limit (`ExecutionRequest::MAX_MESSAGE_BYTES`), checked before
@@ -128,7 +95,7 @@ limit. It is a per-message retention guard, not tokenization or a total-history
 budget; provider framing and model limits can impose lower bounds. Restored
 requests obey the same byte limit.
 
-`agent.operation_capabilities()` returns a separate effective
+`agent.about().operations()` returns a separate effective
 `OperationCapabilities` snapshot. Provider adapters publish raw
 `ProviderOperationCapabilities`; `ProviderSession` resolves that input so a
 provider cannot enable an application feature whose common integration does not
@@ -165,18 +132,18 @@ native provider support. No provider model/tool-step hooks are implied.
 
 ### Reasoning effort
 
-The model's catalog effort levels (`agent.capabilities().effort_levels()`) are a
+The model's catalog effort levels (`agent.about().model_limits().effort_levels()`) are a
 ceiling. Once a connection is negotiated, `operation_capabilities().effort_levels()`
 says which of them the connected agent also offers: the levels its ACP
 `thought_level` config option lists, matched by exact name, in catalog order. It
 never names a level the catalog lacks, such as Claude's own `default` or a level
-Codex offers past `max`. `agent.effort_levels()` reads the two together as
+Codex offers past `max`. `agent.settings().efforts()` reads the two together as
 levels, and is `None` before negotiation, while restoring, and wherever the
 model, binding, or agent offers none (Claude on Haiku 4.5 lists no effort option).
 
 The Claude and Codex bindings select a level for every session they open with
 `with_effort_level`; without one nothing is sent and the agent keeps its own
-default. `agent.set_effort_level(level, actor)` changes it on an idle attachment,
+default. `agent.settings().set_effort(level)` changes it on an idle attachment,
 under the same scheduler lock as `set_approval_mode`. A change that reaches the
 agent is audited as requested, then applied, refused or failed
 (`ExecutionAuditRecord::EffortLevelChanged`, both records made from one
@@ -188,7 +155,7 @@ negotiated yet (`AttachmentUnavailable`), or when the level is not offered
 (`InvalidInput`). The agent's reported level must match the one selected, at
 open and after a change; a mismatch is a protocol failure. A connection the same
 attachment restores selects the last verified level again; a new attachment
-starts at the binding's level. `agent.effort_level()` is the level in force: the
+starts at the binding's level. `agent.settings().effort()` is the level in force: the
 last one verified on the current attachment, or else the binding's, including
 while detached. Every queued admission records it as of admission
 (`QueueAdmissionRecord::effort_level`); a turn still queued when its attachment
@@ -196,8 +163,8 @@ is replaced runs at the new attachment's level, which that record does not name.
 
 ### Approval mode
 
-`agent.approval_mode()` is the preset in force, the same way
-`agent.effort_level()` is the level in force. `agent.set_approval_mode` verifies
+`agent.settings().approval_mode()` is the preset in force, the same way
+`agent.settings().effort()` is the level in force. `agent.settings().set_approval_mode` verifies
 a change on the current idle attachment. Its caller-loss and close orderings
 are documented in [live approval control orderings](lifecycle.md#live-approval-control-orderings).
 While that attachment is in use, the
@@ -278,15 +245,15 @@ requires one temporary full-history copy, without imposing a total-history cap.
 - A failed input save prevents provider dispatch. Observation/save failures remain
   visible, with the execution result retained; necessary provider cleanup still
   runs. Queue/steering retries use the same original request and recover known
-  delivery; immediate `invoke` has no receipt recovery. See [retries](scheduling.md#idempotent-submission-retries).
+  delivery. See [retries](scheduling.md#idempotent-submission-retries).
 - A missing saved result has to be read with its scheduling evidence: input may
   still be queued, withdrawn, or injected into another execution. Otherwise it
   means settlement was not saved, not success or confirmed cancellation.
   Dropping an invocation future does not guarantee that provider work stopped;
-  await `Agent::close(actor)` for verified cleanup. Such inputs are never
+  await `Agent::close` for verified cleanup. Such inputs are never
   replayed; a host continues one with a successor turn
   ([resuming](scheduling.md#resuming-turns-a-restart-or-a-failure-cut-off)), and a host
-  shutting down uses `Agent::suspend(actor)` so what it stops is owed.
+  shutting down uses `Close::ForRestart` so what it stops is owed.
 
 The manager acquires storage access during `SessionManager::open` and retains only
 its required `SessionStorageLease`. The shared backend can open other sessions.
@@ -297,7 +264,7 @@ lease immediately; dropping an attached Agent starts supervised cleanup and reta
 exclusion through uncertain results. Supervised admission saves and outstanding
 file operations retain the same lease until they finish, even after their caller drops.
 
-`Agent::prepare` returns `AgentInitializationError` only for local identity, validation, and storage preparation failures; it performs no provider I/O. Provider opening belongs to the generation-bound attachment task. `AttachmentWait` reports its provider, audit, storage, and cleanup outcome, while `attachment_status()` atomically projects phase with its matching bounded failure. Closing or dropping an unused authorization fences that exact generation and wakes its cancellation wait. Provider open failures retain cleanup ownership inside the Agent until cleanup is confirmed.
+`Agent::open` fails only for local identity, validation, and storage preparation failures; it performs no provider I/O. Provider opening belongs to the generation-bound attachment task. `AttachmentWait` reports its provider, audit, storage, and cleanup outcome, while `state()` projects phase with its matching bounded failure. Closing or dropping an unused authorization fences that exact generation and wakes its cancellation wait. Provider open failures retain cleanup ownership inside the Agent until cleanup is confirmed.
 
 Dropping a recovery error with an available cleanup handle delegates cleanup to
 a task with bounded backoff. Adapter panics while constructing, polling, or
@@ -436,7 +403,7 @@ produced them.
 
 ## Committed transcript receivers
 
-`infrastructure::session_storage::TranscriptFold` applies the next contiguous
+`session_storage::TranscriptFold` applies the next contiguous
 physical records for one exact sync scope. The receiver journal owns duplicate
 byte checking and downloaded progress D; the fold owns semantic decisions and
 applied terminal A. Pending physical pieces can leave D greater than A. Source
@@ -473,11 +440,10 @@ memory. See the compiled transaction example on `TranscriptFold::transaction`.
 
 ## UI and tests
 
-`invoke` drains provider output even without a subscriber. Subscribe before
-invoking when the UI needs live text or permission reviews. `AgentEvents` is a
-bounded live projection; lag returns `Backpressure`, and the UI can reload the
-manager's acknowledged snapshot; unfinished live text may not be there yet. Dropping a subscriber does not discard audit
-records or stop Agent from saving output. Each text/thought observation has a
+The engine drains provider output also when nobody reads a turn. Each `Turn` has a bounded feed of
+its own; a reader that falls behind loses the oldest events and gets `TurnEvent::Skipped`, and can read the
+manager's acknowledged snapshot; unfinished live text may not be there yet. Dropping a `Turn` does not discard audit
+records or stop the engine from saving output. Each text/thought observation has a
 4 MiB UTF-8 payload limit (`ExecutionEvent::MAX_MESSAGE_CHUNK_BYTES`).
 `MessageChunk::text` and `MessageChunk::thought` construct immutable values and
 discard spare capacity; `kind()`, `as_str()`, and `payload_bytes()` expose inspection.
@@ -546,9 +512,9 @@ audit failure alone does not keep a background cleanup loop alive.
 
 The existing UI echo flow is still separate; wiring its authenticated commands to
 Agent remains gateway integration work. Test providers live in tests. The
-[Agent application tests](../../tests/application/agent_execution/agents.rs),
-[storage tests](../../tests/infrastructure/session_storage.rs), and
-[ACP Agent integration](../../tests/infrastructure/acp/contracts/agents.rs) exercise
+[Agent application tests](../../../nessa-agent-engine/tests/application/agent_execution/agents.rs),
+[storage tests](../../../nessa-session-store/tests/session_storage/mod.rs), and
+[ACP Agent integration](../../../nessa-acp/tests/acp/contracts/agents.rs) exercise
 persistence, failures, reconstruction, close/resume, and hook behavior without
 calling a model.
 
@@ -658,7 +624,7 @@ owned can acknowledge an earlier failed attempt.
 
 ## Exact execution observation for host orchestration
 
-`Agent::unsettled_execution_ids()` reads admitted queued/running identities under
+`state().unfinished()` reads admitted queued/running identities under
 one scheduler lock, including a dequeued invocation awaiting provider dispatch.
 It is observation, not a cancellation capability: hosts still authorize and use
 the ordinary exact execution Stop controls. Completed work may disappear before
@@ -677,14 +643,18 @@ identity, actor, initiation and request. That one SDK relationship also decides 
 the original's work moved to a successor. A caller-created matching ID before
 the source, behind an unstopped source, or submitted as immediate input cannot
 carry that work. If such an unrelated ID occupies a resumption's next identity,
-`resume_turn` returns `SubmissionConflict` before changing the source; the host
+a resume returns `SubmissionConflict` before changing the source; the host
 can still decline it. Actual public-admission and restoration regressions live
 in `conformance/resumption/canonical_admission.rs`.
-Later person work cannot erase an admitted relationship. `owed_turn_ids(history)`
+Later person work cannot erase an admitted relationship. `owed_turn_ids(snapshot)`
 reads historical
-owed work using the same `OwedHistory` decision as `Agent::owed_turns` and its
+owed work using the same `nessa-agent-core` decision as `recovery().list()` and its
 admission recheck. It includes exhausted chains awaiting a host decline; it
-never grants permission to resume. Runtime unfinished identities, canonical
+never grants permission to resume. `ended_turns(snapshot).resumable` is the part of it whose
+words are owed to the agent again and `finished_turn_ids` the part the agent had finished; the
+rest only lacks an ending. `ended_turns(snapshot).unsent` names the turns the host
+stopped before the agent was given their words in any try, which a newer message
+or a usage limit left behind before anybody decided about them: they will never be sent. Runtime unfinished identities, canonical
 successor links and future resumption eligibility remain separate facts.
 Gateway Stop consumes unfinished identities plus historically owed work;
 reports follow a canonical successor before asking whether work remains owed.

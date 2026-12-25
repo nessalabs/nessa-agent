@@ -1,0 +1,26 @@
+[package]
+name = "nessa-product-codecs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "How the record pages, the catalogue pages, a phone's introduction, and an app window's name and its server's error become checked values and go back on the wire, for the gateway, its areas and its clients"
+
+[dependencies]
+nessa-app-package = { path = "../nessa-app-package" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-work = { path = "../nessa-contract-work" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-sync = { workspace = true }
+uuid = "1"
+base64 = "0.22"
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

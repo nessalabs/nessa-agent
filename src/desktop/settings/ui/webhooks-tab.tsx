@@ -12,16 +12,14 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { ReactReduxContext } from "react-redux"
 import {
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   type NessaCloudDeadLetter,
-  type NessaCloudHookCreateParams,
-  type NessaCloudHookCreateResult,
+  type WebhooksCreateParams,
   type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
-  type NessaCloudHooksQuotaResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { useClipboardWrite } from "../../../conversation"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
+import { ErrorCode } from "../../cloud"
 import type { DesktopStore } from "../../store"
 import { LOCAL_GATEWAY_ID, parseQualifiedId, useActiveWorkspace } from "../../workspace"
 import { IconButton } from "../../ui/icon-button"
@@ -32,22 +30,26 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
+  useAfterMenuCloses,
 } from "../../ui/menu"
 import {
-  deadLetterReasonText,
-  formatQuotaSummary,
+  deadLetterDetail,
+  deadLetterTitle,
   githubAppConnectUrl,
-  nessaCloudHooksErrorText,
+  nessaCloudHooksProblem,
+  webhookPreset,
   webhookProviderLabel,
   webhookStreamLabel,
   type NessaCloudWebhooksGateway,
 } from "../adapters/nessa-cloud-webhooks-gateway"
+import { noNessaCloudProblem } from "../adapters/nessa-cloud-gateway"
 import { useNessaCloudConnection } from "./nessa-cloud-row"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { Group, ItemRow, RowAction } from "./settings-controls"
 import { NessaCloudWebhooksContext } from "./settings-wiring"
 import {
   WebhookCreateDialog,
+  type MadeWebhook,
   type WebhookConversationChoice,
 } from "./webhook-create-dialog"
 import "./webhooks-tab.css"
@@ -79,6 +81,72 @@ function useOptionalWorkspaceConversations(
   }, [sessions, activeWorkspaceId])
 }
 
+function WebhookMenu({
+  hook,
+  busy,
+  isCopied,
+  onCopy,
+  onAskForSecret,
+  onRevoke,
+}: {
+  hook: NessaCloudHookSummary
+  busy: boolean
+  isCopied: boolean
+  onCopy: () => void
+  onAskForSecret: () => void
+  onRevoke: () => void
+}) {
+  const menu = useAfterMenuCloses()
+  const more = useRef<HTMLButtonElement>(null)
+  return (
+    <DropdownMenu modal={false} onOpenChange={menu.onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          ref={more}
+          icon="moreHorizontal"
+          label={`More for ${hook.label}`}
+          size="sm"
+          disabled={busy}
+          data-webhooks={`more-${hook.hookId}`}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        data-webhooks-menu={hook.hookId}
+        onCloseAutoFocus={menu.onCloseAutoFocus}
+      >
+        <MenuItem disabled={busy} data-webhooks={`copy-${hook.hookId}`} onSelect={onCopy}>
+          <DesktopIcon name="copy" />
+          {isCopied ? "Copied URL" : "Copy URL"}
+        </MenuItem>
+        {webhookPreset(hook.provider).secretIsFrom ? (
+          <MenuItem
+            disabled={busy}
+            data-webhooks={`secret-${hook.hookId}`}
+            onSelect={menu.choose(() => {
+              more.current?.focus()
+              onAskForSecret()
+            })}
+          >
+            <DesktopIcon name="access" />
+            {hook.needsSigningSecret ? "Add signing secret…" : "Change signing secret…"}
+          </MenuItem>
+        ) : null}
+        <MenuSeparator />
+        <MenuItem
+          variant="destructive"
+          disabled={busy}
+          data-webhooks={`revoke-${hook.hookId}`}
+          onSelect={onRevoke}
+        >
+          <DesktopIcon name="delete" />
+          Revoke…
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function WebhooksTab() {
   const gateway = useContext(NessaCloudWebhooksContext)
   const activeWorkspace = useActiveWorkspace()
@@ -101,17 +169,33 @@ export function WebhooksTab() {
   const refreshRef = useRef<() => void>(() => undefined)
 
   const [listResult, setListResult] = useState<NessaCloudHooksListResult>()
-  const [quota, setQuota] = useState<NessaCloudHooksQuotaResult>()
   const [deadLetters, setDeadLetters] = useState<readonly NessaCloudDeadLetter[]>([])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [dialogError, setDialogError] = useState("")
+  const [error, setError] = useState(noNessaCloudProblem)
+  const [readError, setReadError] = useState(noNessaCloudProblem)
+  const [dialogError, setDialogError] = useState(noNessaCloudProblem)
   const [createOpen, setCreateOpen] = useState(false)
   const [createInitialProvider, setCreateInitialProvider] =
     useState<NessaCloudHookProvider>(NessaCloudHookProvider.Github)
-  const [createdResult, setCreatedResult] = useState<NessaCloudHookCreateResult>()
+  const [createdResult, setCreatedResult] = useState<MadeWebhook>()
   const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
+  const page = useRef<HTMLDivElement>(null)
+  const pressed = useRef<string>(undefined)
+
+  useEffect(() => {
+    if (busy || confirmRevoke || pressed.current === undefined) return
+    const choices = [pressed.current, "open-create"]
+    pressed.current = undefined
+    const settled = setTimeout(() => {
+      if (document.activeElement !== document.body) return
+      const buttons = choices.map((name) =>
+        page.current?.querySelector<HTMLButtonElement>(`[data-webhooks="${name}"]`),
+      )
+      buttons.find((button) => button)?.focus()
+    })
+    return () => clearTimeout(settled)
+  }, [busy, confirmRevoke])
 
   const cloud = useNessaCloudConnection()
   const activeCloudGatewayRef = useRef(cloud.gateway)
@@ -141,10 +225,10 @@ export function WebhooksTab() {
     reading.current = false
     setBusy(false)
     setListResult(undefined)
-    setQuota(undefined)
     setDeadLetters([])
-    setError("")
-    setDialogError("")
+    setError(noNessaCloudProblem)
+    setReadError(noNessaCloudProblem)
+    setDialogError(noNessaCloudProblem)
     setCreateOpen(false)
     setCreatedResult(undefined)
     setConfirmRevoke(undefined)
@@ -167,25 +251,22 @@ export function WebhooksTab() {
           if (!current || revision !== reads.current) return
           if (listed.state !== "connected") {
             reading.current = false
+            setReadError(noNessaCloudProblem)
             setListResult(listed)
-            setQuota(undefined)
             setDeadLetters([])
             return
           }
-          const [nextQuota, nextDeadLetters] = await Promise.all([
-            gateway.quota().catch(() => undefined),
-            gateway.deadLetters().catch(() => ({ items: [] })),
-          ])
+          const nextDeadLetters = await gateway.deadLetters().catch(() => ({ items: [] }))
           if (!current || revision !== reads.current) return
           reading.current = false
+          setReadError(noNessaCloudProblem)
           setListResult(listed)
-          setQuota(nextQuota)
           setDeadLetters(nextDeadLetters.items)
         })
-        .catch(() => {
+        .catch((cause: unknown) => {
           if (!current || revision !== reads.current) return
           reading.current = false
-          setError("Encrypted webhook status could not be read.")
+          setReadError(nessaCloudHooksProblem(cause, "Webhooks could not be read."))
         })
     }
     reads.current += 1
@@ -231,18 +312,18 @@ export function WebhooksTab() {
     reading.current = false
     reads.current += 1
     setBusy(true)
-    setError("")
-    if (targetError === "dialog") setDialogError("")
+    setError(noNessaCloudProblem)
+    setReadError(noNessaCloudProblem)
+    if (targetError === "dialog") setDialogError(noNessaCloudProblem)
     try {
       if (!(await ensure())) return
       if (!isCurrent()) return
       await work(startedGateway, isCurrent)
     } catch (cause) {
       if (!isCurrent()) return
-      const refusal = cause instanceof NessaCloudHooksError ? cause.refusal : undefined
-      const text = nessaCloudHooksErrorText(refusal, fallback)
-      if (targetError === "dialog") setDialogError(text)
-      else setError(text)
+      const problem = nessaCloudHooksProblem(cause, fallback)
+      if (targetError === "dialog") setDialogError(problem)
+      else setError(problem)
     } finally {
       if (actionId === actions.current) {
         acting.current = false
@@ -284,7 +365,7 @@ export function WebhooksTab() {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
     const attempt = ++openAttempts.current
-    setDialogError("")
+    setDialogError(noNessaCloudProblem)
     setCreatedResult(undefined)
     setCreateInitialProvider(initialProvider)
     if (!(await ensure())) return
@@ -297,7 +378,7 @@ export function WebhooksTab() {
     }
   }
 
-  const handleCreate = (params: NessaCloudHookCreateParams) =>
+  const handleCreate = (params: WebhooksCreateParams) =>
     act(
       async (active, isCurrent) => {
         const created = await active.create(params)
@@ -307,27 +388,43 @@ export function WebhooksTab() {
           prev
             ? {
                 ...prev,
-                hooks: [
+                items: [
                   created.hook,
-                  ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+                  ...prev.items.filter((item) => item.hookId !== created.hook.hookId),
                 ],
               }
             : undefined,
         )
-        const [listed, nextQuota] = await Promise.all([
-          active.list().catch(() => undefined),
-          active.quota().catch(() => undefined),
-        ])
+        const listed = await active.list().catch(() => undefined)
         if (!isCurrent()) return
         if (listed) setListResult(listed)
-        if (nextQuota) setQuota(nextQuota)
       },
-      "Could not register encrypted webhook. Try again.",
+      "Could not make the webhook. Try again.",
       "dialog",
     )
 
+  const handleSetSecret = (hookId: string, signingSecret: string) =>
+    act(
+      async (active, isCurrent) => {
+        const listed = await active.setSigningSecret(hookId, signingSecret)
+        if (!isCurrent()) return
+        setListResult(listed)
+        setCreateOpen(false)
+        setCreatedResult(undefined)
+      },
+      "Could not save the signing secret. Try again.",
+      "dialog",
+    )
+
+  const askForSecret = (hook: NessaCloudHookSummary) => {
+    setDialogError(noNessaCloudProblem)
+    setCreatedResult({ hook })
+    setCreateOpen(true)
+  }
+
   const handleRevoke = (hookId: string) =>
     act(async (active, isCurrent) => {
+      pressed.current = `more-${hookId}`
       try {
         const listed = await active.revoke(hookId)
         if (!isCurrent()) return
@@ -339,23 +436,28 @@ export function WebhooksTab() {
 
   const handleDismissDeadLetter = (id: string) =>
     act(async (active, isCurrent) => {
-      const next = await active.dismissDeadLetter(id)
+      pressed.current = `dismiss-${id}`
+      const next = await active.dismissDeadLetter(id).catch(async (cause: unknown) => {
+        const newest = await active.deadLetters().catch(() => undefined)
+        if (newest && isCurrent()) setDeadLetters(newest.items)
+        throw cause
+      })
       if (!isCurrent()) return
       setDeadLetters(next.items)
-    }, "Could not dismiss rejected delivery.")
+    }, "Could not dismiss it. Try again.")
 
-  const existingGithubAppHook = listResult?.hooks.find(
+  const existingGithubAppHook = listResult?.items.find(
     (hook) => hook.provider === NessaCloudHookProvider.GithubApp,
   )
 
   const handleConnectGithub = async () => {
     const startedCloudGateway = activeCloudGatewayRef.current
     if (!startedCloudGateway) {
-      setError("Nessa Cloud browser connection is unavailable.")
+      setError({ text: "Nessa Cloud browser connection is unavailable." })
       return
     }
     if (existingGithubAppHook) {
-      startedCloudGateway.open(githubAppConnectUrl(existingGithubAppHook.url, true))
+      startedCloudGateway.open(githubAppConnectUrl(existingGithubAppHook.url))
       return
     }
     const defaultConversation = conversations[0]
@@ -367,43 +469,48 @@ export function WebhooksTab() {
       const created = await active.create({
         label: "GitHub App",
         provider: NessaCloudHookProvider.GithubApp,
-        conversationId: defaultConversation.id,
+        sessionId: defaultConversation.id,
       })
       if (!isCurrent()) return
       setListResult((prev) =>
         prev
           ? {
               ...prev,
-              hooks: [
+              items: [
                 created.hook,
-                ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+                ...prev.items.filter((item) => item.hookId !== created.hook.hookId),
               ],
             }
           : undefined,
       )
       if (activeCloudGatewayRef.current === startedCloudGateway) {
-        startedCloudGateway.open(githubAppConnectUrl(created.hook.url, false))
+        startedCloudGateway.open(githubAppConnectUrl(created.hook.url))
       }
-      const [listed, nextQuota] = await Promise.all([
-        active.list().catch(() => undefined),
-        active.quota().catch(() => undefined),
-      ])
+      const listed = await active.list().catch(() => undefined)
       if (!isCurrent()) return
       if (listed) setListResult(listed)
-      if (nextQuota) setQuota(nextQuota)
     }, "Could not start GitHub App connection. Try again.")
   }
 
   const state = listResult?.state
+  const told = error.text ? error : readError
+  const errorNote = told.text ? (
+    <>
+      <span className="webhooks-error" role="status">
+        {told.text}
+      </span>
+      <ErrorCode runId={told.runId} />
+    </>
+  ) : undefined
   const conversationName = (conversationId: string) => {
     const found = conversations.find((item) => item.id === conversationId)
     return found ? found.title : "a chat that isn’t listed here"
   }
 
   return (
-    <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
+    <div ref={page} data-setting="webhooks" data-webhooks={state ?? "loading"}>
       {state === "locked" ? (
-        <Group title="Encrypted webhooks" note={error || undefined}>
+        <Group note={errorNote}>
           <ItemRow
             label="Nessa is locked"
             detail="Unlock to manage webhooks."
@@ -431,7 +538,7 @@ export function WebhooksTab() {
         </Group>
       ) : state === "disconnected" ? (
         <>
-          <Group title="Encrypted webhooks" note={error || undefined}>
+          <Group note={errorNote}>
             <ItemRow
               label="Nessa Cloud sign-in required"
               detail="Sign in to receive external webhooks."
@@ -454,7 +561,7 @@ export function WebhooksTab() {
             onOpenChange={(open) => {
               if (!open) cloud.closeDialog()
             }}
-            onChooseProvider={cloud.signIn}
+            onContinue={cloud.signIn}
             onReopenBrowser={cloud.reopen}
             onCancelSignIn={cloud.cancelSignIn}
           />
@@ -462,14 +569,9 @@ export function WebhooksTab() {
       ) : (
         <>
           <Group
-            title="Encrypted webhooks"
             note={
-              error ||
-              (quota
-                ? `${formatQuotaSummary(quota)} · ${webhookStreamLabel(listResult?.streamState ?? "idle")}`
-                : listResult
-                  ? webhookStreamLabel(listResult.streamState)
-                  : undefined)
+              errorNote ??
+              (listResult ? webhookStreamLabel(listResult.streamState) : undefined)
             }
           >
             <ItemRow
@@ -494,71 +596,62 @@ export function WebhooksTab() {
             <ItemRow
               label="Incoming webhooks"
               control={
-                <RowAction
-                  disabled={busy || listResult === undefined}
-                  data-webhooks="open-create"
-                  onClick={() => void openCreateDialog()}
-                >
-                  Create webhook…
-                </RowAction>
+                listResult === undefined && readError.text ? (
+                  <RowAction
+                    data-webhooks="read-again"
+                    onClick={() => refreshRef.current()}
+                  >
+                    Try again
+                  </RowAction>
+                ) : (
+                  <RowAction
+                    disabled={busy || listResult === undefined}
+                    data-webhooks="open-create"
+                    onClick={() => void openCreateDialog()}
+                  >
+                    Create webhook…
+                  </RowAction>
+                )
               }
             />
-            {listResult?.hooks.map((hook) => (
+            {listResult?.items.map((hook) => (
               <ItemRow
                 key={hook.hookId}
                 data-webhook-row={hook.hookId}
                 label={hook.label}
-                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.conversationId)} · ${hook.deliveredCount} delivered`}
+                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.sessionId)} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
                 control={
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        icon="moreHorizontal"
-                        label={`More for ${hook.label}`}
-                        size="sm"
-                        disabled={busy}
-                        data-webhooks={`more-${hook.hookId}`}
-                      />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" data-webhooks-menu={hook.hookId}>
-                      <MenuItem
-                        disabled={busy}
-                        data-webhooks={`copy-${hook.hookId}`}
-                        onSelect={() => void copyHookUrl(hook)}
-                      >
-                        <DesktopIcon name="copy" />
-                        {copiedHookId === hook.hookId ? "Copied URL" : "Copy URL"}
-                      </MenuItem>
-                      <MenuSeparator />
-                      <MenuItem
-                        variant="destructive"
-                        disabled={busy}
-                        data-webhooks={`revoke-${hook.hookId}`}
-                        onSelect={() => setConfirmRevoke(hook)}
-                      >
-                        <DesktopIcon name="delete" />
-                        Revoke…
-                      </MenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <WebhookMenu
+                    hook={hook}
+                    busy={busy}
+                    isCopied={copiedHookId === hook.hookId}
+                    onCopy={() => void copyHookUrl(hook)}
+                    onAskForSecret={() => askForSecret(hook)}
+                    onRevoke={() => setConfirmRevoke(hook)}
+                  />
                 }
               />
             ))}
           </Group>
 
           {deadLetters.length > 0 ? (
-            <Group title="Rejected deliveries">
+            <Group title="Webhooks that didn’t start a message">
               {deadLetters.map((item) => (
                 <ItemRow
-                  key={item.id}
-                  data-dead-letter-row={item.id}
-                  label={`${item.hookLabel ?? item.hookId} · #${item.seq}`}
-                  detail={deadLetterReasonText(item.reason)}
+                  key={item.deadLetterId}
+                  data-dead-letter-row={item.deadLetterId}
+                  label={deadLetterTitle(item)}
+                  detail={deadLetterDetail(
+                    item,
+                    item.sessionId === undefined
+                      ? undefined
+                      : conversationName(item.sessionId),
+                  )}
                   control={
                     <RowAction
                       disabled={busy}
-                      data-webhooks={`dismiss-${item.id}`}
-                      onClick={() => void handleDismissDeadLetter(item.id)}
+                      data-webhooks={`dismiss-${item.deadLetterId}`}
+                      onClick={() => void handleDismissDeadLetter(item.deadLetterId)}
                     >
                       Dismiss
                     </RowAction>
@@ -579,10 +672,11 @@ export function WebhooksTab() {
               setCreateOpen(open)
               if (!open) {
                 setCreatedResult(undefined)
-                setDialogError("")
+                setDialogError(noNessaCloudProblem)
               }
             }}
             onCreate={handleCreate}
+            onSetSecret={handleSetSecret}
             onCopy={copyText}
           />
 

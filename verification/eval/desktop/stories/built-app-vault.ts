@@ -63,7 +63,8 @@ export default story(
   },
 )
 
-const state = async (client: PersonClient) => (await client.vault.status()).state
+const state = async (client: PersonClient) =>
+  (await client.account.getVaultStatus()).state
 
 const becomes = (
   client: PersonClient,
@@ -92,15 +93,15 @@ const mounted = (window: NativePage) =>
 async function setUp(window: NativePage, client: PersonClient): Promise<void> {
   await mounted(window)
   const [phrase, again] = [
-    `${SETUP} input[type="password"]`,
-    `${SETUP} label + input[id$="-confirmation"]`,
+    `${SETUP} input[id$="-password"]`,
+    `${SETUP} input[id$="-again"]`,
   ]
   await window.fill(phrase, "qwertyuiopasdfghjkl")
   await window.fill(again, "qwertyuiopasdfghjkl")
   await window.click(`${SETUP} button`, "Create vault")
   await window.until<string>(
     `return document.querySelector(arguments[0])?.textContent ?? ""`,
-    (text) => text.includes("too predictable"),
+    (text) => text.includes("easy to guess"),
     "a common passphrase to be refused",
     `${SETUP} [role="alert"]`,
   )
@@ -129,7 +130,7 @@ async function refuses(
   await window.click(`${UNLOCK} button`, "Unlock")
   await window.until<string>(
     `return document.querySelector(arguments[0])?.textContent ?? ""`,
-    (text) => text.includes("didn't unlock"),
+    (text) => text.includes("didn’t unlock"),
     "the wrong passphrase to be refused",
     `${UNLOCK} [role="alert"]`,
   )
@@ -145,9 +146,9 @@ async function change(window: NativePage): Promise<void> {
   if ((await window.read<number>(shown, ".settings")) === 0)
     await window.press(CONTROL, ",")
   await window.click(".settings-nav-item", "Security")
-  await window.click("button", "Change passphrase")
-  await window.fill(`${CHANGE} input[id$="-new"]`, SECOND)
-  await window.fill(`${CHANGE} input[id$="-confirm"]`, SECOND)
+  await window.click("button", "Change password")
+  await window.fill(`${CHANGE} input[id$="-password"]`, SECOND)
+  await window.fill(`${CHANGE} input[id$="-again"]`, SECOND)
   await window.click(`${CHANGE} button[type="submit"]`)
   await window.until<string | null>(
     `return document.querySelector(arguments[0])?.getAttribute("data-vault-change") ?? null`,

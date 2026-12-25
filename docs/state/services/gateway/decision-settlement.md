@@ -15,18 +15,20 @@ summary: Every way an agent's ask to its owner ends goes through one settle
   a stable id and closed only after the helper accepted it.
 sources:
   - crates/nessa-conversation-core/src/decision_helper.rs
-  - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/application/service/auto_picks.rs
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/shared_use.rs
+  - crates/nessa-conversation/src/application/service/reviewing/settle.rs
+  - crates/nessa-conversation/src/application/service/reviewing/auto_picks.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/sharing/shared_use.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/reviewing/answers.rs
+  - crates/nessa-conversation/src/application/service/sending/submit.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
-  - crates/nessa-conversation/src/infrastructure/store.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
-  - crates/nessa-protocol/src/conversation/view.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
+  - crates/nessa-session-view/src/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
 sourceRevision: "70831383453c5c2f25594bd2e0dbb9f3bb992f4e"

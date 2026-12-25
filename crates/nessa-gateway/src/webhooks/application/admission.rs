@@ -9,7 +9,7 @@ use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessSnapshot, Clock,
 };
 use nessa_auth::domain::Resource;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_webhooks::application::Target;
 use std::sync::{Mutex, PoisonError};
 

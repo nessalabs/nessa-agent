@@ -7,6 +7,7 @@
  * every mutation strictly to its owning gateway without cross-gateway fallback
  * (G2, G9).
  */
+import type { ChatFate } from "../../model/session-lifecycle"
 import { joinProjects, type JoinContext } from "../../model/project-join"
 import {
   LOCAL_GATEWAY_ID,
@@ -338,8 +339,6 @@ export function multiGatewaySource(
     },
 
     async send(message: OutgoingMessage): Promise<void> {
-      // A brand-new draft uses a local UUID for `sessionId`, so route by
-      // `start.channelId` when starting a session in a remote channel.
       const routingId = message.start ? message.start.channelId : message.sessionId
       const { gateway } = await reachable(routingId).catch((error: unknown) =>
         WorkspaceSourceError.beforeAnswerSubmission(error, message.expectedAskId),
@@ -399,6 +398,12 @@ export function multiGatewaySource(
     retryReview(sessionId: string, approvalId: string): void {
       const { gatewayId, rawId } = parseQualifiedId(sessionId)
       backing.entry(gatewayId)?.workspace.retryReview?.(rawId, approvalId)
+    },
+
+    async chatFate(sessionId: string): Promise<ChatFate> {
+      const { gateway, rawId } = resolveOwner(sessionId)
+      if (!gateway.workspace.chatFate) throw new WorkspaceSourceError("not-supported")
+      return gateway.workspace.chatFate(rawId)
     },
 
     async loadEarlier(sessionId: string, wanted: readonly number[]): Promise<boolean> {

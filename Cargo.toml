@@ -1,14 +1,9 @@
 [workspace]
 resolver = "2"
-members = [
-  "crates/nessa-vault","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-routing-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-auth-core", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-projection", "crates/nessa-projection-core", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-mcp-auth-core", "crates/nessa-webhooks", "crates/nessa-device-pairing", "crates/nessa-ssh-forward", "crates/nessa-https-archives",
-    "crates/nessa-placement",
-    "crates/nessa-enterprise",
-    "crates/nessa-enterprise-core",
-    "crates/nessa-backup", "crates/nessa-browser-contracts", "crates/nessa-app-package", "crates/nessa-desktop-notices", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-conversation-core", "crates/nessa-issues", "crates/nessa-issues-core", "crates/nessa-github-provider", "crates/nessa-changes", "crates/nessa-gateway", "crates/nessa-terminal-helper", "crates/nessa-host-core", "crates/nessa-host-pattern", "crates/nessa-browser-policy", "crates/nessa-browser-policy-core", "crates/nessa-deployment", "crates/nessa-deployment-core", "crates/nessa-agent-launch", "crates/nessa-sandbox", "crates/nessa-sandbox-core", "crates/nessa-aws-setup", "crates/nessa-compute", "crates/nessa-lambda-client", "crates/nessa-aws", "crates/nessa-kms-aws", "crates/nessa-cognito-aws", "crates/nessa-sandbox-runner", "crates/nessa-postgres", "crates/nessa-sql", "crates/nessa-eval-control", "crates/nessa-secrets", "crates/nessa-model-egress", "crates/nessa-egress-core", "crates/nessa-policy-table", "crates/nessa-catalog", "crates/nessa-catalog-core", "crates/nessa-apps-core", "crates/nessa-login-shell", "src-tauri"]
+members = ["crates/*", "src-tauri"]
 
 [workspace.dependencies]
-nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "5ad46a93c650e5fc20f18e2f728b3f38ab6542a2", default-features = false, features = ["transport"] }
+nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "387b655079325f44810788bd7fb64bc0e12e4f48", default-features = false, features = ["transport"] }
 
 [workspace.package]
 version = "0.1.0"

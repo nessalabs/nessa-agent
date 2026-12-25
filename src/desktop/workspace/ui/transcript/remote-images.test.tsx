@@ -10,6 +10,7 @@ import { ClockProvider } from "../../../../clock"
 import { GithubMarkdown } from "../../../github-issues/ui/github-activity"
 import { IssueMarkdown } from "../../../issues/ui/issue-markdown"
 import { mergeArtifact } from "../../model/artifact-merge"
+import { artifactIn } from "../../model/artifacts"
 import type { ArtifactSource } from "../../application/ports"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -86,15 +87,18 @@ const planFile = {
   version: 1,
   name: "plan.md",
   digest: "d",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   size: 1,
 } as unknown as FilePart
+
+const planKey = artifactIn("a", "plan")
 
 const artifacts = {
   newest: async () => ({
     version: versionOfFile(planFile),
     edits: [],
     change: 1,
+    editable: true,
   }),
   comments: () => Promise.reject(new Error("not kept")),
 } as Partial<ArtifactSource> as ArtifactSource
@@ -117,8 +121,8 @@ const artifact = (text: string) => (
       save={async () => "saved" as never}
     >
       <ArtifactDocument
-        sessionId="a"
-        artifactId="plan"
+        artifact={planKey}
+        chat="a"
         file={planFile}
         choices={firstArtifactChoices}
         onChoices={() => {}}
@@ -129,7 +133,7 @@ const artifact = (text: string) => (
   </Provider>
 )
 
-const outputFile = { ...planFile, name: "notes.mdx", mimeType: "" } as FilePart
+const outputFile = { ...planFile, name: "notes.mdx", mediaType: "" } as FilePart
 const outputKey = publishedKeys([outputFile])[0]?.key ?? ""
 
 const outputsStore = () => {
@@ -195,7 +199,7 @@ const hosts: Record<string, { images: number; node: () => ReactNode }> = {
         file={
           {
             name: "plan.md",
-            mimeType: "text/markdown",
+            mediaType: "text/markdown",
             bytes: new TextEncoder().encode(said),
           } as never
         }

@@ -162,7 +162,7 @@ impl Gateway for Minting {
     ) -> Result<serde_json::Value, GatewayCallError> {
         assert_eq!(
             (method, params),
-            ("browser.loginCode", serde_json::json!({}))
+            ("credentials.createLoginCode", serde_json::json!({}))
         );
         Ok(self.0.clone())
     }

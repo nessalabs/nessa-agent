@@ -44,23 +44,23 @@ obtain the exact artifact, compile with Cargo JSON output (this compiles without
 running the cleanup tests on the host):
 
 ```bash
-cargo test -p nessa-sdk --lib --no-run --message-format=json > /tmp/sdk-artifacts.jsonl
+cargo test -p nessa-acp --lib --no-run --message-format=json > /tmp/acp-artifacts.jsonl
 ```
 
-Read the `compiler-artifact` whose `target.name` is `nessa_sdk`, `target.kind`
+Read the `compiler-artifact` whose `target.name` is `nessa_acp`, `target.kind`
 contains `lib`, `profile.test` is true and `executable` is non-null. Pass that
 exact `executable` value, and the absolute crate directory used for this compile.
 The fixture uses embedded `CARGO_MANIFEST_DIR`; that directory must match the
 binary, even if its source is in another worktree. The harness mounts its fixture
 folder read-only at that exact path. It mounts the binary read-only at
-`/probe/nessa-sdk-tests`. The image must support that binary's architecture and
+`/probe/nessa-acp-tests`. The image must support that binary's architecture and
 shared libraries (`libgcc_s`, `libm`, `libc` and the loader).
 
 ```bash
 node --test scripts/process-cleanup/*.test.mjs
 node scripts/process-cleanup/check-container.mjs \
-  /absolute/path/to/exact/nessa_sdk-library-test \
-  /absolute/compiled/crates/nessa-sdk \
+  /absolute/path/to/exact/nessa_acp-library-test \
+  /absolute/compiled/crates/nessa-acp \
   nessa-process-cleanup:630 /tmp/nessa-cleanup-evidence
 ```
 

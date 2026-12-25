@@ -1,19 +1,16 @@
-import { NessaRpcError, issueBounds } from "@nessa/client"
+import { Refusal, following, issueBounds } from "@nessa/client/internal"
 import type {
   Issue,
   IssueCard,
-  IssueChangesFrame,
-  IssueCursor,
   IssueEntry,
-  IssueReadGithubResult,
+  IssuesFollowed,
+  IssuesGetGithubResult,
   IssueSourceResult,
-} from "@nessa/client"
-import type {
-  IssueFeed,
-  IssueFeedEvents,
-  IssuesGateway,
-  StartLead,
-} from "../../application/ports"
+  FollowHeard,
+  FollowLink,
+  LinkHeard,
+} from "@nessa/client/internal"
+import type { IssuesGateway, StartLead } from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
 import { isEveryProject } from "../../model/feed-key"
 import { sampleGithubRead } from "./sample-github"
@@ -24,20 +21,23 @@ interface Stored {
 }
 
 interface Live {
-  id: string
-  projectId: string
-  every: boolean
-  cursor: number
-  events: IssueFeedEvents
-  incarnation: string
-  closed: boolean
+  readonly projectId: string
+  readonly every: boolean
+  readonly closedSince: number
+  readonly heard: FollowHeard<IssuesFollowed, Error>
+  place?: Place
   told?: string
-  hidden: Set<string>
+}
+
+interface Place {
+  readonly history: string
+  readonly seq: number
 }
 
 export interface InMemoryIssuesOptions {
   readonly latencyMs?: number
   readonly after?: (ms: number, run: () => void) => void
+  readonly pause?: (ms: number, run: () => void) => () => void
   readonly now?: () => number
 }
 
@@ -64,6 +64,11 @@ export interface InMemoryIssues extends IssuesGateway {
   issues(projectId: string): readonly Issue[]
 }
 
+const refused = (code: string, message: string, method = "issue") =>
+  new Refusal(method, code, "no", { message, listed: true })
+
+const notYours = () => refused("not_allowed", "not yours", "follow")
+
 const textBytes = (text: string) => new TextEncoder().encode(text).length
 
 const repositories = [
@@ -71,23 +76,24 @@ const repositories = [
   { id: 102, fullName: "nessalabs/gateway", private: true, archived: false },
 ]
 
-export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIssues {
-  const latency = options.latencyMs ?? 0
+export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIssues {
+  const latency = settings.latencyMs ?? 0
   const later =
-    options.after ??
+    settings.after ??
     ((ms: number, run: () => void) => {
       if (ms === 0) queueMicrotask(run)
       else setTimeout(run, ms)
     })
-  const now = options.now ?? (() => 1_700_000_000_000)
+  const now = settings.now ?? (() => 1_700_000_000_000)
   let incarnation = 1
   let seq = 0
   let numbers = 0
-  let subscriptions = 0
   let entries = 0
-  let held: (() => void)[] | undefined
+  let held: { run(): void; lose(): void }[] | undefined
   const store = new Map<string, Stored>()
-  const live = new Map<string, Live>()
+  const live = new Set<Live>()
+  const watching = new Set<LinkHeard<Error>>()
+  const githubMarks = new Map<string, { projectId: string; mark: number }>()
   const revoked = new Set<string>()
   const calls: string[] = []
   let started = 0
@@ -95,7 +101,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     started += 1
     return `started-${start?.agent ?? "default"}-${started}`
   }
-  const githubHeld = new Map<string, IssueReadGithubResult>()
+  const githubHeld = new Map<string, IssuesGetGithubResult>()
   let githubRefusal: string | null = null
   const sources = new Map<
     string,
@@ -114,26 +120,28 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       },
       sync: {
         state: held.kind === "github" ? "idle" : "off",
-        sourceVersion: held.version,
+        sourceRevision: held.version,
       },
     }
   }
 
-  const inc = () => `inc-${incarnation}`
-  const deliver = (run: () => void) => {
+  const deliver = (run: () => void, lose: () => void = () => undefined) => {
     const go = () => later(latency, run)
-    if (held) held.push(go)
+    if (held) held.push({ run: go, lose })
     else go()
   }
   const answer = <T>(make: () => T): Promise<T> =>
     new Promise((resolve, reject) =>
-      deliver(() => {
-        try {
-          resolve(make())
-        } catch (error) {
-          reject(error)
-        }
-      }),
+      deliver(
+        () => {
+          try {
+            resolve(make())
+          } catch (error) {
+            reject(error)
+          }
+        },
+        () => reject(new Error("The connection was lost")),
+      ),
     )
 
   function tally(issueId: string) {
@@ -160,7 +168,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       descriptionBytes: textBytes(description),
       helperCount: fields.helpers.length,
       entryCount: stored.entries.length,
-      lastEntryAt: stored.entries.at(-1)?.at ?? 0,
+      lastEntryAtMs: stored.entries.at(-1)?.atMs ?? 0,
     } as IssueCard
   }
 
@@ -169,7 +177,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       ...stored.issue,
       ...tally(stored.issue.issueId),
       entryCount: stored.entries.length,
-      lastEntryAt: stored.entries.at(-1)?.at ?? 0,
+      lastEntryAtMs: stored.entries.at(-1)?.atMs ?? 0,
     } as Issue
   }
 
@@ -178,12 +186,11 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     if (byId) return byId
     for (const stored of store.values())
       if (String(stored.issue.number) === issue) return stored
-    throw new NessaRpcError("issue_not_found", "no such issue")
+    throw refused("issue_not_found", "no such issue")
   }
 
   function check(projectId: string) {
-    if (revoked.has(projectId))
-      throw new NessaRpcError("issue_not_permitted", "not yours")
+    if (revoked.has(projectId)) throw refused("not_allowed", "not yours")
   }
 
   const seen = new Map<string, { readonly parentId?: string; readonly done: boolean }>()
@@ -195,11 +202,15 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     parent.issue = { ...parent.issue, changeSeq: seq }
   }
 
-  function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "at">) {
+  function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "atMs">) {
     seq += 1
-    stored.issue = { ...stored.issue, changeSeq: seq, updatedAt: now() }
+    stored.issue = { ...stored.issue, changeSeq: seq, updatedAtMs: now() }
     if (entry)
-      stored.entries.push({ ...entry, entryId: `e${++entries}`, at: now() } as IssueEntry)
+      stored.entries.push({
+        ...entry,
+        entryId: `e${++entries}`,
+        atMs: now(),
+      } as IssueEntry)
     const after = {
       parentId: stored.issue.parentId,
       done: stored.issue.status === "done",
@@ -215,58 +226,80 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   }
 
   function wake(projectId: string) {
-    for (const sub of live.values()) {
-      if ((!sub.every && sub.projectId !== projectId) || sub.closed) continue
-      deliver(() => send(sub))
-    }
+    for (const sub of live)
+      if (sub.every || sub.projectId === projectId) deliver(() => send(sub))
   }
 
   const follows = (sub: Live, projectId: string) =>
     sub.every ? !revoked.has(projectId) : projectId === sub.projectId
 
-  function send(sub: Live) {
-    if (sub.closed || sub.incarnation !== inc()) return
-    for (const s of store.values())
-      if (s.issue.changeSeq > sub.cursor && !follows(sub, s.issue.projectId))
-        sub.hidden.add(s.issue.projectId)
-    const past = [...store.values()]
-      .filter((s) => follows(sub, s.issue.projectId) && s.issue.changeSeq > sub.cursor)
-      .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
-      .slice(0, 64)
-    const last = past.at(-1)
-    if (last) {
-      const frame: IssueChangesFrame = {
-        after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
-        cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
-        issues: past.map(card),
-      }
-      sub.cursor = frame.cursor.changeSeq
-      sub.events.changes(frame)
-    }
-    if (sub.every) sendCounts(sub)
-  }
+  const history = (sub: Live) =>
+    [incarnation, ...(sub.every ? [...revoked].sort() : [])].join(" ")
 
-  function sendCounts(sub: Live) {
+  const closed = (issue: Issue) => issue.status === "done" || issue.status === "canceled"
+
+  function factsOf(sub: Live): IssuesFollowed[] {
+    if (!sub.every) {
+      const reads = [...githubMarks]
+        .filter(([, { projectId }]) => projectId === sub.projectId)
+        .map(([issueId, { mark }]) => ({ issueId, mark }))
+      return [{ source: sourceResult(sub.projectId) }, { github: { reads } }]
+    }
     const open = new Map<string, number>()
     for (const { issue } of store.values()) {
       if (!follows(sub, issue.projectId)) continue
-      const closed = issue.status === "done" || issue.status === "canceled"
-      open.set(issue.projectId, (open.get(issue.projectId) ?? 0) + (closed ? 0 : 1))
+      open.set(
+        issue.projectId,
+        (open.get(issue.projectId) ?? 0) + (closed(issue) ? 0 : 1),
+      )
     }
     const projects = [...open]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([projectId, count]) => ({ projectId, open: count }))
-    const told = JSON.stringify(projects)
-    if (sub.told === told) return
-    sub.told = told
-    sub.events.counts?.({ projects })
+    return [{ counts: { projects } }]
   }
 
-  function end(sub: Live, end: Parameters<IssueFeedEvents["ended"]>[0]) {
-    if (sub.closed) return
-    sub.closed = true
-    live.delete(sub.id)
-    sub.events.ended(end)
+  function send(sub: Live, first = false) {
+    if (!live.has(sub)) return
+    const now = history(sub)
+    const whole = sub.place?.history !== now || sub.place.seq > seq
+    const from = whole ? 0 : (sub.place?.seq ?? 0)
+    const changes: IssuesFollowed[] = [...store.values()]
+      .filter(({ issue }) => follows(sub, issue.projectId) && issue.changeSeq > from)
+      .filter(
+        ({ issue }) => !whole || !closed(issue) || issue.updatedAtMs >= sub.closedSince,
+      )
+      .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
+      .map((stored) => ({ issue: card(stored) }))
+    sub.place = { history: now, seq }
+    const place = JSON.stringify(sub.place)
+    const facts = factsOf(sub)
+    const told = JSON.stringify(facts)
+    if (whole || told !== sub.told) changes.push(...facts)
+    sub.told = told
+    if (changes.length === 0) {
+      if (first || whole) sub.heard.part({ place, whole, more: false })
+      return
+    }
+    changes.forEach((change, at) =>
+      sub.heard.part({
+        change,
+        ...(at === changes.length - 1 ? { place } : {}),
+        whole: whole && at === 0,
+        more: at < changes.length - 1,
+      }),
+    )
+  }
+
+  function lose() {
+    live.clear()
+    const waiting = held ?? []
+    held = undefined
+    for (const each of waiting) each.lose()
+    for (const heard of watching) heard.connected(false)
+    deliver(() => {
+      for (const heard of watching) heard.connected(true)
+    })
   }
 
   function write(
@@ -276,15 +309,15 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   ): Issue {
     const stored = find(issue)
     check(stored.issue.projectId)
-    if (stored.issue.version !== version) throw new NessaRpcError("issue_stale", "stale")
+    if (stored.issue.revision !== version) throw refused("revision_moved", "stale")
     change(stored)
-    stored.issue = { ...stored.issue, version: stored.issue.version + 1 }
+    stored.issue = { ...stored.issue, revision: stored.issue.revision + 1 }
     return full(stored)
   }
 
   function text(value: string, max: number): string {
     if (value.length === 0 || value !== gatewayText(value) || utf8Bytes(value) > max)
-      throw new NessaRpcError("invalid_request", "text the gateway does not take")
+      throw refused("invalid_request", "text the gateway does not take")
     return value
   }
 
@@ -309,14 +342,14 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           labels: [],
           external: [],
           createdBy: { kind: "person", id: "owner" },
-          createdAt: now(),
-          version: 1,
+          createdAtMs: now(),
+          revision: 1,
           helpers: [],
           childCount: 0,
           ...fields,
           issueId,
           changeSeq: 0,
-          updatedAt: now(),
+          updatedAtMs: now(),
         } as Issue,
         entries: [],
       }
@@ -325,7 +358,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         author: stored.issue.createdBy,
         kind: "event",
         event: { change: "opened" },
-      } as Omit<IssueEntry, "entryId" | "at">)
+      } as Omit<IssueEntry, "entryId" | "atMs">)
       return full(stored)
     },
 
@@ -334,25 +367,25 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       const { comment, question, ...fields } = change
       stored.issue = { ...stored.issue, ...fields }
       if (Object.keys(fields).length > 0)
-        stored.issue = { ...stored.issue, version: stored.issue.version + 1 }
-      const threadId = stored.issue.lead?.threadId ?? "thread"
+        stored.issue = { ...stored.issue, revision: stored.issue.revision + 1 }
+      const threadId = stored.issue.lead?.sessionId ?? "thread"
       stamp(
         stored,
         question !== undefined
           ? ({
-              author: { kind: "thread", id: threadId },
+              author: { kind: "session", id: threadId },
               kind: "comment",
               body: question.body,
               intent: "question",
-              decision: { threadId, decisionId: question.decisionId },
-            } as Omit<IssueEntry, "entryId" | "at">)
+              decision: { sessionId: threadId, decisionId: question.decisionId },
+            } as Omit<IssueEntry, "entryId" | "atMs">)
           : comment === undefined
             ? undefined
             : ({
-                author: { kind: "thread", id: threadId },
+                author: { kind: "session", id: threadId },
                 kind: "comment",
                 body: comment,
-              } as Omit<IssueEntry, "entryId" | "at">),
+              } as Omit<IssueEntry, "entryId" | "atMs">),
       )
       return full(stored)
     },
@@ -361,40 +394,42 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       seq += 1
     },
 
-    drop() {
-      for (const sub of [...live.values()]) end(sub, { reason: "disconnected" })
-      held = undefined
-    },
+    drop: lose,
 
     lag(projectId) {
-      for (const sub of [...live.values()])
-        if (sub.projectId === projectId) end(sub, { reason: "lagging" })
+      for (const sub of live) {
+        if (sub.projectId !== projectId) continue
+        live.delete(sub)
+        sub.heard.ended({ again: true })
+      }
     },
 
     restore(keep = () => true) {
       incarnation += 1
       seq = 0
-      for (const [id, stored] of [...store]) {
+      for (const [id, stored] of store) {
         if (!keep(stored.issue)) store.delete(id)
         else {
           seq += 1
-          stored.issue = { ...stored.issue, changeSeq: seq, version: 1 }
+          stored.issue = { ...stored.issue, changeSeq: seq, revision: 1 }
         }
       }
-      for (const sub of [...live.values()]) end(sub, { reason: "disconnected" })
+      lose()
     },
 
     grant(projectId) {
       revoked.delete(projectId)
-      for (const sub of [...live.values()])
-        if (sub.every && sub.hidden.has(projectId)) end(sub, { reason: "source_closed" })
+      wake(projectId)
     },
 
     revoke(projectId) {
       revoked.add(projectId)
-      for (const sub of [...live.values()])
-        if (sub.projectId === projectId)
-          end(sub, { reason: "refused", code: "issue_not_permitted" })
+      for (const sub of live) {
+        if (sub.projectId !== projectId) continue
+        live.delete(sub)
+        const refusal = notYours()
+        sub.heard.ended({ again: false, refusal })
+      }
       wake(projectId)
     },
 
@@ -405,80 +440,65 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     release() {
       const waiting = held ?? []
       held = undefined
-      for (const go of waiting) go()
+      for (const each of waiting) each.run()
     },
 
-    follow(projectId, events, { after }) {
-      calls.push("subscribe")
-      return answer((): IssueFeed => {
-        const every = isEveryProject(projectId)
-        if (!every) check(projectId)
-        const resumed =
-          !every &&
-          after !== undefined &&
-          after.incarnation === inc() &&
-          after.changeSeq <= seq
-        const sub: Live = {
-          id: String(++subscriptions),
-          projectId,
-          every,
-          cursor: resumed ? after.changeSeq : seq,
-          events,
-          incarnation: inc(),
-          closed: false,
-          hidden: new Set(revoked),
-        }
-        live.set(sub.id, sub)
-        const head: IssueCursor = { incarnation: inc(), changeSeq: seq }
-        deliver(() => send(sub))
-        return {
-          id: sub.id,
-          head,
-          resumed,
-          close: async () => {
-            sub.closed = true
-            live.delete(sub.id)
-          },
-        }
-      })
+    follow(projectId, { closedSince, ...options }) {
+      if (!Number.isSafeInteger(closedSince))
+        throw refused("invalid_request", "closedSince is whole milliseconds")
+      const opened = new Map<number, Live>()
+      const every = isEveryProject(projectId)
+      const link: FollowLink<IssuesFollowed, Error> = {
+        watch(heard) {
+          watching.add(heard)
+          heard.connected(true)
+          return () => watching.delete(heard)
+        },
+        open(open, after, heard) {
+          calls.push("follow")
+          const sub: Live = {
+            projectId,
+            every,
+            closedSince,
+            heard,
+            ...(after === undefined ? {} : { place: JSON.parse(after) as Place }),
+          }
+          opened.set(open, sub)
+          live.add(sub)
+          deliver(() => {
+            if (!live.has(sub)) return
+            if (every || !revoked.has(projectId)) return send(sub, true)
+            live.delete(sub)
+            const refusal = notYours()
+            heard.ended({ again: false, refusal })
+          })
+        },
+        stop(open) {
+          const sub = opened.get(open)
+          if (sub) live.delete(sub)
+        },
+      }
+      const pause = (ms: number, run: () => void) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
+      }
+      return following(link, { after: settings.pause ?? pause, chance: () => 1 }, options)
     },
 
-    page(subscriptionId, { cursor, closedSince, parent }) {
-      calls.push("page")
+    children(parent, cursor = 0) {
+      calls.push("children")
       return answer(() => {
-        const sub = live.get(subscriptionId)
-        if (!sub) throw new NessaRpcError("unknown_subscription", "ended")
-        if (!sub.every) check(sub.projectId)
-        if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
-          throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
-        if (parent !== undefined && closedSince !== undefined)
-          throw new NessaRpcError("invalid_request", "parent is not with closedSince")
-        const parentProject =
-          parent === undefined ? undefined : store.get(parent)?.issue.projectId
-        if (
-          parent !== undefined &&
-          (parentProject === undefined || !follows(sub, parentProject))
-        )
-          throw new NessaRpcError("issue_not_found", "no such issue")
-        const from = cursor?.number ?? 0
+        const project = store.get(parent)?.issue.projectId
+        if (project === undefined || revoked.has(project))
+          throw refused("issue_not_found", "no such issue")
         const all = [...store.values()]
-          .filter(
-            (s) =>
-              follows(sub, s.issue.projectId) &&
-              s.issue.number > from &&
-              (parent === undefined || s.issue.parentId === parent) &&
-              (parent !== undefined ||
-                closedSince === undefined ||
-                (s.issue.status !== "done" && s.issue.status !== "canceled") ||
-                s.issue.updatedAt >= closedSince),
-          )
+          .filter(({ issue }) => issue.parentId === parent && issue.number > cursor)
           .sort((a, b) => a.issue.number - b.issue.number)
         const issues = all.slice(0, 256).map(card)
-        const complete = all.length <= 256
         const last = issues.at(-1)
-        return complete || !last
-          ? { issues, complete: true }
-          : { issues, complete, cursor: { number: last.number } }
+        return all.length <= 256 || !last
+          ? { items: issues, complete: true }
+          : { items: issues, complete: false, next: { number: last.number } }
       })
     },
 
@@ -495,7 +515,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       })
     },
 
-    readText({ issue, entryId }) {
+    readText({ issueId: issue, entryId }) {
       return answer(() => {
         const stored = find(issue)
         const entry =
@@ -518,13 +538,13 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
             params.description === undefined
               ? ""
               : text(params.description, issueBounds.textBytes),
-          ...(params.parent ? { parentId: params.parent } : {}),
-          ...(params.leadThreadId || params.startLead
+          ...(params.parentIssueId ? { parentId: params.parentIssueId } : {}),
+          ...(params.leadSessionId || params.startLead
             ? {
                 status: "working",
                 lead: {
-                  threadId: params.leadThreadId ?? startedThread(params.startLead),
-                  startedAt: now(),
+                  sessionId: params.leadSessionId ?? startedThread(params.startLead),
+                  startedAtMs: now(),
                 },
               }
             : {}),
@@ -532,7 +552,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       })
     },
 
-    setStatus({ issue, version, action }) {
+    setStatus({ issueId: issue, ifRevision: version, action }) {
       calls.push(`setStatus:${action}`)
       return answer(() =>
         write(issue, version, (stored) => {
@@ -553,7 +573,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
             ((action === "close" || action === "cancel") &&
               from !== "done" &&
               from !== "canceled")
-          if (!legal) throw new NessaRpcError("issue_status_move", "no such move")
+          if (!legal) throw refused("issue_status_move", "no such move")
           stored.issue = { ...stored.issue, status: to }
           if (to === "done" || to === "canceled") {
             const { lead: _lead, ...rest } = stored.issue
@@ -563,25 +583,25 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
             author: { kind: "person", id: "owner" },
             kind: "event",
             event: { change: "statusChanged", from, to },
-          } as Omit<IssueEntry, "entryId" | "at">)
+          } as Omit<IssueEntry, "entryId" | "atMs">)
         }),
       )
     },
 
-    handOff({ issue, version, threadId: named, startLead }) {
+    handOff({ issueId: issue, ifRevision: version, sessionId: named, startLead }) {
       const threadId = startLead ? startedThread(startLead) : (named ?? null)
       calls.push(`handOff:${startLead ? "new" : (threadId ?? "back")}`)
       return answer(() =>
         write(issue, version, (stored) => {
           if (threadId === null) {
-            if (!stored.issue.lead) throw new NessaRpcError("issue_not_there", "no lead")
+            if (!stored.issue.lead) throw refused("not_linked", "no lead")
             const { lead: _lead, ...rest } = stored.issue
             stored.issue = { ...rest, status: "todo" } as Issue
           } else {
             stored.issue = {
               ...stored.issue,
               status: "working",
-              lead: { threadId, startedAt: now() },
+              lead: { sessionId: threadId, startedAtMs: now() },
             }
           }
           stamp(stored, {
@@ -589,14 +609,14 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
             kind: "event",
             event: {
               change: threadId ? "handedTo" : "leadRemoved",
-              threadId: threadId ?? undefined,
+              sessionId: threadId ?? undefined,
             },
-          } as Omit<IssueEntry, "entryId" | "at">)
+          } as Omit<IssueEntry, "entryId" | "atMs">)
         }),
       )
     },
 
-    comment({ issue, body }) {
+    comment({ issueId: issue, body }) {
       calls.push("comment")
       return answer(() => {
         const stored = find(issue)
@@ -605,31 +625,26 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           author: { kind: "person", id: "owner" },
           kind: "comment",
           body: text(body, issueBounds.textBytes),
-        } as Omit<IssueEntry, "entryId" | "at">)
+        } as Omit<IssueEntry, "entryId" | "atMs">)
         const entry = stored.entries.at(-1)
         if (!entry) throw new Error("the comment was not kept")
-        return { entryId: entry.entryId, issueId: stored.issue.issueId, at: entry.at }
+        return { entryId: entry.entryId, issueId: stored.issue.issueId, atMs: entry.atMs }
       })
     },
 
-    readSource(projectId) {
-      calls.push("readSource")
-      return answer(() => sourceResult(projectId))
-    },
-
-    setSource({ project: projectId, source, sourceVersion }) {
+    setSource({ project: projectId, source, ifSourceRevision: sourceVersion }) {
       calls.push(`setSource:${source.kind}`)
       return answer(() => {
         const held = sourceOf(projectId)
         if (sourceVersion !== undefined && sourceVersion !== held.version)
-          throw new NessaRpcError("issue_source_stale", "the source changed")
+          throw refused("revision_moved", "the source changed")
         if (source.kind === "provider")
-          throw new NessaRpcError("issue_not_permitted", "no configured provider")
+          throw refused("not_allowed", "no configured provider")
         if (
           source.kind === "github" &&
           !repositories.some((r) => r.fullName === source.repository)
         )
-          throw new NessaRpcError("issue_source_not_found", "no such repository")
+          throw refused("issue_source_not_found", "no such repository")
         sources.set(projectId, {
           kind: source.kind,
           ...(source.kind === "github" && source.repository
@@ -638,11 +653,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           version: held.version + 1,
         })
         const result = sourceResult(projectId)
-        for (const sub of live.values()) {
-          if (sub.projectId !== projectId || sub.closed) continue
-          const { projectId: _p, ...frame } = result
-          deliver(() => sub.events.sourceChanged?.({ projectId, ...frame }))
-        }
+        wake(projectId)
         return result
       })
     },
@@ -650,7 +661,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     repositories() {
       calls.push("repositories")
       return answer(() => ({
-        repositories: [...repositories],
+        items: [...repositories],
         complete: true,
         installUrl: "https://github.com/apps/nessa/installations/new",
       }))
@@ -663,7 +674,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     readGithub(issue, refresh) {
       calls.push(`readGithub:${refresh}`)
       return answer(() => {
-        if (githubRefusal) throw new NessaRpcError(githubRefusal, "refused")
+        if (githubRefusal) throw refused(githubRefusal, "refused")
         const stored = find(issue)
         check(stored.issue.projectId)
         const id = stored.issue.issueId
@@ -679,10 +690,10 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     githubRead(issueId) {
       const stored = find(issueId)
       githubHeld.delete(stored.issue.issueId)
-      for (const sub of live.values()) {
-        if (sub.projectId !== stored.issue.projectId || sub.closed) continue
-        deliver(() => sub.events.githubChanged?.({ issueId: stored.issue.issueId }))
-      }
+      const { issueId: id, projectId } = stored.issue
+      const mark = (githubMarks.get(id)?.mark ?? 0) + 1
+      githubMarks.set(id, { projectId, mark })
+      wake(projectId)
     },
 
     githubRefuse(code) {

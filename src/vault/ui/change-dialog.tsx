@@ -1,55 +1,74 @@
-import { useId, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Button } from "@nessa-ui/react/button"
-import { Input } from "@nessa-ui/react/input"
-import contract from "../../../protocol/defaults/vault-contract.json"
 import type { VaultChangeView } from "../application/change-controller"
+import type { VaultSource } from "../application/ports"
+import { NewPasswordHint, Refusals } from "./dialog"
 import { vaultFailureCopy } from "./failure-copy"
+import {
+  fewestCharacters,
+  fits,
+  NewPasswordFields,
+  useNewPassword,
+} from "./password-fields"
+import {
+  codeStepAbout,
+  codeStepBusy,
+  codeStepTitle,
+  RecoveryCodeSteps,
+  useRecoveryCode,
+} from "./recovery-code"
 import "./vault.css"
-/** New input lives only in this mounted form and is cleared before dispatch. */
+
 export function VaultChangeDialog({
   view,
+  source,
   container,
   onSubmit,
   onClose,
   onUnlock,
 }: {
   view: Exclude<VaultChangeView, { kind: "closed" }>
+  source: VaultSource
   container: HTMLElement | null
   onSubmit: (passphrase: string) => Promise<void>
   onClose: () => void
   onUnlock: () => void
 }) {
   const id = useId()
-  const [passphrase, setPassphrase] = useState("")
-  const [confirmation, setConfirmation] = useState("")
-  const [mismatch, setMismatch] = useState(false)
+  const fields = useNewPassword()
+  const shortPassword = useShortPassword(source)
+  const held = useRef<string>(undefined)
   const busy = view.kind === "form" && view.busy
+  const needsCode = view.kind === "form" && view.needsCode === true
+  useEffect(() => {
+    if (!needsCode && !busy) held.current = undefined
+  }, [needsCode, busy])
+  const { step, steps } = useRecoveryCode(source, needsCode, () => {
+    if (held.current !== undefined) void onSubmit(held.current)
+  })
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (view.kind !== "form" || busy) return
-    if (passphrase !== confirmation) {
-      setMismatch(true)
-      return
-    }
-    const input = passphrase
-    setPassphrase("")
-    setConfirmation("")
-    setMismatch(false)
-    void onSubmit(input)
+    if (view.kind !== "form" || busy || !fields.matches()) return
+    const { password } = fields.typed
+    fields.clear()
+    held.current = password
+    void onSubmit(password)
   }
   return (
     <Dialog
       container={container}
       open
-      title="Change vault passphrase"
-      description="This locks the vault. Unlock it again after."
+      title={needsCode ? codeStepTitle(step) : "Change vault password"}
+      description={
+        needsCode
+          ? codeStepAbout(step)
+          : view.kind === "form"
+            ? "This locks the vault. Unlock it again after."
+            : undefined
+      }
       onOpenChange={(open) => {
-        if (!open && !busy) {
-          setPassphrase("")
-          setConfirmation("")
-          onClose()
-        }
+        if (!open && !busy && !codeStepBusy(step)) onClose()
       }}
     >
       <div className="vault-dialog" data-vault-change={view.kind}>
@@ -58,7 +77,7 @@ export function VaultChangeDialog({
             <p role={view.failure ? "alert" : "status"}>
               {view.failure
                 ? vaultFailureCopy[view.failure]
-                : "Your passphrase changed. Your vault is locked; unlock with the new passphrase."}
+                : "Your password changed. Your vault is locked; unlock with the new password."}
             </p>
             <div className="vault-actions">
               <Button variant="ghost" onClick={onClose}>
@@ -67,40 +86,16 @@ export function VaultChangeDialog({
               <Button onClick={onUnlock}>Unlock vault</Button>
             </div>
           </>
+        ) : needsCode ? (
+          <RecoveryCodeSteps step={step} steps={steps} onCancel={onClose} />
         ) : (
           <form onSubmit={submit}>
-            <label htmlFor={`${id}-new`}>New passphrase</label>
-            <Input
-              id={`${id}-new`}
-              type="password"
-              autoComplete="new-password"
-              autoFocus
-              value={passphrase}
-              disabled={busy}
-              aria-describedby={`${id}-hint`}
-              onChange={(event) => {
-                setPassphrase(event.target.value)
-                setMismatch(false)
-              }}
-            />
-            <label htmlFor={`${id}-confirm`}>Confirm new passphrase</label>
-            <Input
-              id={`${id}-confirm`}
-              type="password"
-              autoComplete="new-password"
-              value={confirmation}
-              disabled={busy}
-              onChange={(event) => {
-                setConfirmation(event.target.value)
-                setMismatch(false)
-              }}
-            />
-            <p id={`${id}-hint`} className="vault-hint">
-              Use {contract.minimumSetupCharacters}+ characters. Use unique words, not
-              common passwords. Copied credentials and old backups aren’t revoked.
+            <NewPasswordFields id={id} label="New password" fields={fields} busy={busy} />
+            <NewPasswordHint id={id} shortPassword={shortPassword} />
+            <p className="vault-hint">
+              Copied credentials and old backups aren’t revoked.
             </p>
-            {mismatch ? <p role="alert">The passphrases don't match.</p> : null}
-            {view.failure ? <p role="alert">{vaultFailureCopy[view.failure]}</p> : null}
+            <Refusals mismatch={fields.mismatch} failure={view.failure} />
             <div className="vault-actions">
               <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
                 Cancel
@@ -108,13 +103,10 @@ export function VaultChangeDialog({
               <Button
                 type="submit"
                 disabled={
-                  busy ||
-                  Array.from(passphrase).length < contract.minimumSetupCharacters ||
-                  new TextEncoder().encode(passphrase).length >
-                    contract.maximumPassphraseBytes
+                  busy || !fits(fields.typed.password, fewestCharacters(shortPassword))
                 }
               >
-                {busy ? "Changing…" : "Change passphrase"}
+                {busy ? "Changing…" : "Change password"}
               </Button>
             </div>
           </form>
@@ -122,4 +114,21 @@ export function VaultChangeDialog({
       </div>
     </Dialog>
   )
+}
+
+function useShortPassword(source: VaultSource): boolean {
+  const [short, setShort] = useState(false)
+  useEffect(() => {
+    let live = true
+    source.status().then(
+      (standing) => {
+        if (live) setShort(standing.shortPassword)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [source])
+  return short
 }

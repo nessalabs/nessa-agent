@@ -1,344 +1,64 @@
-import type { WorkspaceLayoutId } from "../../model/workspace-layout"
 import type { AppFeatureId } from "../../app-mode/model/app-mode"
+import { aboutPage } from "./pages/about"
+import { accountsPage } from "./pages/accounts"
+import { advancedPage } from "./pages/advanced"
+import { agentsPage } from "./pages/agents"
+import { appearancePage } from "./pages/appearance"
+import { browserPage } from "./pages/browser"
+import { chatPage } from "./pages/chat"
+import { devicesPage } from "./pages/devices"
+import { enterprisePage } from "./pages/enterprise"
+import { gatewaysPage } from "./pages/gateways"
+import { integrationsPage } from "./pages/integrations"
+import { peoplePage } from "./pages/people"
+import { pluginsPage } from "./pages/plugins"
+import { privacyPage } from "./pages/privacy"
+import { securityPage } from "./pages/security"
+import { teamsPage } from "./pages/teams"
+import { terminalPage } from "./pages/terminal"
+import { usagePage } from "./pages/usage"
+import { webhooksPage } from "./pages/webhooks"
+import { workspacePage } from "./pages/workspace"
+import {
+  settingsScopes,
+  type SettingShape,
+  type SettingsCategoryKind,
+  type SettingsGate,
+  type SettingsPageShape,
+  type SettingsScopeId,
+  type SettingsTabShape,
+} from "./settings-shape"
 
-export type SettingsCategoryKind = "device" | "workspace"
-
-export const settingsScopes = [
-  { id: "general", label: "General" },
-  { id: "agents", label: "Agents" },
-  { id: "teams", label: "Teams" },
-] as const satisfies readonly {
-  id: string
-  label: string
-  feature?: AppFeatureId
-}[]
-
-export type SettingsScopeId = (typeof settingsScopes)[number]["id"]
-
-export const settingsCategories = [
-  {
-    id: "appearance",
-    label: "Appearance",
-    scope: "general",
-    kind: "device",
-    tabs: [
-      { id: "theme", label: "Theme", keywords: "light colour color icons" },
-      { id: "header", label: "Header", keywords: "picture image scene tint greeting" },
-      { id: "motion", label: "Motion", keywords: "animation reduce movement" },
-      { id: "new-tab", label: "New tab", keywords: "recent sites history browser" },
-    ],
-  },
-  {
-    id: "workspace",
-    label: "Workspace",
-    scope: "general",
-    kind: "device",
-    tabs: [
-      { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
-      {
-        id: "sessions",
-        label: "Chats",
-        keywords: "sessions history archive conversations",
-      },
-      { id: "keyboard", label: "Keyboard", keywords: "shortcuts keys hotkeys" },
-      {
-        id: "installed-apps",
-        label: "Apps",
-        keywords: "app apps install static create review open stop uninstall remove",
-      },
-    ],
-  },
-  {
-    id: "chat",
-    label: "Chat",
-    scope: "general",
-    kind: "workspace",
-    tabs: [
-      {
-        id: "decisions",
-        label: "Decisions",
-        keywords: "ask questions choices recommended wait",
-      },
-      {
-        id: "replies",
-        label: "Replies",
-        keywords: "reply style plain coordinator custom tone how agents talk",
-      },
-    ],
-  },
-  {
-    id: "plugins",
-    label: "Plugins",
-    scope: "general",
-    kind: "workspace",
-    tabs: [
-      {
-        id: "plugins",
-        label: "Plugins",
-        keywords:
-          "plugin plugins extensions installed apps mcp servers hooks cookie helpers add",
-      },
-    ],
-  },
-  {
-    id: "terminal",
-    label: "Terminal",
-    scope: "general",
-    kind: "device",
-    feature: "terminal-settings",
-    tabs: [
-      {
-        id: "terminal-resume",
-        label: "Resume",
-        keywords: "osc 7577 restart restore reopen programs agent nvim filter",
-      },
-    ],
-  },
-  {
-    id: "browser",
-    label: "Browser",
-    scope: "general",
-    kind: "device",
-    tabs: [
-      {
-        id: "browser",
-        label: "Browser",
-        keywords: "search engine sign-in cookies download",
-      },
-    ],
-  },
-  {
-    id: "accounts",
-    label: "Accounts",
-    scope: "general",
-    kind: "workspace",
-    group: "Account",
-    tabs: [
-      {
-        id: "accounts",
-        label: "Accounts",
-        keywords: "sign in github login nessa cloud boat agent37 modal lambda gpu",
-      },
-    ],
-  },
-  {
-    id: "security",
-    label: "Security",
-    scope: "general",
-    kind: "device",
-    group: "Account",
-    tabs: [
-      {
-        id: "security",
-        label: "Security",
-        keywords: "vault passphrase password touch id biometric lock unlock",
-      },
-    ],
-  },
-  {
-    id: "devices",
-    label: "Devices",
-    scope: "general",
-    kind: "device",
-    group: "Account",
-    tabs: [
-      {
-        id: "devices",
-        label: "Linked devices",
-        keywords: "pair phone fingerprint approve revoke native",
-      },
-    ],
-  },
-  {
-    id: "privacy",
-    label: "Privacy & Permissions",
-    scope: "general",
-    kind: "device",
-    group: "Account",
-    tabs: [
-      {
-        id: "access",
-        label: "Access",
-        keywords: "permissions approval ask shield",
-      },
-      {
-        id: "native-hooks",
-        label: "Native hooks",
-        keywords: "hooks approve deny change tool call startup trust",
-      },
-    ],
-  },
-  {
-    id: "advanced",
-    label: "Advanced",
-    scope: "general",
-    kind: "device",
-    group: "App",
-    tabs: [
-      {
-        id: "mode",
-        label: "Mode",
-        keywords: "simple advanced mode features show hide composer model",
-      },
-      {
-        id: "experimental",
-        label: "Experimental",
-        keywords: "labs preview previews experiments features try",
-      },
-      {
-        id: "mock-agents",
-        label: "Mock agents",
-        keywords: "mock mocks fake test scripted launch source program restart",
-        gate: "mock-agents",
-      },
-      {
-        id: "setup",
-        gate: "setup",
-        label: "Setup",
-        keywords: "onboarding first run welcome intro tour",
-      },
-    ],
-  },
-  {
-    id: "about",
-    label: "About",
-    scope: "general",
-    kind: "device",
-    group: "App",
-    tabs: [{ id: "about", label: "About", keywords: "version acknowledgements licence" }],
-  },
-  {
-    id: "agents",
-    label: "Installed agents",
-    scope: "agents",
-    kind: "workspace",
-    tabs: [
-      {
-        id: "agents",
-        label: "Agents",
-        keywords: "cli program path version update install check runtime",
-      },
-    ],
-  },
-  {
-    id: "integrations",
-    label: "MCP servers",
-    scope: "agents",
-    kind: "workspace",
-    group: "Tools",
-    tabs: [
-      {
-        id: "integrations",
-        label: "MCP servers",
-        keywords: "mcp servers tools integrations",
-      },
-    ],
-  },
-  {
-    id: "gateways",
-    label: "Gateways",
-    scope: "agents",
-    kind: "workspace",
-    group: "Tools",
-    tabs: [
-      {
-        id: "gateways",
-        label: "Gateways",
-        keywords: "remote server cloud box devbox wss connect multi gateway ssh",
-      },
-    ],
-  },
-  {
-    id: "webhooks",
-    label: "Webhooks",
-    scope: "agents",
-    kind: "workspace",
-    group: "Tools",
-    tabs: [
-      {
-        id: "webhooks",
-        label: "Webhooks",
-        keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
-      },
-    ],
-  },
-  {
-    id: "people",
-    label: "People",
-    scope: "teams",
-    kind: "workspace",
-    group: "Organization",
-    tabs: [
-      {
-        id: "people",
-        label: "People",
-        keywords: "people members invite teammate admin directory",
-      },
-    ],
-  },
-  {
-    id: "teams",
-    label: "Teams",
-    scope: "teams",
-    kind: "workspace",
-    group: "Organization",
-    tabs: [
-      {
-        id: "teams",
-        label: "All teams",
-        keywords: "team teams group groups people members owner owns organization",
-      },
-    ],
-  },
-  {
-    id: "enterprise",
-    label: "Enterprise",
-    scope: "teams",
-    kind: "workspace",
-    group: "Organization",
-    tabs: [
-      {
-        id: "enterprise",
-        label: "Enterprise",
-        keywords: "enterprise organizations organization company companies",
-      },
-    ],
-  },
-  {
-    id: "usage",
-    label: "Usage & limits",
-    scope: "teams",
-    kind: "workspace",
-    group: "Spend",
-    gate: "usage",
-    tabs: [
-      {
-        id: "usage",
-        label: "Usage & limits",
-        keywords: "usage cost spend spent limit limits budget dollars tasks chats",
-        gate: "usage",
-      },
-    ],
-  },
-] as const satisfies readonly {
-  id: string
-  label: string
-  scope: SettingsScopeId
-  kind: SettingsCategoryKind
-  group?: string
-  feature?: AppFeatureId
-  gate?: SettingsGate
-  tabs: readonly [SettingsTabShape, ...SettingsTabShape[]]
-}[]
-
-interface SettingsTabShape {
-  id: string
-  label: string
-  keywords: string
-  gate?: SettingsGate
+export {
+  settingsScopes,
+  type SettingsCategoryKind,
+  type SettingsGate,
+  type SettingsScopeId,
 }
 
-export type SettingsGate = "usage" | "mock-agents" | "setup"
+export const settingsCategories = [
+  appearancePage,
+  workspacePage,
+  chatPage,
+  pluginsPage,
+  terminalPage,
+  browserPage,
+  accountsPage,
+  securityPage,
+  devicesPage,
+  privacyPage,
+  advancedPage,
+  aboutPage,
+  agentsPage,
+  integrationsPage,
+  gatewaysPage,
+  webhooksPage,
+  peoplePage,
+  teamsPage,
+  enterprisePage,
+  usagePage,
+] as const satisfies readonly SettingsPageShape[]
+
 export type GateOpen = (gate: SettingsGate) => boolean
 
 const everyGateOpen: GateOpen = () => true
@@ -352,334 +72,20 @@ type Category = SettingsCategory
 export type SettingsCategoryId = Category["id"]
 export type SettingsTabId = Category["tabs"][number]["id"]
 
-interface SettingShape {
-  id: string
+type Tab = Category["tabs"][number]
+export type SettingId = Tab["settings"][number]["id"]
+
+interface SettingsEntry extends SettingShape {
+  id: SettingId
   tab: SettingsTabId
-  label: string
-  detail?: string
-  keywords?: string
-  layouts?: readonly WorkspaceLayoutId[]
-  localOnly?: boolean
 }
 
-export const settingsEntries = [
-  {
-    id: "color-scheme",
-    tab: "theme",
-    label: "Light or dark",
-    keywords: "theme mode night day system",
-  },
-  {
-    id: "theme-colour",
-    tab: "theme",
-    label: "Theme",
-    keywords: "theme colour color light graphite ocean ember dusk",
-  },
-  { id: "icon-family", tab: "theme", label: "Icons", keywords: "symbols glyphs lucide" },
-  {
-    id: "tint-from-picture",
-    tab: "header",
-    label: "Tint app from header picture",
-    keywords: "colour color image palette",
-  },
-  {
-    id: "picture-in-conversations",
-    tab: "header",
-    label: "Show picture in chats",
-    keywords: "image scene sliver pane band",
-  },
-  {
-    id: "show-greeting",
-    tab: "header",
-    label: "Show greeting",
-    keywords: "hello home welcome composer",
-  },
-  {
-    id: "new-tab-recents",
-    tab: "new-tab",
-    label: "Show recent sites in new tabs",
-    keywords: "history browser visited",
-  },
-  {
-    id: "animations",
-    tab: "motion",
-    label: "Animations",
-    keywords: "reduce motion transitions",
-  },
-  {
-    id: "drifting-light",
-    tab: "motion",
-    label: "Drifting light",
-    detail: "Subtle ambient background motion.",
-    keywords: "ambient background",
-  },
-  {
-    id: "workspace-layout",
-    tab: "layout",
-    label: "Layout",
-    keywords: "columns sidebar issues board",
-  },
-  {
-    id: "show-session-list",
-    tab: "layout",
-    layouts: ["columns"],
-    label: "Show chat list",
-    keywords: "column sidebar sessions",
-  },
-  {
-    id: "cmd-click-beside",
-    tab: "layout",
-    label: "⌘-click opens beside",
-    detail: "Off replaces the focused pane.",
-    keywords: "command split pane",
-  },
-  {
-    id: "running-first",
-    tab: "sessions",
-    layouts: ["columns"],
-    label: "Keep running chats at the top",
-    keywords: "sort order",
-  },
-  {
-    id: "shortcuts",
-    tab: "keyboard",
-    label: "Shortcuts",
-    keywords: "keys hotkeys",
-  },
-  {
-    id: "auto-pick",
-    tab: "decisions",
-    label: "Easy-to-undo choices",
-    detail: "Who settles them when you have not. Projects can set their own.",
-    keywords: "autopick auto-pick recommended answer default timeout helper",
-  },
-  {
-    id: "auto-pick-after",
-    tab: "decisions",
-    label: "Pick after",
-    keywords: "wait minutes hours",
-  },
-  {
-    id: "reply-style",
-    tab: "replies",
-    label: "Reply style",
-    detail: "How agents talk in new chats.",
-    keywords: "replies plain coordinator custom tone style",
-  },
-  {
-    id: "terminal-resume",
-    tab: "terminal-resume",
-    label: "Resume programs after a restart",
-    keywords: "osc 7577 restore reopen restart",
-  },
-  {
-    id: "terminal-resume-programs",
-    tab: "terminal-resume",
-    label: "Programs",
-    keywords: "allow never rules filter name path folder flags arguments",
-  },
-  {
-    id: "terminal-resume-kept",
-    tab: "terminal-resume",
-    label: "Kept programs",
-    detail: "Closing a terminal forgets its saved program.",
-    keywords: "saved records forget",
-  },
-  {
-    id: "nessa-cloud",
-    tab: "accounts",
-    label: "Nessa Cloud",
-    detail: "Webhooks and device relay.",
-    keywords:
-      "nessa cloud account sign in google apple github email passkey webhooks relay",
-  },
-  {
-    id: "github",
-    tab: "accounts",
-    label: "GitHub",
-    detail: "Clone, push, and open PRs.",
-    keywords: "git repository sign in connect app pull requests",
-  },
-  {
-    id: "voice",
-    tab: "accounts",
-    label: "Voice",
-    detail: "Talk to agents using your OpenAI key.",
-    keywords: "voice talk speak microphone openai realtime key vault",
-    localOnly: true,
-  },
-  {
-    id: "boat",
-    tab: "accounts",
-    label: "Boat",
-    detail: "Cloud workspaces using your connected agent subscriptions.",
-    keywords: "cloud vm compute workspace sign in chatgpt subscription",
-  },
-  {
-    id: "agent37",
-    tab: "accounts",
-    label: "Agent37",
-    detail: "Cloud workspaces on your own Agent37 account.",
-    keywords: "cloud vm compute workspace key agent37 instance",
-  },
-  {
-    id: "cloud-choice",
-    tab: "accounts",
-    label: "Default cloud",
-    detail: "Used when a project doesn’t specify a cloud.",
-    keywords: "cloud vm boat agent37 default provider workspace choose",
-  },
-  {
-    id: "modal",
-    tab: "accounts",
-    label: "Modal",
-    detail: "GPU machines on your own Modal account.",
-    keywords: "gpu cluster rent machine compute token key",
-  },
-  {
-    id: "lambda",
-    tab: "accounts",
-    label: "Lambda",
-    detail: "GPU machines on your own Lambda account.",
-    keywords: "gpu cluster rent machine compute api key lambda labs",
-  },
-  {
-    id: "vault-passphrase",
-    tab: "security",
-    label: "Vault passphrase",
-    keywords: "change password security encryption unlock credentials",
-  },
-  {
-    id: "vault-touch-id",
-    tab: "security",
-    label: "Unlock with Touch ID",
-    detail: "Enable on next unlock.",
-    keywords: "fingerprint biometric touch id unlock password passphrase keychain",
-  },
-  {
-    id: "mcp-servers",
-    tab: "integrations",
-    label: "MCP servers",
-    keywords: "tools model context protocol",
-  },
-  {
-    id: "linked-devices",
-    tab: "devices",
-    label: "Linked devices",
-    keywords: "pair pairing phone fingerprint approve revoke native listener",
-  },
-  {
-    id: "gateways",
-    tab: "gateways",
-    label: "Gateways",
-    detail: "Connect remote or cloud gateways.",
-    keywords: "remote server cloud box devbox wss connect multi gateway",
-  },
-  {
-    id: "webhooks",
-    tab: "webhooks",
-    label: "Webhooks",
-    detail: "Receive incoming webhook events in chats.",
-    keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
-  },
-  {
-    id: "teams",
-    tab: "teams",
-    label: "Teams",
-    keywords: "team group people members owner organization",
-  },
-  {
-    id: "enterprise",
-    tab: "enterprise",
-    label: "Enterprise",
-    keywords: "enterprise organizations company",
-  },
-  {
-    id: "usage",
-    tab: "usage",
-    label: "Usage & limits",
-    keywords: "usage cost spend limit budget dollars",
-  },
-  {
-    id: "remembered-rules",
-    tab: "access",
-    label: "Remembered rules",
-    detail: "Tools you always allow or deny per project.",
-    keywords: "allow deny permission rule revoke project",
-  },
-  {
-    id: "installed-apps",
-    tab: "installed-apps",
-    label: "Installed apps",
-    detail: "Open, stop or uninstall your apps.",
-    keywords: "app apps installed open stop uninstall remove window",
-  },
-  {
-    id: "create-app",
-    tab: "installed-apps",
-    label: "Create an app",
-    detail: "Create and install a new app.",
-    keywords: "app create new starter install",
-  },
-  {
-    id: "trusted-apps",
-    tab: "access",
-    label: "Apps you always allow",
-    detail: "Apps allowed to send messages without asking.",
-    keywords: "app mcp always allow trust revoke message",
-  },
-  {
-    id: "review-notices",
-    tab: "access",
-    label: "Review notifications",
-    detail: "Notify when a review is waiting.",
-    keywords: "notify notification desktop phone permission review waiting",
-  },
-  {
-    id: "advanced-mode",
-    tab: "mode",
-    label: "Advanced mode",
-    detail: "Choose which features to show.",
-    keywords: "simple features show hide",
-  },
-  {
-    id: "subagents-preview",
-    tab: "experimental",
-    label: "Subagents",
-    detail: "Show delegated subagents panel.",
-    keywords: "delegation children agents panel",
-  },
-  {
-    id: "replay-onboarding",
-    tab: "setup",
-    label: "Replay onboarding",
-    detail: "Run first-time setup again.",
-    keywords: "onboarding setup welcome first run again restart intro",
-  },
-  {
-    id: "search-with",
-    tab: "browser",
-    label: "Search with",
-    keywords: "google bing duckduckgo search engine",
-  },
-  {
-    id: "swipe-rest",
-    tab: "browser",
-    label: "Open a page you rest on",
-    detail: "Swipe with two fingers and keep dragging to see the list.",
-    keywords: "swipe back forward gesture trackpad history list seconds click",
-  },
-  {
-    id: "browser-sign-out",
-    tab: "browser",
-    label: "Sign out of all",
-    keywords: "sign out sites cookies",
-  },
-  { id: "version", tab: "about", label: "Version", keywords: "build release" },
-] as const satisfies readonly SettingShape[]
-
-type Setting = (typeof settingsEntries)[number]
-export type SettingId = Setting["id"]
+export const settingsEntries: readonly SettingsEntry[] = settingsCategories.flatMap(
+  (category) =>
+    category.tabs.flatMap((tab) =>
+      tab.settings.map((entry) => ({ ...entry, tab: tab.id })),
+    ),
+)
 
 export interface SettingsTab {
   id: SettingsTabId
@@ -705,7 +111,7 @@ const tabs = new Map<SettingsTabId, SettingsTab>(
   ),
 )
 
-const settings = new Map<SettingId, SettingShape>(
+const settings = new Map<SettingId, SettingsEntry>(
   settingsEntries.map((entry) => [entry.id, entry]),
 )
 
@@ -736,8 +142,8 @@ export function settingsCategoryKind(id: SettingsCategoryId): SettingsCategoryKi
   return settingsCategory(id).kind
 }
 
-export function settingsKindLabel(kind: SettingsCategoryKind): string {
-  return kind === "device" ? "This device" : "Workspace"
+export function settingsNavSection(id: SettingsCategoryId): string {
+  return categoryGroup(id) === "App" ? "app" : settingsCategoryKind(id)
 }
 
 export function scopeFeature(id: SettingsScopeId): AppFeatureId | undefined {
@@ -797,7 +203,7 @@ export function firstTabOf(category: SettingsCategoryId): SettingsTabId {
   return settingsCategory(category).tabs[0].id
 }
 
-export function setting(id: SettingId): SettingShape {
+export function setting(id: SettingId): SettingsEntry {
   return found(settings.get(id), `setting ${id}`)
 }
 

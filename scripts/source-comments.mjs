@@ -8,13 +8,28 @@ import tseslint from "typescript-eslint"
 
 import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
+import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-cloud-client/",
+  "crates/nessa-cloud-client-core/",
+  "crates/nessa-copies-core/",
+  "crates/nessa-copies/",
+  "crates/nessa-builders/",
+  "crates/nessa-builders-core/",
+  "crates/nessa-docs/",
+  "crates/nessa-docs-core/",
+  "crates/nessa-shared-docs/",
+  "crates/nessa-shared-docs-core/",
   "crates/nessa-github-provider/",
   "crates/nessa-server/src/composition/github_issue_provider.rs",
+  "crates/nessa-server/src/composition/host_registry.rs",
   "crates/nessa-catalog/",
   "crates/nessa-compute/",
+  "crates/nessa-workflows/",
+  "crates/nessa-workflows-core/",
+  "crates/nessa-workflows-keel/",
   "crates/nessa-lambda-client/",
   "crates/nessa-deployment/",
   "crates/nessa-agent-launch/",
@@ -33,19 +48,29 @@ export const cleanRust = [
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-https-archives/",
-  "crates/nessa-gateway/src/host_client/",
+  "crates/nessa-gateway-desk/src/lib.rs",
+  "crates/nessa-gateway-desk/src/host_client/",
+  "crates/nessa-gateway-desk/src/previews/",
+  "crates/nessa-gateway/src/cli/entrypoint/host.rs",
+  "crates/nessa-gateway-desk/tests/host_client/",
+  "crates/nessa-gateway-follows/",
+  "crates/nessa-gateway-frame-core/",
+  "crates/nessa-gateway-frame/",
+  "crates/nessa-gateway-machines/src/lib.rs",
+  "crates/nessa-gateway-people/",
+  "crates/nessa-gateway-sessions/",
+  "crates/nessa-gateway-work/",
+  "crates/nessa-gateway-cloud/src/live_docs/",
+  "crates/nessa-gateway-cloud/src/methods/",
+  "crates/nessa-gateway-cloud/tests/methods/",
   "crates/nessa-host-core/",
+  "crates/nessa-host-release/",
   "crates/nessa-login-shell/",
-  "crates/nessa-gateway/src/remote_gateways/",
-  "crates/nessa-gateway/tests/host_client/",
-  "crates/nessa-conversation/src/application/service/host_notes.rs",
+  "crates/nessa-gateway-machines/src/remote_gateways/",
+  "crates/nessa-conversation/src/application/service/sending/host_notes.rs",
   "crates/nessa-conversation/src/mcp_servers/owner_ask.rs",
-  "crates/nessa-gateway/src/product/issue_source.rs",
-  "crates/nessa-gateway/src/product/issues.rs",
-  "crates/nessa-gateway/src/product/subscription/issues.rs",
-  "crates/nessa-gateway/tests/product/github.rs",
-  "crates/nessa-gateway/tests/product/issue_source.rs",
-  "crates/nessa-gateway/tests/product/issues.rs",
+  "crates/nessa-gateway/src/product/issue_access.rs",
+  "crates/nessa-gateway/tests/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",
   "crates/nessa-server/src/composition/issue_notes.rs",
   "crates/nessa-server/src/composition/issue_tools.rs",
@@ -65,13 +90,24 @@ export const cleanScripts = [
   "src/desktop/issues/",
   "src/desktop/toasts/",
   "src/desktop/teams/",
+  "src/desktop/settings/model/pages/",
   "src/desktop/settings/model/settings-catalogue.ts",
   "src/desktop/settings/model/settings-catalogue.test.ts",
+  "src/desktop/settings/model/settings-shape.ts",
+  "src/desktop/settings/ui/about-tab.tsx",
+  "src/desktop/settings/ui/accounts-tab.tsx",
+  "src/desktop/settings/ui/advanced-tab.tsx",
+  "src/desktop/settings/ui/appearance-tab.tsx",
+  "src/desktop/settings/ui/chat-tab.tsx",
+  "src/desktop/settings/ui/choice-check.tsx",
+  "src/desktop/settings/ui/privacy-tab.tsx",
+  "src/desktop/settings/ui/security-tab.tsx",
+  "src/desktop/settings/ui/settings-section.tsx",
+  "src/desktop/settings/ui/settings-tabs.tsx",
   "src/desktop/settings/ui/settings-view.test.tsx",
+  "src/desktop/settings/ui/setup-tab.tsx",
+  "src/desktop/settings/ui/workspace-tab.tsx",
   "src/desktop/workspace/application/usecases/navigation.test.ts",
-  "packages/nessa-client/src/application/issue-error.ts",
-  "packages/nessa-client/src/presentation/issue-api.ts",
-  "packages/nessa-client/src/presentation/issue-feed.test.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
   "scripts/architecture/logical-gateway.mjs",
   "scripts/architecture/phase-table.mjs",
@@ -405,7 +441,7 @@ function addedLines(base, path) {
   const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
     encoding: "utf8",
   }).trim()
-  const diff = execFileSync("git", ["diff", "-U0", fork, "--", path], {
+  const diff = execFileSync("git", ["diff", "--histogram", "-U0", fork, "--", path], {
     encoding: "utf8",
   })
   const lines = new Set()
@@ -415,6 +451,72 @@ function addedLines(base, path) {
     for (let line = start; line < start + count; line += 1) lines.add(line)
   }
   return lines
+}
+
+const crateOf = (path) => /^crates\/[^/]+\//u.exec(path)?.[0] ?? null
+
+export function commentBlocks(text, path) {
+  const lines = text.split("\n")
+  const commented = new Set()
+  for (const [start, end] of commentRanges(text, path)) {
+    const last = end > start ? end - 1 : start
+    for (let line = lineOf(text, start); line <= lineOf(text, last); line += 1)
+      commented.add(line)
+  }
+  const blocks = []
+  let block = null
+  for (const line of commented) {
+    if (block?.at(-1) === line - 1) block.push(line)
+    else blocks.push((block = [line]))
+  }
+  return blocks.map((at) => {
+    const about = (lines[at.at(-1)] ?? "")
+      .trim()
+      .replace(/^pub(?:\([^)]*\))? |\b(?:super|self|crate)::/gu, "")
+    const item =
+      /^(?:async |const |unsafe )*(?:fn|struct|enum|trait|type|const|static|mod) \w+|^\w+:(?!:)/u
+    return {
+      lines: at,
+      key: [
+        ...at.map((line) => lines[line - 1].trim()),
+        item.exec(about)?.[0] ?? about.slice(0, 16),
+      ].join("\n"),
+    }
+  })
+}
+
+function blocksOfCrate(base, crate) {
+  const git = (...args) =>
+    execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 })
+  const fork = git("merge-base", base, "HEAD").trim()
+  const changed = (filter) =>
+    git("diff", "--name-only", "--no-renames", filter, fork, "--", `${crate}*.rs`)
+      .split("\n")
+      .filter(Boolean)
+  const count = (texts) => {
+    const counts = new Map()
+    for (const [path, text] of texts)
+      for (const { key } of commentBlocks(text, path))
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+    return counts
+  }
+  return {
+    before: count(
+      changed("--diff-filter=MD").map((path) => [path, git("show", `${fork}:${path}`)]),
+    ),
+    after: count(
+      changed("--diff-filter=AM").map((path) => [path, readFileSync(path, "utf8")]),
+    ),
+  }
+}
+
+export function withoutMoved(text, path, lines, { before, after }) {
+  const moved = new Set(
+    commentBlocks(text, path)
+      .filter(({ key }) => (after.get(key) ?? 0) <= (before.get(key) ?? 0))
+      .flatMap((block) => block.lines),
+  )
+  return lines.filter((line) => !moved.has(line))
 }
 
 export function isDoc(text, [start, end]) {
@@ -679,11 +781,14 @@ function rustModuleChain(normalized) {
   })
 }
 
-export const documentedByGate = ["packages/nessa-client/src/presentation/nessa-client.ts"]
+export const documentedByGate = [
+  "packages/nessa-client/src/entrances/connected-client.ts",
+  "packages/nessa-client/src/entrances/node.ts",
+]
 
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
-  if (normalized.startsWith("crates/nessa-sdk/")) return true
+  if (SDK_CRATES.some((name) => normalized.startsWith(`crates/${name}/`))) return true
   if (documentedByGate.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
@@ -748,10 +853,18 @@ function main(argv) {
     const baseAt = rest.indexOf("--base")
     if (baseAt !== -1) {
       const base = rest[baseAt + 1]
+      const blocksIn = new Map()
       for (const path of changedSources(base)) {
         const text = readFileSync(path, "utf8")
-        for (const line of addedProse(text, path, addedLines(base, path)))
-          failures.push(`${path}:${line}`)
+        const crate = path.endsWith(".rs") ? crateOf(path) : null
+        const found = addedProse(text, path, addedLines(base, path))
+        if (crate && found.length && !blocksIn.has(crate))
+          blocksIn.set(crate, blocksOfCrate(base, crate))
+        const added =
+          crate && found.length
+            ? withoutMoved(text, path, found, blocksIn.get(crate))
+            : found
+        for (const line of added) failures.push(`${path}:${line}`)
       }
     }
     for (const path of cleanFiles()) {
@@ -761,7 +874,7 @@ function main(argv) {
     }
     if (failures.length) {
       console.error(
-        `Remove these source comments (CODING_STANDARDS.md, Source comments). Put the rationale in the owning documentation and the invariant in a test. A \`///\`, \`//!\`, or \`/**\` comment is kept only in crates/nessa-sdk or where a module denies missing_docs; a shell, Packer, or Cedar comment is not:\n${failures.join("\n")}`,
+        `Remove these source comments (CODING_STANDARDS.md, Source comments). Put the rationale in the owning documentation and the invariant in a test. A \`///\`, \`//!\`, or \`/**\` comment is kept only in crates/nessa-sdk and the crates it re-exports, or where a module denies missing_docs; a shell, Packer, or Cedar comment is not:\n${failures.join("\n")}`,
       )
       process.exitCode = 1
     }

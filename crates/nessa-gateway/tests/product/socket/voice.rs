@@ -1,14 +1,12 @@
-// The voice methods at the socket: refused without the manifest's grant,
-// shape-checked before anything is kept, `voice_not_configured` without
-// voice, and no answer ever holding the key (`docs/design/voice-chat.md`).
 use super::*;
-use crate::secrets::{SecretStore, SecretUnavailable};
-use crate::voice::application::{
-    AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
-    VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,
+use crate::product::chat_access::tests::with_calls;
+use nessa_gateway_sessions::voice::application::{
+    AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit, VoiceCaller,
+    VoiceCalls, VoiceEvent, VoiceRecord,
 };
-use crate::voice::decision::CallSetup;
-use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
+use nessa_gateway_sessions::voice::decision::CallSetup;
+use nessa_gateway_sessions::voice::domain::{CallGrant, CallTransport, VoiceKey};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 const KEY: &str = "sk-route-test-key";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
@@ -102,8 +100,8 @@ async fn without_voice_every_method_says_it_is_not_configured() {
     let (state, _) = fixture(MembershipRole::Admin);
     let session = authenticate(&state).await;
     assert_eq!(
-        code_of(dispatch(&state, &session, request("1", "voice.status")).await),
-        "voice_not_configured"
+        code_of(dispatch(&state, &session, request("1", "voice.getStatus")).await),
+        "not_supported"
     );
 }
 
@@ -114,37 +112,36 @@ async fn a_gateway_without_conversations_starts_no_call() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
-    let state = state.with_voice(calls);
+    let state = with_calls(&state, calls);
     let session = authenticate(&state).await;
-    let start = with("1", "voice.startCall", json!({ "conversationId": CHAT }));
+    let start = with("1", "voice.startCall", json!({ "sessionId": CHAT }));
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
-        "conversations_not_configured"
+        "not_supported"
     );
 }
 
 #[tokio::test]
-async fn the_key_methods_need_credential_manage_and_a_call_conversation_write() {
+async fn the_key_methods_need_voice_manage_and_a_call_conversation_write() {
     let (calls, memory, _) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     *authority.snapshot.lock().unwrap() = snapshot_with(
-        MembershipRole::Member,
+        MembershipRole::Admin,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &owner_without("voice.manage"),
     );
     let session = authenticate(&state).await;
-    let save = with("1", "voice.saveKey", json!({ "key": KEY }));
-    assert_eq!(code_of(dispatch(&state, &session, save).await), "forbidden");
+    let save = with("1", "voice.setKey", json!({ "key": KEY }));
+    assert_eq!(
+        code_of(dispatch(&state, &session, save).await),
+        "not_allowed"
+    );
     assert!(memory.0.lock().unwrap().is_none());
     // Admitted to start a call; there is no key to start it with.
-    let start = with(
-        "2",
-        "voice.startCall",
-        json!({ "conversationId": CHAT }),
-    );
+    let start = with("2", "voice.startCall", json!({ "sessionId": CHAT }));
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
         "voice_key_missing"
@@ -152,14 +149,13 @@ async fn the_key_methods_need_credential_manage_and_a_call_conversation_write() 
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["credential.manage"],
+        &nessa_types::permissions::MANAGE,
     );
-    let start = with(
-        "3",
-        "voice.startCall",
-        json!({ "conversationId": CHAT }),
+    let start = with("3", "voice.startCall", json!({ "sessionId": CHAT }));
+    assert_eq!(
+        code_of(dispatch(&state, &session, start).await),
+        "not_allowed"
     );
-    assert_eq!(code_of(dispatch(&state, &session, start).await), "forbidden");
 }
 
 #[tokio::test]
@@ -169,31 +165,38 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     let session = authenticate(&state).await;
     for (id, params) in [
         ("1", json!({ "key": "has a space" })),
         ("2", json!({ "key": "" })),
         ("3", json!({ "key": KEY, "extra": true })),
     ] {
-        let frame = with(id, "voice.saveKey", params);
+        let frame = with(id, "voice.setKey", params);
         assert_eq!(
             code_of(dispatch(&state, &session, frame).await),
             "invalid_request"
         );
     }
     assert!(kept.0.lock().unwrap().is_empty());
-    let saved = payload(dispatch(&state, &session, with("4", "voice.saveKey", json!({ "key": KEY }))).await);
+    let saved = payload(
+        dispatch(
+            &state,
+            &session,
+            with("4", "voice.setKey", json!({ "key": KEY })),
+        )
+        .await,
+    );
     assert_eq!(saved["keySaved"], true);
     assert!(!saved.to_string().contains(KEY));
     assert_eq!(memory.0.lock().unwrap().as_deref(), Some(KEY.as_bytes()));
-    let status = payload(dispatch(&state, &session, request("5", "voice.status")).await);
+    let status = payload(dispatch(&state, &session, request("5", "voice.getStatus")).await);
     assert!(!status.to_string().contains(KEY));
     // A call names a conversation by its id, or is refused before any record.
     let records = kept.0.lock().unwrap().len();
-    let bad = with("6", "voice.startCall", json!({ "conversationId": "not-an-id" }));
+    let bad = with("6", "voice.startCall", json!({ "sessionId": "not-an-id" }));
     assert_eq!(
         code_of(dispatch(&state, &session, bad).await),
         "invalid_request"
@@ -208,7 +211,7 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
             with(
                 "6b",
                 "voice.startCall",
-                json!({ "conversationId": "00000000-0000-4000-8000-0000000000ff" }),
+                json!({ "sessionId": "00000000-0000-4000-8000-0000000000ff" }),
             ),
         )
         .await,
@@ -218,11 +221,7 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
         dispatch(
             &state,
             &session,
-            with(
-                "7",
-                "voice.startCall",
-                json!({ "conversationId": CHAT }),
-            ),
+            with("7", "voice.startCall", json!({ "sessionId": CHAT })),
         )
         .await,
     );
@@ -238,42 +237,49 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = state.with_voice(calls).with_passive_read(
+    let state = state.with_passive_read(
         Arc::new(RecordBinding),
         repository_of(vec![owned_conversation(CHAT, "owner")]),
         Arc::new(GrantedConversation(CHAT.into())),
         Arc::new(conversation_support::ObservedPolicy::default()),
     );
+    let state = with_calls(&state, calls);
     let session = authenticate(&state).await;
-    let saved = payload(dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await);
+    let saved = payload(
+        dispatch(
+            &state,
+            &session,
+            with("1", "voice.setKey", json!({ "key": KEY })),
+        )
+        .await,
+    );
     assert_eq!(saved["keySaved"], true);
     let records = kept.0.lock().unwrap().len();
     // Only the owner starts a chat by voice: a device must name one there.
     let missing = with(
         "2",
         "voice.startCall",
-        json!({ "conversationId": "00000000-0000-4000-8000-0000000000ff" }),
+        json!({ "sessionId": "00000000-0000-4000-8000-0000000000ff" }),
     );
-    // `code_of` holds that the answer is a refusal.
     let refused = code_of(dispatch(&state, &session, missing).await);
-    assert!(!refused.is_empty());
+    assert_eq!(refused, "not_allowed");
     assert_eq!(kept.0.lock().unwrap().len(), records);
 }
 
 #[tokio::test]
-async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
+async fn a_decision_read_needs_voice_read_and_a_live_grant() {
     let (calls, _, kept) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let session = authenticate(&state).await;
-    let read = |id: &str, params: Value| with(id, "voice.read", params);
+    let read = |id: &str, params: Value| with(id, "voice.callTool", params);
     let asked = json!({
         "grantId": "00000000-0000-4000-8000-00000000abcd",
         "tool": "read_file",
@@ -281,21 +287,42 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
     });
     assert_eq!(
         code_of(dispatch(&state, &session, read("1", asked.clone())).await),
-        "forbidden"
+        "not_allowed"
     );
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["voice.read"],
     );
     for (id, params) in [
-        ("2", json!({ "grantId": "x", "tool": "read_file", "arguments": {} })),
-        ("3", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "send_to_agent", "arguments": {} })),
-        ("4", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "command": "cat" } })),
-        ("4a", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "path": "é".repeat(1025) } })),
-        ("4b", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "q".repeat(201) } })),
-        ("4c", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "" } })),
-        ("4d", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "offset": 9007199254740992u64 } })),
+        (
+            "2",
+            json!({ "grantId": "x", "tool": "read_file", "arguments": {} }),
+        ),
+        (
+            "3",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "send_to_agent", "arguments": {} }),
+        ),
+        (
+            "4",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "command": "cat" } }),
+        ),
+        (
+            "4a",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "path": "é".repeat(1025) } }),
+        ),
+        (
+            "4b",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "q".repeat(201) } }),
+        ),
+        (
+            "4c",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "" } }),
+        ),
+        (
+            "4d",
+            json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "offset": 9007199254740992u64 } }),
+        ),
     ] {
         assert_eq!(
             code_of(dispatch(&state, &session, read(id, params)).await),
@@ -313,18 +340,25 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
         code_of(dispatch(&state, &session, read("5", asked)).await),
         "voice_grant_unknown"
     );
-    let refused = kept.0.lock().unwrap().last().map(|record| record.event.clone());
+    let refused = kept
+        .0
+        .lock()
+        .unwrap()
+        .last()
+        .map(|record| record.event.clone());
     assert_eq!(
         refused,
-        Some(crate::voice::application::VoiceEvent::DecisionRead {
-            grant_id: "00000000-0000-4000-8000-00000000abcd".into(),
-            conversation_id: None,
-            ask_id: ask_id.clone(),
-            tool: "read_file",
-            target: Some("src/main.rs".into()),
-            offset: Some(4096),
-            outcome: crate::voice::application::ReadOutcome::NoGrant,
-        })
+        Some(
+            nessa_gateway_sessions::voice::application::VoiceEvent::DecisionRead {
+                grant_id: "00000000-0000-4000-8000-00000000abcd".into(),
+                conversation_id: None,
+                ask_id: ask_id.clone(),
+                tool: "read_file",
+                target: Some("src/main.rs".into()),
+                offset: Some(4096),
+                outcome: nessa_gateway_sessions::voice::application::ReadOutcome::NoGrant,
+            }
+        )
     );
 }
 
@@ -335,17 +369,25 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     let session = authenticate(&state).await;
-    dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await;
+    dispatch(
+        &state,
+        &session,
+        with("1", "voice.setKey", json!({ "key": KEY })),
+    )
+    .await;
     let bad = with("2", "voice.startCall", json!({ "place": "unknown" }));
-    assert_eq!(code_of(dispatch(&state, &session, bad).await), "invalid_request");
+    assert_eq!(
+        code_of(dispatch(&state, &session, bad).await),
+        "invalid_request"
+    );
     let start = with("3", "voice.startCall", json!({ "place": "decisions" }));
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
-        "conversations_not_configured"
+        "not_supported"
     );
 }
 
@@ -353,11 +395,11 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
 async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_not_answered() {
     let (calls, _, kept) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = state.with_voice(calls.clone());
+    let state = with_calls(&state, calls.clone());
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["voice.read"],
     );
     let session = authenticate(&state).await;
     let context = session.context();
@@ -366,16 +408,16 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         principal_id: context.principal_id().as_str().to_owned(),
         credential_id: context.credential_id().as_str().to_owned(),
     };
-    calls.save_key(caller.clone(), VoiceKey::parse(KEY.as_bytes()).unwrap()).await.unwrap();
+    calls
+        .save_key(caller.clone(), VoiceKey::parse(KEY.as_bytes()).unwrap())
+        .await
+        .unwrap();
     let ask_id = "a".repeat(32);
     let setup = CallSetup {
         instructions: "brief".into(),
-        tools: crate::voice::decision::decisions_tools(),
+        tools: nessa_gateway_sessions::voice::decision::decisions_tools(),
     };
-    let (_, grant_id, _) = calls
-        .start_decisions_call(caller, setup)
-        .await
-        .unwrap();
+    let (_, grant_id, _) = calls.start_decisions_call(caller, setup).await.unwrap();
     let asked = json!({
         "grantId": grant_id,
         "askId": ask_id,
@@ -383,10 +425,15 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         "arguments": { "query": "retry" },
     });
     assert_eq!(
-        code_of(dispatch(&state, &session, with("1", "voice.read", asked.clone())).await),
-        "temporarily_unavailable"
+        code_of(dispatch(&state, &session, with("1", "voice.callTool", asked.clone())).await),
+        "unavailable"
     );
-    let recorded = kept.0.lock().unwrap().last().map(|record| record.event.clone());
+    let recorded = kept
+        .0
+        .lock()
+        .unwrap()
+        .last()
+        .map(|record| record.event.clone());
     assert_eq!(
         recorded,
         Some(VoiceEvent::DecisionRead {
@@ -408,12 +455,12 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
             )
             .await
         ),
-        "forbidden"
+        "not_allowed"
     );
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read", "conversation.write"],
+        &nessa_types::permissions::person_and(&[]),
     );
     let renewed = payload(
         dispatch(
@@ -423,11 +470,11 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         )
         .await,
     );
-    assert!(renewed["expiresAt"].as_u64().unwrap() > 0);
+    assert!(renewed["expiresAtMs"].as_u64().unwrap() > 0);
     kept.1.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        code_of(dispatch(&state, &session, with("3", "voice.read", asked)).await),
-        "voice_audit_unavailable"
+        code_of(dispatch(&state, &session, with("3", "voice.callTool", asked)).await),
+        "audit_unavailable"
     );
     let _ = payload(
         dispatch(

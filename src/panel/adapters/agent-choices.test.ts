@@ -1,29 +1,28 @@
-/**
- * The pickers' catalog is followed, not read once: each catalog the gateway
- * sends replaces the last, a follow that ends is opened again, and a stopped
- * follow gives its subscription up and shows nothing more.
- */
 import { expect, it, vi } from "vitest"
-import type { AgentsListResult, NessaClient } from "@nessa/client"
-import { followAgentChoices } from "./agent-choices"
+import {
+  following,
+  type AgentsListResult,
+  type FollowOptions,
+} from "@nessa/client/internal"
+import { FakeFollowGateway } from "../../../packages/nessa-client/src/ports/follow-link-fake"
+import { followAgentChoices, type FollowsAgents } from "./agent-choices"
 
-type Handlers = {
-  catalog(catalog: AgentsListResult): void
-  ended(end: { reason: string }): void
-}
+type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
 
-/** A connected client whose agent catalog subscriptions the test drives. */
 function gateway() {
-  const opens: { handlers: Handlers; signal: AbortSignal }[] = []
-  const agents = vi.fn(async (handlers: Handlers, options: { signal: AbortSignal }) => {
-    opens.push({ handlers, signal: options.signal })
-    return { id: String(opens.length), close: async () => undefined }
-  })
+  const opens: AgentsLink[] = []
+  const link = () => {
+    const made: AgentsLink = new FakeFollowGateway()
+    opens.push(made)
+    return made
+  }
+  const timing = { after: () => () => undefined, chance: () => 0 }
   const client = {
-    connectionState: { status: "connected" },
-    subscriptions: { agents },
-  } as unknown as NessaClient
-  return { client, opens, agents }
+    agents: { follow: (options: FollowOptions) => following(link(), timing, options) },
+  } satisfies FollowsAgents
+  const send = (open: number, change: AgentsListResult) =>
+    opens[open].tell({ whole: true, change })
+  return { client, opens, send }
 }
 
 /** A retry the test lets go by hand. */
@@ -37,7 +36,7 @@ function retries() {
 
 /** Two catalogs told apart by Claude's hooks switch. */
 const catalog = (claude: "on" | "off"): AgentsListResult => ({
-  agents: [],
+  items: [],
   defaultAgent: "claude",
   nativeHooks: { claude, codex: "off" },
   catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -50,7 +49,7 @@ const catalog = (claude: "on" | "off"): AgentsListResult => ({
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 it("shows each catalog the gateway sends, with the agent setup chose", async () => {
-  const { client, opens } = gateway()
+  const { client, send } = gateway()
   const show = vi.fn()
   const stop = followAgentChoices(
     () => client,
@@ -58,13 +57,13 @@ it("shows each catalog the gateway sends, with the agent setup chose", async () 
     async () => "codex",
   )(show)
   await settle()
-  opens[0].handlers.catalog(catalog("off"))
+  send(0, catalog("off"))
   await settle()
   expect(show).toHaveBeenLastCalledWith({
     catalog: catalog("off"),
     chosenAgent: "codex",
   })
-  opens[0].handlers.catalog(catalog("on"))
+  send(0, catalog("on"))
   await settle()
   expect(show).toHaveBeenLastCalledWith({
     catalog: catalog("on"),
@@ -75,7 +74,7 @@ it("shows each catalog the gateway sends, with the agent setup chose", async () 
 })
 
 it("never shows an older catalog over a newer one whose agent was answered first", async () => {
-  const { client, opens } = gateway()
+  const { client, send } = gateway()
   const answers: ((agent: string | undefined) => void)[] = []
   const show = vi.fn()
   const stop = followAgentChoices(
@@ -84,8 +83,10 @@ it("never shows an older catalog over a newer one whose agent was answered first
     () => new Promise((resolve) => answers.push(resolve)),
   )(show)
   await settle()
-  opens[0].handlers.catalog(catalog("off"))
-  opens[0].handlers.catalog(catalog("on"))
+  send(0, catalog("off"))
+  await settle()
+  send(0, catalog("on"))
+  await settle()
   answers[1](undefined)
   answers[0](undefined)
   await settle()
@@ -96,8 +97,8 @@ it("never shows an older catalog over a newer one whose agent was answered first
   stop()
 })
 
-it("gives its subscription up when stopped and shows nothing it says after", async () => {
-  const { client, opens } = gateway()
+it("stops the follow when stopped and shows nothing it says after", async () => {
+  const { client, opens, send } = gateway()
   const show = vi.fn()
   const stop = followAgentChoices(
     () => client,
@@ -106,15 +107,16 @@ it("gives its subscription up when stopped and shows nothing it says after", asy
   )(show)
   await settle()
   stop()
-  expect(opens[0].signal.aborted).toBe(true)
-  opens[0].handlers.catalog(catalog("off"))
+  expect(opens[0].served.size).toBe(0)
+  send(0, catalog("off"))
   await settle()
   expect(show).not.toHaveBeenCalled()
 })
 
-it("opens again at once after lagging, and on the retry after any other end", async () => {
-  const { client, opens, agents } = gateway()
+it("follows again on the retry after a refusal", async () => {
+  const { client, opens, send } = gateway()
   const { retry, waiting } = retries()
+  const warned = vi.spyOn(console, "warn").mockReturnValue()
   const show = vi.fn()
   const stop = followAgentChoices(
     () => client,
@@ -122,32 +124,29 @@ it("opens again at once after lagging, and on the retry after any other end", as
     async () => undefined,
   )(show)
   await settle()
-  opens[0].handlers.ended({ reason: "lagging" })
+  opens[0].end({ again: false, refusal: new Error("not_allowed") })
   await settle()
-  expect(agents).toHaveBeenCalledTimes(2)
-  expect(waiting).toHaveLength(0)
-  opens[1].handlers.ended({ reason: "disconnected" })
-  await settle()
-  expect(agents).toHaveBeenCalledTimes(2)
-  expect(waiting).toHaveLength(1)
+  expect(warned).toHaveBeenCalledOnce()
+  warned.mockRestore()
+  expect([opens.length, waiting.length]).toEqual([1, 1])
   waiting[0]()
   await settle()
-  expect(agents).toHaveBeenCalledTimes(3)
-  // An earlier open's frames apply nothing.
-  opens[1].handlers.catalog(catalog("off"))
-  opens[2].handlers.catalog(catalog("on"))
+  expect(opens).toHaveLength(2)
+  send(0, catalog("off"))
+  send(1, catalog("on"))
   await settle()
   expect(show).toHaveBeenCalledExactlyOnceWith({
     catalog: catalog("on"),
     chosenAgent: undefined,
   })
   stop()
+  expect(opens[1].served.size).toBe(0)
 })
 
-it("waits for the retry when there is no gateway to subscribe to", async () => {
-  const { client, agents } = gateway()
+it("waits for the retry when there is no gateway to follow", async () => {
+  const { client, opens } = gateway()
   const { retry, waiting } = retries()
-  let current: NessaClient | null = null
+  let current: FollowsAgents | null = null
   const stop = followAgentChoices(
     () => current,
     retry,
@@ -158,12 +157,12 @@ it("waits for the retry when there is no gateway to subscribe to", async () => {
   current = client
   waiting[0]()
   await settle()
-  expect(agents).toHaveBeenCalledOnce()
+  expect(opens).toHaveLength(1)
   stop()
 })
 
 it("shows a choice setup recorded against the catalog already shown", async () => {
-  const { client, opens } = gateway()
+  const { client, send } = gateway()
   const show = vi.fn()
   let agent = "claude"
   let recorded: (() => void) | undefined
@@ -181,7 +180,7 @@ it("shows a choice setup recorded against the catalog already shown", async () =
   recorded?.()
   await settle()
   expect(show).not.toHaveBeenCalled()
-  opens[0].handlers.catalog(catalog("off"))
+  send(0, catalog("off"))
   await settle()
   expect(show).toHaveBeenLastCalledWith({
     catalog: catalog("off"),

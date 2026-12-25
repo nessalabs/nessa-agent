@@ -1,0 +1,23 @@
+.cloud-usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 22px;
+  grid-auto-rows: minmax(62px, auto);
+  padding-block: 6px 8px;
+}
+
+.cloud-usage-unread {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  font-size: var(--desktop-text-footnote, 12px);
+}
+
+.settings .cloud-usage-place:focus-visible,
+.settings .cloud-sync-control:focus-visible {
+  outline: none;
+}
+
+.cloud-sync-control {
+  display: inline-flex;
+}

@@ -27,7 +27,7 @@ Sources:
 - Deleting a conversation (`erase`) removes its `summaries` row and tombstones
   it in `deletions` while keeping its `owner_decisions` rows. Deleting a project
   drops its `owner_decisions` rows.
-- `decision.overview` stores no counters of its own; every total, daily bucket,
+- `decisions.getOverview` stores no counters of its own; every total, daily bucket,
   per-project row, and recent item is folded from the project decision log on read.
 - The 3-prompt-per-session limit on asking "Why?" is a desktop window fact
   (`decision-reason.tsx`), not a gateway limit.
@@ -36,33 +36,17 @@ Sources:
 
 ## Requirements
 
-- **DOVR-001**: `decision.log(projectId?, cursor, limit)` pages the caller's
-  project decision log rows (in a group project, rows whose `asked_of` is the
-  caller), newest first, with opaque cursor paging.
+- **DOVR-001**: `decisions.listSettled(projectId?, cursor, limit)` pages the caller's project decision log rows (in a group project, rows whose `asked_of` is the caller), newest first, with opaque cursor paging.
   Required scenarios: log-pages-newest-first, group-project-filters-asked-of
-- **DOVR-002**: `decision.overview(projectId?)` computes totals (`decided`,
-  `byYou`, `byHelper`, `against`, `sentBack`, `guessed`, `predicted`, `rules`),
-  the 14-day per-day series, and per-project summary totals over the same 14-day
-  UTC reporting window directly from the project decision log on read (while
-  `recent` lists the newest settled and returned rows from the project log), so
-  every count equals a fold over the log and the daily buckets sum to `totals`.
+- **DOVR-002**: `decisions.getOverview(projectId?)` computes totals (`decided`, `byYou`, `byHelper`, `against`, `sentBack`, `guessed`, `predicted`, `rules`), the 14-day per-day series, and per-project summary totals over the same 14-day UTC reporting window directly from the project decision log on read (while `recent` lists the newest settled and returned rows from the project log), so every count equals a fold over the log and the daily buckets sum to `totals`.
   Required scenarios: overview-equals-log-fold, overview-filters-by-project
-- **DOVR-003**: After a pick against the agent's recommendation settles, the
-  pill asks "Why <letter>?" (optional, dictation-ready, skippable, at most 3
-  times per window session) and submits the reason through `decision.explain`.
+- **DOVR-003**: After a pick against the agent's recommendation settles, the pill asks "Why <letter>?" (optional, dictation-ready, skippable, at most 3 times per window session) and submits the reason through `decisions.explain`.
   Required scenarios: why-saves-reason, why-cap-per-session
-- **DOVR-004**: Decisions › Overview reads `decision.overview` and `decision.log`
-  through the gateway `DecisionInsightsSource` adapter, switches between All
-  projects and any single project via the searchable project dropdown, and
-  displays the saved reason on recent decisions.
+- **DOVR-004**: Decisions › Overview reads `decisions.getOverview` and `decisions.listSettled` through the gateway `DecisionInsightsSource` adapter, switches between All projects and any single project via the searchable project dropdown, and displays the saved reason on recent decisions.
   Required scenarios: overview-shows-counts-and-reason, overview-project-filter
-- **DOVR-005**: Deleting a chat keeps its rows in the project decision log;
-  deleting a project drops its rows.
+- **DOVR-005**: Deleting a chat keeps its rows in the project decision log; deleting a project drops its rows.
   Required scenarios: chat-delete-keeps-rows, project-delete-drops-rows
-- **DOVR-006**: Overview and the Why prompt pass accessibility checks at 1280 px
-  and 320 px in Chromium and WebKit (accessible names, 4.5:1 contrast, 24 px
-  targets, focus order, keyboard navigation across chart bars and the searchable
-  project dropdown).
+- **DOVR-006**: Overview and the Why prompt pass accessibility checks at 1280 px and 320 px in Chromium and WebKit (accessible names, 4.5:1 contrast, 24 px targets, focus order, keyboard navigation across chart bars and the searchable project dropdown).
   Required scenarios: overview-a11y-chromium-webkit
 
 ## Checks

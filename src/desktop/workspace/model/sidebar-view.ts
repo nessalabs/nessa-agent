@@ -24,6 +24,8 @@
  * closes it the same way.
  */
 
+import type { LibraryOpening } from "../../library/open-library"
+
 /** The places, in the order the Places view lists them. */
 export const sidebarPlaces = [
   { id: "devices", name: "Devices" },
@@ -36,7 +38,7 @@ export const pageNames = { shared: "Shared with you", library: "Library" } as co
 
 /** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
-  readonly kind: "issue" | "channel"
+  readonly kind: "issue" | "project"
   readonly id: string
   /** The gateway that shared it, when it is not the window's own. */
   readonly gatewayId?: string
@@ -49,6 +51,7 @@ export interface SidebarViewState {
   /** The shared work open in Shared with you, or null for its list; null on any other view. */
   readonly shared: SharedOpen | null
   readonly appId: string | null
+  readonly library?: LibraryOpening
 }
 
 export type SidebarViewEvent =
@@ -66,7 +69,7 @@ export type SidebarViewEvent =
   | { readonly type: "workspaceMoved" }
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
-  | { readonly type: "showLibrary" }
+  | { readonly type: "showLibrary"; readonly at?: LibraryOpening }
   | { readonly type: "showApp"; readonly appId: string }
   | { readonly type: "closeApp" }
   | { readonly type: "appRemoved"; readonly appId: string }
@@ -83,6 +86,20 @@ export const initialSidebarView: SidebarViewState = {
 }
 
 export function nextSidebarView(
+  state: SidebarViewState,
+  event: SidebarViewEvent,
+): SidebarViewState {
+  const next = stepSidebarView(state, event)
+  return next.view === "library" ? next : withoutOpening(next)
+}
+
+function withoutOpening(state: SidebarViewState): SidebarViewState {
+  if (state.library === undefined) return state
+  const { library: _, ...left } = state
+  return left
+}
+
+function stepSidebarView(
   state: SidebarViewState,
   event: SidebarViewEvent,
 ): SidebarViewState {
@@ -107,9 +124,17 @@ export function nextSidebarView(
         ? state
         : { ...state, view: "shared", shared: event.open, appId: null }
     case "showLibrary":
-      return state.view === "library"
+      return state.view === "library" &&
+        event.at === undefined &&
+        state.library?.page === undefined
         ? state
-        : { ...state, view: "library", shared: null, appId: null }
+        : {
+            ...withoutOpening(state),
+            view: "library",
+            shared: null,
+            appId: null,
+            ...(event.at ? { library: event.at } : {}),
+          }
     case "showApp":
       return state.view === "app" && state.appId === event.appId
         ? state

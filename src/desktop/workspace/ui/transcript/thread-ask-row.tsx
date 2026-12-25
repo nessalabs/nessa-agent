@@ -16,13 +16,12 @@ export function ThreadAskRow({
   text: string
 }) {
   const dispatch = useWorkspaceDispatch()
-  const name = useWorkspaceSelector(
-    (state) =>
-      selectTranscript(state, sessionId)?.published?.find(
-        (file) => file.artifactId === ask.artifactId,
-      )?.name,
+  const file = useWorkspaceSelector((state) =>
+    selectTranscript(state, sessionId)?.published?.find(
+      (each) => each.artifactId === ask.artifactId,
+    ),
   )
-  const title = name ? artifactTitleOf(name) : "the artifact"
+  const title = file ? artifactTitleOf(file) : "the artifact"
   const [open, setOpen] = useKeptState("thread-ask:open", false)
   return (
     <div className="workspace-thread-ask">

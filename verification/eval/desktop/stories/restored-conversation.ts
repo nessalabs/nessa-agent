@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.ts"
 import { messageText } from "../pages/composer.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -28,7 +29,7 @@ function baseCapabilities() {
       elicitationForwarding: "unknown",
       preToolPolicy: "unknown",
       policyEndTurn: "unknown",
-      policyCloseSession: "unknown",
+      policyCloseAgentSession: "unknown",
       incomingElicitation: "unknown",
     },
   }
@@ -47,7 +48,7 @@ export default story(
 
     const conversations = [
       {
-        conversationId: LOADED_ID,
+        sessionId: LOADED_ID,
         title: "Restored history",
         preview: "Restored assistant answer.",
         createdAtMs: 1_000,
@@ -56,7 +57,7 @@ export default story(
         archived: false,
       },
       {
-        conversationId: MISSING_ID,
+        sessionId: MISSING_ID,
         title: "Missing source",
         preview: "Archived source",
         createdAtMs: 1_000,
@@ -67,13 +68,13 @@ export default story(
     ]
 
     const loadedView = {
-      conversationId: LOADED_ID,
+      sessionId: LOADED_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "exec-restored-1",
+          turnId: "exec-restored-1",
           userText: "restored turn text",
           attachments: [],
           files: [],
@@ -108,11 +109,12 @@ export default story(
       title: "Restored history",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
 
     const missingView = {
-      conversationId: MISSING_ID,
+      sessionId: MISSING_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -135,62 +137,59 @@ export default story(
       title: "Missing source",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
-
-    let subscriptions = 0
 
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       conversations,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "conversation.read",
-        "conversation.subscribe",
-        "conversation.send",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "sessions.get",
+        "sessions.followView",
+        "sessions.send",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
-          const id = String(params.conversationId ?? "")
+        if (method === "sessions.get") {
+          const id = String(params.sessionId ?? "")
           return {
             ok: true,
             payload: id === LOADED_ID ? loadedView : missingView,
           }
         }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const id = String(params.conversationId ?? "")
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view: id === LOADED_ID ? loadedView : missingView,
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "sessions.followView") {
+          queueMicrotask(() =>
+            tellView(
+              emitEvent,
+              params.followId,
+              params.sessionId === LOADED_ID ? loadedView : missingView,
+            ),
+          )
+          return { ok: true, payload: {} }
         }
-        if (method === "conversation.send") {
+        if (method === "sessions.send") {
           return {
             ok: false,
             error: {
               code: "deferred_source_unavailable",
               message: "The restored conversation is no longer at its source.",
+              applied: "no",
             },
           }
         }

@@ -18,7 +18,7 @@ const input: AttachmentResource = AttachmentResource.create({
 })
 const image = {
   digest: `sha256:${"ab".repeat(32)}`,
-  mimeType: "image/png" as const,
+  mediaType: "image/png" as const,
   size: 1,
 }
 function placed(tabs: ReturnType<typeof emptyLocalTabs>, id = "c0") {
@@ -57,7 +57,7 @@ function accepted(
     conversations: tabs.conversations.map((tab) => ({
       ...tab,
       turns: tab.turns.map((turn) =>
-        turn.from === "user" && turn.executionId === executionId
+        turn.from === "user" && turn.turnId === executionId
           ? { ...turn, receipt: "accepted" as const }
           : turn,
       ),

@@ -13,11 +13,10 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::composition::{install_serving_stores, install_serving_stores_audited};
 use crate::conversation::application::{ConversationCreationDisposition, ConversationRepository};
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accept_quarantine, current_staging_id, open_deferred_conversation, ordered_roots, root_posture,
@@ -42,10 +41,9 @@ use nessa_backup::infrastructure::{
     DirectoryVerificationSource, ExportFormat, FileDeletionLog, FileRestoreAudit, KeyedInventory,
     OsPublicationIds, OsStagingIds, SqliteDeferredSource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Roots {
     _keep: tempfile::TempDir,
@@ -1804,7 +1802,7 @@ async fn a_failed_outcome_audit_retires_the_owned_quarantine_bytes() {
 
 #[tokio::test]
 async fn an_older_inventory_is_refused() {
-    let fence = DeletionFence::conversation("conv-1").unwrap();
+    let fence = DeletionFence::conversation("conv-1", 7, false).unwrap();
     let cut = {
         let mut log = DeletionLog::default();
         log = log.append(fence).0;
@@ -1846,7 +1844,9 @@ async fn a_revoked_grant_is_absent_from_quarantine() {
                 .unwrap(),
         )
         .0;
-    log = log.append(DeletionFence::conversation("conv-1").unwrap()).0;
+    log = log
+        .append(DeletionFence::conversation("conv-1", 7, false).unwrap())
+        .0;
     let bundle = publish(
         vec![
             Row {
@@ -1941,8 +1941,10 @@ async fn a_worker_fence_omits_the_environment_peer_credential() {
 
 #[tokio::test]
 async fn a_reissued_grant_is_kept_and_the_revoked_epoch_is_not() {
-    let revoked = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
-    let renewed = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
+    let revoked =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
+    let renewed =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
     let log = DeletionLog::default()
         .append(
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Read, 4).unwrap(),
@@ -2298,7 +2300,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
     )
     .await;
     let later_log = DeletionLog::default()
-        .append(DeletionFence::conversation(id).unwrap())
+        .append(DeletionFence::conversation(id, 7, false).unwrap())
         .0;
     let later = seal_inventory(bundle.key, &later_log);
     let place = roots();
@@ -2356,7 +2358,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -2499,7 +2501,7 @@ async fn an_older_cuts_lease_ledger_is_checked_and_not_placed() {
 async fn a_fenced_deferred_conversation_is_not_listed() {
     let digest = Fingerprint::of(b"session-v1");
     let log = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-bulk").unwrap())
+        .append(DeletionFence::conversation("conv-bulk", 7, false).unwrap())
         .0;
     let bundle = publish(
         note_bundle_rows(),
@@ -3520,7 +3522,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     let fenced = b"FENCED-STREAM-BYTES";
     let bytes = session_database(&[("conv-kept", kept), ("conv-fenced", fenced)]);
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced").unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {
@@ -3560,7 +3562,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     assert!(!place.live.exists());
 
     let absent = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-other").unwrap())
+        .append(DeletionFence::conversation("conv-other", 7, false).unwrap())
         .0;
     let bytes = session_database(&[("conv-kept", kept)]);
     let bundle = publish(
@@ -4787,7 +4789,7 @@ async fn a_retained_quarantine_is_recorded_unready() {
 #[tokio::test]
 async fn an_unreadable_session_body_is_not_sealed_when_a_conversation_is_fenced() {
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced").unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {

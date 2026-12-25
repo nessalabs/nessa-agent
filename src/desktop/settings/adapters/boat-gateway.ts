@@ -1,4 +1,9 @@
-import type { BoatApi, BoatStatus } from "@nessa/client"
+import {
+  BoatErrorCode,
+  refusalCode,
+  type BoatStatus,
+  type ClientGroups,
+} from "@nessa/client/internal"
 /** Narrow settings dependency. Boat is connected only by Sign in with Boat:
  * the gateway holds the sign-in, and the window never sees a token. */
 export interface BoatGateway {
@@ -12,16 +17,20 @@ export interface BoatGateway {
   /** How often a sign-in in progress is read again. */
   readonly pollMs: number
 }
+export function boatSignInUnavailable(cause: unknown): boolean {
+  return refusalCode(cause) === BoatErrorCode.BoatSignInUnavailable
+}
+
 export function boatGateway(
-  connected: () => Promise<{ readonly boat: BoatApi }>,
+  connected: () => Promise<Pick<ClientGroups, "machines">>,
   open: (url: string) => void,
   pollMs = 2000,
 ): BoatGateway {
   return {
-    read: async () => (await connected()).boat.status(),
-    signIn: async () => (await connected()).boat.signIn(),
-    cancelSignIn: async () => (await connected()).boat.cancelSignIn(),
-    disconnect: async () => (await connected()).boat.disconnect(),
+    read: async () => (await connected()).machines.getBoatStatus(),
+    signIn: async () => (await connected()).machines.signInBoat(),
+    cancelSignIn: async () => (await connected()).machines.cancelBoatSignIn(),
+    disconnect: async () => (await connected()).machines.disconnectBoat(),
     open,
     pollMs,
   }

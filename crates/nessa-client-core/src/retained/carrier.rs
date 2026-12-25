@@ -22,18 +22,16 @@ use crate::read_only_sync::{
 pub use live::{LiveRecordDelivery, RetainedLiveRecords};
 use nessa_auth::adapters::pairing::NativeTransport;
 use nessa_auth::domain::CredentialId;
+#[cfg(feature = "test-support")]
+use nessa_contract_sessions::limits::MAX_RECORD_PAGE_PAYLOAD_BYTES;
+#[cfg(feature = "test-support")]
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_protocol::pairing::wire::{NativePairingRequest, RecordCarrierMode, RecordCarrierOpen};
 use nessa_protocol::pairing::{
     wire::{decode_reply, NativePairingReply},
     NativeFrameError,
 };
-#[cfg(feature = "test-support")]
-use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
-};
-use nessa_protocol::{
-    conversation::read_scope::validate_passive_read_selector,
-    pairing::wire::{NativePairingRequest, RecordCarrierMode, RecordCarrierOpen},
-};
+use nessa_session_view::read_scope::validate_passive_read_selector;
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::{
     application::{Access, RecordSource, ScopeAuthorizer},

@@ -93,7 +93,7 @@ fn a_stale_guide_names_the_current_version() {
     assert_eq!(refused_value["isError"], json!(true));
     assert_eq!(
         refused_value["structuredContent"]["error"],
-        json!("guide_stale")
+        json!("revision_moved")
     );
     assert_eq!(
         refused_value["structuredContent"]["currentVersion"],
@@ -101,6 +101,6 @@ fn a_stale_guide_names_the_current_version() {
     );
     assert_eq!(
         refused(&ChangesFailure::NotFound, failure),
-        json!({"failed": "conversation_not_found"})
+        json!({"failed": "session_not_found"})
     );
 }

@@ -3,7 +3,7 @@ use crate::cli::{
     infrastructure::{serve_mcp, LocalGateway},
 };
 use nessa_client_core::local_product::ProductCaller;
-use nessa_protocol::product::generated::VaultErrorCode;
+use nessa_contract_machines::shapes::VaultErrorCode;
 use serde_json::{json, Value};
 use std::{
     io::{Cursor, Write},
@@ -33,7 +33,7 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
         let server = thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             let mut socket = accept(stream).unwrap();
-            socket.send(Message::Text(json!({"type":"event","event":"session.challenge","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+            socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
             let auth: Value =
                 serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
             assert_eq!(auth["params"]["client"]["id"], "nessa-cli");
@@ -41,7 +41,7 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
             assert_eq!(auth["params"]["surface"]["instance"], "nessa-cli");
             assert_eq!(auth["params"]["credential"], "private-token");
             socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-                "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"complete":true,"methods":[]
+                "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":null,"grants":[],"complete":true,"methods":[]
             }}).to_string().into())).unwrap();
             let issue: Value =
                 serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
@@ -55,12 +55,12 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
                     ))
                     .unwrap();
             }
-            let mut metadata = json!({"id":"issued","principalId":"browser","organizationId":"org","audienceId":"gateway","issuedAt":100,"expiresAt":200,"revokedAt":null,"grants":issue["params"]["grants"]});
+            let mut metadata = json!({"id":"issued","principalId":"browser","organizationId":"org","audienceId":"gateway","issuedAtSeconds":100,"expiresAtSeconds":200,"revokedAtSeconds":null,"grants":issue["params"]["grants"]});
             if mode == "cross-principal" {
                 metadata["principalId"] = json!("other");
             }
             if mode == "unsafe-expiry" {
-                metadata["expiresAt"] = json!(9_007_199_254_740_992_u64);
+                metadata["expiresAtSeconds"] = json!(9_007_199_254_740_992_u64);
             }
             socket.send(Message::Text(json!({"type":"res","id":if mode == "correlation" { json!("wrong-request") } else { issue["id"].clone() },"ok":true,"payload":{"credential":metadata,"secret":"never-print-this"}}).to_string().into())).unwrap();
         });
@@ -102,10 +102,10 @@ fn adapter_rejects_an_authenticated_identity_with_nonportable_expiry() {
     let server = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut socket = accept(stream).unwrap();
-        socket.send(Message::Text(json!({"type":"event","event":"session.challenge","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
         let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
         socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-            "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":9_007_199_254_740_992_u64,"grants":[],"complete":true,"methods":[]
+            "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":9_007_199_254_740_992_u64,"grants":[],"complete":true,"methods":[]
         }}).to_string().into())).unwrap();
     });
 
@@ -117,11 +117,11 @@ fn adapter_rejects_an_authenticated_identity_with_nonportable_expiry() {
 }
 
 fn handshake(socket: &mut tungstenite::WebSocket<std::net::TcpStream>) -> String {
-    socket.send(Message::Text(json!({"type":"event","event":"session.challenge","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+    socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
     let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
     let id = auth["id"].as_str().unwrap().to_owned();
     socket.send(Message::Text(json!({"type":"res","id":id,"ok":true,"payload":{
-        "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"complete":true,"methods":[]
+        "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":null,"grants":[],"complete":true,"methods":[]
     }}).to_string().into())).unwrap();
     id
 }
@@ -142,7 +142,7 @@ fn a_timed_out_call_reconnects_instead_of_reading_the_late_reply() {
         handshake(&mut socket);
         let request: Value =
             serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
-        assert_eq!(request["method"], "server.health");
+        assert_eq!(request["method"], "gateway.getHealth");
         thread::sleep(Duration::from_millis(250));
         let _ = socket.send(Message::Text(
             json!({"type":"res","id":request["id"],"ok":true,"payload":{"marker":"late"}})
@@ -154,7 +154,7 @@ fn a_timed_out_call_reconnects_instead_of_reading_the_late_reply() {
         handshake(&mut socket);
         let request: Value =
             serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
-        assert_eq!(request["method"], "server.health");
+        assert_eq!(request["method"], "gateway.getHealth");
         socket
             .send(Message::Text(
                 json!({"type":"res","id":request["id"],"ok":true,"payload":{"marker":"fresh"}})
@@ -167,10 +167,10 @@ fn a_timed_out_call_reconnects_instead_of_reading_the_late_reply() {
         address,
         token,
         ProductCaller::CLI,
-        Duration::from_millis(40),
+        Some(Duration::from_millis(40)),
     )
     .unwrap();
-    let error = gateway.call("server.health", json!({})).unwrap_err();
+    let error = gateway.call("gateway.getHealth", json!({})).unwrap_err();
     assert!(
         matches!(
             error,
@@ -178,7 +178,7 @@ fn a_timed_out_call_reconnects_instead_of_reading_the_late_reply() {
         ),
         "{error:?}"
     );
-    let fresh = gateway.call("server.health", json!({})).unwrap();
+    let fresh = gateway.call("gateway.getHealth", json!({})).unwrap();
     assert_eq!(fresh["marker"], "fresh");
     server.join().unwrap();
 }
@@ -211,11 +211,11 @@ fn a_dropped_passphrase_change_stays_unconfirmed_on_the_cli_and_on_mcp() {
         address,
         token.clone(),
         ProductCaller::CLI,
-        Duration::from_secs(2),
+        Some(Duration::from_secs(2)),
     )
     .unwrap();
-    let failure = invoke(&mut cli, "vault.changePassphrase", params.clone()).unwrap_err();
-    let code = VaultErrorCode::VaultChangeNotConfirmed.as_str();
+    let failure = invoke(&mut cli, "vault.setPassphrase", params.clone()).unwrap_err();
+    let code = VaultErrorCode::VaultChangeUnconfirmed.as_str();
     assert_eq!(failure.code, code);
     assert_eq!(
         failure.detail,
@@ -224,12 +224,17 @@ fn a_dropped_passphrase_change_stays_unconfirmed_on_the_cli_and_on_mcp() {
     assert_eq!(refusal_body(&failure)["code"], code);
     assert_ne!(failure.code, "transport");
 
-    let mut mcp =
-        LocalGateway::open(address, token, ProductCaller::MCP, Duration::from_secs(2)).unwrap();
+    let mut mcp = LocalGateway::open(
+        address,
+        token,
+        ProductCaller::MCP,
+        Some(Duration::from_secs(2)),
+    )
+    .unwrap();
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
         "\n",
-        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault.changePassphrase","arguments":{"passphrase":"disposable replacement phrase"}}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault.setPassphrase","arguments":{"passphrase":"disposable replacement phrase"}}}"#,
         "\n",
     );
     let mut output = Vec::new();
@@ -247,9 +252,6 @@ fn a_dropped_passphrase_change_stays_unconfirmed_on_the_cli_and_on_mcp() {
     assert!(!text.contains("rejected"));
 
     let methods: Vec<_> = received.try_iter().collect();
-    assert_eq!(
-        methods,
-        ["vault.changePassphrase", "vault.changePassphrase"]
-    );
+    assert_eq!(methods, ["vault.setPassphrase", "vault.setPassphrase"]);
     server.join().unwrap();
 }

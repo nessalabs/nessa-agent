@@ -16,7 +16,7 @@ use super::{
     Cause, Delivery, Initiator, IntentEvent, LookupAnswer, PhoneFailure, PhoneIntent, PhoneOutcome,
     PhoneRecord, ReceiptEffect, ReceiptStage, SendAnswer, UnknownCause,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 /// Whether `incoming` should replace `stored`.
 ///
@@ -213,7 +213,7 @@ pub(crate) fn counted_step(
 
 /// The failed row a `turn_running` answer persists before its draft is minted.
 pub(crate) fn counted_return(before: &PhoneRecord, evidence: Evidence) -> Option<PhoneRecord> {
-    let failure = PhoneFailure::Conversation(ConversationErrorCode::TurnRunning);
+    let failure = PhoneFailure::Conversation(SessionErrorCode::TurnRunning);
     let record = match evidence {
         Evidence::Direct => {
             match apply_send(
@@ -350,9 +350,7 @@ fn observed_turn_running(
     if !turn_running_outcome(event.outcome) || event.successor.is_some() {
         return None;
     }
-    let answer = SendAnswer::Refused(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let answer = SendAnswer::Refused(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     match apply_send(before.clone(), answer, cause) {
         Applied::Return {
             record,
@@ -447,9 +445,7 @@ fn returned(
     if event.initiator != Initiator::Person {
         return None;
     }
-    let answer = SendAnswer::Refused(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let answer = SendAnswer::Refused(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     match apply_send(before.clone(), answer, Cause::SendAnswered) {
         Applied::Return {
             record,
@@ -465,7 +461,7 @@ fn send_witness(outcome: PhoneOutcome) -> Option<SendAnswer> {
         PhoneOutcome::Running => SendAnswer::Receipt(Delivery::Injected),
         PhoneOutcome::Done => SendAnswer::Receipt(Delivery::Settled),
         PhoneOutcome::Unknown(UnknownCause::Unresolved) => SendAnswer::Refused(
-            PhoneFailure::Conversation(ConversationErrorCode::SubmissionUnresolved),
+            PhoneFailure::Conversation(SessionErrorCode::SubmissionUnresolved),
         ),
         PhoneOutcome::Failed(failure) => SendAnswer::Refused(failure),
         PhoneOutcome::Draft | PhoneOutcome::Unknown(_) => return None,
@@ -481,7 +477,7 @@ fn lookup_witnesses(outcome: PhoneOutcome) -> Vec<LookupAnswer> {
             answers.push(LookupAnswer::Broken);
         }
         PhoneOutcome::Unknown(UnknownCause::Unresolved) => answers.push(LookupAnswer::Refused(
-            PhoneFailure::Conversation(ConversationErrorCode::SubmissionUnresolved),
+            PhoneFailure::Conversation(SessionErrorCode::SubmissionUnresolved),
         )),
         PhoneOutcome::Unknown(UnknownCause::Attempted) => answers.push(LookupAnswer::Found {
             stage: ReceiptStage::Attempted,
@@ -500,14 +496,12 @@ fn lookup_witnesses(outcome: PhoneOutcome) -> Vec<LookupAnswer> {
             answers.push(LookupAnswer::Refused(failure));
             if let PhoneFailure::Conversation(code) = failure {
                 let effect = match code {
-                    ConversationErrorCode::Revoked => Some(ReceiptEffect::NoEffect),
-                    ConversationErrorCode::RevokedAfterSave => {
-                        Some(ReceiptEffect::RefusedAfterSave)
-                    }
-                    ConversationErrorCode::UnavailableAfterSave => {
+                    SessionErrorCode::Revoked => Some(ReceiptEffect::NoEffect),
+                    SessionErrorCode::RevokedAfterSave => Some(ReceiptEffect::RefusedAfterSave),
+                    SessionErrorCode::UnavailableAfterSave => {
                         Some(ReceiptEffect::UnavailableAfterSave)
                     }
-                    ConversationErrorCode::SubmissionConflict => {
+                    SessionErrorCode::RequestReused => {
                         answers.push(LookupAnswer::Conflict);
                         None
                     }
@@ -702,7 +696,7 @@ fn turn_running_outcome(outcome: PhoneOutcome) -> bool {
 fn turn_running(failure: PhoneFailure) -> bool {
     matches!(
         failure,
-        PhoneFailure::Conversation(ConversationErrorCode::TurnRunning)
+        PhoneFailure::Conversation(SessionErrorCode::TurnRunning)
     )
 }
 

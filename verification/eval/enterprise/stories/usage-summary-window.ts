@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, person, story, type PersonClient } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { refusalCode, setupTeamWithMembers } from "../group-turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const DAY_MS = 86_400_000
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -12,25 +13,25 @@ const keyOf = (row: {
 
 async function everyRow(
   admin: PersonClient,
-  params: Parameters<PersonClient["usage"]["summary"]>[0],
+  params: Parameters<PersonClient["account"]["getUsageSummary"]>[0],
 ) {
-  const rows: Awaited<ReturnType<PersonClient["usage"]["summary"]>>["rows"] = []
+  const rows: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>>["rows"] = []
   let cursor: string | undefined
-  let first: Awaited<ReturnType<PersonClient["usage"]["summary"]>> | undefined
+  let first: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>> | undefined
   do {
-    const page = await admin.usage.summary({
+    const page = await admin.account.getUsageSummary({
       ...params,
-      ...(cursor ? { cursor } : {}),
+      ...(cursor ? { after: cursor } : {}),
     })
     first ??= page
     rows.push(...page.rows)
     cursor = page.next ?? undefined
   } while (cursor)
-  assert.ok(first, "usage.summary returned at least one page")
+  assert.ok(first, "usage.getSummary returned at least one page")
   assert.equal(
     new Set(rows.map(keyOf)).size,
     rows.length,
-    `usage.summary by ${params.by} returns each subject at most once`,
+    `usage.getSummary by ${params.by} returns each subject at most once`,
   )
   return { ...first, rows }
 }
@@ -39,11 +40,15 @@ async function ledgerCost(admin: PersonClient, fromMs: number, toMs: number) {
   let cost = 0
   let cursor: string | undefined
   do {
-    const page = await admin.budgets.usage({ sinceMs: fromMs, limit: 500, cursor })
-    for (const row of page.rows) {
+    const page = await admin.account.listUsageModelRequests({
+      sinceMs: fromMs,
+      limit: 500,
+      after: cursor,
+    })
+    for (const row of page.items) {
       if (row.admittedAtMs < toMs) cost += row.costMicros
     }
-    cursor = page.cursor ?? undefined
+    cursor = page.next ?? undefined
   } while (cursor)
   return cost
 }
@@ -80,37 +85,46 @@ export default story(
       const range = { from: dayOf(now - DAY_MS), to: dayOf(now + 2 * DAY_MS) }
       const fromMs = Date.parse(`${range.from}T00:00:00Z`)
       const toMs = Date.parse(`${range.to}T00:00:00Z`)
-      const before = await admin.usage.summary({ ...range, by: "organization" })
+      const before = await admin.account.getUsageSummary({
+        ...range,
+        by: "organization",
+      })
 
-      const channel = await first.channels.create({
-        requestId: `usage-ch-${seed}`,
-        name: `usage-${seed}`,
+      const channel = (
+        await first.projects.create(
+          {
+            name: `usage-${seed}`,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+            owner: team.owner,
+          },
+          { requestId: `usage-ch-${seed}` },
+        )
+      ).project
+      await newChat(first, {
+        sessionId: randomUUID(),
         agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-        owner: team.owner,
+        projectId: channel.projectId,
       })
-      await first.conversation.create({
-        conversationId: randomUUID(),
-        agent: agents.codex.kind,
-        channelId: channel.channelId,
-      })
-      const created = await first.issues.create({
-        projectId: channel.channelId,
-        title: `usage ${seed}`,
-        owner: team.owner,
-      })
+      const created = (
+        await first.issues.create({
+          projectId: channel.projectId,
+          title: `usage ${seed}`,
+          owner: team.owner,
+        })
+      ).issue
       await second.issues.setStatus({
         owner: team.owner,
-        issue: created.issueId,
-        version: created.version,
+        issueId: created.issueId,
+        ifRevision: created.revision,
         action: "close",
       })
 
       const organization = await everyRow(admin, { ...range, by: "organization" })
       assert.equal(organization.rows.length, 1)
       assert.equal(organization.rows[0]?.subject.kind, "organization")
-      assert.ok(organization.total.chatsCreated >= before.total.chatsCreated + 1)
+      assert.ok(organization.total.sessionsCreated >= before.total.sessionsCreated + 1)
       assert.ok(organization.total.issuesCreated >= before.total.issuesCreated + 1)
       assert.ok(organization.total.issuesClosed >= before.total.issuesClosed + 1)
       assert.equal(organization.from, range.from)
@@ -118,8 +132,8 @@ export default story(
 
       const teams = await everyRow(admin, { ...range, by: "team" })
       const ours = teams.rows.find((row) => row.subject.id === team.groupId)
-      assert.ok(ours, "usage.summary by team lists the team that worked")
-      assert.ok(ours.chatsCreated >= 1)
+      assert.ok(ours, "usage.getSummary by team lists the team that worked")
+      assert.ok(ours.sessionsCreated >= 1)
       assert.equal(ours.issuesCreated, 1)
       assert.equal(ours.issuesClosed, 1)
 
@@ -131,7 +145,7 @@ export default story(
         (row) => row.subject.id === people.second.principalId,
       )
       assert.ok(
-        opener && opener.chatsCreated >= 1 && opener.issuesCreated === 1,
+        opener && opener.sessionsCreated >= 1 && opener.issuesCreated === 1,
         "the person who made the chat and issue has a row counting both",
       )
       assert.ok(
@@ -161,24 +175,30 @@ export default story(
       }
 
       const ledger = await ledgerCost(admin, fromMs, toMs)
-      const latest = (await admin.usage.summary({ ...range, by: "organization" })).total
+      const latest = (
+        await admin.account.getUsageSummary({ ...range, by: "organization" })
+      ).total
       assert.equal(latest.costMicros, ledger)
 
       assert.equal(
-        await refusalCode(first.usage.summary({ ...range, by: "team" })),
-        "forbidden",
-        "a member reading usage.summary is refused forbidden",
+        await refusalCode(first.account.getUsageSummary({ ...range, by: "team" })),
+        "not_allowed",
+        "a member reading usage.getSummary is refused forbidden",
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({ from: "2025-01-01", to: "2026-01-03", by: "team" }),
+          admin.account.getUsageSummary({
+            from: "2025-01-01",
+            to: "2026-01-03",
+            by: "team",
+          }),
         ),
         "usage_window_too_long",
         "a 367-day window is refused usage_window_too_long",
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({
+          admin.account.getUsageSummary({
             ...range,
             by: "person",
             teamId: `grp-${randomUUID()}`,
@@ -189,7 +209,11 @@ export default story(
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({ ...range, by: "person", teamId: team.rootId }),
+          admin.account.getUsageSummary({
+            ...range,
+            by: "person",
+            teamId: team.rootId,
+          }),
         ),
         "budget_subject_not_found",
         "the root group cannot be used as a team filter",

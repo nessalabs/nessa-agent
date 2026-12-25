@@ -7,17 +7,6 @@
  * Windows matrix leg. This keeps that single package selection — feature
  * unification and all — and overlaps the binaries cargo would have run in order.
  *
- * libtest's thread count is left alone. The ACP process-contract tests share a
- * process-local two-slot semaphore (`PROCESS_TEST_SLOTS` in
- * `crates/nessa-sdk/tests/infrastructure/acp/contracts/support.rs`). That bound
- * holds only while those tests share a process. cargo-nextest runs each test in
- * its own process, so the semaphore would admit every contract test at once,
- * and doctests would need a second mechanism. Doctests are not part of
- * `--no-run`'s executable list; they run here with `cargo test --doc` after the
- * binaries, once cargo is no longer writing the target directory. Windows may
- * select server-conversation, server-other or remaining after the same full build; remaining owns
- * doctests. See cargo-test-parallel/README.md for the partition contract.
- *
  * A build that reports no test binaries fails. An empty list is indistinguishable
  * from a parser that understood nothing, and the run that skips the suite must
  * not be green.
@@ -172,7 +161,11 @@ export function partitionExecutables(executables, metadata) {
     )
   // The conversation crate's own library tests run beside the server's
   // conversation cases: they were those cases before the crate was split out.
-  const conversation = libraryExecutables(executables, metadata, "nessa-conversation")
+  const conversation = [
+    "nessa-conversation",
+    "nessa-conversation-local",
+    "nessa-conversation-stores",
+  ].flatMap((name) => libraryExecutables(executables, metadata, name))
   // nessa-server's library is composition only now; its tests were ordinary
   // server cases before the gateway was split out, so they run with the others.
   const composition = libraryExecutables(executables, metadata, "nessa-server")

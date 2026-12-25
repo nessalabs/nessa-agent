@@ -12,17 +12,16 @@ export default story(
   },
   async ({ people, seed }) => {
     await asOwner(people, async (client) => {
-      const issue = await client.issues.create({
-        projectId: "default",
-        title: "Timeline",
-      })
+      const issue = (
+        await client.issues.create({ projectId: "default", title: "Timeline" })
+      ).issue
       const written: string[] = []
       const sizes = [40, 2048, 9000]
       for (let index = 0; index < 40 + (seed % 7); index += 1)
         written.push(
           (
-            await client.issues.comment({
-              issue: issue.issueId,
+            await client.issues.addComment({
+              issueId: issue.issueId,
               body: `${index} ${"x".repeat(sizes[(seed + index) % sizes.length])}`,
             })
           ).entryId,
@@ -30,10 +29,10 @@ export default story(
       const pages: string[][] = []
       let before: string | undefined
       for (;;) {
-        const page = await client.issues.read(
-          issue.issueId,
-          before === undefined ? {} : { before },
-        )
+        const page = await client.issues.get({
+          issueId: issue.issueId,
+          ...(before === undefined ? {} : { before }),
+        })
         pages.unshift(page.entries.map((entry) => entry.entryId))
         if (!page.moreEntries || page.entries.length === 0) break
         before = page.entries[0].entryId

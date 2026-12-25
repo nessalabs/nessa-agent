@@ -1,4 +1,4 @@
-import { executionTargets, prepareSubmission } from "@nessa/client"
+import { executionTargets, prepareSubmission } from "@nessa/client/internal"
 import { AttachmentResource } from "../../model"
 /**
  * What `sendDraft` does with a draft that holds files, and how a file gets from
@@ -53,7 +53,7 @@ const LOCAL_DIGEST = `sha256:${"ab".repeat(32)}`
 /** What the gateway stored instead, and so the only thing a message may name. */
 const stored: ImageReference = {
   digest: `sha256:${"ef".repeat(32)}`,
-  mimeType: "image/jpeg",
+  mediaType: "image/jpeg",
   size: 2,
 }
 const bytes = new Blob(["raw"], { type: "image/heic" })
@@ -87,7 +87,7 @@ const image = (
 })
 const described = (file: FileAttachment) => ({
   digest: LOCAL_DIGEST,
-  mimeType: file.resource.mimeType,
+  mediaType: file.resource.mimeType,
   size: file.resource.size,
 })
 
@@ -263,11 +263,13 @@ it("refuses a file part the draft does not hold rather than dropping it", async 
 
 function viewSaying(imageInput: boolean): Read {
   return async (conversationId): Promise<ConversationView> => ({
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -407,9 +409,9 @@ it("retries an uncertain send with the identical images and identities", async (
       control: {
         kind: "retry",
         target: executionTargets({
-          conversationId:
+          sessionId:
             context.store.getState().conversation.conversations[0]!.serverConversationId!,
-          messages: [{ executionId: turn.executionId! }],
+          messages: [{ turnId: turn.turnId! }],
           pending: [],
         })[0]!,
       },
@@ -530,11 +532,11 @@ it("keeps a draft's stored images when Stop names the running turn", async () =>
   expect(file).toMatchObject({ upload: { status: "stored" } })
   await context.store.dispatch(stopGenerating({ conversationId: "c0" }))
   expect(close).not.toHaveBeenCalled()
-  if (!turn || turn.from !== "user" || !turn.executionId) throw new Error("missing turn")
+  if (!turn || turn.from !== "user" || !turn.turnId) throw new Error("missing turn")
   expect(stop).toHaveBeenCalledWith(
     expect.objectContaining({
-      conversationId: context.current().serverConversationId,
-      executionId: turn.executionId,
+      sessionId: context.current().serverConversationId,
+      turnId: turn.turnId,
     }),
   )
   expect(context.draft()).toEqual([file])
@@ -858,8 +860,8 @@ it.each(["remove", "close", "delete"] as const)(
           conversationId: "c0",
           content,
           prepared: prepareSubmission({
-            conversationId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-            executionId: `e${index}`,
+            sessionId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            turnId: `e${index}`,
             requestId: `q${index}`,
             mode: "queued",
             text: "",

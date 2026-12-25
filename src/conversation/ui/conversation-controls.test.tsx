@@ -7,7 +7,7 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { permissionTargetConversation } from "@nessa/client"
+import { permissionTargetConversation } from "@nessa/client/internal"
 
 import type { AgentFeatures, Conversation } from "../model"
 import { ClockProvider } from "../../clock"
@@ -45,6 +45,8 @@ function waiting(dueAtMs: number): Conversation {
     draft: [],
     turns: [],
     remote: {
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
       artifacts: [],
@@ -55,8 +57,8 @@ function waiting(dueAtMs: number): Conversation {
       questionsWaiting: [],
       permissions: [
         {
-          review: "0".repeat(32),
-          executionId: "run",
+          reviewId: "0".repeat(32),
+          turnId: "run",
           permissionId: "permission",
           toolId: "tool",
           title: "Run tests",
@@ -187,8 +189,8 @@ it("captures the displayed review's conversation for both answer and dismiss", a
   for (const control of controls) {
     expect(permissionTargetConversation(control.target)).toBe("captured")
     expect(control.target).toMatchObject({
-      review: "0".repeat(32),
-      executionId: "run",
+      reviewId: "0".repeat(32),
+      turnId: "run",
       permissionId: "permission",
     })
     expect(control).not.toHaveProperty("executionId")
@@ -207,7 +209,7 @@ it("offers no answer on a review until it has loaded whole, and offers trying ag
     remote: {
       ...remote,
       reviewsWaiting:
-        failed === null ? [] : [{ review: key, toolName: review.toolName, failed }],
+        failed === null ? [] : [{ reviewId: key, toolName: review.toolName, failed }],
       // A 100 KB Write, once loaded.
       permissions:
         failed === null

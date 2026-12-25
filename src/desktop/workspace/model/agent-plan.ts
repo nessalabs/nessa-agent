@@ -6,14 +6,9 @@ export interface AgentPlanStep {
   readonly note?: string
 }
 
-/**
- * The agent's plan as the gateway's view gives it (`ConversationAgentPlan`).
- * `version` names the call that set it, so a pill the person removed comes
- * back when the agent updates the plan.
- */
 export interface AgentPlan {
   readonly version: string
-  readonly executionId: string
+  readonly turnId: string
   readonly steps: readonly AgentPlanStep[]
   readonly running: boolean
 }

@@ -9,23 +9,30 @@ pub struct ShippedVersion<Id> {
 pub const SHIPPED: &[ShippedVersion<&str>] = &[
     ShippedVersion {
     app: "student-workspace",
-    digest: "972869947487b7a478e0f3e99a7160f5dd5f08c2b229004bd139595d4b90d8fb",
+    digest: "efb55de7d5d655c8061fcfd8f1fdbce48dea342092d18177a34922b8d34085f8",
     name: "Student workspace",
     description:
         "Courses, deadlines and study cards in one place, with an agent to help on any course.",
 },
     ShippedVersion {
         app: "experiments",
-        digest: "731cb0c67a763cffcbf63adf11ebf368869456ad21d31f1e751420c01506daf2",
+        digest: "d3f781ee8af30173fc25f95412562fd0731e6ce9a06049d90e04cff67d37ce5a",
         name: "Experiments",
         description:
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
     },
     ShippedVersion {
         app: "side-chat",
-        digest: "f26fa8a0ccbf9f0fd3463bc9ddba7e3dd918cd59d706dc34afbb2d2b981529ed",
+        digest: "4c18ebea0e8a20a56426b28afa720a705ed73eb0b7c3a265c399cba05e0b5de2",
         name: "Side chat",
         description: "Ask on the side. Opens a chat beside yours that knows what was said, and leaves yours as it was.",
+    },
+    ShippedVersion {
+        app: "workflows",
+        digest: "e99ee10a579878f80fd9a9b6a61b9ad4f01ed0e747e971c754652ddf8a7db1d4",
+        name: "Workflows",
+        description:
+            "Put steps in order and watch them run: agents, scripts, checks, and questions for you.",
     },
 ];
 

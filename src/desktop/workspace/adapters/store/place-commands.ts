@@ -6,7 +6,7 @@
  * twin, and the root's home. Each step asks them again rather than keeping
  * an answer here, which is safe because every one of them is idempotent.
  */
-import { channelRules } from "@nessa/client"
+import { channelRules } from "@nessa/client/internal"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelOf, gatewayStartsOn } from "../../application/workspace-state"
 import type { Channel } from "../../model/workspace-index"
@@ -22,6 +22,7 @@ import {
   type PlaceFailure,
   type PlaceSwitch,
 } from "../../model/project-place"
+import { cloudBoxRefusalWords } from "../../model/cloud-box"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -111,7 +112,7 @@ const refused = (error: unknown): PlaceFailure | undefined =>
   error instanceof ChannelCreationError
     ? error.reason === "place-changed"
       ? "changed"
-      : error.reason === "box-not-found" || error.reason === "forbidden"
+      : error.reason === "box-not-found" || error.reason === "not_allowed"
         ? "refused"
         : undefined
     : undefined
@@ -128,7 +129,7 @@ function runStep(
       try {
         const root = channelOf(getState().workspace, channelId)
         if (!root || !channels?.setHome) throw new ChannelCreationError("unavailable")
-        const version = root.place?.version ?? 0
+        const version = root.place?.revision ?? 0
         let home: { box: string; channel: string } | null = null
         if (target === "cloud") {
           if (!cloudPlaces) throw new ChannelCreationError("unavailable")
@@ -197,7 +198,9 @@ function runStep(
                 ? "tooLarge"
                 : "twin"
               : "signIn"
-      dispatch(placeEvent(channelId, { kind: "failed", v, step, cause }))
+      const said =
+        step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined
+      dispatch(placeEvent(channelId, { kind: "failed", v, step, cause, said }))
     }
 
     async function twinOn(gatewayId: string): Promise<string> {

@@ -9,11 +9,13 @@ summary: One gate per installed app decides its limits where its work takes
   across a restart.
 sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
 sources:
-  - crates/nessa-conversation/src/application/service/principals.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation/src/application/service/creating/create.rs
+  - crates/nessa-conversation/src/application/service/sending/submit.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-server/src/composition/app_credentials.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
@@ -56,7 +58,7 @@ limits of 10,000 kept and 32 at work. It sends a message to its chat:
 5. Anything that spends asks Cedar `appCredential.use` (policy
    `app_use.limits`) with those counts, of the app's current credential. A
    revoked credential, or a fenced app, is refused. Over a limit, the call is
-   answered `app_limit_reached` and nothing is written.
+   answered `plugin_limit_reached` and nothing is written.
 6. Admitted, a send counts its chat busy at once, before the agent has the
    message, and the call keeps the gate until its record or message has
    landed. Only then can the next call be counted.

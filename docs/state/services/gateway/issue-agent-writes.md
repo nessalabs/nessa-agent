@@ -47,7 +47,7 @@ advice. The store decides the write in the transaction that writes it:
 A helper removed between the service's read and the write is refused by the
 transaction. Checks come in a fixed order, so a former lead always hears the
 same thing: off the issue (`issue_not_found`), then Cedar
-(`issue_not_permitted`), then the version (`issue_stale`).
+(`not_allowed`), then the version (`revision_moved`).
 
 ## No write is sent twice for the agent
 

@@ -180,10 +180,10 @@ the registration. Other platforms decline registration until supervised
 process-tree cleanup is available.
 
 With a current administrator session authorized by Cedar for
-`credential.manage`, send this Product request on `/session`.
+`issues.manage`, send this Product request on `/session`.
 
 ```json
-{"type":"req","id":"probe-1","method":"providers.probe","params":{}}
+{"type":"req","id":"probe-1","method":"issueProviders.check","params":{}}
 ```
 
 To bind discovery to a project on that principal's own board, also set
@@ -193,10 +193,10 @@ Incomplete configuration disables the registration. With a binding the
 request must match both configured identifiers exactly.
 
 ```json
-{"type":"req","id":"probe-2","method":"providers.probe","params":{"binding":{"providerId":"qa-tracker","projectId":"default"}}}
+{"type":"req","id":"probe-2","method":"issueProviders.check","params":{"binding":{"providerId":"qa-tracker","projectId":"default"}}}
 ```
 
-The gateway also checks the `issue.setSource` grant, board ownership, project
+The gateway also checks the `issues.setSource` grant, board ownership, project
 access and absence of a stored source before launch and before delivering
 success. Selecting any source explicitly, even Nessa, takes precedence over
 this configuration. The check does not change the board source. Only the
@@ -303,7 +303,7 @@ uploaded snapshots. The first contains two files named `one.txt` from
 different uploads. The second revises only the first upload. The open
 and resolved Markdown discussions stay on line 1 of the original change.
 
-Each authenticated `issue.list` request with `providerReviewsFor` must
+Each authenticated `issues.list` request with `providerReviewsFor` must
 expose the same review snapshot only on the requested issue. Plain board
 reads before and after must omit reviews. The runner also invokes the
 gateway socket test `board_access_does_not_grant_provider_reviews`. This
@@ -329,7 +329,7 @@ This option accepts only the repository's board fixture and its default
 scope. The supplied host must deny the close even when the fake declares
 `writeBack`. The authorized cases use the same fake embedded in isolated
 gateway socket tests with an explicit test-only Cedar permit. Those tests
-authenticate and call `providers.closeIssue` with the displayed card token.
+authenticate and call `issueProviders.closeIssue` with the displayed card token.
 
 | Scenario | Required outcome |
 | --- | --- |
@@ -360,7 +360,7 @@ issue changes feed for rediscovery. A live service must still qualify edits
 that do not advance the issue timestamp.
 
 Product's provider card excludes issue bodies, comments and reactions.
-Its ID cannot be used for `issue.read`. Keep using the legacy GitHub feed
+Its ID cannot be used for `issues.get`. Keep using the legacy GitHub feed
 for discussions and likes until Product has a bounded provider detail read
 and the contract defines reaction semantics.
 

@@ -39,8 +39,8 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Acme", memberCount: 1 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Acme", memberCount: 1 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     }),
     people: async () => [
@@ -115,8 +115,8 @@ it.each([
       list: async () => ({
         revision: 1,
         teams: [
-          { id: "org", parentId: null, name: "Acme", memberCount: 2 },
-          { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+          { groupId: "org", parentId: null, name: "Acme", memberCount: 2 },
+          { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
         ],
       }),
       people: async (teamId: string) =>
@@ -215,8 +215,8 @@ it("degrades silently without invite button or unmanaged note when reading invit
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Acme", memberCount: 1 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Acme", memberCount: 1 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     }),
     people: async () => [

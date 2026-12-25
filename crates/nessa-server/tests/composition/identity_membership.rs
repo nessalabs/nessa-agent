@@ -109,18 +109,18 @@ fn start_follow(hosted: &HostedSignIn) {
         [1u8; nessa_auth::domain::pairing::DeviceKey::LENGTH],
     );
     let pinned = nessa_enterprise::domain::PinnedKeys::new(ent.clone(), org.clone(), [key]);
-    let cache = Arc::new(nessa_gateway::enterprise::application::ViewCache::new(
+    let cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
         pinned,
         Arc::new(nessa_enterprise::infrastructure::signer::Ed25519ViewCheck),
     ));
-    let own = nessa_gateway::enterprise::publication::OwnFacts {
+    let own = nessa_enterprise::link::publication::OwnFacts {
         keys: nessa_enterprise::domain::OrgKeys::new(vec![key]).unwrap(),
         origin: None,
         local_issuer: None,
     };
-    let link = Arc::new(nessa_gateway::enterprise::application::EnterpriseLink::new(
+    let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
         org,
-        nessa_gateway::enterprise::application::LinkPorts {
+        nessa_enterprise::link::application::LinkPorts {
             feed: Arc::new(NoopFeed),
             apply: Arc::new(NoopApply),
         },
@@ -182,7 +182,7 @@ fn store(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
             issued_at: 50,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "organization".into(),
                     id: "gateway".into(),

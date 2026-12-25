@@ -131,7 +131,7 @@ async fn a_websocket_on_the_native_path_reaches_the_listener_and_bytes_cross() {
 async fn any_other_path_is_refused_and_reaches_nothing() {
     let mut serving = serve(4).await;
     let refused =
-        tokio_tungstenite::connect_async(format!("ws://{}/session", serving.address)).await;
+        tokio_tungstenite::connect_async(format!("ws://{}/connection", serving.address)).await;
     match refused {
         Err(tungstenite::Error::Http(response)) => assert_eq!(response.status(), 404),
         other => panic!("expected a 404, got {other:?}"),

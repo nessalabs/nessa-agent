@@ -9,7 +9,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 struct Registry {
     _directory: tempfile::TempDir,
@@ -37,12 +37,12 @@ impl CredentialAdmin for Admin {
         request: ListCredentialsRequest,
     ) -> PortFuture<
         'a,
-        Vec<nessa_auth::application::dto::CredentialMetadataDto>,
+        nessa_auth::application::credential_admin::CredentialListing,
         CredentialAdminError,
     > {
         Box::pin(async move {
             self.0
-                .list_sync(&request)
+                .listing_sync(&request)
                 .map_err(CredentialAdminError::from)
         })
     }
@@ -93,7 +93,7 @@ async fn registry() -> Registry {
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "plugins.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -134,7 +134,7 @@ impl Registry {
                 &self.owner,
                 request.into(),
                 app(id),
-                AppRights::new(AppRight::ChatsRead, &[AppRight::IssuesRead]),
+                AppRights::new(PluginRight::SessionsRead, &[PluginRight::IssuesRead]),
             )
             .await
             .unwrap_or_else(|refusal| panic!("issue refused: {refusal:?}"))
@@ -163,7 +163,7 @@ async fn an_issued_credential_signs_in_as_its_app_with_exactly_its_capabilities(
     let issued = registry.issue("r1", "notes").await;
     assert_eq!(
         issued.rights,
-        vec![AppRight::ChatsRead, AppRight::IssuesRead]
+        vec![PluginRight::SessionsRead, PluginRight::IssuesRead]
     );
     assert!(issued.expires_at > SystemClock.unix_seconds() + 300 * 24 * 60 * 60);
     assert_eq!(registry.sign_in(&issued.secret).await.unwrap(), "notes");
@@ -193,7 +193,7 @@ async fn issuing_again_revokes_the_one_before_and_a_replay_is_a_conflict() {
             &registry.owner,
             "r2".into(),
             app("notes"),
-            AppRights::new(AppRight::ChatsRead, &[]),
+            AppRights::new(PluginRight::SessionsRead, &[]),
         )
         .await;
     assert!(matches!(replay, Err(CredentialRefusal::Conflict)));
@@ -263,7 +263,11 @@ async fn spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one() {
             "nessa-panel",
             "panel-1".into(),
             "panel-credential".into(),
-            vec!["server.read".into(), "credential.manage".into()],
+            vec![
+                "machines.read".into(),
+                "agents.read".into(),
+                "plugins.manage".into(),
+            ],
             SystemClock.unix_seconds(),
             None,
         )

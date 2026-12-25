@@ -36,6 +36,8 @@ jobs:
           sparse-checkout: |
             /scripts/ci-plan.mjs
             /scripts/documentation-only.mjs
+            /scripts/rust-packages.mjs
+            /scripts/sdk-crates.mjs
             /scripts/sandbox-runner-inputs.mjs
             /Cargo.toml
             /crates/**/Cargo.toml

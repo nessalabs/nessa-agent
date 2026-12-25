@@ -16,8 +16,8 @@
 //! machine. It stays readable, and refuses to open its agent. A record this
 //! build cannot read refuses that conversation's opening alone (ADR 202,
 //! record scope).
-use super::{ConversationError, Environment, EnvironmentFuture, OrgSandboxes};
-use nessa_protocol::conversation::domain::ConversationId;
+use super::{ConversationError, Environment, EnvironmentFuture, OrgSandboxes, OtherMachines};
+use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
 /// Why a placement could not be read.
@@ -70,6 +70,7 @@ pub struct Environments {
     places: Arc<dyn ConversationPlaces>,
     sandboxes: Option<(Arc<dyn OrgSandboxes>, Arc<dyn SandboxEnvironments>)>,
     team_here: Option<Arc<dyn SandboxEnvironments>>,
+    other_machines: Option<Arc<dyn OtherMachines>>,
 }
 
 pub trait SandboxEnvironments: Send + Sync {
@@ -118,6 +119,7 @@ impl Environments {
             places,
             sandboxes: None,
             team_here: None,
+            other_machines: None,
         }
     }
 
@@ -133,6 +135,15 @@ impl Environments {
     pub fn with_team_here(mut self, environments: Arc<dyn SandboxEnvironments>) -> Self {
         self.team_here = Some(environments);
         self
+    }
+
+    pub fn with_other_machines(mut self, machines: Arc<dyn OtherMachines>) -> Self {
+        self.other_machines = Some(machines);
+        self
+    }
+
+    pub fn other_machines(&self) -> Option<&Arc<dyn OtherMachines>> {
+        self.other_machines.as_ref()
     }
 
     pub fn sandboxes(&self) -> Option<&Arc<dyn OrgSandboxes>> {
@@ -151,6 +162,11 @@ impl Environments {
         initiator: Option<&str>,
     ) -> Result<Arc<dyn Environment>, ConversationError> {
         self.places.read(conversation).await?;
+        if let Some(machines) = &self.other_machines {
+            if let Some(there) = machines.environment(conversation)? {
+                return Ok(there);
+            }
+        }
         Ok(match (&self.sandboxes, &self.team_here) {
             (Some((_, environments)), _) | (None, Some(environments)) => {
                 environments.environment(conversation, initiator)

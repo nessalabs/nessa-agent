@@ -59,6 +59,10 @@
   max-width: 55%;
 }
 
+.chat-context-output-open > .chat-context-trail {
+  flex: none;
+}
+
 .chat-context-none {
   margin: 0;
   padding: var(--desktop-control-inset) var(--desktop-gutter);

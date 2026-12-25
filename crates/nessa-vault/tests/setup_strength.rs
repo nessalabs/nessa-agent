@@ -8,19 +8,30 @@ use std::{io::Write, sync::Arc};
 #[test]
 fn weak_new_passphrases_are_refused_without_creating_a_file() {
     for input in [
-        "legacyphrase",        // Twelve characters remain valid unlock input.
         "123456789012345",     // Public common-password list.
         "qwertyuiopasdfghjkl", // Public common-password list.
         "repeatablerepeatablerepeatable",
         "               a",
-        "İİİİİİİaunique", // Lowercasing must not inflate the character floor.
     ] {
         let root = tempfile::tempdir().unwrap();
         let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
         let passphrase = Passphrase::new(input.to_owned()).unwrap();
         assert!(matches!(
-            repository.create(&passphrase, &[]),
+            repository.create(&passphrase, None, None, &[]),
             Err(Failure::PassphrasePolicy)
+        ));
+        assert!(!root.path().join("vault/entries.enc").exists());
+    }
+}
+
+#[test]
+fn a_short_password_alone_is_refused_without_creating_a_file() {
+    for input in ["legacyphrase", "İİİİİİİaunique"] {
+        let root = tempfile::tempdir().unwrap();
+        let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
+        assert!(matches!(
+            repository.create(&Passphrase::new(input.to_owned()).unwrap(), None, None, &[]),
+            Err(Failure::RecoveryCodeNeeded)
         ));
         assert!(!root.path().join("vault/entries.enc").exists());
     }
@@ -32,13 +43,13 @@ fn unique_new_passphrase_creates_and_unlocks_without_changing_its_bytes() {
     let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
     let input = "  cobalt orchard seven lanterns riverside  ";
     repository
-        .create(&Passphrase::new(input.into()).unwrap(), &[])
+        .create(&Passphrase::new(input.into()).unwrap(), None, None, &[])
         .unwrap();
     assert!(repository
-        .unlock(&Passphrase::new(input.into()).unwrap())
+        .unlock(&Passphrase::new(input.into()).unwrap(), None)
         .is_ok());
     assert!(matches!(
-        repository.unlock(&Passphrase::new(input.trim().into()).unwrap()),
+        repository.unlock(&Passphrase::new(input.trim().into()).unwrap(), None),
         Err(Failure::WrongPassphrase)
     ));
 }
@@ -57,6 +68,6 @@ fn legacy_weak_passphrase_still_unlocks() {
     .unwrap();
     let repository = EncryptedFileVault::new(directory, Arc::new(OsEntropy));
     assert!(repository
-        .unlock(&Passphrase::new("aaaaaaaaaaaa".into()).unwrap())
+        .unlock(&Passphrase::new("aaaaaaaaaaaa".into()).unwrap(), None)
         .is_ok());
 }

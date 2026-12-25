@@ -8,9 +8,9 @@
 import {
   guestReaches,
   type CredentialSource,
-  type NessaClient,
   type Stage,
-} from "@nessa/client"
+  type WindowClient,
+} from "@nessa/client/internal"
 import { supportsOrgGuestReach } from "../../org-link"
 import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
 import { readChats, readReceived } from "./shares-gateway"
@@ -31,19 +31,19 @@ export interface ReachedClients<W extends GuestSource> {
     | {
         readonly gatewayId: string
         readonly organizationId: string
-        readonly client: NessaClient
+        readonly client: WindowClient
       }
     | "unlinked"
     | "unreachable"
   >
   /** The window's client of its own gateway. */
-  mac(): Promise<NessaClient>
+  mac(): Promise<WindowClient>
   readonly bridged: BridgedConnect
   /** Hears each change of the window's gateways: offers are read again only when the organizations it is connected to change. */
   onGateways(listener: () => void): () => void
   /** The organizations the window is connected to now, by their gateway ids. */
   organizationIds(): readonly string[]
-  source(gatewayKey: string, connect: () => Promise<NessaClient>): W
+  source(gatewayId: string, connect: () => Promise<WindowClient>): W
   readonly newId: () => string
 }
 
@@ -60,18 +60,12 @@ function clientId(client: object): number {
   return id
 }
 
-const lent = new WeakMap<NessaClient, NessaClient>()
+const lent = new WeakMap<WindowClient, WindowClient>()
 /** A handle on a reach's session whose `close` leaves the session open: the reach alone ends it. */
-function lend(session: NessaClient): NessaClient {
+function lend(session: WindowClient): WindowClient {
   let handle = lent.get(session)
   if (handle === undefined) {
-    handle = new Proxy(session, {
-      get(target, property) {
-        if (property === "close") return () => {}
-        const value: unknown = Reflect.get(target, property, target)
-        return typeof value === "function" ? value.bind(target) : value
-      },
-    })
+    handle = Object.create(session, { close: { value: () => {} } }) as WindowClient
     lent.set(session, handle)
   }
   return handle
@@ -79,7 +73,7 @@ function lend(session: NessaClient): NessaClient {
 
 export function reachedPorts<W extends GuestSource>(
   clients: ReachedClients<W>,
-): ReachedPorts<NessaClient, W> {
+): ReachedPorts<WindowClient, W> {
   let last: string | undefined
   return {
     async organization() {
@@ -98,10 +92,10 @@ export function reachedPorts<W extends GuestSource>(
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
         organizationId: found.organizationId,
         offers: async () => {
-          const { gatewayKey: own } = await laptop.org.linkStatus()
-          const { offers } = await found.client.shares.offers()
+          const { gatewayKey: own } = await laptop.organization.getLink()
+          const { items: offers } = await found.client.sharing.listShareOffers()
           return {
-            offers: offers.filter((offer) => offer.gatewayKey !== own),
+            items: offers.filter((offer) => offer.gatewayKey !== own),
           }
         },
         reaches: (changed) =>
@@ -121,9 +115,9 @@ export function reachedPorts<W extends GuestSource>(
           }),
       }
     },
-    received: (session, pages) => readReceived(session.shares, pages),
-    chats: (session, channelId) => readChats(session.shares, channelId),
-    source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
+    received: (session, pages) => readReceived(session, pages),
+    chats: (session, channelId) => readChats(session, channelId),
+    source: (gatewayId, connect) => clients.source(gatewayId, connect),
     lend,
     onOrganizations(listener) {
       const named = () => [...clients.organizationIds()].sort().join("\n")

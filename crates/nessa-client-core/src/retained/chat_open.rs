@@ -124,12 +124,12 @@ pub(super) fn open_view(
         })
         .ok()?;
     let connection = GatewayConnection::new(session);
-    match connection.subscribe(id) {
-        Ok(subscribed) if matches!(subscribed.first, Wait::View { .. }) => {
+    match connection.follow_view(id) {
+        Ok(following) if matches!(following.first, Wait::View { .. }) => {
             connection.into_session().ok()
         }
         result => {
-            tracing::debug!(conversation, error = ?result.err(), "retained Product chat subscribe ended");
+            tracing::debug!(conversation, error = ?result.err(), "retained Product chat follow ended");
             None
         }
     }

@@ -1,7 +1,8 @@
 //! What an app's call is told of each way the SDK's session can fail (#348).
 use super::failure;
 use crate::application::{McpAppError, McpAppFailure};
-use nessa_sdk::infrastructure::{acp::sessions::McpServerProblem, mcp::McpError};
+use nessa_acp::sessions::McpServerProblem;
+use nessa_mcp_client::McpError;
 
 #[test]
 fn each_session_failure_is_the_one_the_app_is_told() {
@@ -9,12 +10,12 @@ fn each_session_failure_is_the_one_the_app_is_told() {
         (
             McpError::NoSession,
             McpAppFailure::NoSession,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::NotConfigured,
             McpAppFailure::NoSession,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (McpError::Timeout, McpAppFailure::TimedOut, "mcp_timed_out"),
         (
@@ -49,35 +50,31 @@ fn each_session_failure_is_the_one_the_app_is_told() {
             "mcp_remote_error",
         ),
         // Too busy to take it: nothing was sent, and it passes with time.
-        (
-            McpError::Busy,
-            McpAppFailure::Busy,
-            "temporarily_unavailable",
-        ),
+        (McpError::Busy, McpAppFailure::Busy, "busy"),
         (
             McpError::ServerGone,
             McpAppFailure::SessionEnded,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::Closed,
             McpAppFailure::SessionEnded,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::Stopped,
             McpAppFailure::SessionEnded,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::Start("x".into()),
             McpAppFailure::SessionEnded,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::InvalidConfiguration(McpServerProblem::TooMany),
             McpAppFailure::SessionEnded,
-            "mcp_session_unavailable",
+            "mcp_server_unavailable",
         ),
         (
             McpError::Unreachable,

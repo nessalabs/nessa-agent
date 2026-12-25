@@ -6,8 +6,10 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageForget,
   pageOpen,
   pageListening,
+  pageActivated,
   pagePressed,
   pageFocused,
   pageKey,
@@ -39,7 +41,11 @@ function recorder() {
   const link: FrameBridgeLink = {
     opened: () => said.push("opened"),
     listening: () => said.push("listening"),
+    pressed: () => said.push("pressed"),
     heard: (call) => heard.push(call),
+    forgotten: (id) => heard.push({ forgotten: id }),
+    followHeard: () => heard.push({ followHeard: true }),
+    attended: () => {},
     open: () => said.push("open"),
     left: () => said.push("left"),
   }
@@ -81,7 +87,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 1,
       method: pageCall,
-      params: { method: "issue.create", params: { title: "Help" } },
+      params: { method: "issues.create", params: { title: "Help" } },
     }
     say(call)
     expect(heard).toEqual([])
@@ -90,7 +96,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     say(call, window)
     expect(heard).toEqual([])
     say(call)
-    expect(heard).toEqual([{ id: 1, method: "issue.create", params: { title: "Help" } }])
+    expect(heard).toEqual([{ id: 1, method: "issues.create", params: { title: "Help" } }])
   })
 
   it("says the document left when the proxy says so, and hears nothing after", () => {
@@ -103,7 +109,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 2,
       method: pageCall,
-      params: { method: "issue.list", params: {} },
+      params: { method: "issues.list", params: {} },
     })
     expect(heard).toEqual([])
   })
@@ -116,13 +122,13 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 3,
       method: pageCall,
-      params: { method: "issue.list", params: { at: Number.NaN } },
+      params: { method: "issues.list", params: { at: Number.NaN } },
     })
     expect(heard).toEqual([{ id: 3, method: undefined, params: undefined }])
   })
 
   it.each([
-    [240_000, { id: 4, method: "conversation.create", params: {}, atLeastMs: 240_000 }],
+    [240_000, { id: 4, method: "sessions.create", params: {}, atLeastMs: 240_000 }],
     [0, { id: 4 }],
     [1.5, { id: 4 }],
     [2 ** 31, { id: 4 }],
@@ -137,11 +143,23 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
         jsonrpc: "2.0",
         id: 4,
         method: pageCall,
-        params: { method: "conversation.create", params: {}, atLeastMs },
+        params: { method: "sessions.create", params: {}, atLeastMs },
       })
       expect(heard).toEqual([expected])
     },
   )
+
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] hears which call the page gave up", () => {
+    const { link, heard } = recorder()
+    render(link, () => {})
+    const forget = (params?: unknown) =>
+      say({ jsonrpc: "2.0", method: pageForget, params })
+    forget({ id: "early" })
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    forget({ id: "nessa-client-1" })
+    forget()
+    expect(heard).toEqual([{ forgotten: "nessa-client-1" }, { forgotten: undefined }])
+  })
 
   it("[PAGECLIENT-001|test|there-before-the-page] writes the client before the page, and only where it is given", () => {
     const { link } = recorder()
@@ -241,6 +259,22 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(presses).toBe(1)
   })
 
+  it("[APPTAB-002|unit|one-ask-per-press] tells the bridge of a press or a key only on Nessa's own proof", () => {
+    const { link, said } = recorder()
+    render(link)
+    const params = { proof: proofGiven() }
+    said.length = 0
+    for (const method of [pagePressed, pageActivated]) {
+      say({ jsonrpc: "2.0", method })
+      say({ jsonrpc: "2.0", method, params: { proof: "guessed" } })
+      say({ jsonrpc: "2.0", method, params }, window)
+    }
+    expect(said).toEqual([])
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    say({ jsonrpc: "2.0", method: pageActivated, params })
+    expect(said).toEqual(["pressed", "pressed"])
+  })
+
   it("[APPPANE-003|test|the-windows-key-leaves-the-page] hands the window its one key only while its own frame has the keyboard", () => {
     let keys = 0
     act(() =>
@@ -318,7 +352,11 @@ describe("a press in the page (APPPANE-003)", () => {
       return post.mock.calls.map(([message]) => message)
     }
     const refused = (id: number, code: string) => [
-      { jsonrpc: "2.0", id, error: { code: -32000, message: code, data: { code } } },
+      {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32000, message: code, data: { code, applied: "no" } },
+      },
     ]
     expect(ask(1)).toEqual(refused(1, "not_focused"))
     frame?.focus()

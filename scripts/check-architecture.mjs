@@ -12,10 +12,13 @@ import {
   hasNoImmediateCfg,
 } from "./architecture/platform-boundaries.mjs"
 import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs"
+import { cloudAddressViolations } from "./architecture/cloud-address.mjs"
 import { relayLegViolations } from "./architecture/relay-legs.mjs"
 import { setupGatePlacementViolations } from "./architecture/setup-gate-placement.mjs"
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
+import { blockingRunViolations } from "./architecture/blocking-runs.mjs"
 import { environmentPortViolations } from "./architecture/environment-port.mjs"
+import { agentProgramViolations } from "./architecture/agent-programs.mjs"
 import {
   policyEngineDependencyViolations,
   policyEngineViolations,
@@ -33,6 +36,9 @@ import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.m
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
+import { AREA_HANDLERS, areaHandlerFailures } from "./architecture/area-handlers.mjs"
+import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
+import { testFeatureFailures } from "./architecture/test-features.mjs"
 import {
   normalizedPath,
   rustBoundaryViolations,
@@ -53,8 +59,32 @@ import {
   catalogRevisionFailures,
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
+import {
+  engineRunnerNameFailures,
+  namesEngineRunner,
+} from "./architecture/engine-runner-names.mjs"
+import { isRustProduct } from "./architecture/rust-names.mjs"
+import { sdkRootFailures } from "./architecture/sdk-root.mjs"
+import {
+  mcpClientNameFailures,
+  namesMcpClient,
+} from "./architecture/mcp-client-names.mjs"
+import { featureRuleFailures } from "./architecture/feature-rules.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
+import { gitBase } from "./check-changed.mjs"
+import {
+  CRATE_LAYERS,
+  crateLayerBase,
+  crateLayerFailures,
+  withEmptyAreas,
+} from "./architecture/crate-layers.mjs"
+import {
+  REBUILD_BUDGETS,
+  crateSizes,
+  rebuildBudgetFailures,
+  rebuildCosts,
+} from "./architecture/rebuild-cost.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -68,6 +98,13 @@ function walk(dir) {
     else if (/\.(ts|tsx|js|mjs)$/.test(name)) files.push(path)
   }
   return files
+}
+
+function featureFiles() {
+  return readdirSync(join(root, "design/features"), { recursive: true })
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => join("design/features", name))
+    .map((file) => [file, readFileSync(join(root, file), "utf8")])
 }
 
 function rel(path) {
@@ -123,6 +160,13 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
     for (const violation of overlayPlacementViolations(rel(file), text)) {
       fail(file, violation)
     }
+    for (const violation of cloudAddressViolations(
+      rel(file),
+      text,
+      rustTests.has(rel(file)),
+    )) {
+      fail(file, violation)
+    }
     for (const violation of relayLegViolations(
       rel(file),
       text,
@@ -163,6 +207,18 @@ for (const name of readdirSync(src)) {
   }
 }
 
+for (const file of walk(join(root, "packages/nessa-client/src"))) {
+  const path = rel(file)
+  const isTest = /\.test\.tsx?$/.test(path)
+  for (const violation of cloudAddressViolations(
+    path,
+    readFileSync(file, "utf8"),
+    isTest,
+  )) {
+    fail(file, violation)
+  }
+}
+
 for (const file of walk(src)) {
   const text = readFileSync(file, "utf8")
   const path = rel(file)
@@ -171,10 +227,14 @@ for (const file of walk(src)) {
   for (const violation of setupGatePlacementViolations(path, text)) {
     fail(file, violation)
   }
+  const isTest = /\.test\.tsx?$/.test(path)
+  for (const violation of cloudAddressViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
   // A vertical's `testing.ts` is how another vertical's tests reach what they
   // need without importing internals. Product code has no business there: it
   // would be a second, unchecked public surface.
-  if (!/\.(test\.tsx?|states\.tsx)$/.test(path)) {
+  if (!/\.(test\.tsx?|states\.tsx)$|\/testing\//.test(path)) {
     if (imports.some((item) => /(?:^|\/)testing$/.test(item)))
       fail(file, "only tests import a vertical's testing entry")
   }
@@ -459,14 +519,14 @@ for (const file of [
 const desktopRetirementBoundaries = [
   {
     path: "crates/nessa-server/src/composition/root.rs",
-    declaration: "use crate::desktop_runtime::{",
+    declaration: "use crate::desktop_runtime::application::{",
   },
   {
     path: "crates/nessa-conversation/src/desktop_runtime/application/mod.rs",
     declaration: "mod retirement;",
   },
   {
-    path: "crates/nessa-conversation/src/desktop_runtime/infrastructure/mod.rs",
+    path: "crates/nessa-conversation-local/src/desktop_runtime/mod.rs",
     declaration: "mod files;",
   },
   {
@@ -490,7 +550,7 @@ const desktopRetirementBoundaries = [
     declaration: "pub fn validate_retirement_evidence",
   },
   {
-    path: "crates/nessa-conversation/src/application/service.rs",
+    path: "crates/nessa-conversation/src/application/service/ending/retire.rs",
     declaration: "pub fn retirement_cause",
   },
   {
@@ -541,10 +601,12 @@ for (const crate of readdirSync(join(root, "crates"))) {
   const source = join(root, "crates", crate, "src")
   if (!existsSync(source)) continue
   for (const file of rustFiles(source)) {
-    for (const violation of environmentPortViolations(
-      rel(file),
-      readFileSync(file, "utf8"),
-    ))
+    const text = readFileSync(file, "utf8")
+    for (const violation of [
+      ...environmentPortViolations(rel(file), text),
+      ...agentProgramViolations(rel(file), text),
+      ...blockingRunViolations(rel(file), text),
+    ])
       fail(file, violation)
   }
 }
@@ -607,14 +669,24 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     readFileSync(join(root, path), "utf8"),
   ))
     failures.push(failure)
+  const mcpClientNames = []
+  const engineRunnerNames = []
+  const rustProduct = []
   const catalogSources = {}
   for (const file of files) {
     if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
       continue
     const text = readFileSync(join(root, file), "utf8")
     if (readsCatalogFile(file, text)) catalogSources[file] = text
+    if (namesMcpClient(file, text, rustTests.has(file))) mcpClientNames.push(file)
+    if (isRustProduct(file) && !rustTests.has(file)) rustProduct.push([file, text])
+    if (namesEngineRunner(file, text, rustTests.has(file))) engineRunnerNames.push(file)
   }
   for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  failures.push(...mcpClientNameFailures(mcpClientNames))
+  failures.push(...engineRunnerNameFailures(engineRunnerNames))
+  failures.push(...sdkRootFailures(rustProduct))
+  failures.push(...featureRuleFailures(featureFiles()))
   const show = (args) => {
     try {
       return execFileSync("git", args, {
@@ -628,6 +700,45 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   }
   const headText = (path) =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
+  const crateLayers = JSON.parse(headText(CRATE_LAYERS))
+  const placedPackages = metadata.packages.map((pkg) => ({
+    ...pkg,
+    manifest: relative(root, pkg.manifest_path).replaceAll("\\", "/"),
+  }))
+  const localBase = () => gitBase((args) => show(args) ?? null)
+  for (const failure of crateLayerFailures(
+    placedPackages,
+    crateLayers,
+    withEmptyAreas(crateLayerBase(process.env, show, localBase), show),
+  ))
+    failures.push(failure)
+  for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)
+  const rustFiles = new Map(
+    files.filter((file) => file.endsWith(".rs")).map((file) => [file, headText(file)]),
+  )
+  for (const failure of areaHandlerFailures(
+    rustFiles,
+    placedPackages
+      .filter((pkg) => crateLayers.crates[pkg.name]?.area)
+      .map((pkg) => dirname(pkg.manifest)),
+    JSON.parse(headText(AREA_HANDLERS)),
+    crateLayers.pieces,
+    crateLayerBase(process.env, show, localBase, AREA_HANDLERS)?.table,
+  ))
+    failures.push(failure)
+  for (const failure of crateIncludeFailures(
+    rustFiles,
+    JSON.parse(headText(CRATE_INCLUDES)),
+    placedPackages.map((pkg) => dirname(pkg.manifest)),
+    crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,
+  ))
+    failures.push(failure)
+  for (const failure of rebuildBudgetFailures(
+    rebuildCosts(metadata.packages, crateSizes(metadata.packages)),
+    JSON.parse(headText(REBUILD_BUDGETS)),
+    new Set(Object.keys(crateLayers.crates)),
+  ))
+    failures.push(failure)
   for (const failure of catalogRevisionFailures({
     base: catalogRevisionBase(process.env, show),
     head: {

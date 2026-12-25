@@ -1,25 +1,28 @@
 use std::sync::{Arc, Mutex};
 
+use crate::refused_command::ChatCommand;
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::Applied;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     AskAssumption, AskUndo, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, Settlement,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::agents::AgentId;
 
 use super::{
     format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, RuleChangeOp,
     RuleChangeRequest, RuleConfirmedEvent, RULE_QUESTION_CONFIRM_LABEL,
     RULE_QUESTION_DECLINE_LABEL,
 };
-use crate::application::service::settle::SettleAttempt;
+use crate::application::service::reviewing::settle::SettleAttempt;
 use crate::application::{
     AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
@@ -128,20 +131,20 @@ struct Harness {
 
 struct ChannelAwareAgentSource {
     provider: Arc<ProviderFactory>,
-    audit: Arc<dyn nessa_sdk::application::agent_execution::executions::ExecutionAudit>,
+    audit: Arc<dyn nessa_agent_ports::agent_execution::executions::ExecutionAudit>,
 }
 
 impl ChannelAwareAgentSource {
     fn agent(&self, model: &str, mode: ConversationApprovalMode) -> ConversationAgent {
         let approval = match mode {
             ConversationApprovalMode::Ask => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask
             }
             ConversationApprovalMode::Auto => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto
             }
             ConversationApprovalMode::Full => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Full
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Full
             }
         };
         ConversationAgent {
@@ -154,7 +157,7 @@ impl ChannelAwareAgentSource {
             execution_audit: Arc::clone(&self.audit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         }
     }
 }
@@ -1665,7 +1668,9 @@ async fn spec_prul_008_rule_change_pushes_refresh_and_explain_hook() {
         .rule
         .unwrap();
 
-    let notice = rx.try_recv().expect("rule.changed notice broadcast");
+    let notice = rx
+        .try_recv()
+        .expect("projects.ruleChanged notice broadcast");
     assert_eq!(notice.organization_id, org);
     assert_eq!(notice.project_id, "default");
     assert_eq!(notice.rule_id.as_deref(), Some(rule.id.as_str()));
@@ -2875,7 +2880,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {
@@ -2940,7 +2945,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {
@@ -3849,3 +3854,67 @@ async fn spec_prul_004_project_rules_filters_by_rule_id() {
 
 #[path = "decision_helper.rs"]
 mod decision_helper;
+
+#[tokio::test]
+async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_asked() {
+    let h = harness(None);
+    let owner = PrincipalId::new("owner").unwrap();
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000901").unwrap();
+    let person = Owner::person(OrganizationId::new("org").unwrap(), owner.clone());
+    create_conversation(&h.store, &chat, person, owner, h.now_ms).await;
+    let source = "9".repeat(32);
+    let guess = AskAssumption {
+        text: "Order matters".into(),
+        basis: AssumptionBasis::Guess,
+    };
+    let ask = sample_ask(&source, vec![guess], None, h.now_ms);
+    let decided = ConversationSummary::after_asking(None, ask).answering(
+        Some(&source),
+        "Keep order",
+        Settlement::decided(DecisionActor::Pill),
+        h.now_ms,
+    );
+    ConversationSummaries::record(h.store.as_ref(), &chat, decided, "default", Some("owner"))
+        .await
+        .unwrap();
+    let ask_question = || {
+        h.service.change_rule(
+            caller("org", "owner", "question"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Always keep the order".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(source.clone()),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+    };
+    let store = h._dir.path().join("conversations/metadata.sqlite3");
+    let store = nessa_local_database::rusqlite::Connection::open(store).unwrap();
+    store
+        .execute_batch(&format!(
+            "CREATE TRIGGER deleted_meanwhile AFTER INSERT ON project_rule_questions BEGIN
+                INSERT INTO deletions VALUES
+                    (NEW.conversation_id, 'org', 'owner', 'panel', 'delete', {}, 0,
+                     'unread', NULL, NULL, 0);
+             END;",
+            h.now_ms
+        ))
+        .unwrap();
+    let applied =
+        |error: &ConversationError| crate::refused_command::applied(ChatCommand::Other, error);
+    let late = ask_question().await.expect_err("the chat is gone");
+    assert!(matches!(late.cause(), ConversationError::Deleted), "{late}");
+    assert_eq!(applied(&late), Applied::Unknown);
+    let early = ask_question().await.expect_err("it was asked once");
+    assert_eq!(applied(&early), Applied::No, "{early}");
+}

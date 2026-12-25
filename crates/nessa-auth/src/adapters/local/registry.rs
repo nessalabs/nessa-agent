@@ -14,9 +14,9 @@ use crate::{
     application::{
         credential_admin::{
             AuthRevisionSource, CredentialAdmin, CredentialAdminError, CredentialIssuePurpose,
-            CredentialTransitionReader, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, ListTransitionsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
+            CredentialListing, CredentialTransitionReader, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, ListTransitionsRequest,
+            RevokeCredentialOutcome, RevokeCredentialRequest,
         },
         credential_registry::{
             CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
@@ -39,7 +39,7 @@ use crate::{
     domain::{
         org_statement::ORG_SUBJECT_PREFIX,
         pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
-        AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Initiator,
+        AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Grant, Initiator,
         IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
         PrincipalKind, Resource, ResourceId, Supersession, TransitionCause,
     },
@@ -53,7 +53,8 @@ use nessa_deployment::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
     fs::File,
     io::{self, Read, Write},
@@ -74,7 +75,9 @@ mod offers;
 mod org_rules;
 mod people;
 mod windows;
-use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
+use windows::{
+    catalogue_membership, check_window, owner_credential_ids, window_credential_ids, WindowCommit,
+};
 #[cfg(test)]
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
@@ -85,6 +88,8 @@ pub use pairing::GrantorPeer;
 
 pub use pairing::DeviceCredentialVerifier;
 use pairing::StoredPairing;
+
+const ISSUES_CREDENTIALS: &str = "organization.manage";
 
 /// Schema 3 added groups. A schema 2 file is given its root groups when it is
 /// opened, since identity and revocations must survive; earlier files are not
@@ -103,7 +108,7 @@ pub struct LocalStoreConfig {
 impl Default for LocalStoreConfig {
     fn default() -> Self {
         Self {
-            max_registry_bytes: 4 * 1024 * 1024,
+            max_registry_bytes: 8 * 1024 * 1024,
             max_credentials: 1_000,
             max_receipts: 2_000,
         }
@@ -999,6 +1004,7 @@ impl LocalCredentialStore {
                 current,
                 &request,
                 window,
+                &KnownWords::new(self.grants.as_ref()),
                 self.config.max_credentials,
                 self.config.max_receipts,
             )?;
@@ -1042,7 +1048,7 @@ impl LocalCredentialStore {
             let replaces = Replaces {
                 principal_id: &request.principal.id,
                 organization_id: &request.membership.organization_id,
-                requiring_action: None,
+                administering: None,
             };
             let windows = if request.principal.id == PANEL_PRINCIPAL {
                 window_credential_ids(&next)
@@ -1178,7 +1184,10 @@ impl LocalCredentialStore {
         principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
         principal.display_name = None;
-        membership.role = if actions.iter().any(|action| action == "credential.manage") {
+        membership.role = if actions
+            .iter()
+            .any(|action| nessa_types::permissions::MANAGE.contains(&action.as_str()))
+        {
             MembershipRoleDto::Admin
         } else {
             MembershipRoleDto::Member
@@ -1226,10 +1235,7 @@ impl LocalCredentialStore {
         issued_at: u64,
         expires_at: Option<u64>,
     ) -> Result<BootstrapOutcome, LocalStoreError> {
-        // The replacement must itself be an owner credential: one without
-        // `credential.manage` would leave no manager, and a later recovery,
-        // which selects by that action, could not replace it.
-        if !actions.contains(&"credential.manage") {
+        if !actions.contains(&ISSUES_CREDENTIALS) {
             return Err(LocalStoreError::Conflict);
         }
         let mut slot = self.slot()?;
@@ -1246,14 +1252,11 @@ impl LocalCredentialStore {
             .iter()
             .find(|membership| membership.id == owner_membership_id)
             .ok_or(LocalStoreError::Corrupt)?;
-        // Recovery replaces the owner credential itself, not everything the
-        // owner principal holds: only credentials in the owner's organization
-        // that carry `credential.manage`. That scope selects the credentials to
-        // end; an initialized registry always has one.
+        let owners = owner_credential_ids(current);
         let replaces = Replaces {
             principal_id: &membership.principal_id,
             organization_id: &membership.organization_id,
-            requiring_action: Some("credential.manage"),
+            administering: Some(&owners),
         };
         if !current
             .credentials
@@ -1363,6 +1366,26 @@ impl LocalCredentialStore {
             .filter(|entry| entry.metadata.organization_id == request.organization_id)
             .map(|entry| entry.metadata.clone())
             .collect())
+    }
+
+    pub fn listing_sync(
+        &self,
+        request: &ListCredentialsRequest,
+    ) -> Result<CredentialListing, LocalStoreError> {
+        let registry = self.registry()?;
+        let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let known = KnownWords::new(self.grants.as_ref());
+        let mut listing = CredentialListing::default();
+        for entry in &registry.credentials {
+            if entry.metadata.organization_id != request.organization_id {
+                continue;
+            }
+            if entry.metadata.revoked_at.is_none() && is_outdated(registry, entry, &known) {
+                listing.outdated.insert(entry.metadata.id.clone());
+            }
+            listing.credentials.push(entry.metadata.clone());
+        }
+        Ok(listing)
     }
 
     pub fn list_transitions_sync(
@@ -1863,8 +1886,11 @@ impl CredentialAdmin for LocalCredentialStore {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
-        Box::pin(async move { self.list_sync(&request).map_err(CredentialAdminError::from) })
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
+        Box::pin(async move {
+            self.listing_sync(&request)
+                .map_err(CredentialAdminError::from)
+        })
     }
     fn revoke<'a>(
         &'a self,
@@ -2020,23 +2046,23 @@ fn domain_credential(metadata: &CredentialMetadataDto) -> Result<Credential, Loc
 ///
 /// A credential belongs to one (principal, organization) membership, so a
 /// replacement is always scoped to both; a principal's credentials in other
-/// organizations are never selected. `requiring_action` narrows further to
-/// credentials carrying that grant, which is how owner recovery targets the
-/// owner credential alone. The two automatic revocation sites differ only in
-/// that one field.
 struct Replaces<'a> {
     principal_id: &'a str,
     organization_id: &'a str,
-    requiring_action: Option<&'a str>,
+    administering: Option<&'a HashSet<String>>,
 }
 
 impl Replaces<'_> {
     fn matches(&self, metadata: &CredentialMetadataDto) -> bool {
         metadata.principal_id == self.principal_id
             && metadata.organization_id == self.organization_id
-            && self
-                .requiring_action
-                .is_none_or(|action| metadata.grants.iter().any(|grant| grant.action == action))
+            && self.administering.is_none_or(|owners| {
+                owners.contains(&metadata.id)
+                    || metadata
+                        .grants
+                        .iter()
+                        .any(|grant| grant.action == ISSUES_CREDENTIALS)
+            })
     }
 }
 
@@ -2185,6 +2211,7 @@ fn decode_registry(
     }
     validate_registry(&registry, config, grants)
         .map_err(|fault| invalid_registry(root, path, fault))?;
+    warn_of_unknown_permissions(&registry, grants);
     Ok((registry, converted))
 }
 
@@ -2289,6 +2316,7 @@ fn validate_registry(
     config: &LocalStoreConfig,
     grants: &dyn GrantPolicyEvaluator,
 ) -> Result<(), CredentialRegistryFault> {
+    let known = KnownWords::new(grants);
     if registry.schema_version != SCHEMA_VERSION {
         return Err(CredentialRegistryFault::UnsupportedSchema {
             found: u64::from(registry.schema_version),
@@ -2556,14 +2584,11 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued {
                     cause: IssuanceCauseDto::AppIssue,
                 }) => IssuePath::AppIssue,
-                Some(TransitionCauseDto::Issued {
-                    cause: IssuanceCauseDto::ExternalSignIn,
-                }) => IssuePath::ExternalSignIn,
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
-            validate_grants(
-                grants,
+            validate_stored_grants(
+                &known,
                 &credential.metadata,
                 kind,
                 &registry.gateway_id,
@@ -2689,14 +2714,6 @@ fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
             == (principal.kind == PrincipalKindDto::Gateway)
 }
 
-/// What a credential's principal kind allows, held for every credential the
-/// registry keeps. A gateway principal is a paired peer: its credential is
-/// bound to the key it pinned by pairing (never a bearer secret) and its
-/// membership is a member's. Which grants each kind may hold is
-/// `validate_grants`'s check, through `GrantPolicyEvaluator::may_hold`. A
-/// pairing-bound credential names a gateway principal exactly when its
-/// enrollment's class is a peer's; that it holds exactly its class's one
-/// grant is its pairing's own check (`StoredPairing`).
 fn validate_principal_kind(
     registry: &Registry,
     credential: &StoredCredential,
@@ -2919,6 +2936,97 @@ fn validate_grants(
         return Err(LocalStoreError::Conflict);
     }
     Ok(())
+}
+
+struct KnownWords<'a> {
+    grants: &'a dyn GrantPolicyEvaluator,
+    unknown: RefCell<BTreeMap<String, bool>>,
+}
+
+impl<'a> KnownWords<'a> {
+    fn new(grants: &'a dyn GrantPolicyEvaluator) -> Self {
+        Self {
+            grants,
+            unknown: RefCell::default(),
+        }
+    }
+
+    fn lacks(&self, grant: &Grant) -> bool {
+        *self
+            .unknown
+            .borrow_mut()
+            .entry(grant.action().as_str().to_owned())
+            .or_insert_with(|| self.grants.knows(grant) == Ok(false))
+    }
+
+    fn unknown_in(
+        &self,
+        metadata: &CredentialMetadataDto,
+    ) -> Result<BTreeSet<String>, LocalStoreError> {
+        Ok(domain_credential(metadata)?
+            .grants()
+            .iter()
+            .filter(|grant| self.lacks(grant))
+            .map(|grant| grant.action().as_str().to_owned())
+            .collect())
+    }
+}
+
+fn is_outdated(registry: &Registry, entry: &StoredCredential, known: &KnownWords) -> bool {
+    if let StoredProof::Device(DeviceProofBinding::DevicePairing { invitation, .. }) =
+        &entry.verifier
+    {
+        return registry
+            .pairings
+            .iter()
+            .find(|pairing| pairing.id().bytes() == invitation)
+            .and_then(|pairing| Some((pairing, pairing.restore(&registry.transitions).ok()?)))
+            .is_none_or(|(pairing, record)| {
+                !pairing.still_given(record.intent(), &entry.metadata)
+            });
+    }
+    domain_credential(&entry.metadata)
+        .is_ok_and(|credential| credential.grants().iter().all(|grant| known.lacks(grant)))
+}
+
+fn validate_stored_grants(
+    known: &KnownWords,
+    metadata: &CredentialMetadataDto,
+    kind: PrincipalKind,
+    gateway_id: &str,
+    path: IssuePath,
+) -> Result<(), LocalStoreError> {
+    let credential = domain_credential(metadata)?;
+    if credential.grants().is_empty() {
+        return Err(LocalStoreError::Conflict);
+    }
+    for grant in credential.grants() {
+        let kept = grant.resource().id().as_str() == gateway_id
+            && (known.grants.may_hold(kind, grant, path) == Ok(Decision::Allow)
+                || known.lacks(grant));
+        if !kept {
+            return Err(LocalStoreError::Conflict);
+        }
+    }
+    Ok(())
+}
+
+fn warn_of_unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) {
+    let known = KnownWords::new(grants);
+    let holders: BTreeMap<&str, BTreeSet<String>> = registry
+        .credentials
+        .iter()
+        .map(|entry| &entry.metadata)
+        .filter(|metadata| metadata.revoked_at.is_none())
+        .filter_map(|metadata| Some((metadata.id.as_str(), known.unknown_in(metadata).ok()?)))
+        .filter(|(_, unknown)| !unknown.is_empty())
+        .collect();
+    if !holders.is_empty() {
+        tracing::warn!(
+            credentials = ?holders,
+            "stored credentials hold permissions this gateway does not know; they allow nothing"
+        );
+    }
 }
 
 fn issue_fingerprint(
@@ -3343,7 +3451,9 @@ mod tests {
             credential_id: "owner-credential".into(),
             issued_at: 100,
             expires_at: Some(200),
-            grants: vec![grant("org-1", "credential.manage")],
+            grants: nessa_types::permissions::MANAGE
+                .map(|action| grant("org-1", action))
+                .to_vec(),
         }
     }
 
@@ -3359,7 +3469,9 @@ mod tests {
         let path = root.path().join("pairing/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let mut request = bootstrap();
-        request.grants.push(grant("org-1", "conversation.read"));
+        request
+            .grants
+            .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
         let bootstrap = store.bootstrap(request).unwrap();
         let clock = Time(110_000);
         let audience = AudienceId::new("gateway-1").unwrap();
@@ -3440,13 +3552,13 @@ mod tests {
         let store = open_store_with_config(&path, small).unwrap();
         store.bootstrap(bootstrap()).unwrap();
         assert!(matches!(
-            store.recover_owner("next".into(), &["credential.manage"], 110, None),
+            store.recover_owner("next".into(), &["organization.manage"], 110, None),
             Err(LocalStoreError::Capacity)
         ));
         drop(store);
         let store = open_store_with_config(&path, larger).unwrap();
         store
-            .recover_owner("next".into(), &["credential.manage"], 110, None)
+            .recover_owner("next".into(), &["organization.manage"], 110, None)
             .unwrap();
         drop(store);
         assert!(open_store_with_config(&path, small).is_err());
@@ -3454,7 +3566,7 @@ mod tests {
         let independent = open_store(root.path().join("other/credentials.v1.json")).unwrap();
         independent.bootstrap(bootstrap()).unwrap();
         independent
-            .recover_owner("next".into(), &["credential.manage"], 110, None)
+            .recover_owner("next".into(), &["organization.manage"], 110, None)
             .unwrap();
         let tiny = LocalStoreConfig {
             max_registry_bytes: 16,
@@ -3601,7 +3713,7 @@ mod tests {
             Err(LocalStoreError::NotInitialized)
         ));
         assert!(matches!(
-            first.recover_owner("c".into(), &["credential.manage"], 100, None),
+            first.recover_owner("c".into(), &["organization.manage"], 100, None),
             Err(LocalStoreError::Conflict)
         ));
         assert!(matches!(
@@ -3609,7 +3721,7 @@ mod tests {
                 "nessa-panel",
                 "req-1".into(),
                 "cred-1".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 100,
                 None,
             ),
@@ -3889,7 +4001,7 @@ mod tests {
             audience_id: "gateway-1".into(),
             issued_at: 110,
             expires_at: Some(190),
-            grants: vec![grant("org-1", "server.read")],
+            grants: vec![grant("org-1", "machines.read")],
         };
         assert!(matches!(
             store.issue_sync(request.clone()).unwrap(),
@@ -3941,11 +4053,14 @@ mod tests {
         } = issue(
             "nessa-panel",
             "chat-one",
-            vec![
-                "server.read".into(),
-                "conversation.write".into(),
-                "credential.manage".into(),
-            ],
+            nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "organization.manage",
+            ])
+            .into_iter()
+            .map(Into::into)
+            .collect(),
         )
         else {
             panic!("new credential")
@@ -3954,7 +4069,11 @@ mod tests {
         assert_eq!(metadata.principal_id, "surface:nessa-panel");
         let IssueCredentialOutcome::Issued {
             evidence: plugin, ..
-        } = issue("plugin", "plugin-one", vec!["server.read".into()])
+        } = issue(
+            "plugin",
+            "plugin-one",
+            vec!["machines.read".into(), "agents.read".into()],
+        )
         else {
             panic!("new credential")
         };
@@ -3980,7 +4099,11 @@ mod tests {
                 ("surface:plugin".into(), MembershipRoleDto::Member),
             ]
         );
-        issue("nessa-panel", "chat-two", vec!["server.read".into()]);
+        issue(
+            "nessa-panel",
+            "chat-two",
+            vec!["machines.read".into(), "agents.read".into()],
+        );
         assert!(roles()
             .iter()
             .all(|(_, role)| *role == MembershipRoleDto::Member));
@@ -4009,7 +4132,7 @@ mod tests {
                 "panel",
                 "panel-issue".into(),
                 "panel-token".into(),
-                vec!["credential.manage".into()],
+                vec!["organization.manage".into()],
                 110,
                 None,
             )
@@ -4025,7 +4148,7 @@ mod tests {
         let recovered = store
             .recover_owner(
                 "replacement-owner".into(),
-                &["credential.manage"],
+                &["organization.manage"],
                 150,
                 Some(250),
             )
@@ -4044,6 +4167,50 @@ mod tests {
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
     }
 
+    #[test]
+    fn spec_authz_009_a_credential_with_an_unknown_word_loads_and_recovers() {
+        for unknown in [
+            &["sessions.change"][..],
+            &["machines.read", "sessions.change", "organization.manage"],
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("owner/credentials.v1.json");
+            let store = open_store(&path).unwrap();
+            let mut earlier = bootstrap();
+            earlier.grants = ["machines.read", "sessions.change", "organization.manage"]
+                .map(|action| grant("org-1", action))
+                .into();
+            earlier.expires_at = None;
+            let original = store.bootstrap(earlier).unwrap();
+            drop(store);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let old = unknown
+                .iter()
+                .enumerate()
+                .fold(text.clone(), |text, (at, word)| {
+                    text.replace(&format!("\"{word}\""), &format!("\"nobody.used{at}\""))
+                });
+            assert_ne!(text, old);
+            std::fs::write(&path, old).unwrap();
+            let store = open_store(&path).unwrap();
+            let audience = AudienceId::new("gateway-1").unwrap();
+            assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
+            let current = nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "organization.manage",
+            ]);
+            let recovered = store
+                .recover_owner("owner-current".into(), &current, 150, None)
+                .unwrap();
+            assert_eq!(recovered.metadata.grants.len(), current.len());
+            assert!(ready(store.verify(&original.evidence, &audience)).is_err());
+            drop(store);
+            let store = open_store(&path).unwrap();
+            assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
+        }
+    }
+
     /// Design row S18: recovery issues exactly the owner grants it is given, for
     /// the same owner, and revokes the earlier owner credential, so an owner
     /// credential from an earlier grant set is brought to the current one.
@@ -4052,19 +4219,18 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("owner/credentials.v1.json")).unwrap();
         let mut earlier = bootstrap();
-        earlier.grants = ["server.read", "conversation.write", "credential.manage"]
-            .into_iter()
-            .map(|action| grant("org-1", action))
-            .collect();
+        earlier.grants = nessa_types::permissions::work_and(&[
+            "machines.read",
+            "agents.read",
+            "organization.manage",
+        ])
+        .into_iter()
+        .map(|action| grant("org-1", action))
+        .collect();
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         let identity = store.identity().unwrap();
-        let current = [
-            "server.read",
-            "conversation.read",
-            "conversation.write",
-            "credential.manage",
-        ];
+        let current = nessa_types::permissions::owner();
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4112,10 +4278,7 @@ mod tests {
         request.expires_at = None;
         let original = store.bootstrap(request).unwrap();
         let before = fs::read(&path).unwrap();
-        for actions in [
-            &["server.read", "conversation.read", "conversation.write"][..],
-            &[],
-        ] {
+        for actions in [&nessa_types::permissions::person_and(&[])[..], &[]] {
             assert!(matches!(
                 store.recover_owner("owner-narrow".into(), actions, 150, None),
                 Err(LocalStoreError::Conflict)
@@ -4126,11 +4289,6 @@ mod tests {
         assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
     }
 
-    /// Give `principal_id` a `server.read` credential in a second organization.
-    ///
-    /// No public operation adds an organization to a local registry, so the
-    /// fixture is written directly. It still goes through `persist`, which
-    /// validates the whole registry the same way a real commit is validated.
     fn seed_credential_in_second_organization(
         store: &LocalCredentialStore,
         principal_id: &str,
@@ -4160,7 +4318,7 @@ mod tests {
             issued_at: 120,
             expires_at: None,
             revoked_at: None,
-            grants: vec![grant(&organization_id, "server.read")],
+            grants: vec![grant(&organization_id, "machines.read")],
         };
         next.revision += 1;
         record_transition(
@@ -4195,7 +4353,7 @@ mod tests {
                     "panel",
                     request.into(),
                     id.into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     at,
                     None,
                 )
@@ -4233,7 +4391,7 @@ mod tests {
         let recovered = store
             .recover_owner(
                 "replacement-owner".into(),
-                &["credential.manage"],
+                &["organization.manage"],
                 150,
                 Some(250),
             )
@@ -4264,7 +4422,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-token-1".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 300,
                 None,
             )
@@ -4278,7 +4436,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-token-2".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 200,
                 None,
             )
@@ -4318,7 +4476,7 @@ mod tests {
                 "panel",
                 "panel-3".into(),
                 "panel-token-3".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 900,
                 None,
             )
@@ -4357,7 +4515,7 @@ mod tests {
                 "one",
                 "one".into(),
                 "one".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None,
             )
@@ -4368,7 +4526,7 @@ mod tests {
                 "two",
                 "two".into(),
                 "two".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None
             ),
@@ -4380,7 +4538,7 @@ mod tests {
                 "one",
                 "one".into(),
                 "one".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None
             ),
@@ -4659,7 +4817,7 @@ mod tests {
             audience_id: "gateway-1".into(),
             issued_at: 120,
             expires_at: None,
-            grants: vec![grant("org-1", "server.read")],
+            grants: vec![grant("org-1", "machines.read")],
         }
     }
     fn revoke(request_id: &str, credential_id: &str, at: u64) -> RevokeCredentialRequest {
@@ -4716,7 +4874,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-a".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 130,
                 None,
             )
@@ -4726,7 +4884,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-b".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 140,
                 None,
             )
@@ -4742,7 +4900,7 @@ mod tests {
             .revoke_sync(revoke("revoke-reader", "reader-credential", 150))
             .unwrap();
         let recovered = store
-            .recover_owner("owner-2".into(), &["credential.manage"], 160, None)
+            .recover_owner("owner-2".into(), &["organization.manage"], 160, None)
             .unwrap();
 
         let all = transitions(&store);
@@ -4890,7 +5048,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-a".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 130,
                 None,
             )
@@ -4900,7 +5058,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-b".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 140,
                 None,
             )
@@ -5152,7 +5310,7 @@ mod tests {
         let before = fs::read(&path).unwrap();
         let mut refused: Vec<(&str, IssueCredentialRequest)> = Vec::new();
         for action in [
-            "credential.manage",
+            "organization.manage",
             "environment.serve",
             "anything.else",
             "app.identity",
@@ -5185,7 +5343,7 @@ mod tests {
                 "panel",
                 "panel".into(),
                 "panel".into(),
-                vec!["credential.manage".into()],
+                vec!["organization.manage".into()],
                 130,
                 None
             ),
@@ -5239,9 +5397,6 @@ mod tests {
         }
     }
 
-    /// Only an Allow lets a credential in: a policy that refuses, and one
-    /// that cannot answer, both refuse an issue as `Conflict` with nothing
-    /// written and refuse to open a registry holding credentials.
     #[test]
     fn a_refusing_or_unavailable_grant_policy_lets_no_credential_in() {
         for answer in [Ok(Decision::Deny), Err(AccessError::Unavailable)] {
@@ -5266,7 +5421,7 @@ mod tests {
                         "panel",
                         "panel".into(),
                         "panel".into(),
-                        vec!["server.read".into()],
+                        vec!["machines.read".into(), "agents.read".into()],
                         130,
                         None
                     ),
@@ -5276,8 +5431,9 @@ mod tests {
             );
             assert_eq!(fs::read(&path).unwrap(), before, "{answer:?}");
             drop(store);
-            assert!(
-                LocalCredentialStore::open(trusted, relative, policy.clone()).is_err(),
+            assert_eq!(
+                LocalCredentialStore::open(trusted, relative, policy.clone()).is_ok(),
+                answer.is_ok(),
                 "{answer:?}"
             );
             // A fresh registry cannot be bootstrapped under it either.

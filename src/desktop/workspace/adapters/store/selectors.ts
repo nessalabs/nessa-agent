@@ -9,7 +9,6 @@
  * window for every change.
  */
 import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
-import type { ChatPanel } from "../../model/chat-panel"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
 import type { QuotedSelection } from "../../model/quoted-selections"
@@ -35,7 +34,6 @@ import {
   groupByStatus,
   inView,
   matchesSearch,
-  runningCount,
   statusCounts,
   type ChannelActivity,
   type SessionView,
@@ -70,7 +68,6 @@ import {
   paneIds,
   sessionIn,
   sessionOf,
-  itemIn,
   paneShowingItem,
   windowWidget,
   contentKind,
@@ -102,6 +99,9 @@ export const selectReadableGateways = createSelector([selectGateways], (gateways
     .filter((gateway) => gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway))
     .map((gateway) => gateway.gatewayId),
 ])
+export const selectAwayGateways = createSelector([selectGateways], (gateways) =>
+  gateways.filter((gateway) => !readsFrom(gateway)).map(({ gatewayId }) => gatewayId),
+)
 export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)
 export const selectHasMultipleGateways = (state: Root) =>
@@ -119,6 +119,9 @@ const selectKnownGatewayIds = createSelector(
   },
 )
 export const selectChrome = (state: Root): Chrome => state.workspace.chrome
+export const selectOpensChat = (state: Root, gatewayId: string, sessionId: string) =>
+  !selectAwayGateways(state).includes(gatewayId) ||
+  selectSession(state, sessionId) !== undefined
 /** Whether the sidebar is drawn: the person's choice, unless the window folded it for room. */
 export const selectSidebarOpen = (state: Root) =>
   drawnColumns(state.workspace.chrome).sidebar
@@ -164,8 +167,6 @@ export const selectShareDialog = (state: Root) => state.workspace.share
 export const selectChannelMaking = (state: Root) => state.workspace.channelMaking
 /** The "New channel" flow, while it is open. */
 export const selectChannelCreation = (state: Root) => state.workspace.channelCreation
-/** Every channel the index lists, for the flow to say which share a folder. */
-export const selectAllChannels = (state: Root) => state.workspace.channels
 
 /** What is typed into a session's title while it is being renamed, or `null`. */
 export const selectRenameDraft = (state: Root, sessionId: string) =>
@@ -308,19 +309,6 @@ export const selectConfirmedAsk = (state: Root, sessionId: string): boolean =>
 export const selectSending = (state: Root, sessionId: string): boolean =>
   selectOutbox(state, sessionId).some((message) => message.delivery?.state === "sending")
 
-/** Why the last message sent to a session was not taken, while it waits to be sent again. */
-export const selectUnsent = (
-  state: Root,
-  sessionId: string,
-): WorkspaceFailureReason | undefined => {
-  const outbox = selectOutbox(state, sessionId)
-  for (let index = outbox.length - 1; index >= 0; index--) {
-    const delivery = outbox[index].delivery
-    if (delivery?.state === "failed") return delivery.reason
-  }
-  return undefined
-}
-
 /** The person's answer to a session's approval, while it is on its way or after it failed. */
 export const selectAnswer = (
   state: Root,
@@ -400,14 +388,6 @@ export const selectFocusedSessionId = (state: Root): string | null => {
   return (panes && sessionIn(focusedPane(panes))) ?? null
 }
 
-/** The session a pane shows; none when it shows a widget. */
-/** The terminal a pane shows, if it shows one. */
-export const selectPaneTerminal = (state: Root, pane: PaneKey): string | null => {
-  const shown = state.workspace.panes && paneByKey(state.workspace.panes, pane)
-  const item = shown ? itemIn(shown) : null
-  return item?.kind === "terminal" ? item.terminalId : null
-}
-
 const listedTerminals = createSelector(
   [
     (state: Root) => state.workspace.terminals,
@@ -485,10 +465,6 @@ export const selectPanePage = (state: Root, pane: PaneKey): string | null => {
   return item?.kind === "page" ? item.pageId : null
 }
 
-/** Chat `sessionId`'s right panel: its widgets as tabs; none while it has none. */
-export const selectChatPanel = (state: Root, sessionId: string): ChatPanel | null =>
-  entry(state.workspace.panels, sessionId) ?? null
-
 /**
  * Whether `widget` lives outside its message: in the window, or opened into
  * a panel while the window runs (`panelled`, kept after its tab closes). Its
@@ -517,9 +493,6 @@ export const selectPanePresent = (state: Root, pane: PaneKey): boolean =>
 
 /** The sessions the panes show, in reading order. */
 export const selectShownSessionIds = createSelector([selectPanes], paneIds)
-
-/** How many sessions are running now. */
-export const selectRunningCount = createSelector([listed], runningCount)
 
 export const selectStatusCounts = createSelector(
   [listed, listedTerminals],

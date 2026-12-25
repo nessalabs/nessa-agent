@@ -1,6 +1,36 @@
+import { parseQualifiedId } from "./gateway-id"
+
 export interface ArtifactKey {
-  readonly sessionId: string
+  readonly gatewayId: string
   readonly artifactId: string
+  readonly sessionId?: string
+}
+
+export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
+  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
+}
+
+export function artifactIdentity({ gatewayId, artifactId }: ArtifactKey): string {
+  return `${encodeURIComponent(gatewayId)}:${encodeURIComponent(artifactId)}`
+}
+
+export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
+  return a.gatewayId === b.gatewayId && a.artifactId === b.artifactId
+}
+
+const holderScheme = "artifact:"
+
+export function artifactHolder(key: ArtifactKey): string {
+  return `${holderScheme}${artifactIdentity(key)}:${encodeURIComponent(key.sessionId ?? "")}`
+}
+
+export function artifactHeldBy(holder: string): ArtifactKey | undefined {
+  if (!holder.startsWith(holderScheme)) return undefined
+  const [gatewayId = "", artifactId = "", sessionId = ""] = holder
+    .slice(holderScheme.length)
+    .split(":")
+    .map(decodeURIComponent)
+  return { gatewayId, artifactId, ...(sessionId ? { sessionId } : {}) }
 }
 
 export type ArtifactKind = "document" | "page" | "dashboard" | "file"
@@ -17,8 +47,9 @@ export interface ArtifactVersion {
   readonly artifactId: string
   readonly version: number
   readonly name: string
+  readonly title?: string
   readonly digest: string
-  readonly mimeType: string
+  readonly mediaType: string
   readonly size: number
   readonly author: ArtifactAuthor
   readonly recordedAt: number
@@ -64,14 +95,8 @@ export interface ArtifactComment {
 }
 
 export type ArtifactChange =
-  | {
-      readonly kind: "version"
-      readonly key: ArtifactKey
-      readonly version: number
-      readonly change: number
-    }
-  | { readonly kind: "comments"; readonly key: ArtifactKey; readonly change: number }
-  | { readonly kind: "removed"; readonly key: ArtifactKey; readonly change: number }
+  | { readonly kind: "changed"; readonly key: ArtifactKey; readonly change: number }
+  | { readonly kind: "removed"; readonly key: ArtifactKey }
 
 export type ArtifactRefusal =
   | "not-found"
@@ -136,18 +161,14 @@ export class ArtifactRefused extends Error {
 }
 
 export function artifactKindOf(file: {
-  readonly mimeType: string
+  readonly mediaType: string
   readonly name: string
 }): ArtifactKind {
-  const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
+  const type = file.mediaType.split(";")[0]?.trim().toLowerCase()
   if (type === "text/markdown") return "document"
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
   if (type === "application/vnd.nessa.dashboard+json") return "dashboard"
   return "file"
-}
-
-export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
-  return a.sessionId === b.sessionId && a.artifactId === b.artifactId
 }
 
 export interface ArtifactAsk {
@@ -157,9 +178,44 @@ export interface ArtifactAsk {
   readonly commentId?: string
 }
 
-export function artifactTitleOf(name: string): string {
-  return name
-    .replace(/(\.dashboard\.json|\.[^.]+)$/i, "")
+const extensions = /(\.dashboard\.json|\.[^.]+)$/i
+
+export function artifactNameParts(name: string): {
+  readonly stem: string
+  readonly extension: string
+} {
+  const stem = name.replace(extensions, "")
+  return stem === ""
+    ? { stem: name, extension: "" }
+    : { stem, extension: name.slice(stem.length) }
+}
+
+export type NameFault = "empty" | "character" | "long"
+
+export type NameTyped =
+  | { readonly name: string; readonly fault?: undefined }
+  | { readonly name?: undefined; readonly fault: NameFault }
+
+export function artifactNamed(
+  typed: string,
+  extension: string,
+  mostBytes: number,
+): NameTyped {
+  const stem = typed.trim()
+  const name = `${stem}${extension}`
+  if (stem === "") return { fault: "empty" }
+  if (/[/\p{Cc}]/u.test(stem)) return { fault: "character" }
+  if (utf8.encode(name).byteLength > mostBytes) return { fault: "long" }
+  return { name }
+}
+
+export function artifactTitleOf(file: {
+  readonly name: string
+  readonly title?: string
+}): string {
+  if (file.title !== undefined) return file.title
+  return file.name
+    .replace(extensions, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())
 }

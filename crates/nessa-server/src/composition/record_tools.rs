@@ -3,8 +3,6 @@ use crate::conversation::application::{
     ConversationFuture, ConversationService, LIST_RECORDS_TOOL, READ_RECORD_TOOL,
     WRITE_RECORD_TOOL,
 };
-use crate::installed_apps::application::{reason, AppsError, InstalledApps};
-use crate::installed_apps::records::RecordsError;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_app_package::{
     read_record_value, AppRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter,
@@ -13,18 +11,19 @@ use nessa_app_package::{
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
+use nessa_installed_apps::records::RecordsError;
+use nessa_sdk::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-records";
-const MAX_RESULT_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
+const MAX_RESULT_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES;
 const LIST: &str = "list_records";
 const READ: &str = "read_record";
 const WRITE: &str = "write_record";
@@ -67,7 +66,7 @@ impl AppsByPrincipal {
         })
     }
 
-    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<AppRight>, AppsError> {
+    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<PluginRight>, AppsError> {
         match self.app(principal).await? {
             Some(app) => self.apps.holds(&app).await,
             None => Ok(Vec::new()),
@@ -76,7 +75,7 @@ impl AppsByPrincipal {
 }
 
 impl AppHoldings for AppsByPrincipal {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         Box::pin(async move {
             self.holds_now(app)
                 .await

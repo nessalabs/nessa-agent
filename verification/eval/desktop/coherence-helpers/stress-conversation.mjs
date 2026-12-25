@@ -56,14 +56,14 @@ export async function selectedStressConversation(page, title) {
     )
 }
 
-export async function openStressConversation(page, conversationId, title) {
+export async function openStressConversation(page, sessionId, title) {
   await showTasks(page)
   const columns = await page.locator(css.sessionList).count()
   const row = () =>
     page.locator(
       columns
-        ? selectorFor.sessionListRowFor(conversationId)
-        : selectorFor.stressTreeSessionFor(conversationId),
+        ? selectorFor.sessionListRowFor(sessionId)
+        : selectorFor.stressTreeSessionFor(sessionId),
       { hasText: listedTitle(title) },
     )
   if (!columns && !(await row().count())) {
@@ -82,14 +82,14 @@ export async function openStressConversation(page, conversationId, title) {
   }
   await row().click({ timeout: 15_000 })
   await page.waitForFunction(
-    ({ conversationId, selected, composer }) => {
+    ({ sessionId, selected, composer }) => {
       const boxes = document.querySelectorAll(composer)
       if (boxes.length > 1)
         throw new Error("Opening a stress conversation found ambiguous composers")
       const rows = document.querySelectorAll(selected)
       if (
         rows.length !== 1 ||
-        rows[0].getAttribute("data-session-row") !== conversationId ||
+        rows[0].getAttribute("data-session-row") !== sessionId ||
         boxes.length !== 1
       )
         return false
@@ -102,7 +102,7 @@ export async function openStressConversation(page, conversationId, title) {
       )
     },
     {
-      conversationId,
+      sessionId,
       selected: css.stressSelectedSessionRow,
       composer: `${css.conversationDock} [data-composer-field]`,
     },

@@ -33,6 +33,8 @@ export {
   inMemorySharing,
   type InMemorySharing,
 } from "./adapters/in-memory/in-memory-sharing"
+export { sampleWorkspace as sampleWorkspaceIndex } from "./adapters/in-memory/sample-workspace"
+export { sampleTrips, tripArtifacts } from "./adapters/in-memory/sample-trips"
 export {
   retryBudgetSession,
   sampleAnsweredSession,

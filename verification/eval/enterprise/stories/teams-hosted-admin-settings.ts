@@ -26,7 +26,7 @@ export default story(
   async ({ people, seed, abort }) => {
     const ada = await people.ada.client()
     const bea = await people.bea.client()
-    const before = await ada.groups.list()
+    const before = await ada.organization.listGroups()
     const teamName = `hosted-admin-team-${seed}`
 
     const window = await people.ada.window("chromium")
@@ -48,7 +48,9 @@ export default story(
 
       const team = await waitFor(
         async () =>
-          (await ada.groups.list()).groups.find((each) => each.name === teamName),
+          (await ada.organization.listGroups()).items.find(
+            (each) => each.name === teamName,
+          ),
         (found) => found !== undefined,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         `hosted team ${teamName} in groups.list`,
@@ -59,8 +61,8 @@ export default story(
         .waitFor({ timeout: 10_000 })
 
       const beaOffered = async () =>
-        (await bea.channels.ownerChoices()).owners.some(
-          (each) => each.owner.id === team.id,
+        (await bea.organization.listOwners()).items.some(
+          (each) => each.owner.id === team.groupId,
         )
       assert.equal(await beaOffered(), false)
 
@@ -95,15 +97,18 @@ export default story(
 
       await deleteSelectedTeam(page)
       await waitFor(
-        async () => !(await ada.groups.list()).groups.some((each) => each.id === team.id),
+        async () =>
+          !(await ada.organization.listGroups()).items.some(
+            (each) => each.groupId === team.groupId,
+          ),
         (gone) => gone,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         "hosted admin to delete the empty team",
       )
-      const after = await ada.groups.list()
+      const after = await ada.organization.listGroups()
       assert.deepEqual(
-        after.groups.map((each) => each.id).sort(),
-        before.groups.map((each) => each.id).sort(),
+        after.items.map((each) => each.groupId).sort(),
+        before.items.map((each) => each.groupId).sort(),
       )
     } finally {
       await window.close()

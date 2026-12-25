@@ -1,11 +1,9 @@
-use crate::{
-    github_relay::{
-        application::{InboxKeySource, LiveSelectionAdmission},
-        domain::Failure,
-    },
-    secrets::SecretStore,
+use crate::github_relay::{
+    application::{InboxKeySource, LiveSelectionAdmission},
+    domain::Failure,
 };
 use nessa_local_database::DatabaseKey;
+use nessa_vault::application::SecretStore;
 use std::{io::Read, path::PathBuf, sync::Arc};
 
 /// The inbox key has a different lifetime from GitHub sign-in. A process-shared
@@ -69,10 +67,10 @@ impl InboxKeySource for VaultInboxKey {
     }
 }
 
-fn secret_failure(problem: crate::secrets::SecretUnavailable) -> Failure {
+fn secret_failure(problem: nessa_vault::application::SecretUnavailable) -> Failure {
     match problem {
-        crate::secrets::SecretUnavailable::Locked => Failure::VaultLocked,
-        crate::secrets::SecretUnavailable::Unavailable => Failure::Storage,
+        nessa_vault::application::SecretUnavailable::Locked => Failure::VaultLocked,
+        nessa_vault::application::SecretUnavailable::Unavailable => Failure::Storage,
     }
 }
 
@@ -97,7 +95,7 @@ impl LiveSelectionAdmission for VaultSelectionAdmission {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::secrets::SecretUnavailable;
+    use nessa_vault::application::SecretUnavailable;
     use std::sync::Mutex;
     #[derive(Default)]
     struct Memory(Mutex<Option<Vec<u8>>>);

@@ -3,7 +3,7 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsListResult } from "@nessa/client/internal"
 import { ComposerModelPicker } from "./composer-model-picker"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -42,7 +42,7 @@ const catalog: AgentsListResult = {
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -242,7 +242,7 @@ it("relies on the trigger's order: mark, then label, then chevron", () => {
 it("marks an agent this run starts from its mock, on the mark and in its name", () => {
   const mocked: AgentsListResult = {
     ...catalog,
-    agents: catalog.agents.map((entry) =>
+    items: catalog.items.map((entry) =>
       entry.agent === "claude" ? { ...entry, launchSource: "mock" } : entry,
     ),
   }

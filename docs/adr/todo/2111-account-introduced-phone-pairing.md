@@ -10,7 +10,7 @@ request in Devices and pairs only after the person at the Mac allows it.
 - **Date:** 2026-12-10
 - **Status:** proposed
 - **Issue:** [#2111](https://github.com/nessalabs/nessa-agent/issues/2111)
-- **Contract:** `nessa-cloud/docs/device-directory-spec.md` (v1), sections 0–2, 5 and 7–11.
+- **Contract:** the devices part of `crates/nessa-cloud-contract`.
 
 ## Context
 
@@ -22,21 +22,23 @@ connections may pair. What the code adds is that the phone proves it is talking
 to the real gateway and that the gateway knows which device to show. An account
 introduction replaces the code with two facts both ends can check:
 
-- the phone holds an issuer-signed `phoneToken` for account `U` and the phone
-  account key `A_p` it names, and signs the introduction with `A_p`, binding the
-  Mac's native key `K` and the TLS key `D`;
+- the phone is on account `U`'s device list, which the Mac reads for each
+  introduction, and signs the introduction with the key `A_p` that its row names,
+  binding the Mac's native key `K` and the TLS key `D`;
 - the Mac is signed in to account `U` (its stored Nessa Cloud connection).
+
+Amended 2026-12-23: the phone first proved its account with an issuer-signed
+token. Its row on the list took the place of that token, and the introduction by
+token is removed
+([NDEV-064 to NDEV-067](../../../design/features/gateway/nessa-cloud-devices.md)).
 
 The directory only helps the phone find `K` and the relay. It never grants.
 
 ## Decision
 
-1. **Contract owner.** `nessa_protocol::nessa_cloud` owns the defaults file,
-   the issuer token wire structs and their verification, the canonical record,
-   request and introduction bytes, and the fingerprint. The vectors in
-   `protocol/fixtures/nessa-cloud-devices-vectors.json` are frozen and copied to
-   the Worker. `nessa-auth`'s `adapters::pairing::tls` owns the native record
-   cross-signature, beside the other contexts `NativeIdentity` signs.
+1. **Contract owner.** `nessa_protocol::nessa_cloud` owns the defaults file, the
+   rule for a device's name and the fingerprint; the copied contract
+   (`nessa-cloud-contract`) owns the shapes and the signed statement's bytes.
 2. **An introduction is a pairing record that starts Claimed.**
    `PairingRecord::new_account_introduced` is an `OwnerPhoneReadWrite`
    invitation whose one event `Introduce(attempt, D, introduction)` moves it
@@ -44,9 +46,8 @@ The directory only helps the phone find `K` and the relay. It never grants.
    `Claimed`. It refuses Reserve, Begin and `OwnerPhoneApproved`. From Claimed
    it reuses approve, deny, stage, activate, status and Cedar unchanged, so
    `owner_approved_key` is `D` only after `pairing.approve`.
-   The attempt's input is the SHA-256 of the phone's issuer token
-   (`IntroductionMessage::token_digest`), so the record names the exact token
-   it was admitted with without storing it.
+   The attempt's input is the SHA-256 of the signed statement, so the record
+   names the exact statement it was admitted with without storing it.
 3. **Checking the account is identity proof; capping is capacity.** Both stay
    in Rust (CODING_STANDARDS, "What is not policy"). No Cedar bundle changes.
    An owner-phone purpose session is refused `pairing.pending`,
@@ -74,7 +75,7 @@ record. Each row is at least one test.
 | Claimed for `(A_p, D')`, `D' != D` | introduction with `D` | device `D` | refused `busy` | audit `PhoneIntroductionRefused{busy}` |
 | 4 non-terminal introduced records | another introduction | device | refused `busy` | audit |
 | Terminal `Denied` within 10 minutes for `A_p` | introduction | device | refused `recentlyDeclined` | audit |
-| any | token from another account, Mac signed out, or another issuer | device | refused `notThisAccount`; no record | audit |
+| any | another account, a phone that isn't on the list, or the Mac signed out | device | refused `notThisAccount`; no record | audit |
 | any | vault locked | device | refused `unavailable`; no record | audit |
 | any | more than one person on the gateway | device | refused `unavailable`; no record | audit |
 | Claimed | `pairing.approve(invitation, D)` | owner | Approved, then the existing stage and activate | existing `Approve` evidence |
@@ -96,17 +97,13 @@ that misses an event still sees the record on its next `pairing.pending` poll.
 
 - **A new approval method for introductions.** It would be a second authority
   over the same record; the existing methods already approve an exact key.
-- **Adding a field to the Mac's callback bundle.** Released Macs parse it with
-  `deny_unknown_fields`; the admission token already attests `A_m`.
-- **Granting on account match alone.** Any phone holding a token for the
+- **Granting on account match alone.** Any phone signed in to the
   account could then pair; the person at the Mac must still allow it.
 
 ## Consequences
 
-- The defaults file gains `devicesUrl`. The Worker runs on `workers.dev`
-  because `nessalabs.ai` is on Vercel DNS; the owner confirms the exact
-  subdomain before release and changes it in `protocol/defaults/nessa-cloud.json`
-  only.
+- The defaults file names no list of devices: it answers at the service's own
+  address.
 - A phone with no user-assigned device name is shown as "iPhone".
 - The native client dials relay-only when a directory record names no direct
   address.

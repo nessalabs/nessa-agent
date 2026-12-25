@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor, type Window } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 20_000
 
@@ -49,18 +50,16 @@ export default story(
     let windowB: Window | undefined
     try {
       const codex = world.agent("codex")
-      const created = await client.conversation.create({ agent: "codex" })
-      const conversationId = created.conversationId
+      const created = await newChat(client, { agent: "codex" })
+      const conversationId = created.sessionId
       const opener = `two-window-open-${seed}`
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [opener] }, { do: "end" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, opener),
-      )
+      await sendText(client, conversationId, opener)
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId)).messages.some(
+          (await client.sessions.get({ sessionId: conversationId })).messages.some(
             (each) => each.status === "completed",
           ),
         (done) => done,

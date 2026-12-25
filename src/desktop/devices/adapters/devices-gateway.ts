@@ -1,23 +1,12 @@
-/**
- * The hub's devices, for the Devices view: `client.devices`, `client.boat`
- * and the linked devices, read into the view's words. Every gateway runs
- * only its own agents (ADR 1417): another computer runs a gateway of its
- * own, so there are no workers here to pair or list.
- */
 import {
   pairingWaiting,
-  type AuthApi,
-  type AwsSetupApi,
-  type BoatApi,
-  type CredentialApi,
-  type DevicesApi,
+  type ClientGroups,
   type DeviceMachine,
-  type PairingApi,
   type PairingWaiting,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AwsSetupGateway } from "./aws-setup-gateway"
 import type { GatewayPairing } from "./gateway-pairing"
-import { linkedDeviceOf } from "../../adapters/linked-device"
+import { linkedDevicesOf } from "../../adapters/linked-device"
 import type { LinkedDevice } from "../../model/linked-device"
 import type { LinkedDevicesGateway } from "../../settings/adapters/linked-devices-gateway"
 import type {
@@ -28,22 +17,18 @@ import type {
 import type { IntroducedPhone } from "../model/introduced-phones"
 import { introducedPhones } from "./introduced-phones"
 
-/** What the Devices view asks of the window's gateway client. */
-export interface DevicesClient {
-  readonly devices: DevicesApi
-  readonly boat: BoatApi
-  readonly credentials: CredentialApi
-  readonly auth: AuthApi
-  /** Absent from a client that does not carry the AWS setup methods. */
-  readonly awsSetup?: AwsSetupApi
-  readonly pairing: Pick<PairingApi, "pending">
-  on(event: "pairing.waiting", handler: (payload: PairingWaiting) => void): () => void
+export type DevicesCalls = Pick<ClientGroups, "connection" | "machines" | "organization">
+
+export interface PairingNews {
+  on(
+    event: "pairings.waitingChanged",
+    handler: (payload: PairingWaiting) => void,
+  ): () => void
 }
 
 /** An answer, or that none came that this window can read. */
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
-/** What `devices.list` said of the hub. */
 export interface DevicesRead {
   readonly hub?: DeviceMachine
   /** The address the hub listens on, such as `0.0.0.0:47650`. */
@@ -71,15 +56,15 @@ export interface DevicesGateway {
 }
 
 export function devicesGateway(options: {
-  readonly connected: () => Promise<DevicesClient>
+  readonly connected: () => Promise<DevicesCalls>
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
   readonly pairing: Pick<LinkedDevicesGateway, "approve" | "deny">
-  readonly followClient?: (listener: (client: DevicesClient) => void) => () => void
+  readonly followClient?: (listener: (client: PairingNews) => void) => () => void
 }): DevicesGateway {
   async function answer<T>(
-    run: (client: DevicesClient) => Promise<T>,
+    run: (calls: DevicesCalls) => Promise<T>,
   ): Promise<Outcome<T>> {
     try {
       return { ok: true, value: await run(await options.connected()) }
@@ -110,7 +95,7 @@ export function devicesGateway(options: {
     }
     const stopFollowing = follow((client) => {
       off()
-      off = client.on("pairing.waiting", heard)
+      off = client.on("pairings.waitingChanged", heard)
     })
     return () => {
       stopped = true
@@ -123,27 +108,19 @@ export function devicesGateway(options: {
     gatewayPairing: options.gatewayPairing,
     awsSetup: options.awsSetup,
     list: () =>
-      answer(async (client) => {
-        const listed = await client.devices.list()
+      answer(async ({ machines }) => {
+        const listed = await machines.getOverview()
         return {
           ...(listed.hub ? { hub: listed.hub } : {}),
           ...(listed.listening !== undefined ? { listening: listed.listening } : {}),
         }
       }),
-    cloud: () => answer(async (client) => (await client.boat.status()).state),
-    linked: () =>
-      answer(async (client) => {
-        const [session, listed] = await Promise.all([
-          client.auth.session(),
-          client.credentials.list(),
-        ])
-        return listed.credentials.flatMap((credential) => {
-          const device = linkedDeviceOf(credential, session.credentialId)
-          return device ? [device] : []
-        })
-      }),
+    cloud: () => answer(async ({ machines }) => (await machines.getBoatStatus()).state),
+    linked: () => answer(linkedDevicesOf),
     introduced: () =>
-      answer(async (client) => introducedPhones((await client.pairing.pending()).items)),
+      answer(async ({ machines }) =>
+        introducedPhones((await machines.listPairings()).items),
+      ),
     allow: (phone) => options.pairing.approve(phone.invitationId, phone.deviceKey),
     decline: (phone) => options.pairing.deny(phone.invitationId),
     onWaiting(listener) {

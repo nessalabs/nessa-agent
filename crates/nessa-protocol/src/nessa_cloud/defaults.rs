@@ -14,8 +14,8 @@ pub enum DefaultsProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NessaCloudDefaults {
     pub web_url: Url,
-    pub hooks_url: Url,
-    pub devices_url: Url,
+    pub pages_url: Url,
+    pub service_url: Url,
     pub issuer_public_key: [u8; 32],
 }
 
@@ -23,8 +23,8 @@ pub struct NessaCloudDefaults {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Described {
     web_url: String,
-    hooks_url: String,
-    devices_url: String,
+    pages_url: String,
+    service_url: String,
     issuer_public_key: String,
 }
 
@@ -38,24 +38,12 @@ impl NessaCloudDefaults {
             serde_json::from_slice(bytes).map_err(|_| DefaultsProblem::Malformed)?;
         Ok(Self {
             web_url: parse_service_base(&described.web_url)?,
-            hooks_url: parse_service_base(&described.hooks_url)?,
-            devices_url: parse_service_base(&described.devices_url)?,
+            pages_url: parse_service_base(&described.pages_url)?,
+            service_url: parse_service_base(&described.service_url)?,
             issuer_public_key: decode_hex_32(described.issuer_public_key.trim())
                 .ok_or(DefaultsProblem::IssuerKey)?,
         })
     }
-
-    pub fn hooks_origin(&self) -> String {
-        origin_of(&self.hooks_url)
-    }
-
-    pub fn devices_origin(&self) -> String {
-        origin_of(&self.devices_url)
-    }
-}
-
-fn origin_of(base: &Url) -> String {
-    base.as_str().trim_end_matches('/').to_owned()
 }
 
 pub fn parse_service_base(value: &str) -> Result<Url, DefaultsProblem> {

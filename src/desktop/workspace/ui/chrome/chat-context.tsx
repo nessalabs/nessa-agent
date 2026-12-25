@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react"
-import { conversationLeasePlace } from "@nessa/client"
+import { conversationLeasePlace } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
@@ -103,6 +103,12 @@ function Outputs({
   const dispatch = useWorkspaceDispatch()
   const published = transcript?.published ?? []
   const total = Math.max(transcript?.publishedTotal ?? 0, published.length)
+  if (transcript?.publishedUnread)
+    return (
+      <Section id="outputs" label="Outputs" shut={shut} onToggle={onToggle}>
+        <p className="chat-context-none">Files could not be read.</p>
+      </Section>
+    )
   if (total === 0) return null
   const open = (file?: string) => dispatch(openView({ kind: "outputs", sessionId, file }))
   return (
@@ -119,11 +125,11 @@ function Outputs({
               <button
                 type="button"
                 className="chat-context-output-open"
-                title={file.name}
+                title={file.title ?? file.name}
                 onClick={() => open(key)}
               >
                 <DesktopIcon name="file" size={16} aria-hidden="true" />
-                <span className="chat-context-name">{file.name}</span>
+                <span className="chat-context-name">{file.title ?? file.name}</span>
                 <span className="chat-context-trail">{formatFileSize(file.size)}</span>
               </button>
               <SavePublishedFile conversationId={sessionId} file={file} />

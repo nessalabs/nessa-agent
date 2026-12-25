@@ -60,7 +60,6 @@ export type CapabilityEnv = {
   hasDisplay(): boolean
   postgresUrl(): string | undefined
   isRoot(): boolean
-  realCliEnabled(): boolean
   tool(name: CapabilityTool): Lookup
 }
 
@@ -69,6 +68,7 @@ export type EvalFeature =
   | "slow-store"
   | "flags"
   | "login-shell"
+  | "key-store"
   | "model-choices"
   | "catalog-agents"
 
@@ -189,7 +189,6 @@ export function systemCapabilityEnv(): CapabilityEnv {
     hasDisplay: () => Boolean(process.env.DISPLAY),
     postgresUrl: () => postgresUrl(process.env),
     isRoot: () => process.getuid?.() === 0,
-    realCliEnabled: () => process.env.NESSA_EVAL_REAL_CLI === "1",
     tool: (name) => {
       if (name === "fake-kms") {
         const path = fakeKmsExecutable(process.env, repoRoot)
@@ -526,16 +525,25 @@ function sandboxRootWorld(env: CapabilityEnv): string | undefined {
   return undefined
 }
 
+const MANAGED_CLAUDE_SETTINGS = [
+  "/etc/claude-code/managed-settings.json",
+  "/etc/claude-code/managed-settings.d",
+  "/Library/Application Support/ClaudeCode/managed-settings.json",
+  "/Library/Application Support/ClaudeCode/managed-settings.d",
+  "/Library/Managed Preferences/com.anthropic.claudecode.plist",
+]
+
 function realCliAgents(env: CapabilityEnv): string | undefined {
   const local = localWorld(env)
   if (local !== undefined) return local
-  if (!env.realCliEnabled())
-    return "agent.realCli runs nightly only (set NESSA_EVAL_REAL_CLI=1)"
+  const managed = MANAGED_CLAUDE_SETTINGS.find((path) => env.exists(path))
+  if (managed !== undefined)
+    return `${managed} manages Claude on this computer, so its model can't be scripted`
   for (const relative of Object.values(REAL_CLI_BINARIES)) {
     if (relative === undefined) continue
     const path = join(env.repoRoot, relative)
     if (!env.exists(path))
-      return `pinned agent CLI missing at ${path} (install harnesses under crates/nessa-sdk/harnesses/)`
+      return `pinned agent CLI missing at ${path} (run pnpm eval:prepare)`
   }
   return undefined
 }
@@ -701,7 +709,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "agent.realCli": {
     phase: "E4",
-    means: "the real pinned CLIs (nightly)",
+    means: "the real pinned CLIs, whose models a story scripts",
     absence: realCliAgents,
   },
   "provider.fake": {
@@ -767,6 +775,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     evalFeature: "login-shell",
     absence: evalWorld,
   },
+  "fault.keyStore": {
+    phase: "E3",
+    means:
+      "a stand-in key store (the control/key-store folder) for the key a short vault password needs",
+    evalFeature: "key-store",
+    absence: evalWorld,
+  },
   "catalog.modelChoices": {
     phase: "E3",
     means: "model choices for agents that report none (NESSA_EVAL_MODEL_CHOICES)",
@@ -795,13 +810,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "memory, file descriptors, CPU, latency, frame time",
     absence: notShipped,
   },
-  "artifact.versions": {
+  "artifacts.listVersions": {
     phase: "artifacts-A",
     means:
-      "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
+      "artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion",
     absence: localWorld,
   },
-  "artifact.comments": {
+  "artifacts.listComments": {
     phase: "artifacts-B",
     means: "comment threads on artifacts, their store and its tombstones",
     absence: localWorld,
@@ -816,16 +831,16 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "the desktop artifact view, drafts, merge and comments",
     absence: () => undefined,
   },
-  "artifact.library": {
+  "artifacts.list": {
     phase: "library-3a",
     means:
-      "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
+      "the Library listing of every chat's artifacts, artifacts.list and artifacts.markOpened",
     absence: localWorld,
   },
-  "enterprise.status": {
+  "enterprise.get": {
     phase: "enterprise-E2",
     means:
-      "a gateway with native enrollment holds an enterprise of one and answers enterprise.status from its view (a gateway without it has no organization key yet and answers enterprise_not_configured)",
+      "a gateway with native enrollment holds an enterprise of one and answers enterprise.get from its view (a gateway without it has no organization key yet and answers not_supported)",
     absence: localWorld,
   },
   "enterprise.link": {

@@ -1,18 +1,3 @@
-//! Turning native linking on or off from Settings (`pairing.setLinking`).
-//!
-//! Whether native pairing runs is decided once, at startup, from `config.json`:
-//! its listener, its key and the paired environments it serves are all
-//! composed then. So a change is saved where startup reads it, and the
-//! gateway starts again to apply it. The port is composition's
-//! (`composition::native_linking`); the socket asks Cedar for
-//! `credential.manage` before it is reached. Every change is audited
-//! ([`LinkingAudit`]): a requested record before anything is locked, an
-//! outcome record before the answer and before any restart, and, when it
-//! restarts, how that restart ended.
-//!
-//! The web tunnel (`pairing.setTunnel`, `docs/design/auth/tunnel.md`) is part
-//! of the same `native` section and is changed the same way: saved, audited
-//! with its own subject, and applied by starting again.
 use crate::tunnel::application::{TunnelMode, TunnelToken};
 use nessa_protocol::tunnel::TunnelAddress;
 use std::{future::Future, net::SocketAddr, pin::Pin};
@@ -127,10 +112,7 @@ pub struct LinkingAuditRecord {
 /// What a change is to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkingSubject {
-    /// Native linking itself (`pairing.setLinking`).
     Linking,
-    /// The web tunnel (`pairing.setTunnel`), with the mode asked for, when
-    /// one was.
     Tunnel { mode: Option<TunnelMode> },
 }
 

@@ -46,24 +46,24 @@ export default story(
       "composer to stage picked.png",
     )
 
-    const before = await client.conversation.read(chatId)
-    const seen = new Set(before.messages.map((message) => message.executionId))
+    const before = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(before.messages.map((message) => message.turnId))
     await agent.queueTurn({ steps: [{ do: "text", chunks: ["looked"] }, { do: "end" }] })
     const promptText = "look at this picture"
     await dock.getByRole("textbox", { name: "Message" }).first().fill(promptText)
     await dock.getByRole("button", { name: "Send", exact: true }).click()
 
     const settled = await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "image turn to complete",
     )
     const turn = settled.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     const [image] = turn?.attachments ?? []
     assert.ok(image, "the turn holds the picked image")

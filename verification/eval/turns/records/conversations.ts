@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client"
+import type { SessionView } from "@nessa/client/internal"
 import { readFileSync } from "node:fs"
 import type { RecordSourceFactory } from "../../src/api.ts"
 import { nessaClient } from "../../src/index.ts"
@@ -9,8 +9,8 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
   records: [CONVERSATION_VIEWS],
   async rows(record) {
     if (record !== CONVERSATION_VIEWS) return []
-    const { NessaClient } = await nessaClient()
-    const client = await NessaClient.connect({
+    const { connectWindow } = await nessaClient()
+    const client = await connectWindow({
       stage: "ci",
       url: gateway.url.replace(/^http/, "ws"),
       role: "surface",
@@ -20,14 +20,14 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
       auth: { credential: readFileSync(gateway.appTokenFile, "utf8").trim() },
     })
     try {
-      const listed = await client.conversation.list({})
-      const views: ConversationView[] = []
-      for (const item of listed.conversations) {
-        views.push(await client.conversation.read(item.conversationId))
+      const listed = await client.sessions.list()
+      const views: SessionView[] = []
+      for (const item of listed.items) {
+        views.push(await client.sessions.get({ sessionId: item.sessionId }))
       }
       return views.map((view) => ({
         record,
-        key: [view.conversationId],
+        key: [view.sessionId],
         value: view,
       }))
     } finally {

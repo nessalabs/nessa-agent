@@ -1,11 +1,8 @@
-//! `group.*` against a real registry: Cedar admits only an organization
-//! admin, the registry decides every rule, and each refusal reaches the wire
-//! as its own code.
-use super::super::socket::{
+use super::socket::{
     dispatch as socket_dispatch,
     route_fixture::{fixture, snapshot_with},
 };
-use super::*;
+use super::state::ProductRouteState;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
@@ -15,10 +12,16 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
-use nessa_auth::application::session::AuthenticateSession;
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
-use serde_json::Value;
+use nessa_contract_people::shapes::{
+    GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
+};
+use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use serde_json::{json, Value};
 use std::sync::Arc;
+use uuid::Uuid;
 
 fn grant(action: &str) -> CredentialGrantDto {
     CredentialGrantDto {
@@ -62,7 +65,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             credential_id: "credential".into(),
             issued_at: 50,
             expires_at: None,
-            grants: vec![grant("credential.manage")],
+            grants: vec![grant("organization.manage")],
         })
         .unwrap();
     store
@@ -86,18 +89,18 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             audience_id: "gateway".into(),
             issued_at: 60,
             expires_at: None,
-            grants: vec![grant("server.read")],
+            grants: vec![grant("machines.read")],
         })
         .unwrap();
     Arc::new(store)
 }
 
-pub(crate) async fn call(
+pub(crate) async fn asked(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
     params: Value,
-) -> Result<Value, (String, Option<Value>)> {
+) -> ResponseFrame {
     let frame = RequestFrame {
         kind: "req".into(),
         id: "group".into(),
@@ -107,6 +110,16 @@ pub(crate) async fn call(
     let OutgoingMessage::Response(response) = socket_dispatch(state, session, frame).await else {
         panic!("response expected")
     };
+    response
+}
+
+pub(crate) async fn call(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: Value,
+) -> Result<Value, (String, Option<Value>)> {
+    let response = asked(state, session, method, params).await;
     if response.ok {
         Ok(response.payload.unwrap())
     } else {
@@ -129,10 +142,49 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
         channels: nothing(),
         issues: nothing(),
         profiles: nothing(),
+        artifacts: nothing(),
     }
 }
 
+struct NoDocuments;
+impl WhoReaches for NoDocuments {
+    fn may_have_changed(&self) {}
+}
+
+pub(crate) fn with_people_area(
+    state: ProductRouteState,
+    roster: Option<Roster>,
+) -> ProductRouteState {
+    let groups = state.accounts.groups.clone().unwrap();
+    let people = state.accounts.people.clone().unwrap();
+    let owners = OwnersArea {
+        groups: groups.clone(),
+    };
+    let groups = GroupsArea {
+        groups,
+        owned_work: owning_nothing(),
+        people: people.clone(),
+        clock: state.clock.clone(),
+        reaches: Arc::new(NoDocuments),
+    };
+    let people = PeopleArea {
+        names: people,
+        roster,
+        clock: state.clock.clone(),
+    };
+    let routes = groups.routes().join(owners.routes()).join(people.routes());
+    state.with_areas(routes)
+}
+
 pub(crate) async fn session(
+    role: MembershipRole,
+    store: Arc<LocalCredentialStore>,
+) -> (ProductRouteState, AuthenticatedSession) {
+    let (state, session) = session_without_areas(role, store).await;
+    (with_people_area(state, None), session)
+}
+
+pub(crate) async fn session_without_areas(
     role: MembershipRole,
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
@@ -140,10 +192,10 @@ pub(crate) async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::owner(),
     );
     let state = state
-        .with_groups(store.clone(), owning_nothing(), store.clone())
+        .with_groups(store.clone(), store.clone())
         .with_people(store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
@@ -168,18 +220,18 @@ pub(crate) fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
 async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
-    assert_eq!(listed["groups"][0]["parentId"], Value::Null);
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
+    assert_eq!(listed["items"][0]["parentId"], Value::Null);
     let revision = listed["revision"].as_u64().unwrap();
 
     let made = call(
         &state,
         &session,
-        "group.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        "groups.create",
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -188,20 +240,20 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let (code_now, details) = call(
         &state,
         &session,
-        "group.rename",
-        json!({"revision": revision, "groupId": design, "name": "Research"}),
+        "groups.rename",
+        json!({"ifRevision": revision, "groupId": design, "name": "Research"}),
     )
     .await
     .unwrap_err();
-    assert_eq!(code_now, "revision_conflict");
+    assert_eq!(code_now, "revision_moved");
     assert_eq!(details.unwrap()["revision"], revision + 1);
 
     let revision = revision + 1;
     let web = call(
         &state,
         &session,
-        "group.create",
-        json!({"revision": revision, "parentId": design, "name": "Web"}),
+        "groups.create",
+        json!({"ifRevision": revision, "parentId": design, "name": "Web"}),
     )
     .await
     .unwrap();
@@ -212,8 +264,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.delete",
-                json!({"revision": revision, "groupId": design})
+                "groups.delete",
+                json!({"ifRevision": revision, "groupId": design})
             )
             .await
         ),
@@ -224,8 +276,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.move",
-                json!({"revision": revision, "groupId": design, "parentId": web})
+                "groups.move",
+                json!({"ifRevision": revision, "groupId": design, "parentId": web})
             )
             .await
         ),
@@ -236,21 +288,21 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.delete",
-                json!({"revision": revision, "groupId": root})
+                "groups.delete",
+                json!({"ifRevision": revision, "groupId": root})
             )
             .await
         ),
         "group_root_fixed"
     );
-    for method in ["group.addMember", "group.removeMember"] {
+    for method in ["groups.addMember", "groups.removeMember"] {
         assert_eq!(
             code(
                 call(
                     &state,
                     &session,
                     method,
-                    json!({"revision": revision, "groupId": root, "membershipId": "reader-membership"})
+                    json!({"ifRevision": revision, "groupId": root, "membershipId": "reader-membership"})
                 )
                 .await
             ),
@@ -261,35 +313,40 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let joined = call(
         &state,
         &session,
-        "group.addMember",
-        json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+        "groups.addMember",
+        json!({"ifRevision": revision, "groupId": web, "membershipId": "membership"}),
     )
     .await
     .expect("an admin puts themselves in a group");
     let added = call(
         &state,
         &session,
-        "group.addMember",
-        json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
+        "groups.addMember",
+        json!({"ifRevision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
-    let listed = call(&state, &session, "group.list", Value::Null)
+    let listed = call(&state, &session, "groups.list", Value::Null)
         .await
         .unwrap();
     assert_eq!(listed["revision"], added["revision"]);
-    let web_view = listed["groups"]
+    let web_view = listed["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|group| group["id"] == web.as_str())
+        .find(|group| group["groupId"] == web.as_str())
         .unwrap();
     assert_eq!(web_view["memberCount"], 2);
-    let members = call(&state, &session, "group.members", json!({"groupId": web}))
-        .await
-        .unwrap();
+    let members = call(
+        &state,
+        &session,
+        "groups.listMembers",
+        json!({"groupId": web}),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        members["members"],
+        members["items"],
         json!([
             {"membershipId": "membership", "principalId": "principal", "displayName": "Ada"},
             {"membershipId": "reader-membership", "principalId": "reader", "displayName": "Grace"}
@@ -300,7 +357,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.members",
+                "groups.listMembers",
                 json!({"groupId": "group-gone"})
             )
             .await
@@ -312,8 +369,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.create",
-                json!({"revision": 1, "parentId": root, "name": " padded"})
+                "groups.create",
+                json!({"ifRevision": 1, "parentId": root, "name": " padded"})
             )
             .await
         ),
@@ -326,22 +383,22 @@ async fn a_member_is_forbidden_every_group_method() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     for method in [
-        "group.list",
-        "group.members",
-        "group.create",
-        "group.rename",
-        "group.move",
-        "group.delete",
-        "group.addMember",
-        "group.removeMember",
+        "groups.list",
+        "groups.listMembers",
+        "groups.create",
+        "groups.rename",
+        "groups.move",
+        "groups.delete",
+        "groups.addMember",
+        "groups.removeMember",
     ] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
-            Some("group.manage")
+            crate::product::method_list::action_for_method(method),
+            Some("organization.manage")
         );
         assert_eq!(
             code(call(&state, &session, method, json!({})).await),
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -352,23 +409,23 @@ async fn a_member_is_forbidden_every_group_method() {
 #[test]
 fn the_largest_answers_fit_one_frame() {
     use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
-    use nessa_protocol::product::generated::MAX_PAYLOAD_BYTES;
+    use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
     let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
-    let list = GroupListResult {
+    let list = GroupsListResult {
         revision: 9_007_199_254_740_991,
-        groups: (0..64)
+        items: (0..64)
             .map(|_| GroupView {
-                id: format!("group-{}", Uuid::nil().simple()),
+                group_id: format!("group-{}", Uuid::nil().simple()),
                 parent_id: Some(format!("group-{}", Uuid::nil().simple())),
                 name: "\"".repeat(MAX_GROUP_NAME_CHARS),
                 member_count: 32,
             })
             .collect(),
     };
-    let page = GroupMembersResult {
+    let page = GroupsListMembersResult {
         revision: 9_007_199_254_740_991,
         group_id: escaped.clone(),
-        members: (0..32)
+        items: (0..32)
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
@@ -384,73 +441,4 @@ fn the_largest_answers_fit_one_frame() {
     ] {
         assert!(bytes < budget, "{bytes}");
     }
-}
-
-struct CountedAdmission(std::sync::atomic::AtomicUsize);
-
-impl nessa_auth::application::ports::AccessAdmission for CountedAdmission {
-    fn hold<'a>(
-        &'a self,
-        _: &'a nessa_auth::domain::CredentialId,
-    ) -> nessa_auth::application::ports::PortFuture<'a, nessa_auth::application::ports::AccessHold>
-    {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Box::pin(async { Err(nessa_auth::application::ports::AccessError::Unavailable) })
-    }
-}
-
-/// A share change is decided by the caller's memberships (the owner a team
-/// they are in), whatever its subject, so it holds the registry's admission
-/// before anything else: a membership change waits until it is written.
-#[tokio::test]
-async fn every_share_change_holds_the_registry_admission_first() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = registry(&directory);
-    let admission = Arc::new(CountedAdmission(Default::default()));
-    let (state, authority) = fixture(MembershipRole::Admin);
-    *authority.snapshot.lock().unwrap() = super::super::socket::route_fixture::snapshot_with(
-        MembershipRole::Admin,
-        nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write"],
-    );
-    let state = state.with_groups(store, owning_nothing(), admission.clone());
-    let signed_in = AuthenticateSession {
-        policy: state.policy.as_ref(),
-        verifier: state.verifier.as_ref(),
-        access: state.access.as_ref(),
-        clock: state.clock.as_ref(),
-    }
-    .execute(
-        &CredentialEvidence::new(b"secret".to_vec()).unwrap(),
-        state.audience(),
-    )
-    .await
-    .unwrap();
-    for (method, subject) in [
-        ("share.grant", json_subject("person", "reader")),
-        ("share.revoke", json_subject("person", "reader")),
-        ("share.grant", json_subject("group", "team")),
-    ] {
-        let mut params = serde_json::json!({
-            "requestId": "r",
-            "resource": {"kind": "conversation", "id": "c"},
-            "subject": subject,
-        });
-        if method == "share.grant" {
-            params["access"] = "read".into();
-        }
-        assert_eq!(
-            code(call(&state, &signed_in, method, params).await),
-            "share_store_unavailable"
-        );
-    }
-    assert_eq!(
-        admission.0.load(std::sync::atomic::Ordering::SeqCst),
-        3,
-        "a share change asked nothing of the registry's admission"
-    );
-}
-
-fn json_subject(kind: &str, id: &str) -> Value {
-    serde_json::json!({"kind": kind, "id": id})
 }

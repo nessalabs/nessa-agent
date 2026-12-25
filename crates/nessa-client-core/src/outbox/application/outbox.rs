@@ -1,7 +1,7 @@
 //! The phone outbox. A draft never claims it was submitted.
 //!
 //! The ordering is `docs/design/phone-outbox.md`. Departure commits before the
-//! writer lease. The lease is held across `conversation.send` and the save of
+//! writer lease. The lease is held across `sessions.send` and the save of
 //! that answer. A lost save after departure reloads the row.
 
 use super::super::domain::{
@@ -83,7 +83,7 @@ where
     /// Send a saved draft, or read the receipt of a command that already left.
     ///
     /// A draft is marked departed, and that commit finishes, before the writer
-    /// lease. The lease is then held across `conversation.send` and the save
+    /// lease. The lease is then held across `sessions.send` and the save
     /// of the answer (`departure_is_durable_before_the_gateway_is_asked`).
     /// The caller that committed departure reloads inside the lease and sends
     /// only when that row is still unknown and still inside the foreground
@@ -148,7 +148,7 @@ where
     /// Unresolved, attempted, failed, and finished commands are not sent
     /// (`an_explicit_retry_does_not_send_an_uncertain_or_finished_command`).
     /// A lookup that finds nothing takes the writer lease before
-    /// `conversation.send`, so a second retry, or a retry that overlaps the
+    /// `sessions.send`, so a second retry, or a retry that overlaps the
     /// first send, waits and reloads
     /// (`a_concurrent_retry_sends_the_departure_once`).
     ///

@@ -1,9 +1,8 @@
 //! The evidence of each person's `changes.*` policy decision, acknowledged
 //! before the answer is served or a guide is stored.
 use super::ConversationFuture;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
-/// One `changes.read` or `changes.guide_write` decision for a person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangesAuditRecord {
     pub conversation: ConversationId,

@@ -28,7 +28,9 @@ export default story(
     await row(first).click()
 
     await openSettings(page, abort, "Plugins")
-    await page.locator(`[data-plugin="app:${CHAT_HELPER}"] .settings-plugin-open`).click()
+    await page
+      .locator(`[data-plugin="app:${CHAT_HELPER}"] [data-slot="plugin-tile"]`)
+      .click()
     const commands = page.locator("[data-plugin-commands]")
     await commands.getByRole("switch", { name: "Button in a chat’s header" }).click()
     const shortcut = commands.locator('[data-command-shortcut="note"]')
@@ -63,7 +65,7 @@ export default story(
     await button.click()
     assert.deepEqual(
       await told(2),
-      ["context aside", `note chat ${first}`],
+      ["context aside", `note session ${first}`],
       "PLUGCMD-005 button-picks-the-command: the button says which chat's header it is in",
     )
     await page
@@ -78,7 +80,7 @@ export default story(
     await page.keyboard.press(chord)
     assert.deepEqual(
       await told(3),
-      ["context aside", `note chat ${first}`, `note chat ${second}`],
+      ["context aside", `note session ${first}`, `note session ${second}`],
       "PLUGCMD-007 shortcut-acts-on-the-chat-in-front: the shortcut picks the command on the second chat",
     )
     assert.deepEqual(opened.errors(), [])

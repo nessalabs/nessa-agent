@@ -95,7 +95,7 @@ function record(world: World, askId: string): Decision {
           ? { state: "replaced", atMs: 1 }
           : {
               state: "decided",
-              settledBy: state === "auto" ? ("auto_pick" as const) : ("chat" as const),
+              settledBy: state === "auto" ? ("auto_pick" as const) : ("session" as const),
               text: "Ship",
               choice: 0,
               atMs: 1,

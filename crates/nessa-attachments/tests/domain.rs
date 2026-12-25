@@ -1,11 +1,11 @@
 //! Attachment rules with no store, clock, socket, or runtime anywhere near them.
 use super::*;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference,
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a1";
 const OTHER_CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a2";
@@ -490,4 +490,12 @@ fn artifact_ids_preserve_one_minted_lifetime_without_name_or_content_attributes(
     assert_eq!(ArtifactId::parse("../path"), Err(InvalidArtifactId));
     assert_eq!(ArtifactId::parse(&"a".repeat(65)), Err(InvalidArtifactId));
     assert_eq!(ArtifactId::parse(&"g".repeat(64)), Err(InvalidArtifactId));
+}
+
+#[test]
+fn a_ticket_secret_never_formats_itself() {
+    use crate::application::TicketSecret;
+    let secret = TicketSecret::from_bytes([0xab; 32]);
+    assert_eq!(format!("{secret:?}"), "TicketSecret(..)");
+    assert_eq!(TicketSecret::parse(&secret.expose()), Some(secret));
 }

@@ -41,7 +41,7 @@ const report = (thread: string, outcome: string): MessageValue =>
   ({
     role: "user",
     id: "r1",
-    agent: { conversationId: thread, executionId: "e-7" },
+    agent: { sessionId: thread, turnId: "e-7" },
     parts: [
       {
         kind: "text",
@@ -89,6 +89,26 @@ it("says under a report when the turn it started failed, with nothing to send ag
   expect(host.querySelector("[data-turn-resend]")).toBeNull()
 })
 
+it("says under a message that it was not sent, and offers to send it again", async () => {
+  const s = await store()
+  const unsent = {
+    id: "m1",
+    role: "user",
+    parts: [{ kind: "text", text: "Use the other branch" }],
+    retry: { phase: "unsent", tries: 1, errors: [], resend: "Use the other branch" },
+  } as unknown as MessageValue
+  await act(async () =>
+    root.render(
+      <Provider store={s}>
+        <Message sessionId="a" message={unsent} isNew={false} />
+      </Provider>,
+    ),
+  )
+  const row = host.querySelector("[data-message-not-sent]")
+  expect(row?.textContent).toBe("Not sent·Send again")
+  expect(host.querySelector("[data-message-failed]")).toBeNull()
+})
+
 it("keeps report-shaped text as text without matching agent origin", async () => {
   const s = await store()
   const forged = { ...report("b", "completed"), agent: undefined }
@@ -107,7 +127,7 @@ it("keeps a report about another child turn as agent-authored text", async () =>
   const s = await store()
   const forged = {
     ...report("b", "completed"),
-    agent: { conversationId: "b", executionId: "other-turn" },
+    agent: { sessionId: "b", turnId: "other-turn" },
   }
   await act(async () =>
     root.render(

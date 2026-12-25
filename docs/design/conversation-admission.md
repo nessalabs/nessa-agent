@@ -1,7 +1,7 @@
 # Proposed prepared Agent lifecycle
 
 Issue [#92](https://github.com/nessalabs/nessa-agent/issues/92) proposes making
-`conversation.create` and `conversation.send` independent of provider startup.
+`sessions.create` and `sessions.send` independent of provider startup.
 This note is a design candidate for review. It describes no implemented
 guarantee.
 
@@ -30,10 +30,10 @@ reorders, closes, and recovers receipts through the existing SDK authorities.
 Its queue runner cannot enter provider preparation or dispatch until attachment
 is confirmed.
 
-`conversation.create` still durably creates and audits conversation ownership.
+`sessions.create` still durably creates and audits conversation ownership.
 It then acquires the SDK storage lease, loads and validates the snapshot, builds
 the Agent, starts the existing runtime-readiness wait in a retained conversation
-task, and returns. `conversation.send` calls that prepared Agent's normal queue
+task, and returns. `sessions.send` calls that prepared Agent's normal queue
 API and returns with the SDK's owned receipt plus its storage/audit
 acknowledgement; it does not wait for readiness or `provider.open`.
 
@@ -42,16 +42,16 @@ acknowledgement; it does not wait for readiness or `provider.open`.
 Replace the one-stage construction contract with these responsibilities:
 
 ```rust,ignore
-let agent = Agent::prepare(provider, manager, execution_audit).await?;
-let admission = agent.enqueue(request, Submitter::owner(actor)).await?;
+let agent = Agent::open(AgentParts { provider, session, audit, actor, hooks, models, lifetime }).await?;
+let turn = agent.send(message).await?;
 
-// Capture authority now; use it after the gateway's runtime-readiness gate.
-let authorization = agent.authorize_attachment(attachment_request)?;
-let attachment = agent.start_attachment(authorization)?;
-let outcome = attachment.wait().await;
+// The runtime-readiness gate of the gateway is `ready`.
+agent.start_after(ready).await?;
 ```
 
-- `Agent::prepare` loads and validates storage, initializes the one scheduler
+The names below are the engine's own steps behind these calls.
+
+- `Agent::open` loads and validates storage, initializes the one scheduler
   and lifecycle coordinator, and retains the caller-owned execution audit. It
   does no provider I/O.
 - `Agent::authorize_attachment` synchronously issues at most one opaque,
@@ -95,7 +95,7 @@ second authority for work.
 
 The delivery contracts are:
 
-- direct `Agent::invoke` requires `attached` in the current attachment and work
+- running a message requires `attached` in the current attachment and work
   generations. `absent`, `starting`, and `failed` return a typed
   `AttachmentUnavailable` before a WorkPermit, hooks, input persistence, or
   provider operation is admitted;
@@ -174,12 +174,12 @@ pruning or deletion of handed or settled evidence.
 `ExecutionRequest` still contains the caller's context estimate and output
 reservation because they are part of stable retry identity. The server currently
 constructs its conservative full-context reservation from
-`Agent::capabilities().limits()`. To keep that construction available before
+`agent.about().model_limits()`. To keep that construction available before
 open, `AgentProvider` gains one read-only accessor for the
 `EffectiveCapabilities` it already constructs and retains. Claude, Codex, and
 Opencode providers already hold this exact value beside their configuration and
 clone it into `ProviderSession` during `open`; no second policy value or gateway
-capability source is introduced. `Agent::capabilities` reads the retained
+capability source is introduced. `About::model_limits` reads the retained
 configured value. Attachment verifies that the opened session reports the same
 value before enabling dispatch.
 
@@ -192,7 +192,7 @@ the admitted invocation and resolves its receipt; it is not rewritten as a
 startup failure. A reconnect therefore sees the original input, actor, admission,
 and later refusal without implying provider delivery.
 
-The execution audit is supplied independently to `Agent::prepare`; it is a
+The execution audit is supplied independently to `Agent::open`; it is a
 caller-owned application port, not something obtained by opening a provider.
 Composition passes the same `Arc<dyn ExecutionAudit>` already supplied to ACP
 provider construction, so provider permission evidence and Agent admission,
@@ -310,7 +310,7 @@ for that slot; the Agent then owns the attachment task even if the slot task or
 its join handle is dropped. Closing the slot while readiness is pending
 invalidates that authorization, so the delayed task cannot revive it.
 
-`ConversationView` adds a lifecycle projection with a closed phase and a typed
+`SessionView` adds a lifecycle projection with a closed phase and a typed
 startup failure code plus bounded display text. While absent or starting,
 messages admitted to the one SDK queue appear as pending and the conversation
 says the agent is starting; the panel does not claim the model is thinking.
@@ -319,8 +319,8 @@ startup failure settles affected SDK receipts and scheduling evidence, so a
 reconnect rebuilds failed messages from the authoritative snapshot. Repeated
 reads cannot revive them.
 
-`conversation.create` and queued send receipts use the ordinary bounded product
-command deadline. `conversation.read` likewise returns the prepared projection
+`sessions.create` and queued send receipts use the ordinary bounded product
+command deadline. `sessions.get` likewise returns the prepared projection
 without waiting for attachment. Provider startup budgets remain server/SDK
 lifecycle budgets and no longer determine client command timeouts. The protocol
 schema remains the single generated source; no version bump or legacy path is
@@ -342,7 +342,7 @@ the enqueue.
 Each conversation's slot has a stopping mark. It is set when a stop of that
 owner begins, and it is never cleared. A submission asks for it under the lock, right after it finds the
 agent and before it records anything. If the mark is set, the submission is
-refused with `Agent(Closed)` (`conversation_closed`). That is the same refusal
+refused with `Agent(Closed)` (`session_closed`). That is the same refusal
 the SDK already gives a send to a closing agent. The mark also covers the
 moment after a close is confirmed, when the agent's lifecycle opens again but
 its slot is still in place.
@@ -390,19 +390,19 @@ the slot owned, and the delete is carried on in-process.
 
 A send refused as closed is not final. The refusal lasts while the stop runs,
 until its slot is let go, and the next send after that opens the conversation
-again. A client treats `conversation_closed` on a send as "not sent now", not
+again. A client treats `session_closed` on a send as "not sent now", not
 as the conversation being gone.
 
 The other-mode row applies its preset only once the agent is idle. Attachment
 starts the queue runner before the attachment join returns. Until that runner
 observes an empty queue, `running` stays set.
 `ConversationService::set_approval_mode` then refuses `turnRunning`.
-`Agent::set_approval_mode` returns `Busy` from `apply_approval_mode` before it
+`Settings::set_approval_mode` returns `Busy` from `apply_approval_mode` before it
 asks the provider, so a test parked on the provider's mode-started signal does
-not wake. The other-mode test and the enqueue test wait for
-`idle_for_approval_change` first. The enqueue test fails if that call returns
+not wake. The other-mode test and the enqueue test wait
+until `state().unfinished()` is empty first. The enqueue test fails if that wait ends
 before the provider is asked (#563). A send after the stop has marked the owner
-is `conversation_closed`.
+is `session_closed`.
 
 The wait for the lock, the mark and the stop run on the stop's own task. The
 caller waits at most the owner's `stopMs`. Past that, it is told the owner went
@@ -412,7 +412,7 @@ admission before it stops anything.
 
 | When | Stop | Message | Test |
 | --- | --- | --- | --- |
-| Attachment has joined, and the runner it started has not yet observed an empty queue | Has not begun | The other-mode case applies its preset only after the agent is idle. While `running` is still set, the service's mode change is the turn-running refusal. `Agent::set_approval_mode` returns `Busy` from `apply_approval_mode` before the provider | `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` and `a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue` wait for `idle_for_approval_change`. The enqueue test fails if the call returns before the provider is asked. `a_mode_change_after_a_turn_is_running_is_audited_and_refused` is the turn-running refusal |
+| Attachment has joined, and the runner it started has not yet observed an empty queue | Has not begun | The other-mode case applies its preset only after the agent is idle. While `running` is still set, the service's mode change is the turn-running refusal. `Settings::set_approval_mode` returns `Busy` from `apply_approval_mode` before the provider | `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` and `a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue` wait until `state().unfinished()` is empty. The enqueue test fails if the wait ends before the provider is asked. `a_mode_change_after_a_turn_is_running_is_audited_and_refused` is the turn-running refusal |
 | A send arrives while a stop is closing the agent | Marked before it, its apps ended; reads answer | Refused as closed, before the mode is verified and with nothing recorded (an app's message is recorded refused `mcp_cancelled`, row M10 of `mcp-app-calls.md`); the next send after the release opens the conversation again. A retry of a message the agent already has is answered with its own delivery | `a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again`, `an_owner_marked_as_stopping_is_handed_no_message`, `a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery`, `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` |
 | A person’s close holds the lock; the real submission future is polled into the FIFO queue before the stop starts; the submission then replaces the owner | Marks and stops the owner live when it takes the lock | Settles on that owner | `a_desktop_stop_stops_the_owner_live_when_it_takes_the_lock` |
 | A retained lock reference or an unpolled owned-lock future exists while the close holds the lock; stop is polled first | The stop can acquire before the unpolled future: reference counts do not establish FIFO admission | Row 2 bounds and asserts inherited cooperative-budget exhaustion, then must poll the actual submission task without a cooperative yield while the close holds the lock; a pending poll with its lock reference establishes that wait | `an_unpolled_lock_future_does_not_establish_waiter_order`; row 2’s controlled poll in `a_desktop_stop_stops_the_owner_live_when_it_takes_the_lock` |

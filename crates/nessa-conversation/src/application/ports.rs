@@ -4,24 +4,25 @@ use super::{
 };
 use crate::application::{SelectionRecord, SwitchAuditPhase};
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
 #[cfg(doc)]
-use nessa_protocol::conversation::view::MAX_DECISIONS_LISTED;
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::MAX_DECISIONS_LISTED;
+use nessa_session_view::view::{
     DecisionSettings, OwnerDecision, Settlement, DEFAULT_AUTO_PICK_SECONDS,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_types::agents::AgentId;
 use std::{collections::HashMap, future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
@@ -390,7 +391,7 @@ pub trait ConversationRepository: Send + Sync {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest>;
     /// Persist an admitted switch to another agent before the agent it runs
     /// on is stopped. The same request is returned as it was saved; another
@@ -409,7 +410,7 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()>;
     fn hand_off_model_request(
         &self,
@@ -495,11 +496,6 @@ pub trait ConversationRepository: Send + Sync {
 /// Which conversations may have a turn that a restart would leave unfinished:
 /// the startup sweep's question
 /// ([`super::ConversationService::resume_unfinished`]).
-///
-/// A mark only says where to look. The conversation's own history decides
-/// what is owed (`Agent::owed_turns`), so a mark left behind costs one opening
-/// that finds nothing, and is cleared; a mark missing would lose a turn, so
-/// one is written, durably, before the agent is given a turn.
 pub trait UnfinishedTurns: Send + Sync {
     /// Mark `id`. Durable before it returns; marking a marked one is not an
     /// error.
@@ -622,7 +618,7 @@ pub trait ConversationListing: Send + Sync {
     ) -> ConversationFuture<'_, ObservedConversations>;
     fn changes(
         &self,
-        owner: &Owner,
+        catalogue: &Catalogue,
         archived: bool,
         since: u64,
         after: Option<ChangeCursor>,
@@ -639,6 +635,26 @@ pub trait ConversationListing: Send + Sync {
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
     fn owners(&self) -> ConversationFuture<'_, Vec<Owner>>;
+    fn owners_of_app(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<Owner>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Catalogue {
+    pub owner: Owner,
+    pub only_of_app: Option<PrincipalId>,
+}
+
+impl Catalogue {
+    pub fn whole(owner: Owner) -> Self {
+        Self {
+            owner,
+            only_of_app: None,
+        }
+    }
 }
 
 /// Where an observation pass resumes.
@@ -682,7 +698,7 @@ pub enum Changed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedConversations {
     pub head: CatalogueHead,
-    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    pub rows: Vec<(ChangeCursor, Changed)>,
     pub unreadable: usize,
     pub next: Option<ChangeCursor>,
 }
@@ -973,7 +989,7 @@ pub trait ConversationSummaries: Send + Sync {
     fn surface_screening_ask(
         &self,
         _update: SurfaceScreeningUpdate,
-    ) -> ConversationFuture<'_, Option<nessa_protocol::conversation::view::OwnerAsk>> {
+    ) -> ConversationFuture<'_, Option<nessa_session_view::view::OwnerAsk>> {
         Box::pin(async { Ok(None) })
     }
     fn record_screening_prediction(
@@ -1251,7 +1267,7 @@ pub struct DueScreeningAsk {
     pub conversation_id: ConversationId,
     pub organization_id: OrganizationId,
     pub project_id: String,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
     pub deadline_ms: u64,
 }
 
@@ -1452,8 +1468,8 @@ pub struct StoredDecisionLogRow {
     pub organization_id: String,
     pub project_id: String,
     pub asked_of: Option<String>,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
-    pub outcome: Option<nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    pub ask: nessa_session_view::view::OwnerAsk,
+    pub outcome: Option<nessa_session_view::view::OwnerDecisionOutcome>,
     pub settled_by_principal: Option<String>,
     pub settled_at_ms: Option<u64>,
     pub reason: Option<String>,
@@ -1471,10 +1487,10 @@ pub(crate) const HELPER_ANSWER_WORDS: &str = ". Answered for me by my decision h
 impl StoredDecisionLogRow {
     pub fn helper_answer(&self) -> Option<(&str, &str)> {
         match self.outcome.as_ref()? {
-            nessa_protocol::conversation::view::OwnerDecisionOutcome::Decided {
+            nessa_session_view::view::OwnerDecisionOutcome::Decided {
                 text,
                 choice: Some(choice),
-                settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
+                settled_by: nessa_session_view::view::DecisionActor::Helper,
                 ..
             } => {
                 let label = self.ask.choices.get(usize::from(*choice))?.label.trim();
@@ -1493,18 +1509,16 @@ impl StoredDecisionLogRow {
 }
 
 pub fn can_show_anyway(
-    outcome: Option<&nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    outcome: Option<&nessa_session_view::view::OwnerDecisionOutcome>,
     reopened: bool,
 ) -> bool {
     !reopened
         && matches!(
             outcome,
-            Some(
-                nessa_protocol::conversation::view::OwnerDecisionOutcome::Returned {
-                    settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
-                    ..
-                }
-            )
+            Some(nessa_session_view::view::OwnerDecisionOutcome::Returned {
+                settled_by: nessa_session_view::view::DecisionActor::Helper,
+                ..
+            })
         )
 }
 
@@ -1535,7 +1549,7 @@ pub struct WaitingPersonAsk {
     pub title: String,
     pub running: bool,
     pub updated_at_ms: u64,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1558,7 +1572,7 @@ pub struct WaitingAutoPick {
     pub conversation: ConversationId,
     pub organization: OrganizationId,
     pub owner: PrincipalId,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
 }
 
 /// An image as a caller submitted it, before any of it has been checked.
@@ -1671,15 +1685,6 @@ pub struct SubmittedFile {
 /// document, the sink refused it as contradictory evidence, and the submission
 /// became permanently unsendable while reporting a sink failure that had not
 /// happened.
-///
-/// Nothing is lost by it. `conversation.send` carries `requestId` and
-/// `executionId` together, so a stored record still joins to the requests that
-/// produced it — through the submission they were all attempts at, rather than
-/// through whichever attempt happened to be the one that wrote. That is the
-/// more useful join anyway: the interesting question about a naming is which
-/// message named it, and the interesting question about a *failed* attempt is
-/// answered by the transport log, which has every request identity and this
-/// never did.
 ///
 /// [`ConversationCreationAuditRecord`] and [`AttachmentRelease`] do carry one,
 /// and the asymmetry is the rule rather than an exception to it: a record may
@@ -1844,9 +1849,7 @@ pub enum AttachmentReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
-    /// The verified caller unpublished one file the conversation held.
-    FileUnpublished,
-    RevisionRefused,
+    RevisionSettled,
 }
 
 /// A verified caller's release of one conversation's uploaded files.
@@ -1860,17 +1863,6 @@ pub struct AttachmentRelease {
     pub correlation_id: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WrittenFile {
-    pub organization_id: OrganizationId,
-    pub conversation_id: ConversationId,
-    pub principal_id: PrincipalId,
-    pub surface_id: String,
-    pub request_id: String,
-    pub file: PublishedFile,
-    pub bytes: Vec<u8>,
-}
-
 /// What a conversation needs from wherever uploaded files are kept.
 ///
 /// A message refers to images by digest. Before accepting one, the service asks
@@ -1882,32 +1874,9 @@ pub trait ConversationAttachments: Send + Sync {
         &'a self,
         _organization: &'a OrganizationId,
         _conversation: &'a ConversationId,
-        _file: &'a nessa_sdk::domain::agent_execution::prompts::UploadedFileReference,
+        _file: &'a nessa_agent_domain::agent_execution::prompts::UploadedFileReference,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async { Ok(false) })
-    }
-
-    /// Whether the conversation's hold on exactly `file` still stands, kept
-    /// or still being published: asked under the session lock right before
-    /// the file is recorded, so a release that came first refuses the record.
-    fn publish_holds<'a>(
-        &'a self,
-        _organization: &'a OrganizationId,
-        _conversation: &'a ConversationId,
-        _file: &'a PublishedFile,
-    ) -> ConversationFuture<'a, bool> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn publish(
-        &self,
-        _ask: super::PublishAsk,
-    ) -> super::PublishFuture<'_, super::PublishKept, super::PublishRefusal> {
-        Box::pin(async { Err(super::PublishRefusal::Unavailable) })
-    }
-
-    fn keep_written(&self, _written: WrittenFile) -> ConversationFuture<'_, ()> {
-        Box::pin(async { Err(ConversationError::Unavailable) })
     }
 
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
@@ -1923,11 +1892,6 @@ pub trait ConversationAttachments: Send + Sync {
     /// the release with its cause and initiator; an `Err` reports that some of
     /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
-    fn release_all_but<'a>(
-        &'a self,
-        release: AttachmentRelease,
-        kept: &'a [PublishedFile],
-    ) -> ConversationFuture<'a, ()>;
     /// Let go of the conversation's hold on exactly `file`, recorded as
     /// [`Self::release`] records, and whether there was one to let go of.
     fn release_file<'a>(

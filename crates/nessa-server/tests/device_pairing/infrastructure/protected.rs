@@ -23,14 +23,12 @@ use nessa_auth::{
     domain::{AudienceId, Credential, CredentialId, Grant, OrganizationId, Resource, ResourceId},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
+};
 use nessa_device_pairing::infrastructure::{
     NativeEnrollmentConnections, NativeEnrollmentListener, ProtectedSessions, TcpEnrollmentAccept,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReceiverReadScope;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{
@@ -41,7 +39,6 @@ use nessa_protocol::pairing::{
 };
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
-    agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
     conversation::{
         application::{
@@ -50,13 +47,14 @@ use nessa_server::{
             RecordReadSource, ShareConversation, ShareGrants,
         },
         domain::{Capabilities, Conversation},
-        infrastructure::{
-            CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
-        },
     },
     product::{DeviceCredentials, NativeSessions, ProductDependencies, ProductRouteState},
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -72,12 +70,6 @@ fn access_policy() -> Arc<CedarConversationAccessPolicy> {
     Arc::new(CedarConversationAccessPolicy::new().unwrap())
 }
 
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 /// The registry's device verifier, as composition supplies it.
 struct Devices(Arc<nessa_auth::adapters::local::LocalCredentialStore>);
 impl DeviceCredentials for Devices {
@@ -175,7 +167,7 @@ fn sessions_on(
         ProductDependencies {
             owner_phone_purpose: fixture.registry.clone(),
             owner_phone_policy: Arc::new(
-                nessa_server::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: Some(fixture.receivers.clone()),
@@ -184,7 +176,9 @@ fn sessions_on(
             clock: Arc::new(super::support::Time),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
     .with_passive_read(
@@ -198,7 +192,11 @@ fn sessions_on(
         access_policy(),
         Id::new("gateway").unwrap(),
     )))
-    .with_record_source(Arc::new(PrunedRecords));
+    .with_record_source(Arc::new(PrunedRecords))
+    .with_areas(super::support::this_gateway());
+    let state = state
+        .clone()
+        .with_areas(super::sessions_area::sessions(&state, None));
     Arc::new(
         NativeSessions::new(state, devices)
             .with_record_mount(Some(record_mounted), fixture.registry.clone()),
@@ -323,7 +321,7 @@ impl Probe {
             nonce: String::new(),
         };
         let challenge = probe.value().expect("challenge");
-        assert_eq!(challenge["event"], "session.challenge", "{challenge}");
+        assert_eq!(challenge["event"], "connection.challenged", "{challenge}");
         probe.nonce = challenge["payload"]["nonce"].as_str().unwrap().to_owned();
         probe
     }
@@ -359,14 +357,14 @@ impl Probe {
     }
     fn authenticate(&mut self, credential: &str, nonce: &str) -> Option<Value> {
         self.call(
-            "session.authenticate",
+            "connection.authenticate",
             json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"credential":credential,
                 "client":{"id":"probe"},"surface":{"kind":"cli","instance":"probe"}}),
         )
     }
     fn catalogue_head(&mut self, receiver: &str, epoch: u64) -> Option<Value> {
         self.call(
-            "conversation.catalogueHead",
+            "sessions.getCatalogHead",
             json!({"receiverId":receiver,"accessEpoch":epoch.to_string()}),
         )
     }
@@ -410,8 +408,8 @@ async fn protected_session_reads_with_the_issued_credential() {
         let head = probe.catalogue_head(&receiver, epoch).unwrap();
         let write = probe
             .call(
-                "conversation.create",
-                json!({"conversationId": Uuid::new_v4().to_string(), "requestId": "read-only-create"}),
+                "sessions.create",
+                json!({"sessionId": Uuid::new_v4().to_string(), "requestId": "read-only-create"}),
             )
             .unwrap();
         (ready, head, write)
@@ -430,7 +428,7 @@ async fn protected_session_reads_with_the_issued_credential() {
     );
     assert_eq!(
         code(&write),
-        "forbidden",
+        "not_allowed",
         "the device credential reads only"
     );
     stop.send(()).unwrap();
@@ -438,10 +436,6 @@ async fn protected_session_reads_with_the_issued_credential() {
     fixture.gateway.shutdown().await;
 }
 
-/// An owner's phone paired by code, with full access, acts as the owner
-/// phone: it reads an owned conversation it was never shared and calls
-/// owner methods such as `server.health`. A device paired the ordinary way on
-/// the same gateway is refused both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     let fixture = Fixture::phone_owner().await;
@@ -493,11 +487,11 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
             assert_eq!(ready["payload"]["principalId"], "owner");
             let records = probe
                 .call(
-                    "conversation.recordsHead",
-                    json!({"receiverId": receiver, "accessEpoch": epoch, "conversationId": id}),
+                    "sessions.getRecordsHead",
+                    json!({"receiverId": receiver, "accessEpoch": epoch, "sessionId": id}),
                 )
                 .unwrap();
-            let health = probe.call("server.health", json!({})).unwrap();
+            let health = probe.call("gateway.getHealth", json!({})).unwrap();
             (records, health)
         })
     };
@@ -507,7 +501,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     assert_eq!(health["ok"], true, "{health}");
     let (records, health) = reads(&device).await;
     assert_eq!(code(&records), "wrong_owner", "{records}");
-    assert_eq!(code(&health), "forbidden", "{health}");
+    assert_eq!(code(&health), "not_allowed", "{health}");
     stop.send(()).unwrap();
     listener.await.unwrap().unwrap();
     fixture.gateway.shutdown().await;
@@ -540,9 +534,9 @@ async fn protected_session_refuses_another_devices_credential() {
     for (refused, terminated, closed) in refusals {
         let refused = refused.unwrap();
         assert_eq!(refused["ok"], false, "{refused}");
-        assert_eq!(code(&refused), "unauthorized");
+        assert_eq!(code(&refused), "not_signed_in");
         let terminated = terminated.expect("the refusal names why the session ends");
-        assert_eq!(terminated["event"], "session.terminated", "{terminated}");
+        assert_eq!(terminated["event"], "connection.ended", "{terminated}");
         assert_eq!(terminated["payload"]["code"], "authentication_failed");
         assert_eq!(terminated["payload"]["retryable"], false);
         assert!(
@@ -594,7 +588,7 @@ async fn protected_session_refuses_after_revocation() {
     // current-state check closed it first; no page is served either way.
     if let Some(after) = after {
         assert_eq!(after["ok"], false, "{after}");
-        assert_eq!(code(&after), "unauthorized");
+        assert_eq!(code(&after), "not_signed_in");
     }
     assert!(
         matches!(again, Some(NativePairingReply::Refused)),
@@ -625,7 +619,7 @@ async fn a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted()
         let nonce = probe.nonce.clone();
         let ready = probe.authenticate(&credential, &nonce).unwrap();
         let head = probe.catalogue_head(&receiver, epoch).unwrap();
-        let list = probe.call("conversation.list", json!({})).unwrap();
+        let list = probe.call("sessions.list", json!({})).unwrap();
         (ready, head, list)
     })
     .await;
@@ -634,7 +628,7 @@ async fn a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted()
     assert_ne!(ready["payload"]["principalId"], "owner");
     assert_eq!(head["ok"], true, "{head}");
     assert_eq!(head["payload"]["head"], "0", "{head}");
-    assert_eq!(code(&list), "forbidden");
+    assert_eq!(code(&list), "not_allowed");
     stop.send(()).unwrap();
     listener.await.unwrap().unwrap();
     fixture.gateway.shutdown().await;
@@ -813,12 +807,6 @@ async fn an_environment_is_paired_but_never_shared_with() {
     listener.await.unwrap().unwrap();
 }
 
-/// Row K3 (`docs/design/auth/peer-gateways.md`): a hosted worker holds no
-/// read grant outside its leases. Paired as an environment, its key and
-/// credential open a session on the gateway it serves, holding
-/// `environment.serve` alone, and the catalogue head and a conversation's
-/// records head are each refused `forbidden`. A device the owner shared that
-/// conversation with is let past the same checks with the same calls.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     let fixture = Fixture::new().await;
@@ -896,10 +884,10 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
             let ready = probe.authenticate(&credential, &nonce).unwrap();
             let by_receiver = json!({"receiverId": receiver, "accessEpoch": epoch});
             let mut in_conversation = by_receiver.clone();
-            in_conversation["conversationId"] = json!(conversation);
+            in_conversation["sessionId"] = json!(conversation);
             let calls = [
-                ("conversation.catalogueHead", by_receiver),
-                ("conversation.recordsHead", in_conversation),
+                ("sessions.getCatalogHead", by_receiver),
+                ("sessions.getRecordsHead", in_conversation),
             ]
             .map(|(method, params)| (method, probe.call(method, params).unwrap()));
             (ready, calls)
@@ -916,8 +904,8 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     assert_eq!(
         device_codes,
         [
-            ("conversation.catalogueHead", String::new()),
-            ("conversation.recordsHead", "history_pruned".into()),
+            ("sessions.getCatalogHead", String::new()),
+            ("sessions.getRecordsHead", "history_pruned".into()),
         ]
     );
     assert_eq!(by_device[0].1["ok"], true, "{}", by_device[0].1);
@@ -933,7 +921,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
         }])
     );
     for (method, answer) in &by_worker {
-        assert_eq!(code(answer), "forbidden", "worker {method}: {answer}");
+        assert_eq!(code(answer), "not_allowed", "worker {method}: {answer}");
     }
     stop.send(()).unwrap();
     listener.await.unwrap().unwrap();
@@ -1077,17 +1065,17 @@ async fn a_peer_reads_only_what_it_was_granted() {
             let by_receiver = json!({"receiverId": receiver, "accessEpoch": epoch});
             let in_conversation = |conversation: &str| {
                 let mut params = by_receiver.clone();
-                params["conversationId"] = json!(conversation);
+                params["sessionId"] = json!(conversation);
                 params
             };
             let head = probe
-                .call("conversation.catalogueHead", by_receiver.clone())
+                .call("sessions.getCatalogHead", by_receiver.clone())
                 .unwrap();
             let manifest = (head["ok"] == true).then(|| {
                 let payload = &head["payload"];
                 probe
                     .call(
-                        "conversation.catalogueManifest",
+                        "sessions.listCatalog",
                         json!({"accessEpoch": epoch, "request": {
                             "pass": {"scope": payload["scope"], "completed": "0",
                                      "boundary": payload["head"], "generation": "1"},
@@ -1102,7 +1090,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
             .map(|(label, params)| {
                 (
                     label,
-                    probe.call("conversation.recordsHead", params).unwrap(),
+                    probe.call("sessions.getRecordsHead", params).unwrap(),
                 )
             });
             (head, manifest, calls)
@@ -1111,7 +1099,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
     let entries = |manifest: &Option<Value>| -> Vec<String> {
         let manifest = manifest.as_ref().expect("an answered head");
         assert_eq!(manifest["ok"], true, "{manifest}");
-        manifest["payload"]["entries"]
+        manifest["payload"]["items"]
             .as_array()
             .unwrap()
             .iter()
@@ -1172,7 +1160,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
             assert_eq!(ready["ok"], true, "{ready}");
             let head = probe
                 .call(
-                    "conversation.catalogueHead",
+                    "sessions.getCatalogHead",
                     json!({"receiverId": receiver, "accessEpoch": epoch}),
                 )
                 .unwrap();
@@ -1184,14 +1172,14 @@ async fn a_peer_reads_only_what_it_was_granted() {
             };
             let over = probe
                 .call(
-                    "conversation.catalogueManifest",
+                    "sessions.listCatalog",
                     json!({"accessEpoch": epoch, "request": {"pass": pass(shown + 1), "maxEntries": 16}}),
                 )
                 .unwrap();
             let mut resolve = |id: &str| {
                 probe
                     .call(
-                        "conversation.catalogueResolve",
+                        "sessions.getCatalogEntry",
                         json!({"accessEpoch": epoch, "pass": pass(shown),
                                "descriptor": {"key": {"creation": "2", "id": id},
                                               "revision": "2", "deleted": false},
@@ -1207,8 +1195,8 @@ async fn a_peer_reads_only_what_it_was_granted() {
             scope["stream"] = json!(format!("conversation:{ungranted}"));
             let page = probe
                 .call(
-                    "conversation.recordsPage",
-                    json!({"conversationId": ungranted, "accessEpoch": epoch,
+                    "sessions.listRecords",
+                    json!({"sessionId": ungranted, "accessEpoch": epoch,
                            "request": {"scope": scope, "after": "0", "target": "1",
                                        "maxRecords": 16, "maxPayloadBytes": 1024,
                                        "maxRecordBytes": 1024}}),
@@ -1336,7 +1324,7 @@ async fn protected_session_refuses_replayed_authentication() {
         (replayed, fresh)
     })
     .await;
-    assert_eq!(code(&replayed), "unauthorized", "{replayed}");
+    assert_eq!(code(&replayed), "not_signed_in", "{replayed}");
     assert_eq!(fresh["ok"], true, "{fresh}");
     stop.send(()).unwrap();
     listener.await.unwrap().unwrap();
@@ -1646,7 +1634,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
             true
         );
         assert_eq!(
-            product.call("server.health", json!({})).unwrap()["ok"],
+            product.call("gateway.getHealth", json!({})).unwrap()["ok"],
             true
         );
     })

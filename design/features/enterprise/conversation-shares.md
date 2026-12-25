@@ -20,13 +20,13 @@ Sources, each quoted where a rule below rests on it:
 - Saurav's decision on use, recorded there: "If the agent of a chat is signed
   in with its owner's personal subscription, a share of it allows read and
   comment only: `drive` is refused unless the chat's agent runs on an API key".
-- [Access grants](../../../docs/design/access-grants.md): `conversation.share`,
+- [Access grants](../../../docs/design/access-grants.md): `grants.set`,
   `.unshare` and `.shares` are the owner's, admitted through `shares.cedar`
   (row G-share: "Cedar permits"), for a paired reader of theirs.
 
 ## Observations and assumptions
 
-- The policy is `crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar`.
+- The policy is `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar`.
   The rows that reach a chat, the person's teams and whether they are a
   member now are read by the evaluator and handed to Cedar; these rules hold
   for those facts as read, not for how they are read.
@@ -56,11 +56,11 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: former-member-holds-nothing
 - **SHARE-007**: A turn a share started calls Nessa's own turn tools on its person's use share on an API key, never on the owner's name, and never the tools only an owner's own turn may call; a turn has no app of its own, since its person's app was checked when the drive that started it was allowed.
   Required scenarios: turn-tools-follow-the-share
-- **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `conversation.read` on this gateway, and with no other party.
+- **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `sessions.history` on this gateway, and with no other party.
   Required scenarios: paired-reader-share, shared-chat-follower-window, peer-grant-comment-drive-and-folder, share-dialog-states-focus-and-fit
-- **SHARE-009**: Sharing a single issue lets the sharee find its board in `share.received`, read it while shared, and comment only under a comment share (never editing, listing the board or project, resharing, or self-sharing); sharing its project lets the sharee list and read its issues until the end time passes (`docs/state/services/auth/auth-resource-shares.md`).
+- **SHARE-009**: Sharing a single issue lets the sharee find its board in `shares.listReceived`, read it while shared, and comment only under a comment share (never editing, listing the board or project, resharing, or self-sharing); sharing its project lets the sharee list and read its issues until the end time passes (`docs/state/services/auth/auth-resource-shares.md`).
   Required scenarios: issue-and-project-shares, shared-work-draft-chat-names-and-feed
-- **SHARE-010**: `share.chats` lists only the project chats a share reaches (dropping archived chats and empty for unknown projects); in the sharee's window, Shared with you opens the project read-only with only Chats and Tasks tabs, opens chats read-only, closes its board and shows the ended notice when shares stop, and restores Tasks cleanly when re-shared (`docs/state/services/desktop/workspace/shared-project.md`).
+- **SHARE-010**: `shares.listSessions` lists only the project chats a share reaches (dropping archived chats and empty for unknown projects); in the sharee's window, Shared with you opens the project read-only with only Chats and Tasks tabs, opens chats read-only, closes its board and shows the ended notice when shares stop, and restores Tasks cleanly when re-shared (`docs/state/services/desktop/workspace/shared-project.md`).
   Required scenarios: shared-project-chats-and-window
 - **SHARE-011**: Sharing a conversation from the owner's window via Share… lets the sharee open it under Shared with you as read-only (hiding owner controls), leave recorded comments shown under their registry display name on the owner's window and "You" on their own (never raw principal id), refuses use-share driving on a subscription-backed chat, blocks access after revocation or expiry, and supports Markdown rendering and commenting on a shared issue until revoked (`docs/state/services/auth/auth-resource-shares.md`, `docs/state/services/auth/auth-shared-use-credential.md`, `docs/state/services/auth/auth-person-names.md`).
   Required scenarios: shares-comment-use-and-issue-window
@@ -78,7 +78,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
 | D5 | A visitor from a sibling organization reads a chat shared with them | refused by this file (`principal.organization == resource.organization`) | decided 2026-12-08 for Saurav by delegation: this rule keeps the organization boundary; a visitor's read is a new rule beside it in the cross-org `subjects` step, under XSHARE-001's conditions and an organization-qualified principal (XSHARE-004) |
 | D6 | A comment share comments on a deleted chat | refused | decided 2026-12-08 for Saurav by delegation: a comment is a write and must not outlast read, which ends at deletion |
 | D7 | A use share drives when what the agent runs on cannot be read | refused, unavailable | decided 2026-12-08 for Saurav by delegation: fail closed is 8B's written rule for drive, now in SHARE-004 |
-| D8 | The owner shares a chat with a paired device bound to another person of the organization | refused | decided 2026-12-08 for Saurav by delegation: `owner.share` is for the owner's own paired reader; another person is shared with through `share.grant` |
+| D8 | The owner shares a chat with a paired device bound to another person of the organization | refused | decided 2026-12-08 for Saurav by delegation: `owner.share` is for the owner's own paired reader; another person is shared with through `shares.set` |
 | D9 | The owner takes away a share of a chat in another app namespace than their own | refused | decided 2026-12-08 for Saurav by delegation: same boundary as D1; the owner can still take it away from the chat's own app |
 | D10 | A person whose membership ended uses a share that names them directly | refused | phase 8: "Someone whose membership ended holds no share, not even one naming them directly" |
 | D11 | A use share on a subscription chat comments | allowed | Saurav's decision: "a share of it allows read and comment only" |
@@ -94,7 +94,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
 
 ## Verification
 
-- Table and mutation tests: `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+- Table and mutation tests: `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`.
 - Model: `docs/state/tla/services/auth/ResourceShare.tla`, checked against
   Cedar by `every_share_state_answers_as_resource_share_tla_says`.
 - Eval stories: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`,

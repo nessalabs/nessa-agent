@@ -69,12 +69,3 @@ export function updateFor(
     (offer) => offer.appId === installed.appId && offer.replaces === installed.digest,
   )
 }
-
-export type AddAttempt = {
-  readonly appId: string
-  readonly digest: string
-  readonly updates?: true
-} & (
-  | { readonly kind: "adding" }
-  | { readonly kind: "refused" | "notPlaced" | "gone"; readonly words: string }
-)

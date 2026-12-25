@@ -113,7 +113,7 @@ describe("access", () => {
   it("U2 (A3): a list refused forbidden is the admin notice, nothing offered", () => {
     const state = answer(
       run(initialMcpServersState(limits), { type: "connected" }),
-      no({ kind: "forbidden" }),
+      no({ kind: "not_allowed" }),
     )
     expect(state.access).toBe("notAdmin")
     expect(state.pending).toBeNull()
@@ -126,11 +126,11 @@ describe("access", () => {
   it("U2 (A4): a connection again asks again, and the answer stands", () => {
     let state = answer(
       run(initialMcpServersState(limits), { type: "connected" }),
-      no({ kind: "forbidden" }),
+      no({ kind: "not_allowed" }),
     )
     state = run(state, { type: "unreachable" }, { type: "connected" })
     expect(state.pending?.kind).toBe("list")
-    expect(answer(state, no({ kind: "forbidden" })).access).toBe("notAdmin")
+    expect(answer(state, no({ kind: "not_allowed" })).access).toBe("notAdmin")
     expect(answer(state, ok(listOf(charts))).access).toBe("admin")
   })
 
@@ -146,7 +146,7 @@ describe("access", () => {
   it("U20 (A6): forbidden mid-session is U2, whatever was open", () => {
     let state = run(listed(), { type: "edit", name: "charts" })
     state = run(state, { type: "save" })
-    state = answer(state, no({ kind: "forbidden" }))
+    state = answer(state, no({ kind: "not_allowed" }))
     expect(state.access).toBe("notAdmin")
     expect(state.form).toBeNull()
     expect(state.pending).toBeNull()
@@ -156,7 +156,7 @@ describe("access", () => {
     const after = run(inspecting, {
       type: "inspected",
       seq,
-      outcome: no({ kind: "forbidden" }),
+      outcome: no({ kind: "not_allowed" }),
     })
     expect(after.access).toBe("notAdmin")
     expect(after.inspection).toBeNull()
@@ -2003,7 +2003,7 @@ describe("what the list means to another reader", () => {
     expect(listStanding(answer(connected(), no({ kind: "notConfigured" })))).toEqual({
       kind: "none",
     })
-    expect(listStanding(answer(connected(), no({ kind: "forbidden" })))).toEqual({
+    expect(listStanding(answer(connected(), no({ kind: "not_allowed" })))).toEqual({
       kind: "unread",
       text: sentences.notAdmin,
     })

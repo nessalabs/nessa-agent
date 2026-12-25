@@ -17,7 +17,8 @@ import {
 import { DesktopIcon } from "../../../ui/icons"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
 import { ChoiceMenu } from "../../../ui/choice-menu"
-import { waitOptions, waitWords } from "../../../settings"
+import { waitWords } from "../../../settings/model/decision-wait"
+import { waitOptions } from "../../../settings/model/decision-wait-choice"
 import { agentForProvider, shortModelName } from "../../../model/composer-options"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {

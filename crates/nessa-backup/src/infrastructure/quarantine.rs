@@ -151,7 +151,12 @@ fn write_missing_conversation_fences(
 ) -> Result<(), RestoreFault> {
     let directory = format!("records/{}/", StoreKind::ConversationMetadata.as_str());
     for fence in fences {
-        let FenceKind::Conversation { id } = fence.kind() else {
+        let FenceKind::Conversation {
+            id,
+            deleted_at_ms,
+            with_artifacts,
+        } = fence.kind()
+        else {
             continue;
         };
         let path = format!("{directory}{}", encode_identity(&format!("tombstone-{id}")));
@@ -164,6 +169,8 @@ fn write_missing_conversation_fences(
         let body = serde_json::to_vec(&json!({
             "conversationId": id,
             "erased": true,
+            "deletedAtMs": deleted_at_ms,
+            "withArtifacts": with_artifacts,
         }))
         .map_err(|_| RestoreFault::Unreadable)?;
         files.push((path, body));
@@ -182,7 +189,7 @@ fn session_without_fenced(
     let fenced = fences
         .iter()
         .filter_map(|fence| match fence.kind() {
-            FenceKind::Conversation { id } => Some(id.clone()),
+            FenceKind::Conversation { id, .. } => Some(id.clone()),
             _ => None,
         })
         .collect::<Vec<_>>();

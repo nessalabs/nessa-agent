@@ -3,7 +3,8 @@
 The desktop window should paint and list its chats from the least code that
 can do it. Everything a person reaches only by opening something — Settings,
 the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
-Decisions views, Share, New project, the link pop-up, the Agents overview —
+Decisions views, Share, New project, the link pop-up, the Agents overview,
+the chat details card, the vault dialog, approving a computer —
 is a **lazy surface**: its code is a chunk of its own, fetched when it is
 first drawn or when the window preloads it.
 
@@ -15,6 +16,33 @@ A view is not exported from an `index.ts` that startup reads either; Settings
 imports it from its own file (`EnterpriseTab`). Opening Settings on a tab hands
 the asked tab on unread: `settings-surface.tsx` checks it against the catalogue
 of settings, which loads with it.
+
+A module named in a vertical's `index.ts` is startup code as soon as startup
+imports anything from that `index.ts`, even when only a lazy surface uses it:
+Rollup places a module in the startup chunk when a startup module can reach
+it. So a view that only lazy code draws is not exported from the index. The
+code that draws it imports it from its own file, or from a second entry such
+as `src/vault/settings.ts` or `src/desktop/publish/artifact.ts`.
+
+Code with no view waits for its first use as **lazy code**
+(`src/desktop/lazy/lazy-code.ts`), which loads by the same rules as a surface
+and is preloaded with them: a voice call's transports
+(`src/desktop/voice/adapters/lazy-transports.ts`) and an MCP app's server and
+conversation ports (`src/desktop/widgets/app/adapters/gateway/server-ports-code.ts`).
+The app's view asks for its ports with its own code, so a failure of either is
+the view's failure, with the same Try again. A voice call whose transport did
+not load is refused with a sentence that says to reopen Nessa.
+Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked for
+as soon as the window is put together, because they send what a closed window left.
+When they do not load, a document says that it can't be opened right now.
+
+Search (⌘K) stays in the startup code. It takes the keys that follow the
+shortcut, and while its code loaded those keys would go to the composer.
+
+The panel page (`index.html`) can also be the setup window.
+`src/main.tsx` imports `src/composition/setup-window.tsx`, with the vault
+provider and dialog, only for that window, before it renders. A failure to
+load it is shown by the page's own error screen.
 
 ## What loads when
 
@@ -39,8 +67,8 @@ sequenceDiagram
 ## One load per surface
 
 `src/desktop/lazy/surface-load.ts` owns whether a surface's code is loaded.
-`lazy-surface.tsx` is its only caller; nothing else asks the bundler for a
-surface's chunk.
+`lazy-code.ts` is its only caller, and `lazy-surface.tsx` draws what that
+loads; nothing else asks the bundler for a surface's chunk.
 
 | State   | request                    | resolved | rejected |
 | ------- | -------------------------- | -------- | -------- |
@@ -101,8 +129,10 @@ stylesheet has loaded, so a surface never paints unstyled.
 `SurfaceBoundary` takes a required `place`. A surface that draws over the
 window (Settings, Decisions, Share, New project, a chat's Outputs, Changes and
 Decisions views, which are portalled focus views) is `place="overlay"` and
-must pass its own `onClose`: its failure is drawn fixed over the whole window,
-where the surface would have been, and Close or Escape closes it. A surface
+must pass its own `onClose`, and the `container` its dialog is drawn in when it
+has one: its failure is drawn fixed over the whole window,
+where the surface would have been, and Close or Escape closes it. It is not a
+dialog itself, so closing it over an open dialog closes that dialog too. A surface
 that fills a box the layout gave it (Places › Devices, the Issues layout) is
 `place="inline"` and takes no close: its failure fills that box, the rest of
 the window stays reachable, and Try again is offered. The boundary, not its

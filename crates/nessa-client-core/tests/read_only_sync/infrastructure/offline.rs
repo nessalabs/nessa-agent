@@ -12,7 +12,7 @@ use crate::read_only_sync::application::{
 use crate::retained::{RetainedCache, RetainedTranscript};
 use nessa_local_database::rusqlite::params;
 use nessa_protocol::clock::Clock;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::application::ReplicaStore;
 use nessa_sync::replication::catalogue::{
     CatalogueStore, MAX_CATALOGUE_ENTRIES, MAX_CATALOGUE_PAYLOAD_BYTES,
@@ -464,7 +464,7 @@ fn an_unmarked_checkpoint_is_not_loaded_on_the_first_offline_show() {
         .connection
         .execute(
             "UPDATE transcript_checkpoints SET payload = ?1",
-            params![nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_CHECKPOINT],
+            params![nessa_session_records::UNMARKED_SESSION_CHECKPOINT],
         )
         .unwrap();
     writer

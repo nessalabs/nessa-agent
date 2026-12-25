@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client"
-import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
+import { NessaRpcError, type EnterpriseGetResult } from "@nessa/client/internal"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../../styles.css"
@@ -22,7 +22,7 @@ const own = {
   yours: true,
 } as const
 
-const organizations: EnterpriseStatusResult["organizations"] = [
+const organizations: EnterpriseGetResult["organizations"] = [
   own,
   { organizationId: "org-orbit", name: "Orbit", state: "joined", yours: false },
   {
@@ -51,8 +51,8 @@ const served = (
   ageMs: number,
   fresh: boolean,
   complete = true,
-  role: EnterpriseStatusResult["role"] = null,
-): EnterpriseStatusResult => ({
+  role: EnterpriseGetResult["role"] = null,
+): EnterpriseGetResult => ({
   enterpriseId: "ent-acme",
   name: "Acme Group",
   ofOne: false,
@@ -67,7 +67,7 @@ const served = (
   view: view(ageMs, fresh),
 })
 
-const ofOne: EnterpriseStatusResult = {
+const ofOne: EnterpriseGetResult = {
   enterpriseId: "ent-nessa",
   name: "Nessa Labs",
   ofOne: true,
@@ -79,7 +79,7 @@ const ofOne: EnterpriseStatusResult = {
 
 const never = () => new Promise<never>(() => {})
 
-const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseStatusResult>>> = {
+const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>> = {
   ofOne: async () => ofOne,
   served: async () => served(2 * 60_000 + 4_000, true),
   admin: async () => served(60_000, true, true, "admin"),
@@ -89,10 +89,10 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseStatusResul
   partial: async () => served(30_000, true, false),
   reading: never,
   notConfigured: async () => {
-    throw new NessaRpcError("enterprise_not_configured", "no organization link")
+    throw new NessaRpcError("not_supported", "no organization link")
   },
   noView: async () => {
-    throw new NessaRpcError("enterprise_unavailable", "no view yet")
+    throw new NessaRpcError("unavailable", "no view yet")
   },
   failed: async () => {
     throw new Error("socket closed")

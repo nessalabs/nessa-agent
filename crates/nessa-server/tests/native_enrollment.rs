@@ -3,6 +3,8 @@
 mod account_introduction;
 #[path = "device_pairing/infrastructure/activation.rs"]
 mod activation;
+#[path = "device_pairing/device_introduction.rs"]
+mod device_introduction;
 #[path = "device_pairing/infrastructure/enrollment.rs"]
 mod enrollment;
 #[path = "device_pairing/infrastructure/framing.rs"]
@@ -27,6 +29,8 @@ mod peer_enroll;
 mod product_client;
 #[path = "device_pairing/infrastructure/protected.rs"]
 mod protected;
+#[path = "../src/composition/sessions_area.rs"]
+mod sessions_area;
 #[path = "device_pairing/infrastructure/support.rs"]
 mod support;
 

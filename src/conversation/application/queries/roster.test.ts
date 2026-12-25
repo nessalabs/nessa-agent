@@ -14,7 +14,7 @@ function listed(
   extra: Partial<ConversationSummary> = {},
 ): ConversationSummary {
   return {
-    conversationId: id,
+    sessionId: id,
     title: "Flights to Lisbon",
     preview: "Done. Confirmation K7Q2PX is in your inbox.",
     updatedAtMs: 2,

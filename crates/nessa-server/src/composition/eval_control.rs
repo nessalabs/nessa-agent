@@ -5,10 +5,13 @@ pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>
     let folder = std::env::var_os("NESSA_EVAL_CONTROL")
         .map(std::path::PathBuf::from)
         .ok_or("an eval build serves only in an eval world: NESSA_EVAL_CONTROL is not set")?;
-    let process = std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned());
-    nessa_eval_control::start(&folder, &process)
+    nessa_eval_control::start(&folder, &process())
         .map(Some)
         .map_err(|error| error.to_string())
+}
+
+fn process() -> String {
+    std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned())
 }
 
 pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService) {
@@ -29,7 +32,7 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
             continue;
         };
         let choices =
-            nessa_sdk::application::model_catalog::ModelChoices::read(agent, &session, true, None);
+            nessa_sdk::acp::vendors::discovery::read_model_choices(agent, &session, true, None);
         if let Err(error) = choices
             .ok_or_else(|| "no model choices".to_owned())
             .and_then(|choices| catalog.replace_choices(agent, Some(choices)))
@@ -37,4 +40,36 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
             tracing::error!(agent = name, %error, "eval model choices were not published");
         }
     }
+}
+
+struct KeyStoreEntry(std::path::PathBuf);
+impl nessa_vault::application::SecretStore for KeyStoreEntry {
+    fn read(
+        &self,
+    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, nessa_vault::application::SecretUnavailable>
+    {
+        match std::fs::read(&self.0) {
+            Ok(bytes) => Ok(Some(zeroize::Zeroizing::new(bytes))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(nessa_vault::application::SecretUnavailable::Unavailable),
+        }
+    }
+    fn write(&self, bytes: &[u8]) -> Result<(), nessa_vault::application::SecretUnavailable> {
+        std::fs::write(&self.0, bytes)
+            .map_err(|_| nessa_vault::application::SecretUnavailable::Unavailable)
+    }
+    fn delete(&self) -> Result<(), nessa_vault::application::SecretUnavailable> {
+        match std::fs::remove_file(&self.0) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(nessa_vault::application::SecretUnavailable::Unavailable)
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+pub(super) fn key_store_entry() -> Option<std::sync::Arc<dyn nessa_vault::application::SecretStore>>
+{
+    nessa_eval_control::key_store()
+        .map(|store| std::sync::Arc::new(KeyStoreEntry(store.join(process()))) as _)
 }

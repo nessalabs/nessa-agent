@@ -8,24 +8,23 @@ use nessa_auth::application::{
     ports::{CredentialEvidence, CredentialVerifier},
     session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
 };
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    methods::names::{SESSIONS_GET_RECORDS_HEAD, SESSIONS_LIST_RECORDS},
+};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionError, NativeConnectionFailure, PendingRecordCarrier,
 };
-use nessa_protocol::{
-    conversation::{
-        domain::ConversationId,
-        read_scope::{validate_passive_read_selector, ReadRefusal},
-    },
-    pairing::{
-        socket::LiveRecordDeadline,
-        wire::{RecordCarrierMode, RecordCarrierOpen},
-    },
-    product::generated::{
-        product_method::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-    },
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_protocol::pairing::{
+    socket::LiveRecordDeadline,
+    wire::{RecordCarrierMode, RecordCarrierOpen},
 };
-use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_records::physical_record_schema;
+use nessa_session_view::{
+    domain::ConversationId,
+    read_scope::{validate_passive_read_selector, ReadRefusal},
+};
 use nessa_sync::replication::{
     application::{Access, RecordReadView, RecordSource, ScopeAuthorizer, SourceError},
     domain::{Page, PageRequest, Scope, SourceHead},
@@ -168,7 +167,7 @@ pub(in crate::product) fn serve(
         let mut wakes = tokio::task::JoinSet::new();
         wakes.spawn_on(
             async move {
-                use nessa_sdk::application::agent_execution::sessions::ChangeWatchState;
+                use nessa_agent_ports::agent_execution::sessions::ChangeWatchState;
                 while watch.changed().await == ChangeWatchState::Dirty {
                     if signal.notify().is_err() {
                         break;
@@ -319,11 +318,11 @@ impl RecordOperationAuthorizer for Probe<'_> {
         let (method, read) = match operation {
             // #121 asks Head independently for binding as well as HEAD_CAP.
             RecordOperation::Bind => return Access::Allowed(scope.clone()),
-            RecordOperation::Head => (CONVERSATION_RECORDS_HEAD, PassiveRead::RecordHead),
+            RecordOperation::Head => (SESSIONS_GET_RECORDS_HEAD, PassiveRead::RecordHead),
             RecordOperation::Authorize | RecordOperation::Page
                 if self.mode != RecordCarrierMode::Head =>
             {
-                (CONVERSATION_RECORDS_PAGE, PassiveRead::RecordPage)
+                (SESSIONS_LIST_RECORDS, PassiveRead::RecordPage)
             }
             RecordOperation::Authorize | RecordOperation::Page => return Access::Denied,
         };

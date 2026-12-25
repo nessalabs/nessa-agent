@@ -10,6 +10,7 @@ import {
 } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { replyTurn, settleTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const ASK_ARGS = {
   question: "Ship the team release today?",
@@ -23,15 +24,14 @@ const ASK_ARGS = {
 
 async function walkedIds(client: PersonClient): Promise<Set<string>> {
   const ids = new Set<string>()
-  let cursor:
-    Awaited<ReturnType<PersonClient["conversation"]["observe"]>>["cursor"] | undefined
+  let cursor: Awaited<ReturnType<PersonClient["sessions"]["listAll"]>>["next"] | undefined
   for (let page = 0; page < 50; page += 1) {
-    const observed = await client.conversation.observe(
-      cursor === undefined ? {} : { cursor },
+    const observed = await client.sessions.listAll(
+      cursor === undefined ? {} : { after: cursor },
     )
-    for (const row of observed.conversations) ids.add(row.conversationId)
-    if (observed.complete || !observed.cursor) break
-    cursor = observed.cursor
+    for (const row of observed.items) ids.add(row.sessionId)
+    if (observed.complete || !observed.next) break
+    cursor = observed.next
   }
   return ids
 }
@@ -65,21 +65,28 @@ export default story(
         seed,
       })
 
-      const channel = await bea.channels.create({
-        requestId: `ask-channel-${seed}`,
-        name: `ask-${seed}`,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-        owner: team.owner,
-      })
+      const channel = (
+        await bea.projects.create(
+          {
+            name: `ask-${seed}`,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+            owner: team.owner,
+          },
+          { requestId: `ask-channel-${seed}` },
+        )
+      ).project
       const conversationId = randomUUID()
-      await bea.conversation.create({
-        conversationId,
+      await newChat(bea, {
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await bea.team.setProfile(conversationId, team.profileId)
+      await bea.sessions.setProfile({
+        sessionId: conversationId,
+        profileId: team.profileId,
+      })
 
       const asking = `ask owner in group ${seed}`
       await agents.codex.queueTurn({
@@ -98,12 +105,12 @@ export default story(
           { do: "end" },
         ],
       })
-      await carl.conversation.submit(carl.conversation.prepare(conversationId, asking))
+      await sendText(carl, conversationId, asking)
       assert.equal(await settleTurn(carl, conversationId, asking, abort), "completed")
 
       const rowOf = async (client: PersonClient) =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
+        (await client.sessions.list()).items.find(
+          (each) => each.sessionId === conversationId,
         )
 
       const asked = await waitFor(
@@ -127,20 +134,28 @@ export default story(
       assert.ok(beaRow, "the other person in the group lists the conversation")
       assert.equal(beaRow.ask, undefined, "the other person in the group sees no ask")
 
-      const carlDecisions = await carl.conversation.decisions(conversationId)
+      const carlDecisions = await carl.sessions.listDecisions({
+        sessionId: conversationId,
+      })
       assert.ok(
-        carlDecisions.decisions.some((each) => each.ask.askId === asked.askId),
+        carlDecisions.items.some((each) => each.ask.askId === asked.askId),
         "the asker's decisions list the ask",
       )
-      const beaDecisions = await bea.conversation.decisions(conversationId)
+      const beaDecisions = await bea.sessions.listDecisions({ sessionId: conversationId })
       assert.equal(
-        beaDecisions.decisions.length,
+        beaDecisions.items.length,
         0,
         "the other person in the group lists no decision",
       )
 
       assert.equal(
-        await bea.conversation.pauseAutoPick(conversationId, asked.askId, true),
+        (
+          await bea.sessions.setDecisionAutoPick({
+            sessionId: conversationId,
+            askId: asked.askId,
+            paused: true,
+          })
+        ).applied,
         false,
         "the other person in the group cannot pause the asker's auto-pick",
       )

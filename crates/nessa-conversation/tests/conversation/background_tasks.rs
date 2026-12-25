@@ -11,13 +11,11 @@ use crate::{
     domain::{BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskOutcome, TaskStop},
     infrastructure::LocalBackgroundTasks,
 };
-use nessa_sdk::{
-    application::agent_execution::executions::ExecutionUpdate,
-    domain::agent_execution::{
-        prompts::MessageSender,
-        tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
-    },
+use nessa_agent_domain::agent_execution::{
+    prompts::MessageSender,
+    tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
 };
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex as StdMutex,
@@ -242,7 +240,7 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
     release.send(()).unwrap();
     let live = service.live(&target).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -917,6 +915,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     let running = || {
         service
             .inner
+            .sending
             .background_tasks
             .get()
             .unwrap()
@@ -936,6 +935,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     assert!(running(), "the command runs");
     assert!(!service
         .inner
+        .sending
         .background_tasks
         .get()
         .unwrap()
@@ -1013,7 +1013,7 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
                 None => true,
                 Some(live) => live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .is_none_or(|s| s.invocations.iter().all(|i| i.result.is_some())),

@@ -134,7 +134,7 @@ export default story(
       assert.ok(admin.client.productSession?.principalId?.startsWith("pe_"))
       assert.ok(member.client.productSession?.principalId?.startsWith("pe_"))
       const memberId = member.client.productSession!.principalId!
-      const directory = await admin.client.shares.candidates()
+      const directory = await admin.client.sharing.getShareCandidates()
       const listedMember = directory.people.find((each) => each.principalId === memberId)
       assert.equal(
         listedMember?.displayName,
@@ -143,15 +143,17 @@ export default story(
       )
 
       const refreshed = await member.signIn.refresh()
-      await member.client.auth.refresh(refreshed.token)
-      const crossRefresh = await admin.client.auth.refresh(refreshed.token).then(
-        () => "accepted",
-        (error) => refusalOf(error) ?? "refused",
-      )
+      await member.client.connection.refresh({ identityToken: refreshed.token })
+      const crossRefresh = await admin.client.connection
+        .refresh({ identityToken: refreshed.token })
+        .then(
+          () => "accepted",
+          (error) => refusalOf(error) ?? "refused",
+        )
       assert.notEqual(
         crossRefresh,
         "accepted",
-        "session.refresh refuses another person's token",
+        "connection.refresh refuses another person's token",
       )
 
       const elsewhere = await member.signIn
@@ -171,8 +173,8 @@ export default story(
         "hosted credential is not handed to other gateway",
       )
 
-      const { NessaClient } = await nessaClient()
-      const ownerClient = await NessaClient.connect({
+      const { connectWindow } = await nessaClient()
+      const ownerClient = await connectWindow({
         stage: "ci",
         url: gatewayUrl.replace(/^http/, "ws"),
         role: "surface",
@@ -316,7 +318,7 @@ export default story(
 
         const callArgs = [
           "call",
-          "server.health",
+          "gateway.getHealth",
           "--params",
           "{}",
           "--gateway",
@@ -339,7 +341,7 @@ export default story(
             command: gatewayBin,
             args: [
               "call",
-              "server.health",
+              "gateway.getHealth",
               "--params",
               "{}",
               "--gateway",
@@ -423,7 +425,7 @@ export default story(
       assert.equal(member.closedBy, "authorization_lost")
       assert.equal(admin.closedAt, undefined, "removing member does not close admin")
 
-      const lateAnswer = await NessaClient.connect({
+      const lateAnswer = await connectWindow({
         stage: "ci",
         url: gatewayUrl.replace(/^http/, "ws"),
         role: "surface",
@@ -439,7 +441,7 @@ export default story(
         (error) => refusalOf(error) ?? "refused",
       )
       assert.ok(
-        lateAnswer === "authentication_failed" || lateAnswer === "unauthorized",
+        lateAnswer === "authentication_failed" || lateAnswer === "not_signed_in",
         `removed member's old token refused with ${lateAnswer}`,
       )
     } finally {

@@ -22,10 +22,9 @@ import { EdgePeekStrip } from "../../ui/edge-peek-strip"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
-  categoryGroup,
-  settingsCategoryKind,
-  settingsKindLabel,
   settingsCategory,
+  settingsCategoryKind,
+  settingsNavSection,
   settingsResultKey,
   settingsScope,
   settingsScopes,
@@ -46,6 +45,8 @@ import {
   SettingsPageChosen,
   settingsHeadingId,
 } from "./settings-controls"
+import { EnvironmentScope, EnvironmentTarget } from "./environment-context"
+import { EnvironmentPicker } from "./environment-picker"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
@@ -82,9 +83,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     browserSurface,
     theme,
     onClose,
-    activeWorkspaceId,
-    workspaceName,
-    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -104,6 +102,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     chooseScope,
     category,
     pageKey,
+    environment,
+    pickEnvironment,
+    environmentScope,
     categories,
     chooseCategory,
     chosen,
@@ -206,17 +207,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             onClick={toggleSidebar}
           >
             <DesktopIcon name="sidebar" />
-          </button>
-          <button
-            type="button"
-            className="settings-titlebar-button settings-titlebar-back"
-            aria-label="Back to nessa Studio"
-            {...tooltip("Back to nessa Studio")}
-            tabIndex={sidebarOpen ? -1 : 0}
-            aria-hidden={sidebarOpen || undefined}
-            onClick={onClose}
-          >
-            <DesktopIcon name="chevronLeft" />
           </button>
         </div>
 
@@ -337,33 +327,19 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             ) : (
               <ul className="settings-nav">
                 {categories.map((item, index) => {
-                  const itemKind = settingsCategoryKind(item.id)
-                  const group = categoryGroup(item.id)
-                  const sectionLabel =
-                    group === "App" ? "App" : settingsKindLabel(itemKind)
-                  const prevItem = index > 0 ? categories[index - 1] : undefined
-                  const prevSectionLabel = prevItem
-                    ? categoryGroup(prevItem.id) === "App"
-                      ? "App"
-                      : settingsKindLabel(settingsCategoryKind(prevItem.id))
-                    : undefined
-                  const showSection = sectionLabel !== prevSectionLabel
+                  const section = settingsNavSection(item.id)
+                  const before = index > 0 ? categories[index - 1] : undefined
+                  const opens =
+                    before !== undefined && settingsNavSection(before.id) !== section
                   return (
                     <Fragment key={item.id}>
-                      {showSection ? (
-                        <li
-                          className="settings-nav-group"
-                          data-settings-kind={itemKind}
-                          role="presentation"
-                        >
-                          {sectionLabel}
-                        </li>
+                      {opens ? (
+                        <li className="settings-nav-gap" role="separator" />
                       ) : null}
                       <li>
                         <button
                           type="button"
                           className="settings-nav-item"
-                          data-settings-kind={itemKind}
                           aria-current={item.id === category ? "page" : undefined}
                           onClick={() => chooseCategory(item.id)}
                         >
@@ -402,28 +378,28 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>
+            {sidebarOpen ? null : (
+              <button
+                type="button"
+                className="settings-titlebar-button settings-bar-close"
+                aria-label="Close Settings"
+                {...tooltip("Close Settings")}
+                onClick={onClose}
+              >
+                <DesktopIcon name="close" />
+              </button>
+            )}
           </div>
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">
               <SettingsPage
-                key={pageKey}
+                key={category}
+                bodyKey={pageKey}
                 title={pageTitle}
-                workspace={
-                  kind === "workspace" ? (
-                    <span
-                      className="settings-masthead-workspace"
-                      data-settings-workspace={activeWorkspaceId}
-                    >
-                      {workspaceName}
-                      {workspaceStatus && workspaceStatus !== "Connected" ? (
-                        <span
-                          data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
-                        >
-                          {workspaceStatus}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null
+                environment={
+                  environment ? (
+                    <EnvironmentPicker pick={environment} onPick={pickEnvironment} />
+                  ) : undefined
                 }
                 kind={kind}
                 tab={tab}
@@ -436,7 +412,17 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                     <SettingsOpenTab.Provider value={openTab}>
                       <SettingsOwnHeader.Provider value={setOwnHeader}>
                         <SettingsPageChosen.Provider value={chosen}>
-                          <Page />
+                          <EnvironmentTarget.Provider
+                            value={
+                              environment?.shown.kind === "one"
+                                ? environment.shown.id
+                                : undefined
+                            }
+                          >
+                            <EnvironmentScope id={environmentScope}>
+                              <Page />
+                            </EnvironmentScope>
+                          </EnvironmentTarget.Provider>
                         </SettingsPageChosen.Provider>
                       </SettingsOwnHeader.Provider>
                     </SettingsOpenTab.Provider>
@@ -456,7 +442,8 @@ const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
 function SettingsPage({
   title,
-  workspace,
+  bodyKey,
+  environment,
   kind,
   tab,
   tabs,
@@ -466,7 +453,8 @@ function SettingsPage({
 }: {
   ownHeader: boolean
   title: string
-  workspace: ReactNode
+  bodyKey: string
+  environment: ReactNode
   kind: SettingsCategoryKind
   tab: SettingsTabId
   tabs: readonly SettingsTab[] | undefined
@@ -476,11 +464,16 @@ function SettingsPage({
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
       {ownHeader ? null : (
-        <SettingsMasthead title={title} aside={workspace} headingId={settingsHeadingId}>
+        <SettingsMasthead
+          title={title}
+          actions={environment}
+          headingId={settingsHeadingId}
+        >
           {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
         </SettingsMasthead>
       )}
       <div
+        key={bodyKey}
         id="settings-panel"
         className="settings-panel"
         role={tabs ? "tabpanel" : undefined}

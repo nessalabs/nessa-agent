@@ -1,5 +1,6 @@
 //! Current Auth purpose with real signed publication and real pinned TLS proof.
 use super::*;
+use crate::application::credential_admin::ListCredentialsRequest;
 use crate::application::{pairing::OwnerPhonePurposeSource, ports::IssuePath};
 fn active_signed(f: &SignedFixture) -> PairingRecord {
     let approved = ready(f.store.authorize_owner_phone(
@@ -99,6 +100,84 @@ fn purpose_requires_actual_signed_active_device_and_retains_original_receiver_sc
     assert!(device_session(&f.store, &wrong, "owner-phone-device").is_err());
 }
 #[test]
+fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
+    let f = signed_fixture();
+    active_signed(&f);
+    let path = f.directory.path().join("native/credentials.v1.json");
+    let current: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let outdated = |store: &LocalCredentialStore| {
+        let request = ListCredentialsRequest {
+            organization_id: "org-1".into(),
+        };
+        store.listing_sync(&request).unwrap().outdated
+    };
+    assert!(outdated(&f.store).is_empty());
+    drop(f.store);
+    let phone_grants = |value: &mut serde_json::Value, words: &[&str]| {
+        let phone = value["credentials"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["metadata"]["id"] == "owner-phone-device")
+            .unwrap();
+        let grants = phone["metadata"]["grants"].as_array_mut().unwrap();
+        let first = grants[0].clone();
+        *grants = words
+            .iter()
+            .map(|word| {
+                let mut grant = first.clone();
+                grant["action"] = (*word).into();
+                grant
+            })
+            .collect();
+    };
+    let mut unknown = current.clone();
+    phone_grants(&mut unknown, &["nobody.used"]);
+    let mut fewer = current.clone();
+    phone_grants(&mut fewer, &nessa_types::permissions::OWNER_PHONE[..2]);
+    let mut more = current.clone();
+    phone_grants(
+        &mut more,
+        &[
+            &nessa_types::permissions::OWNER_PHONE[..],
+            &["machines.manage"],
+        ]
+        .concat(),
+    );
+    let mut unsigned = current.clone();
+    unsigned["pairings"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| !entry["ownerPhoneOriginal"].is_null())
+        .unwrap()["ownerPhoneOriginal"]["endpoint"] = "192.0.2.77:4433".into();
+    let channel = tls_channel(42);
+    for changed in [unknown, fewer, more, unsigned] {
+        std::fs::write(&path, changed.to_string()).unwrap();
+        let store = open_store(&path).unwrap();
+        assert!(device_session(&store, &channel, "owner-phone-device").is_err());
+        assert_eq!(
+            outdated(&store).into_iter().collect::<Vec<_>>(),
+            ["owner-phone-device"]
+        );
+        store
+            .revoke_sync(RevokeCredentialRequest {
+                request_id: "revoke-phone".into(),
+                issuer_principal_id: "owner".into(),
+                credential_id: "owner-phone-device".into(),
+                revoked_at: 110,
+            })
+            .unwrap();
+        assert!(outdated(&store).is_empty());
+        drop(store);
+        open_store(&path).unwrap();
+    }
+    std::fs::write(&path, current.to_string()).unwrap();
+    let store = open_store(&path).unwrap();
+    assert!(device_session(&store, &channel, "owner-phone-device").is_ok());
+}
+#[test]
 fn active_purpose_survives_expired_and_revoked_bootstrap_but_not_device_revocation() {
     struct Later;
     impl Clock for Later {
@@ -151,7 +230,7 @@ fn all_legacy_canonical_pairing_classes_remain_without_owner_phone_purpose() {
 fn all_coarse_grants_on_an_ordinary_issued_credential_never_make_owner_phone_purpose() {
     let f = signed_fixture();
     let mut request = ordinary_issue("all-coarse-reader");
-    request.grants = ["conversation.read", "conversation.write", "server.read"]
+    request.grants = nessa_types::permissions::person_and(&[])
         .iter()
         .map(|a| grant("org-1", a))
         .collect();

@@ -8,6 +8,7 @@ import {
   sentPrompt,
   standingBy,
 } from "../pair-leader.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const HOLD_MS = 15_000
 
@@ -22,10 +23,8 @@ export default story(
     const first = await leader(world, abort)
     const client = await people.owner.client({ replica: first.slot })
     await agents.codex.queueTurn(holdTurn(HOLD_MS))
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "carry this turn on"),
-    )
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
+    await sendText(client, conversationId, "carry this turn on")
     await waitFor(
       () => lastMessage(client, conversationId),
       (message) => message?.status === "running",

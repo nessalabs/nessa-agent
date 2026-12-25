@@ -27,6 +27,7 @@ import {
   waitForHelperTurn,
   waitForShownAsk,
 } from "../steps/decision-helper.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const INSTRUCTIONS_FACT = "INSTRUCTIONS_FACT: Freeze deploys on Fridays."
 const MEMORY_FACT = "MEMORY_FACT: Ledger payouts take Postgres advisory locks."
@@ -167,7 +168,7 @@ function assertReadEverythingAndWroteNothing(turn: HelperTurn, status: string) {
   assert.equal(calls[titles.indexOf("publish_file")]?.status, "failed")
   assert.equal(
     toolResult(calls, "publish_file").error,
-    "conversation_not_found",
+    "session_not_found",
     "the gateway refuses the helper's publish before it looks at the file",
   )
   assert.deepEqual(
@@ -206,27 +207,25 @@ export default story(
       notes: INSTRUCTIONS_FACT,
     })
     assert.ok(coordinatorId, "the project has a project chat")
-    const { helper } = await client.conversation.decisionOverview(projectId)
-    await client.conversation.setDecisionHelper({
+    const { helper } = await client.sessions.getDecisionOverview({ projectId })
+    await client.sessions.setDecisionHelper({
       projectId,
       change: { kind: "set", key: "sendBack", value: true },
-      baseRev: helper.rev,
+      ifRevision: helper.revision,
     })
     const memory = join(folder, "MEMORY.md")
     writeFileSync(memory, `${MEMORY_REST}\n${MEMORY_FACT}\n`)
 
-    await client.conversation.create({
-      conversationId: coordinatorId,
+    await newChat(client, {
+      sessionId: coordinatorId,
       requestId: randomUUID(),
       agent: "codex",
-      channelId: projectId,
+      projectId: projectId,
     })
     await codex.queueTurn({
       steps: [{ do: "text", chunks: [`Noted: ${CHAT_FACT}`] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(coordinatorId, "what is the refund window"),
-    )
+    await sendText(client, coordinatorId, "what is the refund window")
     await waitForTurn(
       client,
       coordinatorId,
@@ -244,9 +243,7 @@ export default story(
         { do: "end" },
       ],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "publish the spec"),
-    )
+    await sendText(client, conversationId, "publish the spec")
     await waitForTurn(
       client,
       conversationId,
@@ -256,7 +253,7 @@ export default story(
       "the turn that publishes the spec",
     )
     const artifactsOf = async () =>
-      (await client.conversation.read(conversationId)).artifacts ?? []
+      (await client.sessions.get({ sessionId: conversationId })).artifacts ?? []
     const published = await artifactsOf()
     assert.equal(published.length, 1)
 
@@ -275,9 +272,9 @@ export default story(
       )
       assert.deepEqual(filesIn(folder), knowing, "the first screening wrote no file")
 
-      const first = (await client.conversation.decisions(conversationId)).decisions.find(
-        (each) => each.ask.question === ASK.question,
-      )
+      const first = (
+        await client.sessions.listDecisions({ sessionId: conversationId })
+      ).items.find((each) => each.ask.question === ASK.question)
       assert.ok(first)
       assert.equal(first.outcome?.state, "returned")
       assert.equal(first.outcome?.settledBy, "helper")
@@ -295,8 +292,8 @@ export default story(
 
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId)).messages.find((each) =>
-            each.userText.includes(`[Decision helper] ${RETURN_REASON}`),
+          (await client.sessions.get({ sessionId: conversationId })).messages.find(
+            (each) => each.userText.includes(`[Decision helper] ${RETURN_REASON}`),
           )?.status,
         isEnded,
         abort,
@@ -341,9 +338,9 @@ export default story(
       )
 
       for (const read of [
-        client.conversation.decisionOverview(projectId),
-        client.conversation.decisionLog({ projectId }),
-        client.conversation.decisions(conversationId),
+        client.sessions.getDecisionOverview({ projectId }),
+        client.sessions.listSettledDecisions({ projectId }),
+        client.sessions.listDecisions({ sessionId: conversationId }),
       ])
         assert.equal(
           JSON.stringify(await read).includes('"prediction"'),
@@ -352,8 +349,8 @@ export default story(
         )
       const expected = new Set([coordinatorId, conversationId])
       assert.deepEqual(
-        (await client.conversation.list({})).conversations
-          .map((each) => each.conversationId)
+        (await client.sessions.list()).items
+          .map((each) => each.sessionId)
           .filter((each) => !expected.has(each)),
         [],
         "the helper's own conversation is never listed",

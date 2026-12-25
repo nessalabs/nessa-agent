@@ -52,16 +52,16 @@ use super::tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator};
 use super::ConversationFuture;
 use crate::domain::{DirectorySubject, DirectorySubjectKind};
 use crate::domain::{ToolCall, ToolPolicy, ToolSource};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-use nessa_sdk::application::agent_execution::hooks::{
-    HookError, InvocationContext, InvocationHook, InvocationObservationWindow, ProposedToolCall,
-    ToolVerdict,
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, Initiation, Initiator};
+use nessa_agent_domain::agent_execution::permissions::RefusalOutcome;
+use nessa_agent_engine::agent_execution::hooks::{
+    InvocationContext, InvocationHook, InvocationObservationWindow, ProposedToolCall, ToolVerdict,
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, Initiation, Initiator};
-use nessa_sdk::domain::agent_execution::permissions::RefusalOutcome;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_agent_ports::agent_execution::hooks::HookError;
+use nessa_conversation_core::ConversationId;
+use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
 

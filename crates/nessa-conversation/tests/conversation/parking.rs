@@ -4,26 +4,33 @@
 //! (`park_idle`) so each test decides when one looks, and the service's clock
 //! is moved by hand so each test decides how long the agent sat idle.
 use super::*;
+use crate::application::session_key::conversation_session;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
-};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
+use nessa_agent_engine::handles::{Phase, Review};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::view::SubmissionReceipt;
+use nessa_session_view::view::{
+    ConversationLeaseCause, ConversationLeaseState, ConversationLifecyclePhase,
+    ConversationMessageStatus,
+};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
@@ -244,7 +251,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: clock.clone(),
                 environment,
@@ -311,7 +318,7 @@ impl Fixture {
     }
 
     /// The view a window following the conversation gets, which opens nothing.
-    async fn followed_view(&self) -> nessa_protocol::conversation::view::ConversationView {
+    async fn followed_view(&self) -> nessa_session_view::view::ConversationView {
         let (view, _) = self
             .service
             .read_at(self.id.clone(), caller("follow"), ReadOpening::LiveOnly)
@@ -405,7 +412,7 @@ impl Fixture {
         let slot = self.slot().await.expect("a live conversation");
         let live = self.service.wait_for_slot(&self.id, slot).await.unwrap();
         tokio::time::timeout(BOUND, async {
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 if let Some(gate) = &self.save_gate {
                     if let Some(waiting) = gate.idle_waiting.lock().unwrap().take() {
                         waiting.send(()).expect("the test observes the idle wait");
@@ -503,6 +510,56 @@ async fn an_idle_unwatched_agent_is_parked_and_its_lease_ends_idle() {
     fixture.service.shutdown().await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_idle_agent_that_waits_for_its_close_is_parked() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    fixture
+        .provider
+        .request_permission
+        .store(1, Ordering::SeqCst);
+    fixture
+        .provider
+        .answer_failure_needs_close
+        .store(true, Ordering::SeqCst);
+    *fixture.provider.answer_failure.lock().unwrap() = Some((
+        AgentError::CleanupUncertain,
+        PermissionSelectionState::Consumed,
+    ));
+    let (finish, gate) = oneshot::channel();
+    *fixture.provider.permission_gate.lock().unwrap() = Some(gate);
+    let sent = fixture.send("asks").await.unwrap();
+    assert!(sent.is_ok(), "{sent:?}");
+    let slot = fixture.slot().await.unwrap();
+    let live = fixture.service.wait_for_slot(&fixture.id, slot);
+    let agent = live.await.unwrap().agent.clone();
+    let reviews = agent.reviews();
+    let asked = tokio::time::timeout(BOUND, async {
+        loop {
+            if let [Review::Permission(asked)] = reviews.list().unwrap().as_slice() {
+                return asked.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the turn asks");
+    reviews.allow_once(&asked).await.unwrap_err();
+    assert_ne!(agent.state().phase(), Phase::Ready);
+    let shown = fixture.followed_view().await.lifecycle.phase;
+    assert_eq!(shown, ConversationLifecyclePhase::Attached);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 0, "a turn runs");
+    let _ = finish.send(());
+    fixture.wait_until_idle().await;
+    assert_eq!(agent.state().phase(), Phase::NeedsClose);
+    assert!(agent.state().may_hold_program());
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    assert!(fixture.slot().await.is_none());
+    assert!(!agent.state().may_hold_program());
+    fixture.service.shutdown().await.unwrap();
+}
+
 /// A running turn keeps its agent, and the wait starts again from when the
 /// sweep last saw it busy.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -539,6 +596,17 @@ async fn a_followed_conversation_is_not_parked() {
     drop(follower);
     fixture.wait(LIMIT * 2);
     assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_answer_004_waiting_for_an_answer_keeps_no_agent_running() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    let waiting = fixture.service.live_changes_unseen(&fixture.id);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    fixture.turn("again").await;
+    assert!(waiting.has_changed().unwrap());
     fixture.service.shutdown().await.unwrap();
 }
 
@@ -623,7 +691,7 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
             .park_held(
                 &fixture.id,
                 slot,
-                super::ParkWhen::IdleFor(None),
+                crate::application::service::ending::parking::ParkWhen::IdleFor(None),
                 submissions
             )
             .await
@@ -883,7 +951,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         .await
         .unwrap();
     assert!(
-        !live.agent.is_idle().await,
+        !live.agent.state().unfinished().is_empty(),
         "the save acknowledgement is held"
     );
     let before = fixture.clock.now();
@@ -901,7 +969,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
             .unwrap();
     }
     fixture.wait_until_idle().await;
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     assert_eq!(fixture.clock.now(), before + (LIMIT * 2).as_millis() as u64);
     drop(live);
     fixture.wait(LIMIT * 2);

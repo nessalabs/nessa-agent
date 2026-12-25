@@ -3,9 +3,12 @@ export interface SourceSeen {
   readonly availableProvider?: string
   readonly repository?: string
   readonly version: number
+  readonly boardRevision?: number
   readonly sync: SourceSync
   readonly fixed?: true
 }
+
+export type KnownSource = SourceSeen | "unreadable"
 
 export interface SourceSync {
   readonly state: "off" | "idle" | "syncing"
@@ -29,22 +32,26 @@ export const nessaSource: SourceSeen = {
 
 export function sourceSeen(answer: {
   availableProvider?: string
+  boardRevision?: number
   source: { kind: "nessa" | "github" | "provider"; repository?: string }
   sync: {
     state: SourceSync["state"]
-    sourceVersion: number
+    sourceRevision: number
     lastOutcome?: SourceSync["lastOutcome"]
-    lastSyncedAt?: number
+    lastSyncedAtMs?: number
   }
 }): SourceSeen {
-  const { state, lastOutcome, lastSyncedAt } = answer.sync
+  const { state, lastOutcome, lastSyncedAtMs: lastSyncedAt } = answer.sync
   return {
     kind: answer.source.kind,
     ...(answer.availableProvider ? { availableProvider: answer.availableProvider } : {}),
     ...(answer.source.kind === "github" && answer.source.repository
       ? { repository: answer.source.repository }
       : {}),
-    version: answer.sync.sourceVersion,
+    version: answer.sync.sourceRevision,
+    ...(answer.boardRevision === undefined
+      ? {}
+      : { boardRevision: answer.boardRevision }),
     sync: {
       state,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
@@ -53,57 +60,31 @@ export function sourceSeen(answer: {
   }
 }
 
-export type FeedSource =
-  | {
-      readonly feed: number
-      readonly seen?: SourceSeen
-      readonly asked: boolean
-    }
-  | { readonly feed: number; readonly refused: string }
+export interface FeedSource {
+  readonly feed: number
+  readonly seen: KnownSource
+}
 
 interface SourceHolder {
   readonly feed: number
+  readonly phase: string
   readonly source?: FeedSource
 }
 
-export function sourceAsked<T extends SourceHolder>(copy: T, at: { feed: number }): T {
-  if (at.feed !== copy.feed) return copy
-  const held = copy.source?.feed === at.feed ? copy.source : undefined
-  const seen = held && "seen" in held ? held.seen : undefined
-  return { ...copy, source: { feed: at.feed, ...(seen ? { seen } : {}), asked: true } }
+function sameWord(one: KnownSource, other: KnownSource) {
+  return JSON.stringify(one) === JSON.stringify(other)
 }
 
-export function sourceFrame<T extends SourceHolder>(
+export function sourceArrived<T extends SourceHolder>(
   copy: T,
-  at: { feed: number; seen: SourceSeen },
+  at: { feed: number; seen: KnownSource },
 ): T {
   if (at.feed !== copy.feed) return copy
-  return { ...copy, source: { feed: at.feed, seen: at.seen, asked: false } }
+  if (copy.source?.feed === at.feed && sameWord(copy.source.seen, at.seen)) return copy
+  return { ...copy, source: { feed: at.feed, seen: at.seen } }
 }
 
-export function sourceAnswered<T extends SourceHolder>(
-  copy: T,
-  at: { feed: number; seen: SourceSeen },
-): T {
-  if (!readStands(copy, at.feed)) return copy
-  return { ...copy, source: { feed: at.feed, seen: at.seen, asked: false } }
-}
-
-export function sourceRefused<T extends SourceHolder>(
-  copy: T,
-  at: { feed: number; code: string },
-): T {
-  if (!readStands(copy, at.feed)) return copy
-  return { ...copy, source: { feed: at.feed, refused: at.code } }
-}
-
-function readStands(copy: SourceHolder, feed: number): boolean {
-  const held = copy.source
-  return feed === copy.feed && held?.feed === feed && "asked" in held && held.asked
-}
-
-export function currentSource(copy: SourceHolder): SourceSeen | "unreadable" | undefined {
-  const held = copy.source
-  if (held?.feed !== copy.feed) return undefined
-  return "refused" in held ? "unreadable" : held.seen
+export function currentSource(copy: SourceHolder): KnownSource | undefined {
+  if (copy.source?.feed === copy.feed) return copy.source.seen
+  return copy.phase === "live" ? "unreadable" : undefined
 }

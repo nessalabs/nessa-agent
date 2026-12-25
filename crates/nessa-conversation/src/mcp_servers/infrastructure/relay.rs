@@ -1,18 +1,4 @@
-//! The relay socket: where stand-ins reach the gateway's one connection to
-//! each server.
-//!
-//! ```text
-//! nessa mcp-relay ──hello {server, configuration}──▶ Relay::serve
-//!                 ◀─{accepted} or {refused, message}─┘   │ admit against McpServers::configured, then open_as what was admitted
-//!                 ◀═══ MCP frames, both ways ═══════════▶ StandIn::serve
-//! ```
-//!
-//! One line each way, then the stand-in's bytes. A hello naming the server
-//! the gateway serves itself ([`BuiltInServer`]) is admitted against that
-//! server's digest ([`built_in_digest`]) and served here
-//! (`built_in::serve`), never relayed to a process. A hello that is not one
-//! JSON line of at most [`MAX_HELLO_BYTES`] within [`HELLO_TIMEOUT`] is closed
-//! without an answer.
+use super::built_in::{serve, Served};
 use super::grants::ConversationGrants;
 use super::TeamRelay;
 use crate::mcp_servers::application::{BuiltInServer, TeamSession, TeamStandIn};
@@ -20,14 +6,13 @@ use crate::mcp_servers::domain::{
     admit, configuration_digest, remote_configuration_digest, team_configuration_digest,
     ConfigurationKey, StandInRefusal,
 };
-#[cfg(unix)]
-use crate::timer::clock;
-use nessa_mcp_authorization::application::team_connectors::ConnectorId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::mcp::{
-    reaches_server, CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession,
-    RemoteMcpServer, INITIALIZE_TIMEOUT,
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    reaches_server, CallGate, McpConfigured, McpError, McpOpener, McpOwner, McpServerLaunch,
+    OpenMcpSession, RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
+use nessa_mcp_authorization::application::team_connectors::ConnectorId;
+use nessa_telemetry::Runs;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -219,9 +204,8 @@ impl StandInOrigin {
 
 /// The gateway's side of the relay socket.
 pub struct Relay {
-    /// The live set, whose digests each hello is admitted against as they
-    /// are then, and where its session is opened.
-    servers: McpServers,
+    servers: Arc<dyn McpConfigured>,
+    opener: Arc<dyn McpOpener>,
     /// The tokens issued to open conversations' harnesses.
     grants: ConversationGrants,
     /// This process's key for each configuration's digest.
@@ -231,16 +215,28 @@ pub struct Relay {
     /// Whose chats are a team's, and their connectors; `None` serves every
     /// chat as a person's.
     team: Option<TeamSlot>,
+    runs: Runs,
 }
 impl Relay {
-    pub fn new(servers: McpServers, grants: ConversationGrants, key: ConfigurationKey) -> Self {
+    pub fn new(
+        servers: Arc<impl McpConfigured + McpOpener + 'static>,
+        grants: ConversationGrants,
+        key: ConfigurationKey,
+    ) -> Self {
         Self {
+            opener: servers.clone(),
             servers,
             grants,
             key,
             built_in: Vec::new(),
             team: None,
+            runs: Runs::default(),
         }
+    }
+
+    pub fn with_runs(mut self, runs: Runs) -> Self {
+        self.runs = runs;
+        self
     }
 
     /// This relay, asking `team` which chats are a team's before admitting
@@ -308,19 +304,14 @@ impl Relay {
             .ok_or(StandInRefusal::UnknownServer)
     }
 
-    /// One session, and one server process, on `admitted` for `owner`'s
-    /// stand-in alone: its harness session's, ended with it or with its
-    /// grant. Opened only on the configuration the stand-in was admitted
-    /// against: a set replaced since is refused as the admission would refuse
-    /// it now ([`McpServers::open_as`]).
     pub async fn open_admitted(
         &self,
         admitted: &AdmittedServer,
         owner: McpOwner,
-    ) -> Result<McpSession, (StandInRefusal, String)> {
+    ) -> Result<Box<dyn OpenMcpSession>, (StandInRefusal, String)> {
         match admitted {
-            AdmittedServer::Stdio(launch) => self.servers.open_as(launch, owner).await,
-            AdmittedServer::Remote(remote) => self.servers.open_remote_as(remote, owner).await,
+            AdmittedServer::Stdio(launch) => self.opener.open_as(launch, owner).await,
+            AdmittedServer::Remote(remote) => self.opener.open_remote_as(remote, owner).await,
         }
         .map_err(opening_refused)
     }
@@ -328,13 +319,13 @@ impl Relay {
     /// Serve one stand-in's connection until it, or its server, ends. Its end —
     /// a clean close, a broken socket, a relay killed outright — closes its
     /// session and stops its server's process group.
-    pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin) {
+    pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin + Send) {
         self.serve_from(connection, None).await;
     }
 
     pub async fn serve_from(
         &self,
-        connection: impl AsyncRead + AsyncWrite + Unpin,
+        connection: impl AsyncRead + AsyncWrite + Unpin + Send,
         origin: Option<&StandInOrigin>,
     ) {
         let (input, mut output) = tokio::io::split(connection);
@@ -407,12 +398,15 @@ impl Relay {
                         connector: None,
                     })
                 });
-            super::built_in::serve(
-                server.clone(),
-                session,
+            serve(
+                Served {
+                    server: server.clone(),
+                    session,
+                    gate,
+                    runs: self.runs.clone(),
+                },
                 hello.session,
                 self.grants.clone(),
-                gate,
                 input,
                 output,
             )
@@ -429,7 +423,7 @@ impl Relay {
                         session.close().await;
                         return;
                     }
-                    session.serve(input, output).await;
+                    session.serve(Box::new(input), Box::new(output)).await;
                 }
                 Err((reason, message)) => {
                     let _ = write_line(&mut output, &refused(reason, message)).await;
@@ -472,7 +466,7 @@ impl Relay {
             return;
         }
         // The reader keeps whatever it buffered past the hello.
-        session.serve(input, output).await;
+        session.serve(Box::new(input), Box::new(output)).await;
     }
 
     /// A team chat's stand-in: one of its profile's connectors as they are
@@ -484,7 +478,7 @@ impl Relay {
         owner: McpOwner,
         team: Arc<dyn TeamRelay>,
         stand_ins: &[TeamStandIn],
-    ) -> Result<McpSession, (StandInRefusal, String)> {
+    ) -> Result<Box<dyn OpenMcpSession>, (StandInRefusal, String)> {
         let Some(stand_in) = stand_ins
             .iter()
             .find(|stand_in| stand_in.name == hello.server)
@@ -504,23 +498,6 @@ impl Relay {
             .await
             .map_err(opening_refused)
     }
-
-    /// Accept stand-ins on `relay` until the task is dropped.
-    #[cfg(unix)]
-    pub async fn listen(self: std::sync::Arc<Self>, relay: BoundRelay) {
-        loop {
-            match relay.listener.accept().await {
-                Ok((connection, _)) => {
-                    let relay = self.clone();
-                    tokio::spawn(async move { relay.serve(connection).await });
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "MCP relay socket could not accept a stand-in");
-                    clock::sleep(Duration::from_millis(100)).await;
-                }
-            }
-        }
-    }
 }
 
 /// `message` as a refusal says it: control characters as spaces, at most
@@ -532,65 +509,6 @@ pub fn said(message: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(512)
         .collect()
-}
-
-/// The relay socket, bound, and the lock that says this gateway holds it.
-/// Both are held for as long as this lives; the lock is released when it is
-/// dropped or the process ends, however it ends.
-#[cfg(unix)]
-#[derive(Debug)]
-pub struct BoundRelay {
-    listener: tokio::net::UnixListener,
-    _lock: std::fs::File,
-}
-
-/// Bind the relay socket at `socket`, in a private directory of its own.
-///
-/// An exclusive lock on `<socket>.lock` beside it, held as long as the
-/// [`BoundRelay`], decides which gateway holds the socket: while another
-/// holds it, the bind fails with `AddrInUse` and nothing is touched; once
-/// none does, a socket an earlier run left behind is replaced. Anything at
-/// the path that is not a socket fails the bind.
-/// `<socket>.lock`: the lock beside the relay socket, named after all of it.
-#[cfg(unix)]
-pub fn lock_path(socket: &std::path::Path) -> std::path::PathBuf {
-    let mut name = socket.as_os_str().to_owned();
-    name.push(".lock");
-    name.into()
-}
-
-#[cfg(unix)]
-pub async fn bind(socket: &std::path::Path) -> io::Result<BoundRelay> {
-    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-    use std::os::unix::io::AsRawFd;
-    let directory = socket
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket has no directory"))?;
-    nessa_local_storage::create_directory(directory)?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(lock_path(socket))?;
-    // SAFETY: flock has no memory preconditions; the descriptor is open.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::AddrInUse,
-            "another gateway holds this relay socket",
-        ));
-    }
-    match std::fs::symlink_metadata(socket) {
-        Ok(found) if found.file_type().is_socket() => std::fs::remove_file(socket)?,
-        Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "not a socket")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    Ok(BoundRelay {
-        listener: tokio::net::UnixListener::bind(socket)?,
-        _lock: lock,
-    })
 }
 
 #[cfg(all(test, unix))]

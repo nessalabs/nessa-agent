@@ -1,7 +1,7 @@
 /** The session commands: sending, approvals, and pin, archive, rename, delete. */
 import { describe, expect, it, vi } from "vitest"
 
-import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client"
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
 import { QUOTED_SELECTION_LIMITS } from "../../model/quoted-selections"
 import { emptyTranscript } from "../../model/transcript"
 import { makeDesktopStore, type DesktopStore } from "../../../store"

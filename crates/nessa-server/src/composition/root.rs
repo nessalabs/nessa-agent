@@ -3,10 +3,7 @@ use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::{
-    application::{restore_retirement, retire},
-    infrastructure::{ConversationDirectory, RetirementFiles},
-};
+use crate::desktop_runtime::application::{restore_retirement, retire};
 use crate::env::Environment;
 use crate::mcp_servers::application::Unfinished;
 use crate::product::ProductRouteState;
@@ -22,6 +19,11 @@ use crate::{
     env::UptimeBackend,
 };
 use axum::{serve::Listener, Extension, Router};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use nessa_conversation_local::desktop_runtime::{ConversationDirectory, RetirementFiles};
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::relay_socket;
+use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
@@ -29,6 +31,7 @@ use nessa_gateway_endpoint::{
     },
     infrastructure::FileEndpointPublication,
 };
+use nessa_gateway_sessions::ServiceDecisions;
 use std::future::Future;
 use std::io::{Error, Write};
 use std::net::SocketAddr;
@@ -48,8 +51,8 @@ fn print_limits() -> Result<(), RunError> {
         .agents
         .as_ref()
         .map_or(super::agent::REVIEW_WAIT, |agents| agents.review_wait());
-    let live_threads = config.subagents.live_threads();
-    let document = crate::limits::effective_json(&limits, &session, review_wait, live_threads);
+    let threads = config.subagents.limits();
+    let document = crate::limits::effective_json(&limits, &session, review_wait, threads);
     let mut bytes = serde_json::to_vec(&document)
         .map_err(|error| RunError::RuntimeConfig(error.to_string()))?;
     bytes.push(b'\n');
@@ -127,6 +130,14 @@ impl CompositionRoot {
                 gateway: Some(gateway),
                 ..
             } => blocking(move || super::cli::hosted_call(&method, &params, &gateway)).await,
+            #[cfg(unix)]
+            Command::ServeFolder { root } => nessa_away::infrastructure::serve_folder(&root)
+                .await
+                .map_err(|error| RunError::Agent(error.to_string())),
+            #[cfg(not(unix))]
+            Command::ServeFolder { .. } => Err(RunError::Agent(
+                "moving a folder needs a Unix system".into(),
+            )),
             Command::Login { gateway } => blocking(move || super::cli::login(&gateway)).await,
             Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
@@ -152,8 +163,7 @@ impl CompositionRoot {
                 server,
                 configuration,
             } => {
-                let ended =
-                    crate::mcp_servers::infrastructure::run(&socket, &server, &configuration).await;
+                let ended = relay_socket::run(&socket, &server, &configuration).await;
                 // Exits here rather than returning: the harness's stdin is read
                 // on a blocking thread nothing can cancel, and the runtime
                 // would wait for it on the way out — leaving a relay whose
@@ -193,12 +203,12 @@ impl CompositionRoot {
                 super::relay_command::execute(&listen, org).await
             }
             Command::Service(invocation) => {
-                tokio::task::spawn_blocking(move || super::host_service::execute(invocation))
+                nessa_telemetry::blocking(move || super::host_service::execute(invocation))
                     .await
                     .map_err(|error| RunError::Runtime(error.to_string()))?
             }
             Command::Host(invocation) => {
-                tokio::task::spawn_blocking(move || super::host_command::execute(invocation))
+                nessa_telemetry::blocking(move || super::host_command::execute(invocation))
                     .await
                     .map_err(|error| RunError::Runtime(error.to_string()))?
             }
@@ -255,11 +265,7 @@ impl CompositionRoot {
             .as_ref()
             .and_then(|directory| directory.parent())
             .map(std::path::Path::to_path_buf);
-        let accepted_restore = namespace
-            .as_deref()
-            .map(super::startup_authority)
-            .transpose()?
-            .flatten();
+        let accepted_restore = leader.accepted_restore().cloned();
         let deferred_open = match (namespace, accepted_restore) {
             (Some(namespace), Some(binding)) => {
                 let policy =
@@ -290,19 +296,8 @@ impl CompositionRoot {
         }
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
-                let vault = composed
-                    .routes
-                    .accounts
-                    .vault
-                    .as_ref()
-                    .ok_or_else(|| {
-                        RunError::Authentication(
-                            "vault is unavailable in this configuration".into(),
-                        )
-                    })?
-                    .vault
-                    .clone();
-                let session = tokio::task::spawn_blocking(move || {
+                let vault = composed.vault.clone();
+                let session = nessa_telemetry::blocking(move || {
                     super::vault::bootstrap_headless(
                         &vault,
                         &super::vault::FilePassphraseSource(passphrase_file),
@@ -312,7 +307,7 @@ impl CompositionRoot {
                 .map_err(|error| RunError::Runtime(format!("headless vault task failed: {error}")))?
                 .map_err(|error| RunError::Authentication(error.to_string()))?;
                 if let Some(github) = &composed.routes.accounts.github {
-                    if github.connections.restore().await.is_err() {
+                    if github.restore().await.is_err() {
                         tracing::warn!(
                             "headless vault unlocked; saved GitHub connection could not be restored"
                         );
@@ -324,6 +319,10 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            vault: _,
+            devices,
+            compute,
+            desk,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -335,6 +334,9 @@ impl CompositionRoot {
             sandboxes,
             deployment_secrets,
             github_app,
+            voice,
+            github_live,
+            workflows,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -438,9 +440,7 @@ impl CompositionRoot {
                     native_listen_addr = %bound.local_address(),
                     "native pairing listening"
                 );
-                if let Some(devices) = &product.machines.devices {
-                    devices.listening(bound.local_address());
-                }
+                devices.listening(bound.local_address());
                 Some(
                     bound
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
@@ -481,7 +481,7 @@ impl CompositionRoot {
             let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
             let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
                 .map_err(|error| RunError::Runtime(error.into()))?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 PublishGatewayEndpoint::new(&publication).execute(&advertisement)
             })
             .await
@@ -505,7 +505,7 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 crate::server::listen_record::publish(&path, &record)
             })
             .await
@@ -513,24 +513,19 @@ impl CompositionRoot {
             .map_err(RunError::Serve)?;
         }
 
-        let _github_relay = product
-            .accounts
-            .github
-            .as_ref()
-            .and_then(|github| github.live.clone())
-            .and_then(|live| {
-                let sources = product
-                    .issues
-                    .as_ref()
-                    .and_then(|issues| issues.sources().cloned());
-                let linked = product
-                    .issues
-                    .as_ref()
-                    .and_then(|issues| issues.linked().cloned());
-                super::github_relay::start(&config, live, sources, linked)
-            });
+        let _github_relay = github_live.and_then(|live| {
+            let sources = product
+                .issues
+                .as_ref()
+                .and_then(|issues| issues.sources().cloned());
+            let linked = product
+                .issues
+                .as_ref()
+                .and_then(|issues| issues.linked().cloned());
+            super::github_relay::start(&config, live, sources, linked)
+        });
         let shutdown_product = product.clone();
-        let mut router = http::router(product);
+        let mut router = http::router(product).merge(preview_routes(desk.previews));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -547,7 +542,10 @@ impl CompositionRoot {
                         .and_then(|hosted| reqwest::Url::parse(hosted.issuer()).ok())
                         .map(|issuer| issuer.origin().ascii_serialization())
                     {
-                        app = app.with_identity_provider(origin);
+                        app = app.reaching(origin);
+                    }
+                    if let Some(origin) = voice.as_ref().and_then(|voice| voice.origin.clone()) {
+                        app = app.reaching(origin);
                     }
                     app = app.with_served(served.clone());
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
@@ -577,7 +575,7 @@ impl CompositionRoot {
             "nessa server listening",
         );
         if should_announce_web_sign_in(serves_window, loopback_window, &config) {
-            tokio::task::spawn_blocking(|| {
+            nessa_telemetry::blocking(|| {
                 super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
         }
@@ -592,7 +590,7 @@ impl CompositionRoot {
         // opens a session, and a server process, of its own.
         #[cfg(unix)]
         let mcp_servers = mcp.map(|mcp| {
-            tokio::spawn(mcp.relay.listen(mcp.listener));
+            tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
             // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
                 crate::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
@@ -616,10 +614,23 @@ impl CompositionRoot {
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
-        if let Some(compute) = shutdown_product.machines.compute.clone() {
+        scheduler.spawn(
+            "compute_sweep",
+            Box::pin(async move { compute.run_sweep().await }),
+        );
+        if let Some(workflows) = workflows {
+            let due = workflows.clone();
             scheduler.spawn(
-                "compute_sweep",
-                Box::pin(async move { compute.run_sweep().await }),
+                "workflow_schedules",
+                Box::pin(async move { due.keep_time().await }),
+            );
+            scheduler.spawn(
+                "workflow_runs",
+                Box::pin(async move {
+                    if let Err(problem) = workflows.go_on_with_all().await {
+                        tracing::error!(?problem, "workflow runs could not be read to go on");
+                    }
+                }),
             );
         }
         if let Some(service) = conversations.clone() {
@@ -631,12 +642,6 @@ impl CompositionRoot {
                     tracing::error!(%error, "saved thread reports could not be read to resume them");
                 }
             }));
-        }
-        if let Some(service) = conversations.clone() {
-            scheduler.spawn(
-                "artifact_listing",
-                Box::pin(async move { service.run_artifact_listing().await }),
-            );
         }
         if let Some(service) = conversations.clone() {
             scheduler.spawn("finish_deletions", Box::pin(async move {
@@ -696,11 +701,11 @@ impl CompositionRoot {
                 "helper_owed_turns",
                 Box::pin(async move { owed_turns.run_owed_helper_turns().await }),
             );
-            if let Some(voice) = shutdown_product.accounts.voice.clone() {
-                let conversations = service.clone();
+            if let Some(voice) = voice {
+                let pause = Arc::new(ServiceDecisions(service.as_ref().clone()));
                 scheduler.spawn(
                     "voice_lease_sweeper",
-                    Box::pin(async move { voice.run_lease_sweeper(conversations).await }),
+                    Box::pin(async move { voice.calls.run_lease_sweeper(pause).await }),
                 );
             }
             scheduler.spawn(
@@ -782,10 +787,6 @@ impl CompositionRoot {
         // A panic before publication leaves the report unconfirmed.
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
-        // A restart `pairing.setLinking` asked for stops the run the way a
-        // process signal does; the run then starts itself again, below.
-        // A signal stops it for good, before the restart or during its drain
-        // (`SelfRestart` owns that order).
         #[cfg(unix)]
         let asked = crate::core::self_restart::stop_or_restart(shutdown, restart.clone());
         #[cfg(not(unix))]
@@ -827,9 +828,7 @@ impl CompositionRoot {
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 // Terminals end with the gateway; that is not the person ending
                 // their programs, so the ones kept to come back stay kept.
-                if let Some(terminals) = &shutdown_product.terminals.hub {
-                    terminals.freeze();
-                }
+                desk.hub.freeze();
                 // Native peers are woken before anything else is waited on;
                 // their drain is joined last, into the same report (row S12).
                 if let Some(native) = native.as_mut() {
@@ -2631,7 +2630,7 @@ mod review_notice_shutdown_tests;
 async fn blocking(
     work: impl FnOnce() -> Result<(), RunError> + Send + 'static,
 ) -> Result<(), RunError> {
-    tokio::task::spawn_blocking(work)
+    nessa_telemetry::blocking(work)
         .await
         .map_err(|error| RunError::Runtime(error.to_string()))?
 }

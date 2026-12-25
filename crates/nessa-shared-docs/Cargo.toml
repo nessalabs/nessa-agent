@@ -1,0 +1,54 @@
+[package]
+name = "nessa-shared-docs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Documents shared outside: carrying edits between a gateway's document and its page's live room, moving content when a page goes public or private, and handing out its key"
+
+[[bin]]
+name = "nessa-move-app-content"
+path = "src/bin/move_app_content.rs"
+required-features = ["stand-in"]
+
+[features]
+# An in-memory live service that follows the contract and can fail on demand.
+stand-in = []
+
+[dependencies]
+nessa-shared-docs-core = { path = "../nessa-shared-docs-core" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-sync = { workspace = true }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-account-key = { path = "../nessa-account-key" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer" }
+nessa-auth = { path = "../nessa-auth" }
+async-trait = "0.1"
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
+ring = "=0.17.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+hex = "0.4"
+tempfile = "3"
+yrs = "0.28.2"
+nessa-account-key-core = { path = "../nessa-account-key-core" }
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
+nessa-shared-docs = { path = ".", features = ["stand-in"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+getrandom = "0.3"
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
+axum = { version = "0.8", features = ["ws"] }
+nessa-docs-core = { path = "../nessa-docs-core" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "net"] }
+
+[lints]
+workspace = true

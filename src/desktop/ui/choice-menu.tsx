@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { Fragment } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,10 +48,13 @@ export function ChoiceMenu<T extends string>({
   onChange,
   label,
   disabled,
+  busy = false,
   describedBy,
   placeholder = "Choose",
   className,
   tone,
+  align = tone === "quiet" ? "start" : "end",
+  extra,
   ...data
 }: {
   value: T | undefined
@@ -59,14 +62,19 @@ export function ChoiceMenu<T extends string>({
   onChange: (next: T) => void
   label: string
   disabled?: boolean
+  busy?: boolean
   describedBy?: string
   placeholder?: string
   className?: string
   tone?: "quiet"
+  align?: "start" | "end"
+  extra?: ReactNode
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const current = options.find((option) => option.id === value)
+  const [open, setOpen] = useState(false)
+  if (busy && open) setOpen(false)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open && !busy} onOpenChange={(next) => setOpen(next && !busy)}>
       <DropdownMenuTrigger asChild>
         <Button
           {...data}
@@ -74,7 +82,9 @@ export function ChoiceMenu<T extends string>({
           size="sm"
           className={className ? `choice-menu ${className}` : "choice-menu"}
           data-tone={tone}
+          data-align={align}
           disabled={disabled}
+          aria-disabled={busy || undefined}
           aria-label={`${label}: ${current?.label ?? placeholder}`}
           aria-describedby={describedBy}
           data-choice-trigger=""
@@ -84,7 +94,7 @@ export function ChoiceMenu<T extends string>({
           {chevron}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={tone === "quiet" ? "start" : "end"} sideOffset={6}>
+      <DropdownMenuContent align={align} sideOffset={6} className="choice-menu-list">
         <MenuRadioGroup
           value={value ?? ""}
           onValueChange={(next) => {
@@ -113,6 +123,7 @@ export function ChoiceMenu<T extends string>({
             )
           })}
         </MenuRadioGroup>
+        {extra}
       </DropdownMenuContent>
     </DropdownMenu>
   )

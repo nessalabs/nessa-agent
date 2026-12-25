@@ -1,10 +1,8 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use super::super::budgets::tests::{call, holding, ledger, spend, NOW};
-use super::super::groups::tests::{code, registry, session};
-use super::super::state::ProductRouteState;
-use super::{page, summarize, Counts, Sources, UsageRoutes};
+use super::budgets::{call, holding, ledger, spend, NOW};
+use super::groups::{code, registry, session};
+use super::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_agent_launch::spec::EgressProvider;
@@ -13,15 +11,16 @@ use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, Princi
 use nessa_conversation::application::{
     ConversationCreations, ConversationError, ConversationFuture, CreationCount,
 };
-use nessa_issues::application::{IssueActivity, IssueStore, NewIssue, Opening};
+use nessa_gateway_machines::{UsageSummaryArea, WorkedOn};
+use nessa_issues::application::{IssueStore, NewIssue, Opening};
 use nessa_issues::domain::{
     Actor, Description, Entry, EntryId, EntryKind, Issue, IssueEvent, IssueId, IssueNumber, Labels,
     PersonMove, Priority, ProjectId, Status, Tally, ThreadId, Title,
 };
 use nessa_issues::infrastructure::LocalIssueStore;
 use nessa_model_egress::application::{
-    DayRecorded, EgressStoreError, PayerDays, ProviderDays, UsageGrouping, UsageQuery, UsageTotal,
-    UsageTotals, UsageWindow,
+    DayRecorded, EgressStoreError, PayerDays, ProviderDays, UsageGrouping, UsageQuery, UsageTotals,
+    UsageWindow,
 };
 use nessa_model_egress::domain::{CostMicros, UtcDay};
 use nessa_model_egress::infrastructure::Ledger;
@@ -155,6 +154,7 @@ async fn opened(store: &LocalIssueStore, owner: &Owner, by: Actor) -> IssueId {
                     kind: EntryKind::Event(opened),
                 },
                 only_if: Opening::InNessaProject,
+                asked: None,
             },
         )
         .await
@@ -191,12 +191,18 @@ async fn closed(store: &LocalIssueStore, owner: &Owner, id: &IssueId, by: Actor)
 }
 
 struct Fixture {
+    bare: ProductRouteState,
     state: ProductRouteState,
     session: AuthenticatedSession,
     ledger: Ledger,
     payers: Arc<Mutex<Vec<PayerDays>>>,
     issues: Arc<LocalIssueStore>,
     _directory: tempfile::TempDir,
+}
+
+pub(crate) fn summing(state: ProductRouteState, worked_on: Option<WorkedOn>) -> ProductRouteState {
+    let groups = state.accounts.groups.clone();
+    state.with_areas(UsageSummaryArea { worked_on, groups }.routes())
 }
 
 async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture {
@@ -208,15 +214,18 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
     let private = directory.path().join("issues");
     nessa_local_storage::create_directory(&private).unwrap();
     let issues = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
-    let state = state.with_usage(Arc::new(UsageRoutes {
+    let bare = state.clone();
+    let worked_on = WorkedOn {
         usage: Arc::new(Reconciling {
             ledger: ledger.clone(),
             payers: payers.clone(),
         }),
         issues: issues.clone(),
         conversations: Arc::new(Creations(creations)),
-    }));
+    };
+    let state = summing(state, Some(worked_on));
     Fixture {
+        bare,
         state,
         session,
         ledger,
@@ -227,14 +236,14 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
 }
 
 async fn summary(fixture: &Fixture, params: Value) -> Result<Value, (String, Option<Value>)> {
-    call(&fixture.state, &fixture.session, "usage.summary", params).await
+    call(&fixture.state, &fixture.session, "usage.getSummary", params).await
 }
 
 fn row(subject: Value, counts: [u64; 7]) -> Value {
     let [cost, requests, turns, active, chats, created, closed] = counts;
     json!({
         "subject": subject, "costMicros": cost, "requests": requests, "turns": turns,
-        "chatsActive": active, "chatsCreated": chats, "issuesCreated": created,
+        "sessionsActive": active, "sessionsCreated": chats, "issuesCreated": created,
         "issuesClosed": closed,
     })
 }
@@ -315,10 +324,10 @@ async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
     );
     assert_eq!(people["total"], whole);
 
-    let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
+    let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let within = summary(
         &fixture,
         json!({"from": DAY, "to": NEXT_DAY, "by": "person", "teamId": root}),
@@ -338,7 +347,7 @@ async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
 
     let paged = summary(
         &fixture,
-        json!({"from": DAY, "to": NEXT_DAY, "by": "person", "cursor": "bob"}),
+        json!({"from": DAY, "to": NEXT_DAY, "by": "person", "after": "bob"}),
     )
     .await
     .unwrap();
@@ -349,16 +358,16 @@ async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
 #[tokio::test]
 async fn spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
-    let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
+    let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let revision = listed["revision"].as_u64().unwrap();
     let made = call(
         &fixture.state,
         &fixture.session,
-        "group.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        "groups.create",
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -401,15 +410,15 @@ async fn spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
 #[tokio::test]
 async fn spec_usesum_005_unattributed_cost_and_the_day_reconciled_through() {
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
-    let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
+    let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let made = call(
         &fixture.state,
         &fixture.session,
-        "group.create",
-        json!({"revision": listed["revision"], "parentId": root, "name": "Design"}),
+        "groups.create",
+        json!({"ifRevision": listed["revision"], "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -505,11 +514,11 @@ async fn spec_usesum_002_a_window_is_whole_utc_days_at_most_366() {
             "invalid_request",
         ),
         (
-            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "cursor": ""}),
+            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "after": ""}),
             "invalid_request",
         ),
         (
-            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "cursor": "c".repeat(513)}),
+            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "after": "c".repeat(513)}),
             "invalid_request",
         ),
         (
@@ -545,7 +554,7 @@ async fn spec_usesum_003_member_refused() {
     let fixture = fixture(MembershipRole::Member, Vec::new()).await;
     assert_eq!(
         code(summary(&fixture, json!({"from": DAY, "to": NEXT_DAY, "by": "team"})).await),
-        "forbidden"
+        "not_allowed"
     );
 }
 
@@ -553,17 +562,18 @@ async fn spec_usesum_003_member_refused() {
 async fn without_its_stores_the_summary_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let state = summing(state, None);
     assert_eq!(
         code(
             call(
                 &state,
                 &session,
-                "usage.summary",
+                "usage.getSummary",
                 json!({"from": DAY, "to": NEXT_DAY, "by": "team"})
             )
             .await
         ),
-        "budget_store_unavailable"
+        "unavailable"
     );
 }
 
@@ -572,182 +582,21 @@ async fn a_source_that_cannot_be_read_answers_unavailable() {
     let window = json!({"from": DAY, "to": NEXT_DAY, "by": "person"});
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
     for routes in [
-        UsageRoutes {
+        WorkedOn {
             usage: Arc::new(NoLedger),
             issues: fixture.issues.clone(),
             conversations: Arc::new(Creations(Vec::new())),
         },
-        UsageRoutes {
+        WorkedOn {
             usage: Arc::new(fixture.ledger.clone()),
             issues: fixture.issues.clone(),
             conversations: Arc::new(NoCreations),
         },
     ] {
-        let state = fixture.state.clone().with_usage(Arc::new(routes));
+        let state = summing(fixture.bare.clone(), Some(routes));
         assert_eq!(
-            code(call(&state, &fixture.session, "usage.summary", window.clone()).await),
-            "budget_store_unavailable"
+            code(call(&state, &fixture.session, "usage.getSummary", window.clone()).await),
+            "unavailable"
         );
-    }
-}
-
-fn spent(key: &str, cost: i64) -> UsageTotal {
-    UsageTotal {
-        key: key.into(),
-        cost: CostMicros::new(cost).unwrap(),
-        requests: 1,
-        turns: 1,
-        conversations: 1,
-    }
-}
-
-fn worked(owner: &Owner, actor: Actor, created: u32, closed: u32) -> IssueActivity {
-    IssueActivity {
-        owner: owner.clone(),
-        actor,
-        created,
-        closed,
-    }
-}
-
-#[test]
-fn spec_usesum_004_every_count_lands_once_and_pages_split_the_rows() {
-    let (red, blue, mine) = (team("grp_red"), team("grp_blue"), own("alice"));
-    let alice = || Actor::Person(person("alice"));
-    let agent = || Actor::Thread(ThreadId::new("t1").unwrap());
-    let creations = [
-        made(&red, "alice", 1),
-        made(&red, "bob", 2),
-        made(&blue, "alice", 4),
-        made(&mine, "alice", 8),
-    ];
-    let activity = [
-        worked(&red, alice(), 1, 16),
-        worked(&red, agent(), 2, 32),
-        worked(&blue, Actor::Person(person("bob")), 4, 64),
-        worked(&mine, alice(), 8, 128),
-    ];
-    let groupings = [
-        UsageGrouping::Organization,
-        UsageGrouping::Team,
-        UsageGrouping::Person { team: None },
-        UsageGrouping::Person {
-            team: Some("grp_red".into()),
-        },
-    ];
-    for mask in 0u32..256 {
-        let picked = |at: u32| mask & (1 << at) != 0;
-        let chosen_creations: Vec<_> = (0..4)
-            .filter(|at| picked(*at))
-            .map(|at| creations[at as usize].clone())
-            .collect();
-        let chosen_activity: Vec<_> = (0..4)
-            .filter(|at| picked(at + 4))
-            .map(|at| activity[at as usize].clone())
-            .collect();
-        for by in &groupings {
-            let in_scope = |owner: &Owner| match by {
-                UsageGrouping::Person { team: Some(team) } => {
-                    *owner.subject() == OwnerRef::parse("group", team).unwrap()
-                }
-                _ => true,
-            };
-            let ledger_rows = match by {
-                UsageGrouping::Organization => vec![spent(ORGANIZATION, 9)],
-                UsageGrouping::Team => vec![spent("grp_green", 4), spent("grp_red", 5)],
-                UsageGrouping::Person { .. } => vec![spent("alice", 2), spent("zed", 7)],
-            };
-            let sources = Sources {
-                rows: ledger_rows.clone(),
-                total: spent("", 9),
-                activity: chosen_activity.clone(),
-                creations: chosen_creations.clone(),
-            };
-            let summary = summarize(ORGANIZATION, None, by, &sources);
-            let rooted = summarize(ORGANIZATION, Some("grp_red"), by, &sources);
-            assert_eq!(rooted.total, summary.total);
-            let mut kept = summary.rows.clone();
-            if *by == UsageGrouping::Team {
-                kept.remove("grp_red");
-            }
-            assert_eq!(rooted.rows, kept, "{by:?} {mask}");
-            let chats: u64 = chosen_creations
-                .iter()
-                .filter(|each| in_scope(&each.owner))
-                .map(|each| u64::from(each.count))
-                .sum();
-            let (created, closed) = chosen_activity
-                .iter()
-                .filter(|each| in_scope(&each.owner))
-                .fold((0, 0), |(created, closed), each| {
-                    (
-                        created + u64::from(each.created),
-                        closed + u64::from(each.closed),
-                    )
-                });
-            assert_eq!(
-                (
-                    summary.total.chats_created,
-                    summary.total.issues_created,
-                    summary.total.issues_closed
-                ),
-                (chats, created, closed),
-                "{by:?} {mask}"
-            );
-            assert_eq!(summary.total.cost, 9);
-            let sum = |pick: fn(&Counts) -> u64| summary.rows.values().map(pick).sum::<u64>();
-            let row_chats = sum(|row| row.chats_created);
-            let row_closed = sum(|row| row.issues_closed);
-            match by {
-                UsageGrouping::Organization => {
-                    assert_eq!(summary.rows.len(), 1);
-                    assert_eq!(summary.rows[ORGANIZATION], summary.total);
-                }
-                UsageGrouping::Team => {
-                    let grouped: u64 = chosen_creations
-                        .iter()
-                        .filter(|each| matches!(each.owner.subject(), OwnerRef::Group(_)))
-                        .map(|each| u64::from(each.count))
-                        .sum();
-                    assert_eq!(row_chats, grouped);
-                    assert!(!summary.rows.contains_key("alice"));
-                }
-                UsageGrouping::Person { .. } => {
-                    assert_eq!(row_chats, chats);
-                    let by_people: u64 = chosen_activity
-                        .iter()
-                        .filter(|each| {
-                            in_scope(&each.owner) && matches!(each.actor, Actor::Person(_))
-                        })
-                        .map(|each| u64::from(each.closed))
-                        .sum();
-                    assert_eq!(row_closed, by_people);
-                    assert!(!summary.rows.contains_key("t1"));
-                }
-            }
-            assert_eq!(
-                sum(|row| row.cost),
-                ledger_rows
-                    .iter()
-                    .map(|row| row.cost.get() as u64)
-                    .sum::<u64>()
-            );
-            for size in 1..=summary.rows.len() + 1 {
-                let mut seen = BTreeMap::new();
-                let mut cursor: Option<String> = None;
-                loop {
-                    let (found, next) = page(&summary.rows, cursor.as_deref(), size);
-                    assert!(found.len() <= size);
-                    for (key, counts) in found {
-                        assert!(seen.insert(key.clone(), counts.clone()).is_none());
-                    }
-                    match next {
-                        Some(next) => cursor = Some(next),
-                        None => break,
-                    }
-                }
-                assert_eq!(seen, summary.rows, "{by:?} {mask} pages of {size}");
-            }
-        }
     }
 }

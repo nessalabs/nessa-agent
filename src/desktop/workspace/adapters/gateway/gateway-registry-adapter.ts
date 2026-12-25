@@ -23,16 +23,18 @@
  * - Calls `source.dispose()` and closes sockets on `remove()`, re-pair
  *   `add()`, and `dispose()` (G11, B3).
  */
+import { CloudBoxRefused, namingRefusals } from "./cloud-box-refused"
 import { hostedTokensOf } from "./hosted-credential"
 import {
-  NessaClient,
+  CallFailed,
+  refusalCode,
   NessaConnectionClosedError,
   NessaGatewayIdentityError,
-  type ArtifactChanged,
-  type AttachmentApi,
+  type ClientFiles,
   type ConnectionState,
-  type NessaClient as NessaClientType,
-} from "@nessa/client"
+  connectWindow,
+  type WindowClient,
+} from "@nessa/client/internal"
 import { isSignedOut } from "../../../../session"
 import {
   LOCAL_GATEWAY_ID,
@@ -83,6 +85,13 @@ import {
   type GatewayEntryStep,
 } from "../../model/gateway-entry"
 
+import {
+  cloudBoxRefusalIsFinal,
+  cloudBoxRefusalWords,
+  type CloudBox,
+  type CloudBoxListing,
+} from "../../model/cloud-box"
+
 export {
   CLOUD_BOX_AUTO_WAKES,
   CLOUD_BOX_FIND_INTERVAL_MS,
@@ -91,8 +100,8 @@ export {
 
 export type RemoteClient = GatewayClient &
   TerminalClient & {
-    readonly previews?: NessaClientType["previews"]
-    readonly attachments: AttachmentApi
+    readonly window: Pick<WindowClient["window"], "openPreview">
+    readonly files: ClientFiles
     readonly productSession?: { readonly gatewayId: string }
     readonly connectionState?: ConnectionState
     onConnectionStateChange?(listener: (state: ConnectionState) => void): () => void
@@ -112,21 +121,20 @@ export type RemoteClientConnector = (params: {
   readonly loadCredential?: () => string | undefined
 }) => Promise<RemoteClient>
 
+export interface FoundCloudBox {
+  readonly boxId: string
+  readonly name: string
+  readonly cloud: CloudKind
+  readonly url: string
+  readonly credential: string
+}
+
 /** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
 export interface CloudBoxesLifecyclePort {
-  /**
-   * The person's box of `cloud`, as the Mac's gateway holds it: the one it
-   * already has, resumed, or a new one when it has none (`cloud.boxes.ensure`).
-   * Asked again, it is the same box. Rejects with an error whose `refusal`
-   * names a gateway refusal code, or none for a transport failure or a timeout.
-   */
-  ensure(cloud: CloudKind): Promise<{
-    readonly boxId: string
-    readonly name: string
-    readonly cloud: "boat" | "agent37"
-    readonly url: string
-    readonly credential: string
-  }>
+  ensure(cloud: CloudKind): Promise<FoundCloudBox>
+  tryAgain(box: CloudBox): Promise<FoundCloudBox>
+  list(): Promise<CloudBoxListing>
+  takeOffTheList(boxId: string): Promise<void>
   wake(boxId: string): Promise<{ readonly url: string }>
   /**
    * The box's state as the gateway that made it last recorded it. `undefined`
@@ -155,12 +163,10 @@ export interface GatewayRegistryOptions {
   readonly newId?: () => string
   /** Attachment byte reader + digest for remote conversations (Codex P2). */
   readonly imageBytes?: ImageBytes
-  readonly onArtifactChanged?: (gatewayId: string, change: ArtifactChanged) => void
-  /** Injectable connector seam for tests; defaults to `NessaClient.connect`. */
+  readonly connect?: typeof connectWindow
   readonly connectRemote?: RemoteClientConnector
   /** Optional wake provider seam for sleeping Cloud VM gateways (Phase 3). */
   readonly wakeGateway?: (gatewayId: string) => Promise<void>
-  /** Optional Cloud Box orchestration port backed by `cloud.boxes.*` (#1420). */
   readonly cloudBoxes?: CloudBoxesLifecyclePort
 }
 
@@ -191,7 +197,10 @@ interface ManagedRemoteEntry {
   flight: Flight | null
 }
 
-function defaultConnectRemote(now: () => number): RemoteClientConnector {
+function defaultConnectRemote(
+  now: () => number,
+  connect: typeof connectWindow = connectWindow,
+): RemoteClientConnector {
   return (params) => {
     const options = {
       url: params.url,
@@ -209,7 +218,7 @@ function defaultConnectRemote(now: () => number): RemoteClientConnector {
             save: (credential) => params.saveCredential?.(credential),
           }) as unknown as Promise<RemoteClient>,
       )
-    return NessaClient.connect({
+    return connect({
       ...options,
       auth: { credential: params.credential },
     }) as unknown as Promise<RemoteClient>
@@ -227,24 +236,6 @@ export const CLOUD_BOX_ANSWER_TIMEOUT_MS = 300_000
 /** How long a lookup may stay out before it counts as failed. */
 export const CLOUD_BOX_LOOKUP_TIMEOUT_MS = 60_000
 
-/** Gateway refusals that asking again with the same box id cannot change. */
-const FINAL_CLOUD_BOX_REFUSALS: ReadonlySet<string> = new Set([
-  "invalid_request",
-  "vault_locked",
-  "cloud_not_configured",
-  "cloud_box_already_exists",
-  "cloud_box_not_active",
-  "cloud_box_admission_refused",
-])
-
-function isFinalCloudBoxRefusal(error: unknown): boolean {
-  const refusal =
-    typeof error === "object" && error !== null && "refusal" in error
-      ? (error as { refusal?: unknown }).refusal
-      : undefined
-  return typeof refusal === "string" && FINAL_CLOUD_BOX_REFUSALS.has(refusal)
-}
-
 function isAuthError(error: unknown): boolean {
   return isSignedOut(error)
 }
@@ -253,24 +244,17 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message !== "" ? error.message : fallback
 }
 
-/** Refusals a person can act on, in their words, as the row says them. */
-const REFUSAL_WORDS: Readonly<Record<string, string>> = {
-  cloud_box_active_work:
-    "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
-  cloud_box_stopping: "Still going to sleep. Try again in a minute.",
-  cloud_box_in_use:
-    "A project starts its new chats here. Switch it to This Mac in its Where it runs first.",
+const cloudCallFailed = (error: unknown): boolean =>
+  refusalCode(error) !== undefined || error instanceof CallFailed
+
+function callWords(error: unknown, fallback: string): string {
+  return cloudCallFailed(error) && !(error instanceof CloudBoxRefused)
+    ? fallback
+    : messageOf(error, fallback)
 }
 
 function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {
-  const refusal =
-    typeof error === "object" && error !== null && "refusal" in error
-      ? (error as { refusal?: unknown }).refusal
-      : undefined
-  return (
-    (typeof refusal === "string" && REFUSAL_WORDS[refusal]) ||
-    messageOf(error, FAILED[kind])
-  )
+  return cloudBoxRefusalWords(error) ?? callWords(error, FAILED[kind])
 }
 
 const CREDENTIALS_REJECTED = "Credentials were rejected — re-pair this gateway."
@@ -305,11 +289,15 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   syncSshHosts(hosts: readonly SshGatewayInput[]): void
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
-  remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
+  remoteFiles(gatewayId: string): Promise<ClientFiles>
   /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
   /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
   organizations(): readonly GatewaySnapshot[]
+  followSource(
+    gatewayId: string,
+    attach: (source: GatewaySource<RemoteClient>) => () => void,
+  ): () => void
   onTopologyChange(listener: () => void): () => void
   localIdentity(): Promise<string | undefined>
 }
@@ -320,7 +308,9 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
 export function createGatewayRegistry(
   options: GatewayRegistryOptions,
 ): DesktopGatewayRegistry {
-  const connectRemote = options.connectRemote ?? defaultConnectRemote(options.now)
+  const cloudBoxes = options.cloudBoxes && namingRefusals(options.cloudBoxes)
+  const connectRemote =
+    options.connectRemote ?? defaultConnectRemote(options.now, options.connect)
   const credentialStore = options.credentialStore ?? inMemoryGatewayCredentialStore()
   const newId = options.newId ?? (() => crypto.randomUUID())
   const listeners = new Set<(gateways: readonly GatewaySnapshot[]) => void>()
@@ -428,7 +418,7 @@ export function createGatewayRegistry(
   }
 
   function abilitiesOf(entry: ManagedRemoteEntry): GatewayEntryAbilities {
-    const canFind = Boolean(entry.record.cloudBox?.boxId && options.cloudBoxes)
+    const canFind = Boolean(entry.record.cloudBox?.boxId && cloudBoxes)
     return { canFind, canWake: canFind || Boolean(options.wakeGateway) }
   }
 
@@ -551,7 +541,15 @@ export function createGatewayRegistry(
     const ours = () => !flight.done && live(entry)
     void perform(entry, kind, ours).then(
       (event) => finish(event),
-      (error: unknown) => finish(failed(kind, failureWords(error, kind)), error),
+      (error: unknown) => {
+        const words = failureWords(error, kind)
+        finish(
+          failed(kind, words),
+          cloudCallFailed(error)
+            ? new GatewayRegistryError("said-on-row", words, { cause: error })
+            : error,
+        )
+      },
     )
   }
 
@@ -582,7 +580,6 @@ export function createGatewayRegistry(
    */
   function lookup(entry: ManagedRemoteEntry, ticket: number): void {
     const boxId = entry.record.cloudBox?.boxId
-    const cloudBoxes = options.cloudBoxes
     if (!boxId || !cloudBoxes) return
     let done = false
     let stopDeadline = () => {}
@@ -602,7 +599,7 @@ export function createGatewayRegistry(
     )
     void cloudBoxes.state(boxId).then(
       (state) => finish({ kind: "lookupAnswered", ticket, state }),
-      (error: unknown) => finish(failedWith(messageOf(error, "no answer"))),
+      (error: unknown) => finish(failedWith(callWords(error, "no answer"))),
     )
   }
 
@@ -617,7 +614,6 @@ export function createGatewayRegistry(
   ): Promise<GatewayEntryEvent | null> {
     const gatewayId = entry.record.gatewayId
     const boxId = entry.record.cloudBox?.boxId
-    const cloudBoxes = options.cloudBoxes
     switch (kind) {
       case "wake":
         if (boxId && cloudBoxes) {
@@ -729,7 +725,7 @@ export function createGatewayRegistry(
           if (isAuthError(state.error) && !refreshable) {
             say({ kind: "authRefused", mount: version, detail: CREDENTIALS_REJECTED })
           } else if (state.error instanceof NessaGatewayIdentityError) {
-            say({ kind: "wrongGateway", mount: version, detail: state.error.message })
+            say({ kind: "wrong_gateway", mount: version, detail: state.error.message })
           } else {
             say({
               kind: "lost",
@@ -771,7 +767,7 @@ export function createGatewayRegistry(
         })
       } catch (error) {
         if (error instanceof NessaGatewayIdentityError) {
-          say({ kind: "wrongGateway", mount: version, detail: error.message })
+          say({ kind: "wrong_gateway", mount: version, detail: error.message })
           throw new GatewayRegistryError("connect-failed", error.message)
         }
         if (isAuthError(error)) {
@@ -797,7 +793,7 @@ export function createGatewayRegistry(
           // Ignore close failure on rejected identity.
         }
         const error = new NessaGatewayIdentityError()
-        say({ kind: "wrongGateway", mount: version, detail: error.message })
+        say({ kind: "wrong_gateway", mount: version, detail: error.message })
         throw new GatewayRegistryError("connect-failed", error.message)
       }
       bindClientState(client)
@@ -809,8 +805,6 @@ export function createGatewayRegistry(
       connect,
       clock: { now: options.now, after: options.after },
       imageBytes: options.imageBytes,
-      onArtifactChanged: (change) =>
-        options.onArtifactChanged?.(entry.record.gatewayId, change),
     })
     const mount: Mount = {
       version,
@@ -821,7 +815,7 @@ export function createGatewayRegistry(
         newId,
       }),
       channels: channelGateway({
-        connected: () => source.connected() as unknown as Promise<NessaClientType>,
+        connected: async () => (await source.connected()) as unknown as WindowClient,
         agents: () => source.agents(),
       }),
       client: null,
@@ -1098,9 +1092,9 @@ export function createGatewayRegistry(
       return flightOf(entry, dispatch(entry, { kind: "pressWake" }))
     },
 
-    ...(options.cloudBoxes
+    ...(cloudBoxes
       ? (() => {
-          const cloudBoxes = options.cloudBoxes
+          const lifecycle = cloudBoxes
           // One enrollment per cloud: a second project switching while the
           // first is still finding the box waits for that one, as a second
           // Wake press does. Two would each add the box, and the second add
@@ -1108,12 +1102,38 @@ export function createGatewayRegistry(
           const enrolling = new Map<CloudKind, Promise<GatewaySnapshot>>()
           const ensureCloudBox = (cloud: CloudKind): Promise<GatewaySnapshot> => {
             const flying = enrolling.get(cloud)
-            if (flying) return flying
-            const flight = enroll(cloud).finally(() => {
+            return flying ?? enrollment(cloud, () => enroll(cloud))
+          }
+          function enrollment(
+            cloud: CloudKind,
+            run: () => Promise<GatewaySnapshot>,
+          ): Promise<GatewaySnapshot> {
+            const before = enrolling.get(cloud)
+            const flight = (before ? before.then(run, run) : run()).finally(() => {
               if (enrolling.get(cloud) === flight) enrolling.delete(cloud)
             })
             enrolling.set(cloud, flight)
             return flight
+          }
+          const works = (entry: ManagedRemoteEntry) =>
+            live(entry) &&
+            entry.machine.phase !== "gone" &&
+            gatewayEntryView(entry.machine).status !== "auth-refused"
+          const added = async (found: FoundCloudBox) => {
+            const snapshot = await registry.add({
+              label: found.name,
+              url: found.url,
+              credential: found.credential,
+              cloudBox: { boxId: found.boxId, cloud: found.cloud },
+            })
+            for (const entry of [...remotes.values()])
+              if (
+                entry.record.cloudBox?.boxId === found.boxId &&
+                entry.record.gatewayId !== snapshot.gatewayId &&
+                !gatewayEntryHeld(entry.machine)
+              )
+                forget(entry)
+            return snapshot
           }
           async function enroll(cloud: CloudKind): Promise<GatewaySnapshot> {
             if (registryDisposed) {
@@ -1122,30 +1142,24 @@ export function createGatewayRegistry(
             // An entry the window already has is the box: enrolling it
             // again would replace its connection and cut what works there.
             const held = [...remotes.values()].find(
-              (entry) => !entry.disposed && entry.record.cloudBox?.cloud === cloud,
+              (entry) => entry.record.cloudBox?.cloud === cloud && works(entry),
             )
-            if (held && gatewayEntryView(held.machine).status !== "auth-refused")
-              return snapshotOf(held)
+            if (held) return snapshotOf(held)
             // Nothing here deletes a box: it is the person's, and other
             // projects may run on it. A failure is finished by asking again.
             let lastError: unknown
             for (let attempt = 0; attempt < CLOUD_BOX_ENSURE_ATTEMPTS; attempt++) {
               if (registryDisposed) break
-              let found: Awaited<ReturnType<CloudBoxesLifecyclePort["ensure"]>>
+              let found: FoundCloudBox
               try {
-                found = await cloudBoxes.ensure(cloud)
+                found = await lifecycle.ensure(cloud)
               } catch (error) {
-                if (isFinalCloudBoxRefusal(error)) throw error
+                if (cloudBoxRefusalIsFinal(error)) throw error
                 lastError = error
                 continue
               }
               try {
-                return await registry.add({
-                  label: found.name,
-                  url: found.url,
-                  credential: found.credential,
-                  cloudBox: { boxId: found.boxId, cloud: found.cloud },
-                })
+                return await added(found)
               } catch (enrollError) {
                 lastError = enrollError
               }
@@ -1154,6 +1168,22 @@ export function createGatewayRegistry(
           }
           return {
             ensureCloudBox,
+
+            cloudBoxes: {
+              list: () => cloudBoxes.list(),
+              tryAgain: async (box: CloudBox) => {
+                await enrollment(box.cloud, async () => {
+                  const held = [...remotes.values()].find(
+                    (entry) =>
+                      entry.record.cloudBox?.boxId === box.boxId &&
+                      gatewayEntryView(entry.machine).status === "connected",
+                  )
+                  return held ? snapshotOf(held) : added(await cloudBoxes.tryAgain(box))
+                })
+              },
+              delete: (boxId: string) => cloudBoxes.delete(boxId),
+              takeOffTheList: (boxId: string) => cloudBoxes.takeOffTheList(boxId),
+            },
 
             async sleepCloudBox(gatewayId: string): Promise<void> {
               const entry = remotes.get(gatewayId)
@@ -1206,14 +1236,17 @@ export function createGatewayRegistry(
       const mount = entry.mount
       const endpoint = entry.record.url
       const client = await mount.source.connected()
-      if (entry.mount !== mount || entry.disposed || !client.previews)
+      if (entry.mount !== mount || entry.disposed)
         throw new GatewayRegistryError("offline")
-      const ticket = await client.previews.open(conversationId, port)
+      const { ticket } = (await client.window.openPreview({
+        sessionId: conversationId,
+        port,
+      })) as { ticket: string }
       if (entry.mount !== mount || entry.disposed || entry.record.url !== endpoint)
         throw new GatewayRegistryError("offline")
       return { endpoint, ticket }
     },
-    async remoteAttachmentApi(gatewayId) {
+    async remoteFiles(gatewayId) {
       const entry = remotes.get(gatewayId)
       const serving = (it: ManagedRemoteEntry) =>
         !it.disposed && gatewayEntryView(it.machine).status === "connected"
@@ -1224,7 +1257,7 @@ export function createGatewayRegistry(
       if (!serving(entry)) {
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
-      return client.attachments
+      return client.files
     },
 
     async remoteClient(gatewayId) {
@@ -1233,6 +1266,24 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
       return entry.mount.source.connected()
+    },
+
+    followSource(gatewayId, attach) {
+      let held: GatewaySource<RemoteClient> | undefined
+      let detach: () => void = () => undefined
+      const follow = () => {
+        const next = remotes.get(gatewayId)?.mount.source
+        if (next === held) return
+        detach()
+        held = next
+        detach = next ? attach(next) : () => undefined
+      }
+      follow()
+      topologyListeners.add(follow)
+      return () => {
+        topologyListeners.delete(follow)
+        detach()
+      }
     },
 
     onTopologyChange(listener: () => void) {

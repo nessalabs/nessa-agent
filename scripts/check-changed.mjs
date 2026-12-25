@@ -31,6 +31,8 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { inertPath } from "./documentation-only.mjs"
+import { productAreas } from "./product-protocol/areas.mjs"
+import { SDK_CRATES } from "./sdk-crates.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
 const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
@@ -79,8 +81,28 @@ const GROUPS = [
     prefixes: [
       "crates/nessa-server/",
       "crates/nessa-gateway/",
+      "crates/nessa-gateway-frame-core/",
+      "crates/nessa-gateway-frame/",
+      "crates/nessa-gateway-cloud/",
+      "crates/nessa-gateway-people/",
+      "crates/nessa-gateway-machines/",
+      "crates/nessa-gateway-sessions/",
+      "crates/nessa-gateway-work/",
+      "crates/nessa-gateway-desk/",
+      "crates/nessa-gateway-follows/",
+      "crates/nessa-github/",
+      "crates/nessa-github-access/",
+      "crates/nessa-github-https/",
+      "crates/nessa-github-provider/",
+      "crates/nessa-keychain/",
       "crates/nessa-conversation/",
+      "crates/nessa-conversation-local/",
+      "crates/nessa-conversation-stores/",
       "crates/nessa-protocol/",
+      "crates/nessa-product-values/",
+      "crates/nessa-product-codecs/",
+      ...productAreas.map((area) => `crates/nessa-contract-${area}/`),
+      "crates/nessa-session-view/",
       "crates/nessa-projection/",
       "crates/nessa-types/",
       "crates/nessa-client-core/",
@@ -92,7 +114,10 @@ const GROUPS = [
     prefixes: ["crates/nessa-local-storage/", "crates/nessa-auth/"],
     commands: ["auth:fmt:check", "auth:clippy", "auth:test"],
   },
-  { prefixes: ["crates/nessa-sdk/"], commands: ["sdk:check"] },
+  {
+    prefixes: SDK_CRATES.map((name) => `crates/${name}/`),
+    commands: ["sdk:check"],
+  },
   { prefixes: ["crates/nessa-mcp/"], commands: ["mcp:check"] },
   { prefixes: ["crates/nessa-local-database/"], commands: ["database:check"] },
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },
@@ -181,16 +206,25 @@ export function plan(paths, { git = false } = {}) {
   }
 }
 
+const BUILD_BRANCHES = "refs/remotes/origin/build"
+
 export function gitBase(git) {
-  const bases = ["origin/main", "main"]
-  for (const candidate of bases) {
-    const found = git(["merge-base", "HEAD", candidate])?.trim()
-    if (found) return found
-  }
-  return null
+  const mergeBase = (branch) => git(["merge-base", "HEAD", branch])?.trim() || null
+  const onBuildBranch = git(["symbolic-ref", "HEAD"])?.startsWith("refs/heads/build/")
+  const builds = onBuildBranch
+    ? ""
+    : (git(["for-each-ref", "--format=%(refname)", BUILD_BRANCHES]) ?? "")
+  const own = (base) => Number(git(["rev-list", "--count", `${base}..HEAD`]) ?? Infinity)
+  const bases = [
+    mergeBase("origin/main") ?? mergeBase("main"),
+    ...builds.split("\n").filter(Boolean).map(mergeBase),
+  ].filter((base) => base !== null)
+  return bases.reduce(
+    (nearest, base) => (nearest !== null && own(nearest) <= own(base) ? nearest : base),
+    null,
+  )
 }
 
-/** Working tree against merge-base with origin/main, plus untracked files. */
 export function changedPaths(git, base = gitBase(git)) {
   if (!base) return []
   const diff = git(["diff", "--name-only", "--no-renames", "-z", base])

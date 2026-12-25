@@ -66,7 +66,7 @@ async function storeWith(
     ...listed[at]!,
     gatewayId: "local",
     notes: "Answer in short sentences.",
-    place: { version: 0, homeBox: null, twins: [] },
+    place: { revision: 0, homeBox: null, twins: [] },
     agents: runs,
     ...(startsOn ? { defaults: { model: startsOn, access: "ask" as const } } : {}),
   }
@@ -109,7 +109,7 @@ async function storeWith(
     setHome: wrap(
       vi.fn(async (_id, version, home) => {
         const place: ChannelPlace = {
-          version: version + 1,
+          revision: version + 1,
           homeBox: home?.box ?? null,
           twins: home
             ? [{ box: home.box, channel: home.channel }]

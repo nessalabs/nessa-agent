@@ -5,13 +5,16 @@
 //! A configuration file replaces a field or it does not; it never invents a
 //! second default. Fixed limits (a socket's record slot, the request frame)
 //! stay with their owners and are not fields here.
-use crate::conversation::infrastructure::READ_WORK_BUDGET;
+use crate::conversation::application::READ_WORK_BUDGET;
 use crate::timer::clock;
+use nessa_product_values::limits::MAX_CONNECTION_CONTROLS;
 use std::time::Duration;
 
 /// The most permits one semaphore is built with. Above this, `Semaphore::new`
 /// panics; the value object refuses the count first.
 const MAX_ADMISSION: u64 = 65_536;
+
+pub(crate) const EVENT_SLOTS: usize = 2;
 
 /// The numbers a configuration file stated, before they are checked.
 #[derive(Clone, Copy, Debug)]
@@ -142,7 +145,7 @@ impl Default for OperationalLimits {
             upload_begins: 16,
             deletions: 8,
             ordinary_slots: 16,
-            control_slots: 4,
+            control_slots: MAX_CONNECTION_CONTROLS,
             app_calls_per_socket: 4,
             // Each live conversation holds an agent process and its pipes, so
             // a machine's open-file limit can run out first; nothing lowers
@@ -239,10 +242,8 @@ impl OperationalLimits {
     pub fn app_calls_per_mount(self) -> usize {
         self.app_calls_per_socket - 1
     }
-    /// Room for every ordinary slot's response and every app call's, which
-    /// share the ordinary lane.
     pub fn ordinary_lane(self) -> usize {
-        self.ordinary_slots + self.app_calls_per_socket
+        self.ordinary_slots + self.app_calls_per_socket + EVENT_SLOTS
     }
     /// The control lane holds one frame per control slot.
     pub fn control_lane(self) -> usize {
@@ -333,7 +334,7 @@ mod tests {
         assert_eq!(limits.control_slots(), 4);
         assert_eq!(limits.app_calls_per_socket(), 4);
         assert_eq!(limits.app_calls_per_mount(), 3);
-        assert_eq!(limits.ordinary_lane(), 20);
+        assert_eq!(limits.ordinary_lane(), 22);
         assert_eq!(limits.control_lane(), 4);
         assert_eq!(limits.live_conversations(), 65_536);
         assert_eq!(limits.agent_idle(), Some(Duration::from_secs(120)));

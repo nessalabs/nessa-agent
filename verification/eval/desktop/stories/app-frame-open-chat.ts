@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld } from "../apps.ts"
+import { sentPackage } from "../../src/client-steps.ts"
 import { messageText } from "../pages/composer.ts"
 
 const APP = "chat-starter"
@@ -30,16 +31,16 @@ addEventListener("message", function (event) {
   else asked.resolve(message.result)
 })
 document.getElementById("start").onclick = function () {
-  answer(ask("nessa/call", { method: "conversation.create", params: { conversationId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, channelId: project, approvalMode: "auto" } })
+  answer(ask("nessa/call", { method: "sessions.create", params: { sessionId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, projectId: project, approvalMode: "auto" } })
     .then(function () {
-      return ask("nessa/call", { method: "conversation.send", params: { conversationId: chat, requestId: crypto.randomUUID(), executionId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] } })
+      return ask("nessa/call", { method: "sessions.send", params: { sessionId: chat, requestId: crypto.randomUUID(), turnId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] } })
     }), "started")
 }
 function openChat(left) {
-  ask("nessa/open", { kind: "chat", conversationId: chat }).then(function () {
+  ask("nessa/open", { kind: "session", sessionId: chat }).then(function () {
     say("opened")
     setTimeout(function () {
-      ask("nessa/open", { kind: "chat", conversationId: chat }).then(later, function (cause) { later(cause.message) })
+      ask("nessa/open", { kind: "session", sessionId: chat }).then(later, function (cause) { later(cause.message) })
     }, 1000)
   }, function (cause) {
     if (cause.message === "not_found" && left > 0) setTimeout(openChat, 200, left - 1)
@@ -48,7 +49,7 @@ function openChat(left) {
 }
 function later(text) { document.getElementById("later").textContent = typeof text === "string" ? text : "opened" }
 document.getElementById("open").onclick = function () { openChat(50) }
-document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "chat", conversationId: crypto.randomUUID() }), "opened") }
+document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "session", sessionId: crypto.randomUUID() }), "opened") }
 parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
 
@@ -59,7 +60,7 @@ function chatStarter() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["chats.change", "workspace.change"],
+    requestedCapabilities: ["sessions.change", "window.change"],
     views: [{ id: "home", title: "Chat starter", places: ["sidebar", "pane"] }],
     assets: [
       {
@@ -85,9 +86,17 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const pkg = chatStarter()
-    const review = await owner.apps.review(pkg)
-    await owner.apps.install(pkg, review.digest, randomUUID())
-    await owner.apps.setMounted(APP, true, randomUUID())
+    const review = await owner.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
+    await owner.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: randomUUID() },
+    )
+    await owner.plugins.setPinned(
+      { pluginId: APP, sidebar: true },
+      { requestId: randomUUID() },
+    )
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened

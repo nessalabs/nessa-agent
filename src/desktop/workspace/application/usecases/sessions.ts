@@ -521,7 +521,11 @@ export function unsentDiscarded(
           ...unlisted,
           drafts: {
             ...unlisted.drafts,
-            [sessionId]: { id: sessionId, ...home },
+            [sessionId]: {
+              id: sessionId,
+              ...home,
+              ...(letGo.artifact ? { about: letGo.artifact } : {}),
+            },
           },
           composerImages:
             images === undefined

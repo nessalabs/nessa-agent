@@ -6,11 +6,9 @@ import { ClipboardProvider } from "../../conversation"
 import {
   lazySurface,
   SurfaceBoundary,
-  WindowFailureLog,
   WindowReload,
-  windowFailure,
+  failureDetails,
   type SurfaceModule,
-  type WindowFailure,
 } from "./lazy-surface"
 import { everySurface } from "./surface-registry"
 
@@ -161,6 +159,23 @@ it("keeps a surface that throws while drawing to its own place", () => {
   expect(host.querySelector("[data-beside]")).not.toBeNull()
 })
 
+it("leaves a decoration's own space when it does not load", async () => {
+  const surface = lazySurface<{ word: string }>("Picture", () =>
+    Promise.reject(new Error("offline")),
+  )
+  act(() =>
+    root.render(
+      <SurfaceBoundary place="decoration" fallback={<span data-empty />}>
+        <Suspense fallback={<span data-waiting />}>
+          <surface.Surface word="ready" />
+        </Suspense>
+      </SurfaceBoundary>,
+    ),
+  )
+  expect(await settled("[data-empty]")).not.toBeNull()
+  expect(host.querySelector("[role=alert], button")).toBeNull()
+})
+
 it("is listed for preloading once it is made", () => {
   const surface = lazySurface("Word", () => Promise.resolve(module))
   expect(everySurface()).toContainEqual(expect.objectContaining({ load: surface.load }))
@@ -225,31 +240,23 @@ it("draws an overlay's failure over the whole window, not in the layout's flow",
   expect(failure?.classList.contains("desktop-surface-failure-overlay")).toBe(true)
 })
 
-it("copies the failure's details and keeps them in the window failure log once", async () => {
+it("copies the failure's details", async () => {
   const Broken = () => {
     throw new TypeError("Cannot read properties of undefined (reading 'body')")
   }
   const copied: string[] = []
-  const recorded: WindowFailure[] = []
   act(() =>
     root.render(
-      <WindowFailureLog.Provider
-        value={(failure) => {
-          recorded.push(failure)
+      <ClipboardProvider
+        write={(text) => {
+          copied.push(text)
           return Promise.resolve()
         }}
       >
-        <ClipboardProvider
-          write={(text) => {
-            copied.push(text)
-            return Promise.resolve()
-          }}
-        >
-          <SurfaceBoundary place="inline">
-            <Broken />
-          </SurfaceBoundary>
-        </ClipboardProvider>
-      </WindowFailureLog.Provider>,
+        <SurfaceBoundary place="inline">
+          <Broken />
+        </SurfaceBoundary>
+      </ClipboardProvider>,
     ),
   )
   const copy = host.querySelector<HTMLButtonElement>("[data-error-copy]")
@@ -263,33 +270,6 @@ it("copies the failure's details and keeps them in the window failure log once",
   expect(copied[0]?.split("TypeError: Cannot read").length).toBe(2)
   expect(copied[0]).toContain("Drawn in:")
   expect(copied[0]).toContain("Broken")
-  expect(recorded).toEqual([
-    {
-      message: "Cannot read properties of undefined (reading 'body')",
-      details: copied[0],
-    },
-  ])
-})
-
-it("draws its card and says so when the failure log refuses", async () => {
-  const Broken = () => {
-    throw new Error("broken")
-  }
-  const said = vi.mocked(console.error)
-  await act(async () =>
-    root.render(
-      <WindowFailureLog.Provider value={() => Promise.reject(new Error("no host"))}>
-        <SurfaceBoundary place="inline">
-          <Broken />
-        </SurfaceBoundary>
-      </WindowFailureLog.Provider>,
-    ),
-  )
-  expect(host.querySelector('[data-surface-load="crashed"]')).not.toBeNull()
-  expect(said).toHaveBeenCalledWith(
-    "[nessa] the host did not keep the window failure",
-    expect.objectContaining({ message: "no host" }),
-  )
 })
 
 it("offers no copy where there is no clipboard", () => {
@@ -308,24 +288,43 @@ it("offers no copy where there is no clipboard", () => {
 })
 
 it("writes any thrown value, follows causes without looping, and stops at a depth", () => {
-  expect(windowFailure("plain words")).toEqual({
-    message: "plain words",
-    details: "plain words",
-  })
+  expect(failureDetails("plain words")).toBe("plain words")
   const outer = new Error("outer", { cause: new RangeError("inner") })
-  expect(windowFailure(outer).details).toContain("Caused by: RangeError: inner")
+  expect(failureDetails(outer)).toContain("Caused by: RangeError: inner")
   const looped = new Error("looped")
   looped.cause = looped
-  expect(windowFailure(looped).details).not.toContain("Caused by")
+  expect(failureDetails(looped)).not.toContain("Caused by")
   let chain: Error = new Error("deepest")
   for (let depth = 0; depth < 20; depth++)
     chain = new Error(`level ${depth}`, { cause: chain })
-  expect(windowFailure(chain).details.split("Caused by:").length - 1).toBe(5)
+  expect(failureDetails(chain).split("Caused by:").length - 1).toBe(5)
   const odd = new Error("x")
   Object.defineProperty(odd, "message", { value: 42 })
-  expect(windowFailure(odd).message).toBe("42")
+  expect(failureDetails(odd)).toContain("42")
   const unprintable = Object.create(null) as object
-  expect(windowFailure(unprintable).message).toBe(
-    "(a value that cannot be written as text)",
+  expect(failureDetails(unprintable)).toBe("(a value that cannot be written as text)")
+})
+
+it("draws an overlay's failure in the layer its surface was given", async () => {
+  const layer = document.createElement("div")
+  document.body.append(layer)
+  const surface = lazySurface<{ word: string }>("Word", () =>
+    Promise.reject(new TypeError("no")),
   )
+  const close = vi.fn()
+  await surface.preload()
+  await act(async () =>
+    root.render(
+      <SurfaceBoundary place="overlay" onClose={close} container={layer}>
+        <Suspense fallback={null}>
+          <surface.Surface word="ready" />
+        </Suspense>
+      </SurfaceBoundary>,
+    ),
+  )
+  await vi.waitFor(() =>
+    expect(layer.querySelector('[data-surface-load="failed"]')).not.toBeNull(),
+  )
+  expect(host.querySelector("[data-surface-load]")).toBeNull()
+  layer.remove()
 })

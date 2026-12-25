@@ -73,7 +73,7 @@ export default story(
     assert.ok((await decided.textContent())?.includes("Safari first"))
     await page.waitForTimeout(1_000)
     const answers = await asApp(people, async (client) => {
-      const read = await client.conversation.read(asked.leadId)
+      const read = await client.sessions.get({ sessionId: asked.leadId })
       return read.messages.filter((each) => each.userText === "Safari first").length
     })
     assert.equal(answers, 1, `lead got the answer ${answers} times, not once`)

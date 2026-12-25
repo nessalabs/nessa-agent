@@ -6,15 +6,17 @@ import { normalizedPath } from "./rust-boundaries.mjs"
  * runs a team chat's turns here through the gateway's own egress. Every
  * gateway runs only its own agents (ADR 1417). */
 const ADAPTERS = [
-  "crates/nessa-conversation/src/infrastructure/environment.rs",
-  "crates/nessa-conversation/src/infrastructure/sandbox_environment.rs",
-  "crates/nessa-conversation/src/infrastructure/team_environment.rs",
+  "crates/nessa-away/src/infrastructure/environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/sandbox_environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/team_environment.rs",
 ]
 
 /** Where product source may name the port: the service, its adapter, and composition. */
 const HOLDERS = [
+  "crates/nessa-away/src/infrastructure/",
   "crates/nessa-conversation/src/application/",
-  "crates/nessa-conversation/src/infrastructure/",
+  "crates/nessa-conversation-stores/src/infrastructure/",
   "crates/nessa-server/src/composition/",
 ]
 

@@ -4,6 +4,7 @@ import {
   retryCaption,
   retryCaptionText,
   retryChains,
+  saidUnderMessage,
   showsTerminal,
   type RetryAttempt,
 } from "./retry"
@@ -27,7 +28,7 @@ function chain(
   error = "Provider overloaded (529).",
 ): RetryAttempt[] {
   return Array.from({ length }, (_, index) => ({
-    executionId: index === 0 ? "root" : `resume-${index}`,
+    turnId: index === 0 ? "root" : `resume-${index}`,
     ...(index === 0
       ? {}
       : {
@@ -43,34 +44,36 @@ function chain(
 describe("retryChains", () => {
   it("gathers each successor at the turn it carries on, in order", () => {
     const turns = [
-      { executionId: "a", status: "completed" },
-      { executionId: "b", status: "failed" },
-      { executionId: "c", status: "completed" },
-      { executionId: "r1", resumedFrom: "b", status: "failed" },
-      { executionId: "r2", resumedFrom: "r1", status: "completed" },
+      { turnId: "a", status: "completed" },
+      { turnId: "b", status: "failed" },
+      { turnId: "c", status: "completed" },
+      { turnId: "r1", resumedFrom: "b", status: "failed" },
+      { turnId: "r2", resumedFrom: "r1", status: "completed" },
     ] satisfies RetryAttempt[]
-    expect(
-      retryChains(turns).map((each) => each.map((turn) => turn.executionId)),
-    ).toEqual([["a"], ["b", "r1", "r2"], ["c"]])
+    expect(retryChains(turns).map((each) => each.map((turn) => turn.turnId))).toEqual([
+      ["a"],
+      ["b", "r1", "r2"],
+      ["c"],
+    ])
   })
 
   it("starts a chain at a successor whose turn the view does not list", () => {
     const turns = [
-      { executionId: "r2", resumedFrom: "r1", status: "failed" },
-      { executionId: "r3", resumedFrom: "r2", status: "running" },
+      { turnId: "r2", resumedFrom: "r1", status: "failed" },
+      { turnId: "r3", resumedFrom: "r2", status: "running" },
     ] satisfies RetryAttempt[]
     expect(retryChains(turns).map((each) => each.length)).toEqual([2])
   })
 
   it("keeps every turn exactly once, whatever the order", () => {
     const turns = [
-      { executionId: "x", status: "failed" },
-      { executionId: "y", resumedFrom: "missing", status: "failed" },
-      { executionId: "z", resumedFrom: "x", status: "failed" },
-      { executionId: "w", resumedFrom: "y", status: "completed" },
+      { turnId: "x", status: "failed" },
+      { turnId: "y", resumedFrom: "missing", status: "failed" },
+      { turnId: "z", resumedFrom: "x", status: "failed" },
+      { turnId: "w", resumedFrom: "y", status: "completed" },
     ] satisfies RetryAttempt[]
     const folded = retryChains(turns).flat()
-    expect(folded.map((turn) => turn.executionId).sort()).toEqual(["w", "x", "y", "z"])
+    expect(folded.map((turn) => turn.turnId).sort()).toEqual(["w", "x", "y", "z"])
   })
 })
 
@@ -116,6 +119,19 @@ describe("retryCaption, over every chain of up to four tries", () => {
           expect(caption).toMatchObject({ phase, tries: length })
         })
       }
+
+  it("says a chain was not sent, and hides how its last try ended", () => {
+    const unsent: RetryAttempt = {
+      turnId: "root",
+      status: "cancelled",
+      notSent: true,
+    }
+    const caption = retryCaption([unsent])
+    expect(caption).toEqual({ phase: "unsent", tries: 1, errors: [] })
+    expect(caption && retryCaptionText(caption, 0)).toBe("Not sent")
+    expect(saidUnderMessage(caption)).toBe(true)
+    expect(saidUnderMessage(retryCaption(chain(2, "cancelled", false)))).toBe(false)
+  })
 
   it("counts a chain's tries from its newest try when the view lists only part of it", () => {
     const tries = chain(4, "failed", false).slice(2)
@@ -172,40 +188,37 @@ describe("answeringTurns", () => {
   type Steered = RetryAttempt & { steeringTarget?: string }
   const answering = (turns: Steered[], at: string) => {
     const chains = retryChains(turns)
-    const own = chains.find((c) => c.some((t) => t.executionId === at)) ?? []
+    const own = chains.find((c) => c.some((t) => t.turnId === at)) ?? []
     return answeringTurns(chains, own)
   }
 
   it("[ARTIFACT-020] follows a steered input to the turn it joined", () => {
     const running: Steered[] = [
-      { executionId: "run", status: "running" },
-      { executionId: "ask", status: "injected", steeringTarget: "run" },
+      { turnId: "run", status: "running" },
+      { turnId: "ask", status: "injected", steeringTarget: "run" },
     ]
     expect(answering(running, "ask")).toEqual({
       executions: ["ask", "run"],
       ended: false,
     })
     const done: Steered[] = [
-      { executionId: "run", status: "completed" },
-      { executionId: "ask", status: "injected", steeringTarget: "run" },
+      { turnId: "run", status: "completed" },
+      { turnId: "ask", status: "injected", steeringTarget: "run" },
     ]
     expect(answering(done, "ask")).toEqual({ executions: ["ask", "run"], ended: true })
   })
 
   it("[ARTIFACT-020] says nothing when the receiving turn is not listed", () => {
     expect(
-      answering(
-        [{ executionId: "ask", status: "injected", steeringTarget: "gone" }],
-        "ask",
-      ),
+      answering([{ turnId: "ask", status: "injected", steeringTarget: "gone" }], "ask"),
     ).toBeUndefined()
   })
 
   it("[ARTIFACT-020] keeps an input working while a retry is owed", () => {
     expect(
-      answering([{ executionId: "ask", status: "failed", retryOwed: true }], "ask"),
+      answering([{ turnId: "ask", status: "failed", retryOwed: true }], "ask"),
     ).toEqual({ executions: ["ask"], ended: false })
-    expect(answering([{ executionId: "ask", status: "failed" }], "ask")).toEqual({
+    expect(answering([{ turnId: "ask", status: "failed" }], "ask")).toEqual({
       executions: ["ask"],
       ended: true,
     })

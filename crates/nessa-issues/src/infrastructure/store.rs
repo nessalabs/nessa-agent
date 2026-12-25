@@ -1,10 +1,11 @@
 use crate::application::{
     github_reference, Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor,
-    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, GITHUB_REGISTRATION,
+    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, OldClosed, Opening,
+    PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    GITHUB_REGISTRATION,
 };
 use crate::domain::{
-    Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
+    Actor, AskedFor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
     Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue, ExternalSource, Intent,
     Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues, Priority, ProjectId,
     Role, Status, Tally, ThreadId, Title,
@@ -26,9 +27,10 @@ const DEFINITION: &str = concat!(
     include_str!("issues_from_5.sql"),
     include_str!("issues_from_6.sql"),
     include_str!("issues_from_7.sql"),
-    include_str!("issues_from_8.sql")
+    include_str!("issues_from_8.sql"),
+    include_str!("issues_from_9.sql")
 );
-const UPGRADES: [Upgrade; 5] = [
+const UPGRADES: [Upgrade; 6] = [
     Upgrade::new(
         4,
         concat!(
@@ -57,7 +59,14 @@ const UPGRADES: [Upgrade; 5] = [
             "PRAGMA user_version = 8;"
         ),
     ),
-    Upgrade::new(8, include_str!("issues_from_8.sql")),
+    Upgrade::new(
+        8,
+        concat!(
+            include_str!("issues_from_8.sql"),
+            "PRAGMA user_version = 9;"
+        ),
+    ),
+    Upgrade::new(9, include_str!("issues_from_9.sql")),
 ];
 const COLUMNS: [&str; 20] = [
     "id",
@@ -1160,11 +1169,91 @@ fn open_assignments(
     Ok(())
 }
 
+fn asked_for(
+    connection: &Connection,
+    table: &'static str,
+    id: &str,
+) -> Result<Option<Option<[u8; 32]>>, StoreError> {
+    connection
+        .query_row(
+            &format!("SELECT asked FROM {table} WHERE id = ?1"),
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)
+}
+
+fn keep_asked(
+    transaction: &Transaction<'_>,
+    table: &'static str,
+    id: &str,
+    asked: Option<AskedFor>,
+) -> Result<(), StoreError> {
+    let Some(asked) = asked else {
+        return Ok(());
+    };
+    transaction
+        .execute(
+            &format!("UPDATE {table} SET asked = ?2 WHERE id = ?1"),
+            params![id, asked.as_bytes()],
+        )
+        .map_err(failed)?;
+    Ok(())
+}
+
+fn made_before(
+    connection: &Connection,
+    owner: &Owner,
+    id: &IssueId,
+    asked: &AskedFor,
+) -> Result<Option<Result<Issue, CommitRefusal>>, StoreError> {
+    let Some(stored) = asked_for(connection, "issues", id.as_str())? else {
+        return Ok(None);
+    };
+    if stored.as_ref() != Some(asked.as_bytes()) {
+        return Ok(Some(Err(CommitRefusal::Reused)));
+    }
+    let issue = read_id(connection, owner, id)?;
+    Ok(Some(issue.ok_or(CommitRefusal::Reused)))
+}
+
+fn read_one_entry(
+    connection: &Connection,
+    owner: &Owner,
+    issue: &IssueId,
+    id: &EntryId,
+) -> Result<Option<Entry>, StoreError> {
+    connection
+        .query_row(
+            "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body, e.author_app \
+             FROM entries e JOIN issues i ON i.id = e.issue \
+             WHERE i.organization_id = ?1 AND i.owner_kind = ?2 AND i.owner_id = ?3 AND e.issue = ?4 AND e.id = ?5",
+            params![
+                owner.organization().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
+                issue.as_str(),
+                id.as_str(),
+            ],
+            entry,
+        )
+        .optional()
+        .map_err(failed)?
+        .map(read_entry)
+        .transpose()
+}
+
 pub(crate) fn insert_issue(
     transaction: &Transaction<'_>,
     owner: &Owner,
     new: NewIssue,
 ) -> Result<Result<Issue, CommitRefusal>, StoreError> {
+    if let Some(asked) = &new.asked {
+        if let Some(stored) = made_before(transaction, owner, &new.issue.id, asked)? {
+            return Ok(stored);
+        }
+    }
     if let Some(refusal) = opening_refused(transaction, owner, &new)? {
         return Ok(Err(refusal));
     }
@@ -1190,6 +1279,7 @@ pub(crate) fn insert_issue(
         issue,
         opened,
         only_if: _,
+        asked,
     } = new;
     let number = IssueNumber::new(u32::try_from(number).map_err(|_| StoreError::Unavailable)?)
         .map_err(|_| StoreError::Unavailable)?;
@@ -1227,6 +1317,7 @@ pub(crate) fn insert_issue(
             ],
         )
         .map_err(failed)?;
+    keep_asked(transaction, "issues", issue.id.as_str(), asked)?;
     open_assignments(transaction, owner, &issue)?;
     add_entries(transaction, &issue.id, std::slice::from_ref(&opened))?;
     if let Some(parent) = &issue.parent {
@@ -1349,10 +1440,21 @@ fn append_in(
     owner: &Owner,
     entry: Entry,
     by: Appender,
-) -> Result<Result<(), CommitRefusal>, StoreError> {
+    asked: Option<AskedFor>,
+) -> Result<Result<Entry, CommitRefusal>, StoreError> {
     let Some(stored) = read_id(transaction, owner, &entry.issue)? else {
         return Ok(Err(CommitRefusal::Missing));
     };
+    if let Some(asked) = &asked {
+        if let Some(before) = asked_for(transaction, "entries", entry.id.as_str())? {
+            let same = if before.as_ref() == Some(asked.as_bytes()) {
+                read_one_entry(transaction, owner, &entry.issue, &entry.id)?
+            } else {
+                None
+            };
+            return Ok(same.ok_or(CommitRefusal::Reused));
+        }
+    }
     let owed = match &by {
         Appender::Thread(decided) => {
             if !decided_holds(&stored, decided) {
@@ -1376,6 +1478,7 @@ fn append_in(
         Appender::Shared => None,
     };
     add_entries(transaction, &entry.issue, std::slice::from_ref(&entry))?;
+    keep_asked(transaction, "entries", entry.id.as_str(), asked)?;
     if let Some((assignment, thread, person, surface)) = owed {
         transaction
             .execute(
@@ -1399,7 +1502,7 @@ fn append_in(
             .map_err(failed)?;
     }
     stamp(transaction, owner, &entry.issue, entry.at)?;
-    Ok(Ok(()))
+    Ok(Ok(entry))
 }
 
 fn owner_values(owner: &Owner) -> (String, &'static str, String) {
@@ -1454,6 +1557,15 @@ fn entries_in(
 impl IssueStore for LocalIssueStore {
     fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.write(move |transaction| insert_issue(transaction, &owner, new))
+    }
+
+    fn made_before(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        asked: AskedFor,
+    ) -> IssueFuture<'_, Option<Result<Issue, CommitRefusal>>> {
+        self.run(move |connection| made_before(connection, &owner, &id, &asked))
     }
 
     fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
@@ -1666,87 +1778,45 @@ impl IssueStore for LocalIssueStore {
         owner: Owner,
         project: Option<ProjectId>,
         after: u64,
+        closed: OldClosed,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>> {
         self.run(move |connection| {
             let (organization, kind, id) = owner_values(&owner);
             let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-            let after = int(after)?;
+            let (after, until, since) = (int(after)?, int(closed.until)?, closed.since);
+            let asked = |project: &str| {
+                format!(
+                    "SELECT {} FROM issues \
+                     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 {project} \
+                     AND change_seq > ?4 \
+                     AND (status NOT IN ('done', 'canceled') OR change_seq > ?5 \
+                          OR (?6 IS NOT NULL AND max(updated_at, changed_at) >= ?6)) \
+                     ORDER BY change_seq LIMIT ?7",
+                    columns("")
+                )
+            };
             match &project {
                 Some(project) => rows(
                     connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                         AND change_seq > ?5 ORDER BY change_seq LIMIT ?6",
-                        columns("")
-                    ),
-                    params![organization, kind, id, project.as_str(), after, limit],
-                ),
-                None => rows(
-                    connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-                         AND change_seq > ?4 ORDER BY change_seq LIMIT ?5",
-                        columns("")
-                    ),
-                    params![organization, kind, id, after, limit],
-                ),
-            }
-        })
-    }
-
-    fn by_number(
-        &self,
-        owner: Owner,
-        project: Option<ProjectId>,
-        above: u32,
-        closed_since: Option<i64>,
-        limit: usize,
-    ) -> IssueFuture<'_, NumberPage> {
-        self.run(move |connection| {
-            let (organization, kind, id) = owner_values(&owner);
-            let asked = i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX);
-            let mut issues = match &project {
-                Some(project) => rows(
-                    connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                         AND number > ?5 \
-                         AND (status NOT IN ('done', 'canceled') \
-                              OR (?6 IS NOT NULL AND max(updated_at, changed_at) >= ?6)) \
-                         ORDER BY number LIMIT ?7",
-                        columns("")
-                    ),
+                    &asked("AND project = ?8"),
                     params![
                         organization,
                         kind,
                         id,
-                        project.as_str(),
-                        above,
-                        closed_since,
-                        asked
+                        after,
+                        until,
+                        since,
+                        limit,
+                        project.as_str()
                     ],
-                )?,
+                ),
                 None => rows(
                     connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-                         AND number > ?4 \
-                         AND (status NOT IN ('done', 'canceled') \
-                              OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
-                         ORDER BY number LIMIT ?6",
-                        columns("")
-                    ),
-                    params![organization, kind, id, above, closed_since, asked],
-                )?,
-            };
-            let complete = issues.len() <= limit;
-            issues.truncate(limit);
-            Ok(NumberPage { issues, complete })
+                    &asked(""),
+                    params![organization, kind, id, after, until, since, limit],
+                ),
+            }
         })
     }
 
@@ -1938,26 +2008,7 @@ impl IssueStore for LocalIssueStore {
         id: IssueId,
         entry_id: EntryId,
     ) -> IssueFuture<'_, Option<Entry>> {
-        self.run(move |connection| {
-            connection
-                .query_row(
-                    "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body, e.author_app \
-                     FROM entries e JOIN issues i ON i.id = e.issue \
-                     WHERE i.organization_id = ?1 AND i.owner_kind = ?2 AND i.owner_id = ?3 AND e.issue = ?4 AND e.id = ?5",
-                    params![
-                        owner.organization().as_str(),
-                        owner.subject().kind(),
-                        owner.subject().id(),
-                        id.as_str(),
-                        entry_id.as_str(),
-                    ],
-                    entry,
-                )
-                .optional()
-                .map_err(failed)?
-                .map(read_entry)
-                .transpose()
-        })
+        self.run(move |connection| read_one_entry(connection, &owner, &id, &entry_id))
     }
 
     fn commit(
@@ -1994,8 +2045,9 @@ impl IssueStore for LocalIssueStore {
         owner: Owner,
         entry: Entry,
         by: Appender,
-    ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
-        self.write(move |transaction| append_in(transaction, &owner, entry, by))
+        asked: Option<AskedFor>,
+    ) -> IssueFuture<'_, Result<Entry, CommitRefusal>> {
+        self.write(move |transaction| append_in(transaction, &owner, entry, by, asked))
     }
 
     fn lead_assignment_open(

@@ -19,3 +19,7 @@ pub use runs::{McpStream, OrgSandboxService, RunTiming, SandboxHarnessHost, Sand
 #[cfg(test)]
 #[path = "../../tests/sandbox_runner/hub.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/sandbox_runner/git_credentials.rs"]
+mod git_credentials_tests;

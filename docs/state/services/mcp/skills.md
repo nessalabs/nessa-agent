@@ -8,10 +8,12 @@ summary: "MCP servers can publish Agent Skills alongside their tools, and
 parent: "mcp"
 sourceRevision: "aee2b45f28c3be8f0dc30c41dadf2ce39b3dc09c"
 sources:
-  - "crates/nessa-sdk/src/domain/mcp_skills/mod.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/wire.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/servers.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/stand_in.rs"
+  - "crates/nessa-agent-domain/src/mcp_skills/mod.rs"
+  - "crates/nessa-mcp-client/src/wire.rs"
+  - "crates/nessa-mcp-client/src/skills.rs"
+  - "crates/nessa-mcp-protocol/src/skills.rs"
+  - "crates/nessa-mcp-client/src/servers.rs"
+  - "crates/nessa-mcp-client/src/stand_in.rs"
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/built_in.rs"
   - "crates/nessa-gateway/src/cli/infrastructure/mcp.rs"
 diagramLinks: {}

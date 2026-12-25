@@ -1,21 +1,10 @@
-/**
- * The window's one keeper of its Mac's organization offers
- * (`docs/state/services/desktop/workspace/org-offer-keeper.md`, checked as
- * `OrgOfferKeeper.tla`). A run reads the Mac (`org.linkStatus`) and, for each
- * organization the window is signed in to, the person's own offers there,
- * then posts and withdraws until the organization offers exactly one
- * pointer per person or team the Mac shares with. A run that changed
- * anything runs once more, against fresh reads; one asked for while a run
- * goes runs after it. A link with less than half its registration left is
- * renewed in the same run.
- */
 import {
-  NessaRpcError,
-  OrgErrorCode,
-  OrgLinkErrorCode,
+  OrganizationErrorCode,
+  OrganizationLinkErrorCode,
   productBounds,
-  type OrgApi,
-} from "@nessa/client"
+  refusalCode,
+  type OrganizationLinkStatusResult,
+} from "@nessa/client/internal"
 import {
   linkMac,
   supportsOrgAttestation,
@@ -35,9 +24,7 @@ export interface OfferKeeper {
   stop(): void
 }
 
-type OrgLinkStatusResult = Awaited<ReturnType<OrgApi["linkStatus"]>>
-
-function subjects(status: OrgLinkStatusResult): readonly OfferSubject[] {
+function subjects(status: OrganizationLinkStatusResult): readonly OfferSubject[] {
   return (status.sharedWith ?? []).map((subject) => ({
     kind: subject.kind === "group" ? "group" : "person",
     id: subject.id,
@@ -45,7 +32,7 @@ function subjects(status: OrgLinkStatusResult): readonly OfferSubject[] {
 }
 
 const gone = (error: unknown) =>
-  error instanceof NessaRpcError && error.code === OrgErrorCode.OfferNotFound
+  refusalCode(error) === OrganizationErrorCode.OfferNotFound
 
 /** `name` cut to what an offer's title holds, whole characters only. */
 export function offerTitle(name: string): string {
@@ -80,10 +67,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
             changed = true
           },
           (error: unknown) => {
-            if (!(
-              error instanceof NessaRpcError &&
-              error.code === OrgLinkErrorCode.OrgLinkChanged
-            ))
+            if (refusalCode(error) !== OrganizationLinkErrorCode.RevisionMoved)
               console.warn("The Mac's link was not renewed", gatewayId, error)
           },
         )
@@ -92,7 +76,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
       const linked = status.link?.organizationId === keys.organizationId
       if (!supportsOrgShareOffers(organization)) continue
       const wanted = linked ? subjects(status) : []
-      const { offers } = await organization.shares.sentOffers()
+      const { items: offers } = await organization.shares.sentOffers()
       const plan = offerPlan(
         wanted,
         offers,

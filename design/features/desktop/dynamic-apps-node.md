@@ -2,8 +2,8 @@
 
 ## User intent
 
-Creating a dynamic app with a Node server runtime in Settings › Workspace ›
-Apps prompts the host Install confirmation dialog with the app ID and manifest,
+Adding a dynamic app with a Node server runtime from Settings › Plugins opens
+its setup sheet, tells the host what was set up with the app ID and digest,
 persists the app package with `review.server.runtime === "node"` and
 `review.server.entry === "server/main.mjs"`, and uninstalls cleanly when removed.
 
@@ -14,12 +14,12 @@ Sources:
 
 ## Requirements
 
-- **DYNAPP-001**: Creating a Node-runtime app in Settings › Workspace › Apps confirms through the host dialog, installs with `runtime: "node"` and `entry: "server/main.mjs"`, and uninstalls cleanly.
+- **DYNAPP-001**: Adding a Node-runtime app from Settings › Plugins tells the host what was set up, installs with `runtime: "node"` and `entry: "server/main.mjs"`, and uninstalls cleanly.
   Required scenarios: dynamic-node-app-install-and-uninstall
 
 ## Plan
 
-- [x] `spec-test` Eval story creating a Node-runtime dynamic app via Settings › Workspace › Apps, verifying the host confirmation dialog and `client.apps.read` review metadata, and uninstalling cleanly.
+- [x] `spec-test` Eval story adding a Node-runtime dynamic app via Settings › Plugins, verifying what the host was told and `client.plugins.getPackage` review metadata, and uninstalling cleanly.
 
 ## Verification
 

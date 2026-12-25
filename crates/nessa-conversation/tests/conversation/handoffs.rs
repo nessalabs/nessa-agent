@@ -14,24 +14,30 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::conversation::view::{ConversationHandoffKind, ConversationMessageStatus};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::{
-    UsageLimit, UsageLimitKind, UsageLimitProvider,
-};
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
+use nessa_agent_engine::handles::StartFault;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
+use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationStorage, MutationOutcome,
 };
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderSessionState,
 };
-use nessa_sdk::application::agent_execution::sessions::HandoffKind;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId};
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_agent_ports::agent_execution::sessions::HandoffKind;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_local_database::rusqlite::Connection;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::domain::ConversationTitle;
+use nessa_session_view::nudge;
+use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
+use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(10);
 /// How long a wait in these tests rests between two looks. A wait that only
@@ -79,7 +85,22 @@ impl std::fmt::Display for Seen {
 }
 const CODEX_MODEL: &str = "codex-model";
 
+#[derive(Default)]
+struct FixtureClock {
+    at_next_reading: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Clock for FixtureClock {
+    fn unix_milliseconds(&self) -> u64 {
+        if let Some(act) = self.at_next_reading.lock().unwrap().take() {
+            act();
+        }
+        TestClock.unix_milliseconds()
+    }
+}
+
 struct Fixture {
+    clock: Arc<FixtureClock>,
     service: ConversationService,
     claude: Arc<ProviderFactory>,
     codex: Arc<ProviderFactory>,
@@ -118,15 +139,16 @@ impl Fixture {
         let claude = Arc::new(ProviderFactory::default());
         let codex = Arc::new(ProviderFactory::default());
         let agent = |provider: Arc<
-            dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+            dyn nessa_agent_ports::agent_execution::providers::AgentProvider,
         >| ConversationAgent {
             workspace: None,
             provider,
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         };
+        let clock = Arc::new(FixtureClock::default());
         let agents = ConversationAgents::new(
             HashMap::from([
                 (
@@ -163,7 +185,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
-                clock: Arc::new(TestClock),
+                clock: clock.clone(),
                 environment: crate::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
@@ -172,6 +194,7 @@ impl Fixture {
         .unwrap();
         service.bind_commands(storage.clone());
         Self {
+            clock,
             service,
             claude,
             codex,
@@ -242,7 +265,7 @@ impl Fixture {
                 .cloned()
                 .unwrap();
             let live = self.service.wait_for_slot(id, slot).await.unwrap();
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(POLL).await;
             }
         })
@@ -411,7 +434,7 @@ impl Fixture {
             }
             seen.note("limit saved; waiting for the agent to be idle".into());
             let live = self.service.resolve(id, &caller("read")).await.unwrap();
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(POLL).await;
             }
         })
@@ -421,6 +444,7 @@ impl Fixture {
 
     async fn restart(self) -> Self {
         let Self {
+            clock: _,
             service,
             storage,
             metadata,
@@ -635,7 +659,7 @@ async fn changed_context_cannot_attach_a_pending_switch() {
         assert!(matches!(
             fixture.switch(&id, "interrupted").await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUncertain
+                code: SessionErrorCode::ApprovalModeUncertain
             })
         ));
     }
@@ -1020,7 +1044,7 @@ async fn spec_model_033_s15_handoff_not_applied() {
     assert!(matches!(
         fixture.switch(&id, "switch").await,
         Err(ConversationError::SelectionNotApplied {
-            code: ConversationErrorCode::AgentOperationFailed
+            code: SessionErrorCode::AgentOperationFailed
         })
     ));
     let settled = fixture
@@ -1039,7 +1063,7 @@ async fn spec_model_033_s15_handoff_not_applied() {
     assert!(matches!(
         fixture.switch(&id, "switch").await,
         Err(ConversationError::SelectionNotApplied {
-            code: ConversationErrorCode::AgentOperationFailed
+            code: SessionErrorCode::AgentOperationFailed
         })
     ));
 
@@ -1073,7 +1097,7 @@ async fn spec_model_040_failure_code_before_slot_publish() {
         matches!(
             refused,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AgentSignInRequired
+                code: SessionErrorCode::AgentSignInRequired
             })
         ),
         "{refused:?}"
@@ -1279,8 +1303,8 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
         matches!(
             retried,
             Err(CreationFailure::Storage(
-                nessa_sdk::application::agent_execution::commands::CreationStorageError::Storage(
-                    nessa_sdk::application::agent_execution::sessions::StorageError::Busy
+                nessa_agent_ports::agent_execution::commands::CreationStorageError::Storage(
+                    nessa_agent_ports::agent_execution::sessions::StorageError::Busy
                 )
             ))
         ),
@@ -1599,7 +1623,7 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     tokio::time::timeout(BOUND, async {
         loop {
             let live = fixture.service.resolve(&id, &caller("read")).await.unwrap();
-            if live.agent.is_idle().await {
+            if live.agent.state().unfinished().is_empty() {
                 break;
             }
             tokio::time::sleep(POLL).await;
@@ -2274,14 +2298,16 @@ impl OpenPreparation for RefusingHistory {
 }
 
 async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), String> {
-    use nessa_sdk::application::agent_execution::executions::ExecutionRequest;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_domain::agent_execution::executions::{
+        ExecutionId, Initiation, SubmissionMode,
+    };
+    use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::sessions::{
         InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     };
-    use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, SubmissionMode};
-    use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
 
     let session = SessionId::new(id).map_err(|error| error.to_string())?;
     let lease = storage
@@ -2321,6 +2347,7 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         result: None,
     };
@@ -2355,7 +2382,9 @@ impl nessa_auth::application::pairing::CredentialDeviceSource for Devices {
 /// both were submitted as the person.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
-    use crate::application::{ChainEnd, Device, TurnOrigin, EVENT_SURFACE_PREFIX};
+    use crate::application::{
+        ChainEnd, Device, TurnOrigin, EVENT_SURFACE_PREFIX, WORKFLOW_SURFACE_PREFIX,
+    };
     let fixture = Fixture::new();
     fixture.service.bind_credential_devices(Arc::new(Devices));
     let id = fixture.create().await;
@@ -2411,70 +2440,73 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     );
     assert_eq!(chain.turns[1].said, "blocked typed-turn");
 
-    // The gateway admits an event with its own surface; no credential has it.
-    let event = ConversationCaller {
-        surface_id: format!("{EVENT_SURFACE_PREFIX}build-hook"),
-        ..caller("event-turn")
-    };
-    fixture
-        .service
-        .submit(
-            id.clone(),
-            event,
-            "event-turn".into(),
-            SubmittedMessage {
-                uploads: Vec::new(),
-                text: "build failed".into(),
-                ..Default::default()
+    for (surface, origin) in [
+        (
+            format!("{EVENT_SURFACE_PREFIX}build-hook"),
+            TurnOrigin::Event {
+                source: "build-hook".into(),
             },
-            SubmissionMode::Queue,
-        )
-        .await
-        .unwrap();
-    let chain = tokio::time::timeout(BOUND, async {
-        loop {
-            if let Ok(chain) = fixture
-                .service
-                .read_turn_chain(&caller("read"), id.clone(), "event-turn".into(), 0)
-                .await
-            {
-                return chain;
+        ),
+        (
+            format!("{WORKFLOW_SURFACE_PREFIX}nightly"),
+            TurnOrigin::Workflow {
+                workflow: "nightly".into(),
+            },
+        ),
+    ] {
+        let turn = format!("{}-turn", origin.kind());
+        let sender = ConversationCaller {
+            surface_id: surface,
+            ..caller(&turn)
+        };
+        fixture
+            .service
+            .submit(
+                id.clone(),
+                sender,
+                turn.clone(),
+                SubmittedMessage {
+                    text: "build failed".into(),
+                    ..Default::default()
+                },
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        let chain = tokio::time::timeout(BOUND, async {
+            loop {
+                let reader = caller("read");
+                let service = &fixture.service;
+                let read = service.read_turn_chain(&reader, id.clone(), turn.clone(), 0);
+                if let Ok(chain) = read.await {
+                    return chain;
+                }
+                tokio::time::sleep(POLL).await;
             }
-            tokio::time::sleep(POLL).await;
-        }
-    })
-    .await
-    .expect("the event turn is saved");
-    assert_eq!(
-        chain.turns[0].origin,
-        TurnOrigin::Event {
-            source: "build-hook".into()
-        }
-    );
+        })
+        .await
+        .expect("the turn is saved");
+        assert_eq!(chain.turns[0].origin, origin);
+    }
     fixture.retire().await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_protocol::conversation::view::ConversationStartupFailureCode;
-    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
-    use std::sync::atomic::Ordering;
-    let fixture = Fixture::new();
-    let id = fixture.create().await;
-    fixture.turn(&id, "first").await;
+async fn resume_refused(fixture: &Fixture, id: &ConversationId) {
+    use nessa_session_view::view::ConversationStartupFailureCode;
+    fixture.turn(id, "first").await;
     let slot = fixture
         .service
         .inner
         .conversations
         .lock()
         .await
-        .get(&id)
+        .get(id)
         .cloned()
         .unwrap();
     fixture
         .service
         .stop_and_release(
-            &id,
+            id,
             slot,
             &caller("stop").actor().unwrap(),
             &McpAppInitiator::System,
@@ -2495,23 +2527,21 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
         Some(AgentError::ContextNotRestored { diagnostic: None });
     *fixture.claude.then_open_failure.lock().unwrap() =
         Some(AgentError::Protocol("the new session did not open".into()));
-    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-        AttachmentFailureCode::ContextNotRestored,
-    ));
-    let submit = |action: &'static str| {
+    let _ = tokio::time::timeout(
+        BOUND,
         fixture.service.submit(
             id.clone(),
-            caller(action),
-            action.to_owned(),
+            caller("second"),
+            "second".into(),
             SubmittedMessage {
-                uploads: Vec::new(),
-                text: format!("said {action}"),
+                text: "said second".into(),
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Queue,
-        )
-    };
-    let _ = tokio::time::timeout(BOUND, submit("second")).await.unwrap();
+        ),
+    )
+    .await
+    .unwrap();
     tokio::time::timeout(BOUND, async {
         loop {
             let view = fixture
@@ -2529,9 +2559,73 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
     })
     .await
     .expect("the refused resume is shown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_may_have_happened()
+{
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    let (metadata, deleted) = (fixture.metadata.clone(), id.clone());
+    let delete = move || {
+        let deletion = ConversationDeletion::new(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+            "panel".into(),
+            "delete".into(),
+            1_700_000_000_200,
+        )
+        .unwrap();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(metadata.record_deletion(&deleted, deletion))
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+    };
+    *fixture.clock.at_next_reading.lock().unwrap() = Some(Box::new(delete));
+    let failed = tokio::time::timeout(
+        BOUND,
+        fixture.service.start_fresh(id.clone(), caller("fresh")),
+    )
+    .await
+    .unwrap();
+    match failed {
+        Err(ConversationError::AfterItBegan(cause)) => {
+            assert!(matches!(*cause, ConversationError::Deleted));
+        }
+        other => panic!("{other:?}"),
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
+    use std::sync::atomic::Ordering;
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    let submit = |action: &'static str| {
+        fixture.service.submit(
+            id.clone(),
+            caller(action),
+            action.to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: format!("said {action}"),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+    };
     let opens = fixture.claude.open_calls.load(Ordering::SeqCst);
     match tokio::time::timeout(BOUND, submit("third")).await.unwrap() {
-        Err(ConversationError::Agent(error)) => assert_eq!(error, refused),
+        Err(ConversationError::Start(StartFault::ContextNotRestored { .. })) => {}
         other => panic!("a message after a refused resume is refused: {other:?}"),
     }
     assert_eq!(
@@ -2695,7 +2789,7 @@ async fn spec_model_040_diagnostic_not_persisted_stays_pending() {
             matches!(
                 retry,
                 Err(ConversationError::SelectionNotApplied {
-                    code: ConversationErrorCode::AgentSignInRequired
+                    code: SessionErrorCode::AgentSignInRequired
                 })
             ),
             "{retry:?}"
@@ -2739,8 +2833,8 @@ async fn recover_scheduled_fallback(transferred: bool) {
     use crate::application::{
         ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_conversation_core::selection::Cause;
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
     let fixture = Fixture::new().with_models();
     let id = fixture.create().await;
@@ -2895,7 +2989,7 @@ async fn spec_model_040_one_invalidation_per_selection() {
                     .live_now(&id, &caller("status"))
                     .await
                     .unwrap();
-                let phase = live.map(|session| session.agent.attachment_status().phase());
+                let phase = live.map(|session| session.agent.state().phase());
                 panic!("direct={direct} fallback={fallback} attempt={attempt} {phase:?} {error:?} {saved:?}");
             }
             assert_eq!(fixture.invalidations("invalidation"), [kind]);
@@ -3045,7 +3139,7 @@ async fn recover_saved_mode(drop_target: bool) {
         let view = fixture.service.read(id, caller("read")).await.unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+            nessa_session_view::view::ConversationLifecyclePhase::Absent
         );
         assert_eq!(
             view.selection.map(|selection| selection.model),
@@ -3178,7 +3272,7 @@ async fn spec_model_040_retained_failure_retries_its_diagnostic_before_settlemen
         .lock()
         .await
         .insert(id.clone(), slot.clone());
-    for expected in [None, Some(ConversationErrorCode::ApprovalModeUncertain)] {
+    for expected in [None, Some(SessionErrorCode::ApprovalModeUncertain)] {
         if expected.is_some() {
             raw.execute_batch("DROP TRIGGER block_code").unwrap();
         }
@@ -3206,7 +3300,7 @@ async fn spec_model_040_retained_failure_retries_its_diagnostic_before_settlemen
         assert!(matches!(
             fixture.switch(&id, "interrupted").await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUncertain
+                code: SessionErrorCode::ApprovalModeUncertain
             })
         ));
     }
@@ -3336,9 +3430,9 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&source, &read, None, None, false, None)
         .await
         .unwrap();
-    assert_eq!(original.root_conversation_id, source.to_string());
-    assert!(original.parent_conversation_id.is_none());
-    assert!(original.turns.is_empty());
+    assert_eq!(original.root_session_id, source.to_string());
+    assert!(original.parent_session_id.is_none());
+    assert!(original.items.is_empty());
     fixture.turn(&source, "first").await;
     let store = service.commands().unwrap();
     let parent = new_id();
@@ -3389,10 +3483,10 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&child, &read, None, Some(1), false, None)
         .await
         .unwrap();
-    assert_eq!(latest.parent_conversation_id, Some(parent.to_string()));
-    assert_eq!(latest.root_conversation_id, source.to_string());
-    assert_eq!(latest.turns[0].said, "said third");
-    assert!(latest.turns[0].tools.is_none());
+    assert_eq!(latest.parent_session_id, Some(parent.to_string()));
+    assert_eq!(latest.root_session_id, source.to_string());
+    assert_eq!(latest.items[0].said, "said third");
+    assert!(latest.items[0].tools.is_none());
     assert_eq!(latest.next, Some(2));
     fixture.turn(&child, "fourth").await;
     let earlier = service
@@ -3401,7 +3495,7 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .unwrap();
     assert_eq!(
         earlier
-            .turns
+            .items
             .iter()
             .map(|t| t.said.as_str())
             .collect::<Vec<_>>(),
@@ -3412,13 +3506,13 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
         .read_transcript(&child, &read, None, None, false, Some("SaId THI"))
         .await
         .unwrap();
-    assert_eq!(hits.turns.len(), 1);
-    assert!(hits.turns[0].tools.is_some());
+    assert_eq!(hits.items.len(), 1);
+    assert!(hits.items[0].tools.is_some());
     assert!(service
         .read_transcript(&child, &read, None, None, true, Some("private"))
         .await
         .unwrap()
-        .turns
+        .items
         .is_empty());
     for (before, limit, q) in [
         (Some(20), None, None),

@@ -100,7 +100,7 @@ export function carryOut(change: WindowChange): WorkspaceCommand<Carried> {
         return { kind: "panel", open: change.open }
       case "panelTab": {
         const owner = state.panes ? sessionIn(focusedPane(state.panes)) : undefined
-        if (owner === undefined) return { kind: "refused", code: "no_chat_focused" }
+        if (owner === undefined) return { kind: "refused", code: "no_session_focused" }
         const panel = entry(state.panels, owner)
         if (!panel?.tabs.some((tab) => sameWidget(tab, change.widget)))
           return { kind: "refused", code: "tab_not_found" }
@@ -116,7 +116,7 @@ export function carryOut(change: WindowChange): WorkspaceCommand<Carried> {
         return outcome()
       case "open": {
         if (!sessionOf(state, change.sessionId))
-          return { kind: "refused", code: "conversation_not_listed" }
+          return { kind: "refused", code: "session_not_listed" }
         const shown = state.panes && paneShowingSession(state.panes, change.sessionId)
         if (change.place === "here" || shown) {
           dispatch(openSession({ sessionId: change.sessionId }))

@@ -3,7 +3,7 @@ import { LOCAL_GATEWAY_ID, parseQualifiedId, qualifyEntityId } from "../model/ga
 
 /** Work a person can share with people and teams of the organization. */
 export interface ShareableWork {
-  readonly kind: "conversation" | "issue"
+  readonly kind: "session" | "issue"
   readonly id: string
   /** What the dialog calls it: "Share <name>". */
   readonly name: string

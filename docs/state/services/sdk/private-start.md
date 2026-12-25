@@ -11,12 +11,12 @@ summary: "A local agent that runs in a private home of its own is started in
 sourceRevision: "968794ba0f5a4dd145a1bb812fc24468c7b57238"
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/infrastructure/process.rs
-  - crates/nessa-sdk/src/infrastructure/harness_process.rs
-  - crates/nessa-sdk/src/infrastructure/acp/binding.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/kiro/sessions/launch.rs
-  - crates/nessa-sdk/tests/infrastructure/process.rs
-  - crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs
+  - crates/nessa-acp/src/process.rs
+  - crates/nessa-acp/src/harness_process.rs
+  - crates/nessa-acp/src/binding.rs
+  - crates/nessa-acp/src/vendors/kiro/sessions/launch.rs
+  - crates/nessa-acp/tests/acp/process.rs
+  - crates/nessa-acp/tests/acp/vendors/kiro/sessions/launch.rs
   - design/features/agents/kiro-sign-in.md
 diagramLinks: {}
 model:
@@ -103,7 +103,7 @@ refuses here.
 | Spawn failed | none | released by the failure's recovery | `Transport`, or `Configuration` when the admission lease refuses the process group, as before |
 
 A refused start is not retried by itself: `Configuration` leaves no work owed
-([`AgentError::leaves_work_owed`](../../../../crates/nessa-sdk/src/application/agent_execution/agents/error.rs)).
+([`AgentError::leaves_work_owed`](../../../../crates/nessa-agent-ports/src/agent_execution/agents/faults.rs)).
 The next message starts again from a fresh home.
 
 ## Rules

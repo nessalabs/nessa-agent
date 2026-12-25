@@ -12,6 +12,31 @@
   font-size: 13px;
   font-weight: 500;
 }
+.vault-dialog [role="alert"] {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.vault-dialog > [role="alert"] + button {
+  margin-top: 10px;
+}
+.vault-dialog > [role="alert"] + .vault-actions,
+.vault-code + .vault-actions {
+  margin-top: 18px;
+}
+.vault-dialog [role="status"]:not(.vault-hint) {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+.vault-dialog > [role="status"] + .vault-actions {
+  margin-top: 18px;
+}
 .vault-dialog input:not([type="checkbox"]) {
   width: 100%;
 }
@@ -51,4 +76,42 @@
   align-items: center;
   gap: 8px;
   font-weight: 400;
+}
+.vault-link {
+  justify-self: start;
+  padding-inline: 0;
+}
+.vault-wait {
+  font-variant-numeric: tabular-nums;
+}
+.vault-code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.vault-code code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.vault-dialog .vault-code + [role="alert"] {
+  margin-top: 10px;
+}
+.vault-copy {
+  min-width: 64px;
+}
+.vault-dialog .vault-code-field {
+  font-family: var(--font-mono);
+}
+.vault-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }

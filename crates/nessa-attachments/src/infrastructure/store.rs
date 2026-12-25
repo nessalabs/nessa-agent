@@ -43,13 +43,13 @@ use crate::{
     },
     domain::{ArtifactId, Attachment, Hold, RetiredFrom},
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::OrganizationId;
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{
     create_directory, create_directory_beneath, open_beneath, sync_directory,
     sync_directory_beneath, verify_directory, OpenMode, PrivateTempFile,
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
@@ -142,7 +142,7 @@ impl LocalAttachmentStore {
         work: impl FnOnce(&Files) -> io::Result<T> + Send + 'static,
     ) -> Result<T, StoreUnavailable> {
         let files = self.files.clone();
-        match tokio::task::spawn_blocking(move || work(&files)).await {
+        match nessa_telemetry::blocking(move || work(&files)).await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(error)) => {
                 tracing::error!(%error, "attachment storage failed");
@@ -731,27 +731,6 @@ impl Files {
 }
 
 impl AttachmentStore for LocalAttachmentStore {
-    fn stands<'a>(
-        &'a self,
-        organization_id: &'a OrganizationId,
-        conversation_id: &'a ConversationId,
-        stored: &'a Attachment,
-    ) -> PortFuture<'a, bool, StoreUnavailable> {
-        let (organization_id, conversation_id, stored) = (
-            organization_id.clone(),
-            conversation_id.clone(),
-            stored.clone(),
-        );
-        Box::pin(self.blocking(move |files| {
-            let _changes = files.lock()?;
-            Ok(matches!(
-                files.read_record(&hold_path(&organization_id, &conversation_id, &stored))?,
-                Some(record)
-                    if !matches!(record.state, RecordState::Retired { .. })
-                        && record.hold.keeps(&organization_id, &conversation_id, &stored)
-            ))
-        }))
-    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
@@ -910,7 +889,7 @@ impl LocalStagedUpload {
         work: impl FnOnce(&mut PrivateTempFile, &mut Sha256) -> io::Result<T> + Send + 'static,
     ) -> Result<T, StoreUnavailable> {
         let (mut file, mut hasher) = self.writing.take().ok_or(StoreUnavailable)?;
-        let (file, hasher, result) = tokio::task::spawn_blocking(move || {
+        let (file, hasher, result) = nessa_telemetry::blocking(move || {
             let result = work(&mut file, &mut hasher);
             (file, hasher, result)
         })
@@ -983,7 +962,7 @@ impl StagedUpload for LocalStagedUpload {
             }
             let (file, _) = self.writing.take().ok_or(StoreUnavailable)?;
             let files = self.files.clone();
-            tokio::task::spawn_blocking(move || files.keep(file, &hold))
+            nessa_telemetry::blocking(move || files.keep(file, &hold))
                 .await
                 .map_err(|_| StoreUnavailable)?
                 .map_err(|error| {
@@ -999,14 +978,14 @@ impl StagedUpload for LocalStagedUpload {
 mod tests;
 
 enum OwnedScope {
-    AllBut(Vec<Attachment>),
+    All,
     Only(Attachment),
 }
 
 impl From<ReleaseScope<'_>> for OwnedScope {
     fn from(scope: ReleaseScope<'_>) -> Self {
         match scope {
-            ReleaseScope::AllBut(kept) => Self::AllBut(kept.to_vec()),
+            ReleaseScope::All => Self::All,
             ReleaseScope::Only(file) => Self::Only(file.clone()),
         }
     }
@@ -1015,7 +994,7 @@ impl From<ReleaseScope<'_>> for OwnedScope {
 impl OwnedScope {
     fn borrowed(&self) -> ReleaseScope<'_> {
         match self {
-            Self::AllBut(kept) => ReleaseScope::AllBut(kept),
+            Self::All => ReleaseScope::All,
             Self::Only(file) => ReleaseScope::Only(file),
         }
     }

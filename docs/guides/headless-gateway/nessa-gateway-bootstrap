@@ -8,7 +8,7 @@
 #     ~/.nessa-box/runtime, when it is a prepared one) and the app tunnel if they
 #     are not running, and
 #     prints {"url":"wss://<host>","credential":"<token>"}.
-#     url is the app tunnel's address: the box's product socket (`/session`),
+#     url is the app tunnel's address: the box's product socket (`/connection`),
 #     the one a Desktop app connects to any gateway with. credential is the
 #     box's own desktop surface credential (`nessa-panel`), which the server
 #     provisions on first start with the grants the local Desktop holds; never
@@ -22,7 +22,7 @@
 #     is what the box answers after every wake.
 #
 #   nessa-gateway-bootstrap drain
-#     Prints {"drained":true|false} from the server's `server.drain`, which
+#     Prints {"drained":true|false} from the server's `gateway.drain`, which
 #     closes the whole gateway to new work only if nothing runs on it,
 #     whoever started it. The box is stopped only after a drained answer
 #     (docs/state/services/gateway/cloud-box-sleep.md). Any failure to ask
@@ -32,6 +32,16 @@
 #   nessa-gateway-bootstrap reopen
 #     Admits work again after a drain whose stop did not happen, and prints
 #     {"reopened":true}. A gateway that is not running has nothing to reopen.
+#
+#   nessa-gateway-bootstrap call METHOD
+#     Sends one manifest method as the box's owner, its params read as JSON
+#     from stdin, and prints the answer. Exits 75 when no gateway answers here,
+#     so that the caller can wake it and ask again.
+#
+#   nessa-gateway-bootstrap --serve-folder ROOT
+#     Hands the folder ROOT, made when missing, to a move that the gateway
+#     which made the box drives over stdio
+#     (design/features/agents/away-threads.md).
 #
 # The helper starts both processes itself, detached, so it needs neither root
 # nor any init system: a box that woke from an archive has neither running
@@ -90,7 +100,7 @@ call() {
 # or the next status or reopen.
 reopen() {
   if healthy; then
-    call server.reopen >/dev/null
+    call gateway.reopen >/dev/null
   fi
 }
 
@@ -194,7 +204,7 @@ case "${cmd}" in
       fi
       exit 0
     fi
-    if answer="$(call server.drain)" \
+    if answer="$(call gateway.drain)" \
       && out="$(jq -c '{drained: (.drained == true)}' <<<"${answer}")"; then
       printf '%s\n' "${out}"
     else
@@ -205,8 +215,19 @@ case "${cmd}" in
     reopen
     printf '{"reopened":true}\n'
     ;;
+  call)
+    if ! healthy; then
+      echo "no gateway answers on ${host}:${port}" >&2
+      exit 75
+    fi
+    exec "${nessa}" call "${2:?a method}" --params - --credential-file "${owner_token}"
+    ;;
+  --serve-folder)
+    mkdir -p "${2:?a folder}"
+    exec "${nessa}" serve-folder "$2"
+    ;;
   *)
-    echo "usage: $0 {create|status|drain|reopen}" >&2
+    echo "usage: $0 {create|status|drain|reopen|call METHOD|--serve-folder ROOT}" >&2
     exit 2
     ;;
 esac

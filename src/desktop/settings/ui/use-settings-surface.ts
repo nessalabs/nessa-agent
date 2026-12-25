@@ -32,11 +32,17 @@ import {
   focusInFront,
   performanceFocusClock,
   useActiveWorkspace,
-  workspaceConnectionLabel,
-  type WorkspaceConnectionLabel,
 } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
+import {
+  allEnvironments,
+  environmentPick,
+  environmentReach,
+  type EnvironmentChoice,
+  type EnvironmentPick,
+} from "../model/environment-reach"
+import { useEnvironments } from "./environment-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
 import {
@@ -49,6 +55,7 @@ import {
   settingsCategoryKind,
   settingsScopes,
   searchSettings,
+  setting,
   settingsTab,
   showsTabs,
   tabsOf,
@@ -77,10 +84,6 @@ export interface SettingsSurfaceModel {
   browserSurface: boolean
   theme: DesktopThemeId
   onClose: () => void
-  activeWorkspaceId: string
-  workspaceName: string
-  isLocalWorkspace: boolean
-  workspaceStatus: WorkspaceConnectionLabel | undefined
   rootRef: RefObject<HTMLDivElement | null>
   toggleRef: RefObject<HTMLButtonElement | null>
   sidebarRef: RefObject<HTMLDivElement | null>
@@ -100,6 +103,9 @@ export interface SettingsSurfaceModel {
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
   pageKey: string
+  environment: EnvironmentPick | undefined
+  pickEnvironment: (choice: EnvironmentChoice) => void
+  environmentScope: string | undefined
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   chosen: number
@@ -124,11 +130,13 @@ export function useSettingsSurface({
   hostKind,
   browserSurface,
   tab: openedOn,
+  environment: openedFor,
   onClose,
 }: {
   hostKind: HostKind
   browserSurface: boolean
   tab?: SettingsTabId
+  environment?: string | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
   const [theme] = useThemePreference()
@@ -176,11 +184,7 @@ export function useSettingsSurface({
   const [chosenCategory, setCategory] = useState<SettingsCategoryId>(initialCategory)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const workspaceName = activeWorkspace?.activeLabel ?? "This Mac"
   const isLocalWorkspace = activeWorkspace?.isLocal ?? true
-  const workspaceStatus = activeWorkspace?.activeGateway
-    ? workspaceConnectionLabel(activeWorkspace.activeGateway.status)
-    : undefined
   // A category the app's mode hides is listed nowhere (`categoryFeature`);
   // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
@@ -221,9 +225,32 @@ export function useSettingsSurface({
     [featureSettings],
   )
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const environments = useEnvironments()
+  const reachesLocal = isLocalWorkspace || environments.length > 1
+  const [visitingLocal, setVisitingLocal] = useState(false)
+  const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentChoice>(
+    openedFor === undefined ? allEnvironments : { kind: "one", id: openedFor },
+  )
+  const pickEnvironment = (choice: EnvironmentChoice) => {
+    setVisitingLocal(false)
+    setEnvironmentChoice(choice)
+  }
+  const reach = environmentReach(category)
+  const environment = environmentPick(
+    reach,
+    environments,
+    visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
+    activeWorkspaceId,
+  )
+  const pageEnvironment =
+    reach !== "every" && environment?.shown.kind === "one"
+      ? environment.shown.id
+      : activeWorkspaceId
+  const environmentScope =
+    pageEnvironment === activeWorkspaceId ? undefined : pageEnvironment
   const pageKey =
-    settingsCategoryKind(category) === "workspace"
-      ? `${category}:${activeWorkspaceId}`
+    reach !== "every" && settingsCategoryKind(category) === "workspace"
+      ? `${category}:${pageEnvironment}`
       : category
   const scope = scopeOfCategory(category)
   const categories = useMemo(() => {
@@ -245,7 +272,9 @@ export function useSettingsSurface({
       const first = settingsCategories.find(
         (each) => each.scope === nextScope && shows(each.id),
       )
-      if (first) setCategory(first.id)
+      if (!first) return
+      setCategory(first.id)
+      setVisitingLocal(false)
     },
     [shows],
   )
@@ -284,8 +313,8 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen, isLocalWorkspace),
-    [query, shows, gateOpen, isLocalWorkspace],
+    () => searchSettings(query, shows, gateOpen, reachesLocal),
+    [query, shows, gateOpen, reachesLocal],
   )
 
   // Focus comes in on opening and goes back on closing: to what opened
@@ -421,6 +450,7 @@ export function useSettingsSurface({
 
   const chooseCategory = (id: SettingsCategoryId) => {
     setCategory(id)
+    setVisitingLocal(false)
     setPageChosen((count) => count + 1)
   }
 
@@ -435,11 +465,14 @@ export function useSettingsSurface({
 
   const go = (match: SettingsMatch) => {
     show(match)
+    if (match.setting && setting(match.setting).localOnly) setVisitingLocal(true)
     setPicked(settingsResultKey(match))
   }
 
-  const openTab = (id: SettingsTabId) =>
+  const openTab = (id: SettingsTabId) => {
+    if (reach === "window") pickEnvironment(allEnvironments)
     show({ category: settingsTab(id).category, tab: id })
+  }
 
   const moveInResults = (event: ReactKeyboardEvent, index: number) => {
     const buttons = resultsRef.current?.querySelectorAll("button")
@@ -460,10 +493,6 @@ export function useSettingsSurface({
     browserSurface,
     theme,
     onClose,
-    activeWorkspaceId,
-    workspaceName,
-    isLocalWorkspace,
-    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -483,6 +512,9 @@ export function useSettingsSurface({
     chooseScope,
     category,
     pageKey,
+    environment,
+    pickEnvironment,
+    environmentScope,
     categories,
     chooseCategory,
     chosen: pageChosen,

@@ -5,8 +5,6 @@
  *   queries/roster -> the Messages list joined to the open tabs
  * adapters/store -> supervised UI commands and stale-read fences; the gateway's
  *                   conversation list, paired catalogue follows, archive and delete (history.ts)
- * adapters/gateway -> injected NessaClient operations, attachment staging,
- *                     conversation and catalogue follows
  * ui -> transcript with sent-image tiles, exact permission choices, queue/stop/retry controls;
  *       the Messages list of every conversation written in; files the agent
  *       published, and referenced images, read back verified (held-files.tsx)
@@ -68,9 +66,12 @@ export {
   HeldFilesProvider,
   heldFileFailureText,
   useHeldFile,
+  HELD_FILE_NOT_SAVED_TEXT,
   useReadHeldFile,
+  useSaveBytes,
   useRetryHeldFile,
   useSaveHeldFile,
+  type HeldFileSaving,
 } from "./ui/held-files"
 // Input reference tiles, also used by desktop metadata placeholders.
 export { MessageImages } from "./ui/message-images"
@@ -78,7 +79,11 @@ export { PublishedFiles, SaveButton as SavePublishedFile } from "./ui/published-
 export { heldFileReader } from "./adapters/gateway/held-files"
 export { shownNote } from "./adapters/gateway/notes"
 // Staging an image into a conversation: every surface that sends one uploads it here.
-export { stageFile, stageImage } from "./adapters/gateway/stage-image"
+export {
+  stageFile,
+  stageImage,
+  type UploadingClient,
+} from "./adapters/gateway/stage-image"
 export { sha256Digest } from "./adapters/browser/sha256"
 export { AttachmentStagingError } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
@@ -99,6 +104,9 @@ export {
 } from "./ui/unreadable-part"
 export {
   referencedContent,
+  nudgeList,
+  nudgeNames,
+  wordsAlone,
   historyExtent,
   historyNotices,
   placeNotes,

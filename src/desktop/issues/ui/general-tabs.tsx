@@ -26,27 +26,28 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import {
-  issuesActions,
-  selectIssuesShown,
-  type IssuesState,
-} from "../adapters/store/issues-store"
+import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
 import {
   openGeneralSpace,
   parkSpace,
+  selectTab,
   showProject,
 } from "../adapters/store/project-tabs-commands"
 import { isGeneral, spacesOf } from "../model/general-tabs"
+import { librarySpace } from "../model/space"
 import {
+  frontTab,
+  leadTab,
   noTabs,
   shownFront,
   type ProjectTab,
   type ProjectTabs,
 } from "../model/project-tabs"
-import { useStripShown, useTabLabel } from "./project-page"
+import { useStripShown } from "./strip-shown"
+import { useTabLabel } from "./tab-label"
+import { selectMayOpen } from "../adapters/store/places-slice"
+import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { dragRow, type RowDrop } from "./recents-drag"
-
-type WithIssues = { issues: IssuesState }
 
 export function GeneralTabs({ active }: { active: boolean }) {
   const dispatch = useWorkspaceDispatch()
@@ -61,6 +62,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
   const shown = useWorkspaceSelector((root) =>
     selectIssuesShown(root as unknown as WithIssues),
   )
+  const libraryTabs = projects[librarySpace] ?? noTabs
   const [open, setOpen] = useState(true)
   const [ghost, setGhost] = useState<{
     label: string
@@ -82,12 +84,12 @@ export function GeneralTabs({ active }: { active: boolean }) {
           open={open}
           onToggle={() => setOpen((was) => !was)}
         />
-        {spaces.length > 0 ? (
+        {spaces.length > 0 || libraryTabs.tabs.length > 0 ? (
           <button
             type="button"
             className="issues-side-clear"
             onClick={() => {
-              for (const space of spaces) closeSpace(space)
+              for (const space of [librarySpace, ...spaces]) closeSpace(space)
             }}
           >
             Clear
@@ -111,6 +113,25 @@ export function GeneralTabs({ active }: { active: boolean }) {
         hidden={!open}
         data-recents-zone=""
       >
+        {libraryTabs.tabs.length > 0 ? (
+          <GeneralRow
+            space={librarySpace}
+            tabs={libraryTabs}
+            parked={undefined}
+            current={
+              shown.kind === "project" &&
+              shown.project === librarySpace &&
+              libraryTabs.front !== leadTab
+            }
+            onOpen={() => {
+              go()
+              dispatch(showProject(librarySpace))
+              const at = frontTab(libraryTabs) ?? libraryTabs.tabs.at(-1)
+              if (at) dispatch(selectTab(librarySpace, at.id))
+            }}
+            onClose={() => closeSpace(librarySpace)}
+          />
+        ) : null}
         {spaces.map((space) => (
           <GeneralRow
             key={space}
@@ -174,7 +195,7 @@ function GeneralRow({
   current: boolean
   onOpen: () => void
   onClose: () => void
-  onDrag: (event: PointerEvent<HTMLElement>, label: string) => void
+  onDrag?: (event: PointerEvent<HTMLElement>, label: string) => void
 }) {
   const front = shownFront(tabs, true) ?? tabs.tabs[0] ?? parked
   const label = useTabLabel(space, front, undefined)
@@ -187,13 +208,17 @@ function GeneralRow({
       isActive={current}
       style={
         {
-          "--issues-count-chars": more > 0 ? String(more + 1).length : 0,
+          "--issues-count-chars": more > 0 ? Math.max(2, String(more + 1).length) : 0,
         } as CSSProperties
       }
       aria-current={current ? "page" : undefined}
       icon={
         <span className="issues-side-slot">
-          {more > 0 ? <SpaceStack space={space} tabs={tabs} front={front} /> : label.icon}
+          {more > 0 && space !== librarySpace ? (
+            <SpaceStack space={space} tabs={tabs} front={front} />
+          ) : (
+            label.icon
+          )}
         </span>
       }
       trailing={
@@ -207,7 +232,7 @@ function GeneralRow({
         </span>
       }
       data-space={space}
-      onPointerDown={(event: PointerEvent<HTMLElement>) => onDrag(event, label.text)}
+      onPointerDown={(event: PointerEvent<HTMLElement>) => onDrag?.(event, label.text)}
       onClick={onOpen}
     >
       {label.text}
@@ -227,7 +252,7 @@ function GeneralRow({
         </MenuItem>
         <MenuItem onSelect={onClose}>
           <DesktopIcon name="close" />
-          Close tab
+          {more > 0 ? "Close tabs" : "Close tab"}
         </MenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -366,7 +391,16 @@ export function TitlebarNewTab() {
   )
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
-  if (strip || shown.kind === "page" || shown.kind === "projects" || shown.kind === "all")
+  const mayAdd = useIssuesSelector(
+    (root) => project === null || selectMayOpen(root, project, "new"),
+  )
+  if (
+    !mayAdd ||
+    strip ||
+    shown.kind === "page" ||
+    shown.kind === "projects" ||
+    shown.kind === "all"
+  )
     return null
   return (
     <AddButton

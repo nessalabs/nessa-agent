@@ -9,7 +9,11 @@ export async function refusal(promise: Promise<unknown>): Promise<string> {
     let code: string | undefined
     let message = "refused"
     for (let each: unknown = error; each; each = (each as { cause?: unknown }).cause) {
-      const named = (each as { code?: unknown }).code
+      const { code: thrown, refusal: refused } = each as {
+        code?: unknown
+        refusal?: unknown
+      }
+      const named = thrown ?? refused
       if (typeof named === "string") code = named
       const said = (each as { message?: unknown }).message
       if (typeof said === "string") message = said
@@ -28,7 +32,7 @@ export async function settled(
 ): Promise<string | undefined> {
   const turn = await waitFor(
     async () =>
-      (await client.conversation.read(conversationId)).messages.find(
+      (await client.sessions.get({ sessionId: conversationId })).messages.find(
         (each) => each.userText === text,
       ),
     (found) => found?.status !== undefined && ENDED.includes(found.status),

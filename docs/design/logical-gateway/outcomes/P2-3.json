@@ -3,10 +3,10 @@
     "id": "S1",
     "item": "`conversations/metadata.sqlite3` `LocalConversationStore`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
       "crates/nessa-conversation/src/application/ports.rs",
-      "crates/nessa-conversation/src/infrastructure/store/export.rs",
-      "crates/nessa-conversation/src/infrastructure/store_reset.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/store/export.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs"
     ],
     "parts": [
       {
@@ -23,10 +23,10 @@
     "id": "S2",
     "item": "`access-grants/access-grants.sqlite3` (ATTACHed as `grants`)",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store/grant_database.rs",
-      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
       "crates/nessa-conversation/src/application/share_grants.rs",
-      "crates/nessa-conversation/src/infrastructure/share_rows.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/share_rows.rs"
     ],
     "parts": [
       {
@@ -43,8 +43,8 @@
     "id": "S3",
     "item": "`conversations/channels.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/channels.rs",
-      "crates/nessa-conversation/src/application/service/channels.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/channels.rs",
+      "crates/nessa-conversation/src/application/service/moving/channels.rs"
     ],
     "parts": [
       {
@@ -60,8 +60,8 @@
     "id": "S5",
     "item": "`conversations/ownership.sqlite3` (whole subagent graph, one JSON row)",
     "sites": [
-      "crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs",
-      "crates/nessa-sdk/src/application/agent_execution/subagents/ports.rs"
+      "crates/nessa-session-store/src/ownership.rs",
+      "crates/nessa-agent-ports/src/agent_execution/subagents/ports.rs"
     ],
     "parts": [
       {
@@ -77,8 +77,8 @@
     "id": "S6",
     "item": "`conversations/thread-reports.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/thread_reports.rs",
-      "crates/nessa-conversation/src/application/service/thread_reports.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs"
     ],
     "parts": [
       {
@@ -94,8 +94,8 @@
     "id": "S7",
     "item": "`conversations/scheduled-chat-messages.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/scheduled_messages.rs",
-      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs",
+      "crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs"
     ],
     "parts": [
       {
@@ -111,7 +111,7 @@
     "id": "S9c",
     "item": "`permission-rules.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/permission_rules/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/permission_rules/store.rs",
       "crates/nessa-server/src/composition/agent.rs"
     ],
     "parts": [
@@ -177,6 +177,24 @@
     "note": "Holds already take `OrganizationId`. GC vs hold becomes a fenced write-set; the `changes` mutex becomes leader-scoped."
   },
   {
+    "id": "S15a",
+    "item": "`artifacts/` one file per artifact version",
+    "sites": [
+      "crates/nessa-artifacts/src/infrastructure/files.rs",
+      "crates/nessa-artifacts/src/application/ports.rs",
+      "crates/nessa-server/src/composition/artifacts.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BlobStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `BlobStore` (S3 adapter) behind `ArtifactBytes`, P2-3",
+    "note": "Its records are already on the leader's fenced store. A version's file is only on the replica that wrote it, as attachments are: another leader lists the version and says its bytes are missing until this port is shared."
+  },
+  {
     "id": "S16",
     "item": "`webhooks.sqlite` + `webhook-audit/`",
     "sites": [
@@ -198,7 +216,7 @@
   },
   {
     "id": "S17",
-    "item": "`vault/entries.enc` + `vault/audit`",
+    "item": "`vault/entries.enc`, `vault/tries.json` + `vault/audit`",
     "sites": [
       "crates/nessa-server/src/composition/vault.rs",
       "crates/nessa-vault/src/application/ports.rs"
@@ -231,7 +249,7 @@
     "id": "S18c",
     "item": "`browser-sessions.sqlite3` / Postgres `records` rows (was `browser-sessions.jsonl`)",
     "sites": [
-      "crates/nessa-gateway/src/browser_session/adapters/store.rs",
+      "crates/nessa-browser-session-store/src/store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -267,7 +285,7 @@
     "id": "S18e",
     "item": "`trusted-apps.json`, `installed-apps.sqlite3`, app grant `decisions.jsonl` **[new: decisions]**",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/trusted_apps.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs",
       "crates/nessa-server/src/composition/installed_apps.rs",
       "crates/nessa-app-package/src/infrastructure/installed_store.rs",
       "crates/nessa-app-package/src/infrastructure/grants.rs"
@@ -301,6 +319,18 @@
     "note": "Plan item 1 names the GitHub outbox as a fenced write."
   },
   {
+    "id": "S18s",
+    "item": "`nessa-cloud/account-key.db` (encrypted, its key in the vault)",
+    "sites": ["crates/nessa-account-key/src/infrastructure/sqlite.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "What one device of a person knows about their account key. It belongs to that device and is never shared between replicas."
+  },
+  {
     "id": "S18j",
     "item": "`mcp-authorization/` + `mcp-authorization-audit.jsonl`",
     "sites": [
@@ -322,7 +352,7 @@
     "item": "`backup/` deletion inventory, inventory decisions, restore pointer, flocks",
     "sites": [
       "crates/nessa-backup/src/infrastructure/log.rs",
-      "crates/nessa-gateway/src/backup/infrastructure/committed.rs"
+      "crates/nessa-server/src/composition/backup/committed.rs"
     ],
     "parts": [
       {
@@ -343,7 +373,7 @@
       "crates/nessa-server/src/composition/serving_restore.rs",
       "crates/nessa-server/src/composition/stress_restore.rs",
       "crates/nessa-server/src/composition/restore_command.rs",
-      "crates/nessa-gateway/src/backup/infrastructure/gateway.rs",
+      "crates/nessa-server/src/composition/backup/gateway.rs",
       "crates/nessa-backup/src/infrastructure/snapshot_file.rs"
     ],
     "parts": [
@@ -359,11 +389,11 @@
   },
   {
     "id": "N3",
-    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
+    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa_vault::application::SecretStore`",
     "sites": [
-      "crates/nessa-gateway/src/secrets/mod.rs",
+      "crates/nessa-vault/src/application/named_secret.rs",
       "crates/nessa-server/src/composition/vault.rs",
-      "crates/nessa-gateway/src/voice/application.rs"
+      "crates/nessa-gateway-sessions/src/voice/application.rs"
     ],
     "parts": [
       {
@@ -378,7 +408,7 @@
   {
     "id": "N4",
     "item": "GitHub sign-in token vault (`github/sign-in.json`, `entries.enc`)",
-    "sites": ["crates/nessa-gateway/src/github/infrastructure/token_vault.rs"],
+    "sites": ["crates/nessa-gateway-work/src/github/token_vault.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -392,7 +422,10 @@
   {
     "id": "A10",
     "item": "`admission` RwLock, `drain`, `stops`, `retired`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-conversation/src/application/service/reading.rs"
+    ],
     "parts": [
       {
         "outcome": "leader",
@@ -406,7 +439,7 @@
     "id": "A22",
     "item": "Background-task shepherd, terminal hub `links`, PTYs, `workspace_windows`, unlocked vault session",
     "sites": [
-      "crates/nessa-gateway/src/terminal/hub.rs",
+      "crates/nessa-gateway-desk/src/terminal/hub.rs",
       "crates/nessa-conversation/src/application/workspace_windows.rs",
       "crates/nessa-server/src/composition/vault_session.rs"
     ],
@@ -512,7 +545,7 @@
     "id": "S9b",
     "item": "`receiver-access/receiver-access.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/receiver_authority.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/receiver_authority.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -529,7 +562,7 @@
     "id": "S14",
     "item": "Audit directories (`conversations/audit/{creation,deletion,approval-mode,file-links,turn-origins,mcp-apps,agent-tools,changes,window-control,settings,ownership,drive-tools,warm-up,mcp-servers,github}`, execution audit)",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/audit.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/audit.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -570,5 +603,19 @@
     ],
     "text": "review-notices, voice, apps: `AuditSink`, P2-3. native-linking, remote-gateways, process-audit: disabled hosted. `logs/`: per replica (stdout in P2-H)",
     "note": "Moved from P2-2 (2026-12-04): P2-2 ships the RegistryStore port and the credential registry on it."
+  },
+  {
+    "id": "S41",
+    "item": "`workflows.sqlite3` **[new]**",
+    "sites": ["crates/nessa-workflows-keel/src/infrastructure/sql/database.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["WorkflowStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port workflow store (deployment scope), P2-3",
+    "note": "Workflows, their runs, what the engine remembers of each run, and who changed what, in one file so that a change and its record are one write."
   }
 ]

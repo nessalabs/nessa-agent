@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { asOwner } from "../client.ts"
 import { ISSUE_UPDATE_BYTES, sendAndSettle, waitForBrief } from "../turns.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -22,7 +23,7 @@ export default story(
         [oldLead, "old lead"],
         [nextLead, "new lead"],
       ] as const) {
-        await client.conversation.create({ conversationId: id, agent: LEAD_AGENT })
+        await newChat(client, { sessionId: id, agent: LEAD_AGENT })
         const settled = await sendAndSettle(
           client,
           id,
@@ -30,16 +31,18 @@ export default story(
           new Set(),
           abort,
         )
-        seen.set(id, new Set(settled.view.messages.map((each) => each.executionId)))
+        seen.set(id, new Set(settled.view.messages.map((each) => each.turnId)))
       }
 
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Comments racing hand-off",
-        leadThreadId: oldLead,
-      })
+      const created = (
+        await client.issues.create({
+          projectId: "default",
+          title: "Comments racing hand-off",
+          leadSessionId: oldLead,
+        })
+      ).issue
       const briefView = await waitForBrief(client, oldLead, created, abort)
-      seen.set(oldLead, new Set(briefView.messages.map((each) => each.executionId)))
+      seen.set(oldLead, new Set(briefView.messages.map((each) => each.turnId)))
 
       const markers = ["ic-race-0", "ic-race-1", "ic-race-2"]
       const bodies = markers.map((marker, index) =>
@@ -48,7 +51,7 @@ export default story(
           : `${marker} from the person`,
       )
       const notesOf = async (id: string) =>
-        (await client.conversation.read(id)).notes ?? []
+        (await client.sessions.get({ sessionId: id })).notes ?? []
       const markerOf = (text: string) =>
         markers.find((marker) => text.includes(`${marker} `))
 
@@ -61,20 +64,24 @@ export default story(
       })
       const holdingPrompt = "Hold turn during hand-off race"
       const [handed, , ...commented] = await Promise.allSettled([
-        client.issues.handOff({
-          issue: created.issueId,
-          version: created.version,
-          threadId: nextLead,
-        }),
-        client.conversation.submit(client.conversation.prepare(oldLead, holdingPrompt)),
-        ...bodies.map((body) => client.issues.comment({ issue: created.issueId, body })),
+        client.issues
+          .setLead({
+            issueId: created.issueId,
+            ifRevision: created.revision,
+            sessionId: nextLead,
+          })
+          .then(({ issue }) => issue),
+        sendText(client, oldLead, holdingPrompt),
+        ...bodies.map((body) =>
+          client.issues.addComment({ issueId: created.issueId, body }),
+        ),
       ])
       assert.equal(handed.status, "fulfilled", "hand-off in race was refused")
       for (const result of commented)
         assert.equal(result.status, "fulfilled", "comment in race was refused")
 
       await waitFor(
-        () => client.conversation.read(oldLead),
+        () => client.sessions.get({ sessionId: oldLead }),
         (view) =>
           view.messages.some(
             (each) =>
@@ -122,7 +129,7 @@ export default story(
           nextSeen,
           abort,
         )
-        seen.set(nextLead, new Set(taken.view.messages.map((each) => each.executionId)))
+        seen.set(nextLead, new Set(taken.view.messages.map((each) => each.turnId)))
       }
 
       const [inOld, inNext] = await Promise.all([notesOf(oldLead), notesOf(nextLead)])

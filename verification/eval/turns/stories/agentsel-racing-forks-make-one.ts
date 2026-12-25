@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { forkChat, newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -13,14 +14,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
-    const sourceId = created.conversationId
+    const created = await newChat(client, { agent: "codex" })
+    const sourceId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["first answer before race"] }, { do: "end" }],
     })
     const firstPrompt = "first turn before racing forks"
-    await client.conversation.submit(client.conversation.prepare(sourceId, firstPrompt))
+    await sendText(client, sourceId, firstPrompt)
     const first = await waitForTurn(
       client,
       sourceId,
@@ -35,8 +36,8 @@ export default story(
       steps: [{ do: "text", chunks: ["second answer before race"] }, { do: "end" }],
     })
     const secondPrompt = "second turn before racing forks"
-    const seenAfterFirst = new Set(first.view.messages.map((each) => each.executionId))
-    await client.conversation.submit(client.conversation.prepare(sourceId, secondPrompt))
+    const seenAfterFirst = new Set(first.view.messages.map((each) => each.turnId))
+    await sendText(client, sourceId, secondPrompt)
     const second = await waitForTurn(
       client,
       sourceId,
@@ -54,19 +55,19 @@ export default story(
       people.owner.connect({ app: true }),
       people.owner.connect({ app: true }),
     ])
-    let raced: readonly PromiseSettledResult<{ readonly conversationId: string }>[]
+    let raced: readonly PromiseSettledResult<{ readonly sessionId: string }>[]
     try {
       raced = await Promise.allSettled([
-        racers[0].conversation.fork(sourceId, {
-          conversationId: racedId,
+        forkChat(racers[0], sourceId, {
+          sessionId: racedId,
           requestId: racedRequest,
         }),
-        racers[1].conversation.fork(sourceId, {
-          conversationId: racedId,
+        forkChat(racers[1], sourceId, {
+          sessionId: racedId,
           requestId: racedRequest,
         }),
-        racers[2].conversation.fork(sourceId, {
-          conversationId: racedId,
+        forkChat(racers[2], sourceId, {
+          sessionId: racedId,
           requestId: randomUUID(),
         }),
       ])
@@ -85,29 +86,30 @@ export default story(
     )
     for (const outcome of raced) {
       if (outcome.status === "fulfilled") {
-        assert.equal(outcome.value.conversationId, racedId)
+        assert.equal(outcome.value.sessionId, racedId)
       }
     }
 
     const owner = raced[2].status === "fulfilled" ? "other" : "first"
     if (owner === "first") {
-      const retry = await client.conversation.fork(sourceId, {
-        conversationId: racedId,
+      const retry = await forkChat(client, sourceId, {
+        sessionId: racedId,
         requestId: racedRequest,
       })
-      assert.equal(retry.conversationId, racedId)
+      assert.equal(retry.sessionId, racedId)
     }
 
-    const late = await client.conversation
-      .fork(sourceId, { conversationId: racedId, requestId: randomUUID() })
-      .then(
-        (made) => made,
-        (error: unknown) => error,
-      )
+    const late = await forkChat(client, sourceId, {
+      sessionId: racedId,
+      requestId: randomUUID(),
+    }).then(
+      (made) => made,
+      (error: unknown) => error,
+    )
     assert.ok(late instanceof Error, "a later fork from another request succeeded")
-    assert.equal((late as { readonly code?: unknown }).code, "submission_conflict")
+    assert.equal((late as { readonly code?: unknown }).code, "request_reused")
 
-    const racedView = await client.conversation.read(racedId)
+    const racedView = await client.sessions.get({ sessionId: racedId })
     const racedForks = racedView.handoffs.filter((each) => each.kind === "fork")
     assert.equal(racedForks.length, 1)
     assert.equal(racedForks[0].turns?.length, 2)
@@ -144,7 +146,7 @@ export default story(
       .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
 
-    const sourceAfter = await client.conversation.read(sourceId)
+    const sourceAfter = await client.sessions.get({ sessionId: sourceId })
     assert.equal(sourceAfter.messages.length, 2)
     assert.deepEqual(window.errors(), [])
   },

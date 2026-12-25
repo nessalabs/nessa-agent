@@ -139,13 +139,6 @@
   height: 16px;
 }
 
-/* The way back while the sidebar, and its "nessa Studio", is away. */
-.settings[data-sidebar="open"] .settings-titlebar-back {
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
-}
-
 /* ——— Sidebar ——— */
 
 /*
@@ -372,6 +365,10 @@
   user-select: none;
 }
 
+.settings-nav-gap {
+  height: 12px;
+}
+
 .settings-nav-item {
   display: flex;
   width: 100%;
@@ -481,6 +478,7 @@
 }
 
 .settings[data-sidebar="closed"] .settings-bar {
+  padding-right: max(calc((100cqw - var(--settings-column-w)) / 2), 52px);
   padding-left: max(
     calc((100cqw - var(--settings-column-w)) / 2),
     var(--desktop-titlebar-safe-start)
@@ -550,25 +548,28 @@
   animation: settings-arrive var(--settings-arrive) var(--desktop-out);
 }
 
-.settings-masthead-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
+.settings-bar-close {
+  position: absolute;
+  right: 8px;
 }
 
-.settings-masthead-workspace {
-  display: inline-flex;
-  min-width: 0;
-  flex: none;
-  gap: 8px;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
+.settings-toggle {
+  display: contents;
+}
+
+.settings-environment.choice-menu[data-tone="quiet"][data-align="end"] {
+  max-width: 240px;
+  margin-right: -11px;
+}
+
+.settings-environment-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.settings-masthead-workspace > [data-status] {
-  color: var(--desktop-ink-2);
 }
 
 .settings-local-workspace {
@@ -916,6 +917,24 @@ html
   gap: 4px;
 }
 
+.settings-row-actions[data-working] {
+  position: relative;
+}
+
+.settings-row-actions[data-working] > button[data-row-control] {
+  color: transparent;
+}
+
+.settings-row-actions[data-working] > .desktop-working {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: max-content;
+  height: max-content;
+  margin: auto;
+  pointer-events: none;
+}
+
 /*
  * Not available yet, or not in this layout: the name stays readable, and
  * the control rests, dimmed, taking no pointer — the kit's disabled row,
@@ -937,18 +956,23 @@ html
   cursor: default;
 }
 
+.settings-switch[aria-disabled="true"] {
+  opacity: 0.5;
+  transition: opacity 160ms ease-out 400ms;
+}
+
 :is(.settings, .settings-surface) .settings-switch [data-slot="switch-thumb"] {
   transition: transform 220ms var(--desktop-spring);
 }
 
 :is(.settings, .settings-surface)
-  .settings-switch:active:not(:disabled)
+  .settings-switch:active:not(:disabled, [aria-disabled="true"])
   [data-slot="switch-thumb"] {
   width: 19px;
 }
 
 .settings
-  .settings-switch[data-state="on"]:active:not(:disabled)
+  .settings-switch[data-state="on"]:active:not(:disabled, [aria-disabled="true"])
   [data-slot="switch-thumb"] {
   transform: translateX(11px);
 }
@@ -1740,11 +1764,13 @@ html
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
-.settings-boat-note a {
+.settings-boat-note a,
+.settings-machines-note a {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-[data-compute-dialog] .settings-boat-fields .settings-input {
+[data-compute-dialog] .settings-boat-fields .settings-input,
+[data-away-key-dialog] .settings-boat-fields .settings-input {
   flex: 1 1 0;
 }
 .settings-boat-note.settings-decisions-problem {
@@ -1756,7 +1782,8 @@ html
     flex-direction: column;
   }
   .settings-boat-fields .settings-input,
-  [data-compute-dialog] .settings-boat-fields .settings-input {
+  [data-compute-dialog] .settings-boat-fields .settings-input,
+  [data-away-key-dialog] .settings-boat-fields .settings-input {
     flex: none;
   }
 }
@@ -1777,57 +1804,10 @@ html
   flex-direction: column;
 }
 
-/* Apps: an app row's buttons side by side. */
 .settings-installed-app-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.settings-installed-app-grants {
-  display: inline-flex;
-  gap: 16px;
-  margin-inline-end: 10px;
-  color: var(--desktop-muted, currentColor);
-  font-size: var(--desktop-text-footnote);
-}
-.settings-installed-app-grant {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.settings-app-tile {
-  display: grid;
-  place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  border-radius: var(--desktop-radius-sm);
-  background: var(--secondary);
-  color: var(--foreground);
-  font-weight: 600;
-}
-/* An app's row arrives rather than appearing, whether the list has just been
-   read or Create made it: the row is where the person looks next. Only
-   opacity and transform move, and reduced motion keeps only the fade. */
-.settings-row[data-installed-app] {
-  transition:
-    opacity 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
-    transform 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
-}
-@starting-style {
-  .settings-row[data-installed-app] {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-row[data-installed-app] {
-    transition: opacity 200ms ease;
-  }
-  @starting-style {
-    .settings-row[data-installed-app] {
-      transform: none;
-    }
-  }
 }
 .settings-code {
   display: block;

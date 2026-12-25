@@ -4,12 +4,10 @@
 //! The connection lifetime owns server-side session resources; dropping it closes
 //! the socket. Consumers own command interpretation and authorization remains at
 //! the gateway. No protocol payload or server message enters diagnostics.
-use nessa_protocol::{
-    product::generated::{
-        ProductSessionReady, SessionChallenge, VaultErrorCode, VaultPassphraseChangeStatus,
-    },
-    protocol::{OutgoingMessage, ResponseFrame},
-};
+use nessa_contract_machines::shapes::{VaultErrorCode, VaultPassphraseChangeStatus};
+use nessa_product_values::shapes::{ConnectionChallenge, ConnectionReady};
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
@@ -31,9 +29,9 @@ const PROBE_WAIT: Duration = Duration::from_secs(10);
 /// separate MCP kind, and the instance distinguishes the two callers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProductCaller {
-    /// Client id sent in `session.authenticate`.
+    /// Client id sent in `connection.authenticate`.
     pub id: &'static str,
-    /// Surface instance sent in `session.authenticate`.
+    /// Surface instance sent in `connection.authenticate`.
     pub instance: &'static str,
 }
 
@@ -159,7 +157,7 @@ impl HostedAddress {
     }
     pub(crate) fn socket_url(&self) -> String {
         let scheme = if self.tls { "wss" } else { "ws" };
-        format!("{scheme}://{}:{}/session", self.host, self.port)
+        format!("{scheme}://{}:{}/connection", self.host, self.port)
     }
 }
 
@@ -240,7 +238,7 @@ impl LocalProduct {
         let deadline = nessa_timer::clock::os::now() + Duration::from_secs(10);
         let stream = dial(&address)?;
         Self::authenticate(
-            format!("ws://{address}/session"),
+            format!("ws://{address}/connection"),
             ProductStream::Plain(stream),
             credential,
             caller,
@@ -309,21 +307,21 @@ impl LocalProduct {
         let OutgoingMessage::Event(challenge) = result.read()? else {
             return Err(LocalProductError::Protocol);
         };
-        if challenge.event != "session.challenge" {
+        if challenge.event != "connection.challenged" {
             return Err(LocalProductError::Protocol);
         }
-        let challenge: SessionChallenge = decode(challenge.payload)?;
+        let challenge: ConnectionChallenge = decode(challenge.payload)?;
         if challenge.min_version > 1 || challenge.max_version < 1 {
             return Err(LocalProductError::Protocol);
         }
-        let ready: ProductSessionReady = result.request("session.authenticate", json!({"minVersion":1,"maxVersion":1,"nonce":challenge.nonce,"credential":credential,"client":{"id":caller.id},"surface":{"kind":"cli","instance":caller.instance}}))?;
+        let ready: ConnectionReady = result.request("connection.authenticate", json!({"minVersion":1,"maxVersion":1,"nonce":challenge.nonce,"credential":credential,"client":{"id":caller.id},"surface":{"kind":"cli","instance":caller.instance}}))?;
         if ready.version != 1
             || !ready.complete
             || ready.gateway_id.is_empty()
             || ready.organization_id.is_empty()
             || ready.principal_id.is_empty()
             || ready
-                .expires_at
+                .expires_at_seconds
                 .is_some_and(|expiry| expiry > MAX_SAFE_TIMESTAMP)
         {
             return Err(LocalProductError::Protocol);
@@ -333,7 +331,7 @@ impl LocalProduct {
             build_version: ready.build_version,
             organization_id: ready.organization_id,
             principal_id: ready.principal_id,
-            expires_at: ready.expires_at,
+            expires_at: ready.expires_at_seconds,
         };
         Ok(result)
     }
@@ -376,7 +374,7 @@ impl LocalProduct {
         }
         let result = match self.request_once(method, params, PROBE_WAIT) {
             Ok(Reply::Payload(payload)) => decode(payload),
-            Ok(Reply::Refused(code)) => Err(refusal(&code)),
+            Ok(Reply::Refused(code)) => Err(refusal(method, &code)),
             Err(error) => Err(error),
         };
         after_dispatch(method, result, || self.retire())
@@ -398,21 +396,17 @@ impl LocalProduct {
         }
         match self.request_once(method, params, wait) {
             Ok(Reply::Payload(payload)) => Ok(payload),
-            Ok(Reply::Refused(code)) => {
-                if passphrase_change_unconfirmed(method, true, preserved_code(&code)) {
+            Ok(Reply::Refused(code)) => match lost_answer(method, preserved_code(method, &code)) {
+                Some(lost) => {
                     self.retire();
-                    Err(unconfirmed_change())
-                } else {
-                    Err(ExchangeError::Refused { code })
+                    Err(ExchangeError::Session(LocalProductError::Vault(lost)))
                 }
-            }
-            Err(error) => {
-                if passphrase_change_unconfirmed(method, true, preserved_error(&error)) {
-                    Err(unconfirmed_change())
-                } else {
-                    Err(ExchangeError::Session(error))
-                }
-            }
+                None => Err(ExchangeError::Refused { code }),
+            },
+            Err(error) => Err(ExchangeError::Session(
+                lost_answer(method, preserved_error(&error))
+                    .map_or(error, LocalProductError::Vault),
+            )),
         }
     }
     /// This connection will not be read again. Idempotent.
@@ -477,7 +471,7 @@ impl LocalProduct {
         };
         // Validate before generic decoding: Value callers must obey the same
         // Locked-only change contract as callers requesting the generated DTO.
-        if method == "vault.changePassphrase"
+        if method == "vault.setPassphrase"
             && decode::<VaultPassphraseChangeStatus>(payload.clone()).is_err()
         {
             self.retire();
@@ -521,16 +515,17 @@ pub enum ExchangeError {
     Session(LocalProductError),
 }
 
-fn refusal(code: &str) -> LocalProductError {
-    match code {
-        "unauthorized" => LocalProductError::Unauthorized,
-        "temporarily_unavailable" => LocalProductError::Unavailable,
-        "forbidden" => LocalProductError::Denied,
-        "credential_capacity" => LocalProductError::Capacity,
-        code => match serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned())) {
-            Ok(code) => LocalProductError::Vault(code),
-            Err(_) => LocalProductError::Rejected,
-        },
+fn refusal(method: &str, code: &str) -> LocalProductError {
+    let of_the_vault = serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned()))
+        .map(LocalProductError::Vault);
+    match (code, of_the_vault) {
+        ("not_signed_in", _) => LocalProductError::Unauthorized,
+        ("not_allowed", _) => LocalProductError::Denied,
+        ("credential_capacity", _) => LocalProductError::Capacity,
+        (_, Ok(refused)) if method.starts_with("vault.") => refused,
+        (code, _) if SharedRefusal::passes(code) => LocalProductError::Unavailable,
+        (_, Ok(refused)) => refused,
+        (_, Err(_)) => LocalProductError::Rejected,
     }
 }
 
@@ -544,44 +539,42 @@ fn preserved_error(error: &LocalProductError) -> bool {
     )
 }
 
-fn preserved_code(code: &str) -> bool {
-    preserved_error(&refusal(code))
+fn preserved_code(method: &str, code: &str) -> bool {
+    preserved_error(&refusal(method, code))
 }
 
-fn unconfirmed_change() -> ExchangeError {
-    ExchangeError::Session(LocalProductError::Vault(
-        VaultErrorCode::VaultChangeNotConfirmed,
-    ))
-}
-
-/// The passphrase-change settlement, one decision for every caller.
+/// The settlement of a change that may not be sent twice, one decision for every
+/// caller.
 ///
 /// A decoded status confirms the change. So does a vault, unauthorized,
 /// temporarily unavailable or forbidden refusal: those are the handler's or
 /// admission's answer, and admission answers before the handler runs. Any other failure after
 /// the request was sent is unconfirmed. The caller then retires the connection
-/// and reports `vault_change_not_confirmed`.
-fn passphrase_change_unconfirmed(method: &str, failed: bool, preserved: bool) -> bool {
-    method == "vault.changePassphrase" && failed && !preserved
+/// and reports the code returned here.
+fn lost_answer(method: &str, answered: bool) -> Option<VaultErrorCode> {
+    match method {
+        _ if answered => None,
+        "vault.setPassphrase" => Some(VaultErrorCode::VaultChangeUnconfirmed),
+        "vault.confirmRecoveryCode" => Some(VaultErrorCode::VaultRecoveryCodeNotConfirmed),
+        _ => None,
+    }
 }
 
 /// A recognized response preserves the gateway's publication/audit fact. Any
 /// unrecognized or missing answer after sending a change is an uncertain
-/// mutation. [`passphrase_change_unconfirmed`] is that decision.
+/// mutation. [`lost_answer`] is that decision.
 fn after_dispatch<T>(
     method: &str,
     result: Result<T, LocalProductError>,
     retire: impl FnOnce(),
 ) -> Result<T, LocalProductError> {
-    if let Err(error) = &result {
-        if passphrase_change_unconfirmed(method, true, preserved_error(error)) {
+    result.map_err(|error| match lost_answer(method, preserved_error(&error)) {
+        Some(lost) => {
             retire();
-            return Err(LocalProductError::Vault(
-                VaultErrorCode::VaultChangeNotConfirmed,
-            ));
+            LocalProductError::Vault(lost)
         }
-    }
-    result
+        None => error,
+    })
 }
 
 fn decode<T: DeserializeOwned>(value: Value) -> Result<T, LocalProductError> {

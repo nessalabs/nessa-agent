@@ -1,0 +1,10 @@
+[package]
+name = "nessa-cloud-client-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions of one call to Nessa Cloud: whether to send it again, how long to wait, and whether it may have happened; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

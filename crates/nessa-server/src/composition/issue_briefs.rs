@@ -2,8 +2,8 @@ use crate::conversation::application::{
     ConversationService, SubmissionMode, SubmissionSettled, SubmittedMessage,
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::Initiation;
+use nessa_sdk::executions::Initiation;
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

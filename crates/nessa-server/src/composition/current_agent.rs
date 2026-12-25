@@ -12,8 +12,9 @@ use std::{
 
 use super::model_offer_audit::Requester;
 use nessa_auth::application::ports::Clock;
-use nessa_gateway::agents::domain::SignInVersion;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_gateway_machines::agents::domain::SignInVersion;
+use nessa_sdk::acp::vendors::own_login;
+use nessa_sdk::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
 use nessa_types::agents::runtimes::RuntimeRefusal;
@@ -45,7 +46,8 @@ use crate::{
     },
     core::RunError,
 };
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationApprovalMode};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 
 pub(super) const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
 
@@ -82,12 +84,12 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) started_sources: Arc<super::agent::StartedSources>,
     pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
-    pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    pub(super) permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The clock every agent binding measures on (`ProviderDependencies`).
-    pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(super) agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
     pub(super) team_homes: Option<std::path::PathBuf>,
     /// The account registry's gate every agent process is admitted by.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
@@ -504,7 +506,7 @@ impl AtCapture {
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 let Some(built) = source.host_provider(agent, &model, mode)? else {
                     return Ok(None);
@@ -661,13 +663,13 @@ impl AtCapture {
             return Ok(Some(KeyedSignIn::Key(key)));
         }
         let agent = profile.spec().agent;
-        let Some(own) = profile
+        let own = profile
             .spec()
             .launch
             .own_sign_in
-            .then(|| own_sign_in(agent))
-            .flatten()
-        else {
+            .then(|| own_sign_in(agent).zip(own_login(agent)))
+            .flatten();
+        let Some((status, login)) = own else {
             return Ok(None);
         };
         let runtime = match launch {
@@ -675,10 +677,11 @@ impl AtCapture {
             Ok(None) => return Ok(None),
             Err(_) => return Err(ProbeFailure::Unanswered),
         };
+        let launched = agent::launch_environment(agent, &self.provider.capture);
         let files = AgentLaunchFiles {
             command: runtime.command.executable().to_owned(),
             paths: runtime.paths(),
-            environment: agent::launch_environment(agent, &self.provider.capture),
+            environment: (login.environment)(&launched),
         };
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return Err(ProbeFailure::Unanswered);
@@ -692,12 +695,12 @@ impl AtCapture {
             &runtime.command,
             || Err(ProbeFailure::Unanswered),
             |answer| matches!(answer, Err(ProbeFailure::CleanupUnconfirmed)),
-            || (own.status)(&files),
+            || status(&files),
         )?;
         if !signed_in {
             return Ok(None);
         }
-        (own.folder)(&files.environment)
+        (login.folder)(&launched)
             .map(|folder| Some(KeyedSignIn::Own(folder)))
             .ok_or(ProbeFailure::Unanswered)
     }
@@ -719,7 +722,7 @@ impl AtCapture {
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
             let requested = model.clone();
-            let observation = tokio::task::spawn_blocking(move || {
+            let observation = nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 source.observe_keyed(agent, requested.as_deref()).provider
             })
@@ -839,7 +842,7 @@ impl CurrentAgentResolver {
             let requested = model.clone();
             let observed = nessa_timer::clock::timeout(
                 RESOLUTION_DEADLINE,
-                tokio::task::spawn_blocking(move || {
+                nessa_telemetry::blocking(move || {
                     let _permit = permit;
                     source.observe_keyed(agent, Some(&requested)).provider
                 }),
@@ -876,7 +879,7 @@ impl CurrentAgentResolver {
             .expect("configured fixed agent")
             .readiness
             .clone();
-        let mut configured = tokio::task::spawn_blocking(move || {
+        let mut configured = nessa_telemetry::blocking(move || {
             agent::provider_for_fixed(agent, &self.config, &model, selected, &self.provider)
         })
         .await
@@ -918,7 +921,7 @@ impl CurrentAgentResolver {
         let observed_at_ms = self.provider.clock.unix_milliseconds();
         let model = model.to_owned();
         Some(Box::pin(async move {
-            let recorded = tokio::task::spawn_blocking(move || {
+            let recorded = nessa_telemetry::blocking(move || {
                 super::model_offer_audit::record_refusal(
                     &directory,
                     &snapshot,
@@ -1016,7 +1019,7 @@ impl CurrentAgentResolver {
                 .acquire_owned()
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 let command = source.standard_command(&facts)?;
                 agent::provider_for_standard(
@@ -1116,7 +1119,7 @@ impl CurrentAgentResolver {
         let model = model.to_owned();
         let readiness = default.readiness.clone();
         Box::pin(async move {
-            let mut configured = tokio::task::spawn_blocking(move || {
+            let mut configured = nessa_telemetry::blocking(move || {
                 agent::provider_for_fixed(agent, &source.config, &model, selected, &source.provider)
             })
             .await
@@ -1288,60 +1291,55 @@ impl ConversationAgentSource for CurrentAgentResolver {
 }
 
 struct HelperPermissionRules {
-    evaluator: Option<nessa_conversation::infrastructure::CedarToolPolicyEvaluator>,
+    evaluator: Option<nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator>,
 }
 
 impl HelperPermissionRules {
     fn new() -> Self {
         Self {
-            evaluator: nessa_conversation::infrastructure::CedarToolPolicyEvaluator::new().ok(),
+            evaluator: nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new()
+                .ok(),
         }
     }
 }
 
-impl nessa_sdk::application::agent_execution::permissions::PermissionRules
-    for HelperPermissionRules
-{
+impl nessa_sdk::permissions::PermissionRules for HelperPermissionRules {
     fn settle(
         &self,
-        _caller: nessa_sdk::application::agent_execution::permissions::PermissionCaller,
+        _caller: nessa_sdk::permissions::PermissionCaller,
         _workspace: &str,
         source: &str,
         tool: &str,
         _site: Option<&str>,
-    ) -> Option<nessa_sdk::application::agent_execution::permissions::SettledRule> {
+    ) -> Option<nessa_sdk::permissions::SettledRule> {
         use nessa_conversation::application::ToolPolicyEvaluator;
         let evaluator = self.evaluator.as_ref()?;
         let tool_source = if source == "gateway" {
             nessa_conversation::domain::ToolSource::Gateway
         } else {
-            nessa_conversation::domain::ToolSource::Agent(nessa_protocol::agents::AgentId::parse(
+            nessa_conversation::domain::ToolSource::Agent(nessa_types::agents::AgentId::parse(
                 source,
             )?)
         };
         let call = nessa_conversation::application::helper_tool_call(tool_source, tool);
         match evaluator.evaluate(nessa_conversation::application::ToolInitiator::Helper, call) {
             Ok(nessa_conversation::application::ToolDecision::Allow { .. }) => {
-                let granted_by =
-                    nessa_sdk::application::agent_execution::permissions::ActionContext::new(
-                        "decision-helper",
-                        "helper-policy",
-                        "tool-helper",
-                    )
-                    .ok()?;
-                let reference =
-                    nessa_sdk::application::agent_execution::permissions::ApprovalRuleReference::new(
-                        "tool.helper",
-                        "1",
-                        granted_by,
-                    )
-                    .ok()?;
-                Some(
-                    nessa_sdk::application::agent_execution::permissions::SettledRule::new(
-                        reference,
-                        nessa_sdk::domain::agent_execution::permissions::PermissionEffect::Allow,
-                    ),
+                let granted_by = nessa_sdk::permissions::ActionContext::new(
+                    "decision-helper",
+                    "helper-policy",
+                    "tool-helper",
                 )
+                .ok()?;
+                let reference = nessa_sdk::permissions::ApprovalRuleReference::new(
+                    "tool.helper",
+                    "1",
+                    granted_by,
+                )
+                .ok()?;
+                Some(nessa_sdk::permissions::SettledRule::new(
+                    reference,
+                    nessa_sdk::permissions::PermissionEffect::Allow,
+                ))
             }
             _ => None,
         }
@@ -1350,7 +1348,7 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
     fn offers_remember(
         &self,
         _conversation_id: &str,
-        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _execution: &nessa_sdk::executions::ExecutionId,
     ) -> bool {
         false
     }
@@ -1358,19 +1356,16 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
     fn arm(
         &self,
         _conversation_id: &str,
-        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _execution: &nessa_sdk::executions::ExecutionId,
         _owner: bool,
     ) {
     }
 
     fn remember(
         &self,
-        _request: nessa_sdk::application::agent_execution::permissions::RememberRequest<'_>,
-    ) -> Result<
-        nessa_sdk::application::agent_execution::permissions::SettledRule,
-        nessa_sdk::application::agent_execution::permissions::RememberError,
-    > {
-        Err(nessa_sdk::application::agent_execution::permissions::RememberError::Refused)
+        _request: nessa_sdk::permissions::RememberRequest<'_>,
+    ) -> Result<nessa_sdk::permissions::SettledRule, nessa_sdk::permissions::RememberError> {
+        Err(nessa_sdk::permissions::RememberError::Refused)
     }
 }
 
@@ -1514,9 +1509,9 @@ async fn fresh_scratch(directory: &Path, agent: AgentId) -> Option<PathBuf> {
 }
 
 async fn opened_sign_in(
-    provider: &dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+    provider: &dyn nessa_sdk::providers::AgentProvider,
 ) -> crate::agents::application::StandardSignIn {
-    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    use nessa_sdk::providers::ProviderOpenRequest;
     match provider
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -1550,7 +1545,7 @@ async fn opened_sign_in(
 }
 
 pub(super) fn standard_sign_in(
-    refusal: Option<&nessa_sdk::application::agent_execution::agents::AgentError>,
+    refusal: Option<&nessa_sdk::agents::AgentError>,
 ) -> crate::agents::application::StandardSignIn {
     use crate::agents::application::StandardSignIn;
     match refusal {
@@ -1570,7 +1565,7 @@ pub(super) fn standard_sign_in(
 pub(super) struct CurrentAgentEraser {
     agent: AgentId,
     resolver: Arc<CurrentAgentResolver>,
-    launched: crate::conversation::infrastructure::LaunchedDeletions<dyn ProviderSessionEraser>,
+    launched: crate::conversation::application::LaunchedDeletions<dyn ProviderSessionEraser>,
 }
 
 impl CurrentAgentEraser {
@@ -1578,7 +1573,7 @@ impl CurrentAgentEraser {
         Self {
             agent,
             resolver,
-            launched: crate::conversation::infrastructure::LaunchedDeletions::default(),
+            launched: crate::conversation::application::LaunchedDeletions::default(),
         }
     }
 
@@ -1587,7 +1582,7 @@ impl CurrentAgentEraser {
     async fn erase_with(
         &self,
         resolver: Arc<CurrentAgentResolver>,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
     ) -> Result<ProviderSessionErasure, ConversationError> {
         let agent = self.agent;
         let resolver = resolver.settled().await;
@@ -1606,7 +1601,7 @@ impl CurrentAgentEraser {
             .acquire_owned()
             .await
             .map_err(|_| ConversationError::Unavailable)?;
-        let eraser = tokio::task::spawn_blocking(move || {
+        let eraser = nessa_telemetry::blocking(move || {
             let _permit = permit;
             if let Some(facts) = standard {
                 resolver.standard_session_eraser(facts).map(Some)
@@ -1633,13 +1628,13 @@ impl CurrentAgentEraser {
 impl ProviderSessionEraser for CurrentAgentEraser {
     fn erase(
         &self,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         Box::pin(self.erase_with(self.resolver.clone(), session))
     }
     fn erase_in(
         &self,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
         place: AgentPlace,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         let placed = Arc::new(self.resolver.placed(&place));

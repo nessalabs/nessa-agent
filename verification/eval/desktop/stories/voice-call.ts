@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const VOICE_KEY_DIALOG = '[data-voice-key="dialog"]'
@@ -25,11 +26,10 @@ export default story(
 
     let keySaved = false
     let callsStarted = 0
-    let subscriptions = 0
     const realtimeEvents: Array<{ type?: string }> = []
 
     const conversation = {
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       title: "Voice eval chat",
       preview: "Voice eval preview",
       createdAtMs: 1_000,
@@ -39,7 +39,7 @@ export default story(
     }
 
     const view = {
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -69,7 +69,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -81,6 +81,7 @@ export default story(
       title: "Voice eval chat",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
 
@@ -89,27 +90,27 @@ export default story(
       desktopHost: true,
       conversations: [conversation],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "conversation.read",
-        "conversation.subscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "sessions.get",
+        "sessions.followView",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "voice.saveKey",
-        "voice.forgetKey",
+        "voice.getStatus",
+        "voice.setKey",
+        "voice.deleteKey",
         "voice.startCall",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       beforeGoto: async (page) => {
         await page.routeWebSocket(/\/voice-scripted/, (ws) => {
@@ -125,30 +126,22 @@ export default story(
         })
       },
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+        if (method === "sessions.get") {
           return { ok: true, payload: view }
         }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view,
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "sessions.followView") {
+          queueMicrotask(() => tellView(emitEvent, params.followId, view))
+          return { ok: true, payload: {} }
         }
-        if (method === "voice.status") {
+        if (method === "voice.getStatus") {
           return { ok: true, payload: { keySaved, model: "gpt-realtime" } }
         }
-        if (method === "voice.saveKey") {
+        if (method === "voice.setKey") {
           assert.ok(typeof params.key === "string" && params.key.length > 0)
           keySaved = true
           return { ok: true, payload: { keySaved: true, model: "gpt-realtime" } }
         }
-        if (method === "voice.forgetKey") {
+        if (method === "voice.deleteKey") {
           keySaved = false
           return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
         }
@@ -167,7 +160,7 @@ export default story(
               transport: "scripted",
               callUrl: `${wsOrigin}/voice-scripted`,
               clientSecret: `eval-secret-${callsStarted}`,
-              expiresAt: now() + 60_000,
+              expiresAtMs: now() + 60_000,
               model: "gpt-realtime",
             },
           }

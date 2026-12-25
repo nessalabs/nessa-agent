@@ -11,7 +11,8 @@
  */
 import { useRef, type PointerEvent as ReactPointerEvent } from "react"
 import { DesktopIcon } from "../../ui/icons"
-import { pillWords, type CallPicture, type CallPress } from "../model/call-pill"
+import type { CallPicture, CallPress } from "../model/call-pill"
+import { pillWords } from "../model/call-pill-words"
 import "./call-pill.css"
 
 /** How far a press travels, in CSS pixels, before it is a drag and not a click. */

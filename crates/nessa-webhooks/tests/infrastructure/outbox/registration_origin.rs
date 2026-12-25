@@ -1,8 +1,7 @@
 //! Secret-free acknowledgement and actual retained issuance purpose.
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{
         AccessError, AccessReader, CredentialEvidence, CredentialVerifier, PortFuture,
         SessionEvidence, SessionVerifier, VerifiedSessionCredential,
@@ -126,7 +125,7 @@ impl CredentialAdmin for SecretReply<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(
@@ -288,7 +287,7 @@ async fn retiring_private_configuration_cannot_restore_product_session_authority
 #[test]
 fn restored_webhook_origin_cannot_carry_product_write_or_malformed_history() {
     let changes: [fn(&mut Value); 10] = [
-        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("conversation.write"),
+        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("sessions.change"),
         |v| v["principals"][1]["kind"] = json!("human"),
         |v| v["transitions"][1]["credentialId"] = json!("dangling"),
         |v| v["transitions"][1]["after"]["issuedAt"] = json!(9),

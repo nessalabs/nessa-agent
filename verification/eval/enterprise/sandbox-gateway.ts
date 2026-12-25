@@ -79,7 +79,7 @@ export type SandboxGatewayHandle = {
     timeoutMs?: number,
   ): Promise<{
     readonly status: string
-    readonly executionId?: string
+    readonly turnId?: string
     readonly parts?: readonly unknown[]
   }>
   waitTranscriptContains(
@@ -502,9 +502,7 @@ export async function prepareSandboxGateway(options: {
 
   const startChat = async (text: string, signal: AbortSignal): Promise<string> => {
     const beforeIds = new Set(
-      (await currentClient.conversation.list()).conversations.map(
-        (each) => each.conversationId,
-      ),
+      (await currentClient.sessions.list()).items.map((each) => each.sessionId),
     )
     await currentWindow.page.keyboard.press("ControlOrMeta+KeyN")
     const field = focusedPane().locator("[data-composer-field]").first()
@@ -526,10 +524,10 @@ export async function prepareSandboxGateway(options: {
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
     const createdId = await waitFor(
       async () => {
-        const listed = await currentClient.conversation.list()
-        const fromList = listed.conversations.find(
-          (each) => !beforeIds.has(each.conversationId),
-        )?.conversationId
+        const listed = await currentClient.sessions.list()
+        const fromList = listed.items.find(
+          (each) => !beforeIds.has(each.sessionId),
+        )?.sessionId
         if (fromList) return fromList
         const failed =
           (await currentWindow.page
@@ -623,8 +621,8 @@ export async function prepareSandboxGateway(options: {
   ) => {
     const settled = await waitFor(
       async () => {
-        const view = await currentClient.conversation
-          .read(conversationId)
+        const view = await currentClient.sessions
+          .get({ sessionId: conversationId })
           .catch((err) => {
             if (err instanceof Error && err.message.includes("request timeout"))
               return null
@@ -667,8 +665,8 @@ export async function prepareSandboxGateway(options: {
   ) => {
     return waitFor(
       async () => {
-        const view = await currentClient.conversation
-          .read(conversationId)
+        const view = await currentClient.sessions
+          .get({ sessionId: conversationId })
           .catch((err) => {
             if (err instanceof Error && err.message.includes("request timeout"))
               return null

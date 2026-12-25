@@ -28,9 +28,9 @@ it("shows retained input metadata, reading back only the image the conversation 
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Inspect `this` [report].",
-          attachments: [{ digest: "a".repeat(64), mimeType: "image/png", size: 2048 }],
+          attachments: [{ digest: "a".repeat(64), mediaType: "image/png", size: 2048 }],
           files: [{ path: "/workspace/quarterly [report].csv" }],
           status: "completed",
           parts: [],
@@ -68,7 +68,7 @@ it("shows retained input metadata, reading back only the image the conversation 
     expect(read).toHaveBeenCalledTimes(1)
     expect(read.mock.calls[0]).toEqual([
       "original",
-      { digest: "a".repeat(64), mimeType: "image/png", size: 2048 },
+      { digest: "a".repeat(64), mediaType: "image/png", size: 2048 },
       expect.anything(),
     ])
     expect(save).not.toHaveBeenCalled()
@@ -83,13 +83,13 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
   URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL
   const read = vi.fn(async () => new Blob(["png"]))
   const save = vi.fn(async () => "cancelled" as const)
-  const image = { digest: "a".repeat(64), mimeType: "image/png" as const, size: 3 }
+  const image = { digest: "a".repeat(64), mediaType: "image/png" as const, size: 3 }
   const transcript = transcriptFrom(
     view("original", {
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Look",
           attachments: [image],
           files: [],

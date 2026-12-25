@@ -16,6 +16,19 @@ use crate::{
     },
     domain::Conversation,
 };
+use nessa_agent_domain::model_metadata::value_objects::ImageInputLimits;
+use nessa_agent_domain::{
+    agent_execution::{prompts::ImageReference, sessions::SessionId},
+    common::value_objects::{ImageMediaType, Sha256Digest},
+};
+use nessa_agent_engine::handles::InputRefusal;
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+        SessionStorage, SessionStorageLease, StorageFuture,
+    },
+};
 use nessa_attachments::test_support::{
     begin_request, caller as attachment_caller, Fixture, CONVERSATION,
 };
@@ -26,24 +39,11 @@ use nessa_attachments::{
     infrastructure::ModelImageNormalizer,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{ConversationAttachment, ConversationMessageStatus};
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
-use nessa_sdk::domain::model_metadata::value_objects::ImageInputLimits;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        sessions::{
-            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
-            SessionStorage, SessionStorageLease, StorageFuture,
-        },
-    },
-    domain::{
-        agent_execution::{prompts::ImageReference, sessions::SessionId},
-        common::value_objects::{ImageMediaType, Sha256Digest},
-    },
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::{ConversationAttachment, ConversationMessageStatus};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 use tokio::sync::oneshot;
 
@@ -321,7 +321,7 @@ async fn a_view_echoes_a_turns_images_while_it_waits_once_it_ran_and_after_a_res
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -354,7 +354,7 @@ async fn a_retry_with_the_same_images_recovers_and_with_other_images_conflicts()
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "first", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     assert_eq!(*provider.executions.lock().unwrap(), ["first"]);
@@ -400,7 +400,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
@@ -413,7 +413,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     let Err(ConversationError::CloseIncomplete { agent, release }) = closed else {
         panic!("both failures must be reported, got {closed:?}")
     };
-    assert!(matches!(*agent, ConversationError::Agent(_)));
+    assert!(matches!(*agent, ConversationError::AgentKept(_)));
     assert!(matches!(*release, ConversationError::Audit));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
 }
@@ -446,7 +446,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -542,7 +542,7 @@ async fn an_agent_that_did_not_close_still_lets_go_of_what_nothing_saved_can_nee
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
@@ -570,7 +570,7 @@ async fn a_retry_of_a_delivered_image_turn_does_not_depend_on_its_upload_still_b
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "image-turn", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     // A new turn still has to hold what it names.
@@ -686,8 +686,8 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
         .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
-        Err(ConversationError::Agent(AgentError::ImageInputRefused(
-            nessa_sdk::application::agent_execution::providers::ImageInputRefusal::MediaType(_)
+        Err(ConversationError::Refused(InputRefusal::Image(
+            nessa_agent_ports::agent_execution::providers::ImageInputRefusal::MediaType(_)
         )))
     ));
     assert!(provider.executions.lock().unwrap().is_empty());
@@ -885,11 +885,8 @@ impl SessionStorage for StaleReads {
 }
 
 #[tokio::test]
-async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
-    let attachments = Arc::new(MemoryAttachments::default());
+async fn a_history_read_reaches_the_head_it_first_saw_or_says_it_could_not() {
     let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
     let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
     let service = ConversationService::new(
         ConversationDependencies {
@@ -902,14 +899,14 @@ async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
             turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
+            attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
             deletion_audit: Arc::new(AcceptingDeletionAudit),
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -927,165 +924,30 @@ async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
         )
         .await
         .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
-    ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
+    send(&service, &id, "first", "look", &[]).await.unwrap();
     completed(&service, &id, 1).await;
+    let whoami = || async { service.whoami(&id, &caller("panel", "whoami")).await };
+    let script = |reads: &[(u64, u64)]| {
+        *storage.scripted.lock().unwrap() = reads.iter().copied().collect();
+    };
+    let left = || storage.scripted.lock().unwrap().len();
+
+    script(&[(0, 5), (5, 8)]);
+    whoami().await.expect("the second read reaches the head");
+    assert_eq!(left(), 0, "it read twice");
+
+    script(&[(0, 5), (0, 6), (0, 7), (0, 8)]);
+    assert!(matches!(
+        whoami().await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert_eq!(left(), 2, "it stops once a read gets no further");
 
     storage.stale.store(true, Ordering::SeqCst);
-    let closed = service.close(id.clone(), caller("phone", "close-1")).await;
-    assert!(
-        closed.is_err(),
-        "a close that read part of its history must say so"
-    );
-    assert!(attachments.releases.lock().unwrap().is_empty());
-    assert_eq!(attachments.held.lock().unwrap().len(), 1);
-    service.shutdown().await.unwrap();
-}
-
-/// A close's read may stop short of records written after it took the
-/// publish gate: none of them can be a file. What it must reach is the head
-/// the first read saw, so it reads on until it does, and lets go then.
-#[tokio::test]
-async fn a_close_reads_on_to_the_head_it_first_saw_and_then_lets_go() {
-    let attachments = Arc::new(MemoryAttachments::default());
-    let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
-    let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
-    let service = ConversationService::new(
-        ConversationDependencies {
-            input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
-            agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: storage.clone(),
-            metadata: Arc::new(MemoryRepository::default()),
-            mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
-            creation_audit: Arc::new(AcceptingCreationAudit),
-            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
-            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
-            summaries: Arc::new(MemorySummaries::default()),
-            listing: Arc::new(Unlisted),
-            deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
-            deletion_budgets: DELETION_BUDGETS,
-            message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-            ),
-            clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
-        },
-        ConversationLimits::default(),
-        None,
-    )
-    .unwrap();
-    let id = new_id();
-    service
-        .create(
-            id.clone(),
-            caller("panel", "create"),
-            crate::application::RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
+    assert!(matches!(
+        whoami().await,
+        Err(ConversationError::Unavailable)
     ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
-    completed(&service, &id, 1).await;
-
-    storage.scripted.lock().unwrap().extend([(0, 5), (5, 8)]);
-    service
-        .close(id.clone(), caller("phone", "close-1"))
-        .await
-        .expect("a read that reaches the first head it saw lists every file");
-    assert!(storage.scripted.lock().unwrap().is_empty(), "it read twice");
-    assert_eq!(attachments.releases.lock().unwrap().len(), 1);
-    service.shutdown().await.unwrap();
-}
-
-/// A read that stops short of that head and gets no further is not a list
-/// of every file: the close lets go of nothing and says so.
-#[tokio::test]
-async fn a_close_whose_reads_stop_short_of_the_head_lets_go_of_nothing() {
-    let attachments = Arc::new(MemoryAttachments::default());
-    let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
-    let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
-    let service = ConversationService::new(
-        ConversationDependencies {
-            input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
-            agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: storage.clone(),
-            metadata: Arc::new(MemoryRepository::default()),
-            mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
-            creation_audit: Arc::new(AcceptingCreationAudit),
-            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
-            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
-            summaries: Arc::new(MemorySummaries::default()),
-            listing: Arc::new(Unlisted),
-            deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
-            deletion_budgets: DELETION_BUDGETS,
-            message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-            ),
-            clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
-        },
-        ConversationLimits::default(),
-        None,
-    )
-    .unwrap();
-    let id = new_id();
-    service
-        .create(
-            id.clone(),
-            caller("panel", "create"),
-            crate::application::RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
-    ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
-    completed(&service, &id, 1).await;
-
-    storage
-        .scripted
-        .lock()
-        .unwrap()
-        .extend([(0, 5), (0, 6), (0, 7), (0, 8)]);
-    let closed = service.close(id.clone(), caller("phone", "close-1")).await;
-    assert!(
-        closed.is_err(),
-        "a close that read part of its history must say so"
-    );
-    assert_eq!(
-        storage.scripted.lock().unwrap().len(),
-        2,
-        "it stops reading once a read gets no further"
-    );
-    assert!(attachments.releases.lock().unwrap().is_empty());
-    assert_eq!(attachments.held.lock().unwrap().len(), 1);
     service.shutdown().await.unwrap();
 }
 
@@ -1122,13 +984,13 @@ async fn transcript_attachment_requires_both_a_turn_and_a_current_hold() {
         .read_transcript(&id, &reader, None, None, false, None)
         .await
         .unwrap();
-    let digest = &page.turns[0].attachments.as_ref().unwrap()[0].attachment_id;
+    let digest = &page.items[0].attachments.as_ref().unwrap()[0].attachment_id;
     assert_eq!(digest, &image(1).digest().to_string());
     let whole = service
         .attachment_range(&id, &reader, digest, 0, 2048)
         .await
         .unwrap();
-    assert_eq!(whole.mime_type, "image/png");
+    assert_eq!(whole.media_type, "image/png");
     assert_eq!(whole.data.len(), 1368);
     assert_eq!(whole.next_offset, None);
     assert!(matches!(

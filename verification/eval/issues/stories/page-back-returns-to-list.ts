@@ -21,7 +21,10 @@ export default story(
   async ({ people }) => {
     await asApp(people, async (client) => {
       await client.issues.create({ projectId: "default", title: "Opened by Enter" })
-      await client.issues.create({ projectId: "default", title: "Opened by a click" })
+      await client.issues.create({
+        projectId: "default",
+        title: "Opened by a click",
+      })
     })
     const window = await ownerWindow(people)
     const page = window.page

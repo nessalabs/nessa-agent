@@ -35,7 +35,8 @@ export const chat = {
   threadReport: '[data-role="thread-report"]',
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,
   approvalCard: ".workspace-approval",
-  reviewCard: (review: string) => `.workspace-approval[data-review="${review}"]`,
+  reviewCard: (review: string) =>
+    `:is(.workspace-approval, .publish-ask)[data-review="${review}"]`,
   needsYou: '[data-list-group="needs-you"]',
   accessShield: '[data-slot="composer-access-mode"]',
   accessMenu: '[data-slot="composer-access-mode-content"]',
@@ -116,15 +117,18 @@ export async function findReviewByTitle(
   conversationId: string,
   expectedTitle: string,
 ): Promise<string | undefined> {
-  const view = await client.conversation.read(conversationId)
+  const view = await client.sessions.get({ sessionId: conversationId })
   for (const entry of view.permissions ?? []) {
-    const detail = await client.conversation
-      .permissionReview(conversationId, entry.review)
+    const detail = await client.chat
+      .readReview({ sessionId: conversationId, reviewId: entry.reviewId })
       .catch(() => undefined)
-    if (detail?.title === expectedTitle) return entry.review
+    if (detail?.title === expectedTitle) return entry.reviewId
   }
   return undefined
 }
+
+const toolAnswers = { allow: "Allow once", deny: "Deny" } as const
+const publishAnswers = { allow: /^(Publish|Update)$/, deny: "Not now" } as const
 
 export async function answerReviewCard(
   client: PersonClient,
@@ -139,8 +143,8 @@ export async function answerReviewCard(
       if (expectedTitle !== undefined) {
         return findReviewByTitle(client, conversationId, expectedTitle)
       }
-      const view = await client.conversation.read(conversationId)
-      return view.permissions?.[0]?.review
+      const view = await client.sessions.get({ sessionId: conversationId })
+      return view.permissions?.[0]?.reviewId
     },
     (found) => found !== undefined,
     abort,
@@ -150,13 +154,14 @@ export async function answerReviewCard(
 
   const card = page.locator(chat.reviewCard(review)).first()
   await card.waitFor({ state: "visible", timeout: STEP_MS })
-  const label = answer === "allow" ? "Allow once" : "Deny"
+  const isPublishAsk = (await card.getAttribute("data-publish-ask")) !== null
+  const label = isPublishAsk ? publishAnswers[answer] : toolAnswers[answer]
   await card.getByRole("button", { name: label, exact: true }).click({ timeout: STEP_MS })
 
   await waitFor(
     async () => {
-      const view = await client.conversation.read(conversationId)
-      return !(view.permissions ?? []).some((each) => each.review === review)
+      const view = await client.sessions.get({ sessionId: conversationId })
+      return !(view.permissions ?? []).some((each) => each.reviewId === review)
     },
     (cleared) => cleared,
     abort,
@@ -193,7 +198,7 @@ export async function waitForAccessMode(
   abort: AbortSignal,
 ): Promise<void> {
   await waitFor(
-    async () => (await client.conversation.read(conversationId)).approvalMode,
+    async () => (await client.sessions.get({ sessionId: conversationId })).approvalMode,
     (current) => current === mode,
     abort,
     `gateway approvalMode to become ${mode}`,

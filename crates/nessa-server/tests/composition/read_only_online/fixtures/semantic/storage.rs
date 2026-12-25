@@ -1,14 +1,12 @@
 //! Observe actual producer candidates only after the real writer confirms their save.
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_sdk::providers::ProviderIdentity;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
@@ -133,14 +131,10 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         invocations: vec![],
         queue_history: vec![],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
         notes: Vec::new(),
     };
     let receipt = lease

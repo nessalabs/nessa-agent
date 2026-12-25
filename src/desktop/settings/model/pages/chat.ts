@@ -1,0 +1,41 @@
+import type { SettingsPageShape } from "../settings-shape"
+
+export const chatPage = {
+  id: "chat",
+  label: "Chat",
+  scope: "general",
+  kind: "workspace",
+  tabs: [
+    {
+      id: "decisions",
+      label: "Decisions",
+      keywords: "ask questions choices recommended wait",
+      settings: [
+        {
+          id: "auto-pick",
+          label: "Easy-to-undo choices",
+          detail: "Who settles them when you have not. Projects can set their own.",
+          keywords: "autopick auto-pick recommended answer default timeout helper",
+        },
+        {
+          id: "auto-pick-after",
+          label: "Pick after",
+          keywords: "wait minutes hours",
+        },
+      ],
+    },
+    {
+      id: "replies",
+      label: "Replies",
+      keywords: "reply style plain coordinator custom tone how agents talk",
+      settings: [
+        {
+          id: "reply-style",
+          label: "Reply style",
+          detail: "How agents talk in new chats.",
+          keywords: "replies plain coordinator custom tone style",
+        },
+      ],
+    },
+  ],
+} as const satisfies SettingsPageShape

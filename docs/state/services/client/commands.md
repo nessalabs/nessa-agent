@@ -4,15 +4,16 @@ title: "Wire requests and command uncertainty"
 kind: "statechart"
 status: "implemented"
 summary: "The client sends a request and waits for a reply."
-sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
+sourceRevision: "f93192aa34eccda9663a44d048e95ecbe2f87fb7"
 parent: "client"
 sources:
   - "packages/nessa-client/src/transport/wire-session.ts"
-  - "crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
-  - "packages/nessa-client/src/application/conversation-mutation-error.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.test.ts"
+  - "packages/nessa-client/src/application/requests-in-doubt.ts"
+  - "packages/nessa-client/src/application/conversation-refusals.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
+  - "packages/nessa-client/src/application/client-chat.test.ts"
   - "packages/nessa-client/src/transport/wire-session-lifecycle.test.ts"
 diagramLinks: {}
 model:
@@ -35,17 +36,17 @@ modelCheck:
 ---
 # Wire requests and command uncertainty
 
-The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown.
+The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown. A refusal is certain only when the gateway says so (`applied: "no"`), and speaks of its own try: after a try that may have happened, a later "no" leaves the outcome unknown ([CALL-011](../../../../design/features/client/calls.md)).
 
-An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. Reconnecting does not replay these commands.
+An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. [Typed requests](call.md) repeat by the contract. `client.chat` makes them for a chat: one still waiting when the connection drops is asked again under its own ID when the contract allows it, and an earlier try of a message, a model or agent choice or a note keeps its doubt.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Waiting: Send exact command on current transport
     Waiting --> Acknowledged: Validate exact successful reply
-    Waiting --> Refused: Trustworthy typed pre-dispatch refusal
+    Waiting --> Refused: The gateway says nothing happened, and no earlier try is in doubt
     Waiting --> OutcomeUnknown: Timeout, connection loss or untrusted reply
-    Waiting --> OutcomeUnknown: Error after possible dispatch
+    Waiting --> OutcomeUnknown: The gateway cannot say, or an earlier try is in doubt
     OutcomeUnknown --> Waiting: Recoverable create or submit / explicit retry original IDs and content
     OutcomeUnknown --> ReceiptLookup: Durable Stop / read exact original binding
     ReceiptLookup --> Reconciled: Settled receipt or interrupted original attempt
@@ -58,7 +59,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../packages/nessa-client/src/transport/wire-session.ts) · [Related source](../../../../packages/nessa-client/src/application/conversation-mutation-error.ts) · [Related tests](../../../../packages/nessa-client/src/presentation/conversation-api.test.ts) · [Access-change sentences](../../../design/pre-save-revoked-refusal-860.md)
+[Source](../../../../packages/nessa-client/src/transport/wire-session.ts) · [Related source](../../../../packages/nessa-client/src/application/requests-in-doubt.ts) · [Related tests](../../../../packages/nessa-client/src/application/client-chat.test.ts) · [Access-change sentences](../../../design/pre-save-revoked-refusal-860.md)
 
 ## Model coverage
 

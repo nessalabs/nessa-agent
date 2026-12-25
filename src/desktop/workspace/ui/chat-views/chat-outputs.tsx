@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
+import { artifactIn } from "../../model/artifacts"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactDocument } from "../artifacts/artifact-document"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
 import "../artifacts/artifacts.css"
@@ -24,9 +26,10 @@ import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { FilePart } from "../../model/transcript"
 import { ListRow } from "../../../ui/list-row"
 import { publishedKeys } from "../chrome/chat-context"
+import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
-import { SaveHeldFile } from "./save-held-file"
+import { SaveFileButton, SaveHeldFile } from "./save-held-file"
 
 const outputRenderers: FileBrowserProps["renderers"] = {
   markdown: (props) => (
@@ -58,7 +61,7 @@ export function ChatOutputs({
       keyed.map(({ file, key }) => ({
         id: key,
         path: file.name,
-        mimeType: file.mimeType,
+        mimeType: file.mediaType,
         size: file.size,
         version: file.digest,
       })),
@@ -76,7 +79,16 @@ export function ChatOutputs({
     return reads.run(id, (signal) => read(file, signal))
   }
   const active = shown.active ? byId.get(shown.active) : undefined
-  const { menu, dialogs } = useOutputsMenu({ sessionId, file: active })
+  const activeId = active?.artifactId
+  const artifact = useMemo(
+    () => (activeId === undefined ? undefined : artifactIn(sessionId, activeId)),
+    [sessionId, activeId],
+  )
+  const { menu, dialogs } = useOutputsMenu({
+    gatewayId: parseQualifiedId(sessionId).gatewayId,
+    sessionId,
+    file: active,
+  })
   const kind = active ? artifactKindOf(active) : undefined
   const [width] = artifactPageWidth.usePreference()
   const onChoices = useCallback(
@@ -85,7 +97,13 @@ export function ChatOutputs({
   )
   const open = (id: string) => set(openFileTab(shown, id))
   const list = (
-    <OutputsList files={keyed} total={total} active={shown.active} onOpen={open} />
+    <OutputsList
+      files={keyed}
+      total={total}
+      unread={transcript?.publishedUnread === true}
+      active={shown.active}
+      onOpen={open}
+    />
   )
   return (
     <>
@@ -107,6 +125,7 @@ export function ChatOutputs({
             end: ReactNode,
             body: ReactNode,
             onEscape?: (event: KeyboardEvent) => void,
+            saveShown?: ReactNode,
           ) => (
             <FocusView
               container={frame.container}
@@ -129,38 +148,31 @@ export function ChatOutputs({
                 hidden: frame.sidebarHidden,
                 onHiddenChange: frame.onSidebarHiddenChange,
               }}
-              menu={menu}
+              menu={menu ? <DropdownMenuItems>{menu}</DropdownMenuItems> : null}
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">
                   {heading}
                   <span className="artifact-toolbar-spacer" />
                   {end}
-                  {active ? (
-                    <SaveHeldFile
-                      sessionId={sessionId}
-                      file={active}
-                      name={active.name}
-                      data-output-save=""
-                    />
-                  ) : null}
+                  {saveShown}
                 </div>
               }
             >
               {body}
             </FocusView>
           )
-          if (active && kind !== "file" && kind !== undefined)
+          if (active && artifact && kind !== "file" && kind !== undefined)
             return (
               <ArtifactDocument
                 key={active.artifactId}
-                sessionId={sessionId}
-                artifactId={active.artifactId}
+                artifact={artifact}
+                chat={sessionId}
                 file={active}
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, note, onEscape }) =>
+                {({ title: heading, actions, body, note, onEscape, saving }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -169,14 +181,26 @@ export function ChatOutputs({
                     </>,
                     body,
                     onEscape,
+                    <SaveFileButton {...saving} data-output-save="" />,
                   )
                 }
               </ArtifactDocument>
             )
           return view(
-            <span className="artifact-toolbar-title">{active?.name ?? ""}</span>,
+            <span className="artifact-toolbar-title">
+              {active?.title ?? active?.name ?? ""}
+            </span>,
             null,
             preview,
+            undefined,
+            active ? (
+              <SaveHeldFile
+                sessionId={sessionId}
+                file={active}
+                name={active.name}
+                data-output-save=""
+              />
+            ) : null,
           )
         }}
       </FileBrowser>
@@ -188,15 +212,22 @@ export function ChatOutputs({
 function OutputsList({
   files,
   total,
+  unread,
   active,
   onOpen,
 }: {
   files: readonly { file: FilePart; key: string }[]
   total: number
+  unread: boolean
   active: string | null
   onOpen: (id: string) => void
 }) {
-  if (files.length === 0) return <p className="chat-outputs-empty">No files yet.</p>
+  if (files.length === 0)
+    return (
+      <p className="chat-outputs-empty">
+        {unread ? "Files could not be read." : "No files yet."}
+      </p>
+    )
   return (
     <div className="chat-outputs-files">
       <ul className="chat-outputs-list" aria-label="Outputs">
@@ -212,7 +243,7 @@ function OutputsList({
                 selected={active === key}
                 onClick={() => onOpen(key)}
                 leading={<ArtifactGlyph kind={kind} className="chat-outputs-row-icon" />}
-                title={kind === "file" ? file.name : artifactTitleOf(file.name)}
+                title={kind === "file" ? file.name : artifactTitleOf(file)}
                 description={kindLabel(file)}
               />
             </li>

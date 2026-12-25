@@ -47,49 +47,17 @@ Sources:
 
 ## Requirements
 
-- **APPPANE-001**: A manifest's `views` names one to four pages. Each has an
-  `id` (`[a-z0-9][a-z0-9_-]*`, at most 32 bytes, unique in the app), a `title`
-  (1 to 40 characters, no surrounding space, no control or invisible
-  character), `places` (one or both of `sidebar` and `pane`, each once) and
-  optionally `opens` (`here`, the default, or `beside`). At most one view lists
-  `sidebar`. Anything else is refused as an invalid manifest before anything is
-  recorded, and so are views on an app that runs a program. A manifest without
-  `views` has one view, `main`, untitled, shown in a pane. The gateway names
-  the views in the review and in the installed list, where an app whose setup
-  has not finished has none yet.
+- **APPPANE-001**: A manifest's `views` names one to four pages. Each has an `id` (`[a-z0-9][a-z0-9_-]*`, at most 32 bytes, unique in the app), a `title` (1 to 40 characters, no surrounding space, no control or invisible character), `places` (one or both of `sidebar` and `pane`, each once) and optionally `opens` (`here`, the default, or `beside`). At most one view lists `sidebar`. Anything else is refused as an invalid manifest before anything is recorded, and so are views on an app that runs a program. A manifest without `views` has one view, `main`, untitled, shown in a pane. The gateway names the views in the review and in the installed list, where an app whose setup has not finished has none yet.
   Required scenarios: views-named, views-refused, views-listed
-- **APPPANE-002**: Every installed view that a pane can show can be found in the
-  quick switcher by its title, or its app's name when it has none; like
-  sessions, the best few matches are listed. A pinned app's sidebar row offers
-  Open Beside when its view can show in a pane, and in the project view only
-  while a project is in front. A view
-  opens in the focused pane, or beside it when the person asked or the view
-  `opens` beside and there is room. A view already in a pane is focused there
-  and never drawn twice.
+- **APPPANE-002**: Every installed view that a pane can show can be found in the quick switcher by its title, or its app's name when it has none; like sessions, the best few matches are listed. A pinned app's sidebar row offers Open Beside when its view can show in a pane, and in the project view only while a project is in front. A view opens in the focused pane, or beside it when the person asked or the view `opens` beside and there is room. A view already in a pane is focused there and never drawn twice.
   Required scenarios: view-pane-key, view-opens-here, view-opens-beside, view-shown-once, view-in-switcher, view-in-project-tab
-- **APPPANE-003**: The page keeps running, without a reload, while its pane is
-  moved or resized and while other panes open and close. Pressing in the page
-  focuses its pane. A page gets the keyboard only from a press in it or from Tab.
-  One that takes it any other way loses it at once, back to what had it, though
-  a key typed in that moment can be lost; the third time in a row Nessa stops
-  the page and says so, with Reload. Closing the switcher returns the keyboard
-  to the page, in the field it was in. The quick switcher's shortcut opens the switcher while a page has
-  the keyboard, and the page does not hear it. The window's other shortcuts do
-  not reach the window from inside a page.
-  Required scenarios: page-kept-while-moved, press-focuses-pane,
-  the-windows-key-leaves-the-page, typing-stays-in-the-chat,
-  keyboard-taker-stopped
-- **APPPANE-004**: When an app is removed while its page is in a pane, that pane
-  says the app is no longer installed and closes as any pane does. When an
-  update leaves the page out, the pane says the page is no longer in the app.
-  Other panes stay as they were.
+- **APPPANE-003**: The page keeps running, without a reload, while its pane is moved or resized and while other panes open and close. Pressing in the page focuses its pane. A page gets the keyboard only from a press in it or from Tab. One that takes it any other way loses it at once, back to what had it, though a key typed in that moment can be lost; the third time in a row Nessa stops the page and says so, with Reload. Closing the switcher returns the keyboard to the page, in the field it was in. The quick switcher's shortcut opens the switcher while a page has the keyboard, and the page does not hear it. The window's other shortcuts do not reach the window from inside a page.
+  Required scenarios: page-kept-while-moved, press-focuses-pane, the-windows-key-leaves-the-page, typing-stays-in-the-chat, keyboard-taker-stopped
+- **APPPANE-004**: When an app is removed while its page is in a pane, that pane says the app is no longer installed and closes as any pane does. When an update leaves the page out, the pane says the page is no longer in the app. Other panes stay as they were.
   Required scenarios: app-gone-in-pane
-- **APPPANE-005**: A page that announces it is listening is told
-  `nessa/app-context` with its `view` and `place`, and its `projectId` once the
-  app has one, and is told again when the project changes.
+- **APPPANE-005**: A page that announces it is listening is told `nessa/app-context` with its `view` and `place`, and its `projectId` once the app has one, and is told again when the project changes.
   Required scenarios: page-told-view-and-place
-- **APPPANE-006**: `read_window` names an app's pane by app and view. It says
-  nothing of what the page shows.
+- **APPPANE-006**: `read_window` names an app's pane by app and view. It says nothing of what the page shows.
   Required scenarios: window-names-app-view
 
 ## Verification
@@ -113,5 +81,5 @@ Sources:
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
 - APPPANE-006: `spec_apppane_006_*` in
   `crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` and
-  `crates/nessa-gateway/tests/product/workspace.rs`,
+  `crates/nessa-gateway-desk/tests/window_methods.rs`,
   `src/desktop/workspace/application/usecases/window.test.ts`.

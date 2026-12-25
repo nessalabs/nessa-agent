@@ -28,7 +28,7 @@ import { contentText, referencedContent, type MessageContent } from "./content"
 const DIGEST = `sha256:${"ab".repeat(32)}`
 const reference = (change: Partial<ImageReference> = {}): ImageReference => ({
   digest: DIGEST,
-  mimeType: "image/png",
+  mediaType: "image/png",
   size: 3,
   ...change,
 })
@@ -106,7 +106,7 @@ describe("which parts of a message can go as images", () => {
     // A 9 MB HEIC was attached; the gateway stored a 400 KB JPEG under its own digest.
     const stored = reference({
       digest: `sha256:${"cd".repeat(32)}`,
-      mimeType: "image/jpeg",
+      mediaType: "image/jpeg",
       size: 400_000,
     })
     const heic = image(
@@ -259,7 +259,7 @@ describe("which parts of a message can go as images", () => {
       [
         image("a", {
           status: "stored",
-          image: reference({ mimeType: "image/heic" as "image/png" }),
+          image: reference({ mediaType: "image/heic" as "image/png" }),
         }),
       ],
       { kind: "upload-failed", name: "a.png" },
@@ -294,7 +294,7 @@ describe("which parts of a message can go as images", () => {
     for (const bad of [
       { digest: "ab".repeat(32) },
       { digest: DIGEST.toUpperCase() },
-      { mimeType: "image/svg+xml" },
+      { mediaType: "image/svg+xml" },
       { size: 0 },
       { size: 1.5 },
       { size: "3" },
@@ -306,17 +306,17 @@ describe("which parts of a message can go as images", () => {
 describe("content read back by reference", () => {
   it("builds text then reference-only image parts, which carry no text", () => {
     const content = referencedContent("caption", [
-      reference({ mimeType: "image/jpeg", size: 2048 }),
+      reference({ mediaType: "image/jpeg", size: 2048 }),
     ])
     expect(content).toEqual([
       { type: "text", text: "caption" },
-      { type: "image-reference", digest: DIGEST, mimeType: "image/jpeg", size: 2048 },
+      { type: "image-reference", digest: DIGEST, mediaType: "image/jpeg", size: 2048 },
     ])
     expect(contentText(content)).toBe("caption")
     // A reference is already what a message sends; it needs no upload to go again.
     expect(messageImages(content)).toEqual({
       ok: true,
-      images: [reference({ mimeType: "image/jpeg", size: 2048 })],
+      images: [reference({ mediaType: "image/jpeg", size: 2048 })],
     })
     expect(referencedContent("", [])).toEqual([])
   })

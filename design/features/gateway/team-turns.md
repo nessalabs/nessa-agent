@@ -33,7 +33,7 @@ moves it while the turn runs. The payer rule is MACC-005
 - [x] `model` TeamProfile gains the chat's session, `Align` (idle only), a start guard and a control where people change the session.
 - [x] `codec` `TurnFactsRecord` in `nessa-agent-launch::protocol`; `TeamTurnFacts` keeps the typed checks.
 - [x] `admission` `TeamTurnStart::facts`; the submission's gate and the alignment before it.
-- [x] `wire` `ConversationMessage.turnFacts` and `model_account_missing` move out of `pending-wire.json`; `runEpoch` leaves `ConversationTurnFacts` (no record holds it).
+- [x] `wire` `SessionMessage.turnFacts` and `model_account_missing` move out of `pending-wire.json`; `runEpoch` leaves `SessionTurnFacts` (no record holds it).
 - [x] `eval` `verification/eval/enterprise/stories/team-payer-fixed.ts` replaces `payerFixed`.
 - [x] `egress` Mint turn tokens from the facts for sandboxed turns (`design/features/gateway/turn-tokens.md`); local turns through the egress follow in P2-5a PR 2c-2b.
 
@@ -50,7 +50,7 @@ scheduled turn is admitted rather than refused. The facts are fixed before the
 chat is marked as owing work, and a retry takes them from the agent's live
 record, the one the SDK compares, not from a committed read. Apps' messages do
 not align (they open no agent). Kept: an unreadable origin refuses a team
-message (`temporarily_unavailable`, nothing saved), since its facts need the
+message (`busy`, nothing saved), since its facts need the
 origin kind.
 
 Round 2 (same reviewer). Alignment still ran ahead of the submission's own
@@ -82,5 +82,5 @@ refused one is shown not sent.
 - `spec_tturn_003_successor_keeps_its_facts` in `crates/nessa-conversation/tests/conversation/team_turn.rs`.
 - `spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed` in `crates/nessa-projection/tests/projection.rs`.
 - Model `gateway-team-profile` with probes in `scripts/state-docs/probes/team-profile.mjs`.
-- `spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
+- `spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat` in `crates/nessa-conversation-stores/tests/conversation/profiles_policy.rs`.
 - Eval story `verification/eval/enterprise/stories/team-payer-fixed.ts` (messages typed into the window).

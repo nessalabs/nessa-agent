@@ -16,37 +16,55 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     await openVault(owner)
-    const { app: none } = await installedApp(world, owner, "none", ["chats.read"])
+    const { app: none } = await installedApp(world, owner, "none", ["sessions.read"])
     const { app: reader } = await installedApp(world, owner, "reader", [
-      "devices.read.everywhere",
+      "machines.read.everywhere",
     ])
     const { app: changer } = await installedApp(world, owner, "changer", [
-      "devices.change.everywhere",
+      "machines.change.everywhere",
     ])
     const computer = randomUUID()
     try {
-      assert.equal(await refusal(none.devices.list()), "forbidden")
+      assert.equal(await refusal(none.machines.getOverview()), "not_allowed")
       const hostname = (who: PersonClient) =>
         waitFor(
-          async () => (await who.devices.list()).hub?.hostname,
+          async () => (await who.machines.getOverview()).hub?.hostname,
           (name) => name !== undefined,
           abort,
           "the gateway to read its own computer",
         )
       assert.equal(await hostname(reader), await hostname(owner))
-      assert.deepEqual(await reader.remote.list(), await owner.remote.list())
-      assert.equal((await reader.server.reach()).tunnel, null)
-      const activity = await reader.server.activity()
+      assert.deepEqual(
+        await reader.machines.listRemoteGateways(),
+        await owner.machines.listRemoteGateways(),
+      )
+      assert.equal((await reader.connection.getGatewayReach()).tunnel, null)
+      const activity = await reader.connection.getGatewayActivity()
       assert.equal(activity.busy, false)
 
-      assert.equal(await refusal(reader.remote.remove(computer)), "forbidden")
-      assert.equal(await refusal(reader.cloud.boxes.delete(computer)), "forbidden")
       assert.equal(
-        await refusal(changer.remote.remove(computer)),
+        await refusal(reader.machines.removeRemoteGateway({ remoteGatewayId: computer })),
+        "not_allowed",
+      )
+      assert.equal(
+        await refusal(reader.machines.deleteBox({ boxId: computer })),
+        "not_allowed",
+      )
+      assert.equal(
+        await refusal(
+          changer.machines.removeRemoteGateway({ remoteGatewayId: computer }),
+        ),
         "remote_not_found",
         "a plugin that may change computers is answered about the computer",
       )
-      assert.equal(await refusal(changer.remote.credential(computer)), "forbidden")
+      assert.equal(
+        await refusal(
+          changer.machines
+            .getRemoteGatewayCredential({ remoteGatewayId: computer })
+            .then(({ credential }) => credential),
+        ),
+        "not_allowed",
+      )
     } finally {
       none.close()
       reader.close()

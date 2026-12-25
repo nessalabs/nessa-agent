@@ -20,6 +20,7 @@ use nessa_protocol::pairing::socket::{
     LiveRecordDeadline, NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints,
     NATIVE_CONNECTION_CAPACITY,
 };
+use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest, NativeWireError, RecordCarrierOpen},
     DevicePairingStatus, EnrollmentChannel, NativeFrameError,
@@ -357,7 +358,7 @@ impl NativeEnrollmentConnections {
             discovery: self.discovery.clone(),
             record_carrier: self.record_carrier.clone(),
         };
-        let worker = tokio::task::spawn_blocking(move || {
+        let worker = nessa_telemetry::blocking(move || {
             let _permit = permit;
             // Locals unwind physical IO and its runtime before the original permit.
             let runtime = gateway;
@@ -400,21 +401,6 @@ impl NativeEnrollmentConnections {
     /// happened; as with [`Self::wake_report`], not evidence of a drain.
     pub fn product_wake_report(&self) -> Option<NativeWakeReport> {
         self.product.report()
-    }
-    /// The guest sessions' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn guest_wake_report(&self) -> Option<NativeWakeReport> {
-        self.guest.report()
-    }
-    /// The relayed connections' wake sweep from the first shutdown, if it
-    /// has happened; likewise not evidence of a drain.
-    pub fn relay_wake_report(&self) -> Option<NativeWakeReport> {
-        self.relay.report()
-    }
-    /// The tunnel connections' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn tunnel_wake_report(&self) -> Option<NativeWakeReport> {
-        self.tunnel.report()
     }
     /// Exclude new sockets and await actual blocked/unwinding closure drain,
     /// of connections, relayed connections and product sessions alike. A relay permit a gateway took for a reader it is
@@ -843,6 +829,23 @@ enum Exchanged {
     /// The first envelope selected the product session, admitted to its pool.
     ProductSelected(PoolPermit),
 }
+fn answer_introduction<R: RngCore + CryptoRng>(
+    gateway: &GatewayPairing,
+    handle: &Handle,
+    channel: &mut EnrollmentChannel<DeadlineStream>,
+    deadline: &NativeDeadline,
+    entropy: &mut R,
+    introduction: &PhoneOnListIntroduction,
+) -> Result<(), NativeConnectionError> {
+    let answered = handle.block_on(gateway.introduce(channel.transport(), introduction, entropy));
+    let reply = match answered {
+        Ok((public, status)) => wire::encode_status(public, &status),
+        Err(cause) => wire::encode_introduction_refused(cause),
+    };
+    check_deadline(deadline)?;
+    write_reply(channel, reply)
+}
+
 /// One enrollment exchange. Only a first envelope can select the product
 /// session, only when `product` admission is composed, and only with a free
 /// product session permit (design rows PR1, PR2, PR10, PR13).
@@ -929,17 +932,9 @@ fn exchange<R: RngCore + CryptoRng>(
         NativePairingRequest::Status(public) => {
             return send_status(gateway, handle, channel, public).map(|()| Exchanged::Finished);
         }
-        NativePairingRequest::Introduce(introduction) => {
-            let reply = match handle.block_on(gateway.introduce(
-                channel.transport(),
-                &introduction,
-                entropy,
-            )) {
-                Ok((public, status)) => wire::encode_status(public, &status),
-                Err(cause) => wire::encode_introduction_refused(cause),
-            };
-            check_deadline(deadline)?;
-            return write_reply(channel, reply).map(|()| Exchanged::Finished);
+        NativePairingRequest::IntroduceDevice(introduction) => {
+            return answer_introduction(gateway, handle, channel, deadline, entropy, &introduction)
+                .map(|()| Exchanged::Finished);
         }
         NativePairingRequest::Hello(attempt) => {
             handle.block_on(gateway.hello(attempt)).map_err(|error| {

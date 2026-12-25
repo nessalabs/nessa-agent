@@ -20,7 +20,7 @@
 
 .library-title {
   flex: 1;
-  min-width: 0;
+  min-width: 120px;
   margin: 0;
   overflow: hidden;
   font-size: 22px;
@@ -37,12 +37,22 @@
 
 .library-crumb {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: -8px;
   align-items: center;
   gap: 4px;
   color: var(--desktop-muted);
 }
 
+.library-crumb > svg,
+.library-crumb-back:first-child {
+  flex: none;
+}
+
 .library-crumb-back {
+  overflow: hidden;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -51,6 +61,8 @@
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: color var(--desktop-fast) var(--desktop-ease);
 }
@@ -395,7 +407,7 @@
   align-items: center;
   gap: 16px;
   height: 60px;
-  padding: 0 4px 0 8px;
+  padding: 0 4px 0 14px;
 }
 
 .library-row-icon {
@@ -475,6 +487,10 @@
   font-size: var(--desktop-text-footnote);
 }
 
+.library-name-fault {
+  margin-top: 8px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .library-filter:hover {
     background: var(--desktop-hover);
@@ -534,4 +550,111 @@
 
 .library-tabs > .library-tab::after {
   height: 2px !important;
+}
+
+.library-page {
+  container: library / inline-size;
+  min-height: 100%;
+}
+
+.library-own-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.library-own-folders .glass-folder {
+  width: 36px;
+  height: 30px;
+  margin-inline-end: 6px;
+}
+
+.library-folders-failed,
+.library-unread {
+  margin: 0 0 22px;
+}
+
+.library-again {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.library-own-folders [aria-busy],
+.library-card[data-pending],
+.library-row[data-pending] {
+  opacity: 0.5;
+}
+
+.library-menu-label {
+  overflow: hidden;
+  max-width: 260px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-filter-menu[data-state="closed"]:not(:has([data-chosen])) {
+  display: none;
+}
+
+.library-page :is(button, a):focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1.5px;
+}
+
+.library-page :is(.library-card-open, .library-crumb-back):focus-visible {
+  border-radius: var(--desktop-radius-sm);
+  outline-offset: 3px;
+}
+
+.library-row-open:focus-visible {
+  border-radius: inherit;
+}
+
+@container library (max-width: 620px) {
+  .library-head {
+    flex-wrap: wrap;
+  }
+
+  .library-head .library-title {
+    min-width: 88px;
+  }
+
+  .library-crumb {
+    max-width: calc(100% - 140px);
+  }
+
+  .library-crumb:has(> :nth-child(4)) > :nth-child(-n + 2) {
+    display: none;
+  }
+
+  .library-head .library-search {
+    order: 1;
+    width: 100%;
+  }
+
+  .library-filters {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-left: -10px;
+  }
+
+  .library-layout {
+    margin-left: auto;
+  }
+
+  .library-row-project {
+    display: none;
+  }
+
+  .library-row-when {
+    width: auto;
+    padding-left: 12px;
+  }
 }

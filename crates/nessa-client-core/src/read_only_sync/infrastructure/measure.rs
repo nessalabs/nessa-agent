@@ -1,4 +1,5 @@
-//! Weak-link measurement against a real SDK record source and the private cache.
+//! Weak-link measurement of saved records copied into the private cache. The
+//! caller brings the records, so this crate names no record store.
 //!
 //! Payload bytes are the record payloads the cache kept. The pace wait is the
 //! schedule's, on a virtual clock. Relay preamble bytes are the encoded
@@ -12,22 +13,13 @@ use crate::read_only_sync::domain::{
     Settle, Subscription,
 };
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::application::ports::Clock;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::relay::RelayFrame;
-use nessa_sdk::application::agent_execution::{
-    providers::ProviderIdentity,
-    sessions::{SessionChange, SessionSaveUnit, SessionStorage},
-};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
-use nessa_sdk::infrastructure::session_storage::{
-    RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-};
+use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::application::{Access, RecordSource, ScopeAuthorizer, SourceError};
-use nessa_sync::replication::domain::{Id, Limits, Page, PageRequest, Record, Scope};
+use nessa_sync::replication::domain::{Limits, Page, PageRequest, Record, Scope};
 use nessa_sync::replication::infrastructure::MAX_PAGE_PAYLOAD;
 use serde_json::{json, Value};
 use std::num::NonZeroU64;
@@ -84,11 +76,10 @@ impl RecordSource for CountingSource {
 ///
 /// The caller owns the runtime. This function awaits; it does not build a
 /// runtime or call `block_on`, so it can run inside a Tokio task.
-pub(crate) async fn report() -> Value {
+pub(crate) async fn report((scope, records): (Scope, Vec<Record>)) -> Value {
     let root = std::env::temp_dir().join(format!("nessa-weak-link-{}", uuid::Uuid::new_v4()));
     let _remove = Remove(&root);
     nessa_local_storage::create_directory(&root).expect("measurement directory");
-    let (scope, records) = source_records(&root).await;
     let unpaced = copy(&root, &scope, &records, None);
     let paced = copy(&root, &scope, &records, NonZeroU64::new(PACE));
     let same = profiles_match(&unpaced, &paced);
@@ -155,7 +146,7 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
         records: records.to_vec(),
         payload: 0,
     };
-    let open = ConversationId::new(OPEN).expect("conversation");
+    let open = ConversationId::new(scope.stream().as_str()).expect("conversation");
     let interest = Interest::OlderHistory(open.clone());
     let mut schedule = LinkSchedule::new(LinkSpec {
         route: Route::Direct,
@@ -167,9 +158,11 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
     });
     let started = nessa_timer::clock::os::now();
     let mut virtual_ms = 0_u64;
-    for _ in 0..64 {
+    let head = source.head(scope).expect("head");
+    assert!(head > 0, "a saved session has records");
+    let mut position = 0;
+    loop {
         let saved = cache.cached_progress(scope).expect("progress");
-        let head = source.head(scope).expect("head");
         if saved
             .as_ref()
             .is_some_and(|saved| saved.downloaded == head && saved.applied == head)
@@ -195,6 +188,12 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
             source.payload - before
         });
         assert!(matches!(admit, Admit::Go { .. }), "{admit:?}");
+        let copied = cache
+            .cached_progress(scope)
+            .expect("progress")
+            .map_or(0, |saved| saved.downloaded + saved.applied);
+        assert!(copied > position, "a page moves the copy on");
+        position = copied;
         let Some(Settle::Settled { wait_ms, .. }) = settled else {
             panic!("a copied page settles");
         };
@@ -543,78 +542,6 @@ impl QuoteBytes for Candidate {
 
 fn relay_preamble_bytes() -> usize {
     RelayFrame::Connect { key: [0; 32] }.encode().len() + RelayFrame::Joined.encode().len()
-}
-
-async fn source_records(root: &Path) -> (Scope, Vec<Record>) {
-    let storage = RecordStorage::new(root.join("source")).expect("source");
-    storage.initialize().await.expect("initialize");
-    let session = SessionId::new(OPEN).expect("session");
-    let lease = storage.open(session.clone()).await.expect("open");
-    let provider = ProviderIdentity::new("provider", "model", "workspace").expect("provider");
-    let mut context = ProviderContext::Absent;
-    let mut changes = vec![SessionChange::Opened {
-        id: session.clone(),
-        provider: provider.clone(),
-        context: context.clone(),
-    }];
-    for index in 0..2 {
-        let next = ProviderContext::recorded_after(
-            ExecutionSessionId::new(format!("{index:04}{}", "x".repeat(240))).expect("context"),
-            0,
-        );
-        changes.push(SessionChange::ProviderContext {
-            before: context,
-            after: next.clone(),
-        });
-        context = next;
-    }
-    lease
-        .save_changes(
-            lease.load().await.expect("binding").binding().clone(),
-            vec![SessionSaveUnit::new(changes).expect("unit")],
-        )
-        .await
-        .expect("save");
-    drop(lease);
-    let mut source = storage
-        .record_source(&session, id("origin"))
-        .await
-        .expect("source")
-        .expect("records");
-    let scope = source.scope(id("receiver"), id("epoch"));
-    tokio::task::spawn_blocking(move || {
-        use nessa_sdk::infrastructure::session_storage::RecordReadStatus;
-        let target = loop {
-            if let RecordReadStatus::Ready(head) = source.bounded_head(&scope).expect("head") {
-                break head;
-            }
-        };
-        let mut records = Vec::new();
-        let mut after = 0;
-        while after < target {
-            let limits = policy().suffix_page();
-            let request = PageRequest {
-                scope: scope.clone(),
-                after,
-                target,
-                max_records: limits.max_records(),
-                max_payload_bytes: limits.max_payload_bytes(),
-                max_record_bytes: limits.max_record_bytes(),
-            };
-            let RecordReadStatus::Ready(page) = source.bounded_page(&request).expect("page") else {
-                panic!("the head was ready");
-            };
-            after = page.records.last().expect("record").position;
-            records.extend(page.records);
-        }
-        (scope, records)
-    })
-    .await
-    .expect("join")
-}
-
-fn id(text: &str) -> Id {
-    Id::new(text).expect("id")
 }
 
 #[cfg(test)]

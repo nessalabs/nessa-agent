@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import type { NessaClient } from "@nessa/client"
+import type { WindowClient } from "@nessa/client/internal"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { metadataFile } from "./namespace.ts"
@@ -8,7 +8,7 @@ export const CURRENT_METADATA = Number(
   /PRAGMA user_version = (\d+);\s*$/.exec(
     readFileSync(
       new URL(
-        "../../../crates/nessa-conversation/src/infrastructure/schema.sql",
+        "../../../crates/nessa-conversation-stores/src/infrastructure/schema.sql",
         import.meta.url,
       ),
       "utf8",
@@ -131,17 +131,21 @@ export function leftInFolder(directory: string, name: string): string {
 }
 
 export async function makeChannel(
-  client: NessaClient,
+  client: WindowClient,
   requestId: string,
 ): Promise<string> {
-  const made = await client.channels.create({
-    requestId,
-    name: `Channel ${requestId.slice(0, 8)}`,
-    agent: "codex",
-    model: "gpt-6-astra",
-    coordinator: false,
-  })
-  return made.channelId
+  const made = (
+    await client.projects.create(
+      {
+        name: `Channel ${requestId.slice(0, 8)}`,
+        agent: "codex",
+        model: "gpt-6-astra",
+        coordinator: false,
+      },
+      { requestId },
+    )
+  ).project
+  return made.projectId
 }
 
 export function issuesFile(directory: string): string {

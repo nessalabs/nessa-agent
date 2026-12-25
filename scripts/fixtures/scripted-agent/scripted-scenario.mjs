@@ -665,7 +665,7 @@ export function permissionCall(
   const rawInput = agent === "codex" ? { server, tool, arguments: args } : args
   const meta =
     agent === "claude"
-      ? { claudeCode: { toolName: `mcp__${server}__${tool}` } }
+      ? { claudeCode: { toolName: tool === "Write" ? tool : `mcp__${server}__${tool}` } }
       : agent === "kiro"
         ? { kiro: { toolName: tool, mcpServerName: server } }
         : { is_mcp_tool_call: true }

@@ -39,6 +39,12 @@ test("a re-export through the adapter crate counts as the vendor crate", () => {
   )
 })
 
+test("nessa-sdk's root may name adapter crates, which it re-exports, and no vendor", () => {
+  const root = "crates/nessa-sdk/src/lib.rs"
+  assert.deepEqual(rules(root, "application-names-adapter-alias.rs"), [])
+  assert.deepEqual(rules(root, "domain-names-rusqlite.rs"), ["vendor"])
+})
+
 test("adapter paths, adapter crates and composition may name vendor crates", () => {
   for (const path of [
     "crates/nessa-x/src/infrastructure/store.rs",
@@ -192,6 +198,21 @@ test("an allowlist file may only lose entries", () => {
   const other = { path: "b.rs", rule: "vendor", count: 1, since: "2026-12-03" }
   assert.deepEqual(addedAllowlistEntries([entry, other], [entry]), [])
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
+})
+
+test("an entry may follow the file that git says was renamed, and no other", () => {
+  const at = (path, rule = "vendor", count = 1) => ({ path, rule, count })
+  const old = at("crates/nessa-x/src/record.rs")
+  const moved = at("crates/nessa-y/src/record.rs")
+  const renames = new Map([[moved.path, old.path]])
+  const added = (after, renamed = renames) =>
+    addedAllowlistEntries([old], after, renamed).length
+  assert.equal(added([moved]), 0)
+  assert.equal(added([moved], new Map()), 1)
+  assert.equal(added([at("crates/nessa-z/src/new.rs")]), 1)
+  assert.equal(added([old, moved]), 1)
+  assert.equal(added([at(moved.path, "event-stream-tables")]), 1)
+  assert.equal(added([at(moved.path, "vendor", 2)]), 1)
 })
 
 test("a crate that says it is an adapter crate may not have a domain or application layer", () => {

@@ -43,19 +43,19 @@ limit. The `-32603` reading below stays for a harness that raises it.
 
 | Signal | Recovery | Reset |
 | --- | --- | --- |
-| Codex `error.data.codexErrorInfo == "usageLimitExceeded"` and `willRetry` is not true | `Unknown` | Absent. The bundle keeps `resetsAt` in its process and does not put it on the RPC error |
+| Codex `error.data.codexErrorInfo == "usageLimitExceeded"` and `willRetry` is not true | `Unknown` | Absent. The bundle keeps `resetsAtMs` in its process and does not put it on the RPC error |
 | Codex typed failure (`sessionFailure` on the prompt result) of severity `error`, category `limit` and no actions | `Unknown` | Absent. The failure carries only a title |
 | Codex `sessionBudgetExceeded`, `contextWindowExceeded`, `serverOverloaded`, `rateLimitExceeded`, object `codexErrorInfo`, or HTTP 429 | Not a usage limit | |
 | Claude `error.data.errorKind` `rate_limit` | `Unknown`, or `TimedReset` when this turn observed a rejected rate-limit object that is not a user action | The later rejected instant |
 | Claude `errorKind` `billing_error` or `account_on_hold` | `UserAction` | Never copied |
 | Claude rate-limit `errorCode` `credits_required`, or `overageDisabledReason` in the credit, seat, member, group, org, or admin set | `UserAction` | Never copied, including `overageResetsAt` |
-| Claude `status` or `overageStatus` `rejected`, and not a user action | `TimedReset` when the rejected window's instant parses, else `Unknown` | `resetsAt` for the primary window, `overageResetsAt` for a rejected overage window; the later one wins |
+| Claude `status` or `overageStatus` `rejected`, and not a user action | `TimedReset` when the rejected window's instant parses, else `Unknown` | `resetsAtMs` for the primary window, `overageResetsAt` for a rejected overage window; the later one wins |
 | Claude `status` `allowed` or `allowed_warning` with no rejected overage | Not a pause | |
 | Claude internal error (`-32603`), no `errorKind`, diagnostic starts with `You've hit your` or `You've reached your` (SDK 0.3.257) | Same as `rate_limit` | Same merge. This is the SDK's published prefix list for the synthetic frame, not a scan of other prose |
 | The other SDK 0.3.257 `USAGE_LIMIT_ERROR_PREFIXES` (`add funds`, `contact your admin`, credits, seat, group, extra usage) | `UserAction` | Never copied |
 | Claude `overloaded`, `max_output_tokens` | Not a usage limit | |
 
-`resetsAt` below `1e11` is Unix seconds. `1e11` or more is Unix milliseconds.
+`resetsAtMs` below `1e11` is Unix seconds. `1e11` or more is Unix milliseconds.
 An instant is kept when it falls on 2024-01-01 through 2100-01-01 UTC,
 both ends included. The scheduler then requires it to be after the gateway
 clock. A past instant does not schedule. The card compares that same
@@ -68,8 +68,8 @@ absolute instant.
 
 `leaves_work_owed` is false for every `UsageLimitReached`. That stops the
 failed turn itself, and only when its saved result is that error. A turn the
-runner stopped behind it has no result of its own, so `failure_owed` would
-still resume it and spend a prompt on the same window. The resumption scan
+runner stopped behind it has no result of its own, so by itself it would
+still be resumed and spend a prompt on the same window. `nessa-agent-core`
 is the one owner of that decision: when the newest turn that actually ran
 ended in a blocking usage limit, a later `RunnerStopped` turn is not owed.
 A restart cut-off (`Interrupted` / `Suspended`) whose result is not yet that
@@ -101,7 +101,7 @@ scrubs the payload but leaves submitting rows for leased receipt recovery.
 | Deletion scrubs a live or expired submitting row | Payload blank; status and command evidence retained | Adopt the lease and read the original command journal |
 | Terminal command receipt committed before deletion or failed outcome audit | Original dispatched/refused result remains authoritative | Record its exact outcome and cause after deletion/reopen |
 | Attempted receipt has no terminal after history erasure | Admission remains uncertain | `unconfirmed`, `submission_interrupted` |
-| No receipt or Accepted only after history erasure | No confirmed effect remains | `unconfirmed`, `conversation_deleted`; do not submit |
+| No receipt or Accepted only after history erasure | No confirmed effect remains | `unconfirmed`, `session_deleted`; do not submit |
 | Command journal cannot be read or is busy | No terminal guess | Bounded retry retains command evidence |
 | Outcome audit fails after receipt recovery | Submitting and retained evidence stay | Recover the same original receipt on the next pass |
 
@@ -127,7 +127,7 @@ causal turn remains eligible. The partial unique index covers only `scheduled`, 
 | `delivered` | The terminal journal says dispatched, or execution was saved without a terminal refusal. Audit `delivered` |
 | `refused` | The submit ended for a reason that will not change on retry: deleted, not found, revoked, unavailable after save, or a caller that cannot be rebuilt |
 | `cancelled` | The row ended without a submit: preference off, a later turn, an agent or model change, or deletion before submit. The same causal turn can be scheduled again unless an agent or model change cancelled it. A finished submit cannot |
-| `unconfirmed` | Admission cannot be confirmed: the journal recorded `Attempted` without a saved invocation, or deletion erased history and the retained journal has no terminal evidence. The effect must not run again. Audit `submission_interrupted` or `conversation_deleted` |
+| `unconfirmed` | Admission cannot be confirmed: the journal recorded `Attempted` without a saved invocation, or deletion erased history and the retained journal has no terminal evidence. The effect must not run again. Audit `submission_interrupted` or `session_deleted` |
 
 ### Agent switching and selection invalidation
 
@@ -155,10 +155,12 @@ comes from the saved original request, including recovery under another caller.
 | A submission resolves a live or restarted opening while an agent switch is Pending | Under the existing submission lock, settle the saved switch and its original invalidation before admitting the new turn; failed invalidation refuses admission without a new execution | `a_pending_agent_switch_retries_invalidation_as_its_original_request` |
 | Original invalidation committed, Applied metadata did not | Retry reads that request's invalidation receipt; a later blocked turn is not invalidated by the old request | `a_pending_agent_switch_retries_invalidation_as_its_original_request` |
 | Selection holds the submission lock before delivery classification | Delivery waits before `begin_submit`; its owned permit continues through supervised enqueue | `a_selection_lock_blocks_the_durable_submit_claim` |
-| A person/report owns thread admission before scheduled delivery starts | Scheduled delivery waits before taking selection; all paths acquire thread, service admission, then selection, without an opposing lock order | `a_thread_admission_precedes_the_scheduled_selection_permit` |
+| A person/report owns the chat's family's thread admission before scheduled delivery starts | Scheduled delivery waits before taking selection; all paths acquire thread, service admission, then selection, without an opposing lock order | `a_thread_admission_precedes_the_scheduled_selection_permit` |
 | A retryable source is canonically resumed, then its successor reaches a usage limit | The shared owed-history owner follows only validated canonical links and holds RunnerStopped work after the original queue position, including a tail saved before the successor | `a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail` |
 | A prepared decline is still unacknowledged when a later limit empties the ordinary owed list | Retry the original actor and independent audit/storage obligations; neither the limit nor an empty list acknowledges that decision | `a_later_limit_does_not_acknowledge_an_original_pending_decline` |
 | A scheduled continuation is admitted with a Person-sender invocation | Exact retained schedule command evidence distinguishes that automatic action from explicit person authority; it does not release a retained child report | `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
+| A child's report arrives while its parent's continuation is scheduled, or while the parent's saved limit is not planned yet | The report waits; the continuation is delivered first, then the report | `a_childs_report_waits_for_its_parents_scheduled_continuation`, `a_childs_report_waits_for_a_continuation_its_parent_has_yet_to_schedule` |
+| The machine sleeps past the due time | Delivered within 30 seconds of waking | `a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes` |
 | A genuine later person command uses scheduling-looking text or an execution name | Only equality with the original immutable automatic command binding excludes it; spelling and prompt text grant no origin | Positive controls in `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
 | A process left a schedule intent before SDK admission, then a distinct person command admits the same execution | The actual person receipt remains person authority; retained automatic intent with a different action binding cannot relabel it | `a_retained_schedule_intent_does_not_relabel_a_distinct_person_command` |
 | Schedule command evidence cannot be read or its retained tuple is malformed | Report admission returns the existing typed failure and retains its obligation; no missing read is treated as person authority | Schedule evidence read-failure and retained-evidence adapter controls |
@@ -191,7 +193,7 @@ comes from the saved original request, including recovery under another caller.
 | `submitting` | The clock reaches the `fence_until_ms` this process wrote, or `renew_fence` returns false | no longer this process | `submitting`, until another process adopts it | Renewal stops and `lost` is set. An expired lease is not extended. `submit_command` does not start. The process that adopts the row records a saved execution without submitting again | Not this column. A submit already running writes no outcome and no retry |
 | `submitting` | The saved execution cannot be read | `finish_fenced_submit` | `submitting` | No status, no outcome, and no `retry_at_ms`. The execution may already be saved | `next_attempt`, kept only in this process. The later pass reads again and does not submit |
 | `submitting` | Terminal journal says dispatched, or execution already saved without a terminal refusal, or `submit_command` admits | `finish_fenced_submit`, then `record_outcome` | `delivered` | Status and audit, after the observation. The clock is read then | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation |
-| `submitting` | Payload was scrubbed by deletion, the saved execution is absent, and retained journal lookup found no receipt or Accepted only | `finish_fenced_submit` after lease adoption and canonical receipt lookup | `unconfirmed` | Audit `conversation_deleted`; no effect is admitted from scrubbed payload | Unread execution retains the submission for bounded retry |
+| `submitting` | Payload was scrubbed by deletion, the saved execution is absent, and retained journal lookup found no receipt or Accepted only | `finish_fenced_submit` after lease adoption and canonical receipt lookup | `unconfirmed` | Audit `session_deleted`; no effect is admitted from scrubbed payload | Unread execution retains the submission for bounded retry |
 | `submitting` | `submit_command` returns a terminal refusal, or the caller cannot be rebuilt | `finish_fenced_submit` | `refused` | Status and audit, after the observation | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation, including when the conversation itself did not change |
 | `submitting` | The mutation journal returns `Interrupted` | `finish_fenced_submit` | `unconfirmed` | Status and audit `submission_interrupted`. No second submit | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation |
 | `submitting` | `submit_command` returns a retryable or unclassified failure, or the command store is absent | `finish_fenced_submit`, then `defer_submit` | `submitting` | `retry_at_ms`, `retry_failures`, and audit `submission_retry`, one transaction. The status stays `submitting`. `begin_submit` does not adopt the row before `retry_at_ms` | `next_attempt` on `submission_retry`. A lost lease writes nothing |
@@ -210,7 +212,7 @@ allows or refuses the change before any write. The facts are the caller's
 current principal, organization, role, whether the membership is active, and
 each grant record. Cedar forbids a member, an inactive membership, and a
 caller from another organization. The permit is an active admin whose grants
-contain `credential.manage` on this gateway. The socket's grant check is not
+contain `machines.manage` on this gateway. The socket's grant check is not
 this decision.
 
 Every allow and every deny is one audit row before the command result: the
@@ -455,7 +457,10 @@ turn with no saved result clears it.
 12. The schedule observes a usage limit only when the newest invocation is
     that limit. [`observed_limit_index`](../../crates/nessa-conversation/src/domain/scheduled_message.rs)
     is the owner of that choice. A later invocation clears it, and the plan
-    cancels an open row.
+    cancels an open row. A thread report is not such an invocation while a
+    row is open: it is held, the parent's saved limit is planned first, and
+    the report is submitted once the row closes, so it follows the resumed
+    turn instead of cancelling it.
 13. `next_due` is the owner of the loop's next wait. A scheduled row at or
     before the clock is due now. A delivering row is due now, except while
     its conversation owes a reconcile retry that is still ahead: `claim_due`
@@ -476,7 +481,10 @@ turn with no saved result clears it.
     the plan commits, and the loop waits the failure column instead of
     reading the plan again. A committed terminal outcome
     publishes the conversation, including a refusal that did not change the
-    conversation. A write that does not commit does not publish.
+    conversation. A write that does not commit does not publish. The due time
+    is a wall-clock instant and the loop's timer stands still while the
+    machine sleeps, so the loop never waits more than 30 seconds
+    (`SCHEDULE_LOOK_AGAIN_MS`) before it reads the clock again.
 14. `begin_submit` is the only permission to submit. It moves `delivering` to
     `submitting` under a new lease, or adopts a `submitting` row whose lease
     has expired, and arms the id only after the commit. Cancel, defer, and a
@@ -638,6 +646,6 @@ branch with only these documents. Intended behavior is the state table above.
 Scope is the decision, the state table, and the wire mapping. Do not treat
 later code as in scope. Standards: `CODING_STANDARDS.md` gates 1, 12, 13, 15,
 and 16, audit evidence, and Cedar-at-delivery. Known non-goals: OpenCode,
-forking Codex to expose `resetsAt`, negotiating Claude session-failure
+forking Codex to expose `resetsAtMs`, negotiating Claude session-failure
 settlement. Unverified: no runtime test has been run; the wire rows are from
 the pinned package sources read on 2026-10-20.

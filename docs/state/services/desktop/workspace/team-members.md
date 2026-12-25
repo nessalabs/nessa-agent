@@ -5,8 +5,8 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: A team's page in Settings › Teams adds the people picked in Add people…
-  one group.addMember at a time, each naming the revision the last answer left,
-  and stops at the first refusal. Remove sends one group.removeMember. A person
+  one groups.addMember at a time, each naming the revision the last answer left,
+  and stops at the first refusal. Remove sends one groups.removeMember. A person
   already in, or already out, counts as done. After every change, saved or
   refused, the page reads its people again. The top team holds everyone, so the
   gateway refuses membership changes there and the page offers none.
@@ -51,11 +51,11 @@ membership change there.
 
 | Fact | Owner | The page |
 | --- | --- | --- |
-| Who is in a team | the group registry (`group.members`). A team holds people: a change naming a person's window means the person, and the window reaches what its person reaches | reads it again after every change |
-| Which row is you | the gateway, among who reaches the team (`owner.people`) | names that row You |
+| Who is in a team | the group registry (`groups.listMembers`). A team holds people: a change naming a person's window means the person, and the window reaches what its person reaches | reads it again after every change |
+| Which row is you | the gateway, among who reaches the team (`owners.listPeople`) | names that row You |
 | Who is in the organization | the registry: the top team lists every person | shows the top team's people less the team's |
 | The revision a change names | the newest the page learned: the list it read, or its own last change's answer | keeps the larger of the two |
-| Whether a change is saved | the gateway (`group.addMember`, `group.removeMember`) | shows the refusal's reason |
+| Whether a change is saved | the gateway (`groups.addMember`, `groups.removeMember`) | shows the refusal's reason |
 
 ## The page
 
@@ -77,15 +77,15 @@ stateDiagram-v2
 sequenceDiagram
     participant W as Team page
     participant G as Gateway
-    W->>G: group.addMember(revision n, first person)
+    W->>G: groups.addMember(revision n, first person)
     G-->>W: saved at n+1
-    W->>G: group.addMember(revision n+1, second person)
+    W->>G: groups.addMember(revision n+1, second person)
     alt already in the team
-        G-->>W: group_already_member, counted as added
+        G-->>W: group_member_exists, counted as added
     else another admin changed the team
-        G-->>W: revision_conflict, nothing more is sent
+        G-->>W: revision_moved, nothing more is sent
     end
-    W->>G: group.list, group.members again
+    W->>G: groups.list, groups.listMembers again
 ```
 
 A batch is never replayed after a refusal: the page reads again and the

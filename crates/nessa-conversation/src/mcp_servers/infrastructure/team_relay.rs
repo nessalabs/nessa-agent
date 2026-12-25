@@ -1,7 +1,7 @@
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{McpError, McpOwner, OpenMcpSession};
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::mcp::{McpError, McpOwner, McpSession};
 
 #[async_trait::async_trait]
 pub trait TeamRelay: Send + Sync {
@@ -22,5 +22,5 @@ pub trait TeamRelay: Send + Sync {
         session: &SessionId,
         stand_in: &TeamStandIn,
         owner: McpOwner,
-    ) -> Result<McpSession, McpError>;
+    ) -> Result<Box<dyn OpenMcpSession>, McpError>;
 }

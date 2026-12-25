@@ -11,12 +11,13 @@ import { settingsCategoryPages } from "./settings-tabs"
 import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
-import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
+import type { CheckedAppPackage, InstalledPlugin } from "@nessa/client/internal"
 import {
   InstalledAppsContext,
   InstalledAppsProvider,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
+import { unownedAppChanges } from "../../installed-apps/ui/use-app-changes-owner"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
 import { wholeAppView } from "../../installed-apps/model/app-views"
 
@@ -78,15 +79,9 @@ function Harness() {
 }
 
 function Opening() {
-  const { open, tab, close } = useSettingsOpening()
+  const { open, at, close } = useSettingsOpening()
   return (
-    <SettingsHost
-      hostKind="browser"
-      browserSurface
-      open={open}
-      tab={tab}
-      onClose={close}
-    />
+    <SettingsHost hostKind="browser" browserSurface open={open} {...at} onClose={close} />
   )
 }
 
@@ -545,13 +540,13 @@ describe("Plugins", () => {
       kind: "ready",
       apps: [
         {
-          appId: "student-workspace",
+          pluginId: "student-workspace",
           packageVersion: "1.3.0",
           digest: "a".repeat(64),
           setup: { step: "live", trust: "local" },
           views: [],
           commands: [],
-        } as InstalledApp,
+        } as InstalledPlugin,
       ],
     },
     mountedApps: [],
@@ -561,6 +556,7 @@ describe("Plugins", () => {
     setUp: async () => false,
     update: async () => false,
     showSheetIn: () => {},
+    changes: unownedAppChanges,
   }
   const navItem = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
@@ -574,7 +570,7 @@ describe("Plugins", () => {
     act(async () =>
       document
         .querySelector<HTMLButtonElement>(
-          '[data-plugin="app:student-workspace"] .settings-plugin-open',
+          '[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]',
         )
         ?.click(),
     )
@@ -631,7 +627,7 @@ describe("the app setup sheet", () => {
   const pageApp: CheckedAppPackage = {
     package: { manifest: "bm90ZXM=", assets: [] },
     review: {
-      appId: "notes",
+      pluginId: "notes",
       packageVersion: "1.0.0",
       entrypoint: "index.html",
       assetCount: 1,

@@ -1,4 +1,7 @@
-import { isRetryableConnectionError, NessaConnectionClosedError } from "@nessa/client"
+import {
+  isRetryableConnectionError,
+  NessaConnectionClosedError,
+} from "@nessa/client/internal"
 import { attemptFailure, type EstablishedDevSession } from "../client/dev-session"
 import type { createSessionHandle } from "../client/handle"
 

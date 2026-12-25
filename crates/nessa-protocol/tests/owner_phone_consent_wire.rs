@@ -1,5 +1,6 @@
 //! Public wire decoding retains complete consent; it never proves key possession.
 use nessa_protocol::pairing::wire::{decode_reply, NativePairingReply};
+use nessa_types::permissions::{OWNER_PHONE, PAIRED_READER};
 use serde_json::{json, Value};
 fn frame(class: &str, action: &str) -> Value {
     let mut value = json!({"kind":"status","status":{"stage":"approved","consent":{"public":{"invitation":vec![1;16],"attempt":vec![2;16],"consent":vec![3;16],"generation":1,"expiryMs":600000,"class":class},"audience":"gateway","organization":"org","resource":"gateway","action":action}}});
@@ -17,23 +18,27 @@ fn consent(value: &Value) -> nessa_auth::domain::pairing::DisclosedConsent {
         _ => panic!("expected protected consent"),
     }
 }
+fn additional() -> Vec<&'static str> {
+    OWNER_PHONE[1..].to_vec()
+}
 #[test]
 fn owner_phone_wire_requires_all_canonical_actions_in_order() {
-    let mut valid = frame("gateway-owner-conversation-read-write", "conversation.read");
-    valid["status"]["consent"]["additionalActions"] = json!(["conversation.write", "server.read"]);
+    let mut valid = frame("gateway-owner-conversation-read-write", "sessions.history");
+    valid["status"]["consent"]["additionalActions"] = json!(additional());
     let decoded = consent(&valid);
     assert_eq!(
         decoded
             .grants()
             .map(|g| g.action().as_str())
             .collect::<Vec<_>>(),
-        ["conversation.read", "conversation.write", "server.read"]
+        [vec!["sessions.history"], additional()].concat()
     );
     for changed in [
         json!([]),
-        json!(["conversation.write"]),
-        json!(["server.read", "conversation.write"]),
-        json!(["conversation.write", "server.read", "credential.manage"]),
+        json!(additional()[..additional().len() - 1]),
+        json!(additional()[1..]),
+        json!(additional().into_iter().rev().collect::<Vec<_>>()),
+        json!([additional(), vec!["machines.manage"]].concat()),
     ] {
         let mut bad = valid.clone();
         bad["status"]["consent"]["additionalActions"] = changed;
@@ -47,27 +52,40 @@ fn owner_phone_wire_requires_all_canonical_actions_in_order() {
     assert!(decode_reply(&serde_json::to_vec(&omitted).unwrap()).is_err());
     let mut forged = valid.clone();
     forged["status"]["consent"]["additionalActions"] =
-        json!([{"action":"conversation.write","resource":"foreign"},"server.read"]);
+        json!([{"action":"sessions.change","resource":"foreign"},"machines.read"]);
     assert!(decode_reply(&serde_json::to_vec(&forged).unwrap()).is_err());
 }
 #[test]
-fn device_and_peer_wire_stay_single_action_and_never_accept_widening() {
-    for (class, action) in [
-        ("gateway-conversation-read", "conversation.read"),
-        ("peer-gateway-conversation-read", "conversation.read"),
-        ("peer-gateway-environment-serve", "environment.serve"),
+fn device_and_peer_wire_carry_their_exact_actions_and_never_accept_widening() {
+    for (class, actions) in [
+        ("gateway-conversation-read", &PAIRED_READER[..]),
+        ("peer-gateway-conversation-read", &PAIRED_READER[..]),
+        ("peer-gateway-environment-serve", &["environment.serve"][..]),
     ] {
-        let valid = frame(class, action);
+        let mut valid = frame(class, actions[0]);
+        if actions.len() > 1 {
+            valid["status"]["consent"]["additionalActions"] = json!(actions[1..]);
+        }
         let decoded = consent(&valid);
-        assert_eq!(decoded.grants().count(), 1);
-        assert!(decoded.additional_grants().is_empty());
-        let bytes = serde_json::to_vec(&valid).unwrap();
-        assert!(!String::from_utf8(bytes)
-            .unwrap()
-            .contains("additionalActions"));
-        let mut widened = valid;
-        widened["status"]["consent"]["additionalActions"] = json!(["conversation.write"]);
+        assert_eq!(
+            decoded
+                .grants()
+                .map(|grant| grant.action().as_str())
+                .collect::<Vec<_>>(),
+            actions
+        );
+        let mut widened = valid.clone();
+        widened["status"]["consent"]["additionalActions"] =
+            json!([&actions[1..], &["sessions.change"]].concat());
         assert!(decode_reply(&serde_json::to_vec(&widened).unwrap()).is_err());
+        if actions.len() > 1 {
+            let mut narrowed = valid;
+            narrowed["status"]["consent"]
+                .as_object_mut()
+                .unwrap()
+                .remove("additionalActions");
+            assert!(decode_reply(&serde_json::to_vec(&narrowed).unwrap()).is_err());
+        }
     }
 }
 #[test]
@@ -89,8 +107,8 @@ fn foreign_public_scope_never_correlates_as_the_original_full_consent() {
         ConsentClass::OwnerPhoneReadWrite,
     )
     .unwrap();
-    let mut valid = frame("gateway-owner-conversation-read-write", "conversation.read");
-    valid["status"]["consent"]["additionalActions"] = json!(["conversation.write", "server.read"]);
+    let mut valid = frame("gateway-owner-conversation-read-write", "sessions.history");
+    valid["status"]["consent"]["additionalActions"] = json!(additional());
     assert!(consent(&valid).verify_intent(&expected).is_ok());
     for field in ["resource", "organization", "audience"] {
         let mut foreign = valid.clone();
@@ -165,6 +183,7 @@ fn protected_encoder_keeps_device_bytes_and_adds_only_the_peer_choice() {
             class,
         )
         .unwrap();
+        let more: Vec<_> = claimed.intent().grants().skip(1).cloned().collect();
         let bytes =
             encode_status(public, &DevicePairingStatus::Claimed(Box::new(claimed))).unwrap();
         let a = serde_json::to_string(&vec![1; 16]).unwrap();
@@ -175,7 +194,16 @@ fn protected_encoder_keeps_device_bytes_and_adds_only_the_peer_choice() {
         } else {
             ""
         };
-        let expected=format!("{{\"kind\":\"status\",\"status\":{{\"stage\":\"claimed\",\"consent\":{{\"public\":{{\"invitation\":{a},\"attempt\":{b},\"consent\":{c},\"generation\":1,\"expiryMs\":{},\"class\":\"{}\"{choice}}},\"audience\":\"gateway\",\"organization\":\"org\",\"resource\":\"gateway\",\"action\":\"{}\"}}}}}}",public.expiry_ms(),class.as_str(),class.grant_action());
+        let more: Vec<_> = more.iter().map(|grant| grant.action().as_str()).collect();
+        let more = if more.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ",\"additionalActions\":{}",
+                serde_json::to_string(&more).unwrap()
+            )
+        };
+        let expected=format!("{{\"kind\":\"status\",\"status\":{{\"stage\":\"claimed\",\"consent\":{{\"public\":{{\"invitation\":{a},\"attempt\":{b},\"consent\":{c},\"generation\":1,\"expiryMs\":{},\"class\":\"{}\"{choice}}},\"audience\":\"gateway\",\"organization\":\"org\",\"resource\":\"gateway\",\"action\":\"{}\"{more}}}}}}}",public.expiry_ms(),class.as_str(),class.grant_action());
         assert_eq!(bytes, expected.into_bytes());
     }
 }

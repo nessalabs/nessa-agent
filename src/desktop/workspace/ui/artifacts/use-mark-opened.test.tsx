@@ -6,10 +6,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactSource } from "../../application/ports"
-import type { ArtifactKey } from "../../model/artifacts"
+import { artifactIn, type ArtifactKey } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
 import { fakeSource, keptFilter, roomyGrid } from "../../testing"
-import { useArtifact, useArtifactText, useMarkOpened } from "./use-artifact"
+import {
+  useArtifact,
+  useArtifactKey,
+  useArtifactText,
+  useMarkOpened,
+} from "./use-artifact"
 
 const { reading } = vi.hoisted(() => ({
   reading: { count: 0, read: async () => new Blob(["# Plan"]) },
@@ -34,8 +39,8 @@ afterEach(async () => {
   host.remove()
 })
 
-function Shown({ sessionId, artifactId }: ArtifactKey) {
-  useMarkOpened(sessionId, artifactId)
+function Shown({ gatewayId, sessionId, artifactId }: ArtifactKey) {
+  useMarkOpened(useArtifactKey({ gatewayId, sessionId, artifactId }))
   return null
 }
 
@@ -61,10 +66,10 @@ it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the gat
         </Provider>,
       ),
     )
-  await show({ sessionId: "local:chat", artifactId: "plan" })
-  await show({ sessionId: "local:chat", artifactId: "plan" })
-  expect(opened).toEqual([{ sessionId: "local:chat", artifactId: "plan" }])
-  await show({ sessionId: "local:chat", artifactId: "notes" })
+  await show(artifactIn("chat", "plan"))
+  await show(artifactIn("chat", "plan"))
+  expect(opened).toEqual([artifactIn("chat", "plan")])
+  await show(artifactIn("chat", "notes"))
   expect(opened.map((key) => key.artifactId)).toEqual(["plan", "notes"])
 })
 
@@ -80,10 +85,10 @@ it("reads a document once when only the chat's own copy of it can be read", asyn
     version: 1,
     name: "plan.md",
     digest: "d1",
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 6,
   } as FilePart
-  const key = { sessionId: "local:chat", artifactId: "plan" }
+  const key = artifactIn("chat", "plan")
   const artifacts = {
     newest: async () => Promise.reject(new Error("unavailable")),
     comments: async () => Promise.reject(new Error("unavailable")),

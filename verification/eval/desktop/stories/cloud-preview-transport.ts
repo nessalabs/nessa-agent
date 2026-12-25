@@ -4,6 +4,7 @@ import { createServer } from "node:http"
 import { once } from "node:events"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
 const ADDRESS_BAR = 'button[aria-label="Web address"]'
@@ -54,19 +55,17 @@ export default story(
     const chatId = randomUUID()
 
     try {
-      await client.conversation.create({ conversationId: chatId, agent: "codex" })
+      await newChat(client, { sessionId: chatId, agent: "codex" })
       await agents.codex.queueTurn({
         steps: [
           { do: "text", chunks: [`Preview ready at ${previewUrl}`] },
           { do: "end" },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(chatId, "start preview"),
-      )
+      await sendText(client, chatId, "start preview")
       await waitFor(
         async () => {
-          const view = await client.conversation.read(chatId)
+          const view = await client.sessions.get({ sessionId: chatId })
           return view.messages.some(
             (msg) => msg.userText === "start preview" && msg.status === "completed",
           )
@@ -131,7 +130,7 @@ export default story(
         "browser tab address bar to hold submitted preview URL",
       )
 
-      await client.conversation.delete(chatId)
+      await client.sessions.delete({ sessionId: chatId })
       await waitFor(
         () => chatRow(page, chatId).count(),
         (count) => count === 0,

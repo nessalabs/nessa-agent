@@ -1,7 +1,7 @@
 //! Evidence of each `connector.use` decision: which turn, in which chat,
 //! asked to reach which team connector, and what Cedar answered.
 use super::ConversationFuture;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// One `connector.use` decision, allowed or refused, before the request it
 /// decided is sent or answered.
@@ -21,6 +21,7 @@ pub struct ConnectorUseAuditRecord {
     pub principal: Option<String>,
     pub owner_initiated: bool,
     pub allowed: bool,
+    pub undecided: bool,
     pub policies: Vec<String>,
     pub reason: Option<String>,
 }

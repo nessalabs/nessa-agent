@@ -5,15 +5,15 @@
 \* commits and owns no request numbers (commits are ArtifactDraft.tla's).
 \*
 \* The view shows two parts, each from its own read: the newest version
-\* (artifact.get) and the comment list (artifact.comments). Each answer
+\* (artifacts.get) and the comment list (artifacts.listComments). Each answer
 \* carries the artifact's change number when it was served: the gateway
 \* counts every change of the artifact (a version, a comment change, the
-\* unpublish). The view keeps one change number per part and applies an
+\* deletion). The view keeps one change number per part and applies an
 \* answer only when its number is higher than its own part's, never
 \* comparing against the other part. The stream event and the draft owner's
-\* answer only make the view read again. After the unpublish (a stream
-\* event, or a version read refused artifact_not_found) nothing more
-\* applies, for either part. Each open shows from nothing (a new view
+\* answer only make the view read again. That an artifact left a chat is such
+\* news too: it was deleted, or only taken out of that chat. After a version
+\* read refused artifact_not_found nothing more applies, for either part. Each open shows from nothing (a new view
 \* mounts), and a closed view applies nothing, so the model follows one
 \* open: closing it would only end the trace.
 EXTENDS Naturals
@@ -24,7 +24,7 @@ VARIABLES open, opens, gw, asked, inbox, shown, back, over, dropped
 vars == <<open, opens, gw, asked, inbox, shown, back, over, dropped>>
 
 \* gw: the gateway's state: [seq (change number), ver (newest version),
-\*   notes (comment changes, counted), gone (unpublished)].
+\*   notes (comment changes, counted), gone (deleted)].
 \* open, opens: the view is open, and how often it opened.
 \* asked: reads this open sent.
 \* inbox: what is on its way to the view: [part (version, comments, gone),
@@ -52,7 +52,7 @@ OpenView ==
   /\ UNCHANGED <<gw, inbox>>
 
 \* The view reads one part; the gateway answers with its state now. A
-\* version read of an unpublished artifact is refused artifact_not_found.
+\* version read of a deleted artifact is refused artifact_not_found.
 Ask ==
   /\ open /\ ~shown.gone /\ asked < MaxAsk
   /\ asked' = asked + 1
@@ -73,12 +73,17 @@ NewNote ==
   /\ ~gw.gone /\ gw.notes < MaxNotes
   /\ Change([gw EXCEPT !.seq = @ + 1, !.notes = @ + 1])
 
-\* The unpublish; the stream tells an open view.
-Unpublish ==
-  /\ ~gw.gone
-  /\ gw' = [gw EXCEPT !.seq = @ + 1, !.gone = TRUE]
-  /\ inbox' = inbox \cup (IF open THEN {[part |-> "gone", s |-> gw']} ELSE {})
-  /\ UNCHANGED <<open, opens, asked, shown, back, over, dropped>>
+\* The artifact left a chat, and the stream says so: news to read again.
+\* Controls replace what the view takes that for.
+TakenForGone == FALSE
+
+LeftChat(g) ==
+  /\ ~gw.gone /\ gw' = g
+  /\ shown' = [shown EXCEPT !.gone = @ \/ (open /\ TakenForGone)]
+  /\ UNCHANGED <<open, opens, asked, inbox, back, over, dropped>>
+
+Delete == LeftChat([gw EXCEPT !.seq = @ + 1, !.gone = TRUE])
+Unlink == LeftChat(gw)
 
 PartSeq(part) == IF part = "version" THEN shown.vseq ELSE shown.cseq
 
@@ -108,7 +113,7 @@ Arrive ==
                /\ UNCHANGED <<shown, back, over>>
   /\ UNCHANGED <<open, opens, gw, asked>>
 
-Next == OpenView \/ Ask \/ NewVersion \/ NewNote \/ Unpublish \/ Arrive
+Next == OpenView \/ Ask \/ NewVersion \/ NewNote \/ Delete \/ Unlink \/ Arrive
 
 Spec == Init /\ [][Next]_vars
 
@@ -123,5 +128,8 @@ OldAnswerNeverOverwrites == ~over
 \* An answer newer than its own part is never dropped while the view is open
 \* and the artifact not gone: the other part's number does not hold it back.
 EachPartKeepsItsOwnOrder == ~dropped
+
+\* An artifact that was only taken out of a chat is not shown as deleted.
+GoneIsDeleted == shown.gone => gw.gone
 
 ====

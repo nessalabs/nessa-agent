@@ -8,13 +8,14 @@ summary: The gateway decides a write to a markdown or HTML artifact only from
   facts it owns, its newest version, its receipts and what the request asks;
   content is lost only through an explicit, audited replacement.
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
-  - crates/nessa-conversation/src/application/service/artifacts.rs
-  - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-conversation/src/domain/artifact_edits.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-conversation/src/application/service/publishing/live_documents.rs
+  - crates/nessa-docs-core/src/edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
+sourceRevision: "19cbb9efa1e987212d6402bfc7a1f079d4de0e21"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
@@ -22,9 +23,9 @@ model:
 modelCheck:
   sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
   checker: tlc-1.7.4
-  date: 2026-12-13T08:45:36.519Z
+  date: 2026-12-22T14:01:09.276Z
   config: tla/services/gateway/ArtifactEdits.cfg
-  modelDigest: 7ae3b7b97bd557950ac62c286f975663f12b128028b5b745c1b2c1f8da07d74f
+  modelDigest: bb28bba3e874d59037fef55fedbd10dc30e005a0a92a0c622195b45653462473
   states: 297
   held:
     - NewestKeepsAcceptedEdits
@@ -35,6 +36,12 @@ modelCheck:
 ---
 # Writes to a document or page
 
+A Markdown document is a live document: these three writes go through its live
+text, where people may be typing, and
+[Save a whole document into a live one](live-doc-whole.md) owns how they are
+decided there. This page owns the rules both share, and how an HTML page's
+write is decided in the artifact store.
+
 A document (markdown) or page (HTML) changes in three ways, and the gateway
 decides each from its own newest version, never from a claim of the caller
 about which content it holds.
@@ -44,9 +51,9 @@ stateDiagram-v2
     [*] --> Newest: write asked, session lock taken
     Newest --> Patched: edit_artifact / each old text found exactly once, applied in order
     Newest --> EditRefused: edit_not_found, edit_ambiguous, not_a_document
-    Newest --> Replaced: publish_file or artifact.revise with base = newest and replace / audited with the blocks it overrode
-    Newest --> Revised: artifact.revise with base = newest and no other writer's blocks overridden
-    Newest --> WholeRefused: stale_version, replace_required
+    Newest --> Replaced: publish_file or artifacts.addVersion with base = newest and replace / audited with the blocks it overrode
+    Newest --> Revised: artifacts.addVersion with base = newest and no other writer's blocks overridden
+    Newest --> WholeRefused: revision_moved, replace_required
     Patched --> [*]
     Replaced --> [*]
     Revised --> [*]
@@ -55,17 +62,20 @@ stateDiagram-v2
 ```
 
 - **A patch needs no base.** `edit_artifact {artifactId, edits: [{old, new}]}`
-  touches only text it names, applied to the newest version in order; each
+  touches only text it names, applied in order to a Markdown document's live
+  text or an HTML page's newest version; each
   `old` must occur exactly once in the text as it stands after the edits
   before it.
 - **A whole write is a replacement.** Over an artifact whose newest version is
-  markdown or HTML, `publish_file` needs `{artifactId, baseVersion}` equal to
+  markdown or HTML, `publish_file` needs `{artifactId, ifVersion}` equal to
   the newest and `replace: true`, whatever type the file's extension gives it.
+  A file of another type over a Markdown document is `not_a_document`: it
+  would take the text away from whoever is typing in it.
   It is always audited as a replacement.
-- **A person's revise.** `artifact.revise`, a person's or an app's for them, must name the newest as its base;
+- **A person's revise.** `artifacts.addVersion`, a person's or an app's for them, must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
-- **An app's save makes a new artifact.** `artifact.save` from an installed
+- **An app's save makes a new artifact.** `artifacts.create` from an installed
   app's own session records version 1 of a new name in a chat it has just
   started in a project (`ArtifactSource::App`, the person as actor).
   It never writes over a version, so none of the rules above is asked of it;
@@ -74,9 +84,9 @@ stateDiagram-v2
 
 Status: built. One chat's writes (publish, edit, revise) take turns: each
 holds the chat's publish slot from reading the newest version to answering.
-An edit applies its edits to the newest version's bytes as read from the held
-file and writes the result as a patch `from` that version; the session lock
-refuses it if the newest is no longer that version (`publish_unavailable`).
+An edit of an HTML page applies its edits to the newest version's bytes and
+writes the result as a patch `from` that version; the store refuses it if the
+newest is no longer that version (`revision_moved`).
 A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
 agent's edit or replacement is refused `too_large`, a person's replacing
 revise `invalid_request`. At most 64 edits go in one call
@@ -87,8 +97,8 @@ saved on the record as `replaced`; past 4,096 entries the list ends with
 no audit. Whether a write is to a document is read from the newest version of
 the artifact it names, never from the new bytes or the file's name. The same
 unchanged document published again, by the same lease, turn and person, is
-answered with its newest version and is not refused. A revise is answered from its receipt first, even after
-the artifact was removed. After a revise is decided, its upload's hold is let
+answered with its newest version and is not refused. A revise is answered from its receipt first; an HTML page's
+receipt outlives the page, a Markdown document's goes with it. After a revise is decided, its upload's hold is let
 go of when nothing of the chat names that file, decided and let go under the
 session lock; an upload for an artifact the chat no longer lists, or for a
 chat that cannot be loaded, stays held until the chat lets go of its files.

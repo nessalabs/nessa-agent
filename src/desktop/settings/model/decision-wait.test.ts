@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { autoPickWords, waitOptions } from "./decision-wait"
+import { autoPickWords } from "./decision-wait"
+import { waitOptions } from "./decision-wait-choice"
 
 it("[DHLP-013|model|says-who-settles-easy-choices] names the helper only while it screens, and the wait behind it when it does not", () => {
   const words = (easyChoices: "you" | "wait" | "helper", screen: boolean) =>

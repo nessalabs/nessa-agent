@@ -4,6 +4,7 @@ import type { AgentHandle, PersonClient } from "../../src/api.ts"
 import { macUserAgent } from "../../../../src/desktop/model/keyboard.ts"
 import { waitFor } from "../../src/index.ts"
 import { chatRow } from "./rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export const LIGHTS_END = 76
 
@@ -103,13 +104,13 @@ export async function createChatInWindow(
   await agent.queueTurn({
     steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
   })
-  const created = await client.conversation.create({ agent: agent.kind })
-  await client.conversation.submit(
-    client.conversation.prepare(created.conversationId, promptText),
-  )
+  const created = await newChat(client, { agent: agent.kind })
+  await sendText(client, created.sessionId, promptText)
   await waitFor(
     async () => {
-      const view = await client.conversation.read(created.conversationId)
+      const view = await client.sessions.get({
+        sessionId: created.sessionId,
+      })
       return (
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes(replyText)
@@ -117,14 +118,14 @@ export async function createChatInWindow(
     },
     (done) => done,
     abort,
-    `chat ${created.conversationId} to complete with ${replyText}`,
+    `chat ${created.sessionId} to complete with ${replyText}`,
   )
-  const row = chatRow(page, created.conversationId).first()
+  const row = chatRow(page, created.sessionId).first()
   await waitFor(
     () => row.count(),
     (count) => count > 0,
     abort,
-    `chat row ${created.conversationId} to appear`,
+    `chat row ${created.sessionId} to appear`,
   )
   await row.click()
   await waitFor(
@@ -133,7 +134,7 @@ export async function createChatInWindow(
     abort,
     `reply "${replyText}" to show in window`,
   )
-  return created.conversationId
+  return created.sessionId
 }
 
 export async function sendAndExpectReply(

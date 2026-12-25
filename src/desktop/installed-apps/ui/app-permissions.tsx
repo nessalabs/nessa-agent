@@ -17,7 +17,7 @@ export function AppPermissions({
   name: string
   heading: (count?: number) => ReactNode
 }) {
-  const { reader, read, change, signInAgain } = useAppPermissions({ appId, digest })
+  const { reader, held, read, change, signInAgain } = useAppPermissions({ appId, digest })
   const { reading, waiting, changing, failed, signIn } = reader
   const why = useId()
   const shown = useRef<HTMLDivElement>(null)
@@ -97,7 +97,7 @@ export function AppPermissions({
       line={line}
       on={!reading.off.includes(line.name)}
       pending={changing?.name === line.name}
-      waits={changing !== undefined}
+      waits={held || changing !== undefined}
       onTurn={(on) => void change(line.name, on)}
       data-app-permission={line.name}
     >

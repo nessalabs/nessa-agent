@@ -102,7 +102,41 @@ function responsesUsage(usage) {
   }
 }
 
-function anthropicEvents(request, usage, text) {
+function toolCalls(request, reply) {
+  return (reply.tools ?? []).map(({ name, input = {} }, at) => ({
+    type: "tool_use",
+    id: `toolu_fake_${request.seq}_${at}`,
+    name,
+    input,
+  }))
+}
+
+function toolEvents(call, index) {
+  return [
+    [
+      "content_block_start",
+      {
+        type: "content_block_start",
+        index,
+        content_block: { ...call, input: {} },
+      },
+    ],
+    [
+      "content_block_delta",
+      {
+        type: "content_block_delta",
+        index,
+        delta: { type: "input_json_delta", partial_json: JSON.stringify(call.input) },
+      },
+    ],
+    ["content_block_stop", { type: "content_block_stop", index }],
+  ]
+}
+
+const stopReason = (calls) => (calls.length > 0 ? "tool_use" : "end_turn")
+
+function anthropicEvents(request, usage, reply) {
+  const calls = toolCalls(request, reply)
   const shaped = anthropicUsage(usage, request.webSearches)
   const message = {
     id: request.responseId,
@@ -125,7 +159,7 @@ function anthropicEvents(request, usage, text) {
       },
     ],
     ["ping", { type: "ping" }],
-    ...chunks(text).map((piece) => [
+    ...chunks(reply.text).map((piece) => [
       "content_block_delta",
       {
         type: "content_block_delta",
@@ -134,11 +168,12 @@ function anthropicEvents(request, usage, text) {
       },
     ]),
     ["content_block_stop", { type: "content_block_stop", index: 0 }],
+    ...calls.flatMap((call, at) => toolEvents(call, at + 1)),
     [
       "message_delta",
       {
         type: "message_delta",
-        delta: { stop_reason: "end_turn", stop_sequence: null },
+        delta: { stop_reason: stopReason(calls), stop_sequence: null },
         usage: shaped.end,
       },
     ],
@@ -146,15 +181,16 @@ function anthropicEvents(request, usage, text) {
   ]
 }
 
-function anthropicJson(request, usage, text) {
+function anthropicJson(request, usage, reply) {
+  const calls = toolCalls(request, reply)
   const shaped = anthropicUsage(usage, request.webSearches)
   return {
     id: request.responseId,
     type: "message",
     role: "assistant",
     model: request.model,
-    content: [{ type: "text", text }],
-    stop_reason: "end_turn",
+    content: [{ type: "text", text: reply.text }, ...calls],
+    stop_reason: stopReason(calls),
     stop_sequence: null,
     usage: {
       ...shaped.start,
@@ -488,7 +524,8 @@ export async function startFakeModelProvider({
     const base = seededUsage(seed, seq, api, text.length)
     const override = overrides.find((entry) => entry.match(record))
     const usage = { ...base, ...(override?.usage ?? {}) }
-    const words = reply(text, record)
+    const answered = reply(text, record)
+    const said = typeof answered === "string" ? { text: answered } : answered
     const cut = record.stream ? take(cuts, record) : null
     record.usage = usage
     record.fees = { webSearches: record.webSearches }
@@ -497,15 +534,15 @@ export async function startFakeModelProvider({
       res.writeHead(200, { ...headers, "content-type": "application/json" })
       const payload =
         api === "anthropic"
-          ? anthropicJson(record, usage, words)
-          : responsesBody(record, usage, words, "completed")
+          ? anthropicJson(record, usage, said)
+          : responsesBody(record, usage, said.text, "completed")
       res.end(JSON.stringify(payload))
       return
     }
     const events =
       api === "anthropic"
-        ? anthropicEvents(record, usage, words)
-        : responsesEvents(record, usage, words)
+        ? anthropicEvents(record, usage, said)
+        : responsesEvents(record, usage, said.text)
     res.writeHead(200, {
       ...headers,
       "content-type": "text/event-stream",
@@ -551,8 +588,7 @@ export async function startFakeModelProvider({
     url,
     anthropicBaseUrl: `${url}/anthropic`,
     openaiBaseUrl: `${url}/openai/v1`,
-    key(account) {
-      const key = `sk-fake-${account}-${randomBytes(6).toString("hex")}`
+    key(account, key = `sk-fake-${account}-${randomBytes(6).toString("hex")}`) {
       keys.set(key, { account, revoked: false })
       return key
     },

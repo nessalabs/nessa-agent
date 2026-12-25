@@ -18,168 +18,90 @@
 
 use std::sync::Arc;
 
-use nessa_protocol::product::generated::{ProductLane, ProductMethod};
+use crate::product::method_list::ProductMethod;
+use nessa_product_values::ProductLane;
 use nessa_protocol::protocol::RequestFrame;
-use nessa_sdk::domain::agent_execution::executions::Initiation;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use super::operational_limits::OperationalLimits;
 use nessa_attachments::application::HeldReads;
 use nessa_changes::application::ChangesService;
+use nessa_gateway_frame::{LaneSizes, Lanes, Place};
 
-/// One capacity pool per gateway lane, shared by every socket.
-///
-/// The app-call lane has no pool here: an app call's capacity across sockets
-/// is the conversation service's, held by the call's own task until it ends.
-/// A permit held by the gateway would be let go when the socket went, while
-/// the call ran on.
 #[derive(Clone)]
-pub struct Admission {
-    requests: Arc<Semaphore>,
-    /// What ends or answers work is never behind ordinary requests: closing,
-    /// stopping, cancelling and answering a turn; reading a long review or
-    /// question, since a person reads it before they answer; releasing an
-    /// app, which ends its held calls; and ending an enrollment (design row
-    /// O7). An app call has a lane of its own for the same reason: a
-    /// destructive one, or a message, can wait minutes on the person's review.
-    controls: Arc<Semaphore>,
-    /// Physical record reads or pending record replies, kept separate from
-    /// command and control admission.
-    record_reads: Arc<Semaphore>,
-    /// Beginning an upload opens no provider, so it does not belong behind
-    /// reads and opens; and it sweeps tickets, reads holds, and writes audit
-    /// records, so it must never be what keeps a permission answer or a close
-    /// from being admitted.
-    upload_begins: Arc<Semaphore>,
-    /// Ranges waiting on the held-file store's read slots never hold the
-    /// requests every other ordinary method needs.
-    artifact_reads: Arc<Semaphore>,
-    /// git runs over the owner's repositories: a slow one never holds the
-    /// requests every other ordinary method needs.
-    change_reads: Arc<Semaphore>,
-    /// A delete can take minutes — it may launch the agent to ask it about
-    /// its own record of the session — and a burst of them must never be what
-    /// keeps a permission answer, a cancel, or a close from being admitted
-    /// (`deletes_and_controls_never_take_each_others_place`). How many agents
-    /// are asked at once is bounded again, and lower, by the conversation
-    /// service.
-    deletions: Arc<Semaphore>,
-}
+pub struct Admission(Lanes);
 
 impl Admission {
     pub fn new(limits: OperationalLimits) -> Self {
-        Self {
-            requests: Arc::new(Semaphore::new(limits.requests())),
-            controls: Arc::new(Semaphore::new(limits.controls())),
-            record_reads: Arc::new(Semaphore::new(limits.record_reads())),
-            upload_begins: Arc::new(Semaphore::new(limits.upload_begins())),
-            artifact_reads: Arc::new(Semaphore::new(HeldReads::CONCURRENT_READS)),
-            change_reads: Arc::new(Semaphore::new(ChangesService::CONCURRENT_READS)),
-            deletions: Arc::new(Semaphore::new(limits.deletions())),
-        }
+        Self(Lanes::new(LaneSizes {
+            requests: limits.requests(),
+            controls: limits.controls(),
+            record_reads: limits.record_reads(),
+            upload_begins: limits.upload_begins(),
+            artifact_reads: HeldReads::CONCURRENT_READS,
+            change_reads: ChangesService::CONCURRENT_READS,
+            deletions: limits.deletions(),
+        }))
     }
 
-    /// The pool `lane` waits in, or `None` for the app-call lane.
-    pub fn pool(&self, lane: ProductLane) -> Option<&Arc<Semaphore>> {
-        match lane {
-            ProductLane::Requests => Some(&self.requests),
-            ProductLane::Controls => Some(&self.controls),
-            ProductLane::RecordReads => Some(&self.record_reads),
-            ProductLane::AppCalls => None,
-            ProductLane::Deletions => Some(&self.deletions),
-            ProductLane::UploadBegins => Some(&self.upload_begins),
-            ProductLane::ArtifactReads => Some(&self.artifact_reads),
-            ProductLane::ChangeReads => Some(&self.change_reads),
-        }
-    }
-
-    /// The limit a refusal for `lane`'s capacity is noted under.
-    pub const fn limit_id(lane: ProductLane) -> &'static str {
-        match lane {
-            ProductLane::Requests => "server.requests",
-            ProductLane::Controls => "server.controls",
-            ProductLane::RecordReads => "server.record_reads",
-            ProductLane::AppCalls => "socket.app_calls",
-            ProductLane::Deletions => "server.deletions",
-            ProductLane::UploadBegins => "server.upload_begins",
-            ProductLane::ArtifactReads => "server.artifact_reads",
-            ProductLane::ChangeReads => "server.change_reads",
-        }
+    pub fn lanes(&self) -> &Lanes {
+        &self.0
     }
 
     /// Admit `request` to its lane without waiting, or refuse it, naming the
     /// limit it found full.
     pub fn admit(&self, request: Request) -> Result<Admitted, LaneFull> {
-        let lane = request.lane();
-        let permit = match self.pool(lane) {
-            Some(pool) => match pool.clone().try_acquire_owned() {
-                Ok(permit) => Some(permit),
-                Err(_) => {
-                    return Err(LaneFull {
-                        request_id: request.frame.id,
-                        limit_id: Self::limit_id(lane),
-                    })
-                }
-            },
-            None => None,
-        };
-        Ok(Admitted { request, permit })
+        match self.0.take(request.lane()) {
+            Ok(place) => Ok(Admitted { request, place }),
+            Err(full) => Err(LaneFull {
+                frame: Box::new(request.frame),
+                limit_id: full.limit_id,
+            }),
+        }
     }
 
-    /// Ordinary requests' pool: subscriptions and the browser session's HTTP
-    /// routes take it themselves.
     pub fn requests(&self) -> &Arc<Semaphore> {
-        &self.requests
+        self.0.requests()
     }
 
     pub fn record_reads(&self) -> &Arc<Semaphore> {
-        &self.record_reads
+        self.0.record_reads()
+    }
+
+    #[cfg(test)]
+    pub fn pool(&self, lane: ProductLane) -> Option<&Arc<Semaphore>> {
+        self.0.pool(lane)
     }
 
     #[cfg(test)]
     pub fn controls(&self) -> &Arc<Semaphore> {
-        &self.controls
+        self.pool(ProductLane::Controls).unwrap()
     }
 
     #[cfg(test)]
     pub fn deletions(&self) -> &Arc<Semaphore> {
-        &self.deletions
+        self.pool(ProductLane::Deletions).unwrap()
     }
 
     #[cfg(test)]
     pub fn upload_begins(&self) -> &Arc<Semaphore> {
-        &self.upload_begins
+        self.pool(ProductLane::UploadBegins).unwrap()
     }
 
     /// Put `pool` in `lane`'s place, for a test that closes one lane.
     #[cfg(test)]
     pub fn replace(&mut self, lane: ProductLane, pool: Arc<Semaphore>) {
-        match lane {
-            ProductLane::Requests => self.requests = pool,
-            ProductLane::Controls => self.controls = pool,
-            ProductLane::RecordReads => self.record_reads = pool,
-            ProductLane::AppCalls => panic!("the app-call lane has no gateway pool"),
-            ProductLane::Deletions => self.deletions = pool,
-            ProductLane::UploadBegins => self.upload_begins = pool,
-            ProductLane::ArtifactReads => self.artifact_reads = pool,
-            ProductLane::ChangeReads => self.change_reads = pool,
-        }
+        self.0.replace(lane, pool);
     }
 }
 
 /// A request refused because its lane's pool was full.
 pub struct LaneFull {
-    /// The refused frame's id, to answer it by.
-    pub request_id: String,
+    pub frame: Box<RequestFrame>,
     /// The limit the refusal is noted under.
     pub limit_id: &'static str,
 }
 
-/// A frame that was read, with the manifest method it names.
-///
-/// A frame naming no manifest method is still a request: it waits in the
-/// `requests` lane, as any unknown method always has, and authorization
-/// refuses it `unknown_method`.
 pub struct Request {
     frame: RequestFrame,
     method: Option<ProductMethod>,
@@ -210,7 +132,7 @@ impl Request {
 /// Made only by [`Admission::admit`].
 pub struct Admitted {
     request: Request,
-    permit: Option<OwnedSemaphorePermit>,
+    place: Place,
 }
 
 impl Admitted {
@@ -219,7 +141,7 @@ impl Admitted {
     pub fn unmetered(request: Request) -> Self {
         Self {
             request,
-            permit: None,
+            place: Place::unmetered(),
         }
     }
 
@@ -227,8 +149,8 @@ impl Admitted {
         &self.request
     }
 
-    pub fn into_parts(self) -> (Request, Option<OwnedSemaphorePermit>) {
-        (self.request, self.permit)
+    pub fn into_parts(self) -> (Request, Place) {
+        (self.request, self.place)
     }
 }
 
@@ -240,17 +162,13 @@ impl Admitted {
 pub struct Authorized {
     method: ProductMethod,
     frame: RequestFrame,
-    initiation: Initiation,
 }
 
 impl Authorized {
-    /// `request` authorized as `initiation`, or `None` when it names no
-    /// manifest method.
-    pub(super) fn new(request: Request, initiation: Initiation) -> Option<Self> {
+    pub(super) fn new(request: Request) -> Option<Self> {
         Some(Self {
             method: request.method?,
             frame: request.frame,
-            initiation,
         })
     }
 
@@ -258,7 +176,7 @@ impl Authorized {
         self.method
     }
 
-    pub fn into_parts(self) -> (RequestFrame, Initiation) {
-        (self.frame, self.initiation)
+    pub fn into_frame(self) -> RequestFrame {
+        self.frame
     }
 }

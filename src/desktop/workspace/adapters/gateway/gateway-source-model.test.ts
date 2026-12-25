@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Native setting receipts and independent source frames remain separate. */
 import { describe, expect, it } from "vitest"
-import { NessaConversationControlError, NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { fakeGateway, row, view } from "./fake-gateway"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
 import type { WorkspaceUpdate } from "../../application/ports"
@@ -46,7 +46,7 @@ describe("gateway selection requests", () => {
     async (modelId) => {
       const { gateway, source, updates } = await ready()
       const before = updates.length
-      const count = gateway.count("subscribe")
+      const count = gateway.count("followView")
       const receipt = await source.setModel("a", { ...next, modelId }, attempt, "person")
       expect(receipt).toEqual({
         requestId: "request",
@@ -60,7 +60,7 @@ describe("gateway selection requests", () => {
           args: ["a", modelId, { requestId: "request", agent: "claude" }],
         },
       ])
-      expect(gateway.count("subscribe")).toBe(count)
+      expect(gateway.count("followView")).toBe(count)
       expect(gateway.count("read")).toBe(0)
       expect(
         updates.slice(before).filter((update) => update.kind === "transcript"),
@@ -124,11 +124,12 @@ describe("gateway selection requests", () => {
       const { gateway, source } = await ready()
       gateway.once("setModel", () =>
         Promise.reject(
-          new NessaConversationControlError(
-            "a",
-            "request",
+          new NessaRpcError(
+            code,
+            "not parsed",
             undefined,
-            new NessaRpcError(code, "not parsed"),
+            undefined,
+            uncertain ? "unknown" : "no",
           ),
         ),
       )
@@ -141,6 +142,31 @@ describe("gateway selection requests", () => {
       source.dispose()
     },
   )
+
+  it("[MODEL-034|test|window-reads-view-agent] moves a closed chat off a model the gateway stopped listing", async () => {
+    const { gateway, source } = await ready()
+    gateway.views.set("a", view("a", { agent: "codex", model: "no-longer-offered" }))
+    gateway.publish("a")
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(await source.transcript("a")).toMatchObject({
+      agent: "codex",
+      model: { provider: "openai", modelId: "no-longer-offered" },
+    })
+    gateway.once("setModel", () =>
+      Promise.resolve({
+        requestId: "request",
+        model: astra.modelId,
+        approvalMode: "ask",
+        effect: "nextTurn",
+      }),
+    )
+    await expect(source.setModel("a", astra, attempt, "person")).resolves.toMatchObject({
+      model: astra.modelId,
+    })
+    expect(gateway.count("setModel")).toBe(1)
+    expect(gateway.count("switchAgent")).toBe(0)
+    source.dispose()
+  })
 
   it("CATALOG-020: moves a chat off a model the gateway stopped listing, by its open agent", async () => {
     const { gateway, source } = await ready()

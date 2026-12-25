@@ -65,6 +65,12 @@ test("packaged desktop content policy permits required local capabilities", () =
   assert.equal(config.app.security.devCsp, null)
 })
 
+test("a packaged window keeps the inline styles its policy allows", () => {
+  const { csp, dangerousDisableAssetCspModification } = config.app.security
+  assert.match(csp, /style-src 'self' 'unsafe-inline'/)
+  assert.deepEqual(dangerousDisableAssetCspModification, ["style-src"])
+})
+
 test("the updater checks published releases against a public key only", () => {
   const updater = config.plugins.updater
   assert.deepEqual(updater.endpoints, [

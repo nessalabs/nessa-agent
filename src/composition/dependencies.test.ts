@@ -1,5 +1,13 @@
-import type { NessaClient, NessaClientConnectOptions } from "@nessa/client"
+import type {
+  AgentsListDetailsResult,
+  connectWindow,
+  WindowClient,
+} from "@nessa/client/internal"
+import described from "../../protocol/defaults/agents-described.json"
+import { answeringClient } from "@nessa/client/testing"
+import type { NessaClientConnectOptions } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { PanelSession } from "../session/adapters/client/handle"
 import { createDependencies } from "./dependencies"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import { makeStore } from "../store"
@@ -26,10 +34,10 @@ describe("application dependency scope", () => {
       })
       return {
         productSession: {},
-        server: { health: vi.fn(async () => ({})) },
+        connection: { getGatewayHealth: vi.fn(async () => ({})) },
         close: vi.fn(),
-      } as unknown as NessaClient
-    }) as unknown as typeof NessaClient.connect
+      } as unknown as WindowClient
+    }) as unknown as typeof connectWindow
 
     const explicitEndpoint = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const explicitCredential = { load: vi.fn(async () => "explicit-secret") }
@@ -102,6 +110,22 @@ describe("application dependency scope", () => {
   })
 })
 
+const answering = (create: (sent: { sessionId: string }) => { sessionId: string }) =>
+  answeringClient({
+    "sessions.create": create,
+    "agents.listDetails": () => described as AgentsListDetailsResult,
+  }).client
+
+const chats = {
+  duringSetup: "00000000-0000-4000-8000-000000000001",
+  afterSetup: "00000000-0000-4000-8000-000000000002",
+  inPlace: "00000000-0000-4000-8000-000000000003",
+  afterHandover: "00000000-0000-4000-8000-000000000004",
+  first: "00000000-0000-4000-8000-000000000005",
+  second: "00000000-0000-4000-8000-000000000006",
+  third: "00000000-0000-4000-8000-000000000007",
+}
+
 describe("the agent every conversation is created on", () => {
   beforeEach(() => {
     vi.resetModules()
@@ -119,25 +143,27 @@ describe("the agent every conversation is created on", () => {
     // the launch to the gateway's default, which looks exactly like the choice
     // having been honoured.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set({ conversation: { create } } as unknown as NessaClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     // The same answer `chosen_agent` gives before `finish_setup` has run, and
     // the one an unreadable `settings.json` gives too.
     invoke.mockResolvedValueOnce(null)
-    await dependencies.conversation.create("during-setup")
+    await dependencies.conversation.create(chats.duringSetup)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "during-setup",
+      requestId: expect.any(String),
+      sessionId: chats.duringSetup,
       agent: undefined,
     })
 
     invoke.mockResolvedValue("codex")
-    await dependencies.conversation.create("after-setup")
+    await dependencies.conversation.create(chats.afterSetup)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "after-setup",
+      requestId: expect.any(String),
+      sessionId: chats.afterSetup,
       agent: "codex",
     })
     expect(invoke).toHaveBeenCalledTimes(2)
@@ -147,16 +173,17 @@ describe("the agent every conversation is created on", () => {
     // A browser has nothing to write the choice to, so setup tells the
     // dependencies in place. From then on there is nothing to ask.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set({ conversation: { create } } as unknown as NessaClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     dependencies.rememberChosenAgent("codex")
-    await dependencies.conversation.create("in-place")
+    await dependencies.conversation.create(chats.inPlace)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "in-place",
+      requestId: expect.any(String),
+      sessionId: chats.inPlace,
       agent: "codex",
     })
     expect(invoke).not.toHaveBeenCalled()
@@ -167,11 +194,11 @@ describe("the agent every conversation is created on", () => {
     // over in place, so the two can overlap. An answer that lands afterwards
     // must not erase what it knows nothing about.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set({ conversation: { create } } as unknown as NessaClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     let answer!: (value: null) => void
     invoke.mockReturnValueOnce(
@@ -179,14 +206,15 @@ describe("the agent every conversation is created on", () => {
         answer = resolve
       }),
     )
-    const asking = dependencies.conversation.create("during-setup")
+    const asking = dependencies.conversation.create(chats.duringSetup)
     dependencies.rememberChosenAgent("codex")
     answer(null)
     await asking
 
-    await dependencies.conversation.create("after-handover")
+    await dependencies.conversation.create(chats.afterHandover)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "after-handover",
+      requestId: expect.any(String),
+      sessionId: chats.afterHandover,
       agent: "codex",
     })
     // And the host is not asked again: the choice was handed over, not read.
@@ -199,32 +227,35 @@ describe("the agent every conversation is created on", () => {
     // a caller that remembers answers remembers "nobody chose" — and the agent
     // the user picked is never asked for again, however well the host recovers.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set({ conversation: { create } } as unknown as NessaClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     invoke.mockRejectedValueOnce(new Error("the host is not up yet"))
-    await dependencies.conversation.create("first")
+    await dependencies.conversation.create(chats.first)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "first",
+      requestId: expect.any(String),
+      sessionId: chats.first,
       agent: undefined,
     })
 
     // The host recovers, and the saved choice is honoured from here on.
     invoke.mockResolvedValue("codex")
-    await dependencies.conversation.create("second")
+    await dependencies.conversation.create(chats.second)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "second",
+      requestId: expect.any(String),
+      sessionId: chats.second,
       agent: "codex",
     })
 
     // And having been answered, it is not asked a third time.
-    await dependencies.conversation.create("third")
+    await dependencies.conversation.create(chats.third)
     expect(invoke).toHaveBeenCalledTimes(2)
     expect(create).toHaveBeenLastCalledWith({
-      conversationId: "third",
+      requestId: expect.any(String),
+      sessionId: chats.third,
       agent: "codex",
     })
   })

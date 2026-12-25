@@ -54,7 +54,7 @@ export function writeOverride(namespace: string, document: unknown) {
 }
 
 export function addedModel(listed: Listed) {
-  return listed.agents
+  return listed.items
     .flatMap((agent) => agent.models.map((model) => ({ agent: agent.agent, model })))
     .find(({ model }) => model.modelId === ADDED_MODEL)
 }

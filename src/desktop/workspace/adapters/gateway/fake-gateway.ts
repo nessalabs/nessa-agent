@@ -1,98 +1,61 @@
-/**
- * A gateway client for tests (`gateway-source.test.ts`): conversations held
- * in memory, every call recorded, and any call made to wait, fail, or answer
- * something else — the orderings the adapter's tables on #248 and #702 name.
- * Its subscriptions behave as the gateway's (`docs/design/record-subscriptions.md`):
- * the reply, then a first frame; a frame whenever the test says the stored
- * conversation changed (`publish`, `publishList`); an end when the test says
- * (`end`); and every subscription ended `disconnected` when the connection is
- * lost, as `@nessa/client` does. An open given up on its way (its `signal`)
- * is closed once answered, and the next open of its target waits for that
- * close: the client's own gate (`createSubscriptionGate`), not a copy. For tests, and the browser fixtures of an
- * app's review and of message sync (`verification/desktop/fixtures/`).
- */
 import {
   preparedSubmissionFields,
   NessaRpcError,
   ProductMethod,
-  createSubscriptionGate,
-  subscriptionLimits,
+  clientFollows,
+  following,
   viewEntryBounds,
   type AgentsListResult,
   NativeHooksAgent,
-  type Channel as WireChannel,
-  type ChannelCreateParams,
+  type Project as WireChannel,
   type ConnectionState,
-  type ConversationApi,
-  type ConversationListResult,
-  type ConversationPermission,
-  type ConversationQuestion,
-  type ConversationQuestionEntry,
-  type ConversationReviewEntry,
-  type ConversationSummary,
-  type ConversationView,
-  type ConversationViewCursor,
-  type ListSubscriptionHandlers,
-  type AgentsSubscriptionHandlers,
-  type Subscription,
-  type SubscriptionEnd,
-  type TerminalApi,
-  type TerminalResumeSettings,
+  CallFailed,
+  Refusal,
+  type SessionsListFollowed,
+  type ClientGroups,
+  type ProjectsCreateParams,
+  type AgentProfilesListResult,
+  type ClientChat,
+  type SessionPermission,
+  type SessionQuestion,
+  type SessionQuestionEntry,
+  type SessionReviewEntry,
+  type SessionSummary,
+  type SessionView,
+  type SessionViewFollowed,
+  fromBase64,
   type TerminalSummary,
-  type ViewSubscriptionHandlers,
-  type WorkspaceAnswerParams,
+  type WindowAnswerParams,
   type WorkspaceWindow,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { GatewayClient } from "./gateway-source"
-import type { SharingClient } from "./sharing-gateway"
+import type {
+  Ending,
+  Part,
+} from "../../../../../packages/nessa-client/src/domain/model/follow"
+import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
-import type { TerminalClient } from "./terminal-gateway"
-import { wholeAppView } from "../../../installed-apps/model/app-views"
+import type { TerminalCalls, TerminalClient } from "./terminal-gateway"
 
-/**
- * The fake's client: the source's, sharing's conversation methods (which
- * reject — no test of the source shares), and the permission-rule calls
- * Settings makes on the same conversation. The workspace adapter never calls
- * those. A window fake still has to answer, because the window's client
- * requires them.
- */
-export type FakeGatewayClient = {
-  readonly boat: import("@nessa/client").BoatApi
-  readonly agent37: import("@nessa/client").Agent37Api
-  readonly cloud: import("@nessa/client").CloudApi
-  readonly remote: import("@nessa/client").RemoteApi
-  readonly replyStyle: import("@nessa/client").ReplyStyleApi
-  readonly apps: import("@nessa/client").AppsApi
-} & GatewayClient &
+export type FakeGatewayClient = GatewayClient &
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient & {
+    readonly window: Pick<ClientGroups["window"], "openPreview">
     on(
-      event: "pairing.waiting",
-      handler: (payload: import("@nessa/client").PairingWaiting) => void,
+      event: "pairings.waitingChanged",
+      handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
     ): () => void
-    readonly conversation: GatewayClient["conversation"] &
-      SharingClient["conversation"] &
-      Pick<
-        ConversationApi,
-        | "permissionRules"
-        | "revokePermissionRule"
-        | "decisions"
-        | "pauseAutoPick"
-        | "decisionHelperSettings"
-        | "explainDecision"
-        | "decisionLog"
-        | "decisionOverview"
-        | "projectRules"
-        | "changeRule"
-        | "setDecisionHelper"
-      >
+    on(
+      event: "projects.ruleChanged",
+      handler: (payload: import("@nessa/client/internal").RuleChanged) => void,
+    ): () => void
   }
 
 /** The default channel, as the gateway lists it first. */
 const defaultChannel: WireChannel = {
-  channelId: "default",
+  projectId: "default",
   owner: { kind: "person", id: "person" },
   name: "Conversations",
   folder: "/workspace",
@@ -101,14 +64,12 @@ const defaultChannel: WireChannel = {
   model: null,
   approvalMode: "ask",
   notes: "",
-  coordinatorConversationId: null,
+  coordinatorSessionId: null,
   coordinatorOn: false,
-  place: { version: 0, homeBox: null, twins: [] },
+  place: { revision: 0, homeBox: null, twins: [] },
   twinOf: null,
   createdAtMs: 0,
 }
-
-const notShared = () => Promise.reject(new Error("the fake gateway does not share"))
 
 /** Canonical identities for named test conversations; display names stay separate. */
 export const gatewayConversationIds = {
@@ -120,10 +81,9 @@ export const gatewayConversationIds = {
 } as const
 
 type Method =
-  | "subscribe"
-  | "subscribeList"
-  | "subscribeAgents"
-  | "unsubscribe"
+  | "followView"
+  | "followList"
+  | "followAgents"
   | "create"
   | "attachmentBegin"
   | "attachmentUpload"
@@ -134,6 +94,7 @@ type Method =
   | "questionReview"
   | "stop"
   | "withdraw"
+  | "peek"
   | "setApprovalMode"
   | "setUsageLimitAutoContinue"
   | "setModel"
@@ -141,21 +102,11 @@ type Method =
   | "fork"
   | "read"
   | "readEarlier"
+  | "whoami"
   | "archive"
   | "rename"
   | "delete"
-  | "unpublish"
-  | "permissionRules"
-  | "revokePermissionRule"
-  | "decisions"
-  | "pauseAutoPick"
-  | "decisionHelperSettings"
-  | "explainDecision"
-  | "decisionLog"
-  | "decisionOverview"
-  | "projectRules"
-  | "changeRule"
-  | "setDecisionHelper"
+  | "message"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -169,65 +120,65 @@ type Method =
  * call the client makes off the product socket: the upload transport.
  */
 export const fakeCallMethods = {
-  subscribe: "conversation.subscribe",
-  subscribeList: "conversation.subscribeList",
-  unsubscribe: "conversation.unsubscribe",
-  create: "conversation.create",
-  attachmentBegin: "attachment.begin",
+  followView: "sessions.followView",
+  followList: "sessions.followList",
+  create: "sessions.create",
+  attachmentBegin: "attachments.beginUpload",
   attachmentUpload: null,
-  send: "conversation.send",
-  answer: "conversation.answer",
-  answerQuestion: "conversation.answerQuestion",
-  permissionReview: "conversation.permissionReview",
-  questionReview: "conversation.questionReview",
-  // `stopThread`: the peek names the turn, then it is stopped.
-  stop: "conversation.stop",
-  withdraw: "conversation.stop",
-  setApprovalMode: "conversation.setApprovalMode",
-  setUsageLimitAutoContinue: "conversation.setUsageLimitAutoContinue",
-  setModel: "conversation.setModel",
-  switchAgent: "conversation.switchAgent",
-  fork: "conversation.fork",
-  read: "conversation.read",
-  readEarlier: "conversation.readEarlier",
-  archive: "conversation.archive",
-  rename: "conversation.rename",
-  delete: "conversation.delete",
-  unpublish: "artifact.unpublish",
-  permissionRules: "conversation.permissionRules",
-  revokePermissionRule: "conversation.revokePermissionRule",
-  decisions: "conversation.decisions",
-  pauseAutoPick: "conversation.pauseAutoPick",
-  decisionHelperSettings: "decision.helperSettings",
-  explainDecision: "decision.explain",
-  decisionLog: "decision.log",
-  decisionOverview: "decision.overview",
-  projectRules: "project.rules",
-  changeRule: "rule.change",
-  setDecisionHelper: "decision.setHelper",
-  listChannels: "channel.list",
-  createChannel: "channel.create",
+  send: "sessions.send",
+  answer: "reviews.answer",
+  answerQuestion: "questions.answer",
+  permissionReview: "reviews.read",
+  questionReview: "questions.read",
+  stop: "turns.stop",
+  withdraw: "turns.stop",
+  peek: "sessions.getActiveTurn",
+  setApprovalMode: "sessions.setApprovalMode",
+  setUsageLimitAutoContinue: "gateway.setAutoContinue",
+  setModel: "sessions.setModel",
+  switchAgent: "sessions.setAgent",
+  fork: "sessions.fork",
+  read: "sessions.get",
+  readEarlier: "sessions.getEarlier",
+  whoami: "sessions.getIdentity",
+  archive: "sessions.archive",
+  rename: "sessions.rename",
+  delete: "sessions.delete",
+  message: "sessions.addNote",
+  listChannels: "projects.list",
+  createChannel: "projects.create",
   listAgents: "agents.list",
-  subscribeAgents: "agents.subscribe",
-  profilesFor: "profile.list",
-  setProfile: "conversation.setProfile",
+  followAgents: "agents.follow",
+  profilesFor: "agentProfiles.list",
+  setProfile: "sessions.setProfile",
 } as const satisfies Record<
   Method,
   (typeof ProductMethod)[keyof typeof ProductMethod] | null
 >
 
 /** A turn's reply as a fork copies it: its text, joined. */
-function turnReply(turn: ConversationView["messages"][number]): string | undefined {
+function turnReply(turn: SessionView["messages"][number]): string | undefined {
   const text = turn.parts
     .flatMap((part) => (part.kind === "text" ? [part.text] : []))
     .join("")
   return text || undefined
 }
 
-type AnswerArgs = Parameters<ConversationApi["answer"]>
-type AnswerResult = Awaited<ReturnType<ConversationApi["answer"]>>
-type AnswerQuestionArgs = Parameters<ConversationApi["answerQuestion"]>
-type AnswerQuestionResult = Awaited<ReturnType<ConversationApi["answerQuestion"]>>
+const reads: ReadonlySet<Method> = new Set<Method>([
+  "listAgents",
+  "listChannels",
+  "peek",
+  "permissionReview",
+  "profilesFor",
+  "questionReview",
+  "readEarlier",
+  "whoami",
+])
+
+type AnswerArgs = Parameters<ClientChat["answerReview"]>
+type AnswerResult = Awaited<ReturnType<ClientChat["answerReview"]>>
+type AnswerQuestionArgs = Parameters<ClientChat["answerQuestion"]>
+type AnswerQuestionResult = Awaited<ReturnType<ClientChat["answerQuestion"]>>
 type AnswerBehaviour = (
   normal: () => AnswerResult,
   args: AnswerArgs,
@@ -262,10 +213,10 @@ export function deferred<T = void>(): Deferred<T> {
 /** A list row: what a list frame says of one conversation. */
 export function row(
   conversationId: string,
-  change: Partial<ConversationSummary> = {},
-): ConversationSummary {
+  change: Partial<SessionSummary> = {},
+): SessionSummary {
   return {
-    conversationId,
+    sessionId: conversationId,
     title: `Title of ${Object.entries(gatewayConversationIds).find(([, id]) => id === conversationId)?.[0] ?? conversationId}`,
     preview: "Last said",
     createdAtMs: 1_000,
@@ -283,8 +234,8 @@ export function row(
  */
 export function note(
   messageId: string,
-  change: Partial<ConversationView["notes"][number]> = {},
-): ConversationView["notes"][number] {
+  change: Partial<SessionView["notes"][number]> = {},
+): SessionView["notes"][number] {
   return {
     messageId,
     text: `Note ${messageId}`,
@@ -300,11 +251,11 @@ export function note(
  * What a review or question shows, its key optional: a fake view lists it
  * under the key it makes for it (`reviewKey`, `questionKey`).
  */
-export type Unkeyed<T extends { review: string } | { question: string }> = Omit<
+export type Unkeyed<T extends { reviewId: string } | { questionSetId: string }> = Omit<
   T,
-  "review" | "question"
+  "reviewId" | "questionSetId"
 > &
-  Partial<Pick<T, keyof T & ("review" | "question")>>
+  Partial<Pick<T, keyof T & ("reviewId" | "questionSetId")>>
 
 /** The gateway's time each fake view is stamped with, unless changed. */
 export const GATEWAY_NOW_MS = 1_700_000_000_000
@@ -314,8 +265,8 @@ export const GATEWAY_NOW_MS = 1_700_000_000_000
  * The key a fake view lists `permission` under: the same for the same
  * execution and review, so a test can name the approval before the view.
  */
-export function reviewKey(permission: Unkeyed<ConversationPermission>): string {
-  return keyOf([permission.executionId, permission.permissionId])
+export function reviewKey(permission: Unkeyed<SessionPermission>): string {
+  return keyOf([permission.turnId, permission.permissionId])
 }
 
 /** 32 hex digits, the same for the same `seed`. */
@@ -335,32 +286,28 @@ function keyOf(seed: readonly string[]): string {
  * same for the same execution and ask, so a test can name it before the view.
  */
 export function questionKey(
-  question: Pick<ConversationQuestion, "executionId" | "questionId">,
+  question: Pick<SessionQuestion, "turnId" | "questionId">,
 ): string {
-  return keyOf(["question", question.executionId, question.questionId])
+  return keyOf(["question", question.turnId, question.questionId])
 }
 
 /** How a fake view lists `question`. */
-export function questionEntry(
-  question: Unkeyed<ConversationQuestion>,
-): ConversationQuestionEntry {
+export function questionEntry(question: Unkeyed<SessionQuestion>): SessionQuestionEntry {
   return {
-    question: question.question ?? questionKey(question),
+    questionSetId: question.questionSetId ?? questionKey(question),
     message: clipped(question.message, viewEntryBounds.messageBytes),
   }
 }
 
 /** All the question a fake view lists under `key` asks. */
-export function shownQuestion(key: string): ConversationQuestion | undefined {
+export function shownQuestion(key: string): SessionQuestion | undefined {
   return shownQuestions.get(key)
 }
 
 /** How a fake view lists `permission`. */
-export function reviewEntry(
-  permission: Unkeyed<ConversationPermission>,
-): ConversationReviewEntry {
+export function reviewEntry(permission: Unkeyed<SessionPermission>): SessionReviewEntry {
   return {
-    review: reviewKey(permission),
+    reviewId: reviewKey(permission),
     origin: permission.origin.kind,
     toolName: clipped(permission.toolName, viewEntryBounds.toolNameBytes),
   }
@@ -386,12 +333,12 @@ function clipped(text: string, max: number): string {
 
 // Every review a fake view was built with, by its key: what any fake
 // gateway's `permissionReview` answers with while a view lists it.
-const shownReviews = new Map<string, ConversationPermission>()
+const shownReviews = new Map<string, SessionPermission>()
 // And every question, which `questionReview` answers with.
-const shownQuestions = new Map<string, ConversationQuestion>()
+const shownQuestions = new Map<string, SessionQuestion>()
 
 /** What the review a fake view lists under `key` shows. */
-export function shownReview(key: string): ConversationPermission | undefined {
+export function shownReview(key: string): SessionPermission | undefined {
   return shownReviews.get(key)
 }
 
@@ -406,27 +353,30 @@ export function view(
     permissions = [],
     questions = [],
     ...change
-  }: Omit<Partial<ConversationView>, "permissions" | "questions"> & {
-    permissions?: readonly (ConversationReviewEntry | Unkeyed<ConversationPermission>)[]
-    questions?: readonly (ConversationQuestionEntry | Unkeyed<ConversationQuestion>)[]
+  }: Omit<Partial<SessionView>, "permissions" | "questions"> & {
+    permissions?: readonly (SessionReviewEntry | Unkeyed<SessionPermission>)[]
+    questions?: readonly (SessionQuestionEntry | Unkeyed<SessionQuestion>)[]
   } = {},
-): ConversationView {
+): SessionView {
   const entries = permissions.map((listed) => {
     if (!("permissionId" in listed)) return listed
     const entry = reviewEntry(listed)
-    shownReviews.set(entry.review, { ...listed, review: entry.review })
+    shownReviews.set(entry.reviewId, { ...listed, reviewId: entry.reviewId })
     return entry
   })
   const asked = questions.map((listed) => {
     if (!("questionId" in listed)) return listed
     const entry = questionEntry(listed)
-    shownQuestions.set(entry.question, { ...listed, question: entry.question })
+    shownQuestions.set(entry.questionSetId, {
+      ...listed,
+      questionSetId: entry.questionSetId,
+    })
     return entry
   })
   return {
     permissions: entries,
     questions: asked,
-    conversationId,
+    sessionId: conversationId,
     revision: "r1",
     serverNowMs: GATEWAY_NOW_MS,
     messages: [],
@@ -453,7 +403,7 @@ export function view(
         elicitationForwarding: "unknown",
         preToolPolicy: "unknown",
         policyEndTurn: "unknown",
-        policyCloseSession: "unknown",
+        policyCloseAgentSession: "unknown",
         incomingElicitation: "unknown",
       },
     },
@@ -465,6 +415,7 @@ export function view(
     title: null,
     approvalMode: "ask",
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+    agent: change.runtime?.agent ?? "unselected",
     model: "unselected",
     ...change,
     artifactsTotal: change.artifactsTotal ?? change.artifacts?.length ?? 0,
@@ -477,15 +428,14 @@ export interface FakeGateway {
   readonly calls: Call[]
   /** Each window the client was told, newest last, with its revision; `undefined` withdrew it. */
   readonly windows: { revision: number; window: WorkspaceWindow | undefined }[]
-  /** Every `workspace.answer` the window gave a command, in order. */
-  readonly windowAnswers: WorkspaceAnswerParams[]
-  readonly rows: Map<string, ConversationSummary>
-  readonly views: Map<string, ConversationView>
+  readonly windowAnswers: WindowAnswerParams[]
+  readonly rows: Map<string, SessionSummary>
+  readonly views: Map<string, SessionView>
   /**
    * Each conversation's turns before the first its view lists, oldest
    * first, whole. `readEarlier` answers two at a time, nearest the point.
    */
-  readonly earlier: Map<string, readonly ConversationView["messages"][number][]>
+  readonly earlier: Map<string, readonly SessionView["messages"][number][]>
   /**
    * The execution each conversation's peek says is active, which a stop
    * names. Apart from the views on purpose: a view's message can still say
@@ -496,78 +446,59 @@ export interface FakeGateway {
    * What each waiting review shows, by the key its view lists it under, that
    * `permissionReview` answers with, as the review's live owner holds it.
    */
-  readonly reviews: Map<string, Unkeyed<ConversationPermission>>
-  /**
-   * The person's channels past the default one, oldest first, each with what
-   * made it, as `channel.list` answers them; `channel.create` adds to it, once
-   * per request id as the gateway does.
-   */
+  readonly reviews: Map<string, Unkeyed<SessionPermission>>
   readonly channels: {
     readonly requestId: string
-    readonly params: ChannelCreateParams
+    readonly params: ProjectsCreateParams
     readonly channel: WireChannel
   }[]
-  /** The stored history's incarnation: every cursor names it. */
-  incarnation: string
-  /**
-   * Shared membership on the list frame. `null` omits the field. An array is
-   * the whole set, and a chat that leaves it is taken out of an incomplete
-   * frame.
-   */
-  sharedConversationIds: string[] | null
+  sharedSessionIds: string[] | null
+  sharedCanBeRead: boolean
   firstListParts: number | null
   firstListRest: Promise<void> | null
+  channelsPerPage: number | null
   agentsCatalog: AgentsListResult
   /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
   onceAnswer(behaviour: AnswerBehaviour): void
-  /**
-   * The conversation's stored history moved on: its position is the next,
-   * and each live subscription to it is sent its view at that cursor.
-   */
   publish(conversationId: string): void
-  /** The list changed: each live list subscription is sent the list. */
+  incarnation: string
   publishList(): void
-  /** Ends every live subscription to `target` (a conversation id, or `"list"`) with `end`. */
-  end(target: string, end: SubscriptionEnd): void
-  /** The live subscriptions to `target` (a conversation id, or `"list"`). */
+  endView(conversationId: string, end: ViewEnd): void
+  tellList(...parts: Part<SessionsListFollowed>[]): void
+  endList(end: Ending<unknown>): void
+  followedLists(): number
+  endAgents(again: boolean): void
+  followedAgents(): number
   live(target: string): number
-  /** The cursor a frame of the conversation would carry now. */
-  cursor(conversationId: string): ConversationViewCursor
-  /** Sets the conversation's stored position, sending nothing: a history that went back. */
-  rewind(conversationId: string, position: number): void
-  /** Moves the connection to `state`, telling every observer; any but connected ends every subscription. */
   setState(state: ConnectionState): void
   /** Delivers a server push to the handlers registered on the client. A push with no handler is dropped. */
   publishEvent(event: string, payload: unknown): void
   readonly profiles: TeamProfile[]
   readonly profileBindings: Map<string, string>
+  createChannel(params: ProjectsCreateParams): Promise<WireChannel>
   readonly closed: () => boolean
   readonly count: (method: Method) => number
+  readonly chatSignals: readonly (AbortSignal | undefined)[]
 }
 
-type TeamProfile = Awaited<
-  ReturnType<NonNullable<GatewayClient["team"]>["profilesFor"]>
->["profiles"][number]
+type TeamProfile = AgentProfilesListResult["items"][number]
 
-/** One live subscription: its target, and how its frames and end are told. */
-type Live =
-  | {
-      readonly target: string
-      readonly kind: "view"
-      readonly handlers: ViewSubscriptionHandlers
-    }
-  | {
-      readonly target: "list"
-      readonly kind: "list"
-      readonly handlers: ListSubscriptionHandlers
-    }
-  | {
-      readonly target: "agents"
-      readonly kind: "agents"
-      readonly handlers: AgentsSubscriptionHandlers
-    }
+type ViewEnd =
+  | { readonly again: true; readonly code?: string }
+  | { readonly again: false; readonly code: string }
+  | { readonly again: false; readonly error: unknown }
+
+const refusedForGood = new Set([
+  "session_deleted",
+  "session_not_found",
+  "session_unreadable",
+  "not_supported",
+  "session_setup_changed",
+  "not_allowed",
+  "invalid_request",
+])
 
 export function fakeGateway(
   options: {
@@ -580,13 +511,14 @@ export function fakeGateway(
   } = {},
 ): FakeGateway {
   const calls: FakeGateway["calls"] = []
+  const chatSignals: (AbortSignal | undefined)[] = []
   const windows: FakeGateway["windows"] = []
   const windowAnswers: FakeGateway["windowAnswers"] = []
-  const rows = new Map<string, ConversationSummary>()
-  const views = new Map<string, ConversationView>()
+  const rows = new Map<string, SessionSummary>()
+  const views = new Map<string, SessionView>()
   const earlier: FakeGateway["earlier"] = new Map()
   const active = new Map<string, string>()
-  const reviews = new Map<string, ConversationPermission>()
+  const reviews = new Map<string, SessionPermission>()
   const channels: FakeGateway["channels"] = []
   const profiles: TeamProfile[] = []
   const profileBindings = new Map<string, string>()
@@ -600,41 +532,29 @@ export function fakeGateway(
     for (const handler of [...handlers]) handler(payload)
   }
   const positions = new Map<string, number>()
-  const subscriptions = new Map<string, Live>()
-  // View subscribes on their way, which the gateway counts against its limit.
-  let openingViews = 0
-  const gated = createSubscriptionGate()
+  type ViewLink = FakeFollowGateway<SessionViewFollowed, unknown>
+  const viewLinks = new Map<ViewLink, string>()
   let state: ConnectionState = { status: "connected" }
   let closed = false
-  let ids = 0
-  let helper = {
-    defaults: {
-      screen: true,
-      sendBack: false,
-      easyChoices: "wait",
-      easyAfterSeconds: 300,
-      askWhy: true,
-      ruleQuestions: true,
-    },
-    rev: 1,
-  }
   const fake = {
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
     // shared membership the list claims.
-    sharedConversationIds: null as string[] | null,
+    sharedSessionIds: null as string[] | null,
+    sharedCanBeRead: true,
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
+    channelsPerPage: null as number | null,
     get agentsCatalog() {
       return agentsCatalog
     },
     set agentsCatalog(listing: AgentsListResult) {
       agentsCatalog = listing
-      for (const [id, live] of subscriptions) if (live.kind === "agents") sendAgents(id)
+      for (const link of agentLinks) tellAgents(link)
     },
   }
   let agentsCatalog: AgentsListResult = {
-    agents: [
+    items: [
       {
         agent: "fixture",
         defaultModel: "unlisted",
@@ -652,236 +572,291 @@ export function fakeGateway(
     snapshotId: 1,
     gatewayEpoch: "0123456789abcdef0123456789abcdef",
   } as AgentsListResult
-  const listed = (): ConversationListResult => ({
-    conversations: [...rows.values()],
-    serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
-    complete: true,
-    ...(fake.sharedConversationIds === null
-      ? {}
-      : { sharedConversationIds: fake.sharedConversationIds }),
-  })
+  const listed = (): SessionsListFollowed[] => {
+    const all = [...rows.values()]
+    const shared = new Set(fake.sharedSessionIds)
+    return [
+      {
+        live: {
+          part: 0,
+          of: 1,
+          serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
+          sessions: all.map(doing).filter(busy),
+        },
+      },
+      {
+        shared: {
+          part: 0,
+          of: 1,
+          complete: fake.sharedCanBeRead,
+          sessions: all.filter((row) => shared.has(row.sessionId)),
+        },
+      },
+      { rows: all.filter((row) => !shared.has(row.sessionId)).map(stored) },
+    ]
+  }
 
-  const answer = (
+  const answer = <T>(
     method: Exclude<Method, "answer" | "answerQuestion">,
     args: readonly unknown[],
-    normal: () => unknown,
-  ) => {
+    normal: () => T,
+  ): Promise<T> => {
     calls.push({ method, args })
     const behaviour = overrides.get(method)?.shift()
-    return behaviour ? behaviour(normal) : Promise.resolve().then(normal)
+    return (behaviour ? behaviour(normal) : Promise.resolve().then(normal)) as Promise<T>
   }
-  const noProfiles = () =>
-    Promise.reject(new Error("Team profiles are not managed in this fixture"))
-  const notFound = () => {
-    throw new NessaRpcError("conversation_not_found", "No such conversation")
-  }
-  const cursor = (conversationId: string): ConversationViewCursor => ({
-    incarnation: fake.incarnation,
-    position: String(positions.get(conversationId) ?? 1),
-  })
-  // A frame of a subscription still live, in a later task than the reply, as
-  // a socket delivers it.
-  const deliver = (id: string, send: (live: Live) => void) => {
-    void Promise.resolve()
-      .then(() => undefined)
-      .then(() => {
-        const live = subscriptions.get(id)
-        if (live) send(live)
-      })
-  }
-  const sendView = (id: string) =>
-    deliver(id, (live) => {
-      if (live.kind !== "view") return
-      const held = views.get(live.target)
-      if (held)
-        live.handlers.view({
-          cursor: cursor(live.target),
-          view: options.now ? { ...held, serverNowMs: options.now() } : held,
-        })
-    })
-  const sendAgents = (id: string) =>
-    deliver(id, (live) => {
-      if (live.kind === "agents") live.handlers.catalog(agentsCatalog)
-    })
-  const firstListSent = new Set<string>()
-  const sendList = (id: string) =>
-    deliver(id, (live) => {
-      if (live.kind !== "list") return
-      const size = fake.firstListParts
-      if (size === null || firstListSent.has(id)) {
-        live.handlers.list(listed())
-        return
-      }
-      firstListSent.add(id)
-      const whole = listed()
-      const newest = [...whole.conversations].sort(
-        (left, right) => right.updatedAtMs - left.updatedAtMs,
+  const refuse =
+    (method: Method) =>
+    (cause: unknown): never => {
+      if (cause instanceof TypeError || cause instanceof Refusal) throw cause
+      if (cause instanceof CallFailed) throw cause
+      const isRead = reads.has(method)
+      if (!(cause instanceof NessaRpcError))
+        throw new CallFailed(method, "lost", isRead ? "no" : "unknown", { cause })
+      throw new Refusal(
+        method,
+        cause.code,
+        isRead ? "no" : (cause.applied ?? "unknown"),
+        {
+          message: cause.code,
+          listed: true,
+          details: cause.details,
+          cause,
+        },
       )
-      for (let count = size; count < newest.length; count += size)
-        live.handlers.firstRows?.({
-          ...whole,
-          conversations: newest.slice(0, count),
-          complete: false,
-        })
-      void (fake.firstListRest ?? Promise.resolve()).then(() => {
-        if (subscriptions.get(id) === live) live.handlers.list(listed())
+    }
+  const asked: typeof answer = (method, args, normal) =>
+    answer(method, args, normal).catch(refuse(method))
+  const notFound = (): never => {
+    throw new NessaRpcError("session_not_found", "No such conversation")
+  }
+  const sendView = (link: ViewLink) =>
+    later(() => {
+      const conversationId = viewLinks.get(link)
+      const held = conversationId === undefined ? undefined : views.get(conversationId)
+      if (conversationId === undefined || held === undefined) return
+      link.tell({
+        whole: true,
+        change: {
+          cursor: {
+            incarnation: fake.incarnation,
+            position: String(positions.get(conversationId) ?? 1),
+          },
+          view: options.now ? { ...held, serverNowMs: options.now() } : held,
+        },
       })
     })
-  /** Takes `live` as a new subscription, and returns its handle. */
-  const opened = (live: Live) => {
-    const id = `sub-${++ids}`
-    subscriptions.set(id, live)
-    return {
-      id,
-      close: () => {
-        if (subscriptions.get(id) !== live) return Promise.resolve()
-        subscriptions.delete(id)
-        return answer("unsubscribe", [id], () => undefined).then(() => undefined)
-      },
+  const viewEnding = (end: ViewEnd): Ending<unknown> => {
+    if ("error" in end) return { again: false, refusal: end.error }
+    const { again, code } = end
+    return again
+      ? { again, ...(code !== undefined && { code }) }
+      : {
+          again,
+          refusal: new Refusal(ProductMethod.SessionsFollowView, code, "no", {
+            message: code,
+            listed: true,
+          }),
+        }
+  }
+  const endingOf = (error: unknown): Ending<unknown> => {
+    const code = error instanceof NessaRpcError ? error.code : undefined
+    if (code === undefined) return { again: false, refusal: error }
+    return viewEnding(
+      refusedForGood.has(code) ? { again: false, code } : { again: true, code },
+    )
+  }
+  const viewLink = (conversationId: string): ViewLink => {
+    const link: ViewLink = new FakeFollowGateway(state.status === "connected")
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer("followView", [conversationId], () => {
+        if (!views.has(conversationId)) notFound()
+        sendView(link)
+      }).catch((error: unknown) => {
+        if (link.newest() !== open) return
+        link.end(endingOf(error))
+      })
+    }
+    viewLinks.set(link, conversationId)
+    return link
+  }
+  const everyLink = () => [...agentLinks, ...listLinks, ...viewLinks.keys()]
+  const soon = (run: () => void) => {
+    let over = false
+    void Promise.resolve().then(() => {
+      if (!over) run()
+    })
+    return () => {
+      over = true
     }
   }
-  const endAll = (target: string | undefined, end: SubscriptionEnd) => {
-    for (const [id, live] of [...subscriptions])
-      if (target === undefined || live.target === target) {
-        subscriptions.delete(id)
-        live.handlers.ended(end)
-      }
+  const followTiming = {
+    after: (_ms: number, run: () => void) => soon(run),
+    chance: () => 0,
   }
+  const linkTo = <Change>(
+    links: Set<FakeFollowGateway<Change, unknown>>,
+    method: "followAgents" | "followList",
+    args: readonly unknown[],
+    told: (link: FakeFollowGateway<Change, unknown>) => void,
+  ): FakeFollowGateway<Change, unknown> => {
+    const link = new FakeFollowGateway<Change, unknown>(state.status === "connected")
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer(method, args, () => told(link)).catch((error: unknown) => {
+        if (link.newest() === open) link.end(endingOf(error))
+      })
+    }
+    links.add(link)
+    return link
+  }
+  const later = (run: () => void) =>
+    void Promise.resolve()
+      .then(() => undefined)
+      .then(run)
+  const agentLinks = new Set<FakeFollowGateway<AgentsListResult, unknown>>()
+  const tellAgents = (link: FakeFollowGateway<AgentsListResult, unknown>) =>
+    later(() => link.tell({ whole: true, change: agentsCatalog }))
+  type ListLink = FakeFollowGateway<SessionsListFollowed, unknown>
+  const listLinks = new Set<ListLink>()
+  const tellWhole = (link: ListLink) => {
+    const changes = listed()
+    link.tell(
+      ...changes.map((change, at) => ({
+        ...(at === 0 ? { whole: true } : {}),
+        change,
+        ...(at < changes.length - 1 ? { more: true } : {}),
+      })),
+    )
+  }
+  const tellList = (link: ListLink) => later(() => tellWhole(link))
+  const tellFirstList = (link: ListLink) =>
+    later(() => {
+      const size = fake.firstListParts
+      if (size === null) return tellWhole(link)
+      const newest = [...rows.values()].sort(
+        (left, right) => right.updatedAtMs - left.updatedAtMs,
+      )
+      link.tell({ whole: true, more: true, change: listed()[0] })
+      for (let from = 0; from + size < newest.length; from += size)
+        link.tell({
+          more: true,
+          change: { rows: newest.slice(from, from + size).map(stored) },
+        })
+      const open = link.newest()
+      void (fake.firstListRest ?? Promise.resolve()).then(() => {
+        if (link.newest() === open) tellWhole(link)
+      })
+    })
+  const createChannel = (params: ProjectsCreateParams) =>
+    answer("createChannel", [params], () => {
+      const held = channels.find((entry) => entry.requestId === params.requestId)
+      if (held) return held.channel
+      const channelId = `ch_${"a".repeat(9)}${"abcdefghijklmnopqrstuvwxyz234567"[channels.length % 32]}`
+      const channel: WireChannel = {
+        projectId: channelId,
+        owner: params.owner ?? { kind: "person", id: "person" },
+        name: params.name,
+        folder: params.folder ?? `/data/channels/${channelId}`,
+        folderMade: params.folder === undefined,
+        agent: params.agent,
+        model: params.model,
+        approvalMode: params.approvalMode ?? "ask",
+        notes: params.notes ?? "",
+        coordinatorSessionId: null,
+        coordinatorOn: params.coordinator ?? true,
+        place: { revision: 0, homeBox: null, twins: [] },
+        twinOf: null,
+        createdAtMs: channels.length + 1,
+      }
+      channels.push({ requestId: params.requestId, params, channel })
+      return channel
+    }) as Promise<WireChannel>
+  const stopActive = (conversationId: string, executionId: string) =>
+    asked("stop", [conversationId, executionId], () => {
+      active.delete(conversationId)
+      const current = views.get(conversationId)
+      if (current)
+        views.set(conversationId, {
+          ...current,
+          messages: current.messages.map((turn) =>
+            turn.turnId === executionId ? { ...turn, status: "cancelled" } : turn,
+          ),
+          permissions: current.permissions.filter(
+            (entry) => reviews.get(entry.reviewId)?.turnId !== executionId,
+          ),
+          questions: current.questions.filter(
+            (asked) => shownQuestions.get(asked.questionSetId)?.turnId !== executionId,
+          ),
+        })
+      return { requestId: "stop", stage: "accepted" as const }
+    })
   const client: FakeGatewayClient = {
-    boat: {
-      status: async () => ({ state: "disconnected" as const }),
-      save: async () => {
-        throw new Error("Boat provisioning is unavailable in this fixture")
-      },
-      signIn: async () => {
-        throw new Error("Boat sign-in is unavailable in this fixture")
-      },
-      cancelSignIn: async () => ({ state: "disconnected" as const }),
-      disconnect: async () => ({ state: "disconnected" as const }),
-    },
-    agent37: {
-      status: async () => ({ state: "disconnected" as const }),
-      save: async () => {
-        throw new Error("Agent37 provisioning is unavailable in this fixture")
-      },
-      disconnect: async () => ({ state: "disconnected" as const }),
-    },
-    replyStyle: fakeReplyStyle(),
-    apps: fakeApps(),
-    remote: {
-      list: async () => ({ items: [] }),
-      credential: async () => {
-        throw new Error("No SSH hosts are added in this fixture")
-      },
-      remove: async () => {
-        throw new Error("No SSH hosts are added in this fixture")
-      },
-    },
-    cloud: {
-      read: async () => ({ cloud: "boat" as const }),
-      choose: async (cloud) => {
-        if (cloud !== "boat") throw new Error("Agent37 is not connected in this fixture")
-        return { cloud }
-      },
-      boxes: {
-        list: async () => [],
-        create: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-        ensure: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-        wake: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-        sleep: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-        rename: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-        delete: async () => {
-          throw new Error("Cloud boxes are unavailable in this fixture")
-        },
-      },
-    },
-    conversation: {
-      share: notShared,
-      unshare: notShared,
-      shares: notShared,
-      create: (options) =>
-        answer("create", [options], () => {
-          const conversationId = options?.conversationId ?? ""
-          if (!views.has(conversationId))
-            views.set(
-              conversationId,
-              view(conversationId, {
-                revision: "created",
-                ...(options?.approvalMode ? { approvalMode: options.approvalMode } : {}),
-              }),
-            )
-          return { conversationId }
-        }) as never,
-      submit: (prepared, options) => {
+    chat: {
+      send: async (prepared, { signal, ...options } = {}) => {
+        chatSignals.push(signal)
         preparedSubmissionFields(prepared)
-        return answer(
+        return asked(
           "send",
           [
-            prepared.conversationId,
+            prepared.sessionId,
             prepared.text,
             prepared.attachments,
             prepared.files,
             {
-              executionId: prepared.executionId,
+              turnId: prepared.turnId,
               requestId: prepared.requestId,
-              ...(prepared.expectedAskId
-                ? { expectedAskId: prepared.expectedAskId }
-                : {}),
+              ...(prepared.ifAskId ? { ifAskId: prepared.ifAskId } : {}),
               ...(prepared.returnsAsk ? { returnsAsk: true as const } : {}),
               ...(prepared.followUpOf === undefined
                 ? {}
                 : { followUpOf: prepared.followUpOf }),
-              expectedSelection: prepared.expectedSelection,
+              ifSelection: prepared.ifSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
               ...(prepared.mode === "steering" ? { mode: "steering" } : {}),
             },
             // Recorded only when given, so a plain send's arguments stay as they were.
-            ...(options ? [options] : []),
+            ...(options.waitsOnWorkspace ? [options] : []),
           ],
           () => ({
-            conversationId: prepared.conversationId,
+            conversationId: prepared.sessionId,
             target: prepared.target,
-            executionId: prepared.executionId,
+            executionId: prepared.turnId,
             disposition: "queued",
             requestId: prepared.requestId,
           }),
         ) as never
       },
-      answer: (...args) => {
+      answerReview: (...args) => {
         calls.push({ method: "answer", args })
         const normal = (): AnswerResult => ({ requestId: "answer", applied: true })
         const behaviour = answerOverrides.shift()
-        return behaviour ? behaviour(normal, args) : Promise.resolve().then(normal)
+        return (
+          behaviour ? behaviour(normal, args) : Promise.resolve().then(normal)
+        ).catch(refuse("answer"))
       },
-      permissionReview: (...args) =>
-        answer("permissionReview", args, () => {
-          const [conversationId, key] = args
+      readReview: ({ sessionId: conversationId, reviewId: key }, options) =>
+        asked("permissionReview", [conversationId, key, options], () => {
           const review = reviews.get(key) ?? shownReviews.get(key)
           const listed = views
             .get(conversationId)
-            ?.permissions.some((entry) => entry.review === key)
+            ?.permissions.some((entry) => entry.reviewId === key)
           if (review === undefined || !listed)
             throw new NessaRpcError("stale_permission", "No such review is waiting")
-          return { ...review, review: key }
+          return { ...review, reviewId: key }
         }) as never,
-      questionReview: (...args) =>
-        answer("questionReview", args, () => {
-          const [conversationId, key] = args
+      readQuestion: ({ sessionId: conversationId, questionSetId: key }, options) =>
+        asked("questionReview", [conversationId, key, options], () => {
           const question = shownQuestions.get(key)
           const listed = views
             .get(conversationId)
-            ?.questions.some((entry) => entry.question === key)
+            ?.questions.some((entry) => entry.questionSetId === key)
           if (question === undefined || !listed)
             throw new NessaRpcError("stale_permission", "No such question is waiting")
           return question
@@ -890,87 +865,23 @@ export function fakeGateway(
         calls.push({ method: "answerQuestion", args })
         const normal = (): AnswerQuestionResult => {
           const [target] = args
-          const current = views.get(target.conversationId)
+          const current = views.get(target.sessionId)
           if (current)
-            views.set(target.conversationId, {
+            views.set(target.sessionId, {
               ...current,
               questions: current.questions.filter(
-                (question) => question.question !== target.question,
+                (question) => question.questionSetId !== target.questionSetId,
               ),
             })
           return { requestId: "answer-question", applied: true }
         }
         const behaviour = overrides.get("answerQuestion")?.shift()
-        return (behaviour ? behaviour(normal) : Promise.resolve().then(normal)) as never
+        return (behaviour ? behaviour(normal) : Promise.resolve().then(normal)).catch(
+          refuse("answerQuestion"),
+        ) as never
       },
-      // A queued turn named is withdrawn: it ends cancelled and never runs.
-      stop: (...args) =>
-        answer("withdraw", args, () => {
-          const [target] = args
-          const current = views.get(target.conversationId)
-          if (current)
-            views.set(target.conversationId, {
-              ...current,
-              messages: current.messages.map((turn) =>
-                turn.executionId === target.executionId
-                  ? { ...turn, status: "cancelled" }
-                  : turn,
-              ),
-              pending: current.pending.filter(
-                (waiting) => waiting.executionId !== target.executionId,
-              ),
-            })
-          return { requestId: "withdraw", stage: "accepted" }
-        }) as never,
-      readEarlier: (...args) =>
-        answer("readEarlier", args, () => {
-          const [id, before, after] = args
-          const turns = [...(earlier.get(id) ?? []), ...(views.get(id)?.messages ?? [])]
-          const at = (point: { executionId: string } | number) =>
-            turns.findIndex((turn) =>
-              typeof point === "number"
-                ? turn.turn === point
-                : turn.executionId === point.executionId,
-            )
-          const end = at(before)
-          const from = after === undefined ? 0 : at(after)
-          if (end < 0 || from < 0)
-            throw new NessaRpcError("invalid_request", "No such point")
-          const start = Math.max(from, end - 2)
-          return {
-            conversationId: id,
-            messages: turns.slice(start, end),
-            tools: [],
-            handoffs: [],
-            more: start > from,
-            truncated: false,
-          }
-        }) as never,
-      unpublish: (...args) =>
-        answer("unpublish", args, () => {
-          const [id, artifactId, options] = args
-          const current = views.get(id)
-          if (!current?.artifacts.some((artifact) => artifact.artifactId === artifactId))
-            throw new NessaRpcError("artifact_not_found", "No such artifact")
-          const artifacts = current.artifacts.filter(
-            (artifact) => artifact.artifactId !== artifactId,
-          )
-          views.set(id, {
-            ...current,
-            artifacts,
-            artifactsTotal:
-              current.artifactsTotal - (current.artifacts.length - artifacts.length),
-          })
-          positions.set(id, (positions.get(id) ?? 1) + 1)
-          for (const [handle, live] of subscriptions)
-            if (live.kind === "view" && live.target === id) sendView(handle)
-          return { requestId: options?.requestId ?? "unpublish", applied: true }
-        }) as never,
-      // Committed as asked; the view says it from now on.
-      read: (id) => answer("read", [id], () => views.get(id) ?? view(id)) as never,
-      setModel: (...args) =>
-        answer("setModel", args, () => {
-          const [id, model, options] = args
+      setModel: ({ sessionId: id, model, agent }, { requestId }) =>
+        asked("setModel", [id, model, { requestId, agent }], () => {
           const current = views.get(id)
           if (current)
             views.set(id, {
@@ -979,7 +890,7 @@ export function fakeGateway(
               runtime: current.runtime && { ...current.runtime, model },
             })
           return {
-            requestId: options?.requestId ?? "model",
+            requestId,
             model,
             approvalMode: current?.approvalMode ?? "ask",
             effect: "nextTurn",
@@ -987,13 +898,11 @@ export function fakeGateway(
         }) as never,
       // As the gateway: the conversation carries on under the agent and
       // model asked for, and its view lists the switch after its last turn.
-      switchAgent: (...args) =>
-        answer("switchAgent", args, () => {
-          const [id, agent, model, options] = args
-          const requestId = options?.requestId ?? "switch-agent"
+      setAgent: ({ sessionId: id, agent, model }, { requestId }) =>
+        asked("switchAgent", [id, agent, model, { requestId }], () => {
           const current = views.get(id)
           if (!current) return { requestId, applied: false }
-          const last = current.messages.at(-1)?.executionId
+          const last = current.messages.at(-1)?.turnId
           views.set(id, {
             ...current,
             model,
@@ -1003,25 +912,167 @@ export function fakeGateway(
                 handoffId: `switch-${requestId}`,
                 kind: "switch",
                 atMs: current.serverNowMs,
-                ...(last === undefined ? {} : { afterExecutionId: last }),
+                ...(last === undefined ? {} : { afterTurnId: last }),
                 from: {
-                  ...(current.runtime?.agent ? { agent: current.runtime.agent } : {}),
+                  agent: current.agent,
                   model: current.model ?? "",
                 },
                 to: { agent, model },
               },
             ],
+            agent,
             runtime: current.runtime && { ...current.runtime, agent, model },
           })
           return { requestId, applied: true, approvalMode: current.approvalMode }
         }) as never,
-      // As the gateway: a new conversation on the source's model, whose view
-      // lists the source's turns as the fork it began as, and says nothing
-      // of its own yet.
-      fork: (...args) =>
-        answer("fork", args, () => {
-          const [sourceId, options] = args
-          const conversationId = options?.conversationId ?? ""
+      addNote: ({ sessionId: conversationId, text, delivery }, { requestId, signal }) => {
+        chatSignals.push(signal)
+        return asked("message", [conversationId, text, delivery, { requestId }], () => ({
+          requestId,
+        })) as never
+      },
+    },
+    agents: {
+      follow: (options) =>
+        following(
+          linkTo(agentLinks, "followAgents", [], tellAgents),
+          followTiming,
+          options,
+        ),
+      list: () => asked("listAgents", [], () => fake.agentsCatalog),
+    },
+    projects: {
+      list: ({ after } = {}) =>
+        asked("listChannels", after === undefined ? [] : [after], () => {
+          const every = [defaultChannel, ...channels.map((held) => held.channel)]
+          const from = every.findIndex((channel) => channel.projectId === after) + 1
+          const page = every.slice(from, from + (fake.channelsPerPage ?? every.length))
+          const complete = from + page.length >= every.length
+          return {
+            items: page,
+            complete,
+            ...(complete ? {} : { next: page.at(-1)?.projectId }),
+          }
+        }),
+    },
+    connection: {
+      setGatewayAutoContinue: ({ enabled }) =>
+        asked("setUsageLimitAutoContinue", [enabled], () => {
+          for (const [id, current] of views)
+            views.set(id, { ...current, usageLimitAutoContinue: enabled })
+          return { requestId: "usage-limit", enabled }
+        }),
+    },
+    organization: {
+      listAgentProfiles: (target = {}) =>
+        asked("profilesFor", [target], () => ({
+          revision: 1,
+          items: [...profiles],
+          ...(target.sessionId !== undefined && profileBindings.has(target.sessionId)
+            ? { sessionProfileId: profileBindings.get(target.sessionId) }
+            : {}),
+        })),
+    },
+    sessions: {
+      followView: clientFollows({
+        follow: ({ params }, options) =>
+          following(
+            viewLink(String((params as { sessionId?: unknown }).sessionId)),
+            followTiming,
+            options,
+          ) as never,
+      }).sessions.followView,
+      followList: (what = {}, options) =>
+        following(
+          linkTo(listLinks, "followList", [what], tellFirstList),
+          followTiming,
+          options,
+        ),
+      beginAttachmentUpload: ({ sessionId: conversationId, ...file }) =>
+        answer("attachmentBegin", [conversationId, file], () => {
+          if (!views.has(conversationId)) notFound()
+          return {
+            requestId: "begin",
+            state: "upload_required" as const,
+            ticket: `ticket:${file.digest}`,
+            expiresAtMs: Number.MAX_SAFE_INTEGER,
+            digest: null,
+            mediaType: null,
+            size: null,
+          }
+        }) as never,
+      create: (options) =>
+        asked("create", [options], () => {
+          const conversationId = options?.sessionId ?? ""
+          if (!views.has(conversationId))
+            views.set(
+              conversationId,
+              view(conversationId, {
+                revision: "created",
+                ...(options?.approvalMode ? { approvalMode: options.approvalMode } : {}),
+              }),
+            )
+          return { sessionId: conversationId }
+        }),
+      stopTurn: (target) => {
+        if (active.get(target.sessionId) === target.turnId)
+          return stopActive(target.sessionId, target.turnId)
+        return asked("withdraw", [target], () => {
+          const current = views.get(target.sessionId)
+          if (current)
+            views.set(target.sessionId, {
+              ...current,
+              messages: current.messages.map((turn) =>
+                turn.turnId === target.turnId ? { ...turn, status: "cancelled" } : turn,
+              ),
+              pending: current.pending.filter(
+                (waiting) => waiting.turnId !== target.turnId,
+              ),
+            })
+          return { requestId: "withdraw", stage: "accepted" }
+        })
+      },
+      getActiveTurn: ({ sessionId: conversationId }) =>
+        asked("peek", [conversationId], () => ({
+          sessionId: conversationId,
+          turnId: active.get(conversationId) ?? null,
+        })),
+      getEarlier: ({
+        sessionId: id,
+        before: point,
+        beforeTurn,
+        after: from,
+        fromTurn,
+      }) => {
+        const before = beforeTurn ?? point
+        const after = fromTurn ?? from
+        return asked("readEarlier", [id, before, after], () => {
+          const turns = [...(earlier.get(id) ?? []), ...(views.get(id)?.messages ?? [])]
+          const at = (point: { turnId: string } | number) =>
+            turns.findIndex((turn) =>
+              typeof point === "number"
+                ? turn.turn === point
+                : turn.turnId === point.turnId,
+            )
+          if (before === undefined) throw new NessaRpcError("invalid_request", "No point")
+          const end = at(before)
+          const from = after === undefined ? 0 : at(after)
+          if (end < 0 || from < 0)
+            throw new NessaRpcError("invalid_request", "No such point")
+          const start = Math.max(from, end - 2)
+          return {
+            sessionId: id,
+            messages: turns.slice(start, end),
+            tools: [],
+            handoffs: [],
+            more: start > from,
+            truncated: false,
+          }
+        })
+      },
+      fork: ({ sourceSessionId: sourceId, ...options }) =>
+        asked("fork", [sourceId, options], () => {
+          const conversationId = options?.sessionId ?? ""
           const source = views.get(sourceId) ?? view(sourceId)
           if (!views.has(conversationId))
             views.set(conversationId, {
@@ -1031,7 +1082,7 @@ export function fakeGateway(
               title: source.title,
               handoffs: [
                 {
-                  handoffId: `fork-${options?.requestId ?? conversationId}`,
+                  handoffId: `fork-${conversationId}`,
                   kind: "fork",
                   atMs: source.serverNowMs,
                   turns: source.messages.map((turn) => ({
@@ -1043,33 +1094,40 @@ export function fakeGateway(
             })
           const row = rows.get(sourceId)
           if (row && !rows.has(conversationId))
-            rows.set(conversationId, { ...row, conversationId })
-          return { conversationId }
+            rows.set(conversationId, { ...row, sessionId: conversationId })
+          return { sessionId: conversationId }
         }) as never,
-      setApprovalMode: (...args) =>
-        answer("setApprovalMode", args, () => {
-          const [conversationId, mode] = args
+      setApprovalMode: ({ sessionId: conversationId, mode }) =>
+        asked("setApprovalMode", [conversationId, mode], () => {
           const current = views.get(conversationId)
           if (current) views.set(conversationId, { ...current, approvalMode: mode })
           return { requestId: "set-approval-mode", mode }
         }) as never,
-      setUsageLimitAutoContinue: (...args) =>
-        answer("setUsageLimitAutoContinue", args, () => {
-          const enabled = args[0] === true
-          for (const [id, current] of views)
-            views.set(id, { ...current, usageLimitAutoContinue: enabled })
-          return { requestId: "usage-limit", enabled }
-        }) as never,
-      archive: (...args) =>
-        answer("archive", args, () => {
-          rows.delete(args[0])
+      startFresh: () =>
+        Promise.reject(new Error("Starting fresh is not in this fixture")),
+      getIdentity: ({ sessionId: conversationId }) =>
+        asked("whoami", [conversationId], () => ({})) as never,
+      setProfile: (
+        { sessionId: conversationId, profileId, ifUnbound = false },
+        options,
+      ) =>
+        asked(
+          "setProfile",
+          [conversationId, profileId, { ...options, ifUnbound }],
+          () => {
+            const bound = profileBindings.get(conversationId)
+            const applied = bound !== profileId && (!ifUnbound || bound === undefined)
+            if (applied) profileBindings.set(conversationId, profileId)
+            return { applied }
+          },
+        ) as never,
+      archive: ({ sessionId: conversationId }) =>
+        asked("archive", [conversationId], () => {
+          rows.delete(conversationId)
           return { requestId: "archive", applied: true }
-        }) as never,
-      // As the gateway: the row and the open view take the title, and the
-      // title it already had is not applied.
-      rename: (...args) =>
-        answer("rename", args, () => {
-          const [conversationId, title] = args
+        }),
+      rename: ({ sessionId: conversationId, title }) =>
+        asked("rename", [conversationId, title], () => {
           const row = rows.get(conversationId)
           if (!row || row.title === title) return { requestId: "rename", applied: false }
           rows.set(conversationId, { ...row, title })
@@ -1077,251 +1135,34 @@ export function fakeGateway(
           if (view) views.set(conversationId, { ...view, title })
           return { requestId: "rename", applied: true }
         }) as never,
-      delete: (...args) =>
-        answer("delete", args, () => {
-          rows.delete(args[0])
+      delete: ({ sessionId: conversationId }, options) =>
+        asked("delete", [conversationId, options], () => {
+          rows.delete(conversationId)
           return { requestId: "delete", applied: true }
-        }) as never,
-      permissionRules: () =>
-        answer("permissionRules", [], () => ({ requestId: "rules", rules: [] })) as never,
-      revokePermissionRule: (...args) =>
-        answer("revokePermissionRule", args, () => ({
-          requestId: "revoke",
-          applied: false,
-        })) as never,
-      // Nothing asked in any fake conversation.
-      decisions: (...args) =>
-        answer("decisions", args, () => ({ decisions: [], complete: true })) as never,
-      // Nothing waits, so there is nothing to pause.
-      pauseAutoPick: (...args) => answer("pauseAutoPick", args, () => false) as never,
-      decisionHelperSettings: (...args) =>
-        answer("decisionHelperSettings", args, () => helper) as never,
-      explainDecision: (...args) =>
-        answer("explainDecision", args, () => ({
-          askId: args[0],
-          reason: args[1],
-          explainedAtMs: 0,
-        })) as never,
-      decisionLog: (...args) =>
-        answer("decisionLog", args, () => ({ rows: [] })) as never,
-      decisionOverview: (...args) =>
-        answer("decisionOverview", args, () => ({
-          ...(args[0] === undefined ? {} : { projectId: args[0] }),
-          days: [],
-          totals: {
-            decided: 0,
-            byYou: 0,
-            byHelper: 0,
-            against: 0,
-            sentBack: 0,
-            guessed: 0,
-            predicted: 0,
-            rules: 0,
-          },
-          projects: [],
-          recent: [],
-          proposals: [],
-          guesses: [],
-          helper,
-          truncated: false,
-        })) as never,
-      projectRules: (...args) =>
-        answer("projectRules", args, () => ({
-          projectId: args[0],
-          rules: [],
-          proposals: [],
-          truncated: false,
-        })) as never,
-      changeRule: (...args) =>
-        answer("changeRule", args, () => ({
-          projectId: args[0].projectId,
-          truncated: false,
-        })) as never,
-      setDecisionHelper: (...args) =>
-        answer("setDecisionHelper", args, () => {
-          const { kind: _kind, key, value, ...rest } = args[0].change
-          const changed = key === undefined ? rest : { [key]: value }
-          helper = { defaults: { ...helper.defaults, ...changed }, rev: helper.rev + 1 }
-          return { helper }
-        }) as never,
+        }),
     },
-    agents: {
-      list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,
-    },
-    channels: {
-      list: () =>
-        answer("listChannels", [], () => ({
-          channels: [defaultChannel, ...channels.map((held) => held.channel)],
-          complete: true,
-        })) as never,
-      create: (params) =>
-        answer("createChannel", [params], () => {
-          const held = channels.find((entry) => entry.requestId === params.requestId)
-          if (held) return held.channel
-          const channelId = `ch_${"a".repeat(9)}${"abcdefghijklmnopqrstuvwxyz234567"[channels.length % 32]}`
-          const channel: WireChannel = {
-            channelId,
-            owner: params.owner ?? { kind: "person", id: "person" },
-            name: params.name,
-            folder: params.folder ?? `/data/channels/${channelId}`,
-            folderMade: params.folder === undefined,
-            agent: params.agent,
-            model: params.model,
-            approvalMode: params.approvalMode ?? "ask",
-            notes: params.notes ?? "",
-            coordinatorConversationId: null,
-            coordinatorOn: params.coordinator ?? true,
-            place: { version: 0, homeBox: null, twins: [] },
-            twinOf: null,
-            createdAtMs: channels.length + 1,
-          }
-          channels.push({ requestId: params.requestId, params, channel })
-          return channel
-        }) as never,
-    },
-    team: {
-      profiles: noProfiles,
-      saveProfile: noProfiles,
-      removeProfile: noProfiles,
-      attachConnector: noProfiles,
-      detachConnector: noProfiles,
-      connectors: noProfiles,
-      createConnector: noProfiles,
-      removeConnector: noProfiles,
-      authorizeConnector: noProfiles,
-      revokeConnector: noProfiles,
-      githubApp: noProfiles,
-      registerGithubApp: noProfiles,
-      profilesFor: (target) =>
-        answer("profilesFor", [target], () => ({
-          revision: 1,
-          profiles: [...profiles],
-          ...("conversationId" in target && profileBindings.has(target.conversationId)
-            ? { conversationProfileId: profileBindings.get(target.conversationId) }
-            : {}),
-        })) as never,
-      setProfile: (conversationId, profileId, options) =>
-        answer("setProfile", [conversationId, profileId, options], () => {
-          const bound = profileBindings.get(conversationId)
-          const applied =
-            bound !== profileId && (!options?.ifUnbound || bound === undefined)
-          if (applied) profileBindings.set(conversationId, profileId)
-          return { applied }
-        }) as never,
-    },
-    terminals: fakeTerminals((event, payload) => publish(event, payload)),
-    workspace: {
-      publish: (_windowId, revision, window) => {
+    window: {
+      ...fakeTerminals((event, payload) => publish(event, payload)),
+      publish: async ({ revision, window }) => {
         const held = windows.at(-1)?.revision ?? -1
         if (revision >= held) windows.push({ revision, window })
-        return Promise.resolve({
-          revision: Math.max(revision, held),
-          applied: revision >= held,
-        })
+        return { revision: Math.max(revision, held), applied: revision >= held }
       },
-      answer: (answer) => {
+      openPreview: async ({ sessionId: conversationId, port }) => ({
+        ticket: `preview:${conversationId}:${port}`,
+      }),
+      answer: async (answer) => {
         windowAnswers.push(answer)
-        return Promise.resolve({ settled: true })
+        return { settled: true }
       },
     },
-    // The peek names the active execution; it ends cancelled, with what it waited on.
-    stopThread: (...args) =>
-      answer("stop", args, () => {
-        const [conversationId] = args
-        const executionId = active.get(conversationId)
-        if (executionId === undefined) return { outcome: "no_active_turn" as const }
-        active.delete(conversationId)
-        const current = views.get(conversationId)
-        if (current)
-          views.set(conversationId, {
-            ...current,
-            messages: current.messages.map((turn) =>
-              turn.executionId === executionId ? { ...turn, status: "cancelled" } : turn,
-            ),
-            permissions: current.permissions.filter(
-              (entry) => reviews.get(entry.review)?.executionId !== executionId,
-            ),
-            questions: current.questions.filter(
-              (asked) => shownQuestions.get(asked.question)?.executionId !== executionId,
-            ),
-          })
-        return { requestId: "stop", stage: "accepted" }
-      }) as never,
-    // The conversation keeps every image as it was sent: the gateway's
-    // normalizing is not this fake's to play.
-    attachments: {
-      begin: (conversationId, file, options) =>
-        answer("attachmentBegin", [conversationId, file], () => {
-          if (!views.has(conversationId)) notFound()
-          return {
-            requestId: options?.requestId ?? "begin",
-            state: "upload_required" as const,
-            ticket: `ticket:${file.digest}`,
-            expiresAtMs: Number.MAX_SAFE_INTEGER,
-          }
-        }) as never,
-      upload: (ticket, file) =>
+    files: {
+      upload: ({ ticket, ...file }) =>
         answer("attachmentUpload", [ticket, file], () => ({
           digest: ticket.slice("ticket:".length),
-          mimeType: file.mimeType,
+          mediaType: file.mediaType,
           size: file.bytes.size,
         })) as never,
-    },
-    subscriptions: {
-      view: (conversationId, handlers, { signal, ...options } = {}) =>
-        gated(`view:${conversationId}`, signal, () => {
-          // As the gateway counts: a subscribe on its way holds its place
-          // until it is answered, and one past the limit is refused.
-          const inUse =
-            openingViews +
-            [...subscriptions.values()].filter((live) => live.kind === "view").length
-          if (inUse >= subscriptionLimits.conversationTargets) {
-            calls.push({ method: "subscribe", args: [conversationId, options] })
-            return Promise.reject(
-              new NessaRpcError("subscription_capacity", "Past the subscription limit"),
-            )
-          }
-          openingViews += 1
-          return (
-            answer("subscribe", [conversationId, options], () => {
-              if (!views.has(conversationId)) notFound()
-              const after = options.after
-              if (
-                after &&
-                after.incarnation === fake.incarnation &&
-                BigInt(after.position) > BigInt(cursor(conversationId).position)
-              )
-                throw new NessaRpcError("cursor_ahead", "after names a later position")
-              const handle = opened({ target: conversationId, kind: "view", handlers })
-              sendView(handle.id)
-              return handle
-            }) as Promise<Subscription>
-          ).finally(() => {
-            openingViews -= 1
-          })
-        }) as never,
-      agents: (handlers, { signal } = {}) =>
-        gated(
-          "agents",
-          signal,
-          () =>
-            answer("subscribeAgents", [], () => {
-              const handle = opened({ target: "agents", kind: "agents", handlers })
-              sendAgents(handle.id)
-              return handle
-            }) as Promise<Subscription>,
-        ) as never,
-      list: (handlers, { signal, ...options } = {}) =>
-        gated(
-          `list:${options.archived ?? false}`,
-          signal,
-          () =>
-            answer("subscribeList", [options], () => {
-              const handle = opened({ target: "list", kind: "list", handlers })
-              sendList(handle.id)
-              return handle
-            }) as Promise<Subscription>,
-        ) as never,
     },
     get connectionState() {
       return state
@@ -1340,7 +1181,8 @@ export function fakeGateway(
     },
     close() {
       closed = true
-      endAll(undefined, { reason: "disconnected" })
+      for (const link of everyLink())
+        link.giveUp(new CallFailed("follow", "not_connected", "no"))
     },
   }
   return Object.assign(fake, {
@@ -1356,6 +1198,7 @@ export function fakeGateway(
     active,
     reviews,
     channels,
+    createChannel,
     once(method: Exclude<Method, "answer">, behaviour: Behaviour) {
       overrides.set(method, [...(overrides.get(method) ?? []), behaviour])
     },
@@ -1364,218 +1207,49 @@ export function fakeGateway(
     },
     publish(conversationId: string) {
       positions.set(conversationId, (positions.get(conversationId) ?? 1) + 1)
-      for (const [id, live] of subscriptions)
-        if (live.kind === "view" && live.target === conversationId) sendView(id)
+      for (const [link, target] of viewLinks)
+        if (target === conversationId) sendView(link)
     },
     publishList() {
-      for (const [id, live] of subscriptions) if (live.kind === "list") sendList(id)
+      for (const link of listLinks) tellList(link)
     },
-    end(target: string, end: SubscriptionEnd) {
-      endAll(target, end)
+    endView(conversationId: string, end: ViewEnd) {
+      for (const [link, target] of viewLinks)
+        if (target === conversationId) link.end(viewEnding(end))
     },
+    tellList(...parts: Part<SessionsListFollowed>[]) {
+      for (const link of listLinks) link.tell(...parts)
+    },
+    endList(end: Ending<unknown>) {
+      for (const link of listLinks) link.end(end)
+    },
+    followedLists: () =>
+      [...listLinks].reduce((held, link) => held + link.served.size, 0),
+    endAgents(again: boolean) {
+      const end = again ? { again } : viewEnding({ again, code: "not_allowed" })
+      for (const link of agentLinks) link.end(end)
+    },
+    followedAgents: () =>
+      [...agentLinks].reduce((held, link) => held + link.served.size, 0),
     live: (target: string) =>
-      [...subscriptions.values()].filter((live) => live.target === target).length,
-    cursor,
-    rewind(conversationId: string, position: number) {
-      positions.set(conversationId, position)
-    },
+      [...viewLinks].reduce(
+        (held, [link, conversationId]) =>
+          held + (conversationId === target ? link.served.size : 0),
+        0,
+      ),
     setState(next: ConnectionState) {
       state = next
-      // The client ends its subscriptions before anyone hears the state.
-      if (next.status !== "connected") endAll(undefined, { reason: "disconnected" })
+      for (const link of everyLink())
+        if (next.status === "closed")
+          link.giveUp(new CallFailed("follow", "not_connected", "no"))
+        else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
     },
     publishEvent: publish,
     closed: () => closed,
+    chatSignals,
     count: (method: Method) => calls.filter((call) => call.method === method).length,
   })
-}
-
-/**
- * How agents talk, kept in memory as the gateway keeps it: each level's own
- * choice per role, and what a role gets where nothing is chosen.
- */
-/**
- * Installed apps, kept in memory: a starter is one page, its "digest" a
- * label of its id and version. The real gateway verifies and hashes.
- */
-function fakeApps(): import("@nessa/client").AppsApi {
-  type Checked = import("@nessa/client").CheckedAppPackage
-  const installed = new Map<string, Checked>()
-  const mounted = new Set<string>()
-  const approved = new Map<string, Checked>()
-  const offered = () =>
-    [...approved.values()].filter(({ review }) => !installed.has(review.appId))
-  const checked = (appId: string, packageVersion: string): Checked => ({
-    package: {
-      manifest: btoa(JSON.stringify({ appId, packageVersion })),
-      assets: [{ path: "index.html", bytes: btoa(`<!doctype html><h1>${appId}</h1>`) }],
-    },
-    review: {
-      appId,
-      packageVersion,
-      entrypoint: "index.html",
-      assetCount: 1,
-      digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
-      requestedCapabilities: [],
-      desktop: [],
-      views: [wholeAppView],
-      trust: "local",
-    },
-  })
-  const unpack = (pkg: Checked["package"]): Checked => {
-    const { appId, packageVersion } = JSON.parse(atob(pkg.manifest)) as {
-      appId: string
-      packageVersion: string
-    }
-    return checked(appId, packageVersion)
-  }
-  return {
-    trusted: async () => [],
-    untrust: async () => false,
-    permissions: async () => ({ requested: [], turnedOff: [] }),
-    starter: async (appId, packageVersion) => checked(appId, packageVersion),
-    pageStarter: async (appId, packageVersion) => checked(appId, packageVersion),
-    review: async (pkg) => unpack(pkg).review,
-    install: async (pkg, reviewedDigest) => {
-      const app = unpack(pkg)
-      if (app.review.digest !== reviewedDigest) throw new Error("app_review_stale")
-      installed.set(app.review.appId, app)
-      return {
-        appId: app.review.appId,
-        packageVersion: app.review.packageVersion,
-        digest: app.review.digest,
-        views: app.review.views,
-        commands: [],
-      }
-    },
-    update: async (pkg, _requestId, approval) => {
-      const app = unpack(pkg)
-      if (!installed.has(app.review.appId)) throw new Error("app_not_installed")
-      if (approval === undefined)
-        return { kind: "asked", review: app.review, turnedOff: [], added: [] }
-      if (app.review.digest !== approval.reviewedDigest)
-        throw new Error("app_review_stale")
-      installed.set(app.review.appId, app)
-      return {
-        kind: "updated",
-        review: app.review,
-        app: {
-          appId: app.review.appId,
-          packageVersion: app.review.packageVersion,
-          digest: app.review.digest,
-          views: app.review.views,
-          commands: [],
-        },
-      }
-    },
-    installed: async () =>
-      [...installed.values()]
-        .map(({ review }) => ({
-          appId: review.appId,
-          packageVersion: review.packageVersion,
-          digest: review.digest,
-          views: review.views,
-          commands: [],
-          ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
-          // A starter signs in to nothing, so it starts no chats.
-          conversations: 0,
-          running: 0,
-        }))
-        .sort((a, b) => a.appId.localeCompare(b.appId)),
-    read: async (appId) => {
-      const app = installed.get(appId)
-      if (!app) throw new Error("app_not_installed")
-      return app
-    },
-    setMounted: async (appId, sidebar) => {
-      const app = installed.get(appId)
-      if (!app) throw new Error("app_not_installed")
-      if (sidebar) mounted.add(appId)
-      else mounted.delete(appId)
-      return {
-        appId: app.review.appId,
-        packageVersion: app.review.packageVersion,
-        digest: app.review.digest,
-        views: app.review.views,
-        commands: [],
-        ...(sidebar ? { mountedSidebar: true as const } : {}),
-      }
-    },
-    uninstall: async (appId) => {
-      mounted.delete(appId)
-      if (!installed.delete(appId)) throw new Error("app_not_installed")
-    },
-    setPermission: async (appId) => {
-      throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
-    },
-    // A starter asks for nothing, so it has nothing to sign in for.
-    issueCredential: async (appId) => {
-      throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
-    },
-    revokeCredentials: async () => 0,
-    stop: async (appId) => {
-      if (!installed.has(appId)) throw new Error("app_not_installed")
-      return 0
-    },
-    catalogue: async () =>
-      offered().map(({ review }) => ({
-        appId: review.appId,
-        name: review.appId,
-        packageVersion: review.packageVersion,
-        digest: review.digest,
-        trust: "team",
-        requestedCapabilities: review.requestedCapabilities,
-        desktop: review.desktop,
-      })),
-    catalogueRead: async (appId, digest) => {
-      const app = offered().find(
-        ({ review }) => review.appId === appId && review.digest === digest,
-      )
-      if (!app) throw new Error("app_not_installed")
-      return app
-    },
-    approveVersion: async (appId, digest, approval) => {
-      if (!approval.approved) return approved.delete(digest)
-      const app = unpack(approval.package)
-      if (app.review.appId !== appId || app.review.digest !== digest)
-        throw new Error("app_review_stale")
-      const changed = !approved.has(digest)
-      approved.set(digest, { ...app, review: { ...app.review, trust: "team" } })
-      return changed
-    },
-    blockSource: async () => [],
-  }
-}
-
-function fakeReplyStyle(): import("@nessa/client").ReplyStyleApi {
-  type Roles = import("@nessa/client").ReplyStyleRoles
-  type Choice = import("@nessa/client").ReplyStyleChoice
-  const levels = new Map<string, Roles>()
-  const own = (level: string): Roles => levels.get(level) ?? {}
-  const plain: Choice = { mode: "plain" }
-  const read = (channelId?: string) => {
-    const nessa = own("")
-    const channel = channelId === undefined ? undefined : own(channelId)
-    const effective = (role: "coordinator" | "thread") =>
-      channel?.[role] ?? nessa[role] ?? plain
-    return {
-      ...(channelId === undefined ? {} : { channelId, channel: channel ?? {} }),
-      nessa,
-      effective: { coordinator: effective("coordinator"), thread: effective("thread") },
-    }
-  }
-  return {
-    read: async (channelId) => read(channelId),
-    set: async (role, choice, channelId) => {
-      const level = channelId ?? ""
-      const next: Roles = { ...own(level) }
-      if (choice === undefined) delete next[role]
-      else next[role] = choice
-      levels.set(level, next)
-      return read(channelId)
-    },
-  }
 }
 
 /**
@@ -1583,21 +1257,22 @@ function fakeReplyStyle(): import("@nessa/client").ReplyStyleApi {
  * is sent a prompt, what is typed is echoed, and Enter answers a line. It
  * speaks the runtime's protocol, so a view draws it as it draws a real one.
  */
-function fakeTerminals(publish: (event: string, payload: unknown) => void): TerminalApi {
+function fakeTerminals(
+  publish: (event: string, payload: unknown) => void,
+): TerminalCalls {
   const terminals: TerminalSummary[] = []
   const screens = new Map<
     string,
     { lines: string[]; typed: string; views: Map<string, number> }
   >()
   let next = 0
-  let resume: TerminalResumeSettings = { enabled: false, rules: [] }
-  const listed = () => publish("terminal.listed", { terminals: [...terminals] })
+  const listed = () => publish("terminals.listChanged", { terminals: [...terminals] })
   const paint = (terminalId: string, viewId: string, cols: number, rows: number) => {
     const screen = screens.get(terminalId)
     if (!screen) return
     const all = [...screen.lines, `$ ${screen.typed}`].slice(-rows)
     const send = (message: unknown) =>
-      publish("terminal.output", {
+      publish("terminals.outputAdded", {
         terminalId,
         viewId,
         message: JSON.stringify({ v: 1, ...(message as object) }),
@@ -1619,17 +1294,18 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       paint(terminalId, viewId, size >> 16, size & 0xffff)
   }
   return {
-    open: (params) => {
-      const known = terminals.find((terminal) => terminal.requestId === params.requestId)
-      if (known) return Promise.resolve(known)
+    openTerminal: (params, options) => {
+      const requestId = options?.requestId ?? `terminal-${next}`
+      const known = terminals.find((terminal) => terminal.ofRequestId === requestId)
+      if (known) return Promise.resolve({ terminal: known })
       next += 1
       const terminal: TerminalSummary = {
         terminalId: `t_${next.toString(16).padStart(32, "0")}`,
         title: params.command ? (params.command.split("\n")[0] ?? "").trim() : "zsh",
         kind: params.command ? "run" : "shell",
-        ...(params.channelId ? { channelId: params.channelId } : {}),
-        ...(params.conversationId ? { conversationId: params.conversationId } : {}),
-        requestId: params.requestId,
+        ...(params.projectId ? { projectId: params.projectId } : {}),
+        ...(params.sessionId ? { sessionId: params.sessionId } : {}),
+        ofRequestId: requestId,
         folder: "/Users/you/project",
         shell: "/bin/zsh",
         runsOn: "here",
@@ -1643,32 +1319,32 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
         views: new Map(),
       })
       listed()
-      return Promise.resolve(terminal)
+      return Promise.resolve({ terminal })
     },
-    list: () => Promise.resolve([...terminals]),
-    attach: ({ terminalId, viewId, cols, rows }) => {
+    listTerminals: () => Promise.resolve({ items: [...terminals] }),
+    attachTerminal: ({ terminalId, viewId, cols, rows }) => {
       const screen = screens.get(terminalId)
       if (!screen)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       screen.views.set(viewId, (cols << 16) | rows)
       paint(terminalId, viewId, cols, rows)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    focus: () => Promise.resolve(),
-    fit: ({ terminalId, viewId, cols, rows }) => {
+    focusTerminal: () => Promise.resolve({}),
+    fitTerminal: ({ terminalId, viewId, cols, rows }) => {
       screens.get(terminalId)?.views.set(viewId, (cols << 16) | rows)
       paint(terminalId, viewId, cols, rows)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    detach: (terminalId, viewId) => {
+    detachTerminal: ({ terminalId, viewId }) => {
       screens.get(terminalId)?.views.delete(viewId)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    input: (terminalId, bytes) => {
+    writeTerminal: ({ terminalId, data }) => {
       const screen = screens.get(terminalId)
       if (!screen)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
-      for (const char of new TextDecoder().decode(bytes)) {
+      for (const char of new TextDecoder().decode(fromBase64(data))) {
         if (char === "\r") {
           screen.lines.push(`$ ${screen.typed}`, `ran: ${screen.typed}`)
           screen.typed = ""
@@ -1676,47 +1352,51 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
         else if (char >= " ") screen.typed += char
       }
       repaint(terminalId)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    history: () => Promise.resolve(),
-    read: ({ terminalId, start, count }) => {
-      const screen = screens.get(terminalId)
-      if (!screen)
-        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
-      const all = [...screen.lines, `$ ${screen.typed}`]
-      const from = Math.min(start ?? Math.max(0, all.length - count), all.length)
-      return Promise.resolve({
-        start: from,
-        lines: all.slice(from, from + count),
-        total: all.length,
-      })
-    },
-    close: (terminalId) => {
+    getTerminalHistory: () => Promise.resolve({}),
+    closeTerminal: ({ terminalId }) => {
       const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
       if (at < 0)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       terminals.splice(at, 1)
       screens.delete(terminalId)
       listed()
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    rename: (terminalId, title) => {
+    renameTerminal: ({ terminalId, title }) => {
       const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
       const found = terminals[at]
       if (!found)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       terminals[at] = { ...found, title }
       listed()
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    // Resume settings kept as the gateway keeps them; it keeps no programs.
-    resumeSettings: () =>
-      Promise.resolve({ settings: { ...resume }, saved: [], more: false }),
-    setResumeSettings: (settings) => {
-      resume = { enabled: settings.enabled, rules: [...settings.rules] }
-      return Promise.resolve({ settings: { ...resume }, saved: [], more: false })
-    },
-    forgetSaved: () =>
-      Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),
   }
 }
+
+const stored = ({
+  running: _running,
+  runningSinceMs: _runningSinceMs,
+  plan: _plan,
+  questions: _questions,
+  ...row
+}: SessionSummary) => row
+
+const doing = ({
+  sessionId: conversationId,
+  running,
+  runningSinceMs,
+  plan,
+  questions,
+}: SessionSummary) => ({
+  sessionId: conversationId,
+  running,
+  ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
+  ...(plan === undefined ? {} : { plan }),
+  ...(questions === undefined ? {} : { questions }),
+})
+
+const busy = (one: ReturnType<typeof doing>) =>
+  one.running || one.plan !== undefined || one.questions !== undefined

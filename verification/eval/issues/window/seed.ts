@@ -1,4 +1,4 @@
-import type { Issue } from "@nessa/client"
+import type { Issue } from "@nessa/client/internal"
 import type { PersonClient } from "../../src/api.ts"
 import { LEAD_AGENT } from "../world.ts"
 
@@ -18,16 +18,16 @@ export async function seedIssue(
   status: Seeded,
   projectId = "default",
 ): Promise<Issue> {
-  const opened = await client.issues.create({
-    projectId,
-    title,
-    ...(status === "working" ? { startLead: { agent: LEAD_AGENT } } : {}),
-  })
+  const opened = (
+    await client.issues.create({
+      projectId,
+      title,
+      ...(status === "working" ? { startLead: { agent: LEAD_AGENT } } : {}),
+    })
+  ).issue
   const action = MOVE[status]
   if (action === undefined) return opened
-  return client.issues.setStatus({
-    issue: opened.issueId,
-    version: opened.version,
-    action,
-  })
+  return client.issues
+    .setStatus({ issueId: opened.issueId, ifRevision: opened.revision, action })
+    .then(({ issue }) => issue)
 }

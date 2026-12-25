@@ -18,21 +18,21 @@ export default story(
   },
   async (context) => {
     const selection = await seedSelection(context, "codex", "codex")
-    const { client, conversationId, current, source, abort } = selection
+    const { client, sessionId: conversationId, current, source, abort } = selection
     const first = await context.people.owner.window("chromium")
     const { page } = first
     try {
       let release: (() => void) | undefined
       const sends: unknown[] = []
-      await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+      await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
         const server = socket.connectToServer()
         socket.onMessage((raw) => {
           const frame = JSON.parse(String(raw))
           if (
-            frame.method === "conversation.send" &&
-            frame.params.conversationId === conversationId
+            frame.method === "sessions.send" &&
+            frame.params.sessionId === conversationId
           ) {
-            sends.push(frame.params.expectedSelection)
+            sends.push(frame.params.ifSelection)
             if (sends.length === 1) {
               release = () => server.send(raw)
               return
@@ -73,7 +73,7 @@ export default story(
         "retry on the original model",
       )
       assert.ok((await row.innerText()).includes("The model changed in another window"))
-      const refused = await client.conversation.read(conversationId)
+      const refused = await client.sessions.get({ sessionId: conversationId })
       assert.equal(refused.model, selection.target.modelId)
       assert.equal(
         refused.messages.some((message) => message.userText === prompt),
@@ -90,7 +90,7 @@ export default story(
         abort,
         "the retry after the selection refresh",
       )
-      const seen = new Set(refused.messages.map((message) => message.executionId))
+      const seen = new Set(refused.messages.map((message) => message.turnId))
       const view = await completedSelection(
         selection,
         page,

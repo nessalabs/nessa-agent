@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const STREAM_WORDS = 520
 const STREAM_PREFIX = "stream-begin "
@@ -21,16 +22,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
-    const conversationId = created.conversationId
+    const created = await newChat(client, { agent: "codex" })
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
     })
     const seedText = "seed turn before stream"
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, seedText),
-    )
+    await sendText(client, conversationId, seedText)
     const seed = await waitForTurn(
       client,
       conversationId,
@@ -104,10 +103,8 @@ export default story(
     assert.equal(settled.turn.status, "completed")
     await window.page.getByText(STREAM_END).first().waitFor({ timeout: STEP_MS })
 
-    const reread = await client.conversation.read(conversationId)
-    const answer = reread.messages.find(
-      (each) => each.executionId === settled.turn.executionId,
-    )
+    const reread = await client.sessions.get({ sessionId: conversationId })
+    const answer = reread.messages.find((each) => each.turnId === settled.turn.turnId)
     assert.ok(answer, "the streamed turn must be present on a fresh read")
     assert.equal(replyText(answer), whole)
     assert.ok(

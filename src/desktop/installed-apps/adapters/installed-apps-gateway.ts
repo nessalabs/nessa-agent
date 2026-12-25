@@ -1,90 +1,60 @@
-/**
- * Installed apps, for Settings › Apps: the window's client (`client.apps`),
- * which checks each answer against the protocol, read as it is. The gateway
- * is the one authority on what is installed; this only asks it.
- */
 import {
-  NessaRpcError,
-  type AppRight,
-  type AppCatalogueEntry,
-  type AppPackage,
-  type AppSetupChoice,
-  type AppReview,
-  type AppServerRuntime,
-  type AppsApi,
-  type AppsIssueCredentialResult,
-  type AppsPermissionsResult,
-  type AppUpdate,
-  type AppUpdateApproval,
+  CallFailed,
+  openAppPackage,
+  refusalCode,
+  sendAppPackage,
+  sendAppPage,
+  type PluginRight,
+  type PluginCatalogueEntry,
+  type PluginPackage,
+  type PluginReview,
+  type PluginsIssueCredentialResult,
+  type PluginsGetPermissionsResult,
   type CheckedAppPackage,
-  type InstalledApp,
-} from "@nessa/client"
+  type ClientGroups,
+  type InstalledPlugin,
+} from "@nessa/client/internal"
 import { appName } from "../model/app-name"
+import type { AppSetupChoice, AppUpdate, AppUpdateApproval } from "./app-update"
 
-/** What Settings asks of the window's gateway client. */
-export interface InstalledAppsClient {
-  readonly apps: Pick<
-    AppsApi,
-    | "starter"
-    | "pageStarter"
-    | "review"
-    | "install"
-    | "update"
-    | "installed"
-    | "read"
-    | "catalogue"
-    | "catalogueRead"
-    | "uninstall"
-    | "setMounted"
-    | "permissions"
-    | "setPermission"
-    | "issueCredential"
-    | "revokeCredentials"
-    | "stop"
-  >
-}
+export type InstalledAppsCalls = Pick<ClientGroups, "plugins">
 
 export interface InstalledAppsGateway {
-  starter(
-    appId: string,
-    packageVersion: string,
-    server?: AppServerRuntime,
-  ): Promise<CheckedAppPackage>
   pageStarter(
     appId: string,
     packageVersion: string,
     page: string,
   ): Promise<CheckedAppPackage>
-  review(pkg: AppPackage): Promise<AppReview>
+  review(pkg: PluginPackage): Promise<PluginReview>
   install(
-    pkg: AppPackage,
+    pkg: PluginPackage,
     reviewedDigest: string,
     requestId: string,
     setup: AppSetupChoice,
-  ): Promise<InstalledApp>
+  ): Promise<InstalledPlugin>
   update(
-    pkg: AppPackage,
+    pkg: PluginPackage,
     requestId: string,
     approval?: AppUpdateApproval,
   ): Promise<AppUpdate>
-  installed(): Promise<readonly InstalledApp[]>
+  installed(): Promise<readonly InstalledPlugin[]>
   read(appId: string): Promise<CheckedAppPackage>
-  catalogue(): Promise<readonly AppCatalogueEntry[]>
+  catalogue(): Promise<readonly PluginCatalogueEntry[]>
   catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
-  setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
-  permissions(appId: string): Promise<AppsPermissionsResult>
+  setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledPlugin>
+  permissions(appId: string): Promise<PluginsGetPermissionsResult>
   setPermission(
     appId: string,
-    permission: AppRight,
+    permission: PluginRight,
     on: boolean,
     requestId: string,
-  ): Promise<readonly AppRight[]>
+  ): Promise<readonly PluginRight[]>
   issueCredential(
     appId: string,
     requestId: string,
     digest?: string,
-  ): Promise<AppsIssueCredentialResult>
+  ): Promise<PluginsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
@@ -92,35 +62,94 @@ export interface InstalledAppsGateway {
 }
 
 export function installedAppsGateway(
-  connected: () => Promise<InstalledAppsClient>,
+  connected: () => Promise<InstalledAppsCalls>,
 ): InstalledAppsGateway {
+  const plugins = async () => (await connected()).plugins
   return {
-    starter: async (appId, version, server) =>
-      (await connected()).apps.starter(appId, version, server),
-    pageStarter: async (appId, version, page) =>
-      (await connected()).apps.pageStarter(appId, version, page),
-    review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId, setup) =>
-      (await connected()).apps.install(pkg, digest, requestId, setup),
-    update: async (pkg, requestId, approval) =>
-      (await connected()).apps.update(pkg, requestId, approval),
-    installed: async () => (await connected()).apps.installed(),
-    read: async (appId) => (await connected()).apps.read(appId),
-    catalogue: async () => (await connected()).apps.catalogue(),
-    catalogueRead: async (appId, digest) =>
-      (await connected()).apps.catalogueRead(appId, digest),
-    uninstall: async (appId, requestId) =>
-      (await connected()).apps.uninstall(appId, requestId),
+    async pageStarter(appId, packageVersion, page) {
+      const calls = await plugins()
+      const pageTransfer = await sendAppPage(calls, page)
+      return openAppPackage(
+        calls,
+        await calls.createStarter({ pluginId: appId, packageVersion, pageTransfer }),
+      )
+    },
+    async review(pkg) {
+      const calls = await plugins()
+      return calls.review({ transfer: await sendAppPackage(calls, pkg) })
+    },
+    async install(pkg, reviewedDigest, requestId, setup) {
+      const calls = await plugins()
+      const { plugin: app } = await calls.install(
+        {
+          transfer: await sendAppPackage(calls, pkg),
+          reviewedDigest,
+          turnedOff: [...(setup.turnedOff ?? [])],
+          mountedSidebar: setup.mountedSidebar ?? false,
+        },
+        { requestId },
+      )
+      return app
+    },
+    async update(pkg, requestId, approval) {
+      const calls = await plugins()
+      const {
+        plugin: app,
+        review,
+        turnedOff = [],
+        added = [],
+      } = await calls.update(
+        {
+          transfer: await sendAppPackage(calls, pkg),
+          ...(approval === undefined
+            ? {}
+            : {
+                reviewedDigest: approval.reviewedDigest,
+                turnedOff: [...(approval.turnedOff ?? [])],
+              }),
+        },
+        { requestId },
+      )
+      return app
+        ? { kind: "updated", app, review }
+        : { kind: "asked", review, turnedOff, added }
+    },
+    installed: async () => (await (await plugins()).list()).items,
+    async read(appId) {
+      const calls = await plugins()
+      return openAppPackage(calls, await calls.getPackage({ pluginId: appId }))
+    },
+    catalogue: async () => (await (await plugins()).listCatalog()).items,
+    async catalogueRead(appId, digest) {
+      const calls = await plugins()
+      return openAppPackage(
+        calls,
+        await calls.getCatalogPackage({ pluginId: appId, digest }),
+      )
+    },
+    async uninstall(appId, requestId) {
+      await (await plugins()).uninstall({ pluginId: appId }, { requestId })
+    },
     setMounted: async (appId, sidebar, requestId) =>
-      (await connected()).apps.setMounted(appId, sidebar, requestId),
-    permissions: async (appId) => (await connected()).apps.permissions(appId),
+      (await (await plugins()).setPinned({ pluginId: appId, sidebar }, { requestId }))
+        .plugin,
+    permissions: async (appId) => (await plugins()).getPermissions({ pluginId: appId }),
     setPermission: async (appId, permission, on, requestId) =>
-      (await connected()).apps.setPermission(appId, permission, on, requestId),
+      (
+        await (
+          await plugins()
+        ).setPermission({ pluginId: appId, permission, on }, { requestId })
+      ).turnedOff,
     issueCredential: async (appId, requestId, digest) =>
-      (await connected()).apps.issueCredential(appId, requestId, digest),
+      (await plugins()).issueCredential(
+        { pluginId: appId, ...(digest === undefined ? {} : { digest }) },
+        { requestId },
+      ),
     revokeCredentials: async (appId, requestId) =>
-      (await connected()).apps.revokeCredentials(appId, requestId),
-    stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
+      (await (await plugins()).revokeCredentials({ pluginId: appId }, { requestId }))
+        .revoked,
+    stop: async (appId, requestId) =>
+      (await (await plugins()).stopSessions({ pluginId: appId }, { requestId })).stopped,
   }
 }
 
@@ -137,27 +166,25 @@ export class AppNotPlacedError extends Error {
 /** What a refusal means to the person, in a sentence; generic otherwise. */
 export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
-    return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.`
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
-    case "app_package_invalid":
+    return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
+  switch (refusalCode(cause)) {
+    case "plugin_package_invalid":
       return "That isn’t a valid app id and version. Use lowercase letters, digits, hyphens and underscores, such as my-notes, and a version such as 1.0.0."
-    case "app_package_too_large":
+    case "plugin_package_too_large":
       return "This app is too large to install here."
-    case "app_review_stale":
+    case "plugin_review_stale":
       return "The app changed after you reviewed it. Review it again."
-    case "app_blocked":
+    case "plugin_blocked":
       return "Your team blocked this app, so it can’t be installed, updated or set up here."
-    case "app_already_installed":
+    case "plugin_exists":
       return "An app with this id is already installed. Uninstall it first."
-    case "apps_limit_reached":
+    case "plugin_limit_reached":
       return "You have as many apps as Nessa keeps. Uninstall one first."
-    case "app_not_installed":
+    case "plugin_not_installed":
       return "This app isn’t installed any more."
-    case "apps_not_configured":
-    case "apps_storage_unavailable":
-    case "apps_audit_unavailable":
-    case "app_conversations_unavailable":
+    case "not_supported":
+    case "unavailable":
+    case "audit_unavailable":
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."
@@ -165,22 +192,22 @@ export function refusalWords(cause: unknown): string {
 }
 
 export function permissionUntouched(cause: unknown): boolean {
+  const code = refusalCode(cause)
   return (
-    cause instanceof NessaRpcError &&
-    ["app_permission_not_requested", "app_not_installed", "forbidden"].includes(
-      cause.code,
+    code !== undefined &&
+    ["plugin_permission_not_requested", "plugin_not_installed", "not_allowed"].includes(
+      code,
     )
   )
 }
 
 export function permissionRefusalWords(cause: unknown): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
-    case "app_permission_not_requested":
+  switch (refusalCode(cause)) {
+    case "plugin_permission_not_requested":
       return "It doesn’t ask for this any more."
-    case "app_not_installed":
+    case "plugin_not_installed":
       return refusalWords(cause)
-    case "forbidden":
+    case "not_allowed":
       return "Only an administrator can change this."
     default:
       return "That didn’t finish, and it may be signed out. Try again."
@@ -188,20 +215,30 @@ export function permissionRefusalWords(cause: unknown): string {
 }
 
 export function catalogueUnreadWords(cause: unknown): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
-    case "forbidden":
+  switch (refusalCode(cause)) {
+    case "not_allowed":
       return "Only an administrator can see the plugins you could add."
-    case "apps_not_configured":
-    case "apps_storage_unavailable":
+    case "not_supported":
+    case "unavailable":
       return "This gateway can’t list plugins to add right now."
     default:
       return "Couldn’t read the plugins you could add."
   }
 }
 
+export function unloadedDetails(failure: unknown): string {
+  const cause =
+    failure instanceof CallFailed && failure.cause instanceof Error
+      ? failure.cause
+      : failure
+  return (
+    refusalCode(cause) ??
+    (cause instanceof Error && cause.message ? cause.message : "unavailable")
+  )
+}
+
 export function goneFrom(cause: unknown): boolean {
-  return cause instanceof NessaRpcError && cause.code === "app_not_installed"
+  return refusalCode(cause) === "plugin_not_installed"
 }
 
 export function addRefusalWords(
@@ -209,15 +246,94 @@ export function addRefusalWords(
   name: string,
   wanted: "added" | "updated",
 ): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
-    case "app_not_installed":
+  switch (refusalCode(cause)) {
+    case "plugin_not_installed":
       return `${name} isn’t offered any more.`
-    case "app_blocked":
+    case "plugin_blocked":
       return `Your team blocked ${name}, so it can’t be ${wanted}.`
-    case "app_already_installed":
+    case "plugin_exists":
       return `${name} is already installed.`
     default:
       return refusalWords(cause)
+  }
+}
+
+const folderWords: Readonly<Record<string, string>> = {
+  app_folder_no_app:
+    "There’s no app in that folder. An app’s folder has a file named manifest.json.",
+  app_folder_invalid: "The manifest.json in that folder isn’t one Nessa can read.",
+  app_folder_changed:
+    "The app’s files have changed since its manifest.json was made. Build the app again, then add it.",
+  app_folder_missing_file: "The app’s folder is missing a file its manifest.json names.",
+  app_folder_too_large: "This app is too large to install here.",
+  app_folder_unreadable: "Nessa couldn’t read that folder.",
+}
+
+export class AppUnfinishedError extends Error {
+  readonly appId: string
+
+  constructor(appId: string) {
+    super("The app is installed, but its setup did not finish")
+    this.name = "AppUnfinishedError"
+    this.appId = appId
+  }
+}
+
+export function folderRefusalWords(cause: unknown): string {
+  if (cause instanceof AppUnfinishedError)
+    return `The setup of ${appName(cause.appId)} didn’t finish. Uninstall it, then add it again.`
+  return typeof cause === "string" && Object.hasOwn(folderWords, cause)
+    ? (folderWords[cause] ?? refusalWords(cause))
+    : refusalWords(cause)
+}
+
+export class GatewayReplacedError extends Error {
+  constructor() {
+    super("The gateway this change was made on has been replaced")
+    this.name = "GatewayReplacedError"
+  }
+}
+
+export type AppChangeGateway = Pick<
+  InstalledAppsGateway,
+  | "read"
+  | "review"
+  | "installed"
+  | "catalogueRead"
+  | "uninstall"
+  | "setPermission"
+  | "issueCredential"
+  | "revokeCredentials"
+  | "stop"
+> & { readonly ensureLive: () => void; readonly isLive: () => boolean }
+
+export function whileLive(
+  gateway: InstalledAppsGateway,
+  live: () => boolean,
+): AppChangeGateway {
+  const ensureLive = () => {
+    if (!live()) throw new GatewayReplacedError()
+  }
+  const checked = async <T>(answer: Promise<T>): Promise<T> => {
+    const settled = await answer.then(
+      (value) => ({ value }),
+      (cause: unknown) => ({ cause }),
+    )
+    ensureLive()
+    if ("cause" in settled) throw settled.cause
+    return settled.value
+  }
+  return {
+    ensureLive,
+    isLive: live,
+    read: (...args) => checked(gateway.read(...args)),
+    review: (...args) => checked(gateway.review(...args)),
+    installed: (...args) => checked(gateway.installed(...args)),
+    setPermission: (...args) => checked(gateway.setPermission(...args)),
+    catalogueRead: (...args) => checked(gateway.catalogueRead(...args)),
+    uninstall: (...args) => checked(gateway.uninstall(...args)),
+    issueCredential: (...args) => checked(gateway.issueCredential(...args)),
+    revokeCredentials: (...args) => checked(gateway.revokeCredentials(...args)),
+    stop: (...args) => checked(gateway.stop(...args)),
   }
 }

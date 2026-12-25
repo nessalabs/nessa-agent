@@ -10,10 +10,10 @@ use crate::{
     application::{OutboxError, QueueInitiator, SOURCE_RESET_BYTES},
     domain::{Delivery, Phase},
 };
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{
     params, Connection, Error, ErrorCode, OptionalExtension, Transaction,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 

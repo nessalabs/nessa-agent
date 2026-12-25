@@ -1,11 +1,11 @@
 //! Fits an uploaded image to the selected model, through `nessa-images`.
 use crate::application::{ImageNormalizer, NormalizeError, NormalizeFuture, NormalizedImage};
 use crate::domain::ImageModel;
-use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
     model_metadata::value_objects::ImageInputLimits,
 };
+use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
 use std::sync::Arc;
 
 pub trait ModelImageLimits: Send + Sync {
@@ -69,7 +69,7 @@ impl ImageNormalizer for ModelImageNormalizer {
             let limits = self.limits(model).ok_or(NormalizeError::NotOffered)?;
             let platform = self.platform;
             let fitted =
-                tokio::task::spawn_blocking(move || normalize_with(&original, &limits, platform))
+                nessa_telemetry::blocking(move || normalize_with(&original, &limits, platform))
                     .await
                     .map_err(|_| NormalizeError::Failed)?
                     .map_err(|error| match error {

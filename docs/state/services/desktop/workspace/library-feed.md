@@ -4,10 +4,10 @@ title: Browse every artifact in the Library
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: The Library page and a project's Artifacts tab read artifact.library
+summary: The Library page and a project's Artifacts tab read artifacts.list
   from every computer the window shows, a page at a time, and draw one list in
-  the order the question's sort names, merged by that sort's key (recentAt for
-  Recents, recordedAt otherwise). The feed reducer owns the list; an answer to
+  the order the question's sort names, merged by that sort's key (recentAtMs for
+  Recents, recordedAtMs otherwise). The feed reducer owns the list; an answer to
   an older question is dropped, and a row is drawn only once every computer that
   may hold rows above it has said what it holds. The focus view tells an
   artifact's gateway when it shows that artifact.
@@ -22,18 +22,20 @@ sources:
   - src/desktop/workspace/model/sidebar-view.ts
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/library/model/library-row.ts
+  - src/desktop/library/model/library-place.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
-sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
+sourceRevision: "3599a65277447a47339838eeefe627dcc38db041"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
   config: tla/services/desktop/workspace/LibraryFeed.cfg
 modelCheck:
+  sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
   checker: tlc-1.7.4
-  date: 2026-12-20T00:16:18.613Z
+  date: 2026-12-22T23:38:07.124Z
   config: tla/services/desktop/workspace/LibraryFeed.cfg
-  modelDigest: 39f217d852472536a6733837db1025c5f2ecc09cd1a63b67113b9af418397bac
-  states: 237
+  modelDigest: de559a13aafa0877bd51f5951bfb2c851fa83d1fdd9eddb92ac25d9d21b4619f
+  states: 605
   held:
     - TypeOK
     - Fresh
@@ -41,6 +43,7 @@ modelCheck:
     - WholeWhenDone
     - NoTwice
     - MenuFresh
+    - NeverShrinks
   broke: []
   unchecked: []
 ---
@@ -55,13 +58,19 @@ folder lists that project's artifacts, newest first). A project page has an **Ar
 that project. Filters: **Type** (the artifact kinds that exist, each with its icon), **App**
 (shown only when an app saved something: Any app and each such app by its
 name), **From** (Anyone, Made for me, Shared with me) and a search over names. Opening a card
-opens the artifact in the chat's focus view. A Recents card shows how long
-ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
-person's open, "Published 1h ago" otherwise.
+opens the artifact in the chat's focus view, or in the Issues layout as a
+[tab beside the page](project-tabs.md#the-librarys-tabs). A Recents card shows how long
+ago its gateway key `recentAtMs` was: "Opened 4m ago" when that key is the
+person's open, "Updated 1h ago" otherwise. Before it, a grey word can say "Published" or "Only
+here". Folders, that word and the **Where** filter are in the
+[Library actions contract](../../../../../design/features/desktop/library-actions.md):
+they decide what is drawn from this feed's rows, never what the feed asks,
+except that an open folder is asked by its id.
 
-The gateway's side is [Index a catalogue's artifacts for the
-Library](../gateway/artifact-index.md): each gateway pages its own listing by
-`seq`, and says `whole: false` while one of its chats is still owed.
+The gateway's side is [LIBRARY-005 and
+LIBRARY-006](../../../../../design/features/gateway/artifact-library.md): each
+gateway pages its own artifact store, and says `whole: false` when it could not
+tell whether the person may read one of the chats it met.
 
 ## One question, one list
 
@@ -73,10 +82,11 @@ it has more, and the rows drawn so far.
 | event | what the feed does |
 | --- | --- |
 | a new question (filters, search, scope, the computers shown) | forgets every row and every answer; asks each computer for its first page |
-| refresh (the page opens, the window gains focus) | asks again from the first page; the rows drawn stay until every computer answered or failed, then the new list replaces them |
-| an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAt` (the gateway's own place) for Recents, `recordedAt` for newest |
+| refresh (the page opens, the window gains focus, half a minute passed, something was arranged) | asks again from the first page, and on until the new list is as long as the drawn one; the rows drawn stay until then, or until every computer has no more, so a list that was scrolled keeps its length and its place |
+| an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAtMs` (the gateway's own place) for Recents, `recordedAtMs` for newest |
 | an answer to an older question | dropped |
-| a computer refuses | its rows are left out and a line names the computer; the others still draw |
+| a computer does not answer | a line names the computer; in a refresh the rows last read from it stand in, otherwise its rows are left out; the others still draw |
+| a computer says the person may not read it | its rows are left out, also in a refresh |
 | a cursor refused as from another listing | the view refreshes from the first page |
 | scrolled near the end | the computers with nothing waiting and more to give are asked for their next page |
 
@@ -85,8 +95,8 @@ the feed pages on `next`, never on how many rows came.
 
 The window never works out a Recents place itself: the gateway orders a
 Recents page by `max(recent_ms, the person's mark)` and gives each row that
-key as `recentAt` ([artifact-recents.md](../gateway/artifact-recents.md)).
-A merge by `recordedAt` would draw an older row that was opened lately after
+key as `recentAtMs` ([artifact-recents.md](../gateway/artifact-recents.md)).
+A merge by `recordedAtMs` would draw an older row that was opened lately after
 newer ones another computer had already drawn, and a later page would have
 to slot it above them.
 
@@ -119,7 +129,7 @@ in the menu even when nothing of it is left, so the menu still shows it.
 
 The chat's artifact focus view is where an artifact is shown, whichever path
 opened it (a chat chip, a Library card, Outputs, an agent's window change).
-Each time it shows an artifact it calls `artifact.opened` on that
+Each time it shows an artifact it calls `artifacts.markOpened` on that
 artifact's computer, once per artifact shown. The call is fire and forget:
 its answer and any failure change nothing on screen, and the gateway alone
 decides whether a mark is written (the forward limit and admission). There
@@ -133,14 +143,14 @@ sequenceDiagram
     participant A as Gateway A
     participant B as Gateway B
     P->>V: opens Library
-    V->>A: artifact.library {sort newest}
-    V->>B: artifact.library {sort newest}
+    V->>A: artifacts.list {sort newest}
+    V->>B: artifacts.list {sort newest}
     A-->>V: rows a1 a2, next
     Note over V: nothing drawn: B may hold newer rows
     B-->>V: rows b1, no next
-    Note over V: draws a1 b1 a2 by recordedAt
+    Note over V: draws a1 b1 a2 by recordedAtMs
     P->>V: types in Search
-    V->>A: artifact.library {query}
+    V->>A: artifacts.list {query}
     A-->>V: the first answer, late
     Note over V: dropped: asked for the old question
 ```
@@ -158,6 +168,9 @@ uses the question's key:
   page never puts a row above one already drawn.
 - `WholeWhenDone`: once no computer has more, every row is drawn.
 - `NoTwice`: a row is drawn once.
+- `NeverShrinks`: until the question changes, a refresh or a computer that does
+  not answer never leaves fewer rows drawn. It fails when the held rows are let
+  go at the first pages, and when a failed computer's held rows are dropped.
 - `MenuFresh`: once every computer has answered the question's first page,
   the Type menu offers exactly that question's kinds (every kind when one
   computer did not know); before then, only what some question offered, or
@@ -168,4 +181,5 @@ remove each guard and each breaks its rule. The reducer's exhaustive
 transition tests (`library-feed.property.test.ts`) play every ordering of
 the same events against the real reducer. The App menu's `apps` are kept by the
 same rule as `MenuFresh`; the model does not carry them, and the property
-test checks them against the real reducer.
+test checks them against the real reducer. The property
+test also checks that something is still being read while old rows are kept.

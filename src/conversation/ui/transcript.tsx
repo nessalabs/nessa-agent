@@ -21,6 +21,7 @@ import {
   ChatMessageActions,
   ChatMessageReceipt,
 } from "@nessa-ui/react/chat-bubbles"
+import { Button } from "@nessa-ui/react/button"
 import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
@@ -58,6 +59,7 @@ type TranscriptProps = {
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
+  onSendAgain?: (words: string) => void
 }
 
 function sameConversationForTranscript(a: Conversation, b: Conversation): boolean {
@@ -92,6 +94,7 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.onProviderSignIn === next.onProviderSignIn &&
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
+    prev.onSendAgain === next.onSendAgain &&
     sameConversationForTranscript(prev.conversation, next.conversation)
   )
 }
@@ -108,6 +111,7 @@ export const Transcript = React.memo(function Transcript({
   onProviderSignIn,
   canSignInToProvider,
   onUsageLimitAutoContinue,
+  onSendAgain,
 }: TranscriptProps) {
   // Scoped to the conversation, so a key that happens to recur in the next
   // tab does not open that tab's sheet.
@@ -158,7 +162,7 @@ export const Transcript = React.memo(function Transcript({
       ? [{ observedInput: turn.observedInput }]
       : [],
   )
-  const provider = signInProvider(conversation.remote?.runtime?.agent)
+  const provider = signInProvider(conversation.remote?.agent)
   const sentTurns = users.size
   const published = publishedByRow(conversation, rows)
   const notes = notesByRow(conversation, rows, waitingUsers)
@@ -211,6 +215,7 @@ export const Transcript = React.memo(function Transcript({
                   {user && (
                     <TurnRow
                       turn={user}
+                      onSendAgain={onSendAgain}
                       conversationId={conversation.serverConversationId}
                       streaming={false}
                       animateMount={animateMount}
@@ -265,7 +270,7 @@ export const Transcript = React.memo(function Transcript({
                   ) : null}
                   {provider &&
                   offersAuthenticationRecovery(
-                    recovery?.executionId,
+                    recovery?.turnId,
                     conversation.remote?.latestInputId,
                     localInputs,
                   ) ? (
@@ -279,7 +284,8 @@ export const Transcript = React.memo(function Transcript({
                         <TurnStatus status={row.status} />
                       ) : null}
                     </React.Fragment>
-                  ) : usageLimit && sourceTurn?.requiredWorkFailed !== true ? null : (
+                  ) : user?.notSent ||
+                    (usageLimit && sourceTurn?.requiredWorkFailed !== true) ? null : (
                     <TurnStatus key={`${row.key}:status`} status={row.status} />
                   )}
                   <UnreadableParts parts={unreadable.byRow.get(row.key) ?? []} />
@@ -301,11 +307,9 @@ export const Transcript = React.memo(function Transcript({
                   onOpenPaste={onOpenPaste}
                 />
                 <UnreadableParts
-                  parts={unreadable.byWaiting.get(turn.executionId ?? "") ?? []}
+                  parts={unreadable.byWaiting.get(turn.turnId ?? "") ?? []}
                 />
-                <TranscriptNotes
-                  notes={notes.byWaiting.get(turn.executionId ?? "") ?? []}
-                />
+                <TranscriptNotes notes={notes.byWaiting.get(turn.turnId ?? "") ?? []} />
               </React.Fragment>
             ))}
             {conversation.remote?.unreadableTruncated ? <UnreadableOverflowLine /> : null}
@@ -365,6 +369,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
 
 const TurnRow = React.memo(function TurnRow({
   onOpenPaste,
+  onSendAgain,
   turn,
   conversationId,
   streaming,
@@ -374,6 +379,7 @@ const TurnRow = React.memo(function TurnRow({
   /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId: string | undefined
   onOpenPaste: (text: string) => void
+  onSendAgain?: (words: string) => void
   streaming: boolean
   animateMount: boolean
 }) {
@@ -386,11 +392,9 @@ const TurnRow = React.memo(function TurnRow({
         {turn.from === "user" ? (
           <>
             {turn.agent ? (
-              <p data-message-agent={turn.agent.conversationId}>
+              <p data-message-agent={turn.agent.sessionId}>
                 Sent by an agent in chat{" "}
-                <bdi title={turn.agent.conversationId}>
-                  {turn.agent.conversationId.slice(0, 8)}
-                </bdi>
+                <bdi title={turn.agent.sessionId}>{turn.agent.sessionId.slice(0, 8)}</bdi>
               </p>
             ) : null}
             {turn.plugin !== undefined ? (
@@ -406,14 +410,52 @@ const TurnRow = React.memo(function TurnRow({
           <AgentMarkdown streaming={streaming}>{turn.text}</AgentMarkdown>
         )}
       </ChatBubble>
-      {turn.from === "user" ? (
+      {turn.from !== "user" ? null : turn.notSent ? (
+        <NotSent words={turn.notSent.words} onSendAgain={onSendAgain} />
+      ) : (
         <ChatMessageActions>
           <ChatMessageReceipt>{receiptLabel(turn.receipt)}</ChatMessageReceipt>
         </ChatMessageActions>
-      ) : null}
+      )}
     </ChatMessage>
   )
 })
+
+function NotSent({
+  words,
+  onSendAgain,
+}: {
+  words: string | undefined
+  onSendAgain: ((words: string) => void) | undefined
+}) {
+  return (
+    <span
+      role="status"
+      data-message-not-sent=""
+      className="mt-1.5 flex items-center gap-1 self-end"
+    >
+      <ChatMessageReceipt className="mt-0 text-(--nessa-attention)">
+        Not sent
+      </ChatMessageReceipt>
+      {words === undefined || onSendAgain === undefined ? null : (
+        <>
+          <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
+            ·
+          </span>
+          <Button
+            variant="plain"
+            size="22"
+            shape="pill"
+            className="text-foreground"
+            onClick={() => onSendAgain(words)}
+          >
+            Send again
+          </Button>
+        </>
+      )}
+    </span>
+  )
+}
 
 /**
  * The files the agent published, by row: under the row of the turn that was
@@ -457,9 +499,7 @@ function notesByRow(
   if (notes.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
   // Only the inputs this panel draws waiting, so no note waits on one it does not.
-  const waiting = waitingUsers.flatMap((turn) =>
-    turn.executionId ? [turn.executionId] : [],
-  )
+  const waiting = waitingUsers.flatMap((turn) => (turn.turnId ? [turn.turnId] : []))
   const placed = placeNotes(notes, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
     const row = rowOf.get(execution)
@@ -477,17 +517,15 @@ function unreadableByRow(
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
   waitingUsers: readonly Turn[],
 ): {
-  byRow: Map<string, { id: string; afterExecutionId?: string }[]>
-  before: { id: string; afterExecutionId?: string }[]
-  byWaiting: Map<string, { id: string; afterExecutionId?: string }[]>
+  byRow: Map<string, { id: string; afterTurnId?: string }[]>
+  before: { id: string; afterTurnId?: string }[]
+  byWaiting: Map<string, { id: string; afterTurnId?: string }[]>
 } {
   const parts = conversation.remote?.unreadable ?? []
-  const byRow = new Map<string, { id: string; afterExecutionId?: string }[]>()
+  const byRow = new Map<string, { id: string; afterTurnId?: string }[]>()
   if (parts.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
-  const waiting = waitingUsers.flatMap((turn) =>
-    turn.executionId ? [turn.executionId] : [],
-  )
+  const waiting = waitingUsers.flatMap((turn) => (turn.turnId ? [turn.turnId] : []))
   const placed = placeNotes(parts, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
     const row = rowOf.get(execution)
@@ -507,7 +545,7 @@ function rowsByExecution(
 ): Map<string, string> {
   const executionOf = new Map(
     conversation.turns.flatMap((turn) =>
-      turn.executionId ? [[turn.id, turn.executionId] as const] : [],
+      turn.turnId ? [[turn.id, turn.turnId] as const] : [],
     ),
   )
   const rowOf = new Map<string, string>()

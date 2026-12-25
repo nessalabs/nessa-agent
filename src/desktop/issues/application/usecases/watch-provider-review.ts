@@ -1,4 +1,4 @@
-import type { ProviderBoard } from "@nessa/client"
+import type { ProviderBoard } from "@nessa/client/internal"
 import type { IssuesGateway, IssuesTimers, ProviderOpen } from "../ports"
 
 export function watchProviderReview(
@@ -39,7 +39,7 @@ export function watchProviderReview(
     try {
       const current = await gateway()?.providerBoard?.(
         project,
-        board.sourceVersion,
+        board.sourceRevision,
         false,
         open,
       )

@@ -84,14 +84,14 @@ stateDiagram-v2
     Selecting --> Unsent: Refused or unconfirmed / retain target
     Selecting --> Retired: Row removed or access lost / ignore late answer
     Selecting --> PendingReceipt: Already current / send with expected selection
-    Selecting --> ReadingSelection: Applied receipt / request fresh subscription snapshot
+    Selecting --> ReadingSelection: Applied receipt / follow again for a fresh view
     ReadingSelection --> PendingReceipt: Usable view and exact row held / send with original guard
     ReadingSelection --> NeedsSnapshot: Read failed or selection missing / keep message unsent
     NeedsSnapshot --> ReadingSelection: Retry / read again without repeating change
     ReadingSelection --> Retired: Row or session replaced / ignore late result
     Admitted --> PendingReceipt: No change needed / ask source
     PendingReceipt --> Unsent: Selection changed / keep original target
-    Unsent --> Refreshing: Retry after selection changed / ask subscription for a snapshot
+    Unsent --> Refreshing: Retry after selection changed / follow again for a fresh view
     Refreshing --> Unsent: Snapshot unavailable, personal selection unusable or team profile unconfirmed
     Refreshing --> Selecting: Usable personal chat snapshot and row held / compare captured target
     Refreshing --> PendingReceipt: Team snapshot and profile refreshed and row held / use current profile
@@ -130,9 +130,9 @@ of the ID. Spoken Send supplies no composer selection and preserves typed input.
 
 In a team chat the profile picker supplies the turn's agent and model alongside
 the binding. Other established chats keep the composer's selection on each row.
-The subscription supplies the current agent and model together. An applied
-receipt confirms one request. Before releasing the queue, the workspace asks
-the existing subscription for a snapshot without a cursor and checks the
+The followed view supplies the current agent and model together. An applied
+receipt confirms one request. Before releasing the queue, the workspace follows
+the chat again for a fresh view and checks the
 latest accepted transcript. The gateway checks the original message guard.
 The composer previews a pending switch from the current model to the staged
 pick. Changing the pick updates the preview. Picking the current model clears
@@ -145,7 +145,7 @@ Waiting and failed rows continue to show their local controls.
 After a stale selection refusal, Retry waits for a fresh snapshot before deciding
 whether to change selection or send directly. Personal Retry checks the same
 session, revision and agent/model pair as the read after an applied receipt.
-The subscription checks the snapshot before publication while a selection
+The source checks the view before publication while a selection
 read is waiting. The command checks the latest accepted view before routing.
 An unusable snapshot leaves the row available for Retry and keeps a waiting
 sibling asleep.
@@ -181,12 +181,12 @@ Summary revisions count local publications and cannot date a gateway commit.
 | The change to B is refused or its outcome is unknown | Fail the waiting followers that inherited B. Stop at the next deliberate pick, including another pick of B. Explicit retry reuses an unresolved request and starts a new one after refusal. |
 | A → B → A, no B frame | Accept fresh A even when its contents are unchanged and the summary stays silent. |
 | Lost B receipt replayed after C | Reuse the original method and request ID. Fresh C wins. |
-| Fresh B, then C accepted before the waiting command resumes | The transcript revision check keeps C. A callback from the retired subscription is ignored by its token. |
+| Fresh B, then C accepted before the waiting command resumes | The transcript revision check keeps C. A view from the follow that was let go is ignored. |
 | Snapshot times out, is refused, or lacks a usable pair | Leave the message retryable. Require a fresh read before further routing. Retry sends the original guard without repeating the successful mutation. |
 | Personal Retry reads idle with a missing model ID or mismatched agent and provider | Keep the last accepted transcript. The sibling stays queued until a usable frame arrives. |
 | Queued row still needs a snapshot | Hold followers until retry or discard. After discard the next row reads before choosing a method. |
 | A preference refresh replaces a pending selection refresh | Keep the selection requirement with the waiting reads. A snapshot without a usable selection does not reach the outbox. |
-| One selection read expires while another is pending | The remaining read still requires a usable selection, even after the subscription reopens. |
+| One selection read expires while another is pending | The remaining read still requires a usable selection, even after the chat is followed again. |
 | The last selection read fails or times out before a preference change | The preference read requires a fresh snapshot and can publish it without a usable selection. |
 | New Send while a snapshot is still required | Refresh before capturing a selection. If the person changes the staged pick during the read, keep the new pick and leave the input unsent. |
 | Row, session or attempt replaced during either wait | Ignore the stale result. A new staged pick, including a repeat of B, belongs to the next send. |

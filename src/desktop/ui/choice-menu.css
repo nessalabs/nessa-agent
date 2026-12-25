@@ -5,6 +5,13 @@
   font-size: var(--desktop-text-body);
 }
 
+.choice-menu .choice-menu-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .choice-menu > svg {
   flex: none;
   color: var(--desktop-muted, currentColor);
@@ -15,6 +22,10 @@
   margin-inline-start: -8px;
   padding-inline: 8px;
   color: var(--desktop-muted);
+}
+
+.choice-menu[data-tone="quiet"][data-align="end"] {
+  margin-inline: 0 -8px;
 }
 
 .choice-menu[data-tone="quiet"][data-state="open"] {
@@ -43,4 +54,12 @@
 .desktop-catalogue-model.choice-menu-model > svg {
   width: 16px;
   height: 16px;
+}
+
+.choice-menu-list {
+  max-width: min(360px, var(--radix-dropdown-menu-content-available-width));
+}
+
+.choice-menu-list [role="menuitemradio"] {
+  overflow-wrap: anywhere;
 }

@@ -12,6 +12,7 @@ import {
   tabIds,
   waitForFront,
 } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const PILL = `${PROJECT_PAGE} .project-park-pill`
 
@@ -26,8 +27,8 @@ export default story(
     const abort = AbortSignal.any([run, AbortSignal.timeout(120_000)])
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
-      return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
+      const listed = await everyProject(client)
+      return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page

@@ -192,7 +192,7 @@ fn same_stored_credential(fenced: CredentialKind, stored: CredentialKind) -> boo
 
 pub fn conversation_is_fenced(conversation_id: &str, fences: &[DeletionFence]) -> bool {
     fences.iter().any(
-        |fence| matches!(fence.kind(), FenceKind::Conversation { id } if id == conversation_id),
+        |fence| matches!(fence.kind(), FenceKind::Conversation { id, .. } if id == conversation_id),
     )
 }
 
@@ -924,15 +924,17 @@ mod tests {
 
     #[test]
     fn an_older_inventory_is_a_rollback() {
-        let cut = fence_log(vec![DeletionFence::conversation("conv-1").unwrap()]);
+        let cut = fence_log(vec![
+            DeletionFence::conversation("conv-1", 7, false).unwrap()
+        ]);
         let empty = DeletionLog::default();
         assert_eq!(
             fresher_fences(&cut, Some(&empty)).unwrap_err(),
             RestoreFault::Rollback
         );
         let extra = fence_log(vec![
-            DeletionFence::conversation("conv-1").unwrap(),
-            DeletionFence::conversation("conv-2").unwrap(),
+            DeletionFence::conversation("conv-1", 7, false).unwrap(),
+            DeletionFence::conversation("conv-2", 7, false).unwrap(),
         ]);
         let (chosen, freshness) = fresher_fences(&cut, Some(&extra)).unwrap();
         assert_eq!(freshness, Freshness::Superset);
@@ -946,7 +948,7 @@ mod tests {
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Read, 4).unwrap(),
             DeletionFence::credential(CredentialKind::Device, "cred-9", Fingerprint::of(b"public"))
                 .unwrap(),
-            DeletionFence::conversation("conv-1").unwrap(),
+            DeletionFence::conversation("conv-1", 7, false).unwrap(),
         ];
         assert!(share_grant_is_fenced(
             "conv-1",

@@ -1,6 +1,6 @@
 //! Foreign immutable failure views retain the original typed payload meaning.
 use super::*;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 #[test]
 fn private_acknowledgement_uncertainty_is_not_no_publication() {
     let failure = NativeEnrollmentFailure {
@@ -73,32 +73,22 @@ fn session_failure_keeps_its_exact_original_payload() {
 }
 
 #[test]
-fn cursor_ahead_stays_distinct_from_an_ungranted_conversation() {
+fn a_full_follow_limit_stays_distinct_from_an_ungranted_conversation() {
     assert_eq!(
-        NativeReadFailure::from(ReadFailure::CursorAhead),
-        NativeReadFailure::CursorAhead
+        NativeReadFailure::from(ReadFailure::FollowLimit),
+        NativeReadFailure::FollowLimit
     );
     assert_ne!(
-        NativeReadFailure::from(ReadFailure::CursorAhead),
+        NativeReadFailure::from(ReadFailure::FollowLimit),
         NativeReadFailure::Refused
     );
-    assert_eq!(
-        NativeReadFailure::from(ReadFailure::SubscriptionCapacity),
-        NativeReadFailure::SubscriptionCapacity
-    );
-    assert_ne!(
-        NativeReadFailure::from(ReadFailure::SubscriptionCapacity),
-        NativeReadFailure::Refused
-    );
-    let released = NativeReadFailure::from(ReadFailure::Product(
-        ConversationErrorCode::AttachmentNotFound,
-    ));
+    let released =
+        NativeReadFailure::from(ReadFailure::Product(SessionErrorCode::AttachmentNotFound));
     let unavailable = NativeReadFailure::from(ReadFailure::Product(
-        ConversationErrorCode::AttachmentUnavailable,
+        SessionErrorCode::AttachmentUnavailable,
     ));
-    let unconfigured = NativeReadFailure::from(ReadFailure::Product(
-        ConversationErrorCode::ConversationsNotConfigured,
-    ));
+    let unconfigured =
+        NativeReadFailure::from(ReadFailure::Product(SessionErrorCode::NotSupported));
     assert_eq!(
         released,
         NativeReadFailure::Product {
@@ -114,7 +104,7 @@ fn cursor_ahead_stays_distinct_from_an_ungranted_conversation() {
     assert_eq!(
         unconfigured,
         NativeReadFailure::Product {
-            code: "conversations_not_configured".to_owned()
+            code: "not_supported".to_owned()
         }
     );
     assert_ne!(released, unavailable);

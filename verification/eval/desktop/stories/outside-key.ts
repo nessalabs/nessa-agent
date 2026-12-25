@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, nessaClient, story, waitFor } from "../../src/index.ts"
-import { connectPerson } from "../../src/person.ts"
-import { openSettingsTab } from "../../src/window-settings.ts"
+import { openSettings } from "../../src/window-settings.ts"
 
 export default story(
   {
@@ -14,13 +13,13 @@ export default story(
   async ({ world, people, abort }) => {
     const served = world.gateway
     assert.ok(served, "the world runs a gateway")
-    await nessaClient()
+    const { connect } = await nessaClient()
     const { Dashboard } =
       await import("../../../../packages/nessa-client/examples/outside-dashboard/dashboard.ts")
     const window = await people.owner.window("chromium")
     const page = window.page
     const name = `outside ${randomUUID().slice(0, 8)}`
-    await openSettingsTab(page, abort, "Workspace", "Apps")
+    await openSettings(page, abort, "Advanced")
     await page.locator("[data-outside-key-open]").click()
     await page.locator("[data-outside-key-name]").fill(`${name} ${"🦊".repeat(60)}`)
     await page.locator("[data-outside-key-make]").click()
@@ -48,7 +47,14 @@ export default story(
     const dashboard = new Dashboard(
       (key: string) => {
         opened += 1
-        return connectPerson(served, `outside-${randomUUID()}`, key)
+        return connect({
+          stage: "ci",
+          url: served.url.replace(/^http/, "ws"),
+          role: "surface",
+          surface: { kind: "cli", instance: "outside-dashboard" },
+          client: { id: "outside-dashboard", version: "1.0.0", platform: "node" },
+          auth: { credential: key },
+        })
       },
       () => 3,
     )

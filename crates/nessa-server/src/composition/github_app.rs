@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
-use crate::github::application::{
-    AppRegistrations, GithubAppApi, GithubAppRegistry, GithubInstallationTokens, RegistrationSite,
+use nessa_gateway_work::github::RsaAppJwt;
+use nessa_github::application::GithubApp;
+use nessa_github::application::GithubAppApi;
+use nessa_github_access::AppInstallationTokens;
+use nessa_github_access::{
+    AppRegistrations, GithubAppRegistry, GithubInstallationTokens, RegistrationSite,
 };
-use crate::github::infrastructure::{AppInstallationTokens, GithubApp, GithubHttps, RsaAppJwt};
+use nessa_github_https::GithubHttps;
 use url::Url;
 
 #[derive(Clone)]
@@ -48,6 +52,7 @@ impl TeamGithubApp {
             self.api.clone(),
             self.registry.clone(),
             audit,
+            Arc::new(nessa_gateway_work::github::RunTasks),
         )
     }
 }

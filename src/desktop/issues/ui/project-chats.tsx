@@ -30,16 +30,12 @@ import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { chatsGroups, chatsSorts, type ChatsSort } from "../model/project-chats"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-commands"
-import {
-  issuesActions,
-  selectChatsSort,
-  type IssuesState,
-} from "../adapters/store/issues-store"
+import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
 import { isGeneral } from "../model/general-tabs"
 import "./project-chats.css"
 
-type WithIssues = { issues: IssuesState }
+import type { WithIssues } from "./issues-selector"
 
 function typing(target: EventTarget | null): boolean {
   return (

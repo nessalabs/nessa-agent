@@ -2,7 +2,7 @@
 
 ## User intent
 
-A person makes a key in Settings › Apps › Outside apps for a program they run
+A person makes a key in Settings › Advanced › Outside apps for a program they run
 outside Nessa, such as a dashboard. The key's secret is shown once and is gone
 after Done. The program signs in with that key and sees only what the key
 allows. When the person revokes the key, the program stops and does not
@@ -14,7 +14,7 @@ Sources, each quoted where a rule below rests on it:
   "The secret | the first answer to the issue request, only | Settings shows
   it once; Done forgets it"; "so the program sees only what its key allows
   and only its own chats, never the person's"; "Revoke sends
-  `credential.revoke`. The gateway ends the key's sessions, and the
+  `credentials.revoke`. The gateway ends the key's sessions, and the
   program's next request is refused with `credential_revoked`."
 
 ## Observations and assumptions

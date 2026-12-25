@@ -46,7 +46,7 @@ afterEach(async () => {
 })
 
 const waiting = (executionId: string, text: string) => ({
-  executionId,
+  turnId: executionId,
   text,
   attachments: [],
   files: [],
@@ -56,7 +56,7 @@ const waiting = (executionId: string, text: string) => ({
 it("draws an input waiting that the view lists apart from its turns after every turn, its note right after it, as the desktop does", async () => {
   // A bounded view can list a waiting input (p0) without its turn.
   const view: ConversationView = {
-    conversationId: "server",
+    sessionId: "server",
     revision: "1",
     artifacts: [],
     unreadable: [],
@@ -67,13 +67,13 @@ it("draws an input waiting that the view lists apart from its turns after every 
         text: "Note after-p0",
         author: { kind: "owner", surface: "desktop" },
         deliveryState: "recorded",
-        afterExecutionId: "p0",
+        afterTurnId: "p0",
       },
     ],
     title: null,
     messages: [
       {
-        executionId: "e1",
+        turnId: "e1",
         userText: "First ask",
         attachments: [],
         files: [],
@@ -83,7 +83,7 @@ it("draws an input waiting that the view lists apart from its turns after every 
         ],
       },
       {
-        executionId: "q1",
+        turnId: "q1",
         userText: "Listed waiting",
         attachments: [],
         files: [],
@@ -100,6 +100,8 @@ it("draws an input waiting that the view lists apart from its turns after every 
     queueComplete: true,
     transcriptState: "complete",
     truncated: true,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [],
     capabilities: {

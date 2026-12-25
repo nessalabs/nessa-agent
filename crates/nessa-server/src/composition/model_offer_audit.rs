@@ -1,7 +1,7 @@
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_sdk::permissions::ActionContext;
+use nessa_session_view::domain::ConversationId;
 use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::{io::Write, path::Path};

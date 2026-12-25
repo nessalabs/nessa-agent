@@ -52,19 +52,16 @@ function connected(
 const on = () => connected()
 
 const wireCodes = [
-  "pairing_not_configured",
+  "not_supported",
   "pairing_not_found",
-  "pairing_busy",
-  "pairing_unavailable",
   "pairing_address_in_use",
   "pairing_slot_occupied",
-  "pairing_capacity",
+  "pairing_limit_reached",
   "pairing_conflict",
   "pairing_ineligible",
-  "forbidden",
+  "not_allowed",
   "unauthorized",
   "invalid_request",
-  "temporarily_unavailable",
   "credential_not_found",
   "credential_conflict",
   "credential_capacity",

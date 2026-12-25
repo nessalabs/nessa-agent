@@ -63,7 +63,7 @@ impl GuestDialer for RelayGuestDialer {
         let identity = self.identity.clone();
         Box::pin(async move {
             let stream = relay_leg(&route, identity.clone()).await?;
-            let joined = tokio::task::spawn_blocking(move || {
+            let joined = nessa_telemetry::blocking(move || {
                 let peer = stream.peer_addr().map_err(|_| DialFailure::Unreachable)?;
                 let (stream, _deadline) =
                     DeadlineStream::new(stream, clock, WakeEndpoint::new(peer))

@@ -1,6 +1,6 @@
 # Permission review, attribution, and audit
 
-The required `ExecutionAudit` port lives in `application::agent_execution::executions`.
+The required `ExecutionAudit` port lives in `executions`.
 Its records cover permission cancellation, answer selection/delivery, and live
 session closure. A `SessionClosed` record retains the domain's open-to-closed
 transition, session identity, optional active execution, lifecycle reason, and
@@ -12,7 +12,7 @@ audit attempts still run.
 
 ## Current review actionability
 
-`Agent::pending_permission(execution, permission)` synchronously checks a review
+`reviews().list()` synchronously checks each saved review
 against the existing domain collection for the exact attached provider and live
 work generation. This is a read snapshot; it reserves no answer. A later command
 still validates its target and offered choice. Acquisition never waits behind the
@@ -41,8 +41,7 @@ execution completion, deadline, execution failure, or dropped handles/consumers
 produces an immutable `PermissionCancellation`. It contains session, execution,
 permission and tool identities, offered options, the original review input, the
 cancelled domain state with its first lifecycle reason, and its initiator.
-`Agent::close(action)` and explicit `Agent::cancel_permission(request)` require
-host-verified `ActionContext`; provider and
+`Agent::close` and `reviews().withdraw` are recorded with the caller's host-verified `ActionContext`; provider and
 runtime causes remain explicit rather than inventing a user identity.
 An automatic guard can supply `PermissionCancellationReason::custom` with a
 validated `CustomPermissionCancellationReason::new(code, explanation)`, plus its
@@ -229,11 +228,11 @@ card or deadline when a once option still exists. A shared user's turn is
 not offered the remember options. The host stores, lists, and revokes the
 rules; this binding does not.
 
-Regression coverage lives under `tests/infrastructure/acp/`, compiled internally for private adapter access:
-[permission answers](../../tests/infrastructure/acp/contracts/permissions/answers.rs)
-and [permission reviews](../../tests/infrastructure/acp/contracts/permissions.rs).
+Regression coverage lives under `nessa-acp/tests/acp/`, compiled internally for private adapter access:
+[permission answers](../../../nessa-acp/tests/acp/contracts/permissions/answers.rs)
+and [permission reviews](../../../nessa-acp/tests/acp/contracts/permissions.rs).
 The permission-review tests cover local declines, paired audit identity, and wire
-failure; [worker tests](../../tests/infrastructure/acp/executions/worker.rs) cover
+failure; [worker tests](../../../nessa-acp/tests/acp/executions/worker.rs) cover
 cancellation/drop finalization and bounded notice loss. The answer tests cover
 allow/deny attribution, once-only cleanup, dropped waits,
 selection/delivery audit rejection, bounded sink timeouts, and failed wire writes.
@@ -244,7 +243,7 @@ the provider context, execution ID, and reported outcome or failed cleanup cause
 Its initiator is the runtime; explicit shutdown attribution remains on the
 preceding `SessionClosed` record. Successful terminal publication waits for audit
 delivery. Sink failure remains visible while resource cleanup still runs.
-See [lifecycle audit tests](../../tests/infrastructure/acp/contracts/audit.rs).
+See [lifecycle audit tests](../../../nessa-acp/tests/acp/contracts/audit.rs).
 
 Explicit review cancellation accepts a validated `Custom` reason from the
 host-authorized caller or guard. Provider/runtime causes cannot be relabelled as

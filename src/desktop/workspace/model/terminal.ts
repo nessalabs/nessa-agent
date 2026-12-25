@@ -23,12 +23,6 @@ export interface TerminalProgramStatus {
 /** A described agent recognized inside a terminal by a name its program reports. */
 export type TerminalAgent = AgentId
 
-/**
- * One of the person's terminals as the window lists it: a chat in its
- * channel's session list that a pane shows as one real grid
- * (`docs/design/terminals.md`). The gateway owns the terminal and its list
- * (`terminal.listed`); the window keeps the last list it was given, whole.
- */
 export interface TerminalEntry {
   readonly id: string
   /** The shell's name, or the first line of what Run runs. */
@@ -190,7 +184,12 @@ export function firstShellChannel(
 }
 
 export type TerminalOpenFailure =
-  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
+  | "unavailable"
+  | "limit"
+  | "folder-missing"
+  | "not-found"
+  | "start-failed"
+  | "start-unsure"
 
 export class TerminalOpenError extends Error {
   readonly reason: TerminalOpenFailure
@@ -207,10 +206,11 @@ export const TERMINAL_OPEN_FAILED_TITLE = "Couldn’t open a terminal"
 export const terminalOpenFailureWords: Readonly<Record<TerminalOpenFailure, string>> = {
   unavailable: "Terminals aren't available on this computer.",
   limit: "Too many terminals are open. Close one and try again.",
-  elsewhere: "This chat runs elsewhere, so it can't run here yet.",
   "folder-missing": "The chat's folder is gone.",
   "not-found": "This chat is gone.",
   "start-failed": "The shell didn't start.",
+  "start-unsure":
+    "The shell may have started. Check your terminals before you try again.",
 }
 
 export const terminalOpenFailures = Object.keys(
@@ -224,10 +224,10 @@ export const terminalOpenFailureNextStep: Readonly<
 > = {
   unavailable: null,
   limit: "terminal-list",
-  elsewhere: "channel-settings",
   "folder-missing": "channel-settings",
   "not-found": null,
   "start-failed": "retry",
+  "start-unsure": "terminal-list",
 }
 
 export function terminalOpenFailureReason(error: unknown): TerminalOpenFailure {

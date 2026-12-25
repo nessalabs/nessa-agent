@@ -29,11 +29,10 @@ import { useOpenTerminal } from "../../workspace/ui/terminals/use-open-terminal"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
-import { leadOf } from "../adapters/store/project-tabs-root"
+import { channelOfPlace, leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
 import {
   askInNewChat,
-  channelOfPlace,
   chooseInNewTab,
   newChatInNewTab,
 } from "../adapters/store/project-tabs-commands"
@@ -48,6 +47,8 @@ import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
 import { useSidebarView } from "../../workspace"
+import { selectMayOpen } from "../adapters/store/places-slice"
+import { useIssuesSelector } from "./issues-selector"
 import "./new-tab.css"
 import { composing } from "../../ui/composing"
 
@@ -103,6 +104,9 @@ export function NewTab({
   const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
   const general = isGeneral(project)
+  const listsArtifacts = useIssuesSelector((root) =>
+    selectMayOpen(root, project, "artifacts"),
+  )
   const rows = useMemo(
     () =>
       askFirst(
@@ -223,11 +227,6 @@ export function NewTab({
                       dispatch(issuesActions.allShown())
                     }}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => sidebar?.dispatch({ type: "showLibrary" })}
-                  />
                 </>
               ) : (
                 <>
@@ -242,13 +241,17 @@ export function NewTab({
                     label="Chats"
                     onOpen={() => choose({ kind: "chats" })}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => choose({ kind: "artifacts" })}
-                  />
                 </>
               )}
+              <Tile
+                icon={<DesktopIcon name="library" />}
+                label="Artifacts"
+                onOpen={() =>
+                  listsArtifacts
+                    ? choose({ kind: "artifacts" })
+                    : sidebar?.dispatch({ type: "showLibrary" })
+                }
+              />
               <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"
@@ -350,13 +353,15 @@ function useOpenTasks(project: string): number {
   )
 }
 
-function Tile({
+export function Tile({
+  autoFocus,
   icon,
   label,
   count,
   disabled,
   onOpen,
 }: {
+  autoFocus?: boolean
   icon: ReactNode
   label: string
   count?: number
@@ -367,6 +372,7 @@ function Tile({
     <button
       type="button"
       className="project-new-tab-tile"
+      autoFocus={autoFocus}
       disabled={disabled}
       aria-label={count ? `${label}, ${count} open` : undefined}
       onClick={onOpen}

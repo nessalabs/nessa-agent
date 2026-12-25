@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { changeFeatures } from "../../app-mode"
 import { ClockProvider } from "../../../clock"
 import { testStore } from "../../workspace/testing"
@@ -107,7 +107,7 @@ async function search(query: string) {
 it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usage & limits page and cannot search for it", async () => {
   await openTeams(
     usage(async () => {
-      throw new NessaRpcError("forbidden", "admins only")
+      throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
   expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
@@ -140,7 +140,7 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answ
 it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the page", async () => {
   let admin = true
   const gateway = usage(async () => {
-    if (!admin) throw new NessaRpcError("forbidden", "admins only")
+    if (!admin) throw new NessaRpcError("not_allowed", "admins only")
     return { revision: 1, limits: [] }
   })
   await openTeams(gateway)
@@ -156,7 +156,7 @@ it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway th
   await openTeams(
     usage(async () => {
       if (answer === "down") throw new Error("store unavailable")
-      throw new NessaRpcError("forbidden", "admins only")
+      throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
   expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])

@@ -7,6 +7,8 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
+use nessa_webhooks::application::{MacKey, RegistrationIntents};
+use nessa_webhooks::domain::Destination;
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -39,7 +41,7 @@ fn bootstrap() -> BootstrapRequest {
         credential_id: "owner-key".into(),
         issued_at: 1,
         expires_at: None,
-        grants: vec![grant("credential.manage")],
+        grants: vec![grant("organization.manage")],
     }
 }
 fn member_issue() -> IssueCredentialRequest {
@@ -63,7 +65,7 @@ fn member_issue() -> IssueCredentialRequest {
         audience_id: "gateway".into(),
         issued_at: 1,
         expires_at: None,
-        grants: vec![grant("conversation.read")],
+        grants: vec![grant("sessions.history")],
     }
 }
 struct Time;
@@ -233,4 +235,46 @@ async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
         .unwrap();
     assert!(matches!(issued, Ok(IssueCredentialOutcome::Issued { .. })));
     runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_authz_009_an_unfinished_webhook_with_an_unknown_word_does_not_stop_the_start() {
+    let (_root, runtime, store) = runtime_with_outbox();
+    runtime.credentials().bootstrap(bootstrap()).unwrap();
+    let mut issue = member_issue();
+    issue.purpose = CredentialIssuePurpose::Webhook;
+    issue.principal.kind = PrincipalKindDto::Integration;
+    issue.grants = vec![grant("nobody.used")];
+    store
+        .reserve(RegistrationIntent {
+            id: Uuid::new_v4(),
+            issue,
+            config: RegistrationConfig {
+                destination: Destination::parse("https://recipient.test/synthetic").unwrap(),
+                key: Arc::new(MacKey::new([7; 32])),
+            },
+            observed_at_ms: 1_000,
+        })
+        .await
+        .unwrap();
+    assert_eq!(store.intents().await.unwrap().len(), 1);
+
+    runtime.recover().await.unwrap();
+
+    assert!(store.intents().await.unwrap().is_empty());
+    runtime.shutdown().await.unwrap();
+}
+
+#[test]
+fn an_issued_credential_whose_webhook_is_not_set_up_may_have_happened() {
+    for error in [OutboxError::Conflict, OutboxError::Capacity] {
+        assert_eq!(
+            registration_error(RegistrationFailure::Store(error)),
+            store_error(error)
+        );
+        assert_eq!(
+            registration_error(RegistrationFailure::NotInstalled(error)),
+            CredentialAdminError::Unavailable
+        );
+    }
 }

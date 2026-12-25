@@ -5,15 +5,16 @@
 //! a relay reads its session token from its environment, never its arguments.
 #![cfg(unix)]
 
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::{
+use nessa_conversation_local::mcp_servers::relay_socket::{bind, listen};
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::{
     acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},
 };
 use nessa_server::mcp_servers::{
     domain::{configuration_digest, ConfigurationKey},
-    infrastructure::{bind, ConversationGrants, OsTokens, Relay},
+    infrastructure::{ConversationGrants, OsTokens, Relay},
 };
 use serde_json::{json, Value};
 use std::{
@@ -27,7 +28,7 @@ use std::{
 
 fn fixture(args: &[&str]) -> StdioMcpServer {
     let mut arguments = vec![format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     )];
     arguments.extend(args.iter().map(|arg| (*arg).to_owned()));
@@ -58,10 +59,13 @@ async fn serve(directory: &Path, server: &StdioMcpServer) -> (PathBuf, StandInGr
     )
     .unwrap();
     let listener = bind(&socket).await.unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
-    tokio::spawn(Arc::new(Relay::new(servers, grants, key())).listen(listener));
+    tokio::spawn(listen(
+        Arc::new(Relay::new(Arc::new(servers), grants, key())),
+        listener,
+    ));
     (socket, grant, token)
 }
 

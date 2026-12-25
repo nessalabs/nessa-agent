@@ -13,19 +13,19 @@ own Conversations coordinator.
 Source: [Change an organization's groups](../../../docs/state/services/auth/auth-group-registry.md):
 
 - "two edits made from the same revision cannot both apply [...] The second
-  gets `revision_conflict` with the revision now" (Concurrent edits row, rule
+  gets `revision_moved` with the revision now" (Concurrent edits row, rule
   `NoLostEdit`).
-- "`group.delete` Refused for the root, while the group has child groups, and
+- "`groups.delete` Refused for the root, while the group has child groups, and
   while any store says it owns work" (rule `RootAlways`).
 - "an admin can put anyone in a group, themselves included" (summary), and
-  "`group.list`, `group.members` An org admin [...] reads the live groups, root
+  "`groups.list`, `groups.listMembers` An org admin [...] reads the live groups, root
   first, and one group's direct members".
 - "`OwnedByLiveOwner`: a group that owns work is never deleted."
 
 Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 
 - "The policy checks the actor is in the owner the work leaves and the one it
-  goes to" and "`owner.transfer` of one conversation is refused
+  goes to" and "`owners.set` of one conversation is refused
   `invalid_request` [...] for a person's Conversations coordinator, which never
   leaves its person" (Give to a group row).
 - "a project's issues live on its channel owner's board: an issue or source for
@@ -38,7 +38,7 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
   (`decision.settle`, with the person it was asked of): the list row, the decisions
   list and the answer a new message gives all ask it, so another member's
   message leaves the question waiting" (Ask row, rule `AskToInitiator`).
-- "`conversation.observe` walks the same owners one catalogue at a time: the
+- "`sessions.listAll` walks the same owners one catalogue at a time: the
   person's own, then each group in id order" (List and walk row).
 - "`OwnerWorkStores` (group delete) and `ChannelWorkStores` (channel transfer)
   have one field per store; a store that did not open is `NotOpened`, which
@@ -72,25 +72,25 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 
 ## Requirements
 
-- **GROUP-001**: Two changes to the groups made from the same revision: exactly one is saved, and the other is refused `revision_conflict` naming the revision now.
+- **GROUP-001**: Two changes to the groups made from the same revision: exactly one is saved, and the other is refused `revision_moved` naming the revision now.
   Required scenarios: two-admins-one-revision, two-edits-one-revision
   Tier: pr
 - **GROUP-002**: The root group and a group with groups under it are never deleted; a group with nothing under it and owning nothing is, and the groups list is back to what it was.
   Required scenarios: root-and-parent-kept, empty-groups-deleted
   Tier: pr
-- **GROUP-003**: An admin puts a person in a group, themselves included, and the group lists them and offers itself to them; the admin takes them out and the offer is gone.
-  Required scenarios: people-in-and-out, admin-puts-self-in
+- **GROUP-003**: An admin puts a person in a group, themselves included, and the group lists them and offers itself to them; the admin takes them out and the offer is gone. A member who is renamed is listed by the new name, and the revision read with the list is good for the next rename.
+  Required scenarios: people-in-and-out, admin-puts-self-in, a-renamed-member
   Tier: pr
 - **GROUP-004**: A group that owns a channel is refused `group_owns_resources` and stays listed; once a person in it takes the channel, the channel is theirs and the group is deleted.
   Required scenarios: owns-work-kept
   Tier: pr
-- **GROUP-005**: A person moves a group's channel only to an owner they are in (another person or a group they are not in is refused `forbidden`, and the channel stays the group's), and their own Conversations coordinator is never given to a group (`invalid_request`) while an ordinary conversation of theirs is.
+- **GROUP-005**: A person moves a group's channel only to an owner they are in (another person or a group they are not in is refused `not_allowed`, and the channel stays the group's), and their own Conversations coordinator is never given to a group (`invalid_request`) while an ordinary conversation of theirs is.
   Required scenarios: given-only-within, own-coordinator-kept
   Tier: pr
-- **GROUP-006**: A channel a group owns is shared by its members: one makes it and a conversation in it, another lists both, talks in the same conversation, and files issues for the channel on the group's board (filing on their own board is refused `issue_not_permitted`), while a person not in the group lists neither.
+- **GROUP-006**: A channel a group owns is shared by its members: one makes it and a conversation in it, another lists both, talks in the same conversation, and files issues for the channel on the group's board (filing on their own board is refused `not_allowed`), while a person not in the group lists neither.
   Required scenarios: members-share-channel-and-board
   Tier: pr
-- **GROUP-007**: A person taken out of a group loses its work at once: the list subscription they follow drops the group's conversation on its next page, the view subscription they follow ends, and a message they send next is refused, while a member still in the group goes on.
+- **GROUP-007**: A person taken out of a group loses its work at once: the list they follow starts again without the group's conversation, the view subscription they follow ends, and a message they send next is refused, while a member still in the group goes on.
   Required scenarios: removed-member-loses-live-access
   Tier: pr
 - **GROUP-008**: A decision asked in a group conversation belongs to the person who started the turn (their list row and decisions carry it, walking the catalogue reaches the conversation, and another group member sees no ask, cannot pause its auto-pick, and leaves it waiting when they send a message); a question in a person's own chat stays theirs when the chat is given to the group.

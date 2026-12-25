@@ -1,20 +1,27 @@
 use super::*;
 use crate::application::lease_tests::Host;
-use crate::application::service::{stop_release_tests::OpeningLog, team_profiles::ChangedBy};
+use crate::application::service::{
+    sharing::team_profiles::ChangedBy, stop_release_tests::OpeningLog,
+};
 use crate::application::Environment;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitchState, ConversationModelApplication, ConversationModelRequest,
     ConversationModelSelection, ModelRecovery, SwitchAuditPhase, SwitchOrigin,
 };
 use crate::conversation_test_support::{MemoryRepository, ProviderFactory, RecordingModeAudit};
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{CurrentLease, LeaseRecord};
-use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationModelId;
 use std::sync::Mutex as StdMutex;
+use uuid::Uuid;
 
 struct Case {
     service: ConversationService,
@@ -97,7 +104,7 @@ impl Case {
 
     async fn pending(&self, application: Option<ConversationModelApplication>) {
         let live = self.service.resolve(&self.id, &self.actor).await.unwrap();
-        let prior = live.agent.provider_identity();
+        let prior = live.agent.about().agent().clone();
         let request = ConversationModelRequest {
             conversation_id: self.id.clone(),
             organization_id: self.actor.organization_id.clone(),
@@ -411,16 +418,17 @@ async fn spec_model_033_s18_request_conflict() {
             ..c.actor.clone()
         };
         assert!(matches!(
-            c.service
-                .set_model(
-                    c.id.clone(),
-                    actor,
-                    Some(agent),
-                    ConversationModelId::new(model).unwrap()
-                )
-                .await,
-            Err(ConversationError::RequestConflict)
-        ));
+                   c.service
+                       .set_model(
+                           c.id.clone(),
+                           actor,
+                           Some(agent),
+                           ConversationModelId::new(model).unwrap()
+                       )
+                       .await,
+                   Err(ConversationError::AfterItBegan(cause))
+        if matches!(*cause, ConversationError::RequestConflict)
+               ));
     }
     assert!(matches!(
         c.service
@@ -431,7 +439,8 @@ async fn spec_model_033_s18_request_conflict() {
                 ConversationModelId::new("second-model").unwrap()
             )
             .await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
     ));
     c.service.shutdown().await.unwrap();
 }
@@ -478,13 +487,13 @@ async fn spec_model_040_lost_answer_replays_failure_code() {
         assert!(matches!(
             c.change().await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AgentSignInRequired
+                code: SessionErrorCode::AgentSignInRequired
             })
         ));
     }
     assert_eq!(
         c.saved().await.unwrap().switch().unwrap().failure_code,
-        Some(ConversationErrorCode::AgentSignInRequired)
+        Some(SessionErrorCode::AgentSignInRequired)
     );
     c.service.shutdown().await.unwrap();
 }
@@ -619,7 +628,7 @@ async fn busy_selection(direct: bool) {
         assert_eq!(m.state, ConversationModelRequestState::NotApplied);
         assert_eq!(
             m.terminal_failure_code,
-            Some(ConversationErrorCode::ModelChangeNotApplied)
+            Some(SessionErrorCode::ModelChangeNotApplied)
         );
     }
     assert_eq!(c.provider.close_calls.load(Ordering::SeqCst), 0);
@@ -647,9 +656,9 @@ async fn spec_model_031_s2b_live_open_failed() {
     assert!(
         matches!(
             result,
-            Err(ConversationError::Agent(
-                AgentError::AuthenticationRequired { .. }
-            ))
+            Err(ConversationError::Start(StartFault::Provider(
+                ProviderFault::SignIn { .. }
+            )))
         ),
         "{result:?}"
     );
@@ -861,7 +870,7 @@ impl Case {
         issued.clone()
     }
 
-    async fn assert_refusal(&self, code: ConversationErrorCode) {
+    async fn assert_refusal(&self, code: SessionErrorCode) {
         let result = self.change().await;
         assert!(
             matches!(result, Err(ConversationError::SelectionNotApplied { code: saved }) if saved == code),
@@ -884,14 +893,14 @@ async fn spec_model_050_verify_mismatch_clean_close() {
         let c = Case::admitted_switch().await;
         let code = if let Some(phase) = phase {
             *c.audit.refuse_switch_phase.lock().unwrap() = Some(phase);
-            ConversationErrorCode::AuditUnavailable
+            SessionErrorCode::AuditUnavailable
         } else {
             if wrong_model {
                 *c.provider.target_model_override.lock().unwrap() = Some("different-model".into());
             } else {
                 *c.provider.target_mode_override.lock().unwrap() = Some(ApprovalMode::Auto);
             }
-            ConversationErrorCode::ApprovalModeUncertain
+            SessionErrorCode::ApprovalModeUncertain
         };
         let before = c.provider.open_calls.load(Ordering::SeqCst);
         c.assert_refusal(code).await;
@@ -1067,7 +1076,7 @@ async fn spec_model_050_catalog_drops_target_before_save() {
             matches!(
                 result,
                 Err(ConversationError::SelectionNotApplied {
-                    code: ConversationErrorCode::ApprovalModeUnavailable
+                    code: SessionErrorCode::ApprovalModeUnavailable
                 })
             ),
             "{result:?}"
@@ -1127,7 +1136,7 @@ async fn spec_model_060_opening_fails_while_initiator_holds_guard() {
         matches!(
             result,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUnavailable
+                code: SessionErrorCode::ApprovalModeUnavailable
             })
         ),
         "{result:?}"
@@ -1211,7 +1220,7 @@ async fn attachment_authorization_refusal_ends_the_issued_lease() {
     );
     assert!(matches!(
         c.service.wait_for_slot(&c.id, slot).await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Start(StartFault::Closed))
     ));
     c.assert_closed().await;
     assert!(!c
@@ -1275,7 +1284,7 @@ async fn spec_model_050_verify_mismatch_cleanup_uncertain() {
         .await
         .contains_key(&c.id));
     *host.release.lock().unwrap() = Some(LeaseCleanup::Confirmed { forced: false });
-    c.assert_refusal(ConversationErrorCode::ApprovalModeUncertain)
+    c.assert_refusal(SessionErrorCode::ApprovalModeUncertain)
         .await;
     let accounted = c.issued_target().await;
     assert_eq!(accounted.held().unwrap().id(), held.id());
@@ -1376,11 +1385,10 @@ async fn issued_cleanup_retries_the_evidence_writer() {
     assert_eq!(pending.state, ConversationAgentSwitchState::Pending);
     assert_eq!(
         pending.failure_code,
-        Some(ConversationErrorCode::AuditUnavailable)
+        Some(SessionErrorCode::AuditUnavailable)
     );
     *storage.failing.lock().unwrap() = None;
-    c.assert_refusal(ConversationErrorCode::AuditUnavailable)
-        .await;
+    c.assert_refusal(SessionErrorCode::AuditUnavailable).await;
     assert_eq!(&c.assert_closed().await, lease.held().unwrap().id());
     assert_eq!(storage.opens(), before + 1);
     c.service.shutdown().await.unwrap();
@@ -1413,8 +1421,7 @@ async fn failed_opening_keeps_its_diagnostic_until_recorded() {
             .await
             .contains_key(&c.id));
         fault.store(false, Ordering::SeqCst);
-        c.assert_refusal(ConversationErrorCode::AuditUnavailable)
-            .await;
+        c.assert_refusal(SessionErrorCode::AuditUnavailable).await;
         assert_eq!(c.assert_closed().await, lease);
         c.service.shutdown().await.unwrap();
     }
@@ -1432,7 +1439,7 @@ async fn a_missing_audit_sink_blocks_the_handoff_and_replays_the_refusal_after_r
     let pending = c.saved().await.unwrap().switch().unwrap();
     assert_eq!(
         pending.failure_code,
-        Some(ConversationErrorCode::AuditUnavailable)
+        Some(SessionErrorCode::AuditUnavailable)
     );
     assert_eq!(pending.state, ConversationAgentSwitchState::Pending);
     c.audit.refuse_switch.store(false, Ordering::SeqCst);
@@ -1440,7 +1447,7 @@ async fn a_missing_audit_sink_blocks_the_handoff_and_replays_the_refusal_after_r
         assert!(matches!(
             c.change().await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AuditUnavailable
+                code: SessionErrorCode::AuditUnavailable
             })
         ));
     }
@@ -1486,7 +1493,7 @@ async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening(
     let view = c.service.read(c.id.clone(), caller()).await.unwrap();
     assert_eq!(
         view.lifecycle.phase,
-        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+        nessa_session_view::view::ConversationLifecyclePhase::Absent
     );
     assert!(view
         .messages
@@ -1508,7 +1515,7 @@ async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening(
 
 async fn read_refused_as(
     refusal: ConversationError,
-) -> Result<nessa_protocol::conversation::view::ConversationView, ConversationError> {
+) -> Result<nessa_session_view::view::ConversationView, ConversationError> {
     let c = Case::ready().await;
     c.service.close(c.id.clone(), caller()).await.unwrap();
     *c.provider.resolve_refusal.lock().unwrap() = Some(refusal);
@@ -1531,7 +1538,7 @@ async fn a_selection_not_offered_here_is_read_without_opening() {
         let view = read_refused_as(refusal).await.unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent,
+            nessa_session_view::view::ConversationLifecyclePhase::Absent,
             "{named}"
         );
         assert!(
@@ -1545,7 +1552,7 @@ async fn a_selection_not_offered_here_is_read_without_opening() {
 
 #[tokio::test]
 async fn every_other_refusal_still_refuses_the_read() {
-    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
     for refusal in [
         ConversationError::LeaseRefused(LeaseRefusal::EnvironmentBusy),
         ConversationError::LeaseRefused(LeaseRefusal::AgentUnavailable),

@@ -1,8 +1,4 @@
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::leases::LeaseId;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use std::{
     future::Future,
     path::{Path, PathBuf},
@@ -62,36 +58,6 @@ pub trait FolderFiles: Send + Sync {
         folder: &'a Path,
         path: &'a str,
     ) -> PublishFuture<'a, FolderPath, FolderFileRefusal>;
-}
-
-pub type PublishRecorded = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;
-
-pub struct PublishAsk {
-    pub organization_id: OrganizationId,
-    pub conversation_id: ConversationId,
-    pub file: PublishedFile,
-    pub principal_id: PrincipalId,
-    pub surface_id: String,
-    pub action_id: String,
-    pub lease: LeaseId,
-    pub chunks: Box<dyn FileChunks>,
-    pub recorded: PublishRecorded,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PublishKept {
-    Held,
-    AlreadyHeld,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PublishRefusal {
-    Changed,
-    Unreadable,
-    NotRecorded,
-    Busy,
-    TimedOut,
-    Unavailable,
 }
 
 const DASHBOARD: &str = "application/vnd.nessa.dashboard+json";
@@ -164,7 +130,7 @@ impl ArtifactKind {
 
     pub fn media_types(self) -> &'static [&'static str] {
         match self {
-            Self::Document => &[crate::domain::ANCHORABLE_MEDIA_TYPE],
+            Self::Document => &[nessa_artifacts::domain::ANCHORABLE_MEDIA_TYPE],
             Self::Page => &["text/html", "application/xhtml+xml"],
             Self::Dashboard => &[DASHBOARD],
             Self::Text => &["text/plain"],
@@ -210,7 +176,7 @@ pub fn media_type_for(name: &str) -> MediaType {
         .map(|(_, extension)| extension.to_ascii_lowercase())
         .unwrap_or_default();
     let declared = match extension.as_str() {
-        "md" | "markdown" => crate::domain::ANCHORABLE_MEDIA_TYPE,
+        "md" | "markdown" => nessa_artifacts::domain::ANCHORABLE_MEDIA_TYPE,
         "txt" | "log" => "text/plain",
         "html" | "htm" => "text/html",
         "css" => "text/css",

@@ -21,13 +21,14 @@ import {
   nessaHost as runHost,
 } from "../host-service/fake-hosts.ts"
 import { chatRow } from "../pages/rows.ts"
+import { openSocket } from "../socket.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const PANE_HOME = ".workspace-pane-home"
 const SESSION_LIST = ".workspace-list"
 
 type RemoteRow = {
-  readonly id: string
+  readonly remoteGatewayId: string
   readonly sshAlias: string
   readonly gatewayId: string
 }
@@ -54,141 +55,6 @@ function sessionRows(page: Page): Promise<readonly string[]> {
         .map((row) => row.getAttribute("data-session-row"))
         .filter((id): id is string => id !== null),
     )
-}
-
-function abortError(abort: AbortSignal): Error {
-  return abort.reason instanceof Error
-    ? abort.reason
-    : new Error(String(abort.reason ?? "aborted"))
-}
-
-async function openSocket(options: {
-  readonly url: string
-  readonly credential: string
-  readonly clientId: string
-  readonly surfaceKind: "web" | "desktop"
-  readonly abort: AbortSignal
-}) {
-  if (options.abort.aborted) {
-    throw abortError(options.abort)
-  }
-  const socket = new WebSocket(options.url)
-  const pending = new Map<
-    string,
-    {
-      readonly resolve: (value: Record<string, unknown>) => void
-      readonly reject: (reason: Error) => void
-    }
-  >()
-  let closedReason: Error | undefined
-  let resolveOpen: (() => void) | undefined
-  let rejectOpen: ((reason: Error) => void) | undefined
-  const opened = new Promise<void>((resolve, reject) => {
-    resolveOpen = resolve
-    rejectOpen = reject
-  })
-  let resolveChallenge: ((nonce: string) => void) | undefined
-  let rejectChallenge: ((reason: Error) => void) | undefined
-  const challenge = new Promise<string>((resolve, reject) => {
-    resolveChallenge = resolve
-    rejectChallenge = reject
-  })
-  const fail = (reason: Error) => {
-    if (closedReason) return
-    closedReason = reason
-    options.abort.removeEventListener("abort", onAbort)
-    rejectOpen?.(reason)
-    rejectOpen = undefined
-    resolveOpen = undefined
-    rejectChallenge?.(reason)
-    rejectChallenge = undefined
-    resolveChallenge = undefined
-    for (const waiter of pending.values()) {
-      waiter.reject(reason)
-    }
-    pending.clear()
-    if (
-      socket.readyState === WebSocket.CONNECTING ||
-      socket.readyState === WebSocket.OPEN
-    ) {
-      socket.close()
-    }
-  }
-  const onAbort = () => fail(abortError(options.abort))
-  options.abort.addEventListener("abort", onAbort, { once: true })
-
-  socket.addEventListener(
-    "open",
-    () => {
-      resolveOpen?.()
-      resolveOpen = undefined
-      rejectOpen = undefined
-    },
-    { once: true },
-  )
-  socket.addEventListener("error", () => {
-    fail(new Error(`${options.clientId}: socket error`))
-  })
-  socket.addEventListener("close", (event) => {
-    fail(
-      new Error(
-        `${options.clientId}: socket closed (${event.code}${event.reason ? `: ${event.reason}` : ""})`,
-      ),
-    )
-  })
-  socket.addEventListener("message", (event) => {
-    const frame = JSON.parse(String(event.data)) as Record<string, unknown>
-    if (frame.type === "event" && frame.event === "session.challenge") {
-      const payload = frame.payload as { readonly nonce?: string } | undefined
-      if (payload?.nonce) {
-        resolveChallenge?.(payload.nonce)
-        resolveChallenge = undefined
-        rejectChallenge = undefined
-      }
-      return
-    }
-    if (frame.type === "res" && typeof frame.id === "string") {
-      const waiter = pending.get(frame.id)
-      if (!waiter) return
-      pending.delete(frame.id)
-      if (frame.ok === true) {
-        waiter.resolve((frame.payload as Record<string, unknown>) ?? {})
-      } else {
-        const error = frame.error as { readonly code?: string } | undefined
-        waiter.reject(
-          new Error(
-            `${options.clientId}: gateway refused ${frame.id}: ${error?.code ?? "unknown"}`,
-          ),
-        )
-      }
-    }
-  })
-
-  await opened
-  let nextId = 1
-  const request = (method: string, params: Record<string, unknown>) => {
-    if (closedReason) return Promise.reject(closedReason)
-    if (options.abort.aborted) return Promise.reject(abortError(options.abort))
-    const id = `r-${nextId++}`
-    return new Promise<Record<string, unknown>>((resolve, reject) => {
-      pending.set(id, { resolve, reject })
-      socket.send(JSON.stringify({ type: "req", id, method, params }))
-    })
-  }
-  const nonce = await challenge
-  const ready = await request("session.authenticate", {
-    minVersion: 1,
-    maxVersion: 1,
-    nonce,
-    credential: options.credential,
-    client: { id: options.clientId },
-    surface: { kind: options.surfaceKind, instance: `eval-${options.clientId}` },
-  })
-  return {
-    principalId: String(ready.principalId ?? ""),
-    request,
-    close: () => fail(new Error(`${options.clientId}: closed by caller`)),
-  }
 }
 
 export default story(
@@ -409,7 +275,7 @@ rl.on("line", (line) => {
         "restarted box service to answer /health",
       )
 
-      const rows = (call("remote.list").items ?? []) as readonly RemoteRow[]
+      const rows = (call("remoteGateways.list").items ?? []) as readonly RemoteRow[]
       assert.equal(rows.length, 1)
       const boxGatewayId = rows[0].gatewayId
       const laptopPanelToken = readFileSync(
@@ -417,7 +283,7 @@ rl.on("line", (line) => {
         "utf8",
       ).trim()
       const laptopSession = await openSocket({
-        url: `ws://127.0.0.1:${port}/session`,
+        url: `ws://127.0.0.1:${port}/connection`,
         credential: laptopPanelToken,
         clientId: "nessa-desktop",
         surfaceKind: "desktop",
@@ -426,12 +292,18 @@ rl.on("line", (line) => {
       let desktopCredential: unknown
       try {
         desktopCredential = (
-          await laptopSession.request("remote.credential", { id: rows[0].id })
+          await laptopSession.request("remoteGateways.getCredential", {
+            remoteGatewayId: rows[0].remoteGatewayId,
+          })
         ).credential
       } finally {
         laptopSession.close()
       }
-      assert.equal(typeof desktopCredential, "string", "remote.credential returns secret")
+      assert.equal(
+        typeof desktopCredential,
+        "string",
+        "remoteGateways.getCredential returns secret",
+      )
 
       const opener = processes.spawn({
         command: nessa,
@@ -471,7 +343,7 @@ rl.on("line", (line) => {
         )
 
         const boxSession = await openSocket({
-          url: `ws://${openUrl.host}/session`,
+          url: `ws://${openUrl.host}/connection`,
           credential: desktopCredential as string,
           clientId: "nessa-desktop-remote",
           surfaceKind: "desktop",
@@ -536,9 +408,9 @@ rl.on("line", (line) => {
 
           const browserChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
-                .conversations as readonly {
-                readonly conversationId: string
+              const listed = (await boxSession.request("sessions.list", {}))
+                .items as readonly {
+                readonly sessionId: string
                 readonly title?: string | null
                 readonly preview?: string | null
               }[]
@@ -547,7 +419,7 @@ rl.on("line", (line) => {
                   (each) =>
                     (each.title ?? "").includes(browserPrompt) ||
                     (each.preview ?? "").includes(browserPrompt),
-                )?.conversationId ?? null
+                )?.sessionId ?? null
               )
             },
             (id) => id !== null,
@@ -643,19 +515,19 @@ rl.on("line", (line) => {
 
           const desktopChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
-                .conversations as readonly {
-                readonly conversationId: string
+              const listed = (await boxSession.request("sessions.list", {}))
+                .items as readonly {
+                readonly sessionId: string
                 readonly title?: string | null
                 readonly preview?: string | null
               }[]
               return (
                 listed.find(
                   (each) =>
-                    each.conversationId !== browserChatId &&
+                    each.sessionId !== browserChatId &&
                     ((each.title ?? "").includes(desktopPrompt) ||
                       (each.preview ?? "").includes(desktopPrompt)),
-                )?.conversationId ?? null
+                )?.sessionId ?? null
               )
             },
             (id) => id !== null,
@@ -671,11 +543,11 @@ rl.on("line", (line) => {
             "host open browser to list chat started in desktop app",
           )
 
-          const listedCredentials = (await boxSession.request("credential.list", {}))
-            .credentials as readonly {
+          const listedCredentials = (await boxSession.request("credentials.list", {}))
+            .items as readonly {
             readonly id: string
             readonly principalId: string
-            readonly revokedAt: number | null
+            readonly revokedAtSeconds: number | null
           }[]
           assert.equal(
             listedCredentials.some((entry) =>
@@ -685,7 +557,8 @@ rl.on("line", (line) => {
             "re-adding the host leaves no separate host-client principal",
           )
           const liveHostCredentials = listedCredentials.filter(
-            (entry) => entry.id.startsWith("host-client:") && entry.revokedAt === null,
+            (entry) =>
+              entry.id.startsWith("host-client:") && entry.revokedAtSeconds === null,
           )
           assert.equal(
             liveHostCredentials.length,

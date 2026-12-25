@@ -6,7 +6,8 @@ import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
-import type { AwsSetupView } from "@nessa/client"
+import type { AwsSetupView } from "@nessa/client/internal"
+import type { IntroducedPhone } from "../model/introduced-phones"
 import type { AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import type { DevicesGateway, DevicesRead } from "../adapters/devices-gateway"
 import { DevicesProvider } from "./devices-context"
@@ -56,7 +57,10 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
     cloud: async () => ({ ok: true, value: "connected" }),
     linked: async () => ({
       ok: true,
-      value: [{ credentialId: "c1", issuedAt: 1_700_000_000, fullAccess: true }],
+      value: [
+        { credentialId: "c1", issuedAt: 1_700_000_000, access: "full" },
+        { credentialId: "c2", issuedAt: 1_700_000_000, access: "outdated" },
+      ],
     }),
     introduced: async () => ({ ok: true, value: [] }),
     allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
@@ -121,6 +125,9 @@ it("lists the hub, the cloud and the linked phone, and no other computer", async
     host.querySelector("[data-devices-cloud]")?.getAttribute("data-devices-cloud"),
   ).toBe("connected")
   expect(host.querySelector('[data-devices-linked="c1"]')).not.toBeNull()
+  expect(host.querySelector('[data-devices-linked="c2"]')?.textContent).toContain(
+    "Set it up again",
+  )
   await act(async () => root.unmount())
   // Nothing keeps reading once the page is gone.
   expect(vi.getTimerCount()).toBe(0)
@@ -142,7 +149,7 @@ it("shows every device in one list, each saying what it is, and one Add device",
             ? "phone"
             : tile.getAttribute("data-devices-action"),
       ),
-  ).toEqual(["cloud", "phone"])
+  ).toEqual(["cloud", "phone", "phone"])
   expect(text(host, "[data-devices-cloud] .devices-tile-body .devices-muted")).toBe(
     "Cloud VMs",
   )
@@ -320,6 +327,55 @@ it("reads again every poll while open", async () => {
   expect(calls.filter((call) => call === "list")).toHaveLength(1)
   await act(async () => vi.advanceTimersByTime(5_000))
   expect(calls.filter((call) => call === "list")).toHaveLength(2)
+  await act(async () => root.unmount())
+})
+
+const phone: IntroducedPhone = {
+  invitationId: "i",
+  deviceKey: "k",
+  deviceName: "Mira’s iPhone",
+  platform: "iPhone",
+  fingerprint: "f",
+  shortFingerprint: "f",
+  requestedAtMs: 1,
+  expiresAtMs: 2_000_000,
+}
+
+it("keeps what a later read and a push said when an earlier read answers last", async () => {
+  type Answered = Awaited<ReturnType<DevicesGateway["introduced"]>>
+  const answers: ((read: Answered) => void)[] = []
+  let push: (phones: readonly IntroducedPhone[]) => void = () => {}
+  const { gateway } = fakeGateway({
+    introduced: () => new Promise((resolve) => answers.push(resolve)),
+    onWaiting: (listener) => {
+      push = listener
+      return () => {}
+    },
+  })
+  const { host, root } = await mount(gateway)
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => answers[1]?.({ ok: true, value: [] }))
+  await act(async () => answers[0]?.({ ok: true, value: [phone] }))
+  expect(host.textContent).not.toContain("Mira’s iPhone")
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => push([]))
+  await act(async () => answers[2]?.({ ok: true, value: [phone] }))
+  expect(host.textContent).not.toContain("Mira’s iPhone")
+  await act(async () => push([phone]))
+  expect(host.textContent).toContain("Mira’s iPhone")
+  await act(async () => root.unmount())
+})
+
+it("takes its own first read over the waiting phones it was handed on opening", async () => {
+  const { gateway } = fakeGateway({
+    introduced: async () => ({ ok: true, value: [phone] }),
+    onWaiting: (listener) => {
+      listener([])
+      return () => {}
+    },
+  })
+  const { host, root } = await mount(gateway)
+  expect(host.textContent).toContain("Mira’s iPhone")
   await act(async () => root.unmount())
 })
 

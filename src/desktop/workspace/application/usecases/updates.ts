@@ -1,4 +1,4 @@
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 /**
  * What the source says: the index, its updates, and the conversations

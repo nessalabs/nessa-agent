@@ -1,4 +1,4 @@
-import type { ConversationEarlier, ConversationMessage } from "@nessa/client"
+import type { SessionEarlier, SessionMessage } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { view } from "./fake-gateway"
 import {
@@ -20,9 +20,9 @@ const turn = (
   id: string,
   place: number,
   texts: readonly string[],
-  change: Partial<ConversationMessage> = {},
-): ConversationMessage => ({
-  executionId: id,
+  change: Partial<SessionMessage> = {},
+): SessionMessage => ({
+  turnId: id,
   turn: place,
   userText: `asked ${id}`,
   attachments: [],
@@ -38,11 +38,8 @@ const turn = (
   ...change,
 })
 
-const page = (
-  messages: readonly ConversationMessage[],
-  more: boolean,
-): ConversationEarlier => ({
-  conversationId,
+const page = (messages: readonly SessionMessage[], more: boolean): SessionEarlier => ({
+  sessionId: conversationId,
   messages: [...messages],
   tools: [],
   handoffs: [],
@@ -50,9 +47,9 @@ const page = (
   truncated: false,
 })
 
-const said = (messages: readonly ConversationMessage[]) =>
+const said = (messages: readonly SessionMessage[]) =>
   messages.map((message) => [
-    message.executionId,
+    message.turnId,
     message.userText,
     message.parts.map((part) => part.text),
   ])
@@ -113,7 +110,7 @@ describe("earlier turns", () => {
       shown,
     )!
     const whole = withEarlier(shown, all)
-    expect(whole.messages.map((message) => message.executionId)).toEqual([
+    expect(whole.messages.map((message) => message.turnId)).toEqual([
       "a",
       "b",
       "c",
@@ -206,7 +203,7 @@ describe("earlier turns", () => {
   it("keeps each held turn's plan on its own message, from a page or the frame before", () => {
     const plan = (executionId: string) => ({
       version: `${executionId}/1`,
-      executionId,
+      turnId: executionId,
       steps: [{ text: `plan of ${executionId}`, status: "done" as const }],
       running: false,
     })
@@ -228,7 +225,7 @@ describe("earlier turns", () => {
     )!
     const held = absorbed(read, previous, next)
     const shown = withEarlier(next, held).messages
-    expect(shown.map((each) => [each.executionId, each.plan?.version])).toEqual([
+    expect(shown.map((each) => [each.turnId, each.plan?.version])).toEqual([
       ["b", "b/1"],
       ["c", undefined],
       ["e", "e/1"],
@@ -240,11 +237,11 @@ describe("earlier turns", () => {
   it("takes a split turn's plan from the piece the view lists, so a plan the agent cleared stays cleared", () => {
     const plan = (version: string) => ({
       version,
-      executionId: "e",
+      turnId: "e",
       steps: [{ text: "plan of e", status: "in_progress" as const }],
       running: true,
     })
-    const piece = (extra: Partial<ConversationMessage> = {}) =>
+    const piece = (extra: Partial<SessionMessage> = {}) =>
       turn("e", 4, ["tail"], { userText: "", startsAt: { part: 1, byte: 0 }, ...extra })
     const planned = view(conversationId, {
       earlier: true,
@@ -257,7 +254,7 @@ describe("earlier turns", () => {
       startOf(piece()),
     )!
     const planOf = (shown: ReturnType<typeof withEarlier>) =>
-      shown.messages.find((each) => each.executionId === "e")?.plan?.version
+      shown.messages.find((each) => each.turnId === "e")?.plan?.version
     expect(planOf(withEarlier(planned, held))).toBe("e/1")
     expect(
       planOf(
@@ -280,7 +277,7 @@ describe("earlier turns", () => {
   it("lets a held turn whose plan changed replace the one it held", () => {
     const plan = {
       version: "b/1",
-      executionId: "b",
+      turnId: "b",
       steps: [{ text: "x", status: "done" as const }],
       running: false,
     }
@@ -323,7 +320,7 @@ describe("earlier turns", () => {
     })
     const next = view(conversationId, { earlier: true, messages: [from(4, "EFGHIJ")] })
     const asked = nextRead(withEarlier(previous, noTurns), [1])
-    expect(asked?.end).toEqual({ executionId: "b", at: { part: 0, byte: 2 } })
+    expect(asked?.end).toEqual({ turnId: "b", at: { part: 0, byte: 2 } })
     const held = absorbed(noTurns, previous, next)
     expect(said(withEarlier(next, held).messages)).toEqual([["b", "", ["CDEFGHIJ"]]])
     const read = withPage(held, page([turn("b", 1, ["AB"])], false), next, asked?.end)
@@ -494,7 +491,7 @@ describe("earlier turns", () => {
     const before = withEarlier(shown, noTurns)
     expect(before.unread.heads).toEqual([0])
     const read = nextRead(before, [0])
-    expect(read).toEqual({ place: 0, before: { executionId: "a" } })
+    expect(read).toEqual({ place: 0, before: { turnId: "a" } })
     const held = withPage(
       noTurns,
       { ...page([], false), handoffs: [fork] },
@@ -530,7 +527,7 @@ describe("earlier turns", () => {
 
   it("reads again a turn whose tool rows the frame before had to cut", () => {
     const tool = {
-      executionId: "b",
+      turnId: "b",
       toolId: "t",
       title: "run",
       kind: "execute" as const,
@@ -552,7 +549,7 @@ describe("earlier turns", () => {
 
   it("reads again a turn whose subagent steps the frame before had to cut", () => {
     const tool = {
-      executionId: "b",
+      turnId: "b",
       toolId: "t",
       title: "Agent",
       kind: "other" as const,
@@ -621,7 +618,7 @@ describe("earlier turns", () => {
 
   it("lets go of a held head when the frame that showed the rest had to cut its rows", () => {
     const tool = {
-      executionId: "b",
+      turnId: "b",
       toolId: "t",
       title: "run",
       kind: "execute" as const,
@@ -679,7 +676,7 @@ describe("earlier turns", () => {
 
   it("keeps the read start of a one-message running view with tools across absorbed(held, sameView, sameView)", () => {
     const tool = (toolId: string) => ({
-      executionId: "b",
+      turnId: "b",
       toolId,
       title: `run ${toolId}`,
       kind: "execute" as const,
@@ -694,8 +691,8 @@ describe("earlier turns", () => {
       toolId,
       noticeId: "",
     })
-    const piece: ConversationMessage = {
-      executionId: "b",
+    const piece: SessionMessage = {
+      turnId: "b",
       turn: 5,
       userText: "",
       attachments: [],
@@ -715,8 +712,8 @@ describe("earlier turns", () => {
       before: startOf(piece),
       end: startOf(piece),
     })
-    const headMessage: ConversationMessage = {
-      executionId: "b",
+    const headMessage: SessionMessage = {
+      turnId: "b",
       turn: 5,
       userText: "asked b",
       attachments: [],

@@ -64,7 +64,7 @@ flowchart TD
   cedar --> chatRead[Read one conversation]
   cedar --> chatWrite[Comment or drive]
   cedar --> folder[Folder read, write, or exec]
-  cedar --> live[Grant subscribe and conversation.subscribe]
+  cedar --> live[Grant subscribe and sessions.followView]
   cedar --> http[Signed webhook POST]
   lan[LAN announcement of a paired gateway] -.-> gateway
 ```
@@ -96,12 +96,12 @@ Policy bundles, each the decider for its question:
 
 | Question | Bundle |
 | --- | --- |
-| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `conversation.read` and `environment.serve`) |
-| What the owner may do with a conversation | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar` |
-| What a paired reader may do | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar` |
-| Who may share | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar` |
-| Which tools a turn may call | `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/tools.cedar` |
-| Who may edit a remembered permission rule | `crates/nessa-conversation/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
+| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `sessions.history`, `artifacts.read` and `environment.serve`) |
+| What the owner may do with a conversation | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar` |
+| What a paired reader may do | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar` |
+| Who may share | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar` |
+| Which tools a turn may call | `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/tools.cedar` |
+| Who may edit a remembered permission rule | `crates/nessa-conversation-stores/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
 
 In `ownership.cedar` the principal is a person on one of their own surfaces, and
 knowing an id grants nothing. The `owner` of a conversation, a catalogue, a
@@ -130,7 +130,7 @@ names. `hold.peer` is unchanged.
 policy)`, in `share_grants`, journaled in `share_grant_changes`. The role is
 Read, Comment, or Drive. Drive carries a tool policy.
 `policy_revision` is the journal sequence of the last role or policy change.
-`conversation.share`, `.unshare`, and `.shares` are the owner's, admitted
+`grants.set`, `.unshare`, and `.shares` are the owner's, admitted
 through `shares.cedar`.
 
 [#787](https://github.com/nessalabs/nessa-agent/issues/787) stored the role
@@ -144,7 +144,7 @@ change of policy applies to the next turn.
 ### Peer gateways and environment peers (#705, #706)
 
 [Peer gateways](auth/peer-gateways.md) enroll a gateway principal with
-`conversation.read` only. The owner then shares conversations one id at a
+`sessions.history` and `artifacts.read` only. The owner then shares conversations one id at a
 time. A peer gets no catalogue-wide change notices, because they would cover
 the owner's whole catalogue. The peer polls.
 
@@ -221,15 +221,15 @@ policy engine, a new crate, or a grant-by-list.
 | Tool policy | Stays as a constraint on a grant that has `drive`. |
 | `policy_revision` | Stays, under the name grant epoch. |
 | `paired.peer_gateway` | Not in this build's Cedar policies. `grant.comment` and `grant.drive` require the capability. A gateway principal is admitted by that capability. Startup does not delete the id out of an older conversation file. An older grant store is refused whole. That refusal does not open or delete the conversation file. |
-| A stored Drive role that a peer cannot use | `conversation.share` asks those permits before it writes. A denial writes nothing and returns the policy ids. The use case does not match a gateway principal on its own. The same permits deny a hand-built row at admission. |
+| A stored Drive role that a peer cannot use | `grants.set` asks those permits before it writes. A denial writes nothing and returns the policy ids. The use case does not match a gateway principal on its own. The same permits deny a hand-built row at admission. |
 | `share_grants` key `(receiver_id, conversation_id)` | This build writes `(subject_kind, subject_id, resource_kind, resource_id)`. A paired device or gateway uses subject kind `receiver` and its receiver id, so two devices of one owner stay two rows. An integration or a later agent uses subject kind `principal`. One integration principal has one active webhook registration. The same-person link is not the subject. The directory slice does not change the key. A directory resource is minted once per `(environment, canonical path)`, and later subject grants on that same directory reuse it; there is no marker file. The grant store is its own file. A grant store at any other version is refused and not rewritten. Old `share_grants` rows left in the conversation file are not read and are not migrated. Refusing or deleting the grant store leaves conversations, deletions, and summaries in place. |
-| Credential `conversation.read`, `conversation.write`, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
+| Credential `sessions.history`, `artifacts.read`, the permissions of a person's own work, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
 | `grants.json` on the environment | Stays on that machine, so the gateway cannot widen it. The same capability and constraint words. `domain::unwritten` stays the default facts (an absent ssh entry is the host's own set; an absent dialed gateway is empty). |
 | Gateway `denyPrograms` / `allowPrograms` | Stay the host's own program list in `commands.cedar`. A grant's command rules are a further constraint, deny wins. |
 | Remembered permission rules | Stay the owner's. `rules.cedar` already refuses a grant. |
 | `#797` targets | Stay a caller contract. |
 | `#811` owner phone | Left to that issue. Pairing classes are unchanged here. |
-| `PeerPoller` timer for an Active peer | Deleted. Grant add, revoke, and epoch changes arrive on a grant subscription, paged inside the 64 KiB frame bound. Chat views arrive on `conversation.subscribe`. The record copy stays `conversation.recordsHead` and `recordsPage`, woken by a record-hint frame on that subscription. |
+| `PeerPoller` timer for an Active peer | Deleted. Grant add, revoke, and epoch changes arrive on `grants.follow`, [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md). Chat views arrive on `sessions.followView`. The record copy stays `sessions.getRecordsHead` and `recordsPage`, woken by the next view on that subscription. |
 | Grant by channel, folder-of-chats, or default sync | Already refused. Stays refused. |
 | A webhook-only access list | Not added. The webhook's share grant is the list. |
 | Nessa copies of Claude or Codex hooks | Not added. |
@@ -321,13 +321,13 @@ wins over allow. The pattern bound, the rule-count bound, and the encoded
 grant bound are rows in [limits](../limits.md), owned by the slice that
 adds them, beside the existing tool-policy bounds. The encoded grant,
 including its command rules, must fit in the 64 KiB product frame with
-the frame overhead. `conversation.share` refuses a grant past that cap
+the frame overhead. `grants.set` refuses a grant past that cap
 and writes nothing. The program match reuses the file-name rule already
 in `commands.cedar`.
 
 ## Same person
 
-At `pairing.create` the owner can say these two gateways are the same
+At `pairings.create` the owner can say these two gateways are the same
 person. That choice is an immutable field of the invitation. The
 `gateway:<key>` principal is not known until the peer key is claimed and
 activation runs, so the invitation stores no link row. A restart between
@@ -387,7 +387,7 @@ ordering is tested by
 The Devices gateway invitation uses explicit Human reauthentication for a true
 choice. It does not establish an Integration-to-Human relation. The ordinary
 panel connection keeps its credential; the person supplies an owner access token
-for a separate `/session` connection to that connection’s current gateway URL.
+for a separate `/connection` connection to that connection’s current gateway URL.
 No address is accepted beside the token. The authenticated gateway and organization
 must match the panel before an invitation command is sent. The registry remains
 the owner of Human eligibility; the view does not infer it from a role or label.
@@ -407,7 +407,7 @@ it cannot recover a lost code or change an invitation’s saved choice.
 | State / event | Ordered behavior | Evidence |
 | --- | --- | --- |
 | Choice before create | No invitation until explicit create; false uses panel, true asks Human sign-in | Desktop gateway pairing tests |
-| Sign-in fails or gateway/org differs | Pin the product endpoint including route/query, translating only `/browser/session` to `/session`; close a mismatched temporary client before any invitation command | Scoped pairing adapter tests |
+| Sign-in fails or gateway/org differs | Pin the product endpoint including route/query, translating only `/browser/session` to `/connection`; close a mismatched temporary client before any invitation command | Scoped pairing adapter tests |
 | Panel reconnects while its identity is read | Pin its endpoint first; refuse a changed endpoint before sending owner evidence | Scoped pairing adapter tests |
 | Sign-in completes after page closes | Close late client before any command | Scoped pairing adapter tests |
 | Abort while primary/identity/setup is pending | Reject the scope promptly without closing shared panel work; close a late owned client before exposing commands | Scoped pairing adapter tests |
@@ -416,7 +416,7 @@ it cannot recover a lost code or change an invitation’s saved choice.
 | Refresh / reopen | Resume owner invitations reauthenticates without asking the choice again; resume panel invitations uses the panel; both read saved choices | Gateway pairing browser check |
 | Claim / approve | Compare claimed key fingerprint, approve exact key; render canonical status and activationStopped | Gateway pairing adapter/browser tests |
 | Approval stops retryably / permanently | Keep the protocol discriminant; retryable offers another approval, permanent offers cancellation/new pairing and no retry. Polling the same invitation does not erase that result | Gateway pairing view/browser tests |
-| An operation answer is unavailable | Say unconfirmed and direct the person through the always-visible Back action to reopen Gateway and resume canonical invitations; no inferred delivery result or mutation replay | Gateway pairing view tests |
+| An operation answer is unavailable | Say unconfirmed and direct the person through the always-visible Back action to reopen Gateway and resume canonical invitations; no inferred delivery result. Only a read or a cancel is asked again by itself, when the connection drops with it in flight and comes back while the page is open | Gateway pairing view tests |
 | Fingerprint cannot be computed | Say it is unavailable and withhold approval; never substitute a key | Gateway pairing view tests |
 | Active with owed link | Discard the consumed code, offer activation retry and do not claim committed person attribution | Existing canonical link failure probes plus desktop status test |
 | Terminal learned by polling or an approval reply | Retire old scope, discard code and activation notice, stop polling; retain cleanupPending without claiming cleanup completed | Gateway pairing view tests |
@@ -461,113 +461,56 @@ registry's records and replies, not a second identity or admission machine.
 
 ## Live follow
 
-[#851](https://github.com/nessalabs/nessa-agent/issues/851) already follows
-one conversation with `conversation.subscribe`. The frame's cursor is
-`{incarnation, position}`. `after` resumes from the last view the client
-applied. A new incarnation replaces the view. `cursor_ahead` is refused.
-A lagging subscriber resumes from `lastDelivered`
-([record subscriptions](record-subscriptions.md)). A paired session is
-admitted on `conversation.read` by `admit_paired_follow`, and the
-conversation is the share check.
+A chat on screen is followed with `sessions.followView`
+([its page](../state/services/gateway/follow-view.md)). Each view is whole, so there is no
+place to go on from: a follower that comes back is told the current view, and one that was
+too slow is told to follow again. A paired session may follow a chat it may read, asked at
+every read.
 
-The live-follow slice opens two subscriptions on the grantor, both on the
-subscription machinery #851 already uses. Resume with `after`, replacement
-on a new incarnation, `cursor_ahead` refused, `lagging` resumed from
-`lastDelivered`. A chat subscription keeps the view cursor
-`{incarnation, position}` from #851. The grant subscription's position is
-an opaque counter for this receiver only. It advances when that receiver's
-grants change, in the same write as the grant. A removal is a tombstone
-in that log. The subscription task reads the log and does not invent a
-position. It is not an owner catalogue revision, so a gap from the
-owner's other work does not appear in it.
+The live-follow slice opens a follow of this receiver's grants and a follow of each open
+chat.
 
-- **Grants.** A grant subscription for this receiver. Each frame is a
-  prefix of that receiver's grants in cursor order: a grant added, a grant
-  revoked, or a grant epoch changed. It is not a catalogue watch. Such a
-  watch would fire on the owner's whole catalogue, which a peer must not
-  see. This stream names only the receiver's own grants, so
-  the timing of ungranted work stays on the grantor. A frame that would
-  pass the 64 KiB product-frame bound is cut on a grant boundary and
-  marked `complete: false`. The decision is that an incomplete frame does
-  not advance the stream cursor. `after` stays the last complete snapshot
-  the follower applied. The frame names the last grant in its prefix as
-  `page`. The first incomplete frame mints `snapshotId`. The follower
-  sends that `page` and `snapshotId` with the same `after` to receive
-  the next prefix of that pinned snapshot. A grant change during paging
-  is the next snapshot. The stream cursor advances when a
-  frame is `complete: true`. That advance names every staged page of the
-  snapshot as the replica and stores `after` in the same write. It does
-  not insert the grant bodies again. An incomplete prefix is one staging
-  page of at most 64 KiB and is not the replica. The follower does not
-  hold the snapshot in process memory. The log keeps `grant.log_retained` records per receiver,
-  1024, a row the subscription slice adds to [limits](../limits.md). A
-  cursor older than the oldest retained position takes a full snapshot.
-  A grant left out of an incomplete prefix stays
-  ahead of the stream cursor and is sent before that advance. The follower
-  does not walk the owner's catalogue. The
-subscription is not ended `too_large` because the set did not fit. Every
-stored grant already fits in one frame with the frame overhead, so one
-directory grant does not end this subscription either.
-- **Chats.** `conversation.subscribe` for each shared chat the follower has
-  opened and chosen to follow, up to the connection's conversation cap. A
-  refused chat subscribe withdraws that local replica.
+- **Grants.** `grants.follow` tells this receiver's own grants: what is held
+  now, then each one given, changed or taken away. It is not a catalogue
+  watch, which would tell a peer when the owner's other work moves. The place
+  it goes on from, its fresh starts and its bounds are [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md). The log keeps
+  `grant.log_retained` records per receiver, 1024 ([limits](../limits.md)).
+- **Chats.** `sessions.followView` for each shared chat the follower has
+  opened and chosen to follow. A chat that is refused withdraws that local replica.
 
-`socket.conversation_subscriptions` is 8
-([limits](../limits.md)). A ninth `conversation.subscribe` on one socket
-is refused `subscription_capacity`. The grant subscription is not a
-conversation target, and it does not take a catalogue list slot
-(`listTargets` stays the two catalogue lists, which a peer does not
-subscribe to). The slice adds one grant target per connection beside the
-eight and does not raise the conversation cap. A second grant subscription
-on that socket is refused `subscription_capacity`.
+A connection has room for `socket.follows` follows ([limits](../limits.md)), the follow of
+grants among them. One more is refused with `follow_limit_reached` and closes nothing.
 
-Peer gateways store the follow rule with `peer.follow` (default none, local only).
-The poller replicates the intersection into the retained cache. Replacing
-the poller with grant and chat subscriptions is the subscribe-follow slice.
-The follow rule may name more than eight chats. The live set on that
-connection is still eight. Before the follower subscribes another chat, it
-unsubscribes one it already opened. The chat it lets go is the least
-recently opened, by its own explicit open rather than by a frame. That
-unsubscribe is the follower's request. The server closes only the
-subscription the follower named. A raw ninth `conversation.subscribe` is
-refused `subscription_capacity` and closes nothing. The local replica of
-a chat the follower closed stays. It receives no frames until it is opened
-again, and then `conversation.subscribe` resumes with `after` from the
-cursor last applied. There is no second connection and no poller for the
-chat that was let go. A grant change still arrives while eight chats are
-live.
+Peer gateways store the follow rule with `peerGateways.setCopied` (default none, local only).
+The follow rule may name more chats than the follower keeps open. How many that is, and
+which one it lets go, is the follower's own choice: the least recently opened, by its own
+explicit open rather than by a frame. The local replica of a chat it let go stays. It
+receives no frames until it is opened again, and is then told its newest view. There is no
+second connection and no poller for the chat that was let go.
 
-`conversation.subscribe` is a bounded view, the same shape as
-`conversation.read`. It is not a record stream.
+`sessions.followView` is a bounded view, the same shape as
+`sessions.get`. It is not a record stream.
 [Record subscriptions](record-subscriptions.md) keep the checkpoint copy
-on `conversation.recordsHead` and `recordsPage`, and say the view is not
+on `sessions.getRecordsHead` and `recordsPage`, and say the view is not
 that copy. The local replica is the retained peer cache, which slice 2
 reads. Deleting the poller timer does not delete the copy.
 
-The server-side record watch stays inside the grantor's subscription
-task. Row S9 sends no view frame when the bounded view is unchanged,
+The server-side record watch stays inside the grantor's follow.
+No view is told when the bounded view is unchanged,
 including a commit that touches only history the view omits
 ([record subscriptions](record-subscriptions.md)). That watch is not a
 signal on the follower's socket.
 
-When the reread observes any reset-relevant field of the committed head
-moved, the task sends a record-hint frame on that `conversation.subscribe`:
-the subscription id, every field of the scope `recordsHead` returns
-(receiver, origin, stream, incarnation, schema, accessEpoch), and the head
-position. The hint changes when any of those fields changes. It sends the
-hint whether or not a view frame is also sent. The hint is the wake. The
-follower calls `recordsHead` and then `recordsPage` from the cursor the
-cache last applied only when every scope field matches and the position is
-ahead, and writes those records into the cache. A view frame is not the
-wake.
-Opening or reconnecting the chat always sends the current record-head
-hint, the same fields. `after` on that subscribe is the view cursor. It is
-not the record-cache cursor. The grantor does not read the cache cursor.
-The follower compares every field of the hint with the scope and position
-on its cache cursor. Same scope is every scope field equal and a position
-that is ahead. Any other difference is reset-required, including a schema
-or access-epoch change that leaves incarnation and position unchanged, and
-including a head behind the downloaded cursor
+The next view is the wake. When one comes, and when the chat is opened or
+followed again, the follower calls `recordsHead`. It compares every field of
+the scope that returns (receiver, origin, stream, incarnation, schema,
+accessEpoch) and the head position with what its cache cursor stores. Same
+scope is every scope field equal and a position that is ahead: it calls
+`recordsPage` from the cursor the cache last applied and writes those records
+into the cache. The grantor does not read the cache cursor. Any other
+difference is reset-required, including a schema or access-epoch change that
+leaves incarnation and position unchanged, and including a head behind the
+downloaded cursor
 ([authorized record reads](authorized-record-reads.md) R11). The follower
 retains the old checkpoint and does not page it. The conversation view may still be replaced. The record cache is not,
 until an explicit later open starts the new scope at its initial
@@ -580,26 +523,25 @@ one write publishes those staged records as the cache and sets the cursor
 to that head. Records after it follow the same-scope page path. The old
 checkpoint stays visible until that write. Restart does not approve the
 reset, does not replace the head, and does not publish a partial staging.
-A crash after the record commit and before the live hint is recovered by
+A crash after the record commit and before the next view is recovered by
 that open.
 
 A grant frame that adds a chat the follower has chosen to follow starts
 the first copy. The walk is not `catalogueHead` and not
-`peer.poll_interval`. A chat let go past the eight-cap keeps its cursor
+`peer.poll_interval`. A chat the follower let go keeps its cursor
 and is not walked until it is opened again. After a disconnect the
-follower resumes the subscriptions and the record cursor from what it
-last applied.
+follower follows again and goes on from the record cursor it last applied.
 
 The `PeerPoller` timer goes away for an Active peer. `peer.poll_interval`
 no longer wakes a `catalogueHead`. The record copy above is the walk, and
-the record-hint frame wakes it. After a disconnect the follower opens a
-new pinned session and resumes both subscriptions from the cursors it
-last applied, the same way the sync engine resumes a pass.
+the next view wakes it. After a disconnect the follower opens a new pinned
+session and follows the grants from the place it last applied and each chat
+from its current view.
 
 Two waits are not that timer:
 
 - **Before the peer is Active.** An enrollment that is still pending has
-  no session and no grant stream. The status dial already used to finish
+  no session and no follow of grants. The status dial already used to finish
   pairing runs until the enrollment is Active or Revoked. It stops once the
   subscriptions can open.
 - **A connect that fails.** The follower waits on the existing connect
@@ -620,21 +562,21 @@ Delivery states are the webhook outbox table in [Lifecycles](#lifecycles).
 This section does not add a delivery state.
 
 A webhook is an integration principal the owner issues with
-`credential.issue`. The registration stores an HTTPS URL and a 32-byte mac
-key. The credential holds `conversation.read`. It has no product socket and
+`credentials.issue`. The registration stores an HTTPS URL and a 32-byte mac
+key. The credential holds `sessions.history` and `artifacts.read`. It has no product socket and
 no receiver binding: a receiver binding is what pairing creates, and a
 session that presented one would be admitted as a paired reader.
 
-`conversation.share` is still the one share command. This slice teaches it a
+`grants.set` is still the one share command. This slice teaches it a
 second target, the integration credential, beside a paired receiver. The
 grant row is the same fact, subject kind `principal` and the
 conversation resource, with no receiver. The decision is one active
-registration per integration principal. `credential.issue` only adds a
+registration per integration principal. `credentials.issue` only adds a
 credential on that principal
 ([local registry](../../crates/nessa-auth/src/adapters/local/registry.rs)),
 so a second registration would POST to a URL the owner did not register
 for the first. While a registration is active and this request's read of
-its credential is still current, another `credential.issue` for that
+its credential is still current, another `credentials.issue` for that
 principal is refused and writes no credential and no registration.
 Current means not revoked, and `expires_at` is ahead of the read.
 Expiry is that comparison. Nothing is written at `expires_at`, and
@@ -683,7 +625,7 @@ and are not sent to another origin. A redirect to HTTPS is still not
 followed.
 
 The body is `Content-Type: application/json`. It is UTF-8 JSON with the
-keys `conversationId`, `incarnation`, `position`, and `record`, in that
+keys `sessionId`, `incarnation`, `position`, and `record`, in that
 order, and no insignificant whitespace. `record` is the committed record
 a read grant may see, the same bytes `recordsPage` returns for that
 checkpoint, not a conversation view. The MAC covers those exact body
@@ -780,17 +722,17 @@ epoch. Admitted work finishes, and the next command is refused.
   is not sent when that epoch no longer allows delivery.
 - When revoke commits before an attempt takes the permit, that attempt is
   not sent. Grant revoke and credential revoke share this rule.
-  `credential.revoke`, and a read that derives the credential expired,
+  `credentials.revoke`, and a read that derives the credential expired,
   take the same registration permit. They do not advance the grant epoch.
   Nothing runs at `expires_at`. The expiry reader is stored before the
-  stop: the owner when the owner called `credential.issue`, the delivery
+  stop: the owner when the owner called `credentials.issue`, the delivery
   attempt when that attempt read it, and restart when restart is the
   first reader. The stop copies that stored initiator. It does not
   substitute the owner. After the permit is free the registration stops.
   The record names the delivery id waited for when there was one. If the
   stop write does not commit, the stored initiator remains, and the live
   process retries the stop on the next read. It does not wait for a
-  queued delivery or for process exit. `credential.issue` is that read
+  queued delivery or for process exit. `credentials.issue` is that read
   when the registration is idle. A new registration is not written until
   the stop commits. While the credential read on an issue is still
   current, the issue is refused. Once a stopped registration has no
@@ -949,9 +891,9 @@ decision.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| G-share | absent | `conversation.share` | Cedar permits. A paired subject kind is `receiver`. An integration or a later agent uses subject kind `principal`. The capabilities match G8. The encoded grant fits in one 64 KiB frame with the frame overhead. | active | The owner | Insert the one row for that key, at the epoch of this commit. When the subject kind is `receiver`, this same write appends that receiver's grant-log record at the next position: the grant key, active, that epoch, and the capabilities and constraints of this commit. A later commit does not rewrite this record. A principal subject has no grant log. | Target the grant key, before absent, after active, cause share, initiator the owner |
-| G-deny | absent | `conversation.share` | Cedar denies | absent | The owner | Nothing | Refusal, cause Cedar denial, initiator the owner. No grant row |
-| G-same | active | `conversation.share` of the same capabilities and constraints | Cedar permits. The key matches the stored row. | active, same epoch | The owner | Nothing. The epoch stays. | None. There is no transition |
+| G-share | absent | `grants.set` | Cedar permits. A paired subject kind is `receiver`. An integration or a later agent uses subject kind `principal`. The capabilities match G8. The encoded grant fits in one 64 KiB frame with the frame overhead. | active | The owner | Insert the one row for that key, at the epoch of this commit. When the subject kind is `receiver`, this same write appends that receiver's grant-log record at the next position: the grant key, active, that epoch, and the capabilities and constraints of this commit. A later commit does not rewrite this record. A principal subject has no grant log. | Target the grant key, before absent, after active, cause share, initiator the owner |
+| G-deny | absent | `grants.set` | Cedar denies | absent | The owner | Nothing | Refusal, cause Cedar denial, initiator the owner. No grant row |
+| G-same | active | `grants.set` of the same capabilities and constraints | Cedar permits. The key matches the stored row. | active, same epoch | The owner | Nothing. The epoch stays. | None. There is no transition |
 | G-bump | active | Capabilities or constraints change | Cedar permits the new set. The set matches G8. The encoded grant still fits in one frame. | active, epoch incremented | The owner | The same row, epoch incremented by one. When the subject kind is `receiver`, this same write appends the grant-log record: the grant key, active, the new epoch, and the capabilities and constraints of this commit. A later commit does not rewrite this record. | Target the grant key, before epoch N, after epoch N+1, cause the change, initiator the owner |
 | G-bump-deny | active | Capabilities or constraints change | Cedar denies | active, same epoch | The owner | Nothing | Refusal, cause Cedar denial, initiator the owner. The row is unchanged |
 | G-caps | absent or active | Share or bump names a capability | The capability does not apply to that resource kind | The state unchanged | The owner | Nothing | Refusal, cause capability does not apply to that resource, initiator the owner |
@@ -961,9 +903,9 @@ decision.
 | G-inflight | active, or already absent | Work that already read an epoch finishes | The use stored that epoch at G-admit | The use's own terminal state. The grant row stays as the later grant commit left it. | The use that read the epoch | The use's own outcome. No second grant row | The use's own audit. The epoch on that record is the epoch it read |
 | G-link | phase Active, link absent | The grant-store write after Active | The invitation's choice is true. The principal is the `gateway:<key>` this activation stored. The choice was not asked again. The phase is Active, unexpired and unrevoked, with no committed removal receipt for this credential. | Link present. The grant subject stays the receiver. Admission reports the person only after this commit. | Activation, or G-link-retry | The link row only. No grant row is inserted or copied. | Target the gateway principal, before no link, after the person link, cause the same-person choice, initiator the owner |
 | G-link-retry | phase Active, choice true, link absent | The next successful write of the grant store, live or on restart | The invitation's choice is true. The phase is Active. No link row names this gateway principal. An expired or revoked credential, a `Revoked` phase, or a committed removal receipt does not insert a link. | link present. Admission reports the person only after this commit. The choice is not asked again. | The live process, or restart | The link row is inserted in this write. No grant row is written. | Target the gateway principal, before no link, after the person link, cause the same-person choice, initiator the owner. The live process or restart is the writer, not a new initiator. |
-| G-unlink | link present or initial insertion still owed | `credential.revoke`, credential expiry, or enrollment revoke | The evidence names the exact enrollment credential, and its removal has no committed receipt | That credential's link absent. Grant rows stay. A later credential does not inherit it. | The owner, or expiry | Only that credential's link is removed, if present; another credential's link stays. The removal receipt commits even if the initial insertion never did. The credential store commits first: credential revoke, or the phase `Revoked` for enrollment revoke. This removal commits next. A failure of that next write, while the process stays up, is G-unlink-retry. A crash between them is C-G-unlink. | Target the gateway principal, before that credential's person link or absent, after absent, cause credential revoked, expired, or enrollment revoked, initiator the owner or expiry |
+| G-unlink | link present or initial insertion still owed | `credentials.revoke`, credential expiry, or enrollment revoke | The evidence names the exact enrollment credential, and its removal has no committed receipt | That credential's link absent. Grant rows stay. A later credential does not inherit it. | The owner, or expiry | Only that credential's link is removed, if present; another credential's link stays. The removal receipt commits even if the initial insertion never did. The credential store commits first: credential revoke, or the phase `Revoked` for enrollment revoke. This removal commits next. A failure of that next write, while the process stays up, is G-unlink-retry. A crash between them is C-G-unlink. | Target the gateway principal, before that credential's person link or absent, after absent, cause credential revoked, expired, or enrollment revoked, initiator the owner or expiry |
 | G-unlink-retry | credential revoked or expired, or phase `Revoked`, and the removal receipt is still owed | The next successful write of the grant store, live or on restart | The evidence names that exact enrollment credential. A new enrollment of that gateway key is refused until this removal commits. | That credential's link absent. A later credential does not inherit it. | The live process, or restart | Only that credential's link is removed in this write, if present; its receipt commits in either case. No new link is written. P-active does not commit while the old removal remains owed. | Target the gateway principal, before that credential's person link or absent, after absent, cause credential revoked, expired, or enrollment revoked, initiator the owner or expiry. The live process or restart is the writer, not a new initiator. |
-| G-cred | active | `credential.revoke` or a read that derives expiry | The credential is the one that subject uses. Nothing runs at `expires_at`. This row does not stop the registration. | active, same epoch | The owner, or the reader that derived expiry | Nothing on the grant row | None on the grant row. W-observe records an expiry reader. W-cred or W-issue-expired records the stop and copies that initiator. |
+| G-cred | active | `credentials.revoke` or a read that derives expiry | The credential is the one that subject uses. Nothing runs at `expires_at`. This row does not stop the registration. | active, same epoch | The owner, or the reader that derived expiry | Nothing on the grant row | None on the grant row. W-observe records an expiry reader. W-cred or W-issue-expired records the stop and copies that initiator. |
 | G-current | grant store at this build's version | Process open | The grant store is this build's version | Open. The process serves that grant store. The conversation metadata file is a different store and is not rewritten by this open. | Startup | Nothing. Startup does not rewrite the grant store. | None |
 | G-refuse-old | grant store at another version | Process open | The version is not this build's, including the previous share shape | Refused. The process does not serve that grant store. Conversations, deletions, and summaries stay in the conversation metadata file. A conversation file at another version stays that file's existing refusal. | Startup | Nothing. Startup does not migrate, does not delete, and does not rewrite the grant store. The owner may copy the grant store aside and delete it. Startup does not delete the conversation metadata file. Old share rows in that file are not read. | Refusal, target the grant store, before the other version, after refused, cause grant store version, initiator startup |
 
@@ -1040,7 +982,7 @@ commit and the replay cursor stays.
 
 **Invariants.**
 
-1. **W1.** One active registration per integration principal. A second `credential.issue` while one is active and its credential is still current writes nothing. A second issue whose read finds that credential expired or revoked stops the registration and, after that stop commits, creates one new registration. Nothing runs at `expires_at`. Rows: W-issue, W-issue-refuse, W-issue-expired, W-reissue.
+1. **W1.** One active registration per integration principal. A second `credentials.issue` while one is active and its credential is still current writes nothing. A second issue whose read finds that credential expired or revoked stops the registration and, after that stop commits, creates one new registration. Nothing runs at `expires_at`. Rows: W-issue, W-issue-refuse, W-issue-expired, W-reissue.
 2. **W2.** One delivery id per checkpoint per registration. A checkpoint that already has a row keeps that id. Rows: W-queue, W-queue-exists.
 3. **W3.** One writer advances the replay cursor for a registration and conversation, in checkpoint order, only to the next contiguous checkpoint, in the same write as that row. Rows: W-queue, W-cursor-race.
 4. **W4.** Within one incarnation, the conversation source beats a cursor that is behind it. Below `webhook.outbox_pending`, the next read fills each missing checkpoint of that incarnation in order. At that ceiling the insert does not commit and the cursor stays. The fill does not skip a hole. A different incarnation is not a hole. Rows: W-queue, C-W-gap, W-incarnation, W-backlog.
@@ -1052,8 +994,8 @@ commit and the replay cursor stays.
 10. **W10.** `sent`, `timed out`, `not sent`, and `unknown` are terminal and are not admitted again. The first terminal record to commit wins. A `sending` row with the permit free and no held outcome is appended `unknown` by the live sender or by restart, and that delivery id is not posted again. Rows: W-sent, W-timeout, W-final, W-unknown, W-terminal-race, W-reconcile.
 11. **W11.** The sender does not follow redirects. A 3xx is `not sent`. The next admitted POST goes to the registered URL only. Rows: W-3xx.
 12. **W12.** The signature is HMAC-SHA256 of three length-prefixed fields, each a big-endian unsigned 64-bit length then that many bytes: ASCII decimal Unix milliseconds with no sign and no leading zeros except `0`, the delivery id's UTF-8, and the exact body bytes. The headers are `Nessa-Webhook-Timestamp`, `Nessa-Webhook-Id`, and `Nessa-Webhook-Signature` as `v1=` plus 64 lowercase hex characters. The receiver rebuilds those fields from the headers and the raw body. Rows: W-post.
-13. **W13.** The body is `Content-Type: application/json`. It is UTF-8 JSON with keys in order `conversationId`, `incarnation`, `position`, `record`, and no insignificant whitespace. `record` is the committed record a read grant may see, the same bytes `recordsPage` returns for that checkpoint. The MAC covers those exact bytes. This table does not define the record schema. Rows: W-post.
-14. **W14.** Credential revoke, or a read that derives expiry, takes the registration permit and does not bump the grant epoch. Nothing runs at `expires_at`. An expiry read stores its initiator before the stop. The stop copies that initiator. Restart as the first reader is stored as restart. After the permit is free the registration stops. If that stop write does not commit, the stored initiator remains, and the live process retries the stop. It does not wait for a queued delivery or for process exit. `credential.issue` is that read when no delivery is queued. The issue is refused only when the credential on that read is still current. A new registration is not written until the stop commits. A credential that is not current beats an active registration. Rows: W-observe, W-cred, W-cred-retry, W-issue-refuse, W-issue-expired, W-prec-issue, W-prec-initiator, W-refuse, C-W-observe, C-W-cred, G-cred.
+13. **W13.** The body is `Content-Type: application/json`. It is UTF-8 JSON with keys in order `sessionId`, `incarnation`, `position`, `record`, and no insignificant whitespace. `record` is the committed record a read grant may see, the same bytes `recordsPage` returns for that checkpoint. The MAC covers those exact bytes. This table does not define the record schema. Rows: W-post.
+14. **W14.** Credential revoke, or a read that derives expiry, takes the registration permit and does not bump the grant epoch. Nothing runs at `expires_at`. An expiry read stores its initiator before the stop. The stop copies that initiator. Restart as the first reader is stored as restart. After the permit is free the registration stops. If that stop write does not commit, the stored initiator remains, and the live process retries the stop. It does not wait for a queued delivery or for process exit. `credentials.issue` is that read when no delivery is queued. The issue is refused only when the credential on that read is still current. A new registration is not written until the stop commits. A credential that is not current beats an active registration. Rows: W-observe, W-cred, W-cred-retry, W-issue-refuse, W-issue-expired, W-prec-issue, W-prec-initiator, W-refuse, C-W-observe, C-W-cred, G-cred.
 15. **W15.** Grant revoke and a delivery attempt share the registration permit. The attempt that holds it finishes under the epoch it read, and no longer than `webhook.post_deadline`. The next admission finds no grant row. Rows: W-revoke, W-revoke-wait, G-inflight, G-next.
 16. **W16.** The signed timestamp is written in the `sending` commit, before any POST byte. A later admission of that delivery id uses that stored timestamp and does not read the clock again. Rows: W-send, W-post.
 17. **W17.** `webhook.post_deadline` records `timed out` only while this attempt has not read a complete response. A complete response commits its own outcome, including when that commit is the deadline's write. `timed out` does not replace it. Rows: W-timeout, W-deadline-known, W-prec-response.
@@ -1063,7 +1005,7 @@ commit and the replay cursor stays.
 21. **W21.** The outbox retains `webhook.outbox_retained` terminal rows per registration, 1024. When a new terminal commit would exceed that ceiling, the same write deletes older terminal rows whose audit has committed. It does not delete a `queued`, `retry scheduled`, or `sending` row. It does not delete a row whose audit is still owed. It does not move the replay cursor. A deleted row is not re-admitted. Rows: W-trim.
 22. **W22.** A registration holds at most `webhook.outbox_pending` nonterminal rows, 1024, counting `queued`, `retry scheduled`, and `sending`. When the next contiguous checkpoint would exceed that ceiling, the outbox write does not commit. The replay cursor stays at the last checkpoint whose row committed. The conversation checkpoint stays in the source. The checkpoint is not marked `not sent`. A nonterminal row is not deleted to make a slot. When a nonterminal row becomes terminal, the next successful read of this outbox takes W-queue for the next checkpoint the cursor is behind, in order, if the count is below the ceiling. Rows: W-backlog, W-queue, C-W-backlog.
 23. **W23.** A stopped registration does not keep a terminal row whose audit has committed. The stop write, and a later terminal commit of that stopped registration, delete those rows while a nonterminal row remains. A `queued`, `retry scheduled`, or `sending` row stays until it is terminal. The active registration's replay cursor is not moved. `webhook.outbox_retained` counts terminal rows of the active registration. Reissue does not copy the stopped outbox. Rows: W-retire, W-reissue, W-trim.
-24. **W24.** An expiry stop copies a durable initiator. W-observe commits the reader before the registration stops. The reader is the owner on `credential.issue`, the delivery attempt on that attempt's read, the live source/registration reader identified by its registration, or restart when restart is the first reader. The stop does not substitute the owner. A failed stop leaves W-observe. The retry is not a new initiator. Rows: W-observe, W-cred, W-cred-retry, W-issue-expired, W-prec-initiator, C-W-observe.
+24. **W24.** An expiry stop copies a durable initiator. W-observe commits the reader before the registration stops. The reader is the owner on `credentials.issue`, the delivery attempt on that attempt's read, the live source/registration reader identified by its registration, or restart when restart is the first reader. The stop does not substitute the owner. A failed stop leaves W-observe. The retry is not a new initiator. Rows: W-observe, W-cred, W-cred-retry, W-issue-expired, W-prec-initiator, C-W-observe.
 25. **W25.** A stopped registration is retired when it has no nonterminal row and every terminal audit has committed. That write deletes the registration, its URL, its mac key, and its replay cursors. The active registration is a different row and stays. Rows: W-retire-reg, W-retire, C-W-retire-reg.
 
 The product coordinator serializes issuance before inspecting retained intents.
@@ -1085,10 +1027,10 @@ existing W1/W14/W24 rules at the product boundary.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-issue | registration none | `credential.issue` | No active registration for that integration principal | registration active | The owner | One registration, its URL, its mac key, and one credential | Target the principal, before none, after active, cause issue, initiator the owner |
-| W-issue-refuse | registration active | `credential.issue` | This read of the registration's credential is current: not revoked, and `expires_at` is ahead of the read. Expiry is derived on the read. Nothing runs at `expires_at`. | registration active | The owner | Nothing. No credential and no second registration. | Refusal, cause registration active, initiator the owner |
-| W-issue-expired | registration active | `credential.issue` | This read derives the credential expired, or finds it revoked, and the registration is still active. No queued or due row is required. No expiry transition is written. Nothing runs at `expires_at`. The registration permit is free. An attempt that holds it finishes first, and this stop commits after that. | registration stopped. This request has not created a registration yet. | The owner issues. The stop's initiator is the one already stored. | A revoked credential uses the credential-store initiator and does not take W-observe. An expired credential with no stop-owed record first commits W-observe, initiator the owner, and that commit is not the stop. The stop commit copies the initiator already stored. It does not replace a stored attempt or restart with the owner. No credential and no second registration are in the stop commit. After the stop commits, the same request takes W-reissue. A failed stop leaves the stored initiator and writes no credential. | The stop record copies the stored initiator. No expiry transition is written. W-reissue audits the new registration, initiator the owner. |
-| W-reissue | registration stopped | `credential.issue` | The previous registration is stopped and has not been retired | registration active, a new URL and mac key. The stopped registration stays until W-retire-reg. | The owner | One new registration and one credential. Where a nonterminal row of the stopped registration remains, this write deletes that registration's terminal rows whose audit has committed, as W-retire, and leaves its URL, mac key, and replay cursors. Where no nonterminal row remains, this write is W-retire-reg for the stopped registration. This write does not copy that outbox. The new registration's replay cursors start unset. | Target the principal, before stopped, after active, cause issue, initiator the owner |
+| W-issue | registration none | `credentials.issue` | No active registration for that integration principal | registration active | The owner | One registration, its URL, its mac key, and one credential | Target the principal, before none, after active, cause issue, initiator the owner |
+| W-issue-refuse | registration active | `credentials.issue` | This read of the registration's credential is current: not revoked, and `expires_at` is ahead of the read. Expiry is derived on the read. Nothing runs at `expires_at`. | registration active | The owner | Nothing. No credential and no second registration. | Refusal, cause registration active, initiator the owner |
+| W-issue-expired | registration active | `credentials.issue` | This read derives the credential expired, or finds it revoked, and the registration is still active. No queued or due row is required. No expiry transition is written. Nothing runs at `expires_at`. The registration permit is free. An attempt that holds it finishes first, and this stop commits after that. | registration stopped. This request has not created a registration yet. | The owner issues. The stop's initiator is the one already stored. | A revoked credential uses the credential-store initiator and does not take W-observe. An expired credential with no stop-owed record first commits W-observe, initiator the owner, and that commit is not the stop. The stop commit copies the initiator already stored. It does not replace a stored attempt or restart with the owner. No credential and no second registration are in the stop commit. After the stop commits, the same request takes W-reissue. A failed stop leaves the stored initiator and writes no credential. | The stop record copies the stored initiator. No expiry transition is written. W-reissue audits the new registration, initiator the owner. |
+| W-reissue | registration stopped | `credentials.issue` | The previous registration is stopped and has not been retired | registration active, a new URL and mac key. The stopped registration stays until W-retire-reg. | The owner | One new registration and one credential. Where a nonterminal row of the stopped registration remains, this write deletes that registration's terminal rows whose audit has committed, as W-retire, and leaves its URL, mac key, and replay cursors. Where no nonterminal row remains, this write is W-retire-reg for the stopped registration. This write does not copy that outbox. The new registration's replay cursors start unset. | Target the principal, before stopped, after active, cause issue, initiator the owner |
 | W-queue | no outbox row | The conversation checkpoint has committed, and this registration has a grant | This writer holds the cursor. The cursor is not reset-required. Either the cursor is unset and this checkpoint is the first of the conversation's current incarnation, or the cursor names the previous checkpoint of this same incarnation. No row exists for this checkpoint. This registration's `queued`, `retry scheduled`, and `sending` rows are fewer than `webhook.outbox_pending`. At that ceiling the insert is W-backlog. | queued | The live reader, or restart | The queued row (delivery id, registration, checkpoint) and the cursor set to that same checkpoint. The conversation commit is not in this write. This commit finishes before the attempt waits for the permit. The count check is in this same write. | Target the delivery id, before no row, after queued, cause source ahead of cursor, initiator the reader or restart |
 | W-backlog | nonterminal rows at `webhook.outbox_pending`, 1024 | The next contiguous checkpoint of this incarnation has committed | Counting `queued`, `retry scheduled`, and `sending` for this registration, one more row would exceed `webhook.outbox_pending`. The cursor is not reset-required. No row exists for this checkpoint. | No new row. The cursor stays. The checkpoint stays in the conversation source. | The live reader, or restart | Nothing. The replay cursor is not moved. The checkpoint is not marked `not sent`. A `queued`, `retry scheduled`, or `sending` row is not deleted. | None. The delivery has not been admitted. |
 | W-queue-exists | a row for this checkpoint | A second insert | A row already stores this checkpoint for this registration | That row's state, same delivery id. This row does not admit it. A permit-free `queued` or `retry scheduled` row is W-rescan. | The live reader, or restart | Nothing | None |
@@ -1099,7 +1041,7 @@ existing W1/W14/W24 rules at the product boundary.
 | W-deadline-queued | queued or retry scheduled, permit held | `webhook.post_deadline`, measured from when this attempt took the permit | The `sending` write did not commit and the `not sent` write did not commit | That same state. The permit drops. The next successful read of this outbox takes W-rescan and does not wait for process exit. | The deadline, on that same attempt | None. The attempt discards its uncommitted write before the drop. | None. The delivery is not terminal. |
 | W-rescan | queued, or retry scheduled, permit free | The live sender or restart reads this registration's outbox | The permit is free. The read succeeds. The row is not `sending` and is not terminal. A `sending` row is W-reconcile or W-unknown. This is not a second insert. | `queued` takes W-send or W-refuse. `retry scheduled` with `due_at` arrived takes W-due. `due_at` still ahead takes W-wait. The same delivery id. The live sender does not wait for process exit. | The live sender, or restart | The admission's write when the next state admits. None when the next state is W-wait. A failed read writes nothing and starts no timer. The next successful read of this outbox is this row again. | The admission's audit when it admits. None when it waits. |
 | W-refuse | queued or retry scheduled | The attempt takes the permit | The epoch no longer allows delivery, or the credential is not current | not sent | The delivery attempt | `not sent`, the epoch read. No POST. The permit drops after this commit. If this registration is already stopped, this same write deletes the row after the audit, as W-retire while a nonterminal row remains, and as W-retire-reg when none remains. | Target the delivery id, before queued or retry scheduled, after not sent, cause epoch or credential, initiator the attempt |
-| W-post | sending | The attempt writes the POST | `sending` has committed. The timestamp header is the signed timestamp stored on that row. A retry does not read the clock again. The body is `Content-Type: application/json`, UTF-8 JSON, keys in order `conversationId`, `incarnation`, `position`, `record`, no insignificant whitespace. `record` is the committed record a read grant may see, the same bytes `recordsPage` returns for that checkpoint. The record schema stays with `recordsPage`. The signature is HMAC-SHA256 of three length-prefixed fields, each a big-endian unsigned 64-bit length then that many bytes: ASCII decimal Unix milliseconds with no sign and no leading zeros except `0`, the delivery id's UTF-8, and the exact body bytes. Headers `Nessa-Webhook-Timestamp`, `Nessa-Webhook-Id`, and `Nessa-Webhook-Signature` as `v1=` plus 64 lowercase hex characters. The key is not in the body. No redirect is followed. | sending | The delivery attempt | None. `sending` already committed. The POST is not a terminal write. | None until the outcome row |
+| W-post | sending | The attempt writes the POST | `sending` has committed. The timestamp header is the signed timestamp stored on that row. A retry does not read the clock again. The body is `Content-Type: application/json`, UTF-8 JSON, keys in order `sessionId`, `incarnation`, `position`, `record`, no insignificant whitespace. `record` is the committed record a read grant may see, the same bytes `recordsPage` returns for that checkpoint. The record schema stays with `recordsPage`. The signature is HMAC-SHA256 of three length-prefixed fields, each a big-endian unsigned 64-bit length then that many bytes: ASCII decimal Unix milliseconds with no sign and no leading zeros except `0`, the delivery id's UTF-8, and the exact body bytes. Headers `Nessa-Webhook-Timestamp`, `Nessa-Webhook-Id`, and `Nessa-Webhook-Signature` as `v1=` plus 64 lowercase hex characters. The key is not in the body. No redirect is followed. | sending | The delivery attempt | None. `sending` already committed. The POST is not a terminal write. | None until the outcome row |
 | W-3xx | sending | The response is a 3xx | The response completed | not sent | The delivery attempt | `not sent`. The redirect is not followed. `sending` stays beside this record. The permit drops after this commit. | Target the delivery id, before sending, after not sent, cause redirect, initiator the attempt |
 | W-retry | sending | A retryable response | HTTP 408, 429, or any 5xx, or a transport error the live attempt observed with no response byte | retry scheduled. A transport error with no response byte can occur after the receiver has processed this id, so the later POST can deliver the same `Nessa-Webhook-Id` again. A receiver that applies a side effect deduplicates by that id. `unknown` is terminal and is not posted again. | The delivery attempt | The same row, `due_at` set, same delivery id. `sending` stays beside this record. The permit drops after this commit. | Target the delivery id, before sending, after retry scheduled, cause the response or the transport error, initiator the attempt, due time the stored `due_at` |
 | W-sent | sending | The response is HTTP 2xx | The response completed | sent | The delivery attempt | `sent`. `sending` stays beside this record. The permit drops after this commit. | Target the delivery id, before sending, after sent, cause the response, initiator the attempt |
@@ -1112,9 +1054,9 @@ existing W1/W14/W24 rules at the product boundary.
 | W-wait | retry scheduled | The clock is before `due_at` | `due_at` is ahead | retry scheduled | The live wait | None | None |
 | W-revoke-wait | permit held | Grant revoke | The attempt still holds the permit and `webhook.post_deadline` has not fired | Unchanged until the attempt's outcome, W-timeout, W-deadline-known, or W-deadline-queued | The owner waits. The attempt causes the outcome. | None by revoke while it waits. Revoke does not cancel a write that finishes inside the deadline. | None until W-revoke |
 | W-revoke | grant active | Grant revoke, permit free | The permit is free, or the deadline already dropped it | grant absent. Terminal outbox rows stay. | The owner | The grant row is removed, in one commit with this audit. A queued row's next admission is W-refuse. | Target the grant key, before active, after absent, cause revoke, initiator the owner, and the delivery id waited for when there was one |
-| W-observe | registration active, no stop-owed record | A delivery read, a live source/registration read, a restart read, or `credential.issue` derives the credential expired | `expires_at` is not ahead of this read. Nothing runs at `expires_at`. No expiry transition is written. No stop-owed record is stored. `credential.revoke` is not this row: the credential store already holds that initiator. `credential.issue` that finds the credential revoked uses that stored revoke initiator and does not take this row. | registration still active. stop-owed names this reader. | The reader. The owner, when the reader is `credential.issue`. The delivery attempt, when that attempt reads it. The live source/registration reader, identified by that registration. Restart, when restart is the first reader. | The stop-owed record: the registration, cause credential expired, and the initiator. The registration is not stopped. The grant epoch is not written. A failed write leaves no stop-owed record. | Target the registration, before no stop-owed record, after stop-owed, cause credential expired, initiator that reader |
-| W-cred | registration active | `credential.revoke`, or a stop-owed record is stored, permit free | The grant epoch is not read and is not written. For revoke, the credential store already records the initiator. For expiry, W-observe has committed. This row copies that initiator. It does not name the owner unless the stored initiator is the owner. Nothing runs at `expires_at`. `credential.issue` takes W-issue-expired, not this row. An expiry read with no stop-owed record takes W-observe first. | registration stopped. Grant rows stay at their epochs. The stop-owed record has been copied. | The owner, for revoke. The reader named by W-observe, for expiry. | The registration is stopped. No new registration is in this commit. The initiator written here is the one already stored. | Target the registration, before active, after stopped, cause credential revoked or expired, initiator the stored initiator, and the delivery id waited for when there was one |
-| W-cred-retry | stop-owed is stored, or the credential store has recorded revoke, and the registration is still active | The stop write failed, or the next read of this registration succeeds | The initiator is already durable. This row copies it. An expiry read with no stop-owed record takes W-observe and does not stop in that same commit. W-issue-refuse applies when a later `credential.issue` reads the credential as current. An issue that reads it as not current takes W-issue-expired and does not take W-reissue until this stop commits. The grant epoch is not read and is not written. No queued row is required. Nothing runs at `expires_at`. | registration stopped. The grant epoch is not written. | The live process, or restart | The registration is stopped. No POST. A failed write leaves the registration active and leaves the stored initiator. The retry does not wait for a queued delivery or for process exit. | Target the registration, before active, after stopped, cause credential revoked or expired, initiator the stored initiator. The writer is not a new initiator. |
+| W-observe | registration active, no stop-owed record | A delivery read, a live source/registration read, a restart read, or `credentials.issue` derives the credential expired | `expires_at` is not ahead of this read. Nothing runs at `expires_at`. No expiry transition is written. No stop-owed record is stored. `credentials.revoke` is not this row: the credential store already holds that initiator. `credentials.issue` that finds the credential revoked uses that stored revoke initiator and does not take this row. | registration still active. stop-owed names this reader. | The reader. The owner, when the reader is `credentials.issue`. The delivery attempt, when that attempt reads it. The live source/registration reader, identified by that registration. Restart, when restart is the first reader. | The stop-owed record: the registration, cause credential expired, and the initiator. The registration is not stopped. The grant epoch is not written. A failed write leaves no stop-owed record. | Target the registration, before no stop-owed record, after stop-owed, cause credential expired, initiator that reader |
+| W-cred | registration active | `credentials.revoke`, or a stop-owed record is stored, permit free | The grant epoch is not read and is not written. For revoke, the credential store already records the initiator. For expiry, W-observe has committed. This row copies that initiator. It does not name the owner unless the stored initiator is the owner. Nothing runs at `expires_at`. `credentials.issue` takes W-issue-expired, not this row. An expiry read with no stop-owed record takes W-observe first. | registration stopped. Grant rows stay at their epochs. The stop-owed record has been copied. | The owner, for revoke. The reader named by W-observe, for expiry. | The registration is stopped. No new registration is in this commit. The initiator written here is the one already stored. | Target the registration, before active, after stopped, cause credential revoked or expired, initiator the stored initiator, and the delivery id waited for when there was one |
+| W-cred-retry | stop-owed is stored, or the credential store has recorded revoke, and the registration is still active | The stop write failed, or the next read of this registration succeeds | The initiator is already durable. This row copies it. An expiry read with no stop-owed record takes W-observe and does not stop in that same commit. W-issue-refuse applies when a later `credentials.issue` reads the credential as current. An issue that reads it as not current takes W-issue-expired and does not take W-reissue until this stop commits. The grant epoch is not read and is not written. No queued row is required. Nothing runs at `expires_at`. | registration stopped. The grant epoch is not written. | The live process, or restart | The registration is stopped. No POST. A failed write leaves the registration active and leaves the stored initiator. The retry does not wait for a queued delivery or for process exit. | Target the registration, before active, after stopped, cause credential revoked or expired, initiator the stored initiator. The writer is not a new initiator. |
 | W-trim | the active registration's outbox holds `webhook.outbox_retained` terminal rows, 1024 | A new terminal commit of the active registration would exceed that ceiling | The rows to delete are terminal rows of the active registration and their audit has committed. A stopped registration's terminal rows are W-retire and are not part of this count. A `queued`, `retry scheduled`, or `sending` row stays. A row whose audit is still owed stays. | The active registration holds at most `webhook.outbox_retained` terminal rows. | The delivery attempt, or the live sender | This same write deletes older terminal rows of the active registration whose audit has committed. The replay cursor is not moved. A checkpoint at or before that cursor is not queued again. A deleted row is not re-admitted. | None. Each deleted row's audit already committed. |
 | W-retire | registration stopped, terminal rows remain, and a nonterminal row remains | The stop commits, a later terminal commit of this stopped registration, or the next successful write of this principal's outbox | The rows to delete are terminal and their audit has committed. A `queued`, `retry scheduled`, or `sending` row stays. No nonterminal row means W-retire-reg, not this row. | Those terminal rows are absent. The registration, its URL, its mac key, and its replay cursors stay. The active registration's cursor stays. | The stop, the live process, or restart | This write deletes the stopped registration's terminal rows whose audit has committed. A nonterminal row is not deleted. The registration is not deleted. The active replay cursor is not moved. A deleted row is not re-admitted. | None. Each deleted row's audit already committed. |
 | W-retire-reg | registration stopped, no nonterminal row | The last nonterminal row is terminal and its audit has committed, or the next successful write finds this registration already drained | No `queued`, `retry scheduled`, or `sending` row remains. Every remaining terminal row's audit has committed. The active registration, if one exists, is a different row. | registration absent. Its URL, mac key, and replay cursors are absent. | The live process, or restart | This write deletes the registration, its URL, its mac key, and its replay cursors, and any remaining terminal rows whose audit has committed. The active registration is not in this write. | Target the registration, before stopped, after absent, cause drained, initiator the initiator recorded on the stop. The writer is not a new initiator. The mac key is not in the audit. |
@@ -1140,7 +1082,7 @@ sequenceDiagram
   participant Owner
   participant Cred as Credential read
   participant Reg as Registration
-  Owner->>Cred: credential.issue reads expires_at
+  Owner->>Cred: credentials.issue reads expires_at
   alt credential still current
     Cred-->>Owner: W-issue-refuse, nothing written
   else expired or revoked
@@ -1165,8 +1107,8 @@ sequenceDiagram
 | C-W-due | After W-retry commits | `retry scheduled` and `due_at` | W-wait until `due_at`, then W-due. Same delivery id. |
 | C-W-terminal | After `sent`, `timed out`, `not sent`, or `unknown` commits | That terminal record, `sending` still beside it when the attempt had reached `sending` | Do not admit that delivery id. |
 | C-W-observe | After W-observe commits, before the registration stop commits | Registration active. The stop-owed record names the reader. For revoke, the credential store holds the initiator and W-observe was not required. Nothing was written at `expires_at`. | Do not POST. The next read takes W-cred or W-issue-expired and copies the stored initiator. Restart is the writer, not a new initiator. An expiry read whose W-observe did not commit leaves no initiator. The next successful observation names its own reader. |
-| C-W-cred | After the initiator is durable, before the registration stop commits | Credential not current. The stop-owed record or the credential-store revoke holds the initiator. Registration still active. | Do not POST. W-refuse for a queued row. W-cred-retry copies the stored initiator. `credential.issue` takes W-issue-expired and does not take W-reissue until the stop commits. The retry does not wait for a queued delivery. |
-| C-W-issue | After W-issue-expired's stop commits, before W-reissue commits | Registration stopped. No new credential. | The owner's retry of `credential.issue` takes W-reissue. Restart does not mint a registration. |
+| C-W-cred | After the initiator is durable, before the registration stop commits | Credential not current. The stop-owed record or the credential-store revoke holds the initiator. Registration still active. | Do not POST. W-refuse for a queued row. W-cred-retry copies the stored initiator. `credentials.issue` takes W-issue-expired and does not take W-reissue until the stop commits. The retry does not wait for a queued delivery. |
+| C-W-issue | After W-issue-expired's stop commits, before W-reissue commits | Registration stopped. No new credential. | The owner's retry of `credentials.issue` takes W-reissue. Restart does not mint a registration. |
 | C-W-retire-reg | After the stop commits, before W-retire-reg, once no nonterminal row remains | Registration stopped. Its URL, mac key, and replay cursors are present. Terminal audits have committed. | The next successful write takes W-retire-reg. Restart uses that same write. The active registration stays. |
 
 **Concurrency.**
@@ -1214,14 +1156,14 @@ not mean a public revoke's subsequent private stop publication acknowledged.
 | W-prec-due | `due_at` on the row | An in-memory timer | The row is the due time. |
 | W-prec-epoch | The epoch the attempt read | A later grant revoke, for that attempt only | The attempt finishes under that epoch. The next admission takes G-next. |
 | W-prec-credential | A credential that is not current | An active registration and a grant epoch that still allows delivery | W-refuse. The epoch is not bumped. |
-| W-prec-issue | A `credential.issue` read that derives the credential expired or revoked | W-issue-refuse while that registration is still active | W-issue-expired. W-observe commits first when no stop-owed record is stored. W-reissue follows only after the stop commits. Nothing runs at `expires_at`. |
+| W-prec-issue | A `credentials.issue` read that derives the credential expired or revoked | W-issue-refuse while that registration is still active | W-issue-expired. W-observe commits first when no stop-owed record is stored. W-reissue follows only after the stop commits. Nothing runs at `expires_at`. |
 | W-prec-initiator | The initiator stored by W-observe or by the credential-store revoke | Naming the owner because the registration is still active | W-cred and W-cred-retry copy the stored initiator. Restart as the first reader stays restart. |
 | W-prec-response | A complete response this attempt has read | `timed out` | W-deadline-known. The deadline commits that outcome. |
 | W-prec-stamp | The timestamp stored on `sending` | A fresh clock read on retry | W-post uses the stored timestamp. |
 | W-prec-scan | A successful read of a `queued` or due row with the permit free | Waiting for process exit | W-rescan. W-queue-exists does not admit. A `sending` row is not posted again. |
 | W-prec-pending | `webhook.outbox_pending` nonterminal rows | Inserting the next checkpoint | W-backlog. The cursor stays. The source keeps the checkpoint. A terminal outcome frees one slot. `retry scheduled` does not. |
 
-**Rejected.** An in-memory retry after a terminal `retry scheduled` loses the delivery on exit. One transaction across the conversation store and the outbox is not available. A second registration for one principal would POST to a URL the first issue did not register. Replaying `sending` can deliver twice. Two cursor writers can commit checkpoint N+1 ahead of N. Backfilling a new stream incarnation from the old cursor, or clearing that cursor on restart, would deliver a stream the owner has not reset. Waiting for process exit to admit a `queued` row the live sender can already read would skip that delivery. Leaving a known outcome in memory until process exit would hide a result the next outbox write can store. A second scan beside the outbox read would be a second scheduler. Waiting for process exit to stop a registration whose credential is already revoked would leave that registration active until restart. `credential.issue` is a read and stops it without that wait. An unbounded terminal outbox would grow after the replay cursor has passed those checkpoints. Deleting a terminal row before its audit commits, or deleting a queued or sending row to meet the ceiling, would drop a record the cursor still names or a delivery that is not finished. An unbounded nonterminal outbox would grow while a slow endpoint holds the one permit. Deleting a queued row to make a slot, or advancing the replay cursor past a checkpoint that has no row, would drop a record the source still holds. Stopping the registration because the backlog is full would make a slow receiver look like credential revoke. Keeping every stopped registration's terminal rows would add another ceiling on each reissue. Refusing `credential.issue` because the registration is still active, after the credential has expired, would wait for a delivery or a restart that an idle registration does not have. A wake at `expires_at`, or an expiry transition written then, would run at an instant where [credential transition audit](auth/credential-transition-audit.md) says no state changes. Naming the owner as the initiator of an expiry stop whose stored reader is a delivery attempt or restart would invent that initiator. Stopping without a stored initiator would lose the reader when the stop commit fails. Keeping a drained stopped registration would retain its URL, mac key, and replay cursors across reissues.
+**Rejected.** An in-memory retry after a terminal `retry scheduled` loses the delivery on exit. One transaction across the conversation store and the outbox is not available. A second registration for one principal would POST to a URL the first issue did not register. Replaying `sending` can deliver twice. Two cursor writers can commit checkpoint N+1 ahead of N. Backfilling a new stream incarnation from the old cursor, or clearing that cursor on restart, would deliver a stream the owner has not reset. Waiting for process exit to admit a `queued` row the live sender can already read would skip that delivery. Leaving a known outcome in memory until process exit would hide a result the next outbox write can store. A second scan beside the outbox read would be a second scheduler. Waiting for process exit to stop a registration whose credential is already revoked would leave that registration active until restart. `credentials.issue` is a read and stops it without that wait. An unbounded terminal outbox would grow after the replay cursor has passed those checkpoints. Deleting a terminal row before its audit commits, or deleting a queued or sending row to meet the ceiling, would drop a record the cursor still names or a delivery that is not finished. An unbounded nonterminal outbox would grow while a slow endpoint holds the one permit. Deleting a queued row to make a slot, or advancing the replay cursor past a checkpoint that has no row, would drop a record the source still holds. Stopping the registration because the backlog is full would make a slow receiver look like credential revoke. Keeping every stopped registration's terminal rows would add another ceiling on each reissue. Refusing `credentials.issue` because the registration is still active, after the credential has expired, would wait for a delivery or a restart that an idle registration does not have. A wake at `expires_at`, or an expiry transition written then, would run at an instant where [credential transition audit](auth/credential-transition-audit.md) says no state changes. Naming the owner as the initiator of an expiry stop whose stored reader is a delivery attempt or restart would invent that initiator. Stopping without a stored initiator would lose the reader when the stop commit fails. Keeping a drained stopped registration would retain its URL, mac key, and replay cursors across reissues.
 
 ### Directory binding
 
@@ -1232,94 +1174,51 @@ models the decision and the effect, with its invariants and negative
 controls. The earlier marker lifecycle (rows D1 to D14) was dropped with
 the marker.
 
-### Grant subscription stream and cursor
+### The grant log and the record cache
 
-**Source of truth.** The grant rows for this receiver are the grants. The
-stream is that receiver's grant log. Each record is the next position,
-committed in the same write as the grant change, and a removal is a
-tombstone `absent`. The follower's durable cursor is `after`, the last
-complete snapshot it applied: an opaque `{incarnation, position}` for
-this receiver, not an owner catalogue revision. A complete frame names
-every staged page of that snapshot as the replica and stores `after` in
-the same write. It does not insert the grant bodies again. Each incomplete
-page is at most 64 KiB and is not the replica.
-Each log record stores the capabilities and constraints of that commit.
-Resume sends those stored contents. The log retains
-`grant.log_retained` records per receiver. A cursor older than the oldest
-retained position takes a full snapshot. The server's snapshot
-pin is process memory for that connection. It is not a second catalogue.
-The subscription task reads the log. It does not invent a position. A
-chat subscription's `after` is the view cursor. The record-cache cursor
-is local to the follower. The published record cache is the records that
+**Source of truth.** The grant rows for this receiver are the grants. Each
+change to one also writes a record at the next position of this receiver's
+grant log, in the same write; a removal is a tombstone `absent`. How a
+follower is told, where it goes on after a cut and what it keeps is [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md), and
+is not repeated here.
+
+A chat's view has no place to go on from. The record-cache cursor is local
+to the follower. The published record cache is the records that
 cursor names. Reset staging is a prefix of a later scope and is not that
 cache. The pass records one head before the first page. Publish names
-that head. A later same-scope head is paged after publish. Open and reconnect send the current record-head
-hint: every reset-relevant scope field and the head position. The grantor does not treat that `after` as the record-cache cursor.
+that head. A later same-scope head is paged after publish. 
+
+Rows and rules below that say **hint** were written for a frame of its own. It was not
+built: what a hint carries is what `recordsHead` answers, and the follower asks for it when
+a view comes and when it opens or follows a chat again.
 
 **Invariants.**
 
-1. **U1.** `socket.conversation_subscriptions` is 8. A ninth `conversation.subscribe` on that socket is refused `subscription_capacity` and closes no existing subscription. The follower may unsubscribe one chat it opened before it subscribes another. That close is the follower's request. The least recently opened chat is the follower's local choice, by an explicit open, and stays a cold replica. The server does not choose the victim. The grant subscription is one target per connection and is not a conversation slot. A second grant subscription is refused `subscription_capacity`. Rows: U-cap, U-local-close, U-grant-cap.
-2. **U2.** The grant cursor position is opaque and per receiver. It is not an owner catalogue revision. A gap from the owner's other work does not appear in it. Rows: U-cursor.
-3. **U3.** A frame cut on a grant boundary at the 64 KiB product-frame bound is `complete: false`. It does not advance the stream cursor. `after` stays the last complete snapshot. The frame names the last grant in its prefix as `page`. Rows: U-page.
-4. **U4.** The first incomplete frame mints `snapshotId`. The follower sends `page` and `snapshotId` with the same `after`. The server serves the next prefix of that pinned snapshot. Rows: U-page, U-continue.
-5. **U5.** A grant change during paging is the next snapshot. It does not change the pinned snapshot. Rows: U-change.
-6. **U6.** The pin lasts until the snapshot completes, the follower disconnects, or the server process stops. A lost pin discards `page`. The follower resumes from `after`. Rows: U-lost, U-drop.
-7. **U7.** Every stored grant fits in one frame with the frame overhead. `conversation.share` refuses a grant past that cap and writes nothing. The subscription is not ended `too_large`. Rows: U-fit.
-8. **U8.** A record-hint frame on `conversation.subscribe` is the wake. It carries the subscription id, every field of the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. The hint changes when any of those fields changes. Open and reconnect always send the current head hint. The grantor does not read the follower's cache cursor. `after` on that subscribe is the view cursor and is not the record-cache cursor. The follower compares every field of the hint with the scope and position on its cache cursor. Same scope is every scope field equal. A same-scope head that is ahead calls `recordsHead`, then `recordsPage`. Any other difference, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, retains the old checkpoint, does not page it, and is reset-required. A later move of any of those fields sends the hint whether or not the bounded view changed. The record cache is not replaced until an explicit later open copies the new scope from its initial checkpoint. That open takes U-fix and stores one head. Each `recordsPage` of that copy, at most 128 KiB, is U-stage and does not pass that head. A later same-scope head does not move it. U-reset publishes when staging reaches that head. Records after it are U-hint. The old checkpoint stays the cache until U-reset. Restart does not approve that reset, does not replace the head, and does not publish a partial staging. A view frame is not the wake. Rows: U-hint, U-fix, U-stage, U-reset.
-9. **U9.** An Active peer has no `PeerPoller` timer. Two waits remain: the status dial until Active or Revoked, and the connect backoff. Neither reads the catalogue. Rows: U-dial, U-backoff.
-10. **U10.** Reconnect resumes from the cursors last applied and does not move a cursor backwards in the same incarnation. `cursor_ahead` is refused. A grant-stream `after` whose incarnation is not the server's current incarnation is refused. The follower drops that `after` and takes a full snapshot. The server does not merge the two incarnations. A conversation view still follows #851: a new incarnation replaces the view. A follower with no `after` receives a full snapshot and replaces its local grant replica. A frame does not write a grant row. Rows: U-resume, U-ahead, U-full.
-11. **U11.** The follower's durable `after` is written only when a frame is `complete: true`. That write names every staged page of the snapshot as the replica and stores `after`. It does not insert the grant bodies again and does not hold the snapshot in process memory. `page` and `snapshotId` are not required to be durable. An incomplete frame persists its prefix as one staging page of at most 64 KiB and writes neither the replica nor `after`. Rows: U-done, U-page, U-full.
-12. **U12.** A receiver's grant change and its grant-log record commit in the same write. The record is the next position and either `active` at that epoch with the capabilities and constraints of that commit, or a tombstone `absent`. Resume sends the contents stored in the record. It does not read the current grant row for an older position. A follower that reconnects with an older `after` in the same incarnation, at or after the oldest retained position, receives every later record, including a tombstone. A cursor older than that floor is U-stale and takes a full snapshot. The subscription task does not publish a change that has no log record. Rows: U-log, G-share, G-revoke, U-resume, U-stale.
-13. **U13.** A completing frame names every staged page of that snapshot as the replica and stores the new `after` in the same write. It does not insert the grant bodies again. A crash before that write resumes from the previous `after` and the previous replica and does not publish staging. A revoke or capability change from any staged page of that snapshot is in the replica when `after` names it. Rows: U-done, U-page, U-full, C-U-apply.
-14. **U14.** The grant log retains `grant.log_retained` records per receiver, 1024. When appending the next record would pass that ceiling, the same write deletes records at or below the new position minus that ceiling. A follower `after` whose position is older than the oldest retained position is refused. The follower drops that `after` and takes a full snapshot. The server does not replay a hole and does not merge. Trimming does not bump the incarnation. Rows: U-trim, U-stale, U-full.
-15. **U15.** The record-cache cursor is not `after`. `after` on a chat subscription is the view cursor. On open or reconnect the grantor sends the current head hint, every reset-relevant scope field and the head position, and does not read the cache cursor. The follower compares every field of its cache scope and cursor to that hint. A reset starts at the new scope's initial checkpoint. U-fix stores one head before the first page. Each page of the copy is stored in staging and does not pass that head. The publish write names the staged records as the cache and sets the cursor to that head. A crash before that write leaves the old checkpoint. Staging is not the cache. Rows: U-hint, U-fix, U-stage, U-reset, C-U-reset.
-16. **U16.** One reset pass has one head. U-fix records that head and the initiator before the first staging page. U-stage does not adopt a later same-scope head. U-reset publishes when staging reaches the recorded head. Records after that head are U-hint. Restart does not replace the head and does not publish a partial prefix. Rows: U-fix, U-stage, U-reset, U-prec-head, C-U-reset.
-17. **U17.** The record hint carries every reset-relevant field. Those fields are the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch) and the head position. The follower stores that same scope on its cache cursor. Same scope is every scope field equal. A difference in any field, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, changes the hint and is reset-required. The follower does not call `recordsPage` on the old checkpoint. A stored cache cursor that omits any of those fields is not same scope. Rows: U-hint, U-prec-scope.
-18. **U18.** Every multi-frame follower copy is staged in bounded pages and published by one write that names those pages. A grant snapshot's incomplete prefix is one staging page of at most 64 KiB. Staging is not the replica and does not advance `after`. U-done names those pages as the replica and stores `after` in one write. It does not insert the grant bodies again and does not hold the snapshot in process memory. A crash before that write leaves the previous replica. A lost pin discards staging and does not publish. `grant.log_retained` bounds the grant log, not the active grants. There is no aggregate ceiling that refuses a grant the owner already shared. Rows: U-page, U-continue, U-done, U-lost, C-U-follower, C-U-apply.
+1. **U1.** `socket.follows` is 64, whatever is followed. One more is refused `follow_limit_reached` and ends no other follow. The follower may stop one chat it opened before it follows another. The least recently opened chat is the follower's local choice, by an explicit open, and its replica stays.
+2. **U7.** Every stored grant fits in one frame with the frame overhead. `grants.set` refuses a grant past that cap and writes nothing. Rows: U-fit.
+3. **U8.** The next view of a followed chat is the wake, and `recordsHead` gives the hint: every field of the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. The hint changes when any of those fields changes. Open and reconnect always ask for it. The grantor does not read the follower's cache cursor. The follower compares every field of the hint with the scope and position on its cache cursor. Same scope is every scope field equal. A same-scope head that is ahead calls `recordsHead`, then `recordsPage`. Any other difference, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, retains the old checkpoint, does not page it, and is reset-required. The record cache is not replaced until an explicit later open copies the new scope from its initial checkpoint. That open takes U-fix and stores one head. Each `recordsPage` of that copy, at most 128 KiB, is U-stage and does not pass that head. A later same-scope head does not move it. U-reset publishes when staging reaches that head. Records after it are U-hint. The old checkpoint stays the cache until U-reset. Restart does not approve that reset, does not replace the head, and does not publish a partial staging. Rows: U-hint, U-fix, U-stage, U-reset.
+4. **U9.** An Active peer has no `PeerPoller` timer. Two waits remain: the status dial until Active or Revoked, and the connect backoff. Neither reads the catalogue. Rows: U-dial, U-backoff.
+5. **U10.** After a reconnect a conversation is followed again and its current view replaces the one shown, unless it is behind it in the same incarnation. Rows: U-resume.
+6. **U12.** A receiver's grant change and its grant-log record commit in the same write. The record is the next position and either `active` at that epoch with the capabilities of that commit, or a tombstone `absent`. Nothing is told that has no log record. Rows: U-log, G-share, G-revoke.
+7. **U14.** The grant log retains `grant.log_retained` records per receiver, 1024. When appending the next record would pass that ceiling, the same write deletes records at or below the new position minus that ceiling. Trimming does not bump the incarnation. A place older than that gets a fresh start ([FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md)). Rows: U-trim.
+8. **U15.** The record-cache cursor stays with the follower. On open or reconnect it asks for the current head, every reset-relevant scope field and the head position. The follower compares every field of its cache scope and cursor to that hint. A reset starts at the new scope's initial checkpoint. U-fix stores one head before the first page. Each page of the copy is stored in staging and does not pass that head. The publish write names the staged records as the cache and sets the cursor to that head. A crash before that write leaves the old checkpoint. Staging is not the cache. Rows: U-hint, U-fix, U-stage, U-reset, C-U-reset.
+9. **U16.** One reset pass has one head. U-fix records that head and the initiator before the first staging page. U-stage does not adopt a later same-scope head. U-reset publishes when staging reaches the recorded head. Records after that head are U-hint. Restart does not replace the head and does not publish a partial prefix. Rows: U-fix, U-stage, U-reset, U-prec-head, C-U-reset.
+10. **U17.** The record hint carries every reset-relevant field. Those fields are the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch) and the head position. The follower stores that same scope on its cache cursor. Same scope is every scope field equal. A difference in any field, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, changes the hint and is reset-required. The follower does not call `recordsPage` on the old checkpoint. A stored cache cursor that omits any of those fields is not same scope. Rows: U-hint, U-prec-scope.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| U-open | closed | Grant subscribe | The socket has no grant subscription. `after` is the last complete snapshot, or absent on the first subscribe. | open at that `after` | The follower | None on a grant row. The follower keeps `after`. | None |
-| U-cursor | open | A frame is built | The position is this receiver's grant-log counter from U-log | open. Owner catalogue revisions are not positions in this stream. | The grantor's subscription task | None. The log record already committed with the grant. | None |
 | U-log | receiver grant log at position N | A grant for this receiver is inserted, its epoch changes, or it is removed | The grant write commits. The subject kind is `receiver`. | Position N+1. An insert or epoch change stores active, the epoch, and the capabilities and constraints of this commit. Those contents do not change when a later commit updates the grant row. A removal stores a tombstone absent for that grant key, and no capabilities. | The owner's grant write | The grant change and this log record in the same write. Retention past the ceiling is U-trim in this same write. The subscription task is not in this commit. | The grant row's audit. This record names the position, the grant key, active or absent, and, when active, the capabilities and constraints of this commit. |
 | U-trim | grant log holds `grant.log_retained` records, 1024 | U-log appends the next record | N+1 would exceed `grant.log_retained` | The log holds the newest `grant.log_retained` records. The oldest retained position is the floor. | The owner's grant write | This same write deletes every record at or below N+1 minus `grant.log_retained`. The incarnation is not bumped. | None. The grant row's audit is U-log. |
-| U-stale | closed or open | Reconnect presents `after` | `after` is the server's current incarnation and `after.position` is older than the oldest retained position | The presented `after` is refused. The follower drops it and takes U-full. The server does not replay a hole and does not merge. | The follower | Nothing on the server. The follower's next write is U-full. | Refusal, cause grant log floor, initiator the follower |
-| U-page | open | The next prefix would pass 64 KiB | The cut is on a grant boundary. This is the first incomplete frame of the snapshot. | paging. Stream cursor stays at `after`. | The grantor's subscription task | The follower commits this prefix, at most 64 KiB, as the next grant-snapshot staging page. The replica and `after` are not in this write. Staging is not the replica. The server keeps `snapshotId` in process memory. The frame carries `complete: false`, `page`, and `snapshotId`. | None |
-| U-continue | paging | The follower sends `page` and `snapshotId` with the same `after` | The server still holds that pin | paging, or open if this prefix finishes the snapshot | The follower | This prefix is committed as the next staging page, at most 64 KiB. None on the replica and none on `after`. A page already staged for this pin is not staged again. When the prefix finishes, the next row is U-done. | None |
-| U-change | paging | A grant row changes | A pin is held | paging. The pin is unchanged. The grant change is the next snapshot. | The owner's grant write, which is the grant table's commit | The grant write is U-log, including the log record. The pin is not rewritten. | The grant table's audit. None on the pin. |
-| U-done | paging or open | A frame is `complete: true` | The frame names every grant of this snapshot through the new cursor | open. The stream cursor advances to this snapshot. The pin is dropped. | The grantor's subscription task | If this completing frame is not already a staging page, this write commits it as one page of at most 64 KiB. The same write names every staged page of this snapshot as the replica and stores the new `after`. It does not insert a grant body an earlier page already stored. A grant or tombstone from any staged page is in the replica when `after` names the snapshot. A revoke removes the local row. An epoch or capability change replaces the local row. Neither the replica nor `after` lands without the other. Staging is not the replica until this write. An incomplete frame is not this row. | None on the grantor's grant row. The frame did not write a grantor grant. |
-| U-lost | paging | The server no longer holds the pin | Restart, or the pin was dropped | open at `after`. `page` and grant-snapshot staging are discarded. Staging is not published. | The follower | Delete the staging pages of that pin. The replica and `after` stay. | None |
-| U-drop | paging | The follower disconnects | A pin is held | closed. The pin is dropped. | The connection | None on the replica and none on `after`. Grant-snapshot staging for that pin is discarded and is not published. The follower's `after` stays the last complete snapshot. | None |
-| U-full | closed or open | Subscribe with no `after`, or U-stale | The follower has no durable cursor, or the cursor is older than the retained floor | open, after the full snapshot is applied. The local grant replica is replaced by that snapshot. | The follower | The follower replaces the replica and stores `after` in the same write, at U-done | None. No grantor grant row is written. |
-| U-resume | closed | Reconnect | The follower has a grant-stream `after` for the server's current incarnation, `after.position` is at or after the oldest retained position, and the record cursor it last applied. A grant-stream `after` from another incarnation is refused. The follower drops that `after` and takes U-full. An `after` older than the log floor takes U-stale. The server does not merge. | open at the matching grant-stream `after`. The server sends each stored log record with position greater than `after`, including a tombstone. It sends the capabilities and constraints stored in that record. It does not read the current grant row to fill an older position. It does not skip a removal. A conversation view follows #851, which replaces the view on a new incarnation. A cursor does not move backwards in the same incarnation. | The follower | None until U-done | Refusal when the grant-stream incarnation differs, cause incarnation changed, initiator the follower. None when the incarnation matches. |
-| U-ahead | open | The follower presents a cursor ahead of the stream | `cursor_ahead` | open. The presented cursor is refused. | The follower | Nothing | Refusal, cause cursor ahead, initiator the follower |
-| U-cap | eight conversation subscriptions | A ninth `conversation.subscribe` | The socket already holds `socket.conversation_subscriptions` | The ninth is refused `subscription_capacity`. No existing subscription is closed. The grant subscription stays. | The server | Nothing | Refusal, cause subscription capacity, initiator the subscriber |
-| U-local-close | eight conversation subscriptions | The follower unsubscribes one chat before it subscribes another | The follower names the subscription. The least recently opened chat is the follower's choice, by its own explicit open, not by frame arrival. | That named chat is unsubscribed and stays a cold replica. The server closes only the subscription the follower named. | The follower | The follower records which chat is cold | None on a grant row |
-| U-grant-cap | one grant subscription | A second grant subscribe on that socket | One grant target is already open | closed for the second target. The first stays. | The follower | Nothing | Refusal, cause subscription capacity, initiator the follower |
-| U-fit | absent or active | `conversation.share` or an epoch bump | The encoded grant would not fit in one frame with the frame overhead | Unchanged | The owner | Nothing | Refusal, cause grant frame, initiator the owner. The subscription is not ended `too_large`. |
-| U-hint | a chat subscription opens, reconnects, or is open | Subscribe, reconnect, or any reset-relevant field of the committed head moves | On open or reconnect the grantor sends the current head hint. The hint is the subscription id, the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. It does not read the follower's cache cursor. `after` is the view cursor and is not the record-cache cursor. The follower compares every field of that hint with the scope and position stored on its cache cursor. On a later move, any of those fields changed, whether or not the bounded view changed and whether or not incarnation and position stayed put. | The subscription stays. The grantor sends that hint. Same scope, every scope field equal, and the position ahead, or no cache cursor: the follower calls `recordsHead`, then `recordsPage` from the cache cursor. Any other difference, including schema or accessEpoch while incarnation and position are unchanged, or a head behind the downloaded cursor: the follower retains the old checkpoint and does not page it. The cache cursor is marked reset-required. The conversation view may still be replaced. The record cache is not. | The grantor's subscription task | None on the grantor. The record already committed. The hint is not the cursor. The follower writes the records it applies only from a same-scope page, and the cache cursor it writes stores that page's scope (receiver, origin, stream, incarnation, schema, accessEpoch) and position. | None |
+| U-resume | closed | Reconnect | None | Followed again, and told the current view. The follower does not show one that is behind what it shows in the same incarnation. | The follower | None | None |
+| U-cap | 64 follows on the socket | One more | The socket already holds `socket.follows` | Refused `follow_limit_reached`. No other follow ends. | The server | Nothing | Refusal, cause the limit of follows, initiator the follower |
+| U-local-close | several chats followed | The follower stops one chat before it follows another | The follower names the follow. The least recently opened chat is the follower's choice, by its own explicit open, not by frame arrival. | That named chat is stopped and stays a cold replica. The server ends only the follow the follower named. | The follower | The follower records which chat is cold | None on a grant row |
+| U-fit | absent or active | `grants.set` or an epoch bump | The encoded grant would not fit in one frame with the frame overhead | Unchanged | The owner | Nothing | Refusal, cause grant frame, initiator the owner. |
+| U-hint | a chat subscription opens, reconnects, or is open | Subscribe, reconnect, or any reset-relevant field of the committed head moves | On open or reconnect the grantor sends the current head hint. The hint is the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. It does not read the follower's cache cursor. The follower compares every field of that hint with the scope and position stored on its cache cursor. On a later move, any of those fields changed, whether or not the bounded view changed and whether or not incarnation and position stayed put. | The subscription stays. The grantor sends that hint. Same scope, every scope field equal, and the position ahead, or no cache cursor: the follower calls `recordsHead`, then `recordsPage` from the cache cursor. Any other difference, including schema or accessEpoch while incarnation and position are unchanged, or a head behind the downloaded cursor: the follower retains the old checkpoint and does not page it. The cache cursor is marked reset-required. The conversation view may still be replaced. The record cache is not. | The grantor's subscription task | None on the grantor. The record already committed. The hint is not the cursor. The follower writes the records it applies only from a same-scope page, and the cache cursor it writes stores that page's scope (receiver, origin, stream, incarnation, schema, accessEpoch) and position. | None |
 | U-fix | reset-required, no fixed head stored | The follower's explicit open calls `recordsHead` for the new scope | This open is the approval. Restart does not take this row. No fixed head is stored yet. | reset-required. H is the head this call returned. The published cache is the old checkpoint. | The follower's explicit open | H, the scope (receiver, origin, stream, incarnation, schema, and accessEpoch), the cause, and the initiator. No page is stored. The published cache and its cursor are not in this write. A later same-scope head does not replace H. | Target the chat, before no fixed head, after H, cause a reset-relevant scope field changed, initiator the record source. The open is the approval, not a new cause. |
 | U-stage | reset-required, H stored by U-fix | A `recordsPage` of the new scope returns | The page is one response, at most 128 KiB, and it is the next contiguous prefix from the new scope's initial checkpoint, or from the last record this staging already stores, and it does not pass H. A later same-scope head is not a new H. The published cache is still the old checkpoint. A page of the old checkpoint is not this row. A head behind H, or a different scope field, discards this staging and H and does not publish. | reset-required. Staging holds that prefix, ending at or before H. The published cache is unchanged. | The follower's explicit open | That page's records and the staging cursor set to the last record of that page. H stays. The published cache and its cursor are not in this write. A crash leaves the prefix the last staging write committed. | None. The cache did not change. U-fix recorded the initiator. U-reset records the publish. |
 | U-reset | reset-required, and staging has reached H, or H has no page to copy | The last staged record is H, or U-fix found the initial checkpoint is already H | H is the head U-fix stored. A later same-scope head does not replace H and does not delay this write. Restart does not publish. Staging, when any page was copied, is a contiguous prefix from the initial checkpoint through H. The published cursor is not set past H. | The cache is the staged records. The cache cursor names H. reset-required is clear. Records committed after H are U-hint. | The follower's explicit open | One write names the staged pages as the cache and sets the cache cursor to H. It does not insert the record bodies again. The old checkpoint is replaced only in this write. The initiator is the one U-fix stored. A crash before the write leaves the old checkpoint, H, and staging unpublished. | Target the chat, before the old cursor, after H, cause the cause U-fix stored, initiator the initiator U-fix stored. The open is the approval, not a new cause. |
 | U-dial | peer phase Pending | Wait until the enrollment finishes | The phase is not Active | Pending, until Active or Revoked | The status dial | None. The dial does not read the catalogue. | None |
 | U-backoff | connect failed | Wait, then resume | The connect backoff | The subscriptions resume from U-resume | The follower | None. The wait does not read the catalogue or the records. | None |
-
-```mermaid
-sequenceDiagram
-  participant Follower
-  participant Stream as Grant stream
-  participant Pin as Snapshot pin
-  Follower->>Stream: subscribe with after
-  Stream->>Pin: the first incomplete frame mints snapshotId
-  Note over Stream: the stream cursor stays at after
-  Follower->>Follower: persist this prefix as a staging page, at most 64 KiB
-  Follower->>Stream: page and snapshotId with the same after
-  Stream->>Follower: the next prefix of that pin
-  Note over Pin: a grant change is the next snapshot
-  Note over Stream: the grant commit appends that receiver log record
-  Follower->>Follower: U-done names the staged pages and stores after
-  Note over Pin: a lost pin discards staging and resumes from after
-```
 
 ```mermaid
 sequenceDiagram
@@ -1339,9 +1238,7 @@ sequenceDiagram
 
 | Row | Crash point | On disk | Restart |
 | --- | --- | --- | --- |
-| C-U-follower | The follower stops while paging | `after` and the replica at the last U-done, if that write committed. Staging may hold a prefix of the pinned snapshot. That prefix is not the replica. `page` and `snapshotId` may be absent. | U-continue if the follower still has `page` and `snapshotId` and the server still holds the pin. A page already staged is not staged again. Otherwise U-lost. Staging is not published. |
-| C-U-apply | During U-done, before the replica and `after` commit | The previous `after` and the previous replica. Staging pages that committed are not the replica. | Restart resumes from that previous pair. It does not publish a partial snapshot and does not leave a new `after` on an old replica. |
-| C-U-server | The server stops while paging, or after a grant commit and before the task publishes | Grant rows and their log records as the grant commits left them. The pin is gone. | The follower takes U-lost, U-resume, or U-stale. A follower with `after` at or after the oldest retained position receives every later log record, including a tombstone. |
+| C-U-server | The server stops after a grant commit and before the follow tells it | Grant rows and their log records as the grant commits left them. | The follower goes on from its place and receives every later record, including a tombstone, or a fresh start ([FOLLOW-029](../../design/features/gateway/following.md)). |
 | C-U-hint | The follower stops after a hint and before `recordsPage` commits | The last committed record cursor | `recordsPage` resumes from that cursor. The hint did not advance it. |
 | C-U-hint-miss | The grantor stops after a record commit and before the live hint | The record is committed. No hint was delivered. | The follower's next subscribe or reconnect takes U-hint from the committed head. A mismatch is reset-required and is not paged. The view frame is not that hint. |
 | C-U-reset | After U-fix commits, or during U-stage, before U-reset commits | The old checkpoint is the cache. The cache cursor is reset-required. H is stored when U-fix committed. Staging may hold a prefix that does not pass H. That prefix is not the cache. | Restart does not approve the reset, does not replace H, and does not publish a partial prefix. The next explicit open continues U-stage toward that same H. A newer same-scope head waits for U-hint after U-reset. No stored H means the next explicit open takes U-fix. A different scope field, or a head behind H, discards H and staging without publishing and starts at the scope just read. A page from a head later than H is not this copy. |
@@ -1350,8 +1247,6 @@ sequenceDiagram
 
 | Row | Pair | Winner |
 | --- | --- | --- |
-| U-pin-race | A grant change against a held pin | U-change. The pin stays. The change is the next snapshot. |
-| U-cap-race | A ninth `conversation.subscribe` against the grant subscription | U-cap. The grant target stays. No chat is evicted. |
 | U-hint-race | An unchanged bounded view against a moved record head, or any scope field that differs, including schema or accessEpoch while incarnation and position stay put | U-hint. The hint carries every reset-relevant field. A mismatch is reset-required. The follower does not page the old checkpoint. The view frame is not the wake. |
 | U-stage-race | A different scope field against staging for the scope this open is copying, or a later same-scope head against the fixed H | A scope change discards H and staging without publishing. The published cache stays the old checkpoint. The cache stays reset-required. This open does not retarget. A later same-scope head leaves H in place. U-reset publishes at H, and U-hint pages the records after it. |
 
@@ -1359,18 +1254,13 @@ sequenceDiagram
 
 | Row | Higher | Lower | Result |
 | --- | --- | --- | --- |
-| U-prec-pin | The pinned snapshot | A live grant change, until the snapshot completes | U-change, then the next snapshot |
-| U-prec-after | `after` | A `page` whose pin is gone | U-lost. `page` is discarded. |
-| U-prec-cursor | This receiver's opaque cursor | An owner catalogue revision | U-cursor. Catalogue gaps are not stream gaps. |
 | U-prec-hint | The record-hint frame | "No frame when the view is unchanged" | U-hint |
-| U-prec-open | The follower's explicit unsubscribe | A ninth subscribe, for which chat goes cold | U-local-close. The server does not rank open order. U-cap closes nothing. |
-| U-prec-grant | The grant rows | A replayed frame | The frame writes nothing. U-full replaces the local replica from the rows. |
+| U-prec-open | The follower's explicit stop | One follow too many, for which chat goes cold | U-local-close. The server does not rank open order. U-cap closes nothing. |
 | U-prec-stage | The published cache and its cursor | Reset staging | Readers see the old checkpoint until U-reset. A staging cursor is not the cache cursor. |
 | U-prec-head | The head U-fix stored | A later same-scope head, until U-reset commits | U-stage and U-reset use H. The later head is U-hint after publish. |
 | U-prec-scope | Every reset-relevant field of the hint | A comparison of incarnation and position alone | U-hint. Schema or accessEpoch can change while those two stay put. That hint is reset-required. The follower does not page the old checkpoint. |
-| U-prec-grant-stage | The published replica and `after` | Grant-snapshot staging | Readers see the previous replica until U-done. A staging page is not the replica. |
 
-**Rejected.** Ending the subscription `too_large`, advancing `after` on `complete: false`, and keeping `PeerPoller` as the Active peer's grant path are each a second cursor. Advancing `after` without naming every staged page in that same write would omit a grant or tombstone from an earlier page. Filling an older log position from the current grant row would send a later capability set under an earlier cursor. Treating the bounded view as the record wake would leave a committed record unwoken after a crash between the commit and the live hint. Treating an incarnation, schema, or epoch change as a cursor that is behind would page a checkpoint the source has replaced. Setting the cache cursor to the new head and only then calling `recordsPage` would miss that incarnation's transcript. Treating `after` as the record-cache cursor would compare the view cursor to the record head. Restart approving that reset would replace the record cache without the explicit open. An unbounded grant log would promise replay of a cursor the server no longer holds. Waking the copy from a record watch beside the subscription would be a second wake path, and the product-socket watch was deleted for that reason (#257). The server unsubscribing a chat the follower did not name, to make room for a ninth subscribe, would close a slot the follower still holds. Merging a grant-stream `after` from another incarnation would keep a cursor the server has replaced. Publishing a grant change from the subscription task without a log record in the grant commit would drop a revocation after `PeerPoller` is gone. Holding every downloaded `recordsPage` for one write of the whole transcript would make that commit unbounded: a response is at most 128 KiB, the encoded record-response ceiling in [authorized record reads](authorized-record-reads.md), and a history takes repeated pages. Publishing each new-scope page into the visible cache before the captured head is staged would show a partial new scope, or move the cache cursor onto records that are not yet the cache. Restart publishing a partial prefix would replace the cache without the open's completed copy. Discarding a matching staged prefix on the next open would download those pages again after a crash. Paging from the new head, instead of from the initial checkpoint or the last staged record of that copy, would skip the transcript. Replacing the fixed head with each newer same-scope head would keep the old cache visible for as long as the conversation stays busy. Fragmenting one `recordsPage` response is a different proposal. Each page here is still one bounded response. Holding every grant prefix in process memory, and applying that buffer in one write, would make the follower's snapshot commit unbounded: each frame is at most 64 KiB, and `grant.log_retained` bounds history, not the active grants. Refusing a share because the receiver's active grants would pass an aggregate ceiling would refuse a grant the owner already shared. Staging each frame and naming those pages in the publish write keeps each write bounded without that refusal. Comparing a hint of only incarnation and position would keep an old schema or access epoch, because those fields can change while incarnation and position stay put.
+**Rejected.** Keeping `PeerPoller` as the Active peer's grant path is a second cursor. Treating the bounded view as the record wake would leave a committed record unwoken after a crash between the commit and the live hint. Treating an incarnation, schema, or epoch change as a cursor that is behind would page a checkpoint the source has replaced. Setting the cache cursor to the new head and only then calling `recordsPage` would miss that incarnation's transcript. Treating `after` as the record-cache cursor would compare the view cursor to the record head. Restart approving that reset would replace the record cache without the explicit open. An unbounded grant log would promise replay of a cursor the server no longer holds. Waking the copy from a record watch beside the subscription would be a second wake path, and the product-socket watch was deleted for that reason (#257). The server stopping a chat the follower did not name, to make room for another, would close a slot the follower still holds. Telling a grant change without a log record in the grant commit would drop a revocation after `PeerPoller` is gone. Holding every downloaded `recordsPage` for one write of the whole transcript would make that commit unbounded: a response is at most 128 KiB, the encoded record-response ceiling in [authorized record reads](authorized-record-reads.md), and a history takes repeated pages. Publishing each new-scope page into the visible cache before the captured head is staged would show a partial new scope, or move the cache cursor onto records that are not yet the cache. Restart publishing a partial prefix would replace the cache without the open's completed copy. Discarding a matching staged prefix on the next open would download those pages again after a crash. Paging from the new head, instead of from the initial checkpoint or the last staged record of that copy, would skip the transcript. Replacing the fixed head with each newer same-scope head would keep the old cache visible for as long as the conversation stays busy. Fragmenting one `recordsPage` response is a different proposal. Each page here is still one bounded response. Refusing a share because the receiver's active grants would pass an aggregate ceiling would refuse a grant the owner already shared. Comparing a hint of only incarnation and position would keep an old schema or access epoch, because those fields can change while incarnation and position stay put.
 
 ### Pairing and discovery
 
@@ -1403,7 +1293,7 @@ pin. The LAN section does not add a discovery step.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-pending | no enrollment | Enrollment starts | The one-use code | Pending. No session and no grant stream. | Pairing | The peer record at `Pending`, and the invitation's same-person choice. The choice is true or false and does not change after this commit. No link row. The gateway principal is not known yet. | Target the invitation, before none, after Pending, cause enrollment, initiator the owner. The choice is part of that record. |
+| P-pending | no enrollment | Enrollment starts | The one-use code | Pending. No session and no follow of grants. | Pairing | The peer record at `Pending`, and the invitation's same-person choice. The choice is true or false and does not change after this commit. No link row. The gateway principal is not known yet. | Target the invitation, before none, after Pending, cause enrollment, initiator the owner. The choice is part of that record. |
 | P-active | Pending | Enrollment completes | The credential id and the receiver are stored. The invitation's choice is the one P-pending stored. No link for this gateway key remains after a revoke. A remaining link is G-unlink-retry, and this commit waits. | Active. No phase is added. Subscriptions can open. Discovery field is `none` until P-key or P-accept. | Enrollment | The phase `Active`, the credential id, and the receiver, in the same write of the credential store. When the choice is true, the link row is the next grant-store write, as G-link. A failure of that next write is G-link-retry. Admission does not report the person until the link commits. When the choice is false, no link is written. A false choice does not clear a stale link by omission. The choice is not asked again. No phase besides `Pending`, `Active`, and `Revoked`. | Target the peer, before Pending, after Active, cause enrollment complete, initiator the owner |
 | P-revoke | Pending or Active | Enrollment revoke | The owner's revoke | Revoked. No announcement. | The owner | The phase `Revoked` commits in the credential store. The link removal is the next grant-store write, G-unlink. A failure of that next write is G-unlink-retry. The two stores are not one commit. | Target the peer, before Pending or Active, after Revoked, cause revoke, initiator the owner |
 | P-key | none, phase Active, enrollment created with discovery enabled | The dialer mints one generation | This side is the dialer. The phase is Active. No generation is unfinished. A new generation does not start while one is unfinished. | keyed | The dialer | The generation id, 32 bytes, and this side's X25519 private key (RFC 7748), 32 bytes. The public half is X25519(private, basepoint 9), the 32-byte little-endian u-coordinate, not an encoding of the private key, and it is sent only after this commit. No peer public. No discovery byte is sent in this commit. | Target the peer, before none, after keyed, cause local key, initiator this gateway |
@@ -1422,7 +1312,7 @@ pin. The LAN section does not add a discovery step.
 | P-announce | installed, phase Active, credential current | Announce | The phase is Active, the field is `installed`, and the peer credential is current. A revoked or expired credential takes P-quiet and sends nothing. The phase stays Active. The token is HMAC-SHA256 of these bytes and no others, with no length prefix. The window index is a uint64 in big-endian, 8 bytes, Unix milliseconds divided by the window length using integer division. The family is one byte, value 4 or 6. The address is 4 bytes in network order when the family is 4, and 16 bytes in network order when the family is 6. An IPv4-mapped IPv6 address, 10 zero bytes then 0xff 0xff then 4 IPv4 bytes, is rewritten to family 4 and those 4 bytes before the MAC. The port is a uint16 in big-endian, 2 bytes. The order is window, family, address, port. The announcement carries the family, the address, and the port as these same bytes. | installed | This gateway | Nothing. The announcement is not a store. The pinned key, its fingerprint, and any other stable gateway id are absent from it. The address, the port, the network source, and the token count are visible. | None |
 | P-quiet | none, keyed, offered, Pending, Revoked, or a credential that is not current | Announce | The phase is not Active, or the field is not `installed`, or the peer credential is not current | Unchanged. No announcement. The phase is not set to `Revoked` by credential revoke or expiry. | This gateway | Nothing | None |
 | P-old | none, phase already Active from before this slice | Startup or announce | The record has no discovery field | none. No key is invented. | Startup | Nothing | None. The peer stays out of the announcement until it is paired again under this slice. |
-| P-link | Pending | The owner sets the choice on `pairing.create` | The invitation is the one P-pending commits. The principal does not exist yet. | Pending. The choice is stored and does not change. The phase is unchanged. No link row. | The owner | The choice on the invitation, in the P-pending commit. | Target the invitation, before no choice, after the stored choice, cause the same-person choice, initiator the owner |
+| P-link | Pending | The owner sets the choice on `pairings.create` | The invitation is the one P-pending commits. The principal does not exist yet. | Pending. The choice is stored and does not change. The phase is unchanged. No link row. | The owner | The choice on the invitation, in the P-pending commit. | Target the invitation, before no choice, after the stored choice, cause the same-person choice, initiator the owner |
 
 ```mermaid
 sequenceDiagram
@@ -1483,7 +1373,7 @@ not add a rule.
 **Invariant.**
 
 1. **X1.** Issues `#889` through `#897` are filed. A fence states the slice delta and the gate. A fence does not add a lifecycle state. Rows: X-filed.
-2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. A snapshot split across frames is one part: each incomplete prefix is one staging page of at most 64 KiB, and the completing write names those pages as the replica and stores `after`. The follower does not hold the snapshot in process memory. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. An older grant-log position stores the grant contents of that write. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. Every multi-frame follower copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-done, U-page, U-lost, U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
+2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. Grants told together are one part: their sessions are copied first, then the grants and the place are stored in one write. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. A reset copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1509,13 +1399,13 @@ not add a rule.
 | 4276883443 | G-share, G1 |
 | 4276883449 | W-cred, W-refuse, W14 |
 | 4277036045 | U-hint, U8 |
-| 4277036049 | U-page, U-fit, U3, U7 |
+| 4277036049 | U-fit, U7 |
 | 4277036055 | W-audit-fail, W-unknown, W7, W10 |
 | 4277051005 | U-hint, U8 |
 | 4277238726 | G-share, G-link, G2 |
 | 4277238738 | U-fit, U7 |
 | 4277238746 | P-offer, P-install, C-P-offered, C-P-installed, P5, P6 |
-| 4277251455 | U-cursor, U2 |
+| 4277251455 | FOLLOW-028, FOLLOW-029 |
 | 4277416501 | D-exec-root, D-exec-none, D11 |
 | 4277416507 | W-queue, W5 |
 | 4277416511 | D-create, D1 |
@@ -1530,10 +1420,10 @@ not add a rule.
 | 4278163262 | W-cursor-race, W3 |
 | 4278163268 | D-open-bad, D-audit-down, D12 |
 | 4278227077 | D-exec-hide, D-name, D11 |
-| 4278227081 | U-page, U-done, U3, U11 |
+| 4278227081 | FOLLOW-028, FOLLOW-029 |
 | 4278227087 | W-audit-fail, W7 |
 | 4278227090 | X1 |
-| 4278447582 | U-page, U-continue, U-change, U-lost, U4, U5, U6 |
+| 4278447582 | FOLLOW-028, FOLLOW-029 |
 | 4278447592 | W-deadline-queued, W-audit-race, W8 |
 | 4278447598 | D-exec-hide, D11 |
 | 4278447611 | W-post, W13 |
@@ -1553,15 +1443,15 @@ not add a rule.
 | 4278952343 | P-pending, P-active, P-link, G-link, C-P-choice |
 | 4278952347 | W-reconcile, W-unknown, W-deadline-known, W20 |
 | 4278952353 | P-announce, P7 |
-| 4279054325 | U-done, U-full, C-U-apply, U13 |
-| 4279054331 | U-trim, U-stale, U-full, U14 |
+| 4279054325 | FOLLOW-028, FOLLOW-029 |
+| 4279054331 | U-trim, U14 |
 | 4279054335 | G-unlink-retry, C-G-unlink, G11 |
 | 4279068029 | G-refuse-old, G-current, G10 |
 | 4279299634 | P-key, P-publish, P-accept, P-cross, P14 |
 | 4279299640 | G-link-retry, C-G-link, P-active, P10 |
 | 4279334719 | D-name, D10 |
 | 4279334725 | W-retry, W-unknown, W9 |
-| 4279475116 | U-done, U-page, C-U-apply, U11, U13 |
+| 4279475116 | FOLLOW-028, FOLLOW-029 |
 | 4279475120 | G-link-retry, G-unlink-retry, X2 |
 | 4279475123 | D-audit-retry, C-D-audit, D-audit-down, D12 |
 | 4279475125 | P-revoke, G-unlink, G-unlink-retry, X2 |
@@ -1583,7 +1473,7 @@ not add a rule.
 | 4280968726 | W-observe, W-cred, W-cred-retry, W-prec-initiator, W24 |
 | 4280968733 | W-retire-reg, W-retire, C-W-retire-reg, W25 |
 | 4281173067 | U-hint, U8, U17 |
-| 4281173079 | U-page, U-continue, U-done, U-lost, C-U-apply, U18 |
+| 4281173079 | FOLLOW-028, FOLLOW-029 |
 | 4281173086 | D-adopt, D-adopt-bad, D6, D14 |
 | 4281436518 | P-retry-offered, P-publish, C-P-offered, P5 |
 | 4281436527 | W-incarnation, W-incarnation-race, C-W-incarnation, C-W-reset, W18 |
@@ -1596,7 +1486,7 @@ a procedure.
 - An orphan `.nessa-binding` that is not exactly 32 bytes is refused (D-adopt-bad). The read stops at 33 bytes. The file is not rewritten and not migrated.
 - A copied `.nessa-binding` at another path is refused (D-copy). No
   generation is added. The existing resource stays on its stored path.
-- A grant snapshot larger than one frame is staged one page at a time (U-page, U-done). `grant.log_retained` bounds the log, not the active grants.
+- `grant.log_retained` bounds the log, not the active grants.
 - `unknown` means the POST may have left (W-unknown). There is no receiver
   acknowledgement.
 - The due time is `due_at` on the outbox row (W-due). There is no second
@@ -1608,8 +1498,6 @@ a procedure.
 - A command a harness runs without asking Nessa is outside this gate.
 - Cloud agents and the owner phone are later principals. No slice here
   builds them.
-- The snapshot pin is server process memory (U-lost). A restart loses it,
-  and the follower resumes from `after`.
 - A sandbox that cannot hide `.nessa-binding` is refused `exec`
   (D-exec-hide). This proposal does not name a profile that hides one file.
 - The record inside a webhook body is the `recordsPage` encoding (W13).
@@ -1617,7 +1505,7 @@ a procedure.
 - The conversation store and the webhook outbox are not one transaction
   (C-W-gap).
 - The grant log retains `grant.log_retained` records per receiver
-  (U-trim). An older cursor takes a full snapshot (U-stale).
+  (U-trim). An older place gets a fresh start.
 - Refusing or deleting the grant store leaves the conversation metadata
   file in place (G-refuse-old). The credential store and the link row
   are not one transaction. The live retry closes a removal (G-unlink-retry), a missing insert (G-link-retry), a missing mismatch audit (D-audit-retry), a registration stop (W-cred-retry), and a marker cleanup with its audit (D-cleanup-retry). The retry keeps the original initiator. Admission does not report the person until a true choice's link commits.
@@ -1724,8 +1612,8 @@ two databases.
 The access-grant refactor.
 ```
 
-Implemented. On the follower, `conversation.list`, `conversation.observe`,
-`conversation.read`, and `conversation.subscribe` read the peer cache of
+Implemented. On the follower, `sessions.list`, `sessions.listAll`,
+`sessions.get`, and `sessions.followView` read the peer cache of
 chats the follower chose to follow. Cedar's `owner.list` and `owner.read`
 admit that read for the local catalogue owner; anyone else is told the
 conversation is not found. The chat is that cache's saved projection, with
@@ -1822,7 +1710,7 @@ enforces a filesystem sandbox, the audit names the profile it applied, and
 a path outside that profile's roots is refused. A denied program is
 refused and the audit names the matcher. A command-rule list whose
 encoding would not fit in one grant frame is refused and the row is
-unchanged. The grant subscription stays open. Deleting the directory
+unchanged. The follow of grants stays open. Deleting the directory
 and creating another at the same path does not keep the grant. The reuse
 test does that on a filesystem that reuses device and inode numbers and
 does not copy `.nessa-binding`. The open is refused and the grants are
@@ -1857,11 +1745,11 @@ Part of docs/design/access-grants.md.
 ## Deliver
 
 The contract is Same person, above. The delta is the choice on
-`pairing.create`. The owner-phone consent class (#811) is not this link.
+`pairings.create`. The owner-phone consent class (#811) is not this link.
 
 ## Gate
 
-The choice is stored on the invitation at `pairing.create`. A restart
+The choice is stored on the invitation at `pairings.create`. A restart
 before activation still has it. The credential store commits Active first. When the choice is true, the
 next grant-store write inserts the link. If that write fails, the live
 process retries it and admission does not report the person until it
@@ -1896,20 +1784,12 @@ This slice adds `grant.log_retained` to `docs/limits.md`.
 
 ## Gate
 
-A new share, a revoke, and an epoch change each arrive on the grant
-subscription with no `catalogueHead` from `peer.poll_interval`. A revoke
-commits a tombstone on that receiver's grant log in the same write. A
-follower that reconnects with the old `after` in the same incarnation
-receives that tombstone. A complete frame names the staged pages and stores
-`after` in the same write. An incomplete prefix is one staging page of at
-most 64 KiB and is not the replica. The follower does not hold the snapshot
-in process memory. Each grant-log record stores the capabilities and constraints of that commit, and reconnect sends those stored contents. Opening or reconnecting a chat sends the current head hint, every reset-relevant scope field and the head position. A hint equal only in incarnation and position is not same scope. The view cursor in `after` is not the record-cache cursor. A mismatch stays reset-required until an explicit later open copies the new scope from its initial checkpoint. That open records one head. Each page of that copy is staged up to that head. One write then publishes that staging as the cache. A later same-scope head is paged after that publish. The old cache stays visible until that write. An `after` older than the grant-log floor
-takes a full snapshot. A grant
-set larger than 64 KiB arrives as frames cut inside that bound. An
-incomplete frame keeps the stream cursor and resumes with `page` and
-`snapshotId`. The
-subscription stays open. A new
-message on an opened chat arrives on `conversation.subscribe` the same
+A new share, a revoke, and an epoch change each arrive on `grants.follow`
+with no `catalogueHead` from `peer.poll_interval`. A revoke commits a
+tombstone on that receiver's grant log in the same write. What a follower
+is told after a cut is [FOLLOW-028](../../design/features/gateway/following.md).
+Opening or reconnecting a chat sends the current head hint, every reset-relevant scope field and the head position. A hint equal only in incarnation and position is not same scope. A mismatch stays reset-required until an explicit later open copies the new scope from its initial checkpoint. That open records one head. Each page of that copy is staged up to that head. One write then publishes that staging as the cache. A later same-scope head is paged after that publish. The old cache stays visible until that write. A new
+message on an opened chat arrives on `sessions.followView` the same
 way. A commit that leaves the bounded view unchanged still sends the
 record-hint frame, and the copy that follows it puts the new records in
 the cache, including a turn the view omitted. Reconnect resumes
@@ -1918,10 +1798,9 @@ them backwards in the same incarnation. An Active peer has no poller
 timer. A pending
 enrollment still completes through the status dial, and that dial stops
 at Active.
-The follower unsubscribes one chat it opened before it subscribes
-another. A raw ninth `conversation.subscribe` is refused
-`subscription_capacity` and closes nothing. The grant subscription
-is still open while eight chats are live.
+The follower stops one chat it opened before it follows another when it has
+no room. A connection takes 64 follows, the one of grants among them. One more is
+refused `follow_limit_reached` and closes nothing.
 
 ## Depends on
 
@@ -1945,10 +1824,9 @@ and the grantor is not sent the rule.
 Following one granted chat leaves the peer's other granted chats out of
 the cache. A grant with no follow rule can be opened by an explicit choice
 and is not replicated on its own. Shrinking the rule drops the local
-replica. The grantor's catalogue is unchanged by the choice. Following
-nine granted chats is the follower's choice: it unsubscribes one before
-it subscribes another. A raw ninth `conversation.subscribe` is refused
-and closes nothing.
+replica. The grantor's catalogue is unchanged by the choice. Which chats it
+keeps open is the follower's choice: it stops one before it follows another
+when it has no room. One follow past the connection's 64 is refused and closes nothing.
 
 ### Follow repair orderings
 
@@ -2024,11 +1902,11 @@ retry of an attempt that is still at its admitted epoch repeats the
 delivery id and the signature. A transport error with no response byte
 can deliver that same id twice. A receiver that applies a side effect
 deduplicates by `Nessa-Webhook-Id`. `unknown` is not posted again. A failed registration stop is retried on the next read of that registration while the process stays up, and a terminal row past `webhook.outbox_retained` is deleted only after its audit has committed. A stopped registration's audited terminal rows are deleted, so reissue does not keep another ceiling of them. While nonterminal rows are at `webhook.outbox_pending`, the next checkpoint is not queued and the replay cursor stays. The webhook credential cannot call
-`conversation.send`. Revoke waits for the one attempt that holds the
+`sessions.send`. Revoke waits for the one attempt that holds the
 permit; that attempt is recorded under the epoch it read, and the grant
 row is then removed. A retry that takes the permit after that removal is
 not sent. An attempt that has not taken the permit when revoke commits is not
-sent. `credential.revoke`, or expiry, with the grants still present,
+sent. `credentials.revoke`, or expiry, with the grants still present,
 sends no further POST. An attempt that already holds the permit can
 finish inside the deadline. One that has not taken the permit is not
 sent. A POST that has not produced a complete response within
@@ -2056,7 +1934,7 @@ cursor past a checkpoint that has no row. A new stream incarnation leaves
 the cursor reset-required at the old checkpoint and queues nothing for
 the new incarnation until the owner resets that cursor. A crash after `retry
 scheduled` and its `due_at` are written leaves that row. Restart admits
-the same delivery id once `due_at` has arrived. A second `credential.issue`
+the same delivery id once `due_at` has arrived. A second `credentials.issue`
 while a registration is active is refused when that request reads the
 credential as still current, and writes nothing. When the read derives
 the credential expired, or finds it revoked, the request stores that
@@ -2068,7 +1946,7 @@ row and no owed audit is deleted with its URL, mac key, and replay
 cursors. A receiver recomputes
 the MAC from `Nessa-Webhook-Timestamp`, `Nessa-Webhook-Id`, and the raw
 body, and rejects a body that was re-encoded. The body is UTF-8 JSON
-with keys `conversationId`, `incarnation`, `position`, and `record`, in
+with keys `sessionId`, `incarnation`, `position`, and `record`, in
 that order, and no insignificant whitespace. `record` is the
 `recordsPage` record for that checkpoint.
 

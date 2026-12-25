@@ -16,7 +16,7 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/people.rs
   - crates/nessa-auth/src/adapters/local/registry/external.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
-  - crates/nessa-gateway/src/product/people.rs
+  - crates/nessa-gateway-people/src/people/changes.rs
   - crates/nessa-server/src/composition/account_name.rs
   - src/conversation/model/person-name.ts
   - crates/nessa-gateway/src/product/conversation.rs
@@ -29,7 +29,7 @@ model:
   steps:
     Init: The admin was named at bootstrap from the computer account's full name;
       the member is not registered yet.
-    Register: An admin registers a person with credential.issue and gives their name.
+    Register: An admin registers a person with credentials.issue and gives their name.
     BeginRename: Someone reads the registry revision a rename will name.
     Rename: An admin renames a registered person when the revision is still current;
       anyone else, or an older revision, changes nothing.
@@ -49,9 +49,9 @@ modelCheck:
 ---
 # Name the people of an organization
 
-The auth registry owns each person's display name, on their principal record. It is the one place a name is made, changed and read: every answer that lists people (`share.candidates`, `owner.people`, `group.members`) reads it from the registry at the revision the answer was made from, and no window or store keeps a name of its own.
+The auth registry owns each person's display name, on their principal record. It is the one place a name is made, changed and read: every answer that lists people (`shares.getCandidates`, `owners.listPeople`, `groups.listMembers`) reads it from the registry at the revision the answer was made from, and no window or store keeps a name of its own.
 
-A name is given when an org admin registers the person (`credential.issue` for a human carries `principal.displayName`). The owner a gateway is bootstrapped for is named from the computer account's full name, falling back to its login name. After that, only an org admin renames anyone, themselves included, with `principal.rename` naming the registry revision it read. In a personal setup the owner is that organization's only admin, so they can still rename themselves. A member cannot.
+A name is given when an org admin registers the person (`credentials.issue` for a human carries `principal.displayName`). The owner a gateway is bootstrapped for is named from the computer account's full name, falling back to its login name. After that, only an org admin renames anyone, themselves included, with `principal.rename` naming the registry revision it read. In a personal setup the owner is that organization's only admin, so they can still rename themselves. A member cannot.
 
 How a window drops an older people answer belongs to the views that read those answers: [Add and remove a team's people](../desktop/workspace/team-members.md) and [Share a chat, project or issue](../desktop/workspace/share-dialog.md). Names add no new reader rule.
 
@@ -60,10 +60,10 @@ How a window drops an older people answer belongs to the views that read those a
 ```mermaid
 stateDiagram-v2
     [*] --> Unregistered
-    Unregistered --> Named: admin credential.issue with displayName
+    Unregistered --> Named: admin credentials.issue with displayName
     Named --> Fenced: principal.rename naming revision N
     Fenced --> Named: caller not an org admin, forbidden, nothing changed
-    Fenced --> Named: revision moved, revision_conflict, nothing changed
+    Fenced --> Named: revision moved, revision_moved, nothing changed
     Fenced --> Named: name empty or too long, invalid_request, nothing changed
     Fenced --> Named: saved with its transition, revision N + 1
 ```
@@ -71,8 +71,8 @@ stateDiagram-v2
 | Step | What happens |
 | --- | --- |
 | Bootstrap | The owner's principal gets the computer account's full name (its login name when that is empty). |
-| `credential.issue` | A human principal registered for the first time must carry `displayName`. Issuing again for a principal the registry holds keeps its name; a different name is a conflict, not a rename. |
-| Hosted sign-in | A person an identity provider signs in ([membership sources](auth-membership-sources.md)) is not registered by `credential.issue`. Their first name is the invite's, else the provider profile's, else the name the provider's member list gave them, and it is written only while they have none: at the sign-in that creates the principal, or at a later sign-in with its own record (before: none, initiator: the person). A name that is not valid is no name. After that only `principal.rename` changes it. |
+| `credentials.issue` | A human principal registered for the first time must carry `displayName`. Issuing again for a principal the registry holds keeps its name; a different name is a conflict, not a rename. |
+| Hosted sign-in | A person an identity provider signs in ([membership sources](auth-membership-sources.md)) is not registered by `credentials.issue`. Their first name is the invite's, else the provider profile's, else the name the provider's member list gave them, and it is written only while they have none: at the sign-in that creates the principal, or at a later sign-in with its own record (before: none, initiator: the person). A name that is not valid is no name. After that only `principal.rename` changes it. |
 | `principal.rename` | Cedar `principal.rename` allows an org admin only. Saved when the revision is current, with its cause and initiator, as revision N + 1. |
 | Names | Trimmed, 1 to 64 characters, no control characters. |
 | Readers | Each people answer carries `displayName` for every person it lists. |

@@ -25,19 +25,22 @@ export function libraryKindOf(wire: string): LibraryKind {
 export type LibraryReach = "own" | "group" | "share"
 
 export interface LibraryWireRow {
-  readonly conversationId: string
+  readonly conversationId?: string
   readonly artifactId: string
   readonly name: string
-  readonly mimeType: string
+  readonly title?: string
+  readonly mediaType: string
   readonly kind: LibraryKind
   readonly size: number
   readonly version: number
   readonly digest: string
-  readonly recordedAt: number
+  readonly recordedAtMs: number
+  readonly revision: number
   readonly publisher: "person" | "agent"
   readonly app?: string
   readonly reach: LibraryReach
   readonly channelId?: string
+  readonly folderId?: string
   readonly chatTitle?: string
   readonly openedAt?: number
   readonly recentAt?: number
@@ -56,6 +59,7 @@ export interface LibraryAsk {
   readonly limit: number
   readonly cursor?: LibraryCursor
   readonly channelId?: string
+  readonly folderId?: string
   readonly reach?: LibraryReach
   readonly kind?: LibraryKind
   readonly app?: string
@@ -70,13 +74,13 @@ export interface LibraryPage {
   readonly apps?: readonly string[]
 }
 
-export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"
+export type LibraryRefusal = "unavailable" | "not_allowed" | "stale-cursor" | "failed"
 
 export class LibraryRefused extends Error {
   readonly refusal: LibraryRefusal
 
-  constructor(refusal: LibraryRefusal) {
-    super(refusal)
+  constructor(refusal: LibraryRefusal, options?: ErrorOptions) {
+    super(refusal, options)
     this.refusal = refusal
     this.name = "LibraryRefused"
   }

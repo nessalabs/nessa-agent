@@ -3,25 +3,25 @@ use super::agent::AgentsConfig;
 use crate::timer::clock;
 #[cfg(unix)]
 use crate::{
-    conversation::{
-        application::ChannelStore,
-        infrastructure::{LocalChannelStore, ShepherdBackgroundTasks},
-    },
+    conversation::application::ChannelStore,
     workspaces::{
         application::{
-            BoatAuthorization, BoatSignIn, CloudBoxBackend, CloudBoxes, Provider,
+            BoatAuthorization, BoatSignIn, BoxCloud, BoxTiming, CloudBoxBackend, CloudBoxes,
             RenewedBoatSettings, Settings, Workspaces,
         },
         domain::Cloud,
         infrastructure::{
             agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
             BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
-            FileCloudChoice, GitHubBoxReleases, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
-            ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
+            FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
+            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, TestBoxes, VaultSettings,
         },
     },
 };
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
+use nessa_gateway_frame::OnConnections;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -33,11 +33,7 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
-use crate::conversation::infrastructure::NessaRecordWatches;
-#[cfg(unix)]
-use crate::mcp_servers::application::BuiltInServer;
-#[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
 use crate::{
@@ -46,18 +42,9 @@ use crate::{
         infrastructure::{DurableWarmUpAudit, FileWarmUpRecords},
     },
     agents::infrastructure::AgentLaunchFiles,
-    conversation::{
-        application::{
-            ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools,
-            Environments, McpAppPorts,
-        },
-        infrastructure::{
-            CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
-            DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
-            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
-            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
-        },
+    conversation::application::{
+        ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
+        McpAppPorts,
     },
 };
 use crate::{
@@ -65,19 +52,11 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    backup::infrastructure::CommittedInventory,
-    browser_session::adapters::PersistentSessions,
-    conversation::{
-        application::{
-            AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
-            McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
-            WatchRecords,
-        },
-        infrastructure::{
-            CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
-            LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-            NessaRecordReadSource,
-        },
+    composition::backup::CommittedInventory,
+    conversation::application::{
+        AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
+        McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
+        WatchRecords,
     },
     core::RunError,
     env::Environment,
@@ -96,39 +75,62 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
         },
-        dto::{CredentialMetadataDto, OrganizationInputDto},
+        dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_browser_session_store::PersistentSessions;
+#[cfg(unix)]
+use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::OsConfigFiles;
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::NessaRecordWatches;
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::{
+    CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
+    DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
+    DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+    DurableConversationModeAudit, DurableConversationTurnOriginAudit, DurableDriveToolAudit,
+    DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
+    LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
+    NessaRecordReadSource,
+};
+use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
+use nessa_gateway_cloud::ConnectedCloud;
 use nessa_local_database::OpenError;
 #[cfg(unix)]
-use nessa_projection::{McpToolUis, NoMcpToolUis};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::clock::Clock as ServerClock;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
-#[cfg(unix)]
-use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, AgentsListResult, ApprovalMode as WireApprovalMode,
-    ApprovalModeChoice as WireApprovalModeChoice,
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
-use nessa_sdk::application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice};
+use nessa_projection::{McpToolUis, NoMcpToolUis};
+use nessa_protocol::clock::Clock as ServerClock;
 #[cfg(unix)]
-use nessa_sdk::application::agent_execution::subagents::{
+use nessa_sdk::clock::RuntimeClock;
+#[cfg(unix)]
+use nessa_sdk::providers::{ApprovalMode, ApprovalModeChoice};
+#[cfg(unix)]
+use nessa_sdk::session_storage::{InMemoryStorage, SqliteOwnershipStore};
+#[cfg(unix)]
+use nessa_sdk::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
-#[cfg(unix)]
-use nessa_sdk::infrastructure::clock::RuntimeClock;
-#[cfg(unix)]
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
+use nessa_telemetry::Runs;
+use nessa_types::agents::AgentId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
 use std::collections::HashSet;
@@ -159,7 +161,12 @@ impl Clock for SystemClock {
 /// has to own. The warm-up is started once the gateway is listening, so it
 /// cannot be started here.
 pub(super) struct LocalProduct {
+    pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
+    pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
+    pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
+    pub(super) vault: Arc<nessa_vault::application::Vault>,
+    pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -174,13 +181,13 @@ pub(super) struct LocalProduct {
     /// the root after the browser listener; `None` unless `config.json` names
     /// a native listen address (design row S1).
     pub(super) native: Option<super::native_pairing::PreparedNative>,
-    /// Asked by `pairing.setLinking` once it saved a change this run does
-    /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
+    pub(super) voice: Option<super::voice::Voice>,
+    pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
 }
 
 #[cfg(unix)]
@@ -243,6 +250,10 @@ pub(super) async fn product_state(
                 .ok_or_else(|| setup_error("invalid data root"))?,
         )?;
     }
+    let telemetry = super::telemetry::start(
+        &settings.telemetry,
+        &super::catalog::namespace(directory)?.join("logs"),
+    )?;
     let catalog_service = super::catalog::start(directory)?;
     leader.scheduler().spawn(
         "catalog_override",
@@ -252,15 +263,15 @@ pub(super) async fn product_state(
         )),
     );
     let host_environment = super::host_environment::start(bundle);
-    let gateway_catalog = nessa_gateway::agents::application::GatewayCatalog::start(Arc::new(
-        catalog_service.catalog().clone(),
-    ));
+    let gateway_catalog = nessa_gateway_machines::agents::application::GatewayCatalog::start(
+        Arc::new(catalog_service.catalog().clone()),
+    );
     #[cfg(unix)]
     let host_launch =
         super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
-        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+        nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
             .map_err(setup_error)?,
     );
     let store = Arc::new(super::credential_registry::open(
@@ -320,6 +331,9 @@ pub(super) async fn product_state(
             namespace,
             &live,
             config.hosted_identity().is_some(),
+            super::artifacts::records(leader)
+                .filter(|_| leader.is_local())
+                .as_ref(),
         )?;
     }
     let vault = super::vault::compose(namespace);
@@ -337,14 +351,62 @@ pub(super) async fn product_state(
             Some(oauth) => Arc::new(RenewedBoatSettings::new(vault_settings, oauth.clone())),
             None => vault_settings,
         };
+        let retired: Arc<dyn workspace_sdk::ports::IRetiredKeys> =
+            Arc::new(nessa_machine_keys::SqlRetiredKeys::new(
+                leader
+                    .sql(&super::leader::MACHINE_KEYS)
+                    .ok_or_else(|| setup_error("the record of machine keys is not open"))?
+                    .store,
+            ));
         let boat_provider = Arc::new(BoatProvider {
             api_base: boat_app.api_base(),
+            image: boat_image(),
+            retired: retired.clone(),
         });
         let agent37_settings = Arc::new(Agent37VaultSettings(vault.vault.clone()));
-        let agent37_provider = Arc::new(Agent37Provider { endpoints: None });
+        let agent37_provider = Arc::new(Agent37Provider {
+            endpoints: None,
+            retired: retired.clone(),
+        });
+        let test_boxes = test_boxes()?;
+        let timing = BoxTiming {
+            machine_stops_after: test_boxes.as_ref().map_or(
+                BoxTiming::default().machine_stops_after,
+                TestBoxes::machine_stops_after,
+            ),
+            ..BoxTiming::default()
+        };
+        let box_host = cloud_box_host();
+        let aws_releases: Arc<dyn BoxReleases> = match &box_host {
+            Some(host) => Arc::new(host.clone()),
+            None => Arc::new(GitHubBoxReleases::default()),
+        };
+        let (box_settings, box_machines, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn BoxCloud>,
+            Arc<dyn BoxReleases>,
+        ) = match box_host {
+            Some(host) => (
+                if std::env::var_os("NESSA_BOAT_APP").is_some() {
+                    boat_settings.clone()
+                } else {
+                    Arc::new(LocalBoxSettings)
+                },
+                Arc::new(LocalBoxCloud::new(host.clone(), retired)),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                match test_boxes {
+                    Some(boxes) => Arc::new(boxes),
+                    None => aws_releases.clone(),
+                },
+            ),
+        };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
         let workspaces = Arc::new(
-            Workspaces::new(boat_settings.clone(), boat_provider.clone(), audit.clone())
+            Workspaces::new(box_settings.clone(), box_machines.clone(), audit.clone())
                 .with_image(boat_image())
                 .with_cloud(
                     Cloud::Agent37,
@@ -367,71 +429,53 @@ pub(super) async fn product_state(
             }
             None => workspaces,
         };
-        // Boat's machines make a Cloud Box's VM, unless a check stands in
-        // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_provider, box_releases): (
-            Arc<dyn Settings>,
-            Arc<dyn Provider>,
-            Arc<dyn BoxReleases>,
-        ) = match cloud_box_host() {
-            Some(host) => (
-                Arc::new(LocalBoxSettings),
-                Arc::new(host.clone()),
-                Arc::new(host),
-            ),
-            None => (
-                boat_settings.clone(),
-                boat_provider.clone(),
-                Arc::new(GitHubBoxReleases::default()),
-            ),
-        };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
-            .then(|| {
-                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
-            })
+            .then(|| super::cloud_aws::compose(aws_releases, namespace.join("aws-setup-audit")))
             .flatten();
-        let cloud_boxes = Arc::new(CloudBoxes::new(
-            vec![
-                CloudBoxBackend {
-                    cloud: Cloud::Boat,
-                    settings: box_settings,
-                    // Each box is given Boat's own address for its gateway
-                    // (`<subdomain>-<port>.on.boat.dev`), which stays the same
-                    // across wakes, once its socket opens there (#1427).
-                    provider: Arc::new(
-                        WorkspaceCloudBoxProvider::new(
-                            box_provider.clone(),
-                            boat_image(),
-                            box_releases.clone(),
-                        )
-                        .with_stable_address(Arc::new(
-                            nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
-                        )),
-                    ),
-                },
-                CloudBoxBackend {
-                    cloud: Cloud::Agent37,
-                    settings: agent37_settings,
-                    provider: Arc::new(WorkspaceCloudBoxProvider::new(
-                        agent37_provider.clone(),
-                        agent37_template(),
-                        box_releases,
-                    )),
-                },
-            ],
-            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
-            Arc::new(ProviderBoxGateway::new(vec![
-                (Cloud::Boat, box_provider, boat_image()),
-                (Cloud::Agent37, agent37_provider, agent37_template()),
-            ])),
-            audit,
-        ));
+        let cloud_boxes = Arc::new(
+            CloudBoxes::new(
+                vec![
+                    CloudBoxBackend {
+                        cloud: Cloud::Boat,
+                        settings: box_settings,
+                        machines: box_machines,
+                    },
+                    CloudBoxBackend {
+                        cloud: Cloud::Agent37,
+                        settings: agent37_settings,
+                        machines: agent37_provider,
+                    },
+                ],
+                Arc::new(FileCloudBoxStore::new(namespace.join("cloud-box-records"))),
+                Arc::new(HelperBoxSetup::new(box_releases)),
+                Arc::new(
+                    nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
+                ),
+                audit,
+            )
+            .with_timing(timing),
+        );
+        leader.scheduler().spawn(
+            "cloud_box_sweep",
+            Box::pin(cloud_boxes.clone().sweep_from_time_to_time()),
+        );
         let boat_account = super::compute::BoatAccount {
             settings: boat_settings,
             api: boat_app.api_base(),
         };
         (workspaces, cloud_boxes, cloud_aws, boat_account)
+    };
+    let away_keys = super::away_keys::compose(namespace, &vault.vault)?;
+    #[cfg(unix)]
+    let aways = match config.hosted_identity() {
+        None => Some(super::away::compose(
+            namespace,
+            cloud_boxes_service.clone(),
+            away_keys.keys.clone(),
+            settings.subagents.limits(),
+        )?),
+        Some(_) => None,
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -441,7 +485,7 @@ pub(super) async fn product_state(
         Some(receiver_access(
             namespace,
             &store,
-            &crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
+            &nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
                 &CedarPolicyEvaluator::profile_digest(),
                 &CedarConversationAccessPolicy::profile_sources(),
             ),
@@ -453,7 +497,7 @@ pub(super) async fn product_state(
     // dataset stays open even with no agents and native linking switched off.
     if settings.agents.is_none() {
         let path = prepare_access_grants_path(namespace)?;
-        let links = crate::conversation::infrastructure::LocalPersonLinks::open(
+        let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
             &path,
             store.clone(),
             Arc::new(SystemClock),
@@ -466,7 +510,7 @@ pub(super) async fn product_state(
     // Before any socket is bound: the key is restored or first published,
     // this gateway's unfinished enrollments are settled, and ended ones have
     // their receivers settled (design rows S3–S8).
-    let org_relay = crate::conversation::infrastructure::OrgRelayWatch::new();
+    let org_relay = nessa_conversation_stores::infrastructure::OrgRelayWatch::new();
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
             let (prepared, commands, peers) = super::native_pairing::prepare(
@@ -495,9 +539,9 @@ pub(super) async fn product_state(
         live_closure(&store),
         Arc::new(SystemClock),
     ));
-    let visitor_closures = Arc::new(
-        nessa_gateway::enterprise::visitor::VisitorGroupClosures::new(guest_roster.clone()),
-    );
+    let visitor_closures = Arc::new(nessa_enterprise::link::visitor::VisitorGroupClosures::new(
+        guest_roster.clone(),
+    ));
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
@@ -509,7 +553,7 @@ pub(super) async fn product_state(
             .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
     );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
-        crate::conversation::infrastructure::DurableSessionJournal::new(
+        nessa_conversation_stores::infrastructure::DurableSessionJournal::new(
             conversation_root(namespace).join("audit").join("sessions"),
             Arc::new(SystemClock),
         )
@@ -517,7 +561,6 @@ pub(super) async fn product_state(
     );
     let guest_routes = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(nessa_gateway::product::GuestRoutes {
-            prover: prepared.gateway_prover(),
             roster: guest_roster.clone(),
             this_gateway: prepared.gateway_key(),
             organization: organization.clone(),
@@ -559,13 +602,15 @@ pub(super) async fn product_state(
         config.instance().map(str::to_owned),
     )
     .map_err(setup_error)?;
-    // Every launch reads its credential through this one source, which keeps
-    // what each running agent started with: a share's use is asked about that.
-    let launched_credentials = Arc::new(
-        crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
+    let lent_keys = Arc::new(
+        nessa_gateway_machines::away_keys::infrastructure::LentAgentCredentials::new(Arc::new(
             LocalAgentCredentials::from_environment(credential_namespace.clone()),
         )),
     );
+    // Every launch reads its credential through this one source, which keeps
+    // what each running agent started with: a share's use is asked about that.
+    let launched_credentials =
+        Arc::new(crate::agents::infrastructure::LaunchedAgentCredentials::new(lent_keys.clone()));
     let agent_credentials: Arc<dyn AgentCredentialSource> = launched_credentials.clone();
     // Built here, before the launch files below, because building it is how
     // this server finds out which configured agents cannot be started at all,
@@ -573,12 +618,11 @@ pub(super) async fn product_state(
     // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
-    let telemetry = super::telemetry::start(&settings.telemetry)?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
-    let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
+    let share_rows = Arc::new(nessa_conversation_stores::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
     let ledger = super::egress::ledger_routes(config);
@@ -628,23 +672,27 @@ pub(super) async fn product_state(
         #[cfg(unix)]
         boat_account,
     );
-    let nessa_cloud = super::nessa_cloud::compose(
+    let nessa_cloud = super::nessa_cloud::compose(super::nessa_cloud::Inputs {
         namespace,
-        vault.vault.clone(),
-        audience.clone(),
-        Resource::new(organization.clone(), gateway.clone()),
-        store.clone(),
-        policy.clone(),
-        native.as_ref().map(|(prepared, _, _)| prepared),
-    );
+        vault: vault.vault.clone(),
+        audience: audience.clone(),
+        gateway_resource: Resource::new(organization.clone(), gateway.clone()),
+        access: store.clone(),
+        policy: policy.clone(),
+        native: native.as_ref().map(|(prepared, _, _)| prepared),
+        copies_store: leader
+            .sql(&super::leader::CLOUD_COPIES)
+            .map(|opened| opened.store),
+    });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
+    let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
-    crate::github::infrastructure::remove_plaintext_sign_in(namespace.join("github"))
+    nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .map_err(|_| RunError::Agent("the plaintext GitHub sign-in could not be removed".into()))?;
     // The GitHub sign-in, composed where agents are: they are what it is for.
@@ -740,6 +788,8 @@ pub(super) async fn product_state(
                             .subagents
                             .stop_children_on_parent_stop,
                         live_threads: settings.subagents.live_threads(),
+                        #[cfg(unix)]
+                        other_machines: aways.as_ref().map(super::away::other_machines),
                         read_work_budget: limits.read_work_budget(),
                         live_conversations: limits.live_conversations(),
                         agent_idle: limits.agent_idle(),
@@ -757,6 +807,8 @@ pub(super) async fn product_state(
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
                         machine_tools: machine_tools.clone(),
+                        thread_machine: config.thread_machine(),
+                        workflow_tools: workflow_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -778,10 +830,17 @@ pub(super) async fn product_state(
                     ))
                 })?;
                 #[cfg(unix)]
-                nessa_gateway::cloud_boxes::infrastructure::bind_box_homes(
+                nessa_gateway_machines::cloud_boxes::infrastructure::bind_box_homes(
                     &built.service,
                     &cloud_boxes_service,
                 );
+                #[cfg(unix)]
+                if let Some(aways) = &aways {
+                    aways.bind_threads(Arc::new(super::away::SavedThreads(built.metadata.clone())));
+                    leader
+                        .scheduler()
+                        .spawn("away_threads", Box::pin(aways.clone().keep_looking()));
+                }
                 built
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
@@ -868,6 +927,7 @@ pub(super) async fn product_state(
         channels: channel_work,
         issues: issue_work,
         profiles: profiles.work.clone(),
+        artifacts: super::artifacts::owned_work(leader),
     };
     // Offline recovery and surface rotation commit without a running gateway.
     // Reconcile after receiver adoption and metadata migrations, before routes
@@ -939,6 +999,19 @@ pub(super) async fn product_state(
         Some(hosted) => hosted.verifier.clone(),
         None => store.clone(),
     };
+    let mut agents = super::shown_agents::GatewayAgents {
+        shown: nessa_gateway_machines::agent_programs::ShownAgents {
+            #[cfg(unix)]
+            runtimes: nessa_gateway_machines::agents::application::SharedHostRuntimes(
+                host_launch.runtimes().clone(),
+            ),
+            gateway_catalog: gateway_catalog.clone(),
+            ..Default::default()
+        },
+        readiness: Arc::new(
+            nessa_gateway_machines::agents::application::AgentReadinessCache::new(agent_probe.0),
+        ),
+    };
     let mut product = ProductRouteState::new(
         gateway,
         organization.clone(),
@@ -955,29 +1028,25 @@ pub(super) async fn product_state(
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
-            agent_probe: agent_probe.0,
+            agents: agents.served(),
         },
     )
-    .with_preview_connections(Arc::new(
-        nessa_gateway::product::preview::GatewayPreviewConnections,
-    ))
-    .with_vault(vault)
-    .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
-    .with_groups(groups, group_resources, group_admission)
+    .with_groups(groups, group_admission)
     .with_people(people)
-    .with_org_rules(org_registry.clone())
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
+    .with_runs(Runs::new(telemetry.clone()))
     .with_browser_sessions(Arc::new({
         let journal = leader
             .sql(&super::leader::BROWSER_SESSIONS)
             .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
-            .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
+            .map_err(|cause| super::browser_sessions::not_opened(&journal.place, cause))?
     }));
+    product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
     }
@@ -987,44 +1056,42 @@ pub(super) async fn product_state(
             .seed_first_admin(SystemClock.unix_seconds())
             .await
             .map_err(setup_error)?;
-        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
+        product = product.with_hosted_sign_in(hosted.descriptor.clone());
     }
     product = product.with_session_journal(session_journal.clone());
+    let mut budgets = None;
+    let mut worked_on = None;
     if let Some(ledger) = ledger {
-        product = product.with_budgets(ledger.budgets.clone());
+        budgets = Some(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
-            product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
+            worked_on = Some(nessa_gateway_machines::WorkedOn {
                 usage: ledger.usage.clone(),
                 issues: issues.store.clone(),
                 conversations,
-            }));
+            });
         }
         ledger.reconcile(
             leader.scheduler().as_ref(),
             organization.as_str().to_owned(),
         );
     }
-    if let Some(accounts) =
-        super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
-    {
-        product = product.with_model_accounts(accounts);
-    }
-    product = product.with_gateway_catalog(gateway_catalog.clone());
+    let model_keys =
+        super::egress::model_keys(profiles.accounts.clone(), deployment_secrets.as_ref());
+    let spending = super::machines_area::model_spending(&product, budgets, worked_on, model_keys);
+    product = product.with_areas(spending);
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
-    if let Some(sign_ins) = agent_probe.1 {
-        product = product.with_standard_sign_ins(sign_ins);
-    }
+    let standard_sign_ins = agent_probe.1;
+    let mut enablements = None;
     #[cfg(unix)]
     {
-        product = product.with_host_runtimes(host_launch.runtimes().clone());
-        product.agent_readiness.follow(
+        agents.readiness.follow(
             Some(gateway_catalog.clone()),
             std::iter::once(host_launch.runtimes().changes()).chain(standard_changes),
         );
     }
     #[cfg(not(unix))]
-    product
-        .agent_readiness
+    agents
+        .readiness
         .follow(Some(gateway_catalog.clone()), standard_changes);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
@@ -1038,32 +1105,55 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product
-            .with_workspaces(workspace_service)
-            .with_cloud_boxes(cloud_boxes_service);
-        if let Some(desk) = cloud_aws_service {
-            product = product.with_cloud_aws(desk);
-        }
+            .with_areas(super::machines_area::cloud_boxes(cloud_boxes_service))
+            .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
+    #[cfg(not(unix))]
+    let cloud_aws_service = None;
+    product = product.with_areas(super::machines_area::aws_setup(cloud_aws_service));
+    #[cfg(unix)]
+    let github_live = github.as_ref().and_then(|github| github.live.clone());
+    #[cfg(unix)]
+    let github_answered = github
+        .as_ref()
+        .map(super::github::GithubComposition::answered);
+    #[cfg(not(unix))]
+    let (github_live, github_answered) = (None, None);
     #[cfg(unix)]
     if let Some(github) = github {
-        product = product.with_github(github.routes);
+        product = product.with_github(github.connections);
     }
-    product = product.with_compute(compute);
-    if let Some(voice) = voice {
-        product = product.with_voice(voice);
-    }
+    product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
+    let away_key_routes = super::away_keys::routes(
+        away_keys,
+        lent_keys,
+        agents.readiness.clone(),
+        config.thread_machine(),
+    );
+    product = product.with_areas(away_key_routes);
+    let publishing = nessa_cloud
+        .as_ref()
+        .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
+    let mut shared_account = None;
+    let mut cloud = super::cloud_area::Cloud::default();
+    let copied_artifacts = nessa_cloud
+        .as_ref()
+        .map(|cloud| (cloud.copied_artifacts.clone(), cloud.copies.clone()));
     if let Some(nessa_cloud) = nessa_cloud {
-        product = product
-            .with_nessa_cloud(nessa_cloud.connections)
-            .with_nessa_cloud_hooks(nessa_cloud.webhooks);
-        if let Some(directory) = nessa_cloud.directory {
-            product = product.with_nessa_cloud_directory(directory);
-        }
+        cloud.connected = Some(ConnectedCloud {
+            connections: nessa_cloud.connections,
+            directory: nessa_cloud.directory,
+            usage: nessa_cloud.usage,
+        });
+        cloud.webhooks = Some(nessa_cloud.webhooks);
+        cloud.account_key = Some(nessa_cloud.account_key.parts.clone());
+        cloud.copies = nessa_cloud.copies;
+        shared_account = Some(nessa_cloud.account_key);
     }
-    product = product.with_remote_gateways(remote_gateways);
+    product = product.with_areas(super::machines_area::kept_remotes(remote_gateways));
     if let Some(apps) = apps {
         product = product.with_apps(apps);
     }
@@ -1074,9 +1164,8 @@ pub(super) async fn product_state(
                 .ok()
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
-    if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
-        product = product.with_terminals(hub, host);
-    }
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    let terminals = prepare_terminal_runtime(namespace, helper, &terminal_host);
     let mirrors = issues.as_ref().map(|issues| {
         (
             issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
@@ -1094,10 +1183,10 @@ pub(super) async fn product_state(
     }
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
-    // Composed whether or not native pairing runs: turning it on is how it
-    // comes to run.
+    #[cfg(not(unix))]
+    let native_linking = None;
     #[cfg(unix)]
-    {
+    let native_linking = {
         let config = ConfigJson::new(
             Arc::new(OsConfigFiles::new(super::runtime_config::config_path(
                 namespace,
@@ -1129,18 +1218,19 @@ pub(super) async fn product_state(
                 None => tokio::sync::watch::channel(None).1,
             },
         );
-        product = product.with_native_linking(Arc::new(linking));
         if let Some(tunnel) = &tunnel {
             product = product.with_tunnel(tunnel.view());
         }
-    }
+        Some(Arc::new(linking) as Arc<dyn nessa_device_pairing::application::NativeLinking>)
+    };
     // The hub's devices: this machine. Every other computer runs a gateway
     // of its own (ADR 1417).
-    product = product.with_devices(Arc::new(crate::devices::application::Devices::new(
-        Arc::new(crate::devices::infrastructure::SystemMachine::new(
-            namespace.to_path_buf(),
-        )),
+    let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
+        crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
+    product = product.with_areas(super::machines_area::this_computer(devices.clone()));
+    let accounts = super::machines_area::agent_accounts(&product, agent_accounts.clone());
+    product = product.with_areas(accounts);
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
@@ -1209,7 +1299,7 @@ pub(super) async fn product_state(
     )
     .await?;
     org_registry.set_person_standings(Arc::new(
-        nessa_gateway::enterprise::application::ViewCachePersonStandings::with_local_issuer(
+        nessa_enterprise::link::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
             enterprise
                 .link
@@ -1221,9 +1311,7 @@ pub(super) async fn product_state(
     ));
     if let Some(hosted) = &hosted {
         hosted.set_enterprise(Arc::new(
-            nessa_gateway::enterprise::application::EnterpriseLinkSignIn::new(
-                enterprise.link.clone(),
-            ),
+            nessa_enterprise::link::application::EnterpriseLinkSignIn::new(enterprise.link.clone()),
         ));
         if let Some(directory_sync) = enterprise.directory_sync {
             hosted.follow_enterprise(
@@ -1238,9 +1326,9 @@ pub(super) async fn product_state(
     }
     leader.scheduler().spawn(
         "enterprise_view",
-        Box::pin(nessa_gateway::enterprise::application::keep_fresh(
+        Box::pin(nessa_enterprise::link::application::keep_fresh(
             enterprise.link.clone(),
-            nessa_gateway::enterprise::application::LinkRegistry {
+            nessa_enterprise::link::application::LinkRegistry {
                 registry: org_registry.clone(),
                 revisions: org_registry.clone(),
             },
@@ -1260,7 +1348,7 @@ pub(super) async fn product_state(
             nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy::new()
                 .map_err(setup_error)?,
         );
-    let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
+    let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
         registry: org_registry.clone(),
         fence: org_registry.clone(),
@@ -1271,12 +1359,17 @@ pub(super) async fn product_state(
         admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
         policy: Some(enterprise_policy),
     });
-    let visitor_offers = Arc::new(nessa_gateway::enterprise::visitor::OfferLedger::new());
+    let visitor_offers = Arc::new(nessa_enterprise::link::visitor::OfferLedger::new());
     let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
         nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
     );
-    let visitor_roster = Arc::new(nessa_gateway::enterprise::visitor::VisitorRoster::new(
-        nessa_gateway::enterprise::visitor::VisitorRosterConfig {
+    let offers = Arc::new(nessa_gateway_people::EnterpriseOffers::new(
+        linked.clone(),
+        visitor_offers.clone(),
+        visitor_policy.clone(),
+    ));
+    let visitor_roster = Arc::new(nessa_enterprise::link::visitor::VisitorRoster::new(
+        nessa_enterprise::link::visitor::VisitorRosterConfig {
             view_cache: enterprise.link.cache().clone(),
             offers: visitor_offers.clone(),
             policy: visitor_policy.clone(),
@@ -1291,13 +1384,13 @@ pub(super) async fn product_state(
     let sweep_linked = linked.clone();
     leader.scheduler().spawn(
         "visitor_age_timer",
-        Box::pin(nessa_gateway::enterprise::visitor::run_age_timer(
+        Box::pin(nessa_enterprise::link::visitor::run_age_timer(
             visitor_roster.clone(),
             enterprise.link.cache().clone(),
             product.clock.clone(),
             move || {
                 let linked = sweep_linked.clone();
-                async move { nessa_gateway::enterprise::visitor::sharing_out_now(&linked).await }
+                async move { nessa_enterprise::link::visitor::sharing_out_now(&linked).await }
             },
         )),
     );
@@ -1311,16 +1404,18 @@ pub(super) async fn product_state(
         policy: visitor_policy,
         origin: visitor_origin,
         statement_signer,
-        offer_sync: tokio::sync::Mutex::new(()),
-        offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
-        nessa_gateway::enterprise::application::ViewCachePersonNames::new(
+        nessa_enterprise::link::application::ViewCachePersonNames::new(
             linked.clone(),
             org_registry.clone(),
         ),
     ));
     product = product.with_enterprise(linked);
+    let mut attest = None;
+    let prover = native
+        .as_ref()
+        .map(|(prepared, _, _)| prepared.gateway_prover());
     let native = match native {
         Some((prepared, commands, peers)) => {
             let shared_chats = Arc::new(crate::product::shared_chat::PeerCacheChats::new(
@@ -1328,22 +1423,20 @@ pub(super) async fn product_state(
                 product.clock.clone(),
                 product.uptime_clock.clone(),
             ));
-            product = product.with_org(Arc::new(
-                nessa_gateway::org_attest::application::OrgAttest::new(
-                    Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
-                        prepared.statement_signer(),
-                    )),
-                    org_offers,
-                    Arc::new(
-                        nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
-                            .map_err(setup_error)?,
-                    ),
-                    Arc::new(SystemClock),
-                    organization_name,
-                    std::env::var("NESSA_ORGANIZATION_RELAY")
-                        .ok()
-                        .filter(|relay| !relay.is_empty()),
+            attest = Some(nessa_gateway_people::OrgAttest::new(
+                Arc::new(nessa_gateway_people::SignerSeal(
+                    prepared.statement_signer(),
+                )),
+                org_offers,
+                Arc::new(
+                    nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                        .map_err(setup_error)?,
                 ),
+                Arc::new(SystemClock),
+                organization_name,
+                std::env::var("NESSA_ORGANIZATION_RELAY")
+                    .ok()
+                    .filter(|relay| !relay.is_empty()),
             ));
             product = product
                 .with_pairing(Arc::new(commands))
@@ -1360,6 +1453,8 @@ pub(super) async fn product_state(
         }
         None => None,
     };
+    let linked = super::machines_area::linked_devices(&product, native_linking);
+    product = product.with_areas(linked);
     let mut webhook_delivery = None;
     let mut record_reader = None;
     let mut catalogue_reader = None;
@@ -1382,6 +1477,9 @@ pub(super) async fn product_state(
         permission_memory,
     )) = conversations
     {
+        agents.shown.listing = Some(agents_catalog);
+        agents.shown.native_hooks = Some(native_hooks);
+        agents.shown.launch_sources = Some(launch_sources);
         let review_audit = DurableReviewNoticeAudit::new(
             directory.join("audit").join("review-notices"),
             Arc::new(SystemClock),
@@ -1390,7 +1488,8 @@ pub(super) async fn product_state(
         .map_err(|error| RunError::Agent(format!("review-notice audit unavailable: {error:?}")))?;
         if product.accounts.webhooks.is_some() {
             webhook_delivery = Some(DeliveryDependencies {
-                metadata: metadata.clone(),
+                grants: metadata.clone(),
+                conversations: metadata.clone(),
                 source: reader.clone(),
                 policy: access_policy.clone(),
                 capacity: product.admission.record_reads().clone(),
@@ -1406,9 +1505,94 @@ pub(super) async fn product_state(
             record_tools.attach((*shared_service).clone(), by_principal);
             machine_tools.attach((*shared_service).clone());
         }
+        if let Some(((copied, copies), store)) =
+            copied_artifacts.zip(shared_service.artifact_store().cloned())
+        {
+            let changes = store.changes();
+            copied.bind(
+                store,
+                organization.clone(),
+                Arc::new(
+                    nessa_gateway_cloud::nessa_cloud::copies::infrastructure::CopiedChats {
+                        conversations: shared_service.as_ref().clone(),
+                        people: product.accounts.people.clone(),
+                        organization: organization.clone(),
+                    },
+                ),
+            );
+            if let Some(copies) = copies {
+                tokio::spawn(copies.follows_artifacts(changes));
+            }
+        }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
             let _ = hooks.list_hooks().await;
+        }
+        #[cfg(unix)]
+        let mut shared_docs = None;
+        #[cfg(unix)]
+        if let (Some(artifacts), Some(docs)) =
+            (shared_service.artifact_store(), shared_service.live_docs())
+        {
+            let people = product.accounts.people.clone();
+            let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
+            if let Some(secrets) = &deployment_secrets {
+                hub = hub.with_person_keys(secrets.doc_person_keys().await?);
+            }
+            shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                account,
+                docs: docs.clone(),
+                names: Arc::new(hub.clone()),
+                artifacts: artifacts.clone(),
+            });
+            cloud.documents = Some(hub);
+        }
+        #[cfg(not(unix))]
+        drop(shared_account);
+        if let Some((accounts, pages_url)) = publishing {
+            if let Some(composed) = super::pages::compose(
+                super::pages::Inputs {
+                    directory,
+                    accounts,
+                    account_key: cloud.account_key.as_ref().map(|key| key.keeper.clone()),
+                    pages_url,
+                    conversations: shared_service.clone(),
+                    builders_store: leader
+                        .sql(&super::leader::PAGE_BUILDERS)
+                        .map(|opened| opened.store),
+                    approvers: Approvers {
+                        audience: product.audience.clone(),
+                        gateway: product.gateway.clone(),
+                        access: product.access.clone(),
+                        policy: product.policy.clone(),
+                        clock: product.clock.clone(),
+                    },
+                },
+                |ledger| {
+                    #[cfg(unix)]
+                    if let Some(shared) =
+                        shared_docs.and_then(|inputs| super::shared_docs::start(inputs, ledger))
+                    {
+                        return super::pages::Shared {
+                            keys: Arc::new(
+                                nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
+                                    shared.documents.keeper.clone(),
+                                ),
+                            ),
+                            content: shared,
+                        };
+                    }
+                    #[cfg(not(unix))]
+                    drop(ledger);
+                    super::pages::Shared {
+                        keys: Arc::new(PageKeysNotReady),
+                        content: Arc::new(nessa_publish::application::AppsStay),
+                    }
+                },
+            ) {
+                cloud.pages = Some(composed.pages);
+                cloud.builders = composed.builders;
+            }
         }
         product = product
             .with_conversations(shared_service)
@@ -1422,88 +1606,32 @@ pub(super) async fn product_state(
             .with_record_source(reader)
             .with_catalogue_source(catalogue)
             .with_attachments(attachments.0, attachments.1)
-            .with_agents_listing(agents_catalog)
-            .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources)
-            .with_agent_enablements(Arc::new(
-                nessa_gateway::agents::application::EnablementCommands::new(
-                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
-                    Arc::new(
-                        nessa_gateway::agents::infrastructure::DurableEnablementAudit::new(
-                            super::catalog::namespace(directory)?,
-                            Arc::new(SystemClock),
-                        )
-                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
-                    ),
+            .with_shown_agents(agents.served());
+        enablements = Some(Arc::new(
+            nessa_gateway_machines::agents::application::EnablementCommands::new(
+                Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                Arc::new(
+                    nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
+                        super::catalog::namespace(directory)?,
+                        Arc::new(SystemClock),
+                    )
+                    .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
                 ),
-            ))
-            .with_agent_accounts(
-                agent_accounts
-                    .clone()
-                    .expect("opened for a gateway that composes agents"),
-            );
-        #[cfg(unix)]
-        {
-            product = product.with_self_restart(restart.clone());
-        }
+            ),
+        ));
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
-        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
-            product.conversation.service.as_ref(),
-            product.accounts.enterprise.as_ref(),
-            product.accounts.visitor.as_ref(),
-        ) {
-            let mut views = enterprise.link.cache().subscribe_views();
-            let mut pending = nessa_gateway::product::restore_enterprise_offers(
-                service,
-                &organization,
-                enterprise,
-                visitor_rt,
-                product.clock.unix_milliseconds(),
-            )
-            .await;
-            let service = service.clone();
-            let organization = organization.clone();
-            let enterprise = enterprise.clone();
-            let visitor_rt = visitor_rt.clone();
+        if let Some(service) = product.conversation.service.clone() {
             let clock = product.clock.clone();
-            leader.scheduler().spawn(
-                "enterprise_offer_reconcile",
-                Box::pin(async move {
-                    loop {
-                        if pending {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
-                            }
-                        } else {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                            }
-                        }
-                        pending = nessa_gateway::product::restore_enterprise_offers(
-                            &service,
-                            &organization,
-                            &enterprise,
-                            &visitor_rt,
-                            clock.unix_milliseconds(),
-                        )
-                        .await;
-                    }
-                }),
-            );
+            let following = offers
+                .clone()
+                .restore_and_follow(service, organization.clone(), clock);
+            let following = Box::pin(following.await);
+            leader
+                .scheduler()
+                .spawn("enterprise_offer_reconcile", following);
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
@@ -1512,8 +1640,6 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
-    // The auth directory's parent is the stage namespace. Timings sit in its
-    // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {
         product = product.with_local_timings(Arc::new(
             crate::product::turn_timing::FileFirstTokenStore::new(
@@ -1523,8 +1649,68 @@ pub(super) async fn product_state(
             ),
         ));
     }
+    let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
+    if let Some(people) = super::areas::people(
+        &product,
+        super::areas::GroupWork {
+            owned: group_resources,
+            documents: cloud.documents.clone(),
+        },
+        roster,
+        org_registry.clone(),
+        attest,
+        prover,
+        offers,
+    ) {
+        product = product.with_areas(people);
+    }
+    let sessions =
+        super::sessions_area::sessions(&product, voice.as_ref().map(|voice| voice.calls.clone()));
+    product = product.with_areas(sessions);
+    #[cfg(unix)]
+    let run_restart = Some(super::machines_area::run_restart(restart.clone()));
+    #[cfg(not(unix))]
+    let run_restart = None;
+    let programs = super::machines_area::agent_programs(
+        agents,
+        standard_sign_ins,
+        enablements,
+        run_restart,
+        caller_kinds,
+    );
+    product = product.with_areas(programs);
+    let workflows = super::workflows::compose(namespace, product.conversation.service.clone());
+    if let Some((service, workflows)) = product.conversation.service.clone().zip(workflows.clone())
+    {
+        workflow_tools.attach(service, workflows);
+    }
+    product = product.with_shown_workflows(super::workflows::shown(workflows.as_ref()));
+    let work = super::work_area::work(
+        &product,
+        vault.vault.clone(),
+        github_answered,
+        workflows.clone(),
+    );
+    product = product.with_areas(work.routes);
+    let kept_vault = vault.vault.clone();
+    let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
+    let (cloud, documents) = cloud.set_up(&product);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host);
+    product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
+    product = product.with_connection_work(
+        OnConnections::default()
+            .and("vault", vault)
+            .and("terminals", desk.terminals)
+            .and("windows", desk.windows)
+            .and("work", work.transfers)
+            .and("documents", documents),
+    );
     Ok(LocalProduct {
+        vault: kept_vault,
         routes: product,
+        compute,
+        devices,
+        desk: desk.at_work,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -1536,6 +1722,9 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+        voice,
+        github_live,
+        workflows,
     })
 }
 
@@ -1554,7 +1743,7 @@ const PROVIDER_ENVIRONMENT: [&str; 8] = [
 #[cfg(unix)]
 fn github_provider(
     namespace: &Path,
-    connections: Option<Arc<crate::github::application::GithubConnections>>,
+    connections: Option<Arc<nessa_github_access::GithubConnections>>,
 ) -> Option<super::issues::GithubProvider> {
     let executable = std::env::current_exe().ok()?;
     let environment = PROVIDER_ENVIRONMENT
@@ -1562,8 +1751,11 @@ fn github_provider(
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
         .collect();
     let sign_ins = connections?;
-    let processes =
-        nessa_gateway::providers::github_host::ServeGithub::new(executable, environment)?;
+    let processes = nessa_gateway::providers::github_host::ServeGithub::new(
+        executable,
+        environment,
+        Arc::new(crate::infrastructure::SupervisedPrograms),
+    )?;
     Some(super::issues::GithubProvider {
         processes: Arc::new(processes),
         sign_ins,
@@ -1596,6 +1788,7 @@ fn issue_provider(
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
         namespace.join("provider-probe-audit"),
+        Arc::new(crate::infrastructure::SupervisedPrograms),
     )?;
     let probe = if mcp {
         let (mirrors, journal) = mirrors?;
@@ -1603,7 +1796,7 @@ fn issue_provider(
             scopes,
             mirrors,
             journal,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            super::issues::provider_connections()?,
         )?
     } else {
         probe
@@ -1648,7 +1841,7 @@ fn issue_provider(
 fn launch_files(
     agents: Option<&AgentsConfig>,
     unavailable: &HashSet<AgentId>,
-    captured: &nessa_gateway::agents::application::Capture,
+    captured: &nessa_gateway_machines::agents::application::Capture,
 ) -> HashMap<AgentId, AgentLaunchFiles> {
     agents
         .map(|agents| {
@@ -1675,7 +1868,7 @@ fn launch_files(
 struct BuiltConversations {
     service: ConversationService,
     /// The channel store, which can own work: asked before a group is deleted.
-    channels: Arc<crate::conversation::infrastructure::LocalChannelStore>,
+    channels: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
     catalogue_reader: Arc<NessaCatalogueReadSource>,
     record_watches: Arc<dyn WatchRecords>,
@@ -1684,7 +1877,7 @@ struct BuiltConversations {
     metadata: Arc<LocalConversationStore>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
-    agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
@@ -1693,7 +1886,7 @@ struct BuiltConversations {
     /// than the tail of [`product_state`]. See
     /// [`super::agent::ConfiguredAgents`].
     agent_probe: Arc<dyn AgentProbe>,
-    standard_sign_ins: Option<Arc<nessa_gateway::agents::application::StandardSignIns>>,
+    standard_sign_ins: Option<Arc<nessa_gateway_machines::agents::application::StandardSignIns>>,
     /// Fixed-provider preparations plus the current OpenCode resolver. Started
     /// by the server lifecycle once the gateway is listening, not here.
     warm_ups: Vec<StartupWarmUp>,
@@ -1708,7 +1901,7 @@ struct BuiltConversations {
     /// records an app's calls in. `None` without MCP servers.
     resource_route: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
     /// The rules Claude and Codex remember, and the notices a waiting review raises.
-    permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
 }
 
 /// What `config.json` says about conversations besides their agents.
@@ -1716,12 +1909,14 @@ struct BuiltConversations {
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
     catalog_service: Arc<nessa_catalog::application::CatalogService>,
-    gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
-    host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
+    gateway_catalog: nessa_gateway_machines::agents::application::GatewayCatalog,
+    host_environment: Arc<dyn nessa_gateway_machines::agents::application::HostEnvironment>,
     #[cfg(unix)]
     host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
     live_threads: Option<usize>,
+    #[cfg(unix)]
+    other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
     /// How much work one passive read may do.
     read_work_budget: std::time::Duration,
     /// The most conversations open, each with its agent, at once.
@@ -1730,23 +1925,25 @@ struct ConversationSettings {
     agent_idle: Option<std::time::Duration>,
     /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
-    share_rows: Arc<crate::conversation::infrastructure::LateShareRows>,
+    share_rows: Arc<nessa_conversation_stores::infrastructure::LateShareRows>,
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
     registry: Arc<LocalCredentialStore>,
     /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
     /// Where the stored organization link's relay is published for native serving.
-    org_relay: Arc<crate::conversation::infrastructure::OrgRelayWatch>,
+    org_relay: Arc<nessa_conversation_stores::infrastructure::OrgRelayWatch>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
-    github: Option<Arc<crate::github::application::GithubConnections>>,
+    github: Option<Arc<nessa_github_access::GithubConnections>>,
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
+    thread_machine: bool,
+    workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -1754,7 +1951,7 @@ struct ConversationSettings {
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
     /// The account registry: the gate every agent process is admitted by.
-    agent_accounts: Arc<nessa_gateway::agents::application::AgentAccounts>,
+    agent_accounts: Arc<nessa_gateway_machines::agents::application::AgentAccounts>,
 }
 
 #[cfg(not(unix))]
@@ -1785,9 +1982,9 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(
+        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         audit,
         tickets: mcp.resource_tickets.clone(),
         dropped,
@@ -2058,7 +2255,7 @@ pub(super) fn receiver_journal(namespace: &Path) -> std::path::PathBuf {
 
 /// Prepare the access dataset independently of conversation and listener state.
 fn prepare_access_grants_path(namespace: &Path) -> Result<std::path::PathBuf, RunError> {
-    let path = crate::conversation::infrastructure::access_grants_path(namespace);
+    let path = nessa_conversation_stores::infrastructure::access_grants_path(namespace);
     let parent = path
         .parent()
         .ok_or_else(|| setup_error("invalid grant root"))?;
@@ -2097,6 +2294,7 @@ async fn conversations(
         host: host_launch,
         stop_children_on_parent_stop,
         live_threads,
+        other_machines,
         read_work_budget,
         live_conversations,
         agent_idle,
@@ -2110,16 +2308,19 @@ async fn conversations(
         issues,
         record_tools,
         machine_tools,
+        thread_machine,
+        workflow_tools,
         record_origin,
         sandboxes,
         local_team,
         agent_accounts,
     } = settings;
-    let startup_capture = nessa_gateway::agents::application::settled(&*host_environment).await;
-    let launches: Arc<dyn nessa_gateway::agents::application::AccountLaunches> =
+    let startup_capture =
+        nessa_gateway_machines::agents::application::settled(&*host_environment).await;
+    let launches: Arc<dyn nessa_gateway_machines::agents::application::AccountLaunches> =
         agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
-        nessa_gateway::agents::application::AccountGate(agent_accounts),
+        nessa_gateway_machines::agents::application::AccountGate(agent_accounts),
     );
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -2133,12 +2334,14 @@ async fn conversations(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();
-    let mut built_in: Vec<Arc<dyn BuiltInServer>> = vec![
+    let mut built_in = super::thread_machine_tools::offered(
+        thread_machine,
         conversation_tools.clone(),
         background_tools.clone(),
-        record_tools,
-        machine_tools,
-    ];
+    );
+    built_in.push(record_tools);
+    built_in.push(machine_tools);
+    built_in.push(workflow_tools);
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });
@@ -2167,6 +2370,7 @@ async fn conversations(
                 }),
                 packaged_agents,
                 built_in,
+                Runs::new(telemetry.clone()),
             )
             .await?
         }
@@ -2247,14 +2451,14 @@ async fn conversations(
     let metadata = Arc::new(
         LocalConversationStore::open_with_grants(&metadata_path, &grants_path)
             .map_err(|cause| match cause {
-                crate::conversation::infrastructure::ConversationStoreOpenError::Metadata(
+                nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Metadata(
                     cause,
                 ) => RunError::opening(
                     crate::core::Dataset::ConversationMetadata,
                     &metadata_path,
                     cause,
                 ),
-                crate::conversation::infrastructure::ConversationStoreOpenError::Grants {
+                nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Grants {
                     path,
                     cause,
                 } => RunError::opening(crate::core::Dataset::AccessGrants, &path, cause),
@@ -2262,7 +2466,10 @@ async fn conversations(
             .with_access_policy(access_policy.clone()),
     );
     share_rows.bind(Arc::new(
-        crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
+        nessa_conversation_stores::infrastructure::LocalShareRows::new(
+            &grants_path,
+            &channels_path,
+        ),
     ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
     let attachments = super::attachments::attachments(
@@ -2299,8 +2506,8 @@ async fn conversations(
     deferred.extend(host_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
-    let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
+    let agent_clock: Arc<dyn nessa_sdk::clock::Clock> =
+        Arc::new(nessa_sdk::clock::RuntimeClock::new());
     let mut built = super::agent::providers(
         agents,
         &root,
@@ -2353,7 +2560,7 @@ async fn conversations(
             WarmUpSessionPorts {
                 storage: Arc::new(InMemoryStorage::new()),
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
                 ),
             },
             records.clone(),
@@ -2439,7 +2646,7 @@ async fn conversations(
         for &agent in &host_adapters {
             if built.started_sources.get(agent)
                 != crate::agents::application::StartedSource::Default
-                || !nessa_sdk::infrastructure::acp::vendors::discovery::supported(agent)
+                || !nessa_sdk::acp::vendors::discovery::supported(agent)
             {
                 continue;
             }
@@ -2500,9 +2707,9 @@ async fn conversations(
         built.started_sources.clone(),
     )?
     .compiled_defaults(&start_catalog)?;
-    crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&agents_catalog, &start_catalog)
         .map_err(RunError::Agent)?;
-    let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
+    let agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing> =
         Arc::new(agents_catalog);
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
@@ -2512,9 +2719,9 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(
+        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         None => Arc::new(NoMcpToolUis),
     };
     let environment = match &local_team {
@@ -2525,56 +2732,20 @@ async fn conversations(
         Some(sandboxes) => sandboxes.environments(environment),
         None => environment,
     };
-    let artifact_listing = if leader.is_local() {
-        let path = root.join("artifact-listing.sqlite3");
-        let store = Arc::new(
-            crate::conversation::infrastructure::LocalArtifactListing::open(&path).map_err(
-                |cause| RunError::opening(crate::core::Dataset::ArtifactListing, &path, cause),
-            )?,
-        );
-        let index = crate::conversation::application::ArtifactListingIndex::new(
-            store,
-            Box::new(|| nessa_eval_control::flag(nessa_eval_control::Flag::ArtifactDrainHeld)),
-        );
-        let conversations = metadata
-            .conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .seed(conversations)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        let deleted = metadata
-            .deleted_conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .owe_deleted(deleted)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        Some(index)
-    } else {
-        None
-    };
-    let conversation_storage: Arc<
-        dyn nessa_sdk::application::agent_execution::sessions::SessionStorage,
-    > = match &artifact_listing {
-        Some(index) => Arc::new(crate::conversation::application::ListingStorage::new(
-            storage.clone(),
-            index.clone(),
-        )),
-        None => storage.clone(),
+    let environment = match other_machines {
+        Some(machines) => environment.with_other_machines(machines),
+        None => environment,
     };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
-                local: Arc::new(crate::conversation::infrastructure::LocalInputFiles),
+                local: Arc::new(nessa_conversation_stores::infrastructure::LocalInputFiles),
                 timer: Arc::new(crate::timer::TokioTimer::new()),
             },
         )),
         agents: ConversationAgents::from_source(configured, selected, resolver.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
-        storage: conversation_storage,
+        storage: storage.clone(),
         metadata: metadata.clone(),
         creation_audit,
         mode_audit,
@@ -2586,12 +2757,10 @@ async fn conversations(
         listing: metadata.clone(),
         provider_sessions: erasers,
         deletion_budgets: super::agent_budgets::deletion(),
-        message_commit_clock: Arc::new(
-            nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-        ),
+        message_commit_clock: Arc::new(nessa_sdk::session_storage::RuntimeMessageCommitClock::new()),
         clock: clock.clone(),
         environment,
-        access_policy,
+        access_policy: access_policy.clone(),
     };
     let workspace = Some(agents.workspace.to_string_lossy().into_owned());
     // With MCP servers, an app's calls go through the conversation's own
@@ -2627,14 +2796,14 @@ async fn conversations(
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
-    if let Some(index) = artifact_listing {
-        service.bind_artifact_listing(index);
-    }
     service.bind_resource_shares(metadata.clone());
     service.bind_org_links(Arc::new(
-        crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?,
+        nessa_conversation_stores::infrastructure::PublishedOrgLinks::open(
+            metadata.clone(),
+            org_relay,
+        )
+        .await
+        .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_shared_use(
         fence,
@@ -2657,24 +2826,24 @@ async fn conversations(
     // Every change an agent or a CLI asks a desktop window to make is
     // recorded before the window is asked, and what came of it after.
     service.bind_window_control_audit(Arc::new(
-        crate::conversation::infrastructure::DurableWindowControlAudit::new(
+        nessa_conversation_stores::infrastructure::DurableWindowControlAudit::new(
             root.join("audit").join("window-control"),
             clock.clone(),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     let browser_audit = Arc::new(
-        crate::conversation::infrastructure::DurableBrowserAudit::new(
+        nessa_conversation_stores::infrastructure::DurableBrowserAudit::new(
             root.join("audit").join("browser"),
             clock.clone(),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     service.bind_browser_reads(
-        Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
+        Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
         browser_audit.clone(),
         Arc::new(
-            crate::conversation::infrastructure::CedarBrowserPolicyEvaluator::validated()
+            nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator::validated()
                 .map_err(|_| RunError::Agent("browser policy did not load".to_owned()))?,
         ),
         true,
@@ -2682,7 +2851,7 @@ async fn conversations(
     // Changes made from Settings (an app no longer always allowed, a
     // channel moved) are recorded before they are reported.
     service.bind_settings_audit(Arc::new(
-        crate::conversation::infrastructure::DurableSettingsAudit::new(
+        nessa_conversation_stores::infrastructure::DurableSettingsAudit::new(
             root.join("audit").join("settings"),
             clock.clone(),
         )
@@ -2691,21 +2860,19 @@ async fn conversations(
     // Reports an agent's sent turn owes back are kept across a restart.
     let thread_reports_path = root.join("thread-reports.sqlite3");
     service.bind_thread_reports(Arc::new(
-        crate::conversation::infrastructure::LocalThreadReports::open(&thread_reports_path)
+        nessa_conversation_stores::infrastructure::LocalThreadReports::open(&thread_reports_path)
             .map_err(|cause| {
-                RunError::opening(
-                    crate::core::Dataset::ThreadReports,
-                    &thread_reports_path,
-                    cause,
-                )
-            })?,
+            RunError::opening(
+                crate::core::Dataset::ThreadReports,
+                &thread_reports_path,
+                cause,
+            )
+        })?,
     ));
     service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
-        Arc::new(nessa_changes::infrastructure::GitRepositoryReader::new(
-            "git",
-        )),
+        Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),
         channel_file.clone(),
-        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+        Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen
@@ -2713,7 +2880,7 @@ async fn conversations(
     service.bind_channels(
         channel_store,
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelFolders::new(
+            nessa_conversation_stores::infrastructure::LocalChannelFolders::new(
                 directory
                     .parent()
                     .expect("conversation root already validated"),
@@ -2724,24 +2891,30 @@ async fn conversations(
     );
     let scheduled_messages_path = root.join("scheduled-chat-messages.sqlite3");
     service.bind_scheduled_messages(Arc::new(
-        crate::conversation::infrastructure::LocalScheduledMessages::open(&scheduled_messages_path)
-            .map_err(|cause| {
-                RunError::opening(
-                    crate::core::Dataset::ScheduledMessages,
-                    &scheduled_messages_path,
-                    cause,
-                )
-            })?,
+        nessa_conversation_stores::infrastructure::LocalScheduledMessages::open(
+            &scheduled_messages_path,
+        )
+        .map_err(|cause| {
+            RunError::opening(
+                crate::core::Dataset::ScheduledMessages,
+                &scheduled_messages_path,
+                cause,
+            )
+        })?,
     ));
-    if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
-        service.bind_artifact_comments(Arc::new(
-            crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(
-                opened.store,
-            ),
-        ));
+    if let Some(store) = super::artifacts::open(leader, directory)? {
+        if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
+            service.bind_live_docs(docs);
+            let chats = service.clone();
+            leader.scheduler().spawn(
+                "live_docs_versions",
+                Box::pin(async move { chats.run_live_versions().await }),
+            );
+        }
+        service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(
-        crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
+        nessa_conversation_stores::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
             |_| {
                 RunError::Agent("the usage-limit preference policy bundle does not validate".into())
             },
@@ -2783,7 +2956,7 @@ async fn conversations(
     background_tools.attach(service.clone());
     let background_path = root.join("background-tasks.sqlite3");
     let background_store =
-        crate::conversation::infrastructure::LocalBackgroundTasks::open(&background_path)
+        nessa_conversation_stores::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
     let background_environment =
         super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
@@ -2854,21 +3027,22 @@ async fn conversations(
         Arc::new(browser_policy),
         permission_memory.clone(),
         browser_audit,
-        Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
+        Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
     );
     service.bind_folder_files(Arc::new(
-        nessa_conversation::infrastructure::LocalFolderFiles,
+        nessa_conversation_stores::infrastructure::LocalFolderFiles,
     ));
     service.bind_named_file_nudges(Arc::new(
-        nessa_conversation::infrastructure::DurableNamedFileNudgeAudit::new(
+        nessa_conversation_stores::infrastructure::DurableNamedFileNudgeAudit::new(
             root.join("audit").join("named-file-nudges"),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     // This computer's folder grants: one store, decided by Cedar
     // (docs/state/services/gateway/directory-grants.md).
-    let directory_path = nessa_conversation::infrastructure::directory_grants_path(namespace);
-    let directory_grants = nessa_conversation::infrastructure::SqliteDirectoryGrants::open(
+    let directory_path =
+        nessa_conversation_stores::infrastructure::directory_grants_path(namespace);
+    let directory_grants = nessa_conversation_stores::infrastructure::SqliteDirectoryGrants::open(
         &directory_path,
         clock.clone(),
     )
@@ -2878,20 +3052,21 @@ async fn conversations(
     service.bind_directory_access(
         Arc::new(nessa_conversation::application::DirectoryAccess::new(
             Arc::new(directory_grants),
-            Arc::new(nessa_conversation::infrastructure::CedarDirectoryPolicyEvaluator),
+            Arc::new(nessa_conversation_stores::infrastructure::CedarDirectoryPolicyEvaluator),
         )),
-        Arc::new(nessa_conversation::infrastructure::LocalDirectoryFiles),
+        Arc::new(nessa_conversation_stores::infrastructure::LocalDirectoryFiles),
     );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
-    let standard_sign_ins = Arc::new(nessa_gateway::agents::application::StandardSignIns::new(
-        resolver.clone(),
-    ));
-    let readiness_probe: Arc<dyn AgentProbe> =
-        Arc::new(nessa_gateway::agents::application::StandardReadiness::new(
+    let standard_sign_ins = Arc::new(
+        nessa_gateway_machines::agents::application::StandardSignIns::new(resolver.clone()),
+    );
+    let readiness_probe: Arc<dyn AgentProbe> = Arc::new(
+        nessa_gateway_machines::agents::application::StandardReadiness::new(
             resolver.clone(),
             standard_sign_ins.clone(),
-        ));
+        ),
+    );
     service.bind_sign_in_reports(Arc::new(SignInObserver::new(
         readiness_probe.clone(),
         sign_in_evidence.clone(),
@@ -2935,14 +3110,16 @@ fn setup_error(error: impl std::fmt::Display) -> RunError {
 #[cfg(unix)]
 fn environments(root: &Path) -> Environments {
     Environments::new(
-        crate::conversation::infrastructure::in_process_environment(),
-        Arc::new(crate::conversation::infrastructure::FilePlaces::new(root)),
+        nessa_conversation_stores::infrastructure::in_process_environment(),
+        Arc::new(nessa_conversation_stores::infrastructure::FilePlaces::new(
+            root,
+        )),
     )
 }
 
 #[cfg(unix)]
 struct ComposedAgentsListing {
-    gateway: nessa_gateway::agents::application::GatewayCatalog,
+    gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
     defaults: Vec<(AgentId, String, bool)>,
     selected: AgentId,
     started_sources: Arc<super::agent::StartedSources>,
@@ -2951,7 +3128,7 @@ struct ComposedAgentsListing {
 #[cfg(unix)]
 impl ComposedAgentsListing {
     fn new(
-        gateway: nessa_gateway::agents::application::GatewayCatalog,
+        gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
         config: &AgentsConfig,
         configured: &HashSet<AgentId>,
         selected: AgentId,
@@ -3003,7 +3180,7 @@ impl ComposedAgentsListing {
 }
 
 #[cfg(unix)]
-impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
+impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsListing {
     fn list(
         &self,
         snapshot: &nessa_catalog::application::CatalogSnapshot,
@@ -3077,7 +3254,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .map(|option| option.agent.clone())
             .ok_or_else(|| "the catalog lists no configured agent".to_owned())?;
         Ok(AgentsListResult {
-            agents,
+            items: agents,
             default_agent,
             native_hooks: serde_json::from_value(
                 crate::agents::application::NativeHooksAgent::all()
@@ -3093,7 +3270,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .map_err(|error| error.to_string())?,
             launch_sources: Vec::new(),
             runtimes: Vec::new(),
-            catalog: nessa_gateway::product::catalog_status(&wire),
+            catalog: nessa_gateway_machines::agent_programs::catalog_status(&wire),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,
         })
@@ -3103,9 +3280,9 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
 #[cfg(unix)]
 fn wire_started_source(
     started: crate::agents::application::StartedSource,
-) -> nessa_protocol::product::generated::AgentStartedSource {
+) -> nessa_contract_machines::shapes::AgentStartedSource {
     use crate::agents::application::StartedSource;
-    use nessa_protocol::product::generated::AgentStartedSource;
+    use nessa_contract_machines::shapes::AgentStartedSource;
     match started {
         StartedSource::Default => AgentStartedSource::Default,
         StartedSource::Mock => AgentStartedSource::Mock,
@@ -3139,7 +3316,7 @@ impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 store.issue_window(
                     request.credential_id,
                     &request.minter_credential_id,
@@ -3160,7 +3337,7 @@ impl CredentialAdmin for LocalAdmin {
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || store.issue_sync(request))
+            nessa_telemetry::blocking(move || store.issue_sync(request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)
@@ -3169,10 +3346,10 @@ impl CredentialAdmin for LocalAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || store.list_sync(&request))
+            nessa_telemetry::blocking(move || store.listing_sync(&request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)
@@ -3190,7 +3367,7 @@ impl CredentialAdmin for LocalAdmin {
             // commits. A socket disappearing must not cancel a revocation
             // already handed to this owner, or occupy a socket runtime thread.
             let outcome =
-                tokio::task::spawn_blocking(move || runtime.block_on(store.revoke(request)))
+                nessa_telemetry::blocking(move || runtime.block_on(store.revoke(request)))
                     .await
                     .map_err(|_| CredentialAdminError::Unavailable)??;
             if let Some(inventory) = inventory {
@@ -3224,6 +3401,13 @@ fn cloud_box_host() -> Option<LocalBoxHost> {
         return None;
     }
     std::env::var_os("NESSA_CLOUD_BOX_HOST").map(|root| LocalBoxHost::new(root.into()))
+}
+
+#[cfg(unix)]
+fn test_boxes() -> Result<Option<TestBoxes>, RunError> {
+    let at = std::env::var_os("NESSA_TEST_BOXES");
+    TestBoxes::of(cfg!(debug_assertions), at.as_deref())
+        .map_err(|error| setup_error(format!("NESSA_TEST_BOXES can't be read: {error}")))
 }
 
 /// The Boat OAuth app this run signs in through: the released one, or the
@@ -3317,13 +3501,13 @@ fn agent_accounts(
     credentials: CredentialNamespace,
     catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     #[cfg(unix)] host: super::host_adapter::HostLaunch,
-) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
-    use nessa_gateway::agents::application::{
+) -> Result<Arc<nessa_gateway_machines::agents::application::AgentAccounts>, RunError> {
+    use nessa_gateway_machines::agents::application::{
         gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
     };
-    use nessa_gateway::agents::infrastructure::accounts::{
+    use nessa_gateway_machines::agents::infrastructure::accounts::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
-        ProcessAccountSignOut, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
+        RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
     };
     let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
     let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
@@ -3350,8 +3534,8 @@ fn agent_accounts(
     )
     .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
     .with_removal(
-        Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
-        Arc::new(ProcessAccountSignOut),
+        Arc::new(nessa_gateway_machines::agents::application::NoIdleHarnesses),
+        Arc::new(crate::infrastructure::ProcessAccountSignOut),
     );
     #[cfg(unix)]
     let accounts = accounts.with_programs(Arc::new(host));
@@ -3383,10 +3567,8 @@ fn agent_accounts(
 fn prepare_terminal_runtime(
     namespace: &Path,
     helper: Option<PathBuf>,
-) -> Option<(
-    Arc<crate::terminal::TerminalHub>,
-    Arc<crate::terminal::SystemTerminalHost>,
-)> {
+    host: &Arc<crate::terminal::SystemTerminalHost>,
+) -> Option<Arc<crate::terminal::TerminalHub>> {
     match crate::terminal::prepared_engine(namespace, helper) {
         Ok(engine) => {
             let hub = crate::terminal::TerminalHub::with_resume(
@@ -3399,39 +3581,29 @@ fn prepare_terminal_runtime(
                     processes: Arc::new(crate::terminal::SystemProcesses),
                 }),
             );
-            let host = Arc::new(crate::terminal::SystemTerminalHost);
             if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
                 let resumed = hub.resume_saved(host.as_ref());
                 if resumed > 0 {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        resumed,
-                        "terminal programs resumed after restart"
-                    );
+                    tracing::info!(resumed, "terminal programs resumed after restart");
                 }
             } else {
                 let later = Arc::clone(&hub);
-                let later_host = Arc::clone(&host);
+                let later_host = Arc::clone(host);
                 let _ = std::thread::Builder::new()
                     .name("terminal-restore".into())
                     .spawn(move || {
                         if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
                             let resumed = later.resume_saved(later_host.as_ref());
                             if resumed > 0 {
-                                tracing::info!(
-                                    target: "nessa::terminal",
-                                    resumed,
-                                    "terminal programs resumed after restart"
-                                );
+                                tracing::info!(resumed, "terminal programs resumed after restart");
                             }
                         }
                     });
             }
-            Some((hub, host))
+            Some(hub)
         }
         Err(unavailable) => {
             tracing::warn!(
-                target: "nessa::terminal",
                 reason = unavailable.reason(),
                 detail = %unavailable,
                 "terminals unavailable at startup"
@@ -3446,24 +3618,34 @@ fn bind_restored_catalogue_owner(
     namespace: &Path,
     live: &Path,
     hosted_identity_configured: bool,
+    artifacts: Option<&nessa_artifacts::infrastructure::SqlArtifactRecords>,
 ) -> Result<(), RunError> {
     if !super::serving_restore::restore_install_matches(namespace, live) {
         return Ok(());
     }
     match store.catalogue_owner() {
-        Ok((organization_id, principal_id)) => {
-            super::serving_restore::bind_installed_owner(namespace, &organization_id, &principal_id)
-                .map_err(|error| {
-                    RunError::Restore(format!(
-                        "restored conversations were not bound to this owner: {error}"
-                    ))
-                })
-        }
+        Ok((organization_id, principal_id)) => super::serving_restore::bind_installed_owner(
+            namespace,
+            &organization_id,
+            &principal_id,
+            artifacts,
+        )
+        .map_err(|error| {
+            RunError::Restore(format!(
+                "restored conversations were not bound to this owner: {error}"
+            ))
+        }),
         Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
             tracing::info!(
                 "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
             );
-            Ok(())
+            artifacts
+                .map_or(Ok(()), |artifacts| {
+                    super::serving_restore::settle_restored_artifacts(namespace, artifacts, None)
+                })
+                .map_err(|error| {
+                    RunError::Restore(format!("restored artifacts were not settled: {error}"))
+                })
         }
         Err(error) => Err(RunError::Authentication(format!(
             "the local owner could not be read: {error}"

@@ -89,6 +89,7 @@ pub struct HostDependencies {
     pub vault: Arc<dyn crate::vault::application::VaultConnection>,
     /// Where a passphrase kept for fingerprint unlock lives, behind its prompt.
     pub biometrics: Arc<crate::vault::application::biometrics::KeptPassphrase>,
+    pub doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore>,
     /// Opens provider-owned CLI login flows without reading their credentials.
     pub provider_login: Arc<dyn crate::provider_authentication::ProviderLogin>,
     /// The settings file: the panel's geometry, the quit policy, and whether
@@ -183,6 +184,7 @@ pub struct HostDependencies {
     /// the system's Install or Cancel before an install
     /// (`crate::installed_apps`). None where no launcher folder resolves.
     pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
+    pub app_folders: Arc<dyn crate::app_folder::AppFolders>,
     pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
 }
 
@@ -437,11 +439,26 @@ impl HostDependencies {
         let biometrics = Arc::new(crate::vault::application::biometrics::KeptPassphrase::new(
             biometrics,
         ));
+        #[cfg(target_os = "macos")]
+        let doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore> =
+            if crate::vault::application::biometrics::stage_keeps_passphrases(
+                service_configuration.stage(),
+            ) {
+                Arc::new(crate::doc_keys::infrastructure::KeychainDocKeys::new(
+                    service_configuration.credential_namespace().clone(),
+                ))
+            } else {
+                Arc::new(crate::doc_keys::application::NoDocKeys)
+            };
+        #[cfg(not(target_os = "macos"))]
+        let doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore> =
+            Arc::new(crate::doc_keys::application::NoDocKeys);
         Ok(Self {
             preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
             browser_commands,
             vault,
             biometrics,
+            doc_keys,
             provider_login: Arc::new(crate::platform::PlatformProviderLogin),
             settings,
             agent_credentials: Arc::new(LocalAgentCredentialStore::new(
@@ -476,6 +493,7 @@ impl HostDependencies {
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),
             installed_apps,
+            app_folders: crate::app_folder::native(app),
             ssh_hosts,
         })
     }

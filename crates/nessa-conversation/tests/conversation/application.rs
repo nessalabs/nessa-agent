@@ -1,12 +1,13 @@
 //! Shared conversation ownership and admission tests use real SDK scheduling.
 use super::{
-    service::attachment_failure_message, ConversationAgent, ConversationAgents, ConversationCaller,
+    service::startup_failure, ConversationAgent, ConversationAgents, ConversationCaller,
     ConversationCreation, ConversationCreationAudit, ConversationCreationAuditRecord,
     ConversationDependencies, ConversationError, ConversationFuture, ConversationLimits,
     ConversationOwnershipState, ConversationRepository, ConversationService,
     ProviderSessionErasers, RequestedAgent, RequestedConversation, RuntimeReadiness,
     SubmissionMode, SubmittedMessage, UnfinishedDeletions,
 };
+use crate::application::StopCause;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord,
@@ -21,31 +22,30 @@ use crate::{
     },
     domain::{Conversation, ConversationDeletion},
 };
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, MessageChunk, MessageId},
+    permissions::PermissionAuthorityError,
+};
+use nessa_agent_engine::handles::CloseError;
+use nessa_agent_engine::handles::ReviewError;
+use nessa_agent_ports::agent_execution::executions::{
+    ExecutionController, ExecutionEvent, ExecutionUpdate,
+};
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
+use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
+use nessa_session_view::view::{
     ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
     ConversationList, ConversationMessageStatus, ConversationStartupFailureCode,
     ConversationTranscriptState, ConversationView,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationId, ConversationSummary, ConversationTitle},
-};
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
-use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
-use nessa_sdk::{
-    application::agent_execution::executions::{
-        ExecutionController, ExecutionEvent, ExecutionUpdate,
-    },
-    domain::agent_execution::{
-        executions::{ExecutionId, MessageChunk, MessageId},
-        permissions::PermissionAuthorityError,
-    },
-};
+use nessa_types::agents::AgentId;
 use std::time::Duration;
 
 #[test]
@@ -118,15 +118,16 @@ async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior
         .unwrap();
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     assert!(matches!(
-        service
-            .set_approval_mode(
-                conversation_id.clone(),
-                caller("panel", "mode-auto"),
-                ConversationApprovalMode::Full,
-            )
-            .await,
-        Err(ConversationError::RequestConflict)
-    ));
+           service
+               .set_approval_mode(
+                   conversation_id.clone(),
+                   caller("panel", "mode-auto"),
+                   ConversationApprovalMode::Full,
+               )
+               .await,
+           Err(ConversationError::AfterItBegan(cause))
+    if matches!(*cause, ConversationError::RequestConflict)
+       ));
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     *provider.mode_failure.lock().unwrap() = Some(AgentError::Protocol("lost mode reply".into()));
     assert!(matches!(
@@ -171,11 +172,18 @@ async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior
         )
         .await
         .unwrap();
-    let admitted = audit.records.lock().unwrap().iter().find_map(|record| match record {
-        nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(record)
-            if record.execution_id().as_str() == "mode-turn" => Some(record.clone()),
-        _ => None,
-    }).unwrap();
+    let admitted = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|record| match record {
+            nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(
+                record,
+            ) if record.execution_id().as_str() == "mode-turn" => Some(record.clone()),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(admitted.approval_mode(), Some(ProviderApprovalMode::Auto));
     assert!(admitted
         .admission_generation()
@@ -437,7 +445,7 @@ async fn failed_session_retirement_keeps_mode_recovery_pending_without_a_second_
         service
             .read(conversation_id.clone(), caller("panel", "read-pending"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert!(records
@@ -649,11 +657,18 @@ async fn a_turn_waits_for_an_admitted_mode_change_and_uses_its_committed_mode() 
     );
     sending.await.unwrap().unwrap();
     completed(&service, &conversation_id, 1).await;
-    let admitted = audit.records.lock().unwrap().iter().find_map(|record| match record {
-        nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(record)
-            if record.execution_id().as_str() == "turn-after-mode" => Some(record.clone()),
-        _ => None,
-    }).unwrap();
+    let admitted = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|record| match record {
+            nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(
+                record,
+            ) if record.execution_id().as_str() == "turn-after-mode" => Some(record.clone()),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(admitted.approval_mode(), Some(ProviderApprovalMode::Auto));
     service.shutdown().await.unwrap();
 }
@@ -1036,30 +1051,25 @@ async fn a_deferred_mode_is_committed_but_a_wrong_cold_profile_cannot_admit_a_tu
     assert!(provider.executions.lock().unwrap().is_empty());
     service.shutdown().await.unwrap();
 }
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{
-            AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-            AttachmentFailureCode,
-        },
-        permissions::PermissionSelectionState,
-        providers::{
-            AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
-            ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
-        },
-        sessions::{
-            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
-            SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-            StorageError, StorageFuture,
-        },
-    },
-    domain::{
-        agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
-        effective_capabilities::value_objects::EffectiveCapabilities,
-    },
-    infrastructure::session_storage::InMemoryStorage,
+use nessa_agent_domain::{
+    agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
+    effective_capabilities::value_objects::EffectiveCapabilities,
 };
+use nessa_agent_ports::agent_execution::{
+    agents::{AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep},
+    permissions::PermissionSelectionState,
+    providers::{
+        AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
+        ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
+    },
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+        SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
+        StorageError, StorageFuture,
+    },
+};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use std::{
     collections::HashMap,
     future::Future,
@@ -1085,51 +1095,82 @@ fn caller(surface: &str, action: &str) -> ConversationCaller {
 }
 
 #[test]
-fn attachment_failure_messages_follow_only_their_typed_category() {
-    for (code, expected) in [
+fn a_failed_start_is_shown_by_its_kind() {
+    use nessa_agent_engine::handles::{EvidenceFault, ProviderFault, StartFault};
+    use nessa_session_view::view::ConversationStartupFailureCode as Code;
+    let exited =
+        |code, signal| StartFault::Provider(ProviderFault::Exited(AgentExit { code, signal }));
+    for (fault, held, code, expected) in [
         (
-            AttachmentFailureCode::Audit,
+            StartFault::Unrecorded(EvidenceFault::Audit),
+            false,
+            Code::Audit,
             "Required attachment audit was not acknowledged.",
         ),
         (
-            AttachmentFailureCode::Provider,
+            StartFault::Provider(ProviderFault::Silent),
+            false,
+            Code::Provider,
             "The agent provider could not attach.",
         ),
         (
-            AttachmentFailureCode::Storage,
+            StartFault::Interrupted,
+            false,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Store(StorageError::Busy),
+            false,
+            Code::Storage,
             "Attachment state could not be saved.",
         ),
         (
-            AttachmentFailureCode::Cleanup,
+            StartFault::Provider(ProviderFault::BrokeProtocol("torn".into())),
+            true,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Interrupted,
+            true,
+            Code::Cleanup,
             "Attachment cleanup could not be confirmed.",
         ),
         (
-            AttachmentFailureCode::AgentUnavailable,
+            StartFault::NotOffered,
+            false,
+            Code::AgentUnavailable,
             "This gateway does not offer the conversation's agent right now.",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: Some(3),
-                signal: None,
-            }),
+            StartFault::ContextNotRestored { said: None },
+            false,
+            Code::ContextNotRestored,
+            "The agent could not reopen this chat's saved session.",
+        ),
+        (
+            exited(Some(3), None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (exit code 3)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: None,
-                signal: Some(9),
-            }),
+            exited(None, Some(9)),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (signal 9)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit::default()),
+            exited(None, None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start",
         ),
     ] {
-        let message = attachment_failure_message(code);
-        assert_eq!(message, expected);
-        assert!(!message.is_empty());
-        assert!(message.len() <= 2048);
+        let shown = startup_failure(&fault, held);
+        assert_eq!((shown.code, shown.message.as_str()), (code, expected));
+        assert_eq!(shown.exit.is_some(), code == Code::AgentExited);
     }
 }
 async fn completed(service: &ConversationService, id: &ConversationId, count: usize) {
@@ -1270,7 +1311,7 @@ async fn creation_audit_is_complete_and_failure_prevents_success_and_provider_op
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1342,7 +1383,7 @@ async fn failed_creation_audit_is_recovered_once_from_stored_creator_evidence() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1461,7 +1502,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1603,7 +1644,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1644,7 +1685,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1730,7 +1771,7 @@ async fn caller_loss_does_not_cancel_creation_audit_or_owned_provider_open() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1970,10 +2011,9 @@ async fn permission_consumption_case(
     );
     release.send(()).unwrap();
     match answer.await.unwrap() {
-        Err(ConversationError::PermissionAnswer {
-            error: AgentError::AuditFailure,
-            selection: actual,
-        }) => assert_eq!(actual, selection),
+        Err(ConversationError::PermissionAnswer(ReviewError::Unrecorded { selection: actual })) => {
+            assert_eq!(actual, selection)
+        }
         other => panic!("unexpected answer result: {other:?}"),
     }
     assert_eq!(
@@ -2090,10 +2130,11 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
         } else {
             assert!(matches!(
                 answer.await.unwrap(),
-                Err(ConversationError::PermissionAnswer {
-                    error: AgentError::AuditFailure,
-                    selection: PermissionSelectionState::Consumed,
-                })
+                Err(ConversationError::PermissionAnswer(
+                    ReviewError::Unrecorded {
+                        selection: PermissionSelectionState::Consumed
+                    }
+                ))
             ));
         }
         assert!(
@@ -2117,7 +2158,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
 // SDK may hold open is shown, and only those still waiting.
 #[tokio::test]
 async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave() {
-    const LIMIT: usize = nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
+    const LIMIT: usize = nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     provider.request_permission.store(LIMIT, Ordering::SeqCst);
     provider.answer_succeeds.store(true, Ordering::SeqCst);
@@ -2310,7 +2351,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
     // Once answered, it is no longer listed or served.
     assert!(matches!(
         read(0, "late").await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
@@ -2330,7 +2371,7 @@ async fn key_of(service: &ConversationService, id: &ConversationId, permission: 
 async fn shown_reviews(
     service: &ConversationService,
     id: &ConversationId,
-) -> Vec<nessa_protocol::conversation::view::ConversationPermission> {
+) -> Vec<nessa_session_view::view::ConversationPermission> {
     let view = service
         .read(id.clone(), caller("panel", "listed"))
         .await
@@ -2347,7 +2388,7 @@ async fn shown_reviews(
     shown
 }
 
-use nessa_sdk::domain::agent_execution::questions::{
+use nessa_agent_domain::agent_execution::questions::{
     AgentQuestion, AnswerOption, AnswerShape, Question,
 };
 
@@ -2420,7 +2461,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
 // names the key, so one naming another is stale and changes nothing.
 #[tokio::test]
 async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answered_by_its_key() {
-    use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+    use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     *provider.ask_questions.lock().unwrap() =
         (0..MAX_OPEN_QUESTIONS).map(largest_question).collect();
@@ -2476,7 +2517,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
             }
         }
         let shown: serde_json::Value = serde_json::from_slice(&whole).unwrap();
-        assert_eq!(shown["question"], entry.question.as_str());
+        assert_eq!(shown["questionSetId"], entry.question.as_str());
         let question_id = if index == 0 {
             "question".to_owned()
         } else {
@@ -2507,7 +2548,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
     for stale in [view.questions[1].question.clone(), "0".repeat(32)] {
         assert!(matches!(
             answer(stale).await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
     assert!(provider.question_answers.lock().unwrap().is_empty());
@@ -2534,7 +2575,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
                 1,
             )
             .await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
@@ -2559,7 +2600,6 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
     .await
     .unwrap();
     let other = key_of(&service, &id, "permission-1").await;
-    let other_key = other.clone();
     let execution = shown_reviews(&service, &id).await[0].execution_id.clone();
     for stale in [other, "0".repeat(32)] {
         assert!(matches!(
@@ -2574,10 +2614,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     PermissionCaller::Owner,
                 )
                 .await,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                selection: PermissionSelectionState::Pending,
-            })
+            Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
         ));
         assert!(matches!(
             service
@@ -2590,19 +2627,10 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     "no".into(),
                 )
                 .await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
-    // Each reached the agent naming its stale key, and the agent's own
-    // controller refused it there: both reviews still wait.
-    let stale_keys = provider
-        .permission_answers
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|answer| answer.key.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(stale_keys, [Some(other_key), Some("0".repeat(32))]);
+    assert!(provider.permission_answers.lock().unwrap().is_empty());
     assert_eq!(shown_reviews(&service, &id).await.len(), 2);
     service
         .answer(
@@ -2616,7 +2644,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
         )
         .await
         .unwrap();
-    assert_eq!(provider.permission_answers.lock().unwrap().len(), 3);
+    assert_eq!(provider.permission_answers.lock().unwrap().len(), 1);
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
 }
@@ -2739,7 +2767,7 @@ async fn restart_rejects_non_owner_before_provider_open_or_capacity_reservation(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2993,7 +3021,7 @@ async fn transient_storage_open_failure_retires_slot_and_retry_opens_once() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3066,7 +3094,7 @@ impl ConversationRepository for GatedCreateRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.inner.note_switch_failure(id, request_id, code)
     }
@@ -3111,7 +3139,7 @@ impl ConversationRepository for GatedCreateRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.inner
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -3238,7 +3266,7 @@ async fn blocked_metadata_create_does_not_hold_unrelated_live_owner_lock() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3331,7 +3359,7 @@ async fn resource_free_provider_failure_waits_for_explicit_close_before_retry() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3428,7 +3456,7 @@ fn prepared(
                 reserved_output_tokens: 4096,
                 readiness: Some(readiness),
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -3509,7 +3537,7 @@ async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3585,7 +3613,7 @@ async fn close_releases_only_its_waiting_attachment_owner_and_stale_authorizatio
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3694,7 +3722,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3807,7 +3835,7 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3897,7 +3925,7 @@ async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3988,7 +4016,7 @@ async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4099,7 +4127,7 @@ async fn a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4160,7 +4188,7 @@ async fn uncertain_provider_cleanup_keeps_one_slot_and_blocks_reopening() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4375,7 +4403,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4426,7 +4454,7 @@ async fn initialization_panic_is_published_and_does_not_strand_shutdown() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4482,7 +4510,7 @@ async fn delete_after_a_held_opening(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4507,9 +4535,11 @@ async fn delete_after_a_held_opening(
     assert!(
         matches!(
             failures.stop,
-            Some(crate::application::StopFailure::Failed(
-                AgentError::CleanupUncertain
-            ))
+            Some(crate::application::StopFailure::Failed(ref fault))
+                if matches!(
+                    fault.first(),
+                    StopCause::Unreleased | StopCause::Close(CloseError::Kept { .. })
+                )
         ),
         "{failures:?}"
     );
@@ -4757,7 +4787,7 @@ async fn hostile_panic_payload_does_not_strand_initialization_waiters() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4823,14 +4853,10 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         queue_history: vec![],
         invocations: vec![],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
         notes: Vec::new(),
     };
     lease
@@ -4952,7 +4978,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                         execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
                         reserved_output_tokens: 4096,
                         readiness: None,
-                        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                        sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 ),
                 (
@@ -4963,7 +4989,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                         execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
                         reserved_output_tokens: 4096,
                         readiness: None,
-                        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                        sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 ),
             ]),
@@ -4990,7 +5016,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5046,7 +5072,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5088,7 +5114,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
@@ -5118,7 +5144,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5171,7 +5197,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5221,7 +5247,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
@@ -5258,7 +5284,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -5309,7 +5335,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5325,7 +5351,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             .unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+            nessa_session_view::view::ConversationLifecyclePhase::Absent
         );
     }
     assert!(matches!(
@@ -5378,7 +5404,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
@@ -5410,7 +5436,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -5467,7 +5493,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5650,7 +5676,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5812,7 +5838,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )])
     };
@@ -5832,7 +5858,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 0,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         },
     )]);
     assert!(matches!(
@@ -5876,7 +5902,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                             ),
                             reserved_output_tokens: 4096,
                             readiness: Some(claude_readiness.clone()),
-                            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     ),
                     (
@@ -5889,7 +5915,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                             ),
                             reserved_output_tokens: 4096,
                             readiness: None,
-                            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     ),
                 ]),
@@ -5910,7 +5936,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -6129,9 +6155,9 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
         .leave_note(
             id.clone(),
             caller("panel", "note"),
-            nessa_sdk::domain::agent_execution::executions::Initiator::Owner,
+            nessa_agent_domain::agent_execution::executions::Initiator::Owner,
             "a note".into(),
-            nessa_sdk::application::agent_execution::sessions::NoteDelivery::NextTurn,
+            nessa_agent_ports::agent_execution::sessions::NoteDelivery::NextTurn,
         )
         .await
         .unwrap();
@@ -6155,8 +6181,8 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
 /// Opening the conversation uses the grantor. The note records the peer.
 #[tokio::test]
 async fn two_peers_keep_separate_notes_under_one_request_id() {
-    use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-    use nessa_sdk::domain::agent_execution::executions::Initiator;
+    use nessa_agent_domain::agent_execution::executions::Initiator;
+    use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
     let service = ConversationService::new(
         ConversationDependencies {

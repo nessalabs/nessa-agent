@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client"
+import type { WindowClient } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import type { LegacyKind, LegacySuite } from "./layout.ts"
 
@@ -37,18 +37,19 @@ export type Capability =
   | "fault.slowStore"
   | "fault.flags"
   | "fault.loginShell"
+  | "fault.keyStore"
   | "catalog.modelChoices"
   | "catalog.agents"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"
   | "metrics"
-  | "artifact.versions"
-  | "artifact.comments"
+  | "artifacts.listVersions"
+  | "artifacts.listComments"
   | "artifact.agent"
   | "artifact.window"
-  | "artifact.library"
-  | "enterprise.status"
+  | "artifacts.list"
+  | "enterprise.get"
   | "enterprise.link"
   | "enterprise.authority"
   | "enterprise.signer"
@@ -181,7 +182,7 @@ export type PersonSpec = {
   readonly role: PersonRole
 }
 
-export type PersonClient = NessaClient
+export type PersonClient = WindowClient
 
 export type WindowEngine = "chromium" | "webkit"
 
@@ -215,10 +216,17 @@ export type HostAsks = {
     readonly request: string
     readonly on: boolean
   }[]
-  readonly picked: readonly ("folder" | "folders" | "files" | "program")[]
+  readonly picked: readonly ("folder" | "folders" | "files" | "program" | "appFolder")[]
   readonly zooms: readonly number[]
   readonly replays: number
 }
+
+export type AppFolderPick =
+  | string
+  | {
+      readonly manifest: string
+      readonly assets: readonly { readonly path: string; readonly bytes: string }[]
+    }
 
 export type DesktopHost = {
   asked(): Promise<HostAsks>
@@ -227,6 +235,7 @@ export type DesktopHost = {
     readonly folders?: readonly (string | null)[]
     readonly resources?: readonly (readonly string[])[]
     readonly programs?: readonly (string | null)[]
+    readonly appFolders?: readonly (AppFolderPick | null)[]
   }): Promise<void>
   emit(event: string, payload: unknown): Promise<number>
   appGrants(appId: string): Promise<{
@@ -269,6 +278,7 @@ export type GatewayRun = {
 
 export type GatewayServer = {
   readonly directory: string
+  readonly namespace: string
   restart(options?: GatewayRestart): Promise<void>
   run(args: readonly string[], options?: GatewayRun): Promise<RunResult>
   output(): string

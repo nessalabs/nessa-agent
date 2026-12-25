@@ -57,7 +57,7 @@ import {
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { knownToSource } from "../../model/revision"
 import {
   answerOf,
@@ -107,6 +107,19 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   const session = sessionOf(state, sessionId)
   const local = draft ?? (session && !knownToSource(session) ? session : undefined)
   return !local || Boolean(channelOf(state, local.channelId))
+}
+
+export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
+  const model = modelForNextTurn(state, sessionId)
+  if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
+    return true
+  const session = sessionOf(state, sessionId)
+  return (
+    session !== undefined &&
+    knownToSource(session) &&
+    !teamChat(state, sessionId) &&
+    selectionForMessage(state, sessionId, model) === undefined
+  )
 }
 
 /**
@@ -326,7 +339,7 @@ export function sendMessage({
   voiceGrantId,
   spoken = false,
   selection,
-  artifact,
+  artifact: named,
 }: {
   sessionId: string
   artifact?: ArtifactAsk
@@ -363,15 +376,14 @@ export function sendMessage({
     }
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
-      return "not-asked"
+    if (!model || sendWaits(state, sessionId)) return "not-asked"
     const team = teamChat(state, sessionId)
     const session = sessionOf(state, sessionId)
+    const artifact = named ?? entry(state.drafts, sessionId)?.about
     const target =
       team && session && knownToSource(session)
         ? profileTurnNow(state, sessionId)?.selection
         : selectionForMessage(state, sessionId, model)
-    if (session && knownToSource(session) && !team && !target) return "not-asked"
     const previous = entry(state.outbox, sessionId)
     const takesPick =
       entry(state.stagedModels, sessionId) === model &&

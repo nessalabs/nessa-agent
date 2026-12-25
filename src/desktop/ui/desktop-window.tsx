@@ -11,7 +11,12 @@ import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
-import { loadIssuesLayout, useNeedsYouLink, usePagesInProjects } from "../issues"
+import {
+  loadIssuesLayout,
+  useAppPlaces,
+  useNeedsYouLink,
+  usePagesInProjects,
+} from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import { composerEditorSurface } from "./composer-editor-surface"
@@ -32,8 +37,10 @@ import type { ShownApp } from "../workspace/ui/app-content"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { LibraryPlace } from "../publish"
 import { KeepsPicks } from "../installed-apps/ui/keeps-picks"
 import { paneViews } from "../installed-apps/model/app-views"
+import { AppTabsContext } from "../installed-apps/ui/app-tabs-context"
 import { useChatCommands } from "../installed-apps/ui/use-chat-commands"
 import { ChatCommandsProvider } from "../workspace/ui/chat-commands"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
@@ -82,7 +89,9 @@ const placeViews = {
   library: (
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
-        <libraryPage.Surface />
+        <LibraryPlace>
+          <libraryPage.Surface />
+        </LibraryPlace>
       </Suspense>
     </SurfaceBoundary>
   ),
@@ -167,7 +176,7 @@ export function DesktopWindow({
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const { listing, mountedApps } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
-    () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
+    () => (listing.kind === "ready" ? mountedApps.map((app) => app.pluginId) : undefined),
     [listing.kind, mountedApps],
   )
   const appPaneViews = useMemo(
@@ -178,6 +187,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   usePagesInProjects(issues)
+  const appTabs = useAppPlaces(issues)
   return (
     <WindowProviders>
       <div
@@ -191,34 +201,36 @@ export function DesktopWindow({
           undefined
         }
       >
-        <PlacesAttention>
-          <PlaceContentProvider
-            views={placeViews}
-            appView={renderMountedApp}
-            paneViews={appPaneViews}
-            mountedAppIds={mountedAppIds}
-            rows={sidebarRows}
-          >
-            <ChatCommandsProvider commands={chatCommands}>
-              {layout === "sidebar" ? (
-                <SessionsInSidebar {...props} />
-              ) : layout === "issues" ? (
-                <SurfaceBoundary place="inline">
-                  <Suspense fallback={null}>
-                    <issuesLayout.Surface {...props} />
-                  </Suspense>
-                </SurfaceBoundary>
-              ) : (
-                <ThreeColumns {...props} />
-              )}
-            </ChatCommandsProvider>
-          </PlaceContentProvider>
-        </PlacesAttention>
+        <AppTabsContext.Provider value={appTabs}>
+          <PlacesAttention>
+            <PlaceContentProvider
+              views={placeViews}
+              appView={renderMountedApp}
+              paneViews={appPaneViews}
+              mountedAppIds={mountedAppIds}
+              rows={sidebarRows}
+            >
+              <ChatCommandsProvider commands={chatCommands}>
+                {layout === "sidebar" ? (
+                  <SessionsInSidebar {...props} />
+                ) : layout === "issues" ? (
+                  <SurfaceBoundary place="inline">
+                    <Suspense fallback={null}>
+                      <issuesLayout.Surface {...props} />
+                    </Suspense>
+                  </SurfaceBoundary>
+                ) : (
+                  <ThreeColumns {...props} />
+                )}
+              </ChatCommandsProvider>
+            </PlaceContentProvider>
+          </PlacesAttention>
+        </AppTabsContext.Provider>
       </div>
       <SettingsHost
         {...props}
         open={settings.open && startup === null && !connecting && !firstLaunch}
-        tab={settings.tab}
+        {...settings.at}
         onClose={settings.close}
       />
       <DecisionsHost

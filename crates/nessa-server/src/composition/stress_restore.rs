@@ -12,7 +12,11 @@ use async_trait::async_trait;
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_local_database::Schema;
 use nessa_local_storage::{create_directory, open, OpenMode};
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::executions::{ExecutionId, ExecutionOutcome, Initiation, SubmissionMode};
+use nessa_sdk::prompts::{PromptText, UserMessage};
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::{ProviderContext, SessionId};
+use nessa_sdk::{
     executions::ExecutionRequest,
     permissions::ActionContext,
     providers::ProviderIdentity,
@@ -20,14 +24,8 @@ use nessa_sdk::application::agent_execution::{
         InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
 };
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, Initiation, SubmissionMode,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::sessions::{ProviderContext, SessionId};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use nessa_backup::application::{AdmissionFailure, AdmissionLease, ExportClock, MutationAdmission};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
@@ -159,13 +157,13 @@ fn write_metadata(
     missing: &[StressConversation],
 ) -> Result<(), String> {
     let schema = Schema::new(include_str!(
-        "../../../nessa-conversation/src/infrastructure/schema.sql"
+        "../../../nessa-conversation-stores/src/infrastructure/schema.sql"
     ))
     .map_err(|error| error.to_string())?;
     let connection =
         nessa_local_database::open(path, &schema).map_err(|error| error.to_string())?;
     let grants_schema = Schema::new(include_str!(
-        "../../../nessa-conversation/src/infrastructure/store/grants.sql"
+        "../../../nessa-conversation-stores/src/infrastructure/store/grants.sql"
     ))
     .map_err(|error| error.to_string())?;
     drop(nessa_local_database::open(grants, &grants_schema).map_err(|error| error.to_string())?);
@@ -319,6 +317,7 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
         result: Some(Ok(ExecutionOutcome::Completed)),
     };

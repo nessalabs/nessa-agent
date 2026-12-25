@@ -12,37 +12,49 @@ export default story(
   async ({ people }) => {
     const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
-    const { revision } = await admin.budgets.list()
-    const groups = await admin.groups.list()
-    const root = groups.groups.find((group) => group.parentId === null)
+    const { revision } = await admin.account.listBudgets()
+    const groups = await admin.organization.listGroups()
+    const root = groups.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const team = await admin.groups.create(groups.revision, root.id, "team")
+    const team = await admin.organization.createGroup({
+      ifRevision: groups.revision,
+      parentId: root.groupId,
+      name: "team",
+    })
     const cases = [
       { kind: "person" as const, id: "nobody" },
       { kind: "team" as const, id: "grp-nobody" },
-      { kind: "team" as const, id: root.id },
+      { kind: "team" as const, id: root.groupId },
     ]
     for (const scope of cases)
       assert.equal(
         await refused(
-          admin.budgets.set(`set-${scope.id}`, revision, scope, "day", 1),
+          admin.account.setBudget(
+            { ifRevision: revision, scope, period: "day", limitMicros: 1 },
+            { requestId: `set-${scope.id}` },
+          ),
           budgetRefusal,
         ),
         "budget_subject_not_found",
         `a limit on ${scope.kind} ${scope.id}`,
       )
     assert.equal(
-      await refused(admin.budgets.usage({ groupId: "grp-nobody" }), budgetRefusal),
+      await refused(
+        admin.account.listUsageModelRequests({ groupId: "grp-nobody" }),
+        budgetRefusal,
+      ),
       "budget_subject_not_found",
     )
-    const kept = await admin.budgets.list()
+    const kept = await admin.account.listBudgets()
     assert.equal(kept.revision, revision, "a refused limit changes nothing")
-    const teamLimit = await admin.budgets.set(
-      "team",
-      revision,
-      { kind: "team", id: team.groupId },
-      "month",
-      1_000_000,
+    const teamLimit = await admin.account.setBudget(
+      {
+        ifRevision: revision,
+        scope: { kind: "team", id: team.groupId },
+        period: "month",
+        limitMicros: 1_000_000,
+      },
+      { requestId: "team" },
     )
     assert.equal(teamLimit.revision, revision + 1, "a live team takes a limit")
   },

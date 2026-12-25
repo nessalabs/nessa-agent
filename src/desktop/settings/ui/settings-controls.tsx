@@ -6,6 +6,7 @@ import {
   useContext,
   useId,
   useLayoutEffect,
+  useRef,
   type KeyboardEventHandler,
   type ReactNode,
 } from "react"
@@ -100,7 +101,7 @@ function describedBy(...ids: (string | undefined)[]): string | undefined {
 }
 
 /** The footnote under a card: the note that it is not available yet, then the group's own. */
-function footnoteOf(noteId: string | undefined, note: string | undefined): ReactNode {
+function footnoteOf(noteId: string | undefined, note: ReactNode): ReactNode {
   if (!noteId && !note) return undefined
   return (
     <>
@@ -127,7 +128,7 @@ export function Group({
   children,
 }: {
   title?: string
-  note?: string
+  note?: ReactNode
   leading?: boolean
   children: ReactNode
 }) {
@@ -305,34 +306,75 @@ export function SettingGroup({
   )
 }
 
+const onOrOff = [
+  { id: "on", label: "On" },
+  { id: "off", label: "Off" },
+] as const
 /** An on/off setting: the kit's switch, named by its row and described by its row's line. */
 export function Toggle({
   checked,
   onChange,
   label,
+  menuLabel,
   disabled,
+  busy,
   "aria-labelledby": labelledBy,
 }: {
-  checked: boolean
+  checked: boolean | "mixed"
   onChange: (next: boolean) => void
+  menuLabel?: string
   /** Only outside a row; in one, the row's name is the switch's. */
   label?: string
   /** Resting for now, such as while a request it sent is in flight. */
   disabled?: boolean
+  busy?: boolean
   "aria-labelledby"?: string
 }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)
+  const place = useRef<HTMLSpanElement>(null)
+  const focused = useRef(false)
+  const mixed = checked === "mixed"
+  const change = (next: boolean) => {
+    if (!busy) onChange(next)
+  }
+  useLayoutEffect(() => {
+    if (focused.current) place.current?.querySelector("button")?.focus()
+  }, [mixed])
   return (
-    <Switch
-      className="settings-switch"
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={!available || disabled === true}
-      aria-label={label}
-      aria-labelledby={label ? undefined : labelledBy}
-      aria-describedby={label ? undefined : description}
-    />
+    <span
+      ref={place}
+      className="settings-toggle"
+      onFocus={() => {
+        focused.current = true
+      }}
+      onBlur={() => {
+        focused.current = false
+      }}
+    >
+      {mixed ? (
+        <ChoiceMenu
+          value={undefined}
+          options={onOrOff}
+          label={menuLabel ?? label ?? "Setting"}
+          placeholder="Mixed"
+          disabled={!available || disabled === true}
+          describedBy={description}
+          onChange={(next) => change(next === "on")}
+        />
+      ) : (
+        <Switch
+          className="settings-switch"
+          checked={checked}
+          onCheckedChange={change}
+          disabled={!available || disabled === true}
+          aria-disabled={busy || undefined}
+          aria-label={label}
+          aria-labelledby={label ? undefined : labelledBy}
+          aria-describedby={label ? undefined : description}
+        />
+      )}
+    </span>
   )
 }
 
@@ -399,6 +441,7 @@ export function Choice<T extends string>({
   label: string
   disabled?: boolean
   placeholder?: string
+  busy?: boolean
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)

@@ -1,9 +1,9 @@
 ---- MODULE AppPackageTransfer ----
-\* An app package held by the gateway in parts, for apps.starter, apps.review,
-\* apps.install and apps.read past one socket frame
-\* (crates/nessa-gateway/src/installed_apps/transfer.rs,
-\* crates/nessa-gateway/src/installed_apps/application.rs,
-\* crates/nessa-gateway/src/product/installed_apps.rs).
+\* An app package held by the gateway in parts, for plugins.createStarter, plugins.review,
+\* plugins.install and plugins.getPackage past one socket frame
+\* (crates/nessa-installed-apps/src/transfer.rs,
+\* crates/nessa-installed-apps/src/application.rs,
+\* crates/nessa-gateway-work/src/installed_apps/packages.rs).
 \* A transfer belongs to the socket connection that made it. Two
 \* connections, two transfer ids, room for one transfer at a time across the
 \* gateway, a package of two parts. A client sends either the package the
@@ -28,7 +28,7 @@ vars == <<st, own, got, bad, content, installed, breach, uses, live>>
 \* content[t]: what the declared bytes decode to: the package the owner
 \*   reviewed, or another one (a part swapped after review, sent as its own
 \*   whole upload).
-\* installed: what apps.install installed.
+\* installed: what plugins.install installed.
 \* breach: a use the gateway must never answer happened: a read or a use of
 \*   bytes that are not whole, or by a connection other than its own.
 \* uses[t]: 1 once the transfer now under id t was used whole: by the
@@ -58,7 +58,7 @@ Ended(t) ==
     /\ bad' = [bad EXCEPT ![t] = FALSE]
     /\ content' = [content EXCEPT ![t] = "reviewed"]
 
-\* apps.transferBegin {size, digest}: room is taken for the declared size.
+\* plugins.beginTransfer {size, digest}: room is taken for the declared size.
 Begin(o, t, c) ==
     /\ o \in live
     /\ st[t] = "none"
@@ -85,7 +85,7 @@ Hold(o, t) ==
     /\ uses' = [uses EXCEPT ![t] = 0]
     /\ UNCHANGED <<installed, breach, live>>
 
-\* apps.transferWrite at the offset the transfer stands at. The last part
+\* plugins.writeTransfer at the offset the transfer stands at. The last part
 \* checks the size and the digest: a mismatch ends the transfer.
 Write(o, t, good) ==
     /\ st[t] = "receiving" /\ own[t] = o /\ got[t] < Parts
@@ -116,7 +116,7 @@ Verified(t) == content[t] = "reviewed"
 \* and the bytes are whole.
 Sound(o, t) == own[t] = o /\ st[t] = "complete" /\ got[t] = Parts /\ ~bad[t]
 
-\* apps.transferRead: a range of a transfer, answered only when usable.
+\* plugins.readTransfer: a range of a transfer, answered only when usable.
 \* A range short of the end leaves it held.
 Read(o, t) ==
     /\ st[t] # "none"
@@ -129,7 +129,7 @@ Use(o, t) ==
     /\ uses' = [uses EXCEPT ![t] = 1]
     /\ Ended(t)
 
-\* apps.transferRead of the last range.
+\* plugins.readTransfer of the last range.
 ReadToEnd(o, t) ==
     /\ st[t] # "none"
     /\ breach' = (breach \/ (Usable(o, t) /\ ~Sound(o, t)))
@@ -138,7 +138,7 @@ ReadToEnd(o, t) ==
        ELSE UNCHANGED <<st, own, got, bad, content, uses>>
     /\ UNCHANGED <<installed, live>>
 
-\* apps.install {transfer, reviewedDigest}: a usable transfer's bytes are
+\* plugins.install {transfer, reviewedDigest}: a usable transfer's bytes are
 \* verified again and installed only when their manifest digest is the
 \* reviewed one. The transfer ends either way: a retry sends the bytes again.
 Install(o, t) ==

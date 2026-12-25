@@ -410,7 +410,7 @@ adapters; `pending_acceptance_invalidates_an_older_live_generation` and
 - A share grant, credential, or live metadata row named by a fence is not
   copied. A tombstone is. A row of those stores that cannot be checked
   aborts the stage. A worker fence and an environment-peer fence name the
-  same stored credential. A grant whose `policyRevision` is newer than the
+  same stored credential. A grant whose `revision` is newer than the
   fenced epoch is the reissued grant and is kept. `a_revoked_grant_is_absent_from_quarantine`,
   `a_worker_fence_omits_the_environment_peer_credential`,
   `a_reissued_grant_is_kept_and_the_revoked_epoch_is_not`

@@ -40,14 +40,14 @@ questions", and Answer opens the Needs you viewer on it.
 In the viewer each thing asked is its own page, with its own choices. Decide
 on a page keeps that pick and moves on; the page then says "You decided …"
 with Change. When the last page is decided, the answer to the whole question
-goes in one call (`conversation.answerQuestion`), the same answer the inline
+goes in one call (`questions.answer`), the same answer the inline
 form used to send. Skip on the chat card declines the whole question.
 
 ## Who owns what
 
 - **Which question waits** is the gateway's: the chat's list row names it
   (`SessionSummary.questions`), the same entries its view lists. What each
-  asks is read with `conversation.questionReview` and offered only once read.
+  asks is read with `questions.read` and offered only once read.
   The read is one per question however many places list it: the chat's view
   and the list row share it, so the chat card and Needs you show and answer
   the same question at the same moment.

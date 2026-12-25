@@ -41,10 +41,6 @@
  *                                                    │ the app's requests, by port
  *                                                    ▼
  *   app/application/ports.ts: the server (#348), the calls, the conversation, links, downloads, timers
- *                                                    │ implemented, for a real server, by
- *                                                    ▼
- *   app/adapters/gateway/: the server over client.mcpApps, the calls from a view's tools (#384),
- *                          the conversation's messages and model context (app-messages.ts, #390)
  * ```
  *
  * The first arrow is what draws what; the rest point the way a message
@@ -89,10 +85,11 @@ export { InlineWidget } from "./ui/inline-widget"
 export type { McpAppPorts, SandboxOrigin, Timers } from "./app/application/ports"
 export { readPageContext } from "./app/adapters/dom/page-context"
 export { platformFor, sandboxFor } from "./app/adapters/dom/sandbox-origin"
+export { appGateway } from "./app/adapters/gateway/app-gateway"
 export { gatewayApps, type GatewayApps } from "./app/adapters/gateway/gateway-apps"
 export { appPluginId, isAppPluginId } from "./app/model/app-ref"
-export { AppView } from "./app/ui/app-view"
 export { appPlugin } from "./app/ui/app-plugin"
+export { LazyAppView } from "./app/ui/lazy-app-view"
 export { useHostContext } from "./adapters/dom/host-context"
 export type {
   CallRead,

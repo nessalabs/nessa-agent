@@ -95,9 +95,6 @@ struct Slot {
     redirect_uri: Option<String>,
     token_endpoint: Option<String>,
     revocation_endpoint: Option<String>,
-    /// The generation last returned from `bearer`. A rejection of an older
-    /// generation reuses a replacement that was published since.
-    handed: u64,
     /// Set while this process is driving revoke cleanup. A saved `Revoking`
     /// record with this clear has no worker, so the next revoke resumes it.
     revoke_running: Arc<AtomicBool>,
@@ -276,7 +273,7 @@ impl AuthorizationOwner {
                 .unwrap_or_default()
         };
         let owner = Arc::clone(self);
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             owner.receive_callbacks(server, redirect.candidates).await;
         });
         AuthorizeAnswer::PendingConsent {
@@ -800,7 +797,7 @@ impl AuthorizationOwner {
     async fn refresh(
         self: &Arc<Self>,
         server: Uuid,
-        rejected: bool,
+        rejected: Option<u64>,
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
         let Recalled::Present(slot) = self.existing(server).await else {
             return Err(AdmissionRefusal::Unauthorized);
@@ -808,15 +805,14 @@ impl AuthorizationOwner {
         let flight = {
             let mut guard = slot.lock().await;
             if let Admission::Bearer { generation } = self.live_admission(&guard, server) {
-                if !rejected || generation > guard.handed {
-                    guard.handed = generation;
+                if rejected != Some(generation) {
                     drop(guard);
                     return self.release_bearer(&slot, server, generation).await;
                 }
             }
             let decision = guard.auth.step(Command::RefreshRequested {
                 now_ms: self.clock.now_ms(),
-                rejected,
+                rejected: rejected.is_some(),
             });
             if decision.refusal == Some(Refusal::JoinRefresh) {
                 drop(guard);
@@ -851,7 +847,7 @@ impl AuthorizationOwner {
         let owner = Arc::clone(self);
         let driving = flight.clone();
         let slot = slot.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             owner.drive_refresh(server, slot, driving).await;
         });
         let notified = flight.notify.notified();
@@ -1193,7 +1189,6 @@ impl AuthorizationOwner {
             redirect_uri: None,
             token_endpoint,
             revocation_endpoint,
-            handed: 0,
             revoke_running: Arc::new(AtomicBool::new(false)),
         }));
         let mut slots = self.slots.lock().await;
@@ -1234,7 +1229,6 @@ impl AuthorizationOwner {
             redirect_uri: None,
             token_endpoint,
             revocation_endpoint,
-            handed: 0,
             revoke_running: Arc::new(AtomicBool::new(false)),
         }));
         let mut slots = self.slots.lock().await;
@@ -1519,27 +1513,21 @@ impl AuthorizationOwner {
         match admission {
             Admission::NoneRequired => Ok(None),
             Admission::Bearer { generation } => {
-                let mut guard = slot.lock().await;
-                if generation >= guard.handed {
-                    guard.handed = generation;
-                }
-                drop(guard);
                 self.release_bearer(&slot, server, generation).await
             }
             Admission::InsufficientScope => Err(AdmissionRefusal::InsufficientScope),
-            Admission::NeedsRefresh => self.refresh(server, false).await,
+            Admission::NeedsRefresh => self.refresh(server, None).await,
             Admission::Unauthorized => Err(AdmissionRefusal::Unauthorized),
         }
     }
 
-    /// `server` answered 401 with `www_authenticate`. A token retries the
-    /// refused request once.
     pub async fn rejected(
         self: &Arc<Self>,
         server: Uuid,
+        sent: Option<u64>,
         _www_authenticate: &str,
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
-        self.refresh(server, true).await
+        self.refresh(server, sent).await
     }
 
     /// `server` answered 403 `insufficient_scope`. The call is not retried.

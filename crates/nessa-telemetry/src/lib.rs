@@ -7,10 +7,16 @@
 //! thread. A sink is one backend: [`OtelSink`] (feature `otel`) sends spans
 //! to an OpenTelemetry collector, and another backend is another sink.
 //!
+//! A [`Run`] is one piece of work with an id: a request, or a pass of some
+//! background work. What happens in it is raised as a [`Fact`], and a failure
+//! carries the steps before it. [`RunLog`] keeps both in a file on this
+//! computer.
+//!
 //! ```text
 //! domain/          Event, Shape, SpanRef, Value, Attributes  — what an event says
-//! application/     Sink (one backend), Telemetry (the dispatcher)
-//! infrastructure/  OtelSink                                    — OTLP/HTTP
+//!                  RunId, Trail, Fact, Failure                — what a run says
+//! application/     Sink (one backend), Telemetry (the dispatcher), Run, OutsideCall
+//! infrastructure/  OtelSink (OTLP/HTTP), RunLog (a file here), send_to (HTTP)
 //! ```
 //!
 //! Telemetry may be lost (a full queue drops, a failing sink loses an event);
@@ -22,12 +28,21 @@
 
 mod application;
 mod domain;
-#[cfg(feature = "otel")]
 mod infrastructure;
 
-pub use application::{Sink, Telemetry, DEFAULT_CAPACITY};
-pub use domain::{
-    Attributes, Event, MeasureKind, Shape, SpanRef, Value, MAX_NAME_BYTES, MAX_TEXT_BYTES,
+/// What a test needs to read which facts a run was told.
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
+
+pub use application::{
+    background, blocking, spawn, Held, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY,
 };
+pub use domain::{
+    Attributes, Event, Fact, Failure, MeasureKind, RunId, Shape, SpanRef, StartedBy, Step, Trail,
+    Value, MAX_NAME_BYTES, MAX_TEXT_BYTES, MOST_ID, MOST_STEPS, RUN_HEADER,
+};
+#[cfg(feature = "http")]
+pub use infrastructure::{send_to, ServiceAnswer};
 #[cfg(feature = "otel")]
 pub use infrastructure::{OtelSettings, OtelSink, OtelUnavailable};
+pub use infrastructure::{RunLog, RUN_LOG_BYTES};

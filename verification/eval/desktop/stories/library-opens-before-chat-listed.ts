@@ -17,7 +17,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -29,13 +29,29 @@ export default story(
     const { page } = opened
 
     let holding = true
+    let listFollow: string | undefined
     const held: (() => void)[] = []
     await page.routeWebSocket(/.*/, (socket) => {
       const server = socket.connectToServer()
+      socket.onMessage((message) => {
+        const frame = JSON.parse(String(message)) as {
+          readonly method?: string
+          readonly params?: { readonly followId?: string }
+        }
+        if (frame.method === "sessions.followList") listFollow = frame.params?.followId
+        server.send(message)
+      })
       server.onMessage((message) => {
         const text = String(message)
+        const frame = JSON.parse(text) as {
+          readonly event?: string
+          readonly payload?: { readonly followId?: string }
+        }
         const listsTheChat =
-          text.includes('"event":"conversation.listed"') && text.includes(chat)
+          frame.event === "follows.changed" &&
+          listFollow !== undefined &&
+          frame.payload?.followId === listFollow &&
+          text.includes(chat)
         if (holding && listsTheChat) held.push(() => socket.send(message))
         else socket.send(message)
       })
@@ -43,11 +59,10 @@ export default story(
     await page.reload()
     await page.locator(".library-entry").first().waitFor()
 
-    await owner.conversation.create({
-      conversationId: chat,
-      requestId: randomUUID(),
+    await owner.sessions.create({
+      sessionId: chat,
       agent: "codex",
-      channelId,
+      projectId: channelId,
     })
     await runTurn(
       owner,
@@ -70,7 +85,7 @@ export default story(
     await page.locator('[data-library-card="plan.md"] .library-card-open').click()
     const plan = page
       .locator("[data-artifact-view]")
-      .getByRole("heading", { name: "The plan", exact: true })
+      .getByRole("heading", { name: "The plan", exact: true, level: 1 })
     await plan.waitFor({ timeout: 15_000 })
     const said = page.getByText(ASK, { exact: true })
     assert.equal(await said.count(), 0, "the window has not heard of the chat yet")

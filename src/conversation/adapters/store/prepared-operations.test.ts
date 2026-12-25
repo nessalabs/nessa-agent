@@ -4,7 +4,7 @@ import {
   questionTargets,
   executionTargets,
   type PreparedSubmission,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { createDependencies } from "../../../composition/dependencies"
 import { makeStore } from "../../../store"
@@ -39,11 +39,11 @@ const second = "00000000-0000-4000-8000-000000000002"
 const sameExecution = "00000000-0000-4000-8000-000000000003"
 function questionTarget() {
   return questionTargets({
-    conversationId: first,
+    sessionId: first,
     questions: [
       {
-        question: "0".repeat(32),
-        executionId: "original",
+        questionSetId: "0".repeat(32),
+        turnId: "original",
         questionId: "question",
         message: "Choose",
         questions: [
@@ -69,11 +69,13 @@ function gate() {
 }
 function acceptedView(conversationId: string, executionId: string): ConversationView {
   return {
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -85,7 +87,7 @@ function acceptedView(conversationId: string, executionId: string): Conversation
     transcriptState: "complete",
     messages: [
       {
-        executionId,
+        turnId: executionId,
         parts: [],
         userText: "original",
         attachments: [],
@@ -139,9 +141,9 @@ function targetOf(store: ReturnType<typeof makeStore>, id = "c0") {
     .getState()
     .conversation.conversations.find((conversation) => conversation.id === id)!
   return executionTargets({
-    conversationId: conversation.serverConversationId!,
+    sessionId: conversation.serverConversationId!,
     messages: conversation.turns.flatMap((turn) =>
-      turn.executionId ? [{ executionId: turn.executionId }] : [],
+      turn.turnId ? [{ turnId: turn.turnId }] : [],
     ),
     pending: [],
   })[0]!
@@ -165,10 +167,10 @@ it("prunes a settled unknown retry operation when its tab closes", async () => {
     const { store } = fixture({ submit, create: echo.create }, echo)
     await store.dispatch(sendDraft({ content: textContent("original") }))
     const prepared = submit.mock.calls[0]![0]
-    expect(watched.table().get("c0", prepared.executionId)).toBeDefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeDefined()
 
     await store.dispatch(closeTab("c0"))
-    expect(watched.table().get("c0", prepared.executionId)).toBeUndefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeUndefined()
   } finally {
     watched.restore()
   }
@@ -188,11 +190,11 @@ it("prunes a closed tab's retry operation when an uncertain send settles", async
     await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
     const prepared = submit.mock.calls[0]![0]
     await store.dispatch(closeTab("c0"))
-    expect(watched.table().get("c0", prepared.executionId)).toBeUndefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeUndefined()
 
     waiting.resolve()
     await sending
-    expect(watched.table().get("c0", prepared.executionId)).toBeUndefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeUndefined()
   } finally {
     watched.restore()
   }
@@ -217,15 +219,15 @@ it("prunes retry intent as soon as a passive authoritative view accepts the turn
     const sent = await store.dispatch(sendDraft({ content: textContent("original") }))
     expect(sent.meta.requestStatus).toBe("rejected")
     const prepared = submit.mock.calls[0]![0]
-    expect(watched.table().get("c0", prepared.executionId)).toBeDefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeDefined()
 
-    publishView!(acceptedView(first, prepared.executionId))
+    publishView!(acceptedView(first, prepared.turnId))
     await vi.waitFor(() =>
       expect(store.getState().conversation.conversations[0]!.turns[0]).toMatchObject({
         receipt: "accepted",
       }),
     )
-    expect(watched.table().get("c0", prepared.executionId)).toBeUndefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeUndefined()
     await store.dispatch(unfollowConversation("c0"))
     await following
     expect(stopFollowing).toHaveBeenCalledOnce()
@@ -268,7 +270,7 @@ it.each([false, true])(
     await vi.waitFor(() => expect(publishView).toBeDefined())
     await store.dispatch(sendDraft({ content: textContent("original") }))
     const prepared = submit.mock.calls[0]![0]
-    retry.executionId = prepared.executionId
+    retry.executionId = prepared.turnId
 
     const retrying = store.dispatch(
       controlConversation({
@@ -279,7 +281,7 @@ it.each([false, true])(
     await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2))
     const refreshing = store.dispatch(followConversation("c0"))
     await vi.waitFor(() => expect(follow).toHaveBeenCalledTimes(2))
-    publishView!(acceptedView(first, prepared.executionId))
+    publishView!(acceptedView(first, prepared.turnId))
     await vi.waitFor(() =>
       expect(store.getState().conversation.conversations[0]!.turns[0]).toMatchObject({
         receipt: "accepted",
@@ -334,7 +336,7 @@ it("settles retry ownership when creation fails after acceptance and tab closure
     await vi.waitFor(() => expect(publishView).toBeDefined())
     await store.dispatch(sendDraft({ content: textContent("original") }))
     const prepared = submit.mock.calls[0]![0]
-    retry.executionId = prepared.executionId
+    retry.executionId = prepared.turnId
 
     const retrying = store.dispatch(
       controlConversation({
@@ -345,9 +347,9 @@ it("settles retry ownership when creation fails after acceptance and tab closure
     await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2))
     const refreshing = store.dispatch(followConversation("c0"))
     await vi.waitFor(() => expect(follow).toHaveBeenCalledTimes(2))
-    const operation = watched.table().get("c0", prepared.executionId)
+    const operation = watched.table().get("c0", prepared.turnId)
     expect(operation?.inflight).toBe(true)
-    publishView!(acceptedView(first, prepared.executionId))
+    publishView!(acceptedView(first, prepared.turnId))
     await vi.waitFor(() =>
       expect(store.getState().conversation.conversations[0]!.turns[0]).toMatchObject({
         receipt: "accepted",
@@ -356,7 +358,7 @@ it("settles retry ownership when creation fails after acceptance and tab closure
     await store.dispatch(stopGenerating({ conversationId: "c0" }))
     expect(stop).toHaveBeenCalledOnce()
     store.dispatch(closeConversation("c0"))
-    expect(watched.table().get("c0", prepared.executionId)).toBeUndefined()
+    expect(watched.table().get("c0", prepared.turnId)).toBeUndefined()
 
     waiting.resolve()
     const result = await retrying
@@ -393,7 +395,7 @@ it.each(["create", "admission"] as const)(
     const stopping = store.dispatch(stopGenerating({ conversationId: "c0" }))
     expect(stop).toHaveBeenCalledOnce()
     const captured = stop.mock.calls[0]![0]
-    expect(captured).toMatchObject({ conversationId: first })
+    expect(captured).toMatchObject({ sessionId: first })
     // The operation promise retains the stop even after the tab leaves the table.
     store.dispatch(closeConversation("c0"))
     await stopping
@@ -427,7 +429,7 @@ it("same execution identity in two conversations retains stop only on the captur
       submit.mock.calls[0]![0].target,
       submit.mock.calls[0]![0].target,
     ])
-    expect(stop.mock.calls.every((call) => call[0].conversationId === first)).toBe(true)
+    expect(stop.mock.calls.every((call) => call[0].sessionId === first)).toBe(true)
   } finally {
     ids.mockRestore()
   }
@@ -507,8 +509,8 @@ it.each([
   "retention: receipt=%s inflight=%s retained=%s",
   (receipt, inflight, retained) => {
     const prepared = prepareSubmission({
-      conversationId: first,
-      executionId: "execution",
+      sessionId: first,
+      turnId: "execution",
       requestId: "request",
       mode: "queued",
       text: "original",
@@ -517,15 +519,15 @@ it.each([
     })
     const operation = { prepared, stopRequested: false, inflight }
     const table = new PreparedOperationTable()
-    table.set("c0", prepared.executionId, operation)
+    table.set("c0", prepared.turnId, operation)
 
     table.prune([
       {
         id: "c0",
-        turns: [{ from: "user", executionId: prepared.executionId, receipt }],
+        turns: [{ from: "user", turnId: prepared.turnId, receipt }],
       },
     ])
-    expect(table.get("c0", prepared.executionId)).toBe(retained ? operation : undefined)
+    expect(table.get("c0", prepared.turnId)).toBe(retained ? operation : undefined)
   },
 )
 
@@ -534,8 +536,8 @@ it.each(["conversation", "execution"] as const)(
   async (field) => {
     const echo = scenarioEffects("echo")
     const submit = vi.fn(echo.submit).mockImplementationOnce(async (prepared) => ({
-      conversationId: field === "conversation" ? second : prepared.conversationId,
-      executionId: field === "execution" ? "other" : prepared.executionId,
+      sessionId: field === "conversation" ? second : prepared.sessionId,
+      turnId: field === "execution" ? "other" : prepared.turnId,
       disposition: "queued",
     }))
     const { store } = fixture({ submit, create: echo.create }, echo)
@@ -591,7 +593,7 @@ it("stop during retry admission reaches its captured target immediately and afte
     controlConversation({ id: "c0", control: { kind: "retry", target } }),
   )
   await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
-  store.dispatch(submissionAccepted({ id: "c0", executionId: target.executionId }))
+  store.dispatch(submissionAccepted({ id: "c0", executionId: target.turnId }))
   const stopping = store.dispatch(stopGenerating())
   expect(stop).toHaveBeenCalledOnce()
   await stopping
@@ -644,7 +646,7 @@ it("late admission repeats Stop only for the earlier captured operation while ne
   waiting.resolve()
   await earlier
   const original = submit.mock.calls[0]![0]
-  expect(submit.mock.calls[1]![0].executionId).not.toBe(original.executionId)
+  expect(submit.mock.calls[1]![0].turnId).not.toBe(original.turnId)
   expect(stop.mock.calls.map((call) => call[0])).toEqual([
     original.target,
     original.target,
@@ -726,16 +728,16 @@ it.each([
   const waiting = gate(),
     echo = scenarioEffects("echo")
   const target = executionTargets({
-    conversationId: first,
+    sessionId: first,
     messages: [],
-    pending: [{ executionId: "original" }],
+    pending: [{ turnId: "original" }],
   })[0]!
   const permission = permissionTargets({
-    conversationId: first,
+    sessionId: first,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "original",
+        reviewId: "0".repeat(32),
+        turnId: "original",
         permissionId: "review",
         options: [{ id: "allow" }],
       },
@@ -785,9 +787,9 @@ it.each([
   Object.assign(command, {
     kind: kind === "close" ? "remove" : "close",
     target: executionTargets({
-      conversationId: second,
+      sessionId: second,
       messages: [],
-      pending: [{ executionId: "other" }],
+      pending: [{ turnId: "other" }],
     })[0]!,
     optionId: "changed",
     mode: "dontAsk",
@@ -964,8 +966,8 @@ it("rejects a copied prepared value before binding or publishing its turn (PS1)"
   const store = makeStore(createDependencies({ conversation: scenarioEffects("echo") }))
   const before = store.getState().conversation
   const prepared = prepareSubmission({
-    conversationId: first,
-    executionId: "execution",
+    sessionId: first,
+    turnId: "execution",
     requestId: "action",
     text: "original",
     mode: "queued",

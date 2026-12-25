@@ -11,7 +11,11 @@ import { Input } from "@nessa-ui/react/input"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
-import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
+import {
+  AwsSetupErrorCode,
+  type AwsProfile,
+  type AwsSetupView,
+} from "@nessa/client/internal"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import { RadioList } from "../../teams/ui/radio-list"
@@ -46,7 +50,7 @@ import "./aws-setup.css"
 
 function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
   switch (refusal) {
-    case AwsSetupErrorCode.AwsSetupUnavailable:
+    case AwsSetupErrorCode.NotSupported:
       return "This gateway does not set up AWS. Use Nessa on your own computer."
     case AwsSetupErrorCode.AwsDenied:
       return "AWS refused this profile. Sign in to it again, then try again."
@@ -56,7 +60,7 @@ function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
       return "This profile names no region. Enter one, such as us-west-2."
     case AwsSetupErrorCode.AwsProfileUnknown:
       return "No profile of that name is in the AWS files."
-    case AwsSetupErrorCode.AwsAuditUnavailable:
+    case AwsSetupErrorCode.AuditUnavailable:
       return "Nessa could not keep its record of this change, so it did not go on. Check the disk, then start the setup again."
     case AwsSetupErrorCode.AwsStackStuck:
       return "AWS is still finishing something on this stack. Try again in a few minutes."
@@ -164,7 +168,7 @@ export function AwsSetup({
         setProfiles({ state: "failed", refusal: answer.refusal })
         return
       }
-      const list = answer.value.profiles
+      const list = answer.value.items
       setProfiles({
         state: "known",
         value: { profiles: list, whole: !answer.value.truncated },
@@ -279,7 +283,7 @@ export function AwsSetup({
         <Heading title="Nessa could not read the setup">
           {refusalWords(setup.refusal as AwsSetupErrorCode | undefined)}
         </Heading>
-        {setup.refusal !== AwsSetupErrorCode.AwsSetupUnavailable && (
+        {setup.refusal !== AwsSetupErrorCode.NotSupported && (
           <div className="devices-actions">
             <Button
               variant="inverse"
@@ -804,8 +808,8 @@ export function AwsSetup({
 
   const trouble = view?.trouble
   const troubleWords =
-    trouble?.code === AwsSetupErrorCode.AwsAuditUnavailable
-      ? refusalWords(AwsSetupErrorCode.AwsAuditUnavailable)
+    trouble?.code === AwsSetupErrorCode.AuditUnavailable
+      ? refusalWords(AwsSetupErrorCode.AuditUnavailable)
       : trouble?.message
   const shown = setup.state === "known" ? page : setup.state
   const sheet = useRef<HTMLDivElement>(null)

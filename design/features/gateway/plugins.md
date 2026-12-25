@@ -32,7 +32,7 @@ Sources:
 - [Catalogue sections (#2443)](https://github.com/nessalabs/nessa-agent/issues/2443)
   and the Plugins mock's `plugins()` screen: Settings › Plugins shows
   Installed, then "Made by Nessa", then "From your team"; a card not yet
-  installed has a + and its page has Add.
+  installed shows a + and its page has Add.
 
 A person browses what they could add in Settings › Plugins: the apps Nessa
 ships and the versions their team approved, each once, apart from what is
@@ -47,7 +47,7 @@ trust tag, and the app then shows under Installed.
   columns to that one store (setup step, generation, source and trust, the
   derived project id) and creates no other store.
 - One owner per permission kind. Gateway permissions are values of the
-  generated `AppRight` enum, a group, an access and a reach
+  generated `PluginRight` enum, a group, an access and a reach
   ([rights by group](plugin-rights.md)). What the
   person turned off is owned by the store (`installed_app_setup.turned_off`),
   because a revoked credential cannot hold it; `issue_credential` issues
@@ -78,7 +78,7 @@ trust tag, and the app then shows under Installed.
   version the person's organization approved (approved by your team),
   anything else (local app). A team app's version the team has not approved
   is a local version.
-- An update is `apps.update`: a new version of an installed, live app (the
+- An update is `plugins.update`: a new version of an installed, live app (the
   package names it). Cedar's `app_version.*` gives the new version's trust,
   as for an install; whether it asks for a new permission is
   `nessa_apps_core::update::widens` over the names of what each version asks
@@ -99,7 +99,7 @@ trust tag, and the app then shows under Installed.
   asks for that reaches everywhere (APPRIGHT-004); the desktop shows the setup sheet again ("Update
   <app>"), opened with those off and with the computer asks the person has
   off, and with no sidebar switch (where the app sits stays as it is). The
-  person's Update sends `apps.update` again with the reviewed digest and
+  person's Update sends `plugins.update` again with the reviewed digest and
   what they left off; Cancel sends nothing. An update that installs, on its
   check or the person's yes, takes the change lock, records the request,
   revokes the app's credentials and fences and stops its chats (as a
@@ -112,7 +112,7 @@ trust tag, and the app then shows under Installed.
   updated and recorded again, so a retry whose record was lost writes it.
   The host's computer grants are written again for the new digest: an
   update on its check keeps what was granted; one the person approved
-  grants what they left on. Rejected: folding updates into `apps.install`
+  grants what they left on. Rejected: folding updates into `plugins.install`
   (an install refuses another version of an installed app, and its
   choices are a new install's), and keeping the sheet's sidebar switch on
   an update (the person moves the app in Settings).
@@ -134,7 +134,7 @@ trust tag, and the app then shows under Installed.
   mounted frame to one app id and counts the documents the sandbox proxy pins
   in it; a call from a document that has gone is dropped, and an answer for
   it is never posted to the one that replaced it. The desktop sends the call
-  on the app's own session (`apps.issueCredential`, held in the window, never
+  on the app's own session (`plugins.issueCredential`, held in the window, never
   posted into the frame), so PLUGIN-012 holds unchanged: the person's own
   session never calls as the app. Which methods run is Cedar's, through the
   same `app_call.*` policies a server app meets. Rejected: a person-session
@@ -161,8 +161,11 @@ trust tag, and the app then shows under Installed.
   A session opens only for a call, never on mount, so two windows mounting the
   same app (a second desktop window, or a phone once it mounts apps)
   can supersede each other only call by call: the superseded window's owed
-  calls are answered `app_session_closed` and its next call issues again,
-  never a loop. A session whose client closes before the window hears its
+  calls are answered `app_session_closed` and its next call issues again. A page's
+  client asks again by itself where that is safe, three times at most
+  ([PAGECLIENT-010](plugin-client.md)), so it never loops. A session that only lost its
+  connection is kept: the calls that were out are answered `app_session_closed`, and
+  new ones wait until it is back. A session whose client closes before the window hears its
   close (a credential superseded while it connects) ends its opening: the
   frames waiting on it are answered `app_session_closed` and the next call
   issues again (`NeverOpenOnAClosedClient`). A dynamic app is never mounted (`dynamic_standalone_only`),
@@ -178,9 +181,12 @@ trust tag, and the app then shows under Installed.
   code (or `app_unavailable`, `app_session_closed`, `invalid_request`,
   `too_many_requests`, `request_too_large`) as
   its `message` and `data.code`, with the gateway's own `data.message` and
-  `data.details` when it gave them. A page does this through the client Nessa
-  puts in it ([plugin client](plugin-client.md)). The window tells each document the app's
-  own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
+  `data.details` when it gave them. `data.applied` says whether the call may have
+  happened, `no` or `unknown`. A page does this through the client Nessa
+  puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
+  a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
+  answers one that was. The window tells each document the app's
+  own project, from `plugins.list`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
   once its listener is in place, and again whenever the project changes: the
@@ -190,7 +196,7 @@ trust tag, and the app then shows under Installed.
   `appRelay.call` on the app's session, the answer checked against the
   method's declared result: the window keeps no list of methods an app may
   call, so the manifest's rights and Cedar stay the only ones. Opening something in the
-  window is `nessa/open`: the window asks `reference.open` on the same session
+  window is `nessa/open`: the window asks `window.show` on the same session
   first ([APPREF-001](../desktop/app-references.md)).
 - Who made an issue is one fact, written once: the issue's `created_by` and
   each entry's author. An app's write is recorded as the person (whom
@@ -201,7 +207,7 @@ trust tag, and the app then shows under Installed.
   project is (PLUGIN-016): admitted by the `startLead` ask in
   `app_call.shape`, then created by the conversation service as the app, in
   `auto` like every chat an app starts, so the person owns it and its
-  `made_for` is the app. The owner's `conversation.create` admission is not
+  `made_for` is the app. The owner's `sessions.create` admission is not
   asked for an app. The lead is created before the issue is filed under
   the app's fence (`create_then_while_unfenced`), so the issue call never
   holds the gate the lead's create waits for. If the issue is then refused,
@@ -209,7 +215,7 @@ trust tag, and the app then shows under Installed.
   the app cannot delete a chat in its project, so it stays the person's and
   goes with the project at uninstall. Rejected: a lead owned by the app's
   principal, a second ownership rule beside PLUGIN-016's.
-- An app saves an artifact with `artifact.save {projectId, requestId, name,
+- An app saves an artifact with `artifacts.create {projectId, requestId, name,
   mediaType, content}`: markdown or plain text, at most 8 KiB, sent inline,
   since the app session has no upload route and a study sheet is small; 8
   KiB leaves the whole request inside one 64 KiB frame however its JSON is
@@ -224,8 +230,8 @@ trust tag, and the app then shows under Installed.
   `conversation.act` as the app, so only `app.made_for_act` admits it). The
   bytes are kept as the person's own upload into their chat (begun and
   received like any upload, checked against digest and size), so no hold
-  needs a lease. A person's session is refused `artifact.save`
-  (`forbidden`); people revise and agents publish. Rejected: saving into a
+  needs a lease. A person's session is refused `artifacts.create`
+  (`not_allowed`); people revise and agents publish. Rejected: saving into a
   chat the app names (the page would first have to start and remember a
   chat, which a static app cannot keep). A later version is uploaded, since the
   chat is then known, and Cedar decides `attachment.keep` for it
@@ -233,12 +239,11 @@ trust tag, and the app then shows under Installed.
 - Who wrote an artifact is one fact too: the record's actor is the person
   (whom the app acts for, PLUGIN-021, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
-  the wire it is `source: {kind: "app", app}` with `actor: {kind:
-  "person", person, surface}`. The Library's listing keeps that app beside
-  the row (`artifact_listing.app`, from the record's source; a listing file
-  from before it is upgraded, keeping its opened marks, and every listed
-  chat is owed again so the drain fills in the app), and the app filter is the
-  gateway's (`artifact.library` `app`, with the apps on offer as `apps`),
+  the wire it is `source: {kind: "plugin", plugin}` with `actor: {kind:
+  "person", person, surface}`. The artifact store keeps that app with
+  the version, and with the artifact when it was made in the app's own chat,
+  and the app filter is the
+  gateway's (`artifacts.list` `plugin`, with the plugins on offer as `plugins`),
   not the window's: the Library pages, so a filter over the rows already
   drawn would show a short or empty page while the app's artifacts sat
   further down. An app is named as everywhere else in the window
@@ -262,7 +267,8 @@ trust tag, and the app then shows under Installed.
   inside the 2 MiB, 8-file profile). The second is Experiments, built in
   nessa-extensions and copied to `crates/nessa-app-package/shipped/experiments`. The third is
   [Side chat](../desktop/side-chat.md), the package in
-  `packages/nessa-client/examples/side-chat`. A shipped manifest names no `source`, so no
+  `packages/nessa-client/examples/side-chat`. The fourth is [Workflows](workflows.md), the
+  package in `packages/nessa-client/examples/workflows`. A shipped manifest names no `source`, so no
   domain block reaches it. Cedar is still the one trust decision: the
   `NessaAppVersion::Version` entity gains `shipped`, true when the version's
   app id and digest are a listed pair, and a `madeByNessa` action that
@@ -276,9 +282,9 @@ trust tag, and the app then shows under Installed.
   (`trust_of`) so its proof covers it. A rebuilt Student workspace changes
   its digest; the bundled-bytes test fails until the list names the new one.
 - From your team is the approvals with their bytes (PLUGIN-018). Approving
-  a version uploads it: `apps.approveVersion` with `approved: true` takes
-  exactly one of `package` and `transfer`, verified as `apps.review`
-  verifies, and refused `app_review_stale` with nothing kept when its digest
+  a version uploads it: `plugins.setVersionApproved` with `approved: true` takes
+  exactly one of `package` and `transfer`, verified as `plugins.review`
+  verifies, and refused `plugin_review_stale` with nothing kept when its digest
   is not `digest`. `team_approved_packages` (app id, digest, the verified
   manifest) with its files in `team_approved_package_assets`, as
   `installed_apps` keeps an install's, replaces `team_approved_versions`:
@@ -314,12 +320,12 @@ trust tag, and the app then shows under Installed.
   and a session opening asks it once before Cedar is asked which methods to
   offer. An issue call that finds the issue's real project asks Cedar's
   `appCredential.call` again for that project, not the block; an answer it
-  can't give is `issues_unavailable`, not a refusal. A project refused there is
+  can't give is `unavailable`, not a refusal. A project refused there is
   journalled `denied` with the call's method, and so is any call answered
-  `forbidden`. A session or call it refuses is journalled `denied` like any other
-  denied call, naming the method asked, or `session.authenticate` or
+  `not_allowed`. A session or call it refuses is journalled `denied` like any other
+  denied call, naming the method asked, or `connection.authenticate` or
   `session.recheck`; a refused sign-in is journalled `refused` as the app's,
-  with `app_blocked` or `app_not_installed`. The sweep still revokes, stops and removes: it is
+  with `plugin_blocked` or `plugin_not_installed`. The sweep still revokes, stops and removes: it is
   cleanup, not the guard.
   `nessa_apps_core::setup::admitted(blocked, ended)` is asked for setup,
   updates, credentials and sessions alike.
@@ -365,16 +371,16 @@ trust tag, and the app then shows under Installed.
   | Nothing | Apply: store the rule and the request, sweep, record |
   | The same ask, finished | Answer what it ended; nothing recorded or changed |
   | The same ask, unfinished | Resume: sweep, record |
-  | The same ask, replaced by a later rule | Refuse `app_request_conflict` |
-  | Another ask | Refuse `app_request_conflict` |
+  | The same ask, replaced by a later rule | Refuse `request_reused` |
+  | Another ask | Refuse `request_reused` |
 
   Whether an approval would vouch for a version is asked of Cedar too (would
   it be `installOnCheck` with only this approval?), so approving and
   reviewing never disagree about a package with no source.
-- The catalogue is one read, `apps.catalogue` (no params, granted
-  `credential.manage` as `apps.installed` is). Each entry is `{appId, name,
+- The catalogue is one read, `plugins.listCatalog` (no params, granted
+  `plugins.manage` as `plugins.list` is). Each entry is `{appId, name,
   packageVersion, digest, description, trust, requestedCapabilities,
-  desktop}`: `trust` is `nessa` or `team` (`AppCatalogueTrust`) as Cedar
+  desktop}`: `trust` is `nessa` or `team` (`PluginCatalogueTrust`) as Cedar
   answers it now; a version Cedar answers blocked is left out. `name` and
   `description` come from the shipped list for a Nessa version; a team
   version has no manifest field for either, so its name is its id and it
@@ -383,7 +389,7 @@ trust tag, and the app then shows under Installed.
   both shipped and approved is listed once, as Nessa. An installed app is
   left out, except for the shipped version it could update to (PLUGIN-020).
   The answer is one frame: an approval is refused
-  `app_team_rules_full` when the catalogue with it would not fit, counting
+  `plugin_rule_limit_reached` when the catalogue with it would not fit, counting
   `MAX_SHIPPED_VERSIONS` (8) shipped versions at their largest, however few
   this Nessa ships, and every approval with the new one, installed or
   not, each asking for everything (`catalogue_fits`, as `listing_fits`
@@ -391,9 +397,9 @@ trust tag, and the app then shows under Installed.
   that ships more still fits a full store. That leaves room for about 100
   approvals with the longest ids and versions and about 175 with the
   shortest, so the frame, not 256, is normally what a team reaches; the refusal is recorded `failed` like any approval
-  that is not kept. `apps.catalogueRead {appId, digest}`
-  answers `AppsPackageResult` for a listed entry the way `apps.read` answers
-  an installed app (inline or a transfer), and `app_not_installed` for
+  that is not kept. `plugins.getCatalogPackage {appId, digest}`
+  answers `PluginPackageResult` for a listed entry the way `plugins.getPackage` answers
+  an installed app (inline or a transfer), and `plugin_not_installed` for
   anything not listed.
 - Update is not a new path either (PLUGIN-020). The offer is told by digest,
   not by comparing versions: a version is any text its author wrote, so
@@ -403,8 +409,8 @@ trust tag, and the app then shows under Installed.
   a team can approve several at once and nothing says which is meant to
   follow which.
 - Add is not a new install path. The window reads the entry with
-  `apps.catalogueRead`, shows the setup sheet from its review (trust tag
-  included), and on the person's yes sends `apps.install` with that package
+  `plugins.getCatalogPackage`, shows the setup sheet from its review (trust tag
+  included), and on the person's yes sends `plugins.install` with that package
   and the reviewed digest, as it does for a page it was handed. Trust is
   decided again at install, so the ordering is:
 
@@ -412,41 +418,36 @@ trust tag, and the app then shows under Installed.
   | --- | --- |
   | Nothing changes | Installs under the trust the sheet showed |
   | Approval withdrawn | Installs as local; the answer's trust is what the window shows |
-  | Source blocked | Refused `app_blocked`, nothing kept |
-  | The app installed by another window | Refused `app_already_installed`; with the same bytes and the same choices it is answered as that install, as any retry is |
+  | Source blocked | Refused `plugin_blocked`, nothing kept |
+  | The app installed by another window | Refused `plugin_exists`; with the same bytes and the same choices it is answered as that install, as any retry is |
 
   Uninstall puts the app back in the catalogue on the next read.
 
 ## Requirements
 
-- **PLUGIN-001**: Only bytes whose digest was approved ever load; a swapped file is refused at load. Extends `apps.install(reviewed_digest)` and APPGRANT-001 to updates.
+- **PLUGIN-001**: Only bytes whose digest was approved ever load; a swapped file is refused at load. Extends `plugins.install(reviewed_digest)` and APPGRANT-001 to updates.
   Required scenarios: setup-runs-approved-bytes, swapped-asset-refused
 - **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
-- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. Of what a plugin changes in its own project, only an artifact can be deleted, with `artifacts.change` ([APPRIGHT-009](plugin-rights.md)). A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues.change` and `chats.change` on.
-  An app saves an artifact (`artifact.save`) in its own project when the person left `artifacts.change` on, and elsewhere as APPRIGHT-010 says; each save starts a chat there that the person owns, made for the app in its own project, and records the file as version 1.
+- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. Of what a plugin changes in its own project, only an artifact can be deleted, with `artifacts.change` ([APPRIGHT-009](plugin-rights.md)). A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues.change` and `sessions.change` on. An app saves an artifact (`artifacts.create`) in its own project when the person left `artifacts.change` on, and elsewhere as APPRIGHT-010 says; each save starts a chat there that the person owns, made for the app in its own project, and records the file as version 1.
   Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, save-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
 - **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read all your chats, use all your chats, read issues in all your projects, read and open issues in all your projects, read all your artifacts, use all your artifacts, see what is open in the window, arrange the window, see computers and cloud boxes, manage them, read all your terminals, run commands on this computer in one, see whether voice calls are set up, start voice calls on your key, see who the person shares with, share their chats and projects, see rented machines, rent machines with their money, see all tokens and spend, change cost limits) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
-- **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
-  A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
+- **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again. A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
-- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up, issued a credential or admitted on the one it holds, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes, and holds those verified bytes (PLUGIN-018). A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches and no approval vouches for: approving one is refused (`app_source_missing`) before anything is recorded. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; from the moment the block is stored the app gets no credential, no setup step and no admission, on a session already open or on a credential it still holds, and that holds across a gateway restart; a retry of the block finishes the teardown.
-  A teardown, for a block or an uninstall, is marked before it erases anything, and the mark goes only with the installed row: an app half removed gets no credential, setup step, update or admission even after the block is lifted, until uninstalling it (or a new block) finishes. The row's removal and the outcome it still owes the audit are one write; an outcome whose record could not be kept is recorded when the gateway next starts, or before the app is installed, uninstalled or its source ruled on again, once, with its own cause and initiator.
-  A block or unblock is one request by one admin: once finished, asking it again answers what it ended and changes nothing; before it finishes, asking again finishes it only while the rule it set still stands. One another change has replaced since, or whose id was used for another domain or answer, is refused (`app_request_conflict`), so no retry undoes a later rule. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the block's record, and its answer, names every app the request ended, over all its tries, and a failed one the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
+- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `plugins.manage` (an active admin); whether a version may be installed, set up, issued a credential or admitted on the one it holds, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes, and holds those verified bytes (PLUGIN-018). A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches and no approval vouches for: approving one is refused (`plugin_source_missing`) before anything is recorded. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; from the moment the block is stored the app gets no credential, no setup step and no admission, on a session already open or on a credential it still holds, and that holds across a gateway restart; a retry of the block finishes the teardown. A teardown, for a block or an uninstall, is marked before it erases anything, and the mark goes only with the installed row: an app half removed gets no credential, setup step, update or admission even after the block is lifted, until uninstalling it (or a new block) finishes. The row's removal and the outcome it still owes the audit are one write; an outcome whose record could not be kept is recorded when the gateway next starts, or before the app is installed, uninstalled or its source ruled on again, once, with its own cause and initiator. A block or unblock is one request by one admin: once finished, asking it again answers what it ended and changes nothing; before it finishes, asking again finishes it only while the rule it set still stands. One another change has replaced since, or whose id was used for another domain or answer, is refused (`request_reused`), so no retry undoes a later rule. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the block's record, and its answer, names every app the request ended, over all its tries, and a failed one the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source, blocked-app-admitted-nothing, half-removed-stays-refused, retried-block-answered, removal-outcome-kept, approval-needs-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (a view whose `places` lists `sidebar`, APPPANE-001); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
 - **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
-- **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`chats.read.everywhere`) or using all chats (`chats.change.everywhere`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it issues everywhere (`issues.read.everywhere`, `issues.change.everywhere`) and Cedar admits that reach; an organization policy can forbid it.
+- **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`sessions.read.everywhere`) or using all chats (`sessions.change.everywhere`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it issues everywhere (`issues.read.everywhere`, `issues.change.everywhere`) and Cedar admits that reach; an organization policy can forbid it.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
-- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person it acts for (PLUGIN-021), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>". Saving lists the chat made to hold the artifact, titled with the artifact's name, so the Library shows the artifact and opens it there.
-  The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifact.library` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
+- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person it acts for (PLUGIN-021), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>". Saving lists the chat made to hold the artifact, titled with the artifact's name, so the Library shows the artifact and opens it there. The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifacts.list` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
   Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `chats.change.everywhere`.
+- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `sessions.change.everywhere`.
   Required scenarios: app-starts-chat-in-own-project, app-lists-own-project-chats, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -456,16 +457,22 @@ trust tag, and the app then shows under Installed.
   Required scenarios: audit-every-transition
 - **PLUGIN-015**: Secrets and host tokens never enter an app's frame.
   Required scenarios: frame-gets-no-secret
-- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
-  Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
-- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no installed app except to update it (PLUGIN-020). Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
+- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `plugins.list`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. When the person has more than one workspace, an MCP server's card, and the control that adds one, name the workspace the window is in, since that gateway holds them. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has no menu: pressing it opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile (an installed app shows its settings in place of parts). Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. An installed app is settled on its own page (PLUGIN-022). The page of every other card has one way on, the settings page that owns it today (MCP servers, Native hooks, Browser).
+  Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists, server-names-its-workspace
+- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `plugins.listCatalog`, each version once, a version both shipped and approved as Nessa's, and no installed app except to update it (PLUGIN-020). Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed shows a + in place of the chevron and opens its page like any other, with no control of its own; its page has Add in place of Try now; Add reads the version (`plugins.getCatalogPackage`), opens the setup sheet with its trust tag, and installs through `plugins.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to its page's name, or to the app's card under Installed when the person went back meanwhile. A window that cannot install apps shows a chevron in place of the + and no Add, and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
-- **PLUGIN-019**: An installed plugin's page in Settings › Plugins shows what it asked for in Nessa and whether each is on, as the setup sheet draws them: critical ones each on a card of their own, never folded, the rest one line each. The gateway answers it for one plugin (`apps.permissions`), from the installed package's requests and the store's `turned_off`, and is the one owner of both; the installed apps listing does not carry them, so it holds as many apps as before. A switch changes one permission and what goes with it ([APPRIGHT-004](plugin-rights.md), `apps.setPermission`) and shows the gateway's answer, never a guess: while a change is on its way that switch waits and no second change is sent, and a change that failed says so and leaves the switch as the gateway last answered. A change ends the plugin's sign-ins and stops the chats it is running, on or off, and the page says so before the switches. A page of the plugin that is already open is refused while its permission is off and works again once it is on, also when that was its only one. A plugin that runs its own program on this computer is handed a new sign-in after a change, and one is issued each time Nessa starts it, since the gateway may have ended the kept one from another window. Started from the computer's own menu it uses the one it holds; when that one has ended, Open in Nessa gives it a new one. A sign-in is issued for one version by its digest, and a program is handed one only once that version is in its place, so an earlier version never holds the sign-in of a later one. A change the gateway refused without touching anything leaves the program as it was. Pressing Stop wins over any restart a change still owes. When that new sign-in could not be handed over, the page says so apart from the change, which stands, and offers to try again, which also opens the program again if it was running. A plugin that asked for nothing says so. Permissions that could not be read say so in place of the switches, never as off. What it may do on this computer stays with the computer (PLUGIN-004) and is not changed here.
+- **PLUGIN-019**: An installed plugin's page in Settings › Plugins shows what it asked for in Nessa and whether each is on, as the setup sheet draws them: critical ones each on a card of their own, never folded, the rest one line each. The gateway answers it for one plugin (`plugins.getPermissions`), from the installed package's requests and the store's `turned_off`, and is the one owner of both; the installed apps listing does not carry them, so it holds as many apps as before. Every permission the installed version asks for is listed; one turned off that this version does not ask for is not in the answer. A switch changes one permission and what goes with it ([APPRIGHT-004](plugin-rights.md), `plugins.setPermission`) and shows the gateway's answer, never a guess: while a change is on its way that switch waits and no second change is sent. It is one change to an app like any other (PLUGIN-022), so the switches rest while another runs, and a change that failed says so and leaves the switch as the gateway last answered. A change ends the plugin's sign-ins and stops the chats it is running, on or off, and the page says so before the switches. A page of the plugin that is already open is refused while its permission is off and works again once it is on, also when that was its only one. A plugin that runs its own program on this computer is handed a new sign-in after a change, and one is issued each time Nessa starts it, since the gateway may have ended the kept one from another window. Started from the computer's own menu it uses the one it holds; when that one has ended, Open in Nessa gives it a new one. A sign-in is issued for one version by its digest, and a program is handed one only once that version is in its place, so an earlier version never holds the sign-in of a later one. A change the gateway refused without touching anything leaves the program as it was. Pressing Stop wins over any restart a change still owes. When that new sign-in could not be handed over, the page says so apart from the change, which stands, and offers to try again, which also opens the program again if it was running. A plugin that asked for nothing says so. Permissions that could not be read say so in place of the switches, never as off, with a way to read again. What it asks for on this computer is read apart, so neither waits for the other. What it may do on this computer stays with the computer (PLUGIN-004) and is not changed here.
   Required scenarios: page-shows-what-is-on, critical-never-folded, off-ends-its-reach, on-again-gives-it-back, one-change-at-a-time, failed-change-keeps-the-answer, unread-is-not-off, asked-for-nothing, not-asked-for-refused
-- **PLUGIN-020**: An installed app Nessa made is offered the version this Nessa ships. `apps.catalogue` also lists the shipped version of an app that is live, not being removed, was installed as made by Nessa and is held at another digest, and says in `replaces` which version that is; no other installed app is listed, so a team version, a local app and an app whose setup has not finished are offered nothing. The offer is never drawn as something to add: the app's card under Installed says "Update available" and its page names the version and has Update. Nothing updates until the person presses it. Update reads the version (`apps.catalogueRead`) and sends it to `apps.update`, which decides as for any update: it installs on its check, or asks on the setup sheet first when the version asks for more. The app keeps its install, project, place, permissions turned off, chats and records; an answer still running in one of its chats stops, and the page says so before it is pressed. A refused update is said on the app it was for, and the installed version stays; an update whose answer was lost is said too, even when it turns out to have landed, since this computer's part was not done. Only a version no longer offered is not said once the app stopped offering it. A window that cannot install apps says where to update.
+- **PLUGIN-020**: An installed app Nessa made is offered the version this Nessa ships. `plugins.listCatalog` also lists the shipped version of an app that is live, not being removed, was installed as made by Nessa and is held at another digest, and says in `replaces` which version that is; no other installed app is listed, so a team version, a local app and an app whose setup has not finished are offered nothing. The offer is never drawn as something to add: the app's card under Installed says "Update available" and its page names the version and has Update. Nothing updates until the person presses it. Update reads the version (`plugins.getCatalogPackage`) and sends it to `plugins.update`, which decides as for any update: it installs on its check, or asks on the setup sheet first when the version asks for more. The app keeps its install, project, place, permissions turned off, chats and records; an answer still running in one of its chats stops, and the page says so before it is pressed. A refused update is said on the app it was for, and the installed version stays; an update whose answer was lost is said too, even when it turns out to have landed, since this computer's part was not done. Only a version no longer offered is not said once the app stopped offering it. A window that cannot install apps says where to update.
   Required scenarios: shipped-version-offered, only-nessa-made-is-offered, updates-in-place, update-pressed-not-automatic, update-refusal-said
 - **PLUGIN-021**: An app belongs to the gateway's owner, not to the sign-in that installed it. Whichever of the owner's sign-ins installs it, sets it up or issues its credential, it is one app that acts for one person: the owner as their window and phones list them (`LocalCredentialStore::catalogue_owner`: the desktop window's identity, or the owner's own when the gateway has no window). Its project and every chat it starts there are that person's, so a sheet it saves shows in the window's Library, and its issues and artifacts name that person. The credential's record still names the sign-in that approved it, and each apps audit record the sign-in that acted. Any of the owner's sign-ins uninstalls it, and the project goes with it whichever sign-in it was kept for; each deleted chat records that person, the only one who may delete it, with the credential that asked, and the apps audit names the sign-in that asked. An app set up before this rule from the owner's own sign-in keeps its project there, where the window cannot save to it; it is uninstalled and installed again.
   Required scenarios: one-app-every-sign-in, one-project-every-sign-in, any-sign-in-uninstalls
+- **PLUGIN-022**: An installed app's page in Settings › Plugins is where the person settles that app, and nothing in Workspace does. The page says who the app is by, its version, and the chats it keeps and runs. It opens or stops the app, shows it in the sidebar or takes it out, turns on and off each thing the app asks for, in Nessa (PLUGIN-019) and on this computer (in the setup sheet's words, and only what it asks for), and uninstalls it. Uninstall says first that the app's project and chats go with it, and does nothing until the person says yes. An app whose setup did not finish says so and offers only Uninstall. One change runs at a time over all apps, adding one included (until the app holds its credential) and updating one Nessa made (PLUGIN-020); a permission turned on or off is over once the gateway answered, and the new sign-in it owes is handed over in turn with whatever else the app is asked to do, and a change still runs after the person leaves Plugins: while one runs, the controls that would start another rest, and one asked for is not started. A change that fails says why on the page of the app it was made to, or on that app's card in the list, or under the list once the app has gone; the next change clears it, and so does going to another page once it was shown. One that fails while Plugins is not shown, a permission refused after its page was left, and an app that couldn't be taken out of the sidebar from its own menu are told in a notice that names the app. An answer from a gateway since replaced changes nothing, in the window or on this computer: nothing is placed, opened or removed for it. When the app is uninstalled its page closes, and focus that went with it, or with its card, goes to the search. Nothing in Settings makes an app from a form: an app comes from the plugins offered (PLUGIN-018), from its folder (PLUGIN-023) or from a page an agent made. Keys for programs outside Nessa are in Settings › Advanced (OUTKEY-001).
+  Required scenarios: told-after-leaving, app-page-settles-it, one-change-at-a-time, refusal-names-its-app, uninstall-asks-first, no-new-app-form, replaced-gateway-changes-nothing
+- **PLUGIN-023**: A person at the desktop app can add an app from its folder: Settings › Plugins, Add, App from a folder. The host asks for the folder in the system's dialog and reads only what `manifest.json` names, refusing a path that resolves outside the folder and reading no file past the size the manifest gives it; the bytes go to the gateway, which reviews them like any other package, so it decides the digest, the trust and what the setup sheet asks. An app not installed goes through the setup sheet and `plugins.install`; an app already installed goes through the update every app takes. Closing the dialog changes nothing. An app already installed whose setup did not finish is not updated: the page says to uninstall it first. A folder that holds no whole app is refused in words that tell a missing or unreadable manifest, a missing file, a changed file, an app too large and an unreadable folder apart. It is one change to an app like any other (PLUGIN-022), and a gateway replaced while the dialog is open is asked nothing. A window that cannot open the system's dialog offers only adding an MCP server.
+  Required scenarios: folder-through-setup-sheet, folder-updates-installed, folder-refusal-said, folder-unfinished-said, replaced-gateway-changes-nothing
+- **PLUGIN-024**: A person who has never written a plugin gets from an empty folder to a page that works in Nessa by following [Your first plugin](../../../docs/guides/your-first-plugin.md), and to a changed version of it. The story takes every file and command of its three steps from that page, and presses the buttons it names.
+  Required scenarios: guide-from-an-empty-folder
 
 ## Model rules
 
@@ -495,7 +502,9 @@ trust tag, and the app then shows under Installed.
 - PLUGIN-003, 012, 015: `frame-bridge.test.ts` (TS pure model, every reachable state of
   `src/desktop/installed-apps/model/frame-bridge.ts`): `OnlyTheLiveDocumentIsHeard`,
   `AnsweredOnlyToTheLiveDocument`, `NothingSentOnceEnded`, `AnsweredOnlyWhenOwed`,
-  `NoneOwedWithoutASession`, `OutstandingCallsStayWithinTheirBounds` (two
+  `OnlyACallThatWasSentMayHaveHappened` (of the refusals the bridge itself makes
+  for a call it took; a second call under the ID of one still out is refused as a
+  call of its own), `NoneOwedWithoutASession`, `OutstandingCallsStayWithinTheirBounds` (two
   controls: past the count, past the bytes), each with a negative control in
   the same file.
 - PLUGIN-003, 015: `app-session-share.test.ts` (TS pure model, every reachable
@@ -507,6 +516,11 @@ trust tag, and the app then shows under Installed.
   fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`
   (expected from the sources' names, not the cards' ids), `PartialSaysSo`,
   each with a negative control in the same file.
+- PLUGIN-022: `app-changes.test.ts` (TS pure model, every reachable state of
+  `src/desktop/installed-apps/model/app-changes.ts` over two apps, three
+  changes and a gateway that is replaced while one runs): `OneChangeAtATime`,
+  `RefusalNamesItsApp`, `LateAnswerChangesNothing`, `EveryEndIsCounted`, each
+  with a negative control in the same file.
 - PLUGIN-018: the Kani proofs (`nessa-apps-core`, `u8` ids)
   `proof_plugin_018_shipped_only_for_its_listed_digest` (`shipped_proofs.rs`:
   a version is shipped exactly when its app id and digest are a listed
@@ -583,6 +597,32 @@ Cores, bounds and reused parts, before code.
   about text (no manifest field), Try now, team connectors and issue
   providers (no window read), and agent entries. The "Made by Nessa" and
   "From your team" sections are PLUGIN-018.
+- An app's page (PLUGIN-022) is `ui/app-settings.tsx` in
+  `src/desktop/installed-apps`, drawn by `ui/plugins-tab.tsx` for a card that
+  is an installed app. The change that runs and the last refusal are one state,
+  held for the window by `useAppChangesOwner` (`ui/use-app-changes-owner.ts`)
+  in `InstalledAppsProvider`, so they outlive the page and Plugins itself.
+  `useAppChanges` states each change over it and `useAppCatalogue` states Add,
+  which keeps no attempt of its own; `changeShown` in the settings model says
+  which card or page a change is said on. A change's gateway is wrapped by
+  `whileLive` (`adapters/installed-apps-gateway.ts`): once the gateway is replaced its
+  answers throw, so no step after one runs. The gateway stays the one
+  authority on what is installed and pinned (`InstalledAppsContext`, which
+  draws a listing only for the gateway it was read from), the host on which
+  apps run and what this computer allows them. Every transition is O(1).
+  Not built, for want of a source: how new versions install. It needs a
+  gateway answer that a newer shipped or approved version exists, a stored
+  choice for each app, and an owner that applies it with no window open.
+- An app from its folder (PLUGIN-023): `read_package_folder`
+  (`nessa-app-package/src/infrastructure/folder.rs`) reads the manifest and
+  then the paths `PackageManifest::declared` lists, O(b) in the bytes read,
+  bounded by the package limits; the `installed_app_from_folder` host command
+  (`src-tauri/src/app_folder.rs`) gets the dialog and the reader through the
+  `AppFolders` port and shares the folder dialog with channels (`choose_folder`,
+  `src-tauri/src/channel_paths.rs`). `useAppFolder` states the change over
+  the one `run` and hands the package to `setUp` or `update`. It adds no
+  state: `app-changes.ts` gains the `folder` and `permission` changes, whose
+  names its transitions never read, so its exhaustive test holds for them too.
 - The catalogue (PLUGIN-018), before code.
   - `nessa-apps-core`: `shipped` (the compiled list, `ShippedVersion { app,
     digest, name, description }`, and `is_shipped`, O(s) in its s entries),
@@ -601,20 +641,20 @@ Cores, bounds and reused parts, before code.
     the Cedar version adapter fills `shipped` from `is_shipped` and asks the
     new action; `team_approved_packages` replaces `team_approved_versions`
     (store version 5), and `team_rules()` reads its keys.
-  - Gateway: `apps.catalogue` and `apps.catalogueRead` in
-    `installed_apps/application.rs` beside `installed` and `read`;
-    `apps.approveVersion` gains `package | transfer`; `catalogue_fits`
-    beside `listing_fits`. `AppsCatalogueResult.entries` carries `x-whole`
+  - Gateway: `plugins.listCatalog` and `plugins.getCatalogPackage` in
+    `nessa-installed-apps/src/application.rs` beside `installed` and `read`;
+    `plugins.setVersionApproved` gains `package | transfer`; `catalogue_fits`
+    beside `listing_fits`. `PluginsListCatalogResult.entries` carries `x-whole`
     at the bound's owner, `MAX_CATALOGUE_ENTRIES` in
-    `installed_apps/application.rs`, which a compile-time assertion holds to
+    `nessa-installed-apps/src/application.rs`, which a compile-time assertion holds to
     `MAX_APPROVED_VERSIONS` plus `MAX_SHIPPED_VERSIONS`, which another holds
     the shipped list to.
   - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`
     source (`absent | reading | unread` with its sentence `| read`
     entries), cards keyed `catalogue:<app>:<digest>`, a section per trust,
-    `+` and Add only for a card not installed. The reader is one hook,
+    `+` on, and Add on the page of, only a card not installed. The reader is one hook,
     `useAppCatalogue` (`src/desktop/installed-apps/ui/use-app-catalogue.ts`),
-    over the adapter that already owns `apps.installed`
+    over the adapter that already owns `plugins.list`
     (`adapters/installed-apps-gateway.ts`), registered as its own stream in
     `scripts/architecture/stream-owners.mjs`. It reads when Plugins opens and
     again when the installed listing changes. Its state is pure
@@ -624,9 +664,10 @@ Cores, bounds and reused parts, before code.
     read package to `setUp` in `installed-apps-context.tsx`, the setup sheet
     and install every app takes, naming the gateway it was read from: `setUp`
     and `update` refuse one the window has since replaced, and a sheet still
-    open for it closes. One add is one attempt, held by `useAppCatalogue`: a
-    replaced gateway or leaving Plugins ends it, so its late answer or
-    refusal says and asks nothing and its hung read holds no +. A refusal is
+    open for it closes. One add is one change to an app (PLUGIN-022),
+    held by the window: a replaced gateway ends it, so its late answer or
+    refusal says and asks nothing and its hung read holds no Add; leaving Plugins
+    does not end it, and the setup sheet opens over whatever page is shown. A refusal is
     said by its card or page and dropped once the plugin is installed; when
     the gateway installed it and only this computer's part failed
     (`AppNotPlacedError`), it says that. The sheet is drawn in the layer
@@ -649,10 +690,10 @@ Cores, bounds and reused parts, before code.
   | How many versions Nessa may ship, and their longest words | `nessa_apps_core::shipped` (`MAX_SHIPPED_VERSIONS`) | New |
   | How long a package's version may be | `MAX_PACKAGE_VERSION_BYTES` in `inline.rs` | New: the gateway admits every package handed to it through `admit_inline_package`; one already stored or placed on a computer still opens and uninstalls |
   | One package's size | `MAX_PACKAGE_BYTES` and the 8-file profile | Used |
-  | Who may approve | Cedar `org.policy.set` | Used |
-  | Who may read the catalogue | Cedar `credential.manage` | Used |
-  | What is installed | `apps.installed` and `InstalledAppStore` | Used |
-  | Installing an added version | `apps.install` with the reviewed digest | Used |
+  | Who may approve | Cedar `plugins.manage` | Used |
+  | Who may read the catalogue | Cedar `plugins.manage` | Used |
+  | What is installed | `plugins.list` and `InstalledAppStore` | Used |
+  | Installing an added version | `plugins.install` with the reviewed digest | Used |
   | The setup sheet | `installed-apps/model/setup-sheet.ts` | Used |
   | The catalogue stream in the window | `use-app-catalogue.ts` over `installed-apps-gateway.ts` | New stream |
 
@@ -661,7 +702,7 @@ Cores, bounds and reused parts, before code.
   (withdraw, then the review is local and the catalogue empty); a trust
   worked out outside Cedar fails the `app_version` mutant check, which
   drops `app_version.made_by_nessa` and expects the shipped row to read
-  local; a second reader of `apps.catalogue` fails `stream-owners.mjs`; a
+  local; a second reader of `plugins.listCatalog` fails `stream-owners.mjs`; a
   catalogue past one frame fails the `x-whole` check and
   `spec_plugin_018_the_largest_catalogue_fits_one_frame`; a shipped
   package rebuilt without its listed digest fails
@@ -679,7 +720,7 @@ Checks that have landed:
   written with the install row and never issued; turned off later revokes
   and the next credential holds only what is on).
 - PLUGIN-004: `setup-sheet.test.ts` (every reachable sheet state, fold past
-  five, critical never folded), `installed-apps-tab.test.tsx`
+  five, critical never folded), `app-settings.test.tsx`
   (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
   `spec_plugin_004_*` in `src-tauri/src/installed_apps.rs` (the computer
   narrows, never widens).
@@ -689,12 +730,12 @@ Checks that have landed:
 - PLUGIN-007: `spec_apppane_001_*` in `crates/nessa-app-package/tests/static_package.rs`,
   `[PLUGIN-007|unit|place-accepted]` in `src/desktop/installed-apps/model/setup-sheet.test.ts`.
 - PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`
-  (a step of a replaced install is refused) and `tests/installed_apps/mod.rs`
+  (a step of a replaced install is refused) and `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
   (each step is recorded under its install before the store keeps it; a
   step whose record cannot be kept is not kept and the retry finishes; a
   failed project keeps the install at its first step and the retry
   resumes; setup records only the project and live steps).
-- PLUGIN-008: `spec_plugin_008_*` in `tests/product/app_projects.rs`, through
+- PLUGIN-008: `spec_plugin_008_*` in `crates/nessa-gateway-work/tests/unit/app_projects.rs`, through
   the real conversation service and channel store (a retry after the project
   defaults changed finds the same project; a request id used for another
   app's project is refused).
@@ -705,7 +746,7 @@ Checks that have landed:
   another project's chat; another app's id is refused; a project whose chats
   are not yet erased stays for a retry), and
   `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
-  `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
+  `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` (a failed removal keeps the app installed;
   the retry removes the project and records it before the app goes).
 - PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
   and `tests/conversation/app_chats.rs` (app-lists-own-project-chats)
@@ -731,22 +772,24 @@ Checks that have landed:
   calls run under the app's fence).
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
   (`app.channel_use`), and the `app-calls-its-right` rows of the policy
-  table at both reaches. An app's `issue.read`, `issue.list` and a
-  `issue.create` parent ask Cedar again, with the reach that project is at,
+  table at both reaches. An app's `issues.get`, `issues.list` and a
+  `issues.create` parent ask Cedar again, with the reach that project is at,
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
-  in `tests/product/issues.rs` (one refusal for missing and elsewhere, a
-  list head from the shown issues only), and
+  in `crates/nessa-gateway-work/src/issues/listing.rs` (a
+  list head from the shown issues only),
+  `spec_plugin_009_an_app_is_not_told_that_a_task_is_missing` in
+  `tests/product/issue_access.rs`, and
   `spec_plugin_009_an_issue_call_naming_another_project_asks_for_it` in
   `tests/product/app_session.rs` (the session's first ask is for everywhere). For an app,
   that Cedar answer is the one reach decision: the project check after it
   only confirms the project is on the person's board (`on_board`), never
   `channel_use` as the app, which allows only its own project.
-- PLUGIN-004: `all-gateway-asks-off` in `installed-apps-tab.test.tsx` (a
+- PLUGIN-004: `all-gateway-asks-off` in `app-settings.test.tsx` (a
   server app with every gateway ask turned off opens with no credential).
 - PLUGIN-003: `app-lead-in-own-project` in the `nessa-auth` policy table
   (`spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_chats`:
-  allowed with `issues.change` and `chats.change` in its own project; refused
+  allowed with `issues.change` and `sessions.change` in its own project; refused
   without either right, and in another project even with
   `issues.change.everywhere`), and
   `spec_plugin_003_an_issue_asking_for_a_lead_says_so` in
@@ -760,7 +803,7 @@ Checks that have landed:
   `spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced`
   there (with principal admission bound, the lead and its issue land within
   a timeout; once fenced, neither a new lead nor the issue does).
-- PLUGIN-003: the `artifact.save` rows of `app-calls-its-right` in the
+- PLUGIN-003: the `artifacts.create` rows of `app-calls-its-right` in the
   `nessa-auth` policy table (allowed with `artifacts.change` in the app's own
   project; refused everywhere else and with any other right), and
   `spec_plugin_003_a_save_asks_for_the_project_it_names` in
@@ -777,7 +820,7 @@ Checks that have landed:
   there (an app at its conversation limit is refused as at its limit, and a
   blank or control-character request id is refused before any chat exists);
   `spec_plugin_010_the_largest_save_fits_one_frame_however_it_is_escaped`
-  in `tests/product/app_artifacts.rs`;
+  in `crates/nessa-gateway-work/tests/saved_files.rs`;
   `spec_plugin_010_an_app_writes_a_first_version_for_the_person_without_a_lease`
   in the SDK's artifact tests and the session storage round trip (an app's
   record and a malformed one);
@@ -787,7 +830,7 @@ Checks that have landed:
   `artifacts-gateway.test.ts` (an app's version reads as the person with
   the app beside them) and `artifact-writer.test.ts` (the toolbar names
   "<app> for <person>"); the student workspace's `app/host.test.ts`
-  (`artifact.save` in its own project, nothing before it knows its project)
+  (`artifacts.create` in its own project, nothing before it knows its project)
   and `app/model.test.ts` (the sheet holds the course's open weak spots,
   under a name with no `/`); and the eval story
   `verification/eval/desktop/stories/app-frame-save-study-sheet.ts` (Save as
@@ -803,16 +846,12 @@ Checks that have landed:
   every other filter, and only on a first page; `kinds` narrows with the
   app); `spec_plugin_010_library_apps_past_their_bound_are_absent` there
   (64 apps are named, 65 are not, and the kinds are named either way);
-  `spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing` in
-  `artifact_listing_store.rs` (both walks and the per-chat count read the
-  app back; a stored app that is no app id fails the walk);
-  `spec_plugin_010_a_version_3_listing_keeps_its_opened_marks_and_is_owed_again`
-  there (a version 3 file keeps its incarnation, rows and opened marks, comes
-  out the new file's shape with every listed chat owed, and the drain gives
-  the row its app); the PLUGIN-010
-  save test in `channels.rs` (the drain's heads keep the app as the
-  person's); `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
-  in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
+  `facets_name_each_kind_and_app_that_exists` in
+  `crates/nessa-artifacts/tests/artifacts/library.rs` (the walk and the kinds
+  read the app back); the PLUGIN-010 save test in `channels.rs` (the artifact
+  keeps the app beside the person);
+  `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
+  in `crates/nessa-gateway-work/tests/artifacts/library.rs` (the row's
   `app` and `apps` reach the wire, an `app` that is no app id is refused) and
   `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full
   page of rows at every field's bound, with a cursor, every kind and 64
@@ -834,13 +873,13 @@ Checks that have landed:
   store (an app's issue and its opening entry read back as the app and the
   person; a version 8 store keeps its issues and takes an app's; an app is
   stored only beside a person), `spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person`
-  in `tests/product/issues.rs`, and `app-actor.test.ts` (the desktop names
+  in `crates/nessa-issues-wire/tests/issues.rs`, and `app-actor.test.ts` (the desktop names
   the app and the person).
 - PLUGIN-003, 010: eval story `verification/eval/desktop/stories/app-get-help.ts`
-  (an app with `issues.change` and `chats.change` opens an issue with an agent
+  (an app with `issues.change` and `sessions.change` opens an issue with an agent
   lead in its own project without any ask, and the issue names the app and the
   person; the person opens the lead chat, and uninstall removes it; without
-  `chats.change`
+  `sessions.change`
   the same call is refused and nothing is written).
 - PLUGIN-003, 015: the frame bridge in the window.
   `sandboxed-document-frame.test.tsx` (a call is heard only from the
@@ -870,7 +909,7 @@ Checks that have landed:
   with no source, and beats an approval), with every mutant caught;
   `spec_plugin_006_*` in `nessa-apps-core`'s `source.rs` (a source is a
   lowercase domain of two labels or more, and lies under each parent);
-  `spec_plugin_006_*` in `tests/installed_apps/mod.rs` through the real
+  `spec_plugin_006_*` in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real
   SQLite store and the checked-in policy (an approved version reviews and
   installs as team and its next version stays local; a blocked version is
   refused before anything is recorded and installs again once unblocked;
@@ -881,8 +920,8 @@ Checks that have landed:
   the sweep, and the failed record names what ended and what failed,
   including an app removed before its last record failed; the registry lists source, version and
   digest; no app installs past what one listing frame holds; approvals past the bound are refused and recorded); and in
-  `tests/product/socket/installed_apps.rs` (`apps.approveVersion` and
-  `apps.blockSource` are admitted as `org.policy.set` and refused to a
+  `tests/product/socket/installed_apps.rs` (`plugins.setVersionApproved` and
+  `plugins.setSourceBlocked` are admitted as `plugins.manage` and refused to a
   member; a malformed digest or domain is refused; the wire listing names
   source and digest; an app its failed block has not yet ended is issued no
   credential). `blocked-app-admitted-nothing`:
@@ -892,18 +931,18 @@ Checks that have landed:
   but never swept is closed on an open session's next request and at its
   recheck, and refused at sign-in by a gateway started again on the same
   store, its credential still live, and admitted once unblocked; each is
-  journalled, the sign-in with `app_blocked`). Beside it:
+  journalled, the sign-in with `plugin_blocked`). Beside it:
   `spec_plugin_006_a_half_removed_apps_sign_in_is_refused_for_that_reason`,
   `spec_plugin_006_an_app_blocked_between_its_sign_in_and_its_session_is_journaled`
   and `spec_plugin_006_admission_asks_cedar_one_decision_a_request` (one
-  `install` at sign-in, one as the session opens, one a call, `issue.list` and
-  `issue.read` among them),
+  `install` at sign-in, one as the session opens, one a call, `issues.list` and
+  `issues.get` among them),
   `spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal`,
   `spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled` and
   `spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled`.
   `half-removed-stays-refused` is issued no credential there either
   (`spec_plugin_006_half_removed_stays_refused`). `approval-needs-source`:
-  the policy table's row, and `app_source_missing` there. In `tests/installed_apps/mod.rs`:
+  the policy table's row, and `plugin_source_missing` there. In `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`:
   `spec_plugin_006_half_removed_stays_refused` (a teardown that removed the
   project and not the row, then unblocked: no setup step, admission, update
   or reinstall until uninstalled),
@@ -933,7 +972,7 @@ Checks that have landed:
 - PLUGIN-005: `spec_plugin_005_*` in `nessa-apps-core`'s `update.rs`
   (a local app's version and a local version ask; a wider one asks; a
   blocked one is refused); `spec_plugin_005_*` in
-  `tests/installed_apps/mod.rs` through the real SQLite store and the
+  `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real SQLite store and the
   checked-in policy (`trust-tags`: local, team and blocked reviews, and an
   asked update carries its tag; `blocked-cannot-set-up`: a version whose
   source is blocked is refused, even with the person's yes, before anything
@@ -952,14 +991,14 @@ Checks that have landed:
   before anything is recorded or ended); `spec_plugin_005_*` in `tests/product/socket/installed_apps.rs`
   (the wire: `turnedOff` without a reviewed digest is refused, the asked
   answer names what is off and no app, the person's yes answers the app at
-  its new digest, a stale digest is refused, `apps.update` is admitted as
-  `credential.manage`); `spec_plugin_005_*` in
+  its new digest, a stale digest is refused, `plugins.update` is admitted as
+  `plugins.manage`); `spec_plugin_005_*` in
   `crates/nessa-app-package/tests/installed_store.rs` (an update keeps the
   install id, project, step, place and trust, moves the generation, and
   refuses another install's id; opening a version 5 store turns a team
   install with no source local, leaving a sourced, a Nessa and a local one, and
   keeps each to record through a removal and a later start),
-  and in `tests/installed_apps/mod.rs`
+  and in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
   `spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update`
   (its approved, sourced next version asks),
   `spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once` (an audit
@@ -974,14 +1013,14 @@ Checks that have landed:
   `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
-  no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:
+  no answer); `app-settings.test.tsx` (`local-update-asks-again`:
   installing a page as an installed app's id asks the gateway, shows the
   sheet as an update with the trust tag and what is off, Cancel sends
   nothing more, Update sends the reviewed digest and what was left off;
   an update on its check shows no sheet and keeps the computer's grants);
   `settings-view.test.tsx` (an update answered after its window went asks
   nothing and settles);
-  `apps-api.test.ts`; and the eval story
+  and the eval story
   `verification/eval/desktop/stories/app-update-asks-again.ts` (a page made
   into an app is local and asks for no permission: each new version asks
   again, saying so, and installs
@@ -1015,6 +1054,30 @@ Checks that have landed:
   coherence screens `settings-plugins` and `settings-plugins-page` shoot
   the list and a card's page.
 
+- PLUGIN-023 (`folder-through-setup-sheet`, `folder-updates-installed`,
+  `folder-refusal-said`, `folder-unfinished-said`,
+  `replaced-gateway-changes-nothing`):
+  `src-tauri/src/app_folder.rs` (cancelled, dialog failed, refused, read, on a
+  stand-in port); `crates/nessa-app-package/tests/package_folder.rs` (whole folders byte for
+  byte, a link out of the folder, each refusal); `plugins-tab.test.tsx`; and
+  the eval story `verification/eval/desktop/stories/app-from-folder.ts`.
+- PLUGIN-017 (`server-names-its-workspace`): `plugins.test.ts` and
+  `plugins-tab.test.tsx`; the coherence screen `settings-plugins-workspace`
+  shoots the cards and the open Add menu with two workspaces.
+- PLUGIN-022: `app-changes.test.ts` (`one-change-at-a-time`,
+  `refusal-names-its-app`); `app-settings.test.tsx` through the real
+  `InstalledAppsProvider` with the host mocked (open, stop, pin, grants,
+  uninstall and its question, an unfinished setup, a refusal);
+  `plugins-tab.test.tsx` (`app-page-settles-it`, `one-change-at-a-time` across
+  leaving Plugins and through an add, `replaced-gateway-changes-nothing`,
+  `uninstall-asks-first` with
+  focus after the page went, `refusal-names-its-app` on the card and under
+  the list, `no-new-app-form`); and the eval stories
+  `verification/eval/desktop/stories/app-open-stop-uninstall.ts` and
+  `app-settings-grants.ts`. The coherence screens `settings-plugins-app`,
+  `settings-plugins-app-unfinished` and `settings-plugins-uninstall` shoot the
+  page, an unfinished setup and the question.
+
 - PLUGIN-018 (`shipped-is-made-by-nessa`, `shipped-never-blocked`): the
   three Kani proofs under Model rules (`cargo kani` in
   `crates/nessa-apps-core`); `spec_plugin_018_*` in `nessa-apps-core`'s
@@ -1029,7 +1092,7 @@ Checks that have landed:
   `spec_plugin_018_shipped_is_made_by_nessa` in
   `tests/product/socket/installed_apps.rs` (the catalogue lists Student
   workspace as Nessa's with its name and description, and
-  `apps.catalogueRead` answers its bytes by transfer, reviewed as Nessa).
+  `plugins.getCatalogPackage` answers its bytes by transfer, reviewed as Nessa).
 - PLUGIN-018 (`approval-keeps-bytes`, `approval-digest-mismatch-keeps-nothing`,
   `withdrawal-drops-bytes`): `spec_plugin_018_*` in
   `crates/nessa-app-package/tests/installed_store.rs` (an approval keeps
@@ -1037,12 +1100,12 @@ Checks that have landed:
   `MAX_APPROVED_VERSIONS` is refused; changed approved bytes are refused on
   load; a version 4 store's approvals are dropped and kept to record) and
   in `tests/product/socket/installed_apps.rs` (approve with `package` and
-  with `transfer`; bytes of another digest or app are `app_review_stale`
+  with `transfer`; bytes of another digest or app are `plugin_review_stale`
   and nothing is kept or recorded; approving without bytes, withdrawing
   with them, or naming both is `invalid_request`; a withdrawal leaves the
-  review local and the catalogue without it); still `org.policy.set` only
+  review local and the catalogue without it); still `plugins.manage` only
   (`spec_plugin_006_*` there); `spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded`
-  in `tests/installed_apps/mod.rs` with real packages;
+  in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` with real packages;
   `spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped`
   there (an audit that refuses keeps them for the next start),
   `spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first`
@@ -1054,18 +1117,18 @@ Checks that have landed:
 - PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,
   `catalogue-read-listed-only`): `spec_plugin_018_*` in
   `tests/product/socket/installed_apps.rs` (admitted as
-  `credential.manage`, refused to a session without it; Nessa and team
+  `plugins.manage`, refused to a session without it; Nessa and team
   entries by name then version; an installed app at any version left out
   and back after uninstall; a blocked approval left out;
   `spec_plugin_018_the_largest_catalogue_fits_one_frame`: approvals of a
   64-byte app id, 128-byte versions and every right until one is
-  refused `app_team_rules_full`, recorded failed, after which the
+  refused `plugin_rule_limit_reached`, recorded failed, after which the
   catalogue's answer is within one frame with room for every version Nessa
-  may ship, whose longest words match the protocol's; `apps.catalogueRead` answers a
-  listed entry inline and by transfer, and `app_not_installed` otherwise)
+  may ship, whose longest words match the protocol's; `plugins.getCatalogPackage` answers a
+  listed entry inline and by transfer, and `plugin_not_installed` otherwise)
   and `spec_plugin_018_shipped_words_fit_the_catalogue_entry` in
   `nessa-apps-core` (every shipped name and description within its bound);
-  and in `tests/installed_apps/mod.rs` through the real store and policy
+  and in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real store and policy
   (`spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship`,
   and each ordering row above: `spec_plugin_018_add_installs_under_the_trust_the_sheet_showed`,
   `..._an_approval_withdrawn_before_add_installs_as_local`,
@@ -1077,7 +1140,7 @@ Checks that have landed:
   `spec_plugin_020_only_a_live_app_nessa_made_is_offered_the_version_nessa_ships`
   in `nessa-apps-core` (each reason alone leaves the app out);
   `spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_updates_in_place`
-  in `tests/installed_apps/mod.rs` through the real store and policy (offered
+  in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real store and policy (offered
   only while another version is held, installed without asking, with the
   install, project, place, trust and turned-off permissions kept). Records across an update are
   `spec_plugrec_005_kept_over_update`.
@@ -1090,7 +1153,7 @@ Checks that have landed:
   owner's own sign-in, it saves a sheet from the window, the Library shows it,
   and uninstalling from the first sign-in removes the project);
   `one-project-every-sign-in` and `any-sign-in-uninstalls` are
-  `spec_plugin_021_*` in `crates/nessa-gateway/tests/product/app_projects.rs`,
+  `spec_plugin_021_*` in `crates/nessa-gateway-work/tests/unit/app_projects.rs`,
   with who asked read from the apps audit by the story, and who the app acts for in
   `spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one`
   (nessa-server).
@@ -1103,9 +1166,7 @@ Checks that have landed:
   said there; no button where apps cannot be installed); and the eval story
   `verification/eval/desktop/stories/plugins-shipped-update.ts`.
 - PLUGIN-018 (`catalogue-unread-said`, `add-through-setup-sheet`, the
-  desktop): `apps-api.test.ts` (approving carries the bytes and withdrawing
-  does not; `apps.catalogue`; `apps.catalogueRead` inline and by transfer,
-  another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
+  desktop): `answer-rules.test.ts` (another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
   `EveryOfferedVersionListedOnce` and `ReplacedCatalogueDrawsNothing` over
   every reachable state, each with a negative control; sections split by
   trust; what a version asks for in the setup sheet's words; who vouched for
@@ -1113,14 +1174,14 @@ Checks that have landed:
   `InstalledAppsProvider` (a refused or unanswered catalogue says so in its
   sentence; a replaced gateway's late answer draws nothing; Add opens the
   setup sheet with the trust tag, Cancel sends nothing and gives focus back;
-  the reviewed bytes and digest are installed and the card moves with focus;
+  the reviewed bytes and digest are installed and its page and, on Back, its card take the focus;
   the page becomes the installed app's; a version no longer offered is said;
   no sheet for a version read from a replaced gateway; a read a replaced
-  gateway refused, or never answers, says nothing and holds no + on the new
+  gateway refused, or never answers, says nothing and holds no Add on the new
   one; nothing is installed on a gateway the package was not read from; an
-  add under way and a refused one are said by the card or page pressed; a
+  add under way and a refused one are said by its page, or its card after Back; a
   plugin another window installed first is not refused; one this computer
-  could not finish is said to be installed; no + where apps cannot
+  could not finish is said to be installed; no Add where apps cannot
   be installed); `settings-view.test.tsx` (`sheet-every-step`: the setup and
   the update sheet are drawn in Settings' layer while it is open and in the
   window's otherwise, and stay answerable as it opens and closes); `stream-owners.test.mjs` (a second reader is refused); and
@@ -1129,14 +1190,14 @@ Checks that have landed:
   Add again, the setup sheet says "Made by Nessa", set up, and it is under
   Installed only; then + on a team version under From your team the same way,
   with the focused element checked at each step, and every setup sheet, here
-  and in `app-setup-sheet.ts` from Workspace › Apps, checked to be painted
+  and in `app-setup-sheet.ts`, checked to be painted
   over Settings with the page behind it made hit-testable, which visibility
   and a click do not show). The coherence screens
   `settings-plugins-catalogue`, `settings-plugins-catalogue-page` and
   `settings-plugins-setup-sheet` shoot the three sections, the page with Add
   and the sheet over them.
 - PLUGIN-019: `spec_plugin_019_*` in `tests/product/socket/installed_apps.rs`
-  (`apps.permissions` answers what was asked for, in the review's order, and
+  (`plugins.getPermissions` answers what was asked for, in the review's order, and
   which are off, before and after a change; a permission the package does
   not ask for is refused with nothing recorded and no sign-in ended);
   `app-permissions.test.ts` (the newest answer of the current gateway; one
@@ -1185,6 +1246,6 @@ made (for example the owner's project limit) stays at its first step, is
 answered with the refusal, and a retry or an uninstall settles it. A
 permission change revokes the app's credentials and ends its work before it
 stores the new set, so a failed revoke changes nothing. The store's version 3 schema is not migrated from older
-stores (alpha: stores reset). An app's `issue.create` asking for an agent
-lead (`startLead`) without `chats.change` left on, or outside its own project, is
+stores (alpha: stores reset). An app's `issues.create` asking for an agent
+lead (`startLead`) without `sessions.change` left on, or outside its own project, is
 refused by `app_call.shape` before anything is written.

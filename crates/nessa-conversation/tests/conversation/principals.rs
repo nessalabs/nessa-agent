@@ -9,9 +9,10 @@ use crate::conversation_test_support::{
     TestClock, Unlisted, DELETION_BUDGETS,
 };
 use nessa_auth::application::ports::PortFuture;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 const APP: &str = "app:notes";
 
@@ -74,7 +75,7 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -211,7 +212,7 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
     let asked = fixture.limits.asked.lock().unwrap().len();
     send(&fixture, &a, app("turn-a2"), "turn-a2").await.unwrap();
     let service_sent = ConversationCaller {
-        surface_id: nessa_protocol::conversation::view::AUTO_PICK_SURFACE.into(),
+        surface_id: nessa_session_view::view::AUTO_PICK_SURFACE.into(),
         ..app("turn-a3")
     };
     send(&fixture, &a, service_sent, "turn-a3").await.unwrap();

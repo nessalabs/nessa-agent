@@ -23,6 +23,9 @@ importers:
       '@nessalabs/agent-stream':
         specifier: link:.vendor/nessa_ui/packages/agent-stream
         version: link:.vendor/nessa_ui/packages/agent-stream
+      '@nessalabs/nessa-sync-web':
+        specifier: github:nessalabs/sync-engine#9ee5d0a3d17e51e53590702b357f12812f6fb619&path:/clients/web
+        version: https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web
       '@reduxjs/toolkit':
         specifier: ^2.12.0
         version: 2.12.0(react-redux@9.3.0(@types/react@19.2.18)(react@19.2.8)(redux@5.0.1))(react@19.2.8)
@@ -44,6 +47,9 @@ importers:
       react-redux:
         specifier: ^9.3.0
         version: 9.3.0(@types/react@19.2.18)(react@19.2.8)(redux@5.0.1)
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -1033,6 +1039,10 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
+  '@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web':
+    resolution: {gitHosted: true, integrity: sha512-mT35hXFtAHPoXlC+FuW+EujFpUnQ+8uhKGc9Vgjaa1xqOfXJFDAT76t5ZouUUzOddRQYcIOURHo+SrP4gUs/AA==, path: /clients/web, tarball: https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619}
+    version: 0.1.0
+
   '@poppinss/colors@4.1.6':
     resolution: {integrity: sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg==}
 
@@ -1991,6 +2001,9 @@ packages:
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
 
+  isomorphic.js@0.2.5:
+    resolution: {integrity: sha512-PIeMbHqMt4DnUP3MA/Flc0HElYjMXArsw1qwJZcm9sqR8mq3l8NYizFMty0pWwE/tzIGH3EKK5+jes5mAr85yw==}
+
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
@@ -2051,6 +2064,11 @@ packages:
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
+
+  lib0@0.2.121:
+    resolution: {integrity: sha512-w86wgI9XTeaTaqkl7SRAKE18in8zsPsYXmAEZZddCNj2LiqPk8x76w8ukr6Y4SroVdPJ35Bq2JqG+rJW3GR+tQ==}
+    engines: {node: '>=16'}
+    hasBin: true
 
   lightningcss-android-arm64@1.32.0:
     resolution: {integrity: sha512-YK7/ClTt4kAK0vo6w3X+Pnm0D2cf2vPHbhOXdoNti1Ga0al1P4TBZhwjATvjNwLEBCnKvjJc2jQgHXH0NEwlAg==}
@@ -2706,6 +2724,10 @@ packages:
     resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
     engines: {node: '>= 14.6'}
     hasBin: true
+
+  yjs@13.6.33:
+    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
+    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
 
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
@@ -3368,6 +3390,8 @@ snapshots:
       playwright: 1.63.0
 
   '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611': {}
+
+  '@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:
@@ -4239,6 +4263,8 @@ snapshots:
 
   isexe@2.0.0: {}
 
+  isomorphic.js@0.2.5: {}
+
   jiti@2.7.0: {}
 
   js-tokens@4.0.0: {}
@@ -4308,6 +4334,10 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
       type-check: 0.4.0
+
+  lib0@0.2.121:
+    dependencies:
+      isomorphic.js: 0.2.5
 
   lightningcss-android-arm64@1.32.0:
     optional: true
@@ -4975,6 +5005,10 @@ snapshots:
   yallist@3.1.1: {}
 
   yaml@2.9.0: {}
+
+  yjs@13.6.33:
+    dependencies:
+      lib0: 0.2.121
 
   yargs-parser@21.1.1: {}
 

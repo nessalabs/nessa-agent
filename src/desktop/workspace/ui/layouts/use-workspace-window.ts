@@ -109,6 +109,7 @@ import {
 } from "../workspace-frame"
 import { workspaceShortcuts } from "./shortcuts"
 import type { SidebarRegion } from "./workspace-layout"
+import type { LibraryOpening } from "../../../library/open-library"
 
 /** The frame the window lends its parts; its functions keep their identity. */
 function useWindowFrame(
@@ -181,6 +182,7 @@ function useWorkspaceKeys(
   /** What the layout has that changes a key's role on a page. */
   pageContext: PageKeyContext,
   openTerminalShell: () => void,
+  activeChannel: () => string | undefined,
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -241,10 +243,10 @@ function useWorkspaceKeys(
         return
       case "newSessionBeside":
       case "splitRight":
-        dispatch(newSession({ beside: "right" }))
+        dispatch(newSession({ beside: "right", channelId: activeChannel() }))
         return
       case "splitDown":
-        dispatch(newSession({ beside: "bottom" }))
+        dispatch(newSession({ beside: "bottom", channelId: activeChannel() }))
         return
       case "closePane":
         // What is in front: a widget over the panes, else the focused pane.
@@ -602,9 +604,8 @@ function useWorkspaceSwitcher(
     showTerminals,
     openTerminalRef,
   )
-  const openTerminalShell = useWindowOpenTerminal(frame, () =>
-    region.activeChannel?.(store.getState()),
-  )
+  const activeChannel = () => region.activeChannel?.(store.getState())
+  const openTerminalShell = useWindowOpenTerminal(frame, activeChannel)
   openTerminalRef.current = openTerminalShell
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
   // On Tasks any window key docks the expanded panel first, one it declines
@@ -660,6 +661,7 @@ function useWorkspaceSwitcher(
     onPage,
     { sessionList: region.sessionList },
     openTerminalShell,
+    activeChannel,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is
@@ -773,7 +775,13 @@ export function useWorkspaceWindow({
   const [theme] = useThemePreference()
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
-  const sidebarView = useSidebarViewState(chrome.dockPanel)
+  const { showLibrary } = region
+  const libraryPlace = useMemo(
+    () =>
+      showLibrary ? (at?: LibraryOpening) => store.dispatch(showLibrary(at)) : undefined,
+    [showLibrary, store],
+  )
+  const sidebarView = useSidebarViewState(chrome.dockPanel, libraryPlace)
   const { dispatch: sidebarViewDispatch } = sidebarView
   const leavePlaces = useCallback(
     () => sidebarViewDispatch({ type: "workspaceMoved" }),

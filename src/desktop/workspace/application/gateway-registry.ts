@@ -6,7 +6,10 @@
  * Implementations live in `adapters/gateway/gateway-registry-adapter.ts` so the
  * domain and application layers stay free of `@nessa/client` and transport details.
  */
+import type { CloudBox, CloudBoxListing, CloudKind } from "../model/cloud-box"
 import type { CloudBoxMetadata, GatewaySnapshot } from "../model/gateway-id"
+
+export type { CloudKind } from "../model/cloud-box"
 
 export type GatewayRegistryFailure =
   | "invalid-url"
@@ -18,13 +21,15 @@ export type GatewayRegistryFailure =
   | "cannot-remove-local"
   | "offline"
   | "cancelled"
+  | "said-on-row"
 
 export class GatewayRegistryError extends Error {
   constructor(
     readonly reason: GatewayRegistryFailure,
     message?: string,
+    options?: ErrorOptions,
   ) {
-    super(message ?? `Gateway registry error: ${reason}`)
+    super(message ?? `Gateway registry error: ${reason}`, options)
     this.name = "GatewayRegistryError"
   }
 }
@@ -45,8 +50,12 @@ export interface SshGatewayInput {
   readonly credential: string
 }
 
-/** A cloud a Cloud Box can run in. */
-export type CloudKind = "boat" | "agent37"
+export interface CloudBoxesPort {
+  list(): Promise<CloudBoxListing>
+  tryAgain(box: CloudBox): Promise<void>
+  delete(boxId: string): Promise<void>
+  takeOffTheList(boxId: string): Promise<void>
+}
 
 /**
  * Multi-gateway connection registry exposed to Settings and the workspace store.
@@ -83,6 +92,7 @@ export interface GatewayRegistryPort {
    * enrolls a box it has a working entry for again, and never deletes one.
    */
   ensureCloudBox?(cloud: CloudKind): Promise<GatewaySnapshot>
+  readonly cloudBoxes?: CloudBoxesPort
   /** Stop an idle persistent Cloud Box VM while keeping its gateway entry (#1420, G5). */
   sleepCloudBox?(gatewayId: string): Promise<void>
   /** Destroy a persistent Cloud Box VM and remove its gateway entry (#1420, G11). */

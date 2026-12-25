@@ -46,7 +46,7 @@ export async function openSharedChat(
       const blocked = await clickSharedWithYou(page)
       if (blocked) return false
       await page
-        .locator(`[data-shared-row="conversation:${conversationId}"]`)
+        .locator(`[data-shared-row="session:${conversationId}"]`)
         .click({ timeout: 5_000 })
         .catch(() => {})
       return (await at.count()) > 0 && !(await list.isVisible())

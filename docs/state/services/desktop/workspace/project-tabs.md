@@ -11,12 +11,23 @@ summary: A project in the Tasks layout opens on its lead's chat and keeps a row
 sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
+  - src/desktop/issues/model/space.ts
+  - src/desktop/issues/model/app-places.ts
+  - src/desktop/issues/adapters/store/app-tabs-commands.ts
+  - src/desktop/issues/ui/app-homes.tsx
   - src/desktop/issues/adapters/store/places-slice.ts
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/adapters/store/project-tabs-commands.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
+  - src/desktop/issues/ui/tab-list.tsx
+  - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
   - src/desktop/issues/ui/new-tab.tsx
+  - src/desktop/issues/ui/library-new-tab.tsx
+  - src/desktop/issues/ui/home-tab.tsx
+  - src/desktop/issues/ui/artifact-tab.tsx
+  - src/desktop/issues/ui/chat-bubble.tsx
   - src/desktop/issues/model/new-tab.ts
   - src/desktop/issues/model/tab-width.ts
 diagramLinks: {}
@@ -68,11 +79,63 @@ front there. A double click always goes to the lead with the caret in its
 composer. Closing the front tab hands the front to its right neighbour, else
 its left, else the lead.
 
+## Spaces
+
+A project is one kind of **Space**: a home with tabs beside it. The others are
+the loose tabs under Recents (no home), the Library and an app. All four keep
+their tabs in the same slice and change them with the same functions.
+`model/space.ts` is the one table of what each Space's home is and which kinds
+of tab may open in it, and the slice asks it on every step that adds a tab. A
+step it refuses changes nothing. The one exception is a page a person puts in
+a split, which follows its pane. An app opens nothing until it
+has an answer, which the slice keeps in `apps`.
+
+Projects, loose tabs, the Library and apps show this way. An app's home is its own page,
+drawn by `ui/app-homes.tsx` over the project page and kept mounted while a tab
+is in front, so the app is never loaded again. An app asks for a tab through
+its page's bridge, and `appTabOpened` puts it in the app's Space once
+`appOpeningsAnswered` has kept the gateway's answer ([an app's tabs](../../../../../design/features/desktop/app-tabs.md)).
+`appClosed` takes the Space away when the app is removed, or is unpinned with
+no tabs left. The rules are in
+[Spaces](../../../../../design/features/issues/spaces.md).
+
+## The Library's tabs
+
+The Library's home is its page. An artifact opened there is a tab, one for each
+artifact, and web pages and chats stand beside it. An artifact's chat is drawn
+by the workspace's panes in a column beside the artifact, so while it shows,
+the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-012 in
+[Library tabs](../../../../../design/features/desktop/library-tabs.md).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Alone: opened from the Library
+    Alone --> Beside: Show chat, its chat exists
+    Alone --> Fresh: Show chat, its chat was deleted
+    Beside --> Alone: Hide chat
+    Fresh --> Alone: Hide chat
+    Beside --> Alone: that chat is deleted
+    Fresh --> Alone: that chat is deleted
+    Alone --> Gone: the artifact is deleted
+    Beside --> Gone: the artifact is deleted
+    Fresh --> Gone: the artifact is deleted
+    Gone --> [*]: close
+```
+
+- **Fresh** is a new chat whose first message carries the artifact. The draft
+  holds that artifact until the message is sent.
+- When the window does not list the chat, it asks the chat's computer whether
+  the chat was deleted. Until it says so the bubble is off and no new chat
+  starts, since the chat may only be archived.
+- A chat leaving the list makes the open tab read its artifact again, because
+  the gateway sends no change for a chat it no longer has.
+
 ## Who owns what
 
 | Fact | Owner | How the page reads it |
 | --- | --- | --- |
 | Which place shows (all tasks, a task page, a project, the panes) | Issues places slice (`shown`) | `selectIssuesShown` |
+| What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |
