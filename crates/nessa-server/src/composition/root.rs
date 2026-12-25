@@ -619,6 +619,11 @@ impl CompositionRoot {
             Box::pin(async move { compute.run_sweep().await }),
         );
         if let Some(workflows) = workflows {
+            let due = workflows.clone();
+            scheduler.spawn(
+                "workflow_schedules",
+                Box::pin(async move { due.keep_time().await }),
+            );
             scheduler.spawn(
                 "workflow_runs",
                 Box::pin(async move {

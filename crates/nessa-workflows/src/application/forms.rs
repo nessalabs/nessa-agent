@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::{
     route::Way,
-    workflow::{Does, Link, Malformed, Place, Step, StepId, Workflow},
+    workflow::{Does, Link, Malformed, Place, Starts, Step, StepId, Workflow},
 };
 
 pub const MAX_FORM_BYTES: usize = 40 * 1024;
@@ -18,10 +18,21 @@ pub enum WayForm {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum DoesForm {
     Start,
-    Script { code: String },
-    Agent { asked: String },
-    If { words: String, code: String },
-    Ask { question: String },
+    Script {
+        code: String,
+    },
+    Agent {
+        asked: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
+    },
+    If {
+        words: String,
+        code: String,
+    },
+    Ask {
+        question: String,
+    },
     Stop,
 }
 
@@ -53,8 +64,35 @@ pub struct LinkForm {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum StartsForm {
+    At(u64),
+    Every { cron: String, zone: String },
+}
+
+impl From<StartsForm> for Starts {
+    fn from(form: StartsForm) -> Self {
+        match form {
+            StartsForm::At(at) => Self::At(at),
+            StartsForm::Every { cron, zone } => Self::Every { cron, zone },
+        }
+    }
+}
+
+impl From<&Starts> for StartsForm {
+    fn from(starts: &Starts) -> Self {
+        match starts.clone() {
+            Starts::At(at) => Self::At(at),
+            Starts::Every { cron, zone } => Self::Every { cron, zone },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowForm {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<StartsForm>,
     pub steps: Vec<StepForm>,
     pub links: Vec<LinkForm>,
 }
@@ -85,7 +123,7 @@ impl TryFrom<WorkflowForm> for Workflow {
                 does: match step.does {
                     DoesForm::Start => Does::Start,
                     DoesForm::Script { code } => Does::Script { code },
-                    DoesForm::Agent { asked } => Does::Agent { asked },
+                    DoesForm::Agent { asked, session } => Does::Agent { asked, session },
                     DoesForm::If { words, code } => Does::If { words, code },
                     DoesForm::Ask { question } => Does::Ask { question },
                     DoesForm::Stop => Does::Stop,
@@ -106,7 +144,9 @@ impl TryFrom<WorkflowForm> for Workflow {
             })
         });
         let links = links.collect::<Result<Vec<_>, _>>()?;
-        Workflow::new(form.name, steps, links).map_err(NotAWorkflow::Malformed)
+        let made = Workflow::new(form.name, steps, links);
+        made.and_then(|made| made.starting(form.starts.map(Starts::from)))
+            .map_err(NotAWorkflow::Malformed)
     }
 }
 
@@ -118,7 +158,7 @@ impl From<&Workflow> for WorkflowForm {
             does: match step.does.clone() {
                 Does::Start => DoesForm::Start,
                 Does::Script { code } => DoesForm::Script { code },
-                Does::Agent { asked } => DoesForm::Agent { asked },
+                Does::Agent { asked, session } => DoesForm::Agent { asked, session },
                 Does::If { words, code } => DoesForm::If { words, code },
                 Does::Ask { question } => DoesForm::Ask { question },
                 Does::Stop => DoesForm::Stop,
@@ -136,6 +176,7 @@ impl From<&Workflow> for WorkflowForm {
         });
         Self {
             name: workflow.name().into(),
+            starts: workflow.starts().map(StartsForm::from),
             steps: steps.collect(),
             links: links.collect(),
         }

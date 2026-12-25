@@ -1,7 +1,7 @@
 use nessa_contract_work::shapes::{
     WorkflowGap, WorkflowMissing, WorkflowRun, WorkflowRunStanding as RunStanding, WorkflowRunStep,
-    WorkflowRunSummary, WorkflowStepFailure as Failure, WorkflowStepStanding as Standing,
-    WorkflowSummary, WorkflowWay, WorkflowsRunScriptResult,
+    WorkflowRunSummary, WorkflowScheduleOff, WorkflowStepFailure as Failure,
+    WorkflowStepStanding as Standing, WorkflowSummary, WorkflowWay, WorkflowsRunScriptResult,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_workflows::{
@@ -10,9 +10,12 @@ use nessa_workflows::{
         gaps::{Gap, Missing},
         life::{self, End, Life},
         route::Way,
+        schedule::Off,
     },
 };
 use serde_json::Value;
+
+use super::form;
 
 const MOST_LIST_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 8 * 1024;
 const MOST_SHOWN_CHARS: usize = 240;
@@ -55,6 +58,18 @@ pub(super) fn summary(head: WorkflowHead) -> WorkflowSummary {
         name: head.name,
         revision: head.revision,
         changed_at_ms: head.changed_at_ms,
+        starts: head.starts.map(|starts| form::starts((&starts).into())),
+        next_at_ms: head.schedule.next(),
+        off: head.schedule.off().map(off),
+    }
+}
+
+pub(super) fn off(off: Off) -> WorkflowScheduleOff {
+    match off {
+        Off::NotAllowed => WorkflowScheduleOff::NotAllowed,
+        Off::Unfinished => WorkflowScheduleOff::Unfinished,
+        Off::Failing => WorkflowScheduleOff::Failing,
+        Off::DailyLimit => WorkflowScheduleOff::DailyLimit,
     }
 }
 
@@ -89,6 +104,7 @@ pub(super) fn run_summary(head: RunHead) -> WorkflowRunSummary {
         standing: run_standing(head.life),
         tries: head.life.tries().into(),
         started_at_ms: head.begun_at_ms,
+        due_at_ms: head.due_ms,
         ended_at_ms: head.ended_at_ms,
     }
 }
@@ -99,6 +115,7 @@ pub(super) fn begun(run: &KeptRun) -> WorkflowRunSummary {
         standing: run_standing(run.life),
         tries: run.life.tries().into(),
         started_at_ms: run.begun_at_ms,
+        due_at_ms: run.due_ms,
         ended_at_ms: run.ended_at_ms,
     }
 }
@@ -112,6 +129,7 @@ pub(super) fn run(look: RunLook) -> WorkflowRun {
         standing: run_standing(run.life),
         tries: run.life.tries().into(),
         started_at_ms: run.begun_at_ms,
+        due_at_ms: run.due_ms,
         ended_at_ms: run.ended_at_ms,
         steps: look.steps.into_iter().map(step).collect(),
     }

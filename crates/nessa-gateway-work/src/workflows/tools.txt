@@ -1,6 +1,6 @@
 ---
 name: nessa-workflows
-description: Write or change a Nessa workflow - steps that run one after the other, with an agent's work, scripts, questions and yes-or-no turns - so your person can watch it and press Run.
+description: Write or change a Nessa workflow - steps that run one after the other, with an agent's work, scripts, questions and yes-or-no turns - so your person can watch it and press Run, or it starts by itself. Also for sending a message to a chat at a time or again and again.
 ---
 
 # Writing a workflow
@@ -20,6 +20,14 @@ A `stepId` is letters, digits and `_`, at most 40, and doesn't begin with a digi
 
 A link says what happens after what. From an `if` or an `ask` each link says `when`: `yes` or `no`, and both must lead somewhere. Two links from one step run side by side. A step that two ways lead to waits for both, and runs if either was taken. There are no loops.
 
+An `agent` step works in a new chat. Give it `sessionId` to ask in a chat that is already there: the message waits its turn in that chat, and the step ends when it is answered.
+
+## Starting by itself
+
+`starts` beside `steps` says when: `{ "atMs": 1772352000000 }` for once, or `{ "cron": "0 9 * * 1-5", "timeZone": "Europe/Paris" }` for again and again, at least five minutes apart. Use your person's time zone. Leave `starts` out and it runs only when your person presses Run. If it is off, `read_workflow` says why, and saving it turns it on again.
+
+Only a message to send later needs no workflow of your own: `schedule_message` sends it to this chat or another, `list_schedules` shows what is ahead, and `delete_schedule` ends one. To check in on yourself, schedule a message to your own chat, and delete it once there is nothing left to check.
+
 ## Scripts
 
 `code` is one JavaScript function that gives a JSON value:
@@ -38,6 +46,6 @@ A link says what happens after what. From an `if` or an `ask` each link says `wh
 4. Look at `missing` in the answer and fill it. Leave a gap only when your person has to decide, and tell them.
 5. `revision_moved` means somebody changed it since you read it. Read it again and make your change to what is there now.
 
-Do only what was asked: don't add steps your person did not ask for. You can't start a run. Say in a sentence or two what you built, and that they can press Run.
+Do only what was asked: don't add steps your person did not ask for. You can't start a run yourself. Say in a sentence or two what you built, and that they can press Run or when it starts.
 
 If a run failed, `read_workflow` shows the step and why.

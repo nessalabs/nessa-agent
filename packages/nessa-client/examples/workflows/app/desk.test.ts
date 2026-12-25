@@ -6,8 +6,8 @@ import type {
   WorkflowsSaveParams,
 } from "@nessa/client"
 
-import { asJson, openDesk, type DeskParts } from "./desk"
-import { emptyForm, newStep, withStep, withStepAfter } from "./model/form"
+import { aheadOf, asJson, openDesk, type DeskParts } from "./desk"
+import { emptyForm, newStep, withStarts, withStep, withStepAfter } from "./model/form"
 
 class Refused extends Error {
   constructor(readonly code: string) {
@@ -102,12 +102,17 @@ function stage() {
   const read = {
     list: async () => {
       await told("list")
-      const items = [...kept.values()].map(({ workflowId, form, revision }) => ({
-        workflowId,
-        name: form.name,
-        revision,
-        changedAtMs: 1,
-      }))
+      const items = [...kept.values()].map(
+        ({ workflowId, form, revision, nextAtMs, off }) => ({
+          workflowId,
+          name: form.name,
+          revision,
+          changedAtMs: 1,
+          starts: form.starts,
+          nextAtMs,
+          off,
+        }),
+      )
       return { items, complete: true }
     },
     runs: async ({ workflowId }: { readonly workflowId: string }) => ({
@@ -379,6 +384,44 @@ describe("the desk", () => {
     lab.kept.set("id1", { workflowId: "id1", form: theirs, revision: 2, gaps: [] })
     await lab.pass(5_000)
     expect(form()).toBe(theirs)
+  })
+
+  it("[WORKFLOW-034|test|set-in-the-window] saves when it starts, and tells the next time only for what is saved", async () => {
+    await lab.desk.load()
+    const starts = { cron: "0 9 * * *", timeZone: "Europe/Oslo" }
+    lab.desk.edit(withStarts(form(), starts))
+    expect(aheadOf(lab.desk.state())).toBeUndefined()
+    await lab.pass(5_000)
+    expect(lab.saves.at(-1)?.starts).toEqual(starts)
+    const kept = lab.kept.get("id1")
+    if (!kept) throw new Error("not saved")
+    lab.kept.set("id1", { ...kept, nextAtMs: 90_000 })
+    await lab.pass(5_000)
+    expect(aheadOf(lab.desk.state())?.nextAtMs).toBe(90_000)
+    lab.desk.edit(withStarts(form(), { ...starts, cron: "0 10 * * *" }))
+    expect(aheadOf(lab.desk.state())).toBeUndefined()
+    lab.desk.edit(withStarts(form(), undefined))
+    await lab.pass(5_000)
+    expect(lab.saves.at(-1)).not.toHaveProperty("starts")
+  })
+
+  it("[WORKFLOW-034|test|off-and-on] turns a schedule on again by saving the same workflow, with nothing to undo", async () => {
+    await lab.desk.load()
+    lab.desk.edit(withStarts(form(), { cron: "0 9 * * *", timeZone: "Europe/Oslo" }))
+    await lab.pass(5_000)
+    const kept = lab.kept.get("id1")
+    if (!kept) throw new Error("not saved")
+    lab.kept.set("id1", { ...kept, off: "failing" })
+    await lab.pass(5_000)
+    expect(aheadOf(lab.desk.state())?.off).toBe("failing")
+    const { past } = lab.desk.state().opened ?? {}
+    const saves = lab.saves.length
+    lab.desk.turnOn()
+    await lab.pass(5_000)
+    expect(lab.saves).toHaveLength(saves + 1)
+    expect(lab.saves.at(-1)).toEqual(lab.saves.at(-2))
+    expect(lab.desk.state().opened).toMatchObject({ saved: true, past })
+    expect(aheadOf(lab.desk.state())?.off).toBeUndefined()
   })
 
   it("[WORKFLOW-019|test|a-save-fails] keeps the change and saves it with the next try", async () => {

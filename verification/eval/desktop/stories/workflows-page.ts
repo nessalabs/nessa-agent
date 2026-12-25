@@ -116,6 +116,24 @@ export default story(
     )
     await app.getByRole("button", { name: "Stop", exact: true }).click()
     await app.getByRole("button", { name: "Run again" }).waitFor()
+
+    await app.getByRole("button", { name: "Build" }).click()
+    await app.locator('[data-step="start"]').click()
+    const often = card.getByRole("combobox", { name: "When it starts" })
+    await often.selectOption({ label: "Weekdays" })
+    await card.getByLabel("Time", { exact: true }).fill("07:30")
+    await card.getByText(/^Next: .*7:30/).waitFor()
+    const { form, nextAtMs } = await owner.workflows.get({ workflowId })
+    assert.equal(form.starts?.cron, "30 7 * * 1-5", "WORKFLOW-034 set-in-the-window")
+    assert.ok(nextAtMs)
+    await app.getByText("Every weekday at 7:30").first().waitFor()
+    await often.selectOption({ label: "When I press Run" })
+    await waitFor(
+      () => owner.workflows.get({ workflowId }),
+      (kept) => kept.form.starts === undefined && kept.nextAtMs === undefined,
+      abort,
+      "WORKFLOW-034: the time to be taken away",
+    )
     assert.deepEqual(opened.errors(), [])
   },
 )

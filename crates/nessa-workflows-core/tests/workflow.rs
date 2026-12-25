@@ -4,8 +4,8 @@ use nessa_workflows_core::{
     gaps::{gaps, Gap, Missing},
     route::{turn, Ended, Turn, Way},
     workflow::{
-        Does, Link, Malformed, Step, StepId, Workflow, MAX_ID_BYTES, MAX_LINKS, MAX_NAME_CHARS,
-        MAX_SCRIPT_BYTES, MAX_STEPS, MAX_WORDS_BYTES,
+        Does, Link, Malformed, Starts, Step, StepId, Workflow, MAX_CRON_BYTES, MAX_ID_BYTES,
+        MAX_LINKS, MAX_NAME_CHARS, MAX_SCRIPT_BYTES, MAX_STEPS, MAX_WORDS_BYTES, MAX_ZONE_BYTES,
     },
 };
 
@@ -231,6 +231,7 @@ fn spec_workflow_004_at_and_past_each_limit() {
     };
     let asked = |length| Does::Agent {
         asked: "x".repeat(length),
+        session: None,
     };
     assert!(one(code(MAX_SCRIPT_BYTES)).is_ok() && one(asked(MAX_WORDS_BYTES)).is_ok());
     assert_eq!(
@@ -276,6 +277,7 @@ fn spec_workflow_005_each_gap() {
             "agent",
             Does::Agent {
                 asked: code.clone(),
+                session: None,
             },
         ),
         step(
@@ -323,4 +325,20 @@ fn spec_workflow_005_nothing_missing() {
         link("ask", "stop", Way::No),
     ];
     assert_eq!(gaps(&made(steps, links).expect("a workflow")), []);
+}
+
+#[test]
+fn spec_workflow_004_a_time_that_is_too_long_to_be_one_is_refused() {
+    let starting = |cron: usize, zone: usize| {
+        let made = made(vec![step("start", Does::Start)], vec![]).unwrap();
+        let (cron, zone) = ("*".repeat(cron), "z".repeat(zone));
+        made.starting(Some(Starts::Every { cron, zone }))
+    };
+    assert!(starting(MAX_CRON_BYTES, MAX_ZONE_BYTES).is_ok());
+    for past in [
+        starting(MAX_CRON_BYTES + 1, 1),
+        starting(1, MAX_ZONE_BYTES + 1),
+    ] {
+        assert_eq!(past, Err(Malformed::StartsTooLong));
+    }
 }

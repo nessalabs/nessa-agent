@@ -4,7 +4,8 @@ use tokio::sync::watch;
 
 use crate::domain::{
     life::{End, Life, LifeRefusal},
-    workflow::{StepId, Workflow},
+    schedule::{Came, Off, Schedule},
+    workflow::{Starts, StepId, Workflow},
     By, Owner, RunId, WorkflowId,
 };
 
@@ -21,12 +22,44 @@ pub enum StoreProblem {
     Unavailable(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    Kept,
+    UntilDone,
+    Leaving,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Scheduled {
+    pub owner: Owner,
+    pub workflow: WorkflowId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Saving {
+    pub over: Option<u64>,
+    pub next: Option<u64>,
+    pub keep: Keep,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Taking {
+    pub revision: u64,
+    pub due: u64,
+    pub now: u64,
+    pub refused: Option<Off>,
+    pub after: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeptWorkflow {
     pub id: WorkflowId,
     pub revision: u64,
     pub workflow: Workflow,
     pub changed_at_ms: u64,
+    pub maker: String,
+    pub schedule: Schedule,
+    pub keep: Keep,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +68,9 @@ pub struct WorkflowHead {
     pub revision: u64,
     pub name: String,
     pub changed_at_ms: u64,
+    pub starts: Option<Starts>,
+    pub schedule: Schedule,
+    pub keep: Keep,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +94,7 @@ pub struct KeptRun {
     pub life: Life,
     pub begun_by: String,
     pub begun_at_ms: u64,
+    pub due_ms: Option<u64>,
     pub ended_at_ms: Option<u64>,
 }
 
@@ -67,6 +104,7 @@ pub struct RunHead {
     pub life: Life,
     pub begun_by: String,
     pub begun_at_ms: u64,
+    pub due_ms: Option<u64>,
     pub ended_at_ms: Option<u64>,
 }
 
@@ -85,6 +123,9 @@ pub enum EventKind {
     StopAsked,
     TriedAgain,
     Ended,
+    PassedOver,
+    SwitchedOff,
+    Retired,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +147,7 @@ pub trait WorkflowStore: Send + Sync {
         owner: &Owner,
         id: &WorkflowId,
         workflow: &Workflow,
-        over: Option<u64>,
+        saving: Saving,
         by: &By,
     ) -> Result<u64, StoreProblem>;
     async fn workflow(
@@ -116,6 +157,20 @@ pub trait WorkflowStore: Send + Sync {
     ) -> Result<Option<KeptWorkflow>, StoreProblem>;
     async fn workflows(&self, owner: &Owner) -> Result<Vec<WorkflowHead>, StoreProblem>;
     async fn delete(&self, owner: &Owner, id: &WorkflowId, by: &By) -> Result<(), StoreProblem>;
+
+    async fn retire(
+        &self,
+        owner: &Owner,
+        id: &WorkflowId,
+        over: u64,
+        by: &By,
+    ) -> Result<(), StoreProblem>;
+    async fn armed(&self) -> Result<Vec<(Scheduled, u64)>, StoreProblem>;
+    async fn take_due(
+        &self,
+        what: &Scheduled,
+        taking: Taking,
+    ) -> Result<(Came, Option<RunId>), StoreProblem>;
 
     async fn begin(&self, run: NewRun) -> Result<KeptRun, StoreProblem>;
     async fn run(&self, id: &RunId) -> Result<Option<KeptRun>, StoreProblem>;

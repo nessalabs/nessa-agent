@@ -1,5 +1,7 @@
 mod agents;
 mod form;
+mod makers;
+mod schedules;
 mod shown;
 mod told;
 mod tools;
@@ -28,14 +30,15 @@ use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_timer::clock;
 use nessa_workflows::{
     application::{
-        AnswerProblem, Asker, ChangeProblem, Given, NewRun, RunLook, RunProblem, ScriptWork,
+        AnswerProblem, Asker, ChangeProblem, Given, Keep, NewRun, RunLook, RunProblem, ScriptWork,
         StepStanding, Workflows,
     },
-    domain::{gaps::gaps, workflow::StepId, By, Owner, RunId, WorkflowId},
+    domain::{gaps::gaps, schedule::Schedule, workflow::StepId, By, Owner, RunId, WorkflowId},
 };
 use serde_json::Value;
 
 pub use agents::ServiceAgents;
+pub use makers::ServiceMakers;
 pub use shown::ShownWorkflows;
 pub use tools::WorkflowTools;
 
@@ -140,7 +143,7 @@ impl Handle<WorkflowsGet> for WorkflowsArea {
     ) -> Result<WorkflowsGetResult, Refused<WorkflowsGetError>> {
         let (workflows, owner) = self.open(caller).map_err(Refused::Shared)?;
         let id = workflow_id(params.workflow_id)?;
-        let (revision, workflow) = match params.run_id {
+        let (revision, workflow, schedule) = match params.run_id {
             None => {
                 let kept = workflows.workflow(&owner, &id).await;
                 let kept = kept.map_err(|problem| match problem {
@@ -149,7 +152,7 @@ impl Handle<WorkflowsGet> for WorkflowsArea {
                     }
                     other => unavailable(&other),
                 })?;
-                (kept.revision, kept.workflow)
+                (kept.revision, kept.workflow, kept.schedule)
             }
             Some(run) => {
                 let missing = || Refused::Because(WorkflowsGetError::WorkflowRunNotFound);
@@ -161,7 +164,7 @@ impl Handle<WorkflowsGet> for WorkflowsArea {
                 if run.of != id {
                     return Err(missing());
                 }
-                (run.revision, run.workflow)
+                (run.revision, run.workflow, Schedule::Idle)
             }
         };
         Ok(WorkflowsGetResult {
@@ -169,6 +172,8 @@ impl Handle<WorkflowsGet> for WorkflowsArea {
             revision,
             gaps: told::gaps(&gaps(&workflow)),
             form: form::shown(&workflow),
+            next_at_ms: schedule.next(),
+            off: schedule.off().map(told::off),
         })
     }
 }
@@ -186,9 +191,17 @@ impl Handle<WorkflowsSave> for WorkflowsArea {
         let workflow = form::read(params.form)
             .map_err(|why| Refused::Because(WorkflowsSaveError::WorkflowInvalid(why)))?;
         let over = (params.if_revision != 0).then_some(params.if_revision);
-        let saved = workflows.save(&asker, &id, &workflow, over).await;
+        let saved = workflows
+            .save(&asker, &id, &workflow, over, Keep::Kept)
+            .await;
         let revision = saved.map_err(|problem| match problem {
+            ChangeProblem::NoTime(why) => {
+                Refused::Because(WorkflowsSaveError::WorkflowInvalid(form::no_time(why)))
+            }
             ChangeProblem::RevisionMoved { now } => moved(now),
+            ChangeProblem::NoSuchSession => {
+                Refused::Because(WorkflowsSaveError::WorkflowSessionRefused)
+            }
             ChangeProblem::TooManyWorkflows => {
                 Refused::Because(WorkflowsSaveError::WorkflowLimitReached)
             }
@@ -316,6 +329,9 @@ impl Handle<WorkflowRunsStart> for WorkflowsArea {
             RunProblem::NotFound => Refused::Because(WorkflowRunsStartError::WorkflowNotFound),
             RunProblem::RevisionMoved { now } => moved(now),
             RunProblem::Gaps(_) => Refused::Because(WorkflowRunsStartError::WorkflowUnfinished),
+            RunProblem::NoSuchSession => {
+                Refused::Because(WorkflowRunsStartError::WorkflowSessionRefused)
+            }
             RunProblem::InputTooLarge => malformed(),
             RunProblem::TooManyRuns => {
                 Refused::Because(WorkflowRunsStartError::WorkflowRunLimitReached)

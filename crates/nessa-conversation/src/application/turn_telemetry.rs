@@ -70,6 +70,9 @@ pub fn turn_submitted(
             | TurnOrigin::Continued { execution }
             | TurnOrigin::Nudge { execution } => event.link(turn_span(conversation, execution)),
             TurnOrigin::Event { source } => event.attr("nessa.origin.event_source", source.clone()),
+            TurnOrigin::Workflow { workflow } => {
+                event.attr("nessa.origin.workflow", workflow.clone())
+            }
             TurnOrigin::App { server, tool } => event
                 .attr("nessa.origin.app.server", server.clone())
                 .attr("nessa.origin.app.tool", tool.clone()),

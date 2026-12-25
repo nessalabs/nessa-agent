@@ -62,6 +62,8 @@ pub const MAX_EARLIER_TURNS: usize = 3;
 /// person or an agent sends can choose a surface.
 pub const EVENT_SURFACE_PREFIX: &str = "event:";
 
+pub const WORKFLOW_SURFACE_PREFIX: &str = "workflow:";
+
 /// Which device a person's turn was sent from, as the credential registry
 /// says the credential it was sent with was issued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +123,9 @@ pub enum TurnOrigin {
     /// The gateway admitted it for an external event from this source.
     Event {
         source: String,
+    },
+    Workflow {
+        workflow: String,
     },
     /// Auto-pick sent the recommended choice of a decision for the owner,
     /// who had not answered in the time they set.
@@ -372,6 +377,7 @@ impl TurnOrigin {
             Self::Resumed { .. } => "resumed",
             Self::Continued { .. } => "continued",
             Self::Event { .. } => "event",
+            Self::Workflow { .. } => "workflow",
             Self::AutoPick => "autoPick",
             Self::DecisionHelper => "helper",
             Self::App { .. } => "app",
@@ -388,7 +394,7 @@ impl TurnOrigin {
             Self::Agent { .. } => OriginKind::Agent,
             Self::Resumed { .. } => OriginKind::Resumed,
             Self::Continued { .. } => OriginKind::Continued,
-            Self::Event { .. } => OriginKind::Event,
+            Self::Event { .. } | Self::Workflow { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
             Self::DecisionHelper => OriginKind::DecisionHelper,
             Self::App { .. } | Self::Plugin { .. } => OriginKind::App,
@@ -512,6 +518,11 @@ impl<'a> Origins<'a> {
             if let Some(source) = surface.strip_prefix(EVENT_SURFACE_PREFIX) {
                 return Ok(TurnOrigin::Event {
                     source: source.to_owned(),
+                });
+            }
+            if let Some(workflow) = surface.strip_prefix(WORKFLOW_SURFACE_PREFIX) {
+                return Ok(TurnOrigin::Workflow {
+                    workflow: workflow.to_owned(),
                 });
             }
         }

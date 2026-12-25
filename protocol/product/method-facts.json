@@ -4748,7 +4748,7 @@
       "changes": true,
       "repeat": "safe",
       "guard": "ifRevision",
-      "errors": ["workflow_invalid", "workflow_limit_reached"]
+      "errors": ["workflow_invalid", "workflow_limit_reached", "workflow_session_refused"]
     },
     "workflows.delete": {
       "changes": true,
@@ -4793,7 +4793,8 @@
       "errors": [
         "workflow_not_found",
         "workflow_unfinished",
-        "workflow_run_limit_reached"
+        "workflow_run_limit_reached",
+        "workflow_session_refused"
       ]
     },
     "workflowRuns.answer": {

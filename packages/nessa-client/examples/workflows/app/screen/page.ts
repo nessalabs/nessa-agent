@@ -1,6 +1,6 @@
 import type { NessaPage, WorkflowMissing } from "@nessa/client"
 
-import type { Desk } from "../desk"
+import { draftItem, type Desk } from "../desk"
 import {
   newStep,
   stepOf,
@@ -18,9 +18,11 @@ import {
 import type { Point } from "../model/map"
 import { askingStep, isGoing, seenStep, stepsNow } from "../model/run"
 import { label, missingWords, refusalWords, runWords, sentences } from "../model/words"
+import { aheadWords, startsWords } from "../model/when"
 import { fillCard } from "./card"
 import { button, drag, icon, iconButton, make, pressable } from "./make"
 import { fillScript } from "./script"
+import { here } from "./starts"
 import { openStage } from "./stage"
 import { openAsker } from "./asker"
 import { isWriting } from "../model/writing"
@@ -295,7 +297,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     followSpots()
     card.classList.remove("off")
     const first =
-      card.querySelector<HTMLElement>("input, textarea") ??
+      card.querySelector<HTMLElement>("input, textarea, select") ??
       card.querySelector<HTMLElement>(".btn.go") ??
       card.querySelector<HTMLElement>("button")
     first?.focus({ preventScroll: true })
@@ -314,7 +316,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     ])
     if (
       now === openedFor ||
-      (openedFor !== "" && card.querySelector("textarea:focus, input:focus"))
+      (openedFor !== "" &&
+        card.querySelector("textarea:focus, input:focus, select:focus"))
     )
       return
     openedFor = now
@@ -554,17 +557,18 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const { items, opened } = desk.state()
     const names =
       opened && !items.some(({ workflowId }) => workflowId === opened.workflowId)
-        ? [{ workflowId: opened.workflowId, name: opened.form.name }, ...items]
+        ? [draftItem(opened), ...items]
         : items
     const now = JSON.stringify([
-      names.map((item) => [item.workflowId, item.name]),
+      names.map((item) => [item.workflowId, item.name, item.nextAtMs, item.off]),
       opened?.workflowId,
     ])
     if (tabs.dataset.now === now) return
     tabs.dataset.now = now
     const hadFocus = tabs.contains(document.activeElement)
     tabs.replaceChildren(
-      ...names.map(({ workflowId, name }) => {
+      ...names.map((item) => {
+        const { workflowId, name, nextAtMs, off } = item
         const made = button(
           name,
           () => {
@@ -575,6 +579,11 @@ export function showPage({ main, desk, nessa }: PageParts): void {
           "",
         )
         made.setAttribute("aria-pressed", String(workflowId === opened?.workflowId))
+        if (nextAtMs !== undefined || off !== undefined) {
+          made.prepend(icon("clock"))
+          made.classList.toggle("off", off !== undefined)
+          made.title = aheadWords(item)
+        }
         return made
       }),
       iconButton("plus", "Start a workflow from nothing", create),
@@ -588,7 +597,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const { opened, watched, mode } = desk.state()
     const form = mode === "watch" && watched ? watched.form : opened?.form
     if (!form) return promptLines.replaceChildren()
-    const lines = sentences(form)
+    const starts = opened?.form.starts
+    const lines = sentences(form, starts && startsWords(starts, here()))
     const now = JSON.stringify(lines)
     if (now !== promptFor) {
       promptFor = now
@@ -824,6 +834,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         form: seen?.form ?? opened.form,
         mode,
         run: seen?.run,
+        starts: opened.form.starts,
       })
       const form = seen?.form ?? opened.form
       if (openStep !== undefined && !stepOf(form, openStep)) closeCard()

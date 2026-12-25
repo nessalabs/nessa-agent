@@ -509,6 +509,7 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             WorkflowErrorCode::WorkflowRunNotFailed.as_str(),
             WorkflowErrorCode::WorkflowNotAsked.as_str(),
             WorkflowErrorCode::WorkflowAnswered.as_str(),
+            WorkflowErrorCode::WorkflowSessionRefused.as_str(),
         ],
         _ => &[],
     };

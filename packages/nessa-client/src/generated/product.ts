@@ -12988,7 +12988,7 @@ export interface ComputeJobRead {
   /** How much output there is so far. */
   outputBytes: number
 }
-/** What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent in a session of its own. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end. */
+/** What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent, in a session of its own or in one that is there. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end. */
 export const WorkflowStepKind = {
   Start: "start",
   Script: "script",
@@ -13013,6 +13013,8 @@ export interface WorkflowStep {
   text?: string
   /** The JavaScript function of a script or an if. It is given { start, steps, now } and gives a JSON value; for an if, true or false. Left out for the other kinds. */
   code?: string
+  /** For an agent only: the session that is asked, as its next turn. Left out, the agent works in a session of its own. */
+  sessionId?: string
   /** Where a person put it on the map. Left out where the map finds a place itself. */
   place?: WorkflowPlace
 }
@@ -13032,6 +13034,24 @@ export interface WorkflowLink {
   /** Which way, when the step before is an if or an ask. Left out otherwise. */
   when?: WorkflowWay
 }
+/** When a workflow starts by itself: once, with atMs, or again and again, with cron and timeZone. */
+export interface WorkflowStarts {
+  /** Once, at this Unix time in milliseconds. A time that has passed starts nothing. */
+  atMs?: number
+  /** A cron expression of five fields: minute, hour, day of the month, month, day of the week. At least five minutes between two starts. */
+  cron?: string
+  /** The time zone the cron expression is read in, such as Europe/Paris. */
+  timeZone?: string
+}
+/** Why a workflow no longer starts by itself, until it is saved again. not_allowed: who saved it last may no longer start it. unfinished: it misses something. failing: three runs in a row that it started failed. daily_limit: 500 starts of this person's in 24 hours. */
+export const WorkflowScheduleOff = {
+  NotAllowed: "not_allowed",
+  Unfinished: "unfinished",
+  Failing: "failing",
+  DailyLimit: "daily_limit",
+} as const
+export type WorkflowScheduleOff =
+  (typeof WorkflowScheduleOff)[keyof typeof WorkflowScheduleOff]
 /** A workflow as it is saved: its steps and what comes after what. At most 48 KiB as JSON. */
 export interface WorkflowForm {
   /** What a person calls it. */
@@ -13040,6 +13060,8 @@ export interface WorkflowForm {
   steps: WorkflowStep[]
   /** What comes after what. No link leads back to an earlier step. */
   links: WorkflowLink[]
+  /** When it starts by itself. Left out, it runs only when it is started. */
+  starts?: WorkflowStarts
 }
 /** What a step still misses before the workflow can run. nothing_after_start: no step comes after the start. nothing_leads_here: no way from the start leads to it. no_script: its script is empty. no_words: what it asks is empty. yes_leads_nowhere, no_leads_nowhere: nothing comes after that way. */
 export const WorkflowMissing = {
@@ -13068,6 +13090,12 @@ export interface WorkflowSummary {
   revision: number
   /** When it was last saved, in Unix milliseconds. */
   changedAtMs: number
+  /** When it starts by itself. Absent when it runs only when it is started. */
+  starts?: WorkflowStarts
+  /** When it starts by itself next, in Unix milliseconds. Absent when nothing is ahead. */
+  nextAtMs?: number
+  /** Why it no longer starts by itself. Absent while it does. */
+  off?: WorkflowScheduleOff
 }
 /** The person's workflows (workflows.list). */
 export interface WorkflowsListResult {
@@ -13093,6 +13121,10 @@ export interface WorkflowsGetResult {
   form: WorkflowForm
   /** What it misses. It runs only when this is empty. */
   gaps: WorkflowGap[]
+  /** When it starts by itself next, in Unix milliseconds. Absent when nothing is ahead. */
+  nextAtMs?: number
+  /** Why it no longer starts by itself. Absent while it does. */
+  off?: WorkflowScheduleOff
 }
 /** Create a workflow, or replace the one that is there (workflows.save). A run that began keeps the workflow it began with. */
 export interface WorkflowsSaveParams {
@@ -13139,6 +13171,8 @@ export interface WorkflowRunSummary {
   tries: number
   /** When it began, in Unix milliseconds. */
   startedAtMs: number
+  /** The time it was due, in Unix milliseconds. Absent when somebody started it. */
+  dueAtMs?: number
   /** When it ended, in Unix milliseconds. Absent while it goes on. */
   endedAtMs?: number
 }
@@ -13240,6 +13274,8 @@ export interface WorkflowRun {
   tries: number
   /** When it began, in Unix milliseconds. */
   startedAtMs: number
+  /** The time it was due, in Unix milliseconds. Absent when somebody started it. */
+  dueAtMs?: number
   /** When it ended, in Unix milliseconds. Absent while it goes on. */
   endedAtMs?: number
   /** Its steps, in the workflow's order. */
@@ -13301,7 +13337,7 @@ export interface WorkflowRunsAnswerParams {
   /** The answer. */
   yes: boolean
 }
-/** Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all. */
+/** Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all. not_a_time: when it starts is no time, no cron expression or no time zone, or never comes. too_often: less than five minutes between two starts. */
 export const WorkflowProblem = {
   TooLarge: "too_large",
   NameLength: "name_length",
@@ -13320,6 +13356,8 @@ export const WorkflowProblem = {
   LeadsToStart: "leads_to_start",
   GoesOnAfterStop: "goes_on_after_stop",
   Circle: "circle",
+  NotATime: "not_a_time",
+  TooOften: "too_often",
 } as const
 export type WorkflowProblem = (typeof WorkflowProblem)[keyof typeof WorkflowProblem]
 /** Attached to a refusal coded workflow_invalid. */
@@ -13329,7 +13367,7 @@ export interface WorkflowInvalidDetails {
   /** The step it is about. */
   stepId?: string
 }
-/** Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way. */
+/** Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way. workflow_session_refused: a step asks in a chat that is gone, or that the caller may not write in. */
 export const WorkflowErrorCode = {
   WorkflowNotFound: "workflow_not_found",
   WorkflowRunNotFound: "workflow_run_not_found",
@@ -13342,6 +13380,7 @@ export const WorkflowErrorCode = {
   WorkflowRunNotFailed: "workflow_run_not_failed",
   WorkflowNotAsked: "workflow_not_asked",
   WorkflowAnswered: "workflow_answered",
+  WorkflowSessionRefused: "workflow_session_refused",
 } as const
 export type WorkflowErrorCode = (typeof WorkflowErrorCode)[keyof typeof WorkflowErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const

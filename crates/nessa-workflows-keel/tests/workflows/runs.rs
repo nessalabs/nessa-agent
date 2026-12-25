@@ -1,14 +1,13 @@
-mod support;
-
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
+use crate::support::*;
 use nessa_workflows::{
     application::{
-        AnswerProblem, ChangeProblem, DoesForm, RunProblem, StepProblem, StepStanding,
+        AnswerProblem, ChangeProblem, DoesForm, Keep, RunProblem, StepProblem, StepStanding,
         WorkflowStore,
     },
     domain::{
@@ -20,7 +19,6 @@ use nessa_workflows::{
 };
 use nessa_workflows_keel::WorkflowDatabase;
 use serde_json::{json, Value};
-use support::*;
 
 fn ran(way: Way, gave: Value, tries: u32) -> StepStanding {
     StepStanding::Ran { way, gave, tries }
@@ -318,7 +316,7 @@ fn spec_workflow_009_stopped_over_a_restart() {
             } else {
                 let saved = desk
                     .workflows
-                    .save(asker(), &refunds(), &whole(), None)
+                    .save(asker(), &refunds(), &whole(), None, Keep::Kept)
                     .await;
                 desk.store
                     .begin(new_run("run", saved.unwrap()))
@@ -441,7 +439,7 @@ async fn spec_workflow_005_a_run_is_refused() {
     let unfinished = made(vec![choice("old", "true")], &["start old"]);
     let saved = desk
         .workflows
-        .save(asker(), &refunds(), &unfinished, None)
+        .save(asker(), &refunds(), &unfinished, None, Keep::Kept)
         .await;
     assert_eq!(saved, Ok(1));
     let Err(RunProblem::Gaps(gaps)) = desk.workflows.start(new_run("run", 1)).await else {
@@ -458,7 +456,10 @@ async fn spec_workflow_006_saves_name_the_revision_they_change() {
     let folder = private_folder();
     let desk = desk(folder.path(), TestAgents::new(Sessions::default()));
     let (id, workflow) = (refunds(), whole());
-    let save = |over| desk.workflows.save(asker(), &id, &workflow, over);
+    let save = |over| {
+        desk.workflows
+            .save(asker(), &id, &workflow, over, Keep::Kept)
+    };
     let moved = |now| Err(ChangeProblem::RevisionMoved { now });
     assert_eq!(save(Some(1)).await, moved(None));
     assert_eq!(save(None).await, Ok(1));
@@ -536,7 +537,10 @@ async fn spec_workflow_013_a_run_is_going_and_nothing_left() {
         let left: u32 = raw.query_row(&count, [], |row| row.get(0)).unwrap();
         assert_eq!(left, 0, "{table}");
     }
-    let saved = desk.workflows.save(asker(), &id, &whole(), None).await;
+    let saved = desk
+        .workflows
+        .save(asker(), &id, &whole(), None, Keep::Kept)
+        .await;
     let again = desk.workflows.start(new_run("run", saved.unwrap())).await;
     assert_eq!(again.map(|run| run.id), Err(RunProblem::RunIdTaken));
 }
@@ -582,7 +586,9 @@ async fn spec_workflow_012_no_record_no_change() {
         "CREATE TRIGGER full BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'full'); END";
     raw.execute_batch(refuse).unwrap();
     let workflows = &desk.workflows;
-    let saved = workflows.save(asker(), &refunds(), &whole(), Some(1)).await;
+    let saved = workflows
+        .save(asker(), &refunds(), &whole(), Some(1), Keep::Kept)
+        .await;
     assert!(matches!(saved, Err(ChangeProblem::Unavailable(_))));
     let started = workflows.start(new_run("other", 1)).await;
     assert!(matches!(started, Err(RunProblem::Unavailable(_))));
@@ -654,7 +660,12 @@ async fn spec_workflow_014_another_person() {
     taken.owner = other.owner.clone();
     assert_eq!(workflows.start(taken).await, Err(RunProblem::NotFound));
 
-    assert_eq!(workflows.save(&other, &id, &whole(), None).await, Ok(1));
+    assert_eq!(
+        workflows
+            .save(&other, &id, &whole(), None, Keep::Kept)
+            .await,
+        Ok(1)
+    );
     let mut taken = new_run("run", 1);
     taken.owner = other.owner.clone();
     assert_eq!(workflows.start(taken).await, Err(RunProblem::RunIdTaken));
@@ -669,7 +680,9 @@ async fn spec_workflow_015_too_many_workflows() {
     let named = |number: usize| nessa_workflows::domain::WorkflowId::new(format!("w{number}"));
     let save = async |number: usize, over: Option<u64>| {
         let (id, workflow) = (named(number).unwrap(), whole());
-        desk.workflows.save(asker(), &id, &workflow, over).await
+        desk.workflows
+            .save(asker(), &id, &workflow, over, Keep::Kept)
+            .await
     };
     for number in 0..200 {
         assert_eq!(save(number, None).await, Ok(1));
