@@ -5,7 +5,7 @@ import {
   type PaneLayout,
 } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
-import type { ProjectTab } from "./project-tabs"
+import { leadTab, type ProjectTab } from "./project-tabs"
 
 export interface PaneHomes {
   readonly front: string | null
@@ -85,6 +85,12 @@ export function stripTabs(
   return tabs.some((tab) => held.has(tab.id))
     ? tabs.filter((tab) => !held.has(tab.id))
     : tabs
+}
+
+export function stripIds(home: boolean, tabs: readonly ProjectTab[]): readonly string[] {
+  if (tabs.length === 0) return []
+  const ids = tabs.map((tab) => tab.id)
+  return home ? [leadTab, ...ids] : ids
 }
 
 export function fullIndex(

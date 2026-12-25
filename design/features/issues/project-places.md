@@ -95,6 +95,10 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-019**: Right-clicking a Recents row offers Close tab; a row that holds one chat also offers that chat's own menu, and its Delete, once confirmed, deletes the chat and the row leaves Recents (Saurav, 2026-12-18: "right click … ability to delete … chats").
   Required scenarios: recents-row-menu-deletes-the-chat
   Tier: full
+- **PROJ-020**: Wherever a row of tabs is drawn, in a project or in Recents, ⌘1 to ⌘9 (Control elsewhere) go to the tab in that place, counted from the left with the home tab first; parked tabs are not counted, 9 is the ninth tab and not the last, and a number with no tab does nothing. It works with the caret in the message box or a terminal and, on a Mac, with the keyboard inside a web page. Where no tabs are drawn, ⌘1 to ⌘4 go to that pane as before (Saurav, 2026-12-25: "whenever i am in this view weather its project or recent command 1 should take me. to first tab commnd 2 to second and so on until 9th").
+  Required scenarios: number-key-picks-the-tab-in-that-place
+  Check: `src/desktop/issues/ui/project-terminal-tabs.test.tsx`, `src/desktop/issues/ui/tab-keys.test.ts`, `src-tauri/src/app_menu.rs`.
+  Tier: full
 
 ## Chaos envelope
 

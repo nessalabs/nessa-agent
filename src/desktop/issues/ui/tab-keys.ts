@@ -4,13 +4,26 @@ import type { ProjectTab } from "../model/project-tabs"
 
 export type TabKind = ProjectTab["kind"] | "lead"
 
-export type TabCommand = "newTab" | "focusAddress" | "closeTab" | "parkTab"
+const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
+
+type NumberedTab = `goToTab${(typeof numbers)[number]}`
+
+export type TabCommand = "newTab" | "focusAddress" | "closeTab" | "parkTab" | NumberedTab
 
 export const tabKeyNames: Readonly<Record<TabCommand, string>> = {
   newTab: "New tab",
   focusAddress: "Go to the address",
   closeTab: "Close tab",
   parkTab: "Park tab",
+  goToTab1: "Go to tab 1",
+  goToTab2: "Go to tab 2",
+  goToTab3: "Go to tab 3",
+  goToTab4: "Go to tab 4",
+  goToTab5: "Go to tab 5",
+  goToTab6: "Go to tab 6",
+  goToTab7: "Go to tab 7",
+  goToTab8: "Go to tab 8",
+  goToTab9: "Go to tab 9",
 }
 
 export type TabSurface = "window" | "browser"
@@ -20,9 +33,20 @@ const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({
   command,
 })
 
+const tabNumbers: ReadonlyMap<TabCommand, number> = new Map(
+  numbers.map((number) => [`goToTab${number}` as const, number]),
+)
+
+export function tabNumberOf(command: TabCommand): number | null {
+  return tabNumbers.get(command) ?? null
+}
+
 export const pageKeys: readonly Binding<TabCommand>[] = [
   bind({ code: "KeyT", command: true }, "newTab"),
   bind({ code: "KeyP", command: true, alt: true }, "parkTab"),
+  ...numbers.map((number) =>
+    bind({ code: `Digit${number}`, command: true }, `goToTab${number}`),
+  ),
 ]
 
 export const closeKeys: Readonly<Record<TabSurface, readonly Binding<TabCommand>[]>> = {
@@ -33,7 +57,13 @@ export const closeKeys: Readonly<Record<TabSurface, readonly Binding<TabCommand>
   ],
 }
 
-export const takesOver: readonly TabCommand[] = ["closeTab"]
+export const takesOver: readonly TabCommand[] = [
+  "closeTab",
+  "goToTab1",
+  "goToTab2",
+  "goToTab3",
+  "goToTab4",
+]
 
 export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> = {
   lead: [],

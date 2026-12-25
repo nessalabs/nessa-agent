@@ -38,6 +38,26 @@ const CLOSE_TAB_SHORTCUT: MenuShortcut = MenuShortcut {
     key: "w",
 };
 
+const fn go_to_tab(
+    id: &'static str,
+    code: &'static str,
+    key: &'static str,
+) -> (&'static str, MenuShortcut) {
+    (id, MenuShortcut { code, key })
+}
+
+const GO_TO_TAB: [(&str, MenuShortcut); 9] = [
+    go_to_tab("menu.go-to-tab-1", "Digit1", "1"),
+    go_to_tab("menu.go-to-tab-2", "Digit2", "2"),
+    go_to_tab("menu.go-to-tab-3", "Digit3", "3"),
+    go_to_tab("menu.go-to-tab-4", "Digit4", "4"),
+    go_to_tab("menu.go-to-tab-5", "Digit5", "5"),
+    go_to_tab("menu.go-to-tab-6", "Digit6", "6"),
+    go_to_tab("menu.go-to-tab-7", "Digit7", "7"),
+    go_to_tab("menu.go-to-tab-8", "Digit8", "8"),
+    go_to_tab("menu.go-to-tab-9", "Digit9", "9"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     Shortcut(MenuShortcut),
@@ -51,7 +71,10 @@ impl MenuAction {
             FOCUS_ADDRESS => Some(Self::Shortcut(FOCUS_ADDRESS_SHORTCUT)),
             CLOSE_TAB => Some(Self::Shortcut(CLOSE_TAB_SHORTCUT)),
             CLOSE_WINDOW => Some(Self::CloseWindow),
-            _ => None,
+            _ => GO_TO_TAB
+                .iter()
+                .find(|(tab, _)| *tab == id)
+                .map(|(_, shortcut)| Self::Shortcut(*shortcut)),
         }
     }
 }
@@ -152,6 +175,17 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         &[&PredefinedMenuItem::fullscreen(app, None)?],
     )?;
 
+    let go_to_tab = Submenu::new(app, "Go to Tab", true)?;
+    for (id, shortcut) in GO_TO_TAB {
+        go_to_tab.append(&MenuItem::with_id(
+            app,
+            id,
+            format!("Tab {}", shortcut.key),
+            true,
+            Some(format!("CmdOrCtrl+{}", shortcut.key)),
+        )?)?;
+    }
+
     let window_menu = Submenu::with_items(
         app,
         "Window",
@@ -159,6 +193,8 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &go_to_tab,
         ],
     )?;
 
@@ -231,6 +267,28 @@ mod tests {
             Some(MenuAction::CloseWindow)
         );
         assert_eq!(MenuAction::from_id("tray.quit"), None);
+    }
+
+    #[test]
+    fn the_nine_tab_items_forward_their_own_digit_to_the_windows_with_tabs() {
+        for number in 1..=9 {
+            let action = MenuAction::from_id(&format!("menu.go-to-tab-{number}"))
+                .unwrap_or_else(|| panic!("Tab {number} has no action"));
+            let MenuAction::Shortcut(shortcut) = action else {
+                panic!("Tab {number} closes a window");
+            };
+            assert_eq!(shortcut.code, format!("Digit{number}"));
+            assert_eq!(shortcut.key, number.to_string());
+            for label in [
+                crate::desktop_window::DESKTOP_WINDOW,
+                crate::panel::MAIN_WINDOW,
+            ] {
+                assert_eq!(route(label, action), Dispatch::Forward(shortcut));
+            }
+            assert_eq!(route(crate::panel::SETUP_WINDOW, action), Dispatch::Ignore);
+        }
+        assert_eq!(MenuAction::from_id("menu.go-to-tab-0"), None);
+        assert_eq!(MenuAction::from_id("menu.go-to-tab-10"), None);
     }
 
     #[test]
