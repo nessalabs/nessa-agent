@@ -8,6 +8,25 @@
   padding-top: 6px;
   border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent);
 }
+.workspace-browser-notices[data-page-ink] {
+  --nessa-chat-accent-ink: var(--foreground);
+  --desktop-ink-2: var(--foreground);
+  --desktop-selected: color-mix(
+    in oklab,
+    var(--browser-address-shade, var(--foreground)) 12%,
+    transparent
+  );
+}
+.workspace-browser-notices[data-page-ink] > .workspace-browser-ask {
+  background: color-mix(
+    in srgb,
+    var(--browser-address-shade, currentColor) 7%,
+    transparent
+  );
+}
+.workspace-browser-notices[data-page-ink] .workspace-browser-ask-failure {
+  color: inherit;
+}
 .workspace-browser-notices:empty,
 .workspace-browser-notices > :not(:first-child) {
   display: none;
