@@ -1,0 +1,80 @@
+.browser-popup-layer {
+  --popup-bezel: 4px;
+  --popup-bar: 36px;
+  --popup-margin: 16px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: var(--popup-margin);
+  background: rgb(0 0 0 / 28%);
+}
+
+.browser-popup {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(max(var(--popup-width, 720px), 320px) + 2 * var(--popup-bezel), 100%);
+  height: min(
+    max(var(--popup-height, 760px), 240px) + var(--popup-bar) + var(--popup-bezel),
+    100%
+  );
+  padding: 0 var(--popup-bezel) var(--popup-bezel);
+  overflow: hidden;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--popover), var(--foreground) 5%);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 18%, transparent),
+    0 18px 50px rgb(0 0 0 / 35%);
+}
+
+.browser-popup-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--popup-bar);
+  padding: 0 0 0 8px;
+}
+
+.browser-popup-address {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--desktop-text-body);
+}
+
+.browser-popup-address > svg {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.browser-popup-host {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-popup-address > .browser-address-rest {
+  flex: 0 1000 auto;
+}
+
+.browser-popup-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--background);
+}
+
+.workspace-browser-cover:has(~ .browser-popup-layer) {
+  object-fit: cover;
+  object-position: top;
+}

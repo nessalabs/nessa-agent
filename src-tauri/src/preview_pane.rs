@@ -248,8 +248,9 @@ impl BrowserLoop {
                         Action::Show { url, .. } | Action::Navigate { url } => Some(url.clone()),
                         _ => None,
                     };
+                    let of_popup = action.is_a_popups();
                     let result = self.children.apply(&window, key.clone(), action);
-                    if result.is_ok() {
+                    if result.is_ok() && !of_popup {
                         if let Some(url) = visit {
                             self.note(&key, &url, "");
                         }
@@ -816,7 +817,16 @@ pub enum Action {
     Reload,
     OpenInBrowser,
     Close,
-    ClosePopup,
+    Popup {
+        id: u64,
+        act: popup::PopupAct,
+    },
+}
+
+impl Action {
+    fn is_a_popups(&self) -> bool {
+        matches!(self, Self::Popup { .. })
+    }
 }
 
 #[derive(Deserialize)]
@@ -1114,7 +1124,7 @@ pub async fn preview_pane(
     }
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
-    let noted = key.clone();
+    let noted = (!action.is_a_popups()).then(|| key.clone());
     let parent = window.clone();
     // The scheduled event wakes an idle desktop. Processing at the end of
     // this event-loop turn keeps all Wry handles on their creating thread.
@@ -1169,7 +1179,7 @@ pub async fn preview_pane(
         }
         _ => {}
     }
-    if let Some(page) = page.as_ref() {
+    if let (Some(page), Some(noted)) = (page.as_ref(), noted) {
         if let Some(title) = page.title.clone() {
             deps.browser_commands.note(noted, page.url.clone(), title);
         }
@@ -1753,7 +1763,10 @@ impl NativeBrowser for WryBrowser {
     }
 
     fn perform(&self, child: &BrowserChild, action: Action) -> Result<Reply, String> {
-        if !matches!(action, Action::Place { bounds: None }) {
+        if !matches!(
+            action,
+            Action::Place { bounds: None } | Action::Popup { .. }
+        ) {
             child.process.check()?;
         }
         let view = &child.view;
@@ -1776,10 +1789,7 @@ impl NativeBrowser for WryBrowser {
                 shell.set_focus().map_err(|error| error.to_string())?;
                 return Ok((None, None));
             }
-            Action::ClosePopup => {
-                child.popups.close_one();
-                return Ok((None, None));
-            }
+            Action::Popup { id, act } => return child.popups.act(id, act),
             Action::Reload => view.reload(),
             Action::Zoom { factor } => {
                 if !factor.is_finite() || !(0.25..=5.0).contains(&factor) {

@@ -16,7 +16,13 @@ type Pages = { live: Record<string, LivePage>; closed: string[]; yielded: string
 
 export async function installLivePages(page: Page): Promise<void> {
   await page.evaluate(() => {
-    type Action = { kind: string; url?: string; bounds?: LivePage["bounds"] }
+    type Action = {
+      kind: string
+      url?: string
+      bounds?: LivePage["bounds"]
+      id?: number
+      act?: Action
+    }
     const pages: Pages = { live: {}, closed: [], yielded: [] }
     const drawn = new Map<string, HTMLElement>()
     const win = window as unknown as Record<string, unknown>
@@ -43,16 +49,62 @@ export async function installLivePages(page: Page): Promise<void> {
       })
       if (!view.isConnected) document.body.append(view)
     }
-    win.__fakeBrowser = (key: string, action: Action) => {
+    const windows = new Map<string, number[]>()
+    const sizes = new Map<string, readonly [number, number] | null>()
+    const announce = (key: string) =>
+      (win.__fakeHostEmit as (event: string, data: unknown) => void)(
+        "nessa://browser-popup",
+        {
+          key,
+          open: (windows.get(key) ?? []).map((id) => ({
+            id,
+            size: sizes.get(`${key}#${id}`) ?? null,
+          })),
+        },
+      )
+    const drop = (key: string) => {
+      delete pages.live[key]
+      drawn.get(key)?.remove()
+      drawn.delete(key)
+    }
+    let opened = 0
+    win.__openWindow = (
+      key: string,
+      url: string,
+      size: readonly [number, number] | null,
+    ) => {
+      const id = ++opened
+      const name = `${key}#${id}`
+      sizes.set(name, size)
+      windows.set(key, [...(windows.get(key) ?? []), id])
+      pages.live[name] = { key: name, url, loads: 1, bounds: null }
+      draw(pages.live[name])
+      announce(key)
+      return name
+    }
+    const fake = (key: string, action: Action): Promise<unknown> => {
+      if (action.kind === "popup" && action.act) {
+        const name = `${key}#${action.id}`
+        if (!pages.live[name]) return Promise.resolve(null)
+        const done = fake(name, action.act)
+        if (action.act.kind === "close") {
+          windows.set(
+            key,
+            (windows.get(key) ?? []).filter((id) => id !== action.id),
+          )
+          announce(key)
+        }
+        return done
+      }
       if (action.kind === "yield") {
         pages.yielded.push(key)
         return Promise.resolve(null)
       }
       if (action.kind === "close") {
         pages.closed.push(key)
-        delete pages.live[key]
-        drawn.get(key)?.remove()
-        drawn.delete(key)
+        drop(key)
+        for (const id of windows.get(key) ?? []) drop(`${key}#${id}`)
+        windows.delete(key)
         return Promise.resolve(null)
       }
       const was = pages.live[key] ?? { key, url: "", loads: 0, bounds: null }
@@ -84,8 +136,29 @@ export async function installLivePages(page: Page): Promise<void> {
         canGoForward: false,
       })
     }
+    win.__fakeBrowser = fake
   })
 }
+
+export const openWindowInPage = (
+  page: Page,
+  key: string,
+  url: string,
+  size: readonly [number, number] | null,
+): Promise<string> =>
+  page.evaluate(
+    ([opener, address, asked]) =>
+      (
+        window as unknown as {
+          __openWindow: (
+            key: string,
+            url: string,
+            size: readonly [number, number] | null,
+          ) => string
+        }
+      ).__openWindow(opener, address, asked),
+    [key, url, size] as const,
+  )
 
 export const livePages = (page: Page): Promise<readonly LivePage[]> =>
   page.evaluate(() =>
