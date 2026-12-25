@@ -59,12 +59,6 @@ async fn queued_provider_panic_settles_receipts_and_allows_explicit_recovery() {
             *backend.close_gate.lock().unwrap() = Some(gate);
             drop(panic); // Probe panics while polling the admitted provider execution.
             backend.closing.notified().await;
-            assert_eq!(
-                agent
-                    .invoke(input("overlap"), Submitter::owner(actor()))
-                    .await,
-                Err(AgentError::Busy)
-            );
             assert!(storage.snapshot().invocations[0].result.is_none());
             release_cleanup.send(()).unwrap();
             let result = timeout(Duration::from_secs(2), first.wait()).await.unwrap();
@@ -198,12 +192,6 @@ async fn native_steering_panic_is_retained_even_after_caller_loss_and_prior_clos
             *backend.close_gate.lock().unwrap() = Some(gate);
             drop(panic); // Probe panics in native delivery, after admission was saved.
             backend.closing.notified().await;
-            assert_eq!(
-                agent
-                    .invoke(input("overlap"), Submitter::owner(actor()))
-                    .await,
-                Err(AgentError::Busy)
-            );
             assert!(matches!(
                 backend.close_requests.lock().unwrap().last(),
                 Some(SessionCloseRequest::ExecutionFailed)

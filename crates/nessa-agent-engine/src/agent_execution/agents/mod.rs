@@ -56,10 +56,8 @@ mod scheduling;
 mod stopping;
 mod submissions;
 
-pub(crate) use agent::{Agent, AgentEvents, WeakAgent};
-pub(crate) use attachment::{
-    AttachmentAuthorization, AttachmentCancellation, AttachmentRequest, AttachmentWait,
-};
+pub(crate) use agent::{Agent, WeakAgent};
+pub(crate) use attachment::{AttachmentAuthorization, AttachmentRequest, AttachmentWait};
 pub(crate) use closing::AgentCloseReport;
 pub use closing::Close;
 pub(crate) use initialization::AgentInitializationError;
@@ -79,7 +77,6 @@ pub use nessa_agent_ports::agent_execution::agents::{
 use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
 pub use reading::{Phase, Stage};
 pub(crate) use recovery::{NextRun, RecoveryFailure};
-pub(crate) use resumption::{Declined, OwedTurn, Resumed};
 pub(crate) use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
@@ -88,4 +85,13 @@ pub(crate) use stopping::StopFailure;
 pub use stopping::StoppedTurn;
 pub(crate) use submissions::Settlement;
 
+#[cfg(test)]
+#[path = "../../../tests/application/agent_execution/agents/calls.rs"]
+mod calls;
 mod models;
+#[cfg(test)]
+pub(crate) use {
+    agent::AgentEvents,
+    attachment::AttachmentCancellation,
+    resumption::{Declined, OwedTurn, Resumed},
+};

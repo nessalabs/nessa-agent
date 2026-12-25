@@ -83,7 +83,7 @@ fn register_receipt(receipt: QueueAdmission, agent: Agent) -> (InvocationWait, A
 }
 
 #[tokio::test]
-async fn completed_queue_receipt_admits_immediate_invocation_without_stale_busy() {
+async fn completed_queue_receipt_admits_the_next_invocation() {
     for steering in [false, true] {
         let (agent, backend, storage) = probe(false).await;
         let (release, gate) = oneshot::channel();
@@ -151,18 +151,13 @@ async fn completed_queue_receipt_retires_work_after_confirmed_attachment_cleanup
     timeout(Duration::from_secs(5), backend.executing.notified())
         .await
         .unwrap();
-    let (receipt, probe) = register_receipt(original, agent.clone());
+    let receipt = original.wait();
     release.send(()).unwrap();
     assert_eq!(
         timeout(Duration::from_secs(5), receipt).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert_eq!(backend.closes.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        probe.outcome(),
-        Poll::Ready(Err(AgentError::AttachmentUnavailable(AttachmentPhase::Absent))),
-        "confirmed automatic cleanup cannot remain Closed because original work still owns its old generation"
-    );
     let saved = storage.snapshot();
     assert_eq!(saved.invocations.len(), 1);
     assert_eq!(
@@ -283,7 +278,7 @@ async fn panicked_queue_receipt_exposes_actual_refusal_after_original_retirement
             .enqueue(input("queued"), Submitter::owner(actor()))
             .await
             .unwrap();
-        let (receipt, probe) = register_receipt(queued, agent.clone());
+        let receipt = queued.wait();
         release.send(()).unwrap();
         assert_eq!(
             timeout(Duration::from_secs(5), active)
@@ -303,11 +298,6 @@ async fn panicked_queue_receipt_exposes_actual_refusal_after_original_retirement
             }),
         };
         assert_eq!(result, expected);
-        assert_eq!(
-            probe.outcome(),
-            Poll::Ready(Err(AgentError::Closed)),
-            "recovered original slot must not conceal the lifecycle refusal"
-        );
         let expected_dispatches = if matches!(fault, ReceiptFault::Settlement) {
             2
         } else {
@@ -342,7 +332,7 @@ async fn panicked_queue_receipt_exposes_actual_refusal_after_original_retirement
 }
 
 #[tokio::test]
-async fn withdrawn_receipt_preserves_busy_from_independent_active_invocation() {
+async fn withdrawn_receipt_leaves_the_active_invocation_running() {
     let (agent, backend, storage) = probe(false).await;
     let (release, gate) = oneshot::channel();
     *backend.execution_gate.lock().unwrap() = Some(gate);
@@ -361,7 +351,7 @@ async fn withdrawn_receipt_preserves_busy_from_independent_active_invocation() {
         .enqueue(input("withdrawn"), Submitter::owner(actor()))
         .await
         .unwrap();
-    let (receipt, probe) = register_receipt(queued, agent.clone());
+    let receipt = queued.wait();
     let withdrawer = ActionContext::new("owner", "phone", "withdraw").unwrap();
     assert_eq!(
         agent
@@ -372,11 +362,6 @@ async fn withdrawn_receipt_preserves_busy_from_independent_active_invocation() {
     assert_eq!(
         timeout(Duration::from_secs(5), receipt).await.unwrap(),
         Err(AgentError::Closed)
-    );
-    assert_eq!(
-        probe.outcome(),
-        Poll::Ready(Err(AgentError::Busy)),
-        "a distinct provider invocation still owns the slot"
     );
     let saved = storage.snapshot();
     let withdrawn = &saved.invocations[1];
@@ -398,7 +383,7 @@ async fn withdrawn_receipt_preserves_busy_from_independent_active_invocation() {
 }
 
 #[tokio::test]
-async fn stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy() {
+async fn stopped_waiting_receipt_is_cancelled_when_cleanup_is_unconfirmed() {
     let (agent, backend, storage) = probe(false).await;
     let (release, gate) = oneshot::channel();
     *backend.execution_gate.lock().unwrap() = Some(gate);
@@ -417,7 +402,7 @@ async fn stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy() {
         .enqueue(input("stopped"), Submitter::owner(actor()))
         .await
         .unwrap();
-    let (receipt, probe) = register_receipt(queued, agent.clone());
+    let receipt = queued.wait();
     *backend.execution_attachment.lock().unwrap() = ProviderSessionState::CleanupReported(
         CleanupReport::unconfirmed(AgentError::CleanupUncertain),
     );
@@ -436,11 +421,6 @@ async fn stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy() {
         timeout(Duration::from_secs(5), receipt).await.unwrap(),
         Err(AgentError::Closed)
     );
-    assert_eq!(
-        probe.outcome(),
-        Poll::Ready(Err(AgentError::Closed)),
-        "no independent invocation remains; unconfirmed cleanup is the real refusal"
-    );
     assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
     assert_eq!(backend.closes.load(Ordering::SeqCst), 0);
     let saved = storage.snapshot();
@@ -458,7 +438,7 @@ async fn stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy() {
 }
 
 #[tokio::test]
-async fn failed_invocation_tail_receipt_preserves_independent_settlement_busy() {
+async fn failed_invocation_tail_receipt_is_cancelled_beside_its_failed_original() {
     let (agent, backend, storage) = probe(false).await;
     *backend.execution_error.lock().unwrap() =
         Some(AgentError::InvalidInput("provider rejected input".into()));
@@ -477,13 +457,12 @@ async fn failed_invocation_tail_receipt_preserves_independent_settlement_busy() 
         .enqueue(input("tail"), Submitter::owner(actor()))
         .await
         .unwrap();
-    let (tail, probe) = register_receipt(tail, agent.clone());
+    let tail = tail.wait();
     release.send(()).unwrap();
     assert_eq!(
         timeout(Duration::from_secs(5), tail).await.unwrap(),
         Err(AgentError::Closed)
     );
-    assert_eq!(probe.outcome(), Poll::Ready(Err(AgentError::Busy)), "the selected original still owns its terminal persistence independently of this tail receipt");
     assert_eq!(
         timeout(Duration::from_secs(5), original.wait())
             .await
@@ -531,7 +510,7 @@ async fn failed_automatic_attachment_receipt_exposes_exact_attachment_refusal() 
         .enqueue(input("waiting"), Submitter::owner(actor()))
         .await
         .unwrap();
-    let (receipt, probe) = register_receipt(waiting, agent.clone());
+    let receipt = waiting.wait();
     let failure = AgentError::InvalidInput("replacement attachment unavailable".into());
     *backend.open_error.lock().unwrap() = Some(failure.clone());
     *backend.execution_attachment.lock().unwrap() =
@@ -549,13 +528,6 @@ async fn failed_automatic_attachment_receipt_exposes_exact_attachment_refusal() 
     assert_eq!(
         timeout(Duration::from_secs(5), receipt).await.unwrap(),
         Err(failure.clone())
-    );
-    assert_eq!(
-        probe.outcome(),
-        Poll::Ready(Err(AgentError::AttachmentUnavailable(
-            AttachmentPhase::Failed(AttachmentFailureCode::Provider)
-        ))),
-        "the attachment producer must not publish behind its caller's obsolete runner slot",
     );
     assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
     let saved = storage.snapshot();

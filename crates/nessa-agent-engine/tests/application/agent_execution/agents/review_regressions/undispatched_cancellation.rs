@@ -1,4 +1,4 @@
-//! Close attribution survives cancellation before immediate provider dispatch.
+//! Close attribution survives cancellation before provider dispatch.
 mod first_stop;
 use super::*;
 use nessa_agent_engine::agent_execution::sessions::{
@@ -30,12 +30,9 @@ impl SessionStorageLease for CancellationPanicLease {
         units: Vec<SessionSaveUnit>,
     ) -> StorageFuture<'_, SessionSaveReceipt> {
         Box::pin(async move {
-            let stops = decisions(&units).any(|change| match change {
-                SessionChange::StopDecision { .. } => true,
-                SessionChange::ProviderReport { local_stop, .. } => local_stop.is_some(),
-                SessionChange::InputAccepted(record) => record.cancellation.is_some(),
-                _ => false,
-            });
+            let stops = ["never-dispatched", "automatic-cancel-write"]
+                .iter()
+                .any(|id| moves_to(&units, id, InvocationStage::Cancelled));
             if stops && !self.panicked.swap(true, Ordering::SeqCst) {
                 panic!("cancellation persistence panicked");
             }
@@ -137,7 +134,10 @@ async fn explicit_close_retains_undispatched_input_cause_actor_and_write_failure
                             Err(AgentError::StorageAfterExecution { .. })
                         ));
                     } else if save_fault == 2 {
-                        assert!(matches!(result, Err(AgentError::Protocol(_))));
+                        assert!(matches!(
+                            result,
+                            Err(AgentError::ExecutionObservation { .. })
+                        ));
                     } else {
                         assert!(result.is_err());
                     }
@@ -151,12 +151,11 @@ async fn explicit_close_retains_undispatched_input_cause_actor_and_write_failure
                 assert_eq!(saved.invocations.len(), 1);
                 let record = &saved.invocations[0];
                 assert_eq!(record.request.execution_id.as_str(), "never-dispatched");
-                assert_eq!(record.submission, SubmissionMode::Immediate);
-                assert!(record.scheduling.is_empty());
+                assert_eq!(record.submission, SubmissionMode::Queued);
                 assert!(record.events.is_empty());
                 assert!(record.provider_report.is_none());
                 assert!(record.result.as_ref().unwrap().is_err());
-                let cancellation = record.cancellation.as_ref().unwrap();
+                let cancellation = record.scheduling.last().unwrap();
                 assert_eq!(cancellation.cause, SchedulingCause::SessionClosed);
                 assert_eq!(cancellation.actor, Some(closer.clone()));
                 assert_eq!(backend.executions.load(Ordering::SeqCst), 0);
@@ -218,12 +217,11 @@ async fn automatic_control_stop_retains_undispatched_input_cancellation() {
             );
             assert_eq!(record.result, Some(Err(AgentError::Closed)));
             assert!(record.events.is_empty());
-            assert!(record.scheduling.is_empty());
             assert!(record.provider_report.is_none());
             assert_eq!(backend.executions.load(Ordering::SeqCst), 0);
             let cancellation = record
-                .cancellation
-                .as_ref()
+                .scheduling
+                .last()
                 .expect("automatic stop must retain cancellation evidence");
             assert_eq!(cancellation.cause, SchedulingCause::RunnerStopped);
             assert!(
@@ -359,7 +357,10 @@ async fn automatic_cancellation_evidence_survives_save_failure_and_caller_loss()
                         Err(AgentError::StorageAfterExecution { .. })
                     )),
                     CancellationWriteFailure::Panic => {
-                        assert!(matches!(result, Err(AgentError::Protocol(_))))
+                        assert!(matches!(
+                            result,
+                            Err(AgentError::ExecutionObservation { .. })
+                        ))
                     }
                 }
             }
@@ -371,10 +372,10 @@ async fn automatic_cancellation_evidence_survives_save_failure_and_caller_loss()
             let saved = storage.snapshot();
             let record = &saved.invocations[0];
             assert_eq!(
-                record.cancellation.as_ref().unwrap().cause,
+                record.scheduling.last().unwrap().cause,
                 SchedulingCause::RunnerStopped
             );
-            assert!(record.cancellation.as_ref().unwrap().actor.is_none());
+            assert!(record.scheduling.last().unwrap().actor.is_none());
             assert_eq!(backend.executions.load(Ordering::SeqCst), 0);
             assert!(record.provider_report.is_none());
             assert!(record.result.as_ref().unwrap().is_err());
@@ -385,8 +386,8 @@ async fn automatic_cancellation_evidence_survives_save_failure_and_caller_loss()
             assert_eq!(recovered_backend.executions.load(Ordering::SeqCst), 0);
             assert_eq!(
                 recovered_storage.snapshot().invocations[0]
-                    .cancellation
-                    .as_ref()
+                    .scheduling
+                    .last()
                     .unwrap()
                     .cause,
                 SchedulingCause::RunnerStopped
@@ -435,7 +436,7 @@ async fn automatic_stop_keeps_its_first_cause_when_explicit_close_overtakes_evid
             async move { agent.close(closer).await }
         });
         // The waiting receipt settles only after explicit close has started and
-        // saved its queue cancellation, while the immediate hook still holds.
+        // saved its queue cancellation, while the active hook still holds.
         assert_eq!(
             timeout(Duration::from_secs(2), queued.wait())
                 .await
@@ -456,15 +457,12 @@ async fn automatic_stop_keeps_its_first_cause_when_explicit_close_overtakes_evid
             .unwrap()
             .unwrap();
         let saved = storage.snapshot();
-        let immediate = &saved.invocations[0];
-        assert_eq!(
-            immediate.request.execution_id.as_str(),
-            "first-automatic-stop"
-        );
-        let cancellation = immediate.cancellation.as_ref().unwrap();
+        let active = &saved.invocations[0];
+        assert_eq!(active.request.execution_id.as_str(), "first-automatic-stop");
+        let cancellation = active.scheduling.last().unwrap();
         assert_eq!(cancellation.cause, SchedulingCause::RunnerStopped);
         assert!(cancellation.actor.is_none());
-        assert!(immediate.provider_report.is_none());
+        assert!(active.provider_report.is_none());
         let queued = &saved.invocations[1];
         let transition = queued.scheduling.last().unwrap();
         assert_eq!(transition.cause, SchedulingCause::SessionClosed);

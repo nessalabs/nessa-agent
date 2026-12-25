@@ -164,7 +164,7 @@ impl Agent {
             Resumed::Exhausted => return Err(RecoveryFailure::Exhausted),
             Resumed::NotOwed => return Err(RecoveryFailure::NotOwed),
         };
-        let (result, evidence) = admission.into_parts();
+        let (_, result, evidence) = admission.into_parts();
         let unsaved = match evidence {
             AdmissionEvidence::Acknowledged => None,
             AdmissionEvidence::Failed(failure) => match failure.storage() {

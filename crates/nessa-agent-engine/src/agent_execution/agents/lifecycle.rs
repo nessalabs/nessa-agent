@@ -330,7 +330,7 @@ pub(super) struct SessionLifecycle {
     close: watch::Sender<Option<ActionContext>>,
     stop: watch::Sender<()>,
     changed: watch::Sender<()>,
-    attachment: Arc<AttachmentLease>,
+    pub(super) attachment: Arc<AttachmentLease>,
     manager: Arc<SessionManager>,
     session_id: SessionId,
     audit: Arc<AuditObserver>,
@@ -670,18 +670,6 @@ impl SessionLifecycle {
             WorkStatus::Open
         )
     }
-    /// Stopped by itself with no way back but its owner's close (see
-    /// `Agent::awaits_close`). A stop that may still reopen it — cleanup
-    /// under way, or confirmed with work left to drain, or not yet started
-    /// while the work that will start it is still held — is not, and neither
-    /// is an explicit close or a sealed lifetime, which its owner is already
-    /// ending. A provider-state fence whose cleanup nothing is left to start
-    /// is: a failed turn starts its own once it settles, but a review's
-    /// answer or withdrawal only fences, and leaves the agent for its owner's
-    /// close (`provider_controls_latch_every_uncertain_cleanup_wrapper_until_explicit_recovery`).
-    pub(super) fn awaits_close(&self) -> bool {
-        !self.lifetime_sealed() && Self::needs_close(&self.state.lock().expect("session lifecycle"))
-    }
     fn needs_close(state: &State) -> bool {
         let stop = match &state.work_status {
             WorkStatus::Open => return false,
@@ -833,15 +821,6 @@ impl SessionLifecycle {
             AttachmentState::Attached { .. } if state.provider_ready => AttachmentPhase::Attached,
             AttachmentState::Attached { .. } => AttachmentPhase::Starting,
             AttachmentState::Failed { failure, .. } => AttachmentPhase::Failed(failure.code()),
-        }
-    }
-    pub(super) fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
-        let state = self.state.lock().expect("session lifecycle");
-        match &state.attachment {
-            AttachmentState::Attached { provider, .. } if state.provider_ready => {
-                provider.session.preview_group()
-            }
-            _ => None,
         }
     }
     pub(super) fn supports_turn_cancel(&self) -> bool {
@@ -1358,15 +1337,9 @@ impl SessionLifecycle {
         ));
         self.changed.send_replace(());
     }
-    pub(super) fn accept_work(self: &Arc<Self>) -> Result<WorkPermit, AgentError> {
-        self.accept_active(Purpose::NewTurn)
-    }
     /// Admits one more step of a turn that was already taken.
     pub(super) fn accept_preparation(self: &Arc<Self>) -> Result<WorkPermit, AgentError> {
-        self.accept_active(Purpose::TakenTurn)
-    }
-    fn accept_active(self: &Arc<Self>, purpose: Purpose) -> Result<WorkPermit, AgentError> {
-        let work = self.accept_work_kind(WorkPhase::Active, purpose)?;
+        let work = self.accept_work_kind(WorkPhase::Active, Purpose::TakenTurn)?;
         #[cfg(test)]
         {
             let pause = self.work_admission_pause.lock().unwrap().take();
@@ -1804,9 +1777,6 @@ impl SessionLifecycle {
             entered,
             release,
         });
-    }
-    pub(super) fn attachment_needs_cleanup(&self) -> bool {
-        self.attachment.needs_cleanup()
     }
     pub(super) fn attachment_may_hold_resources(&self) -> bool {
         self.attachment.may_hold_resources()

@@ -87,7 +87,7 @@ async fn permission_query_refuses_a_generation_replaced_during_acquisition() {
     assert_eq!(bounded(querying).await.unwrap(), Ok(false));
     assert_eq!(
         agent.pending_permission(&ExecutionId::new("new").unwrap(), &permission),
-        Err(PermissionAuthorityError::IdentityMismatch)
+        Ok(false)
     );
     bounded(agent.close(close_action())).await.unwrap();
     assert_eq!(

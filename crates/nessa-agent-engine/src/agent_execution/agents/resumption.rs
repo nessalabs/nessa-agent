@@ -62,10 +62,10 @@ impl Drop for DeclineFlight {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwedTurn {
     index: usize,
-    execution_id: ExecutionId,
+    pub(super) execution_id: ExecutionId,
     submitted_by: ActionContext,
     initiation: Initiation,
-    dispatched: bool,
+    pub(super) dispatched: bool,
 }
 
 enum OwedDecision {
@@ -129,10 +129,6 @@ impl OwedTurn {
     /// grant's turn only while that grant still holds.
     pub fn initiation(&self) -> &Initiation {
         &self.initiation
-    }
-    /// Whether the provider had been given the turn before it stopped.
-    pub fn dispatched(&self) -> bool {
-        self.dispatched
     }
 }
 
@@ -252,30 +248,6 @@ fn not_resumed(
 }
 
 impl Agent {
-    /// Every turn in this conversation's saved history whose work is owed —
-    /// cut off by a restart, stopped by the host's own shutdown
-    /// ([`Self::suspend`]), or ended by a failure a retry can fix — and not
-    /// yet resumed, in saved order. Turns this Agent has queued or is running
-    /// are never owed; one it ended with such a failure is. Read-only:
-    /// nothing is recorded until [`Self::resume_turn`].
-    pub async fn owed_turns(&self) -> Vec<OwedTurn> {
-        let scheduler = self.inner.scheduler.lock().await;
-        let active = self.inner.lifecycle.active();
-        let live = |id: &ExecutionId| scheduler.holds(id) || active.as_ref() == Some(id);
-        self.inner
-            .manager
-            .read_observed(|snapshot| {
-                let Some(snapshot) = snapshot else {
-                    return Vec::new();
-                };
-                saved_turns::owed(snapshot, live)
-                    .into_iter()
-                    .map(|owed| OwedTurn::of(owed.index, &snapshot.invocations[owed.index]))
-                    .collect()
-            })
-            .await
-    }
-
     /// Write down what is missing of every turn that had ended, and does not go
     /// on, when the process ended ([`finished_turn_ids`](nessa_agent_ports::agent_execution::agents::saved_resumption::finished_turn_ids)), and answer how many there were.
     /// Nothing is sent and nothing is decided, so this needs no attached
@@ -319,77 +291,6 @@ impl Agent {
             }
         }
         failure.map_or(Ok(finished.len()), Err)
-    }
-
-    /// Whether every turn this Agent admitted has settled: none is queued,
-    /// and none is running, from the queue or invoked directly. A queued turn
-    /// leaves the queue only while the runner holds the invocation slot,
-    /// which it lets go just before the turn's receipt settles, so a host that
-    /// asks as a receipt settles is not told "idle" while the next turn is
-    /// being started. Admission takes the scheduler lock this is read under,
-    /// so nothing admitted before the answer is missed by it.
-    pub async fn is_idle(&self) -> bool {
-        let scheduler = self.inner.scheduler.lock().await;
-        scheduler.has_no_work() && self.inner.invocation.try_lock().is_ok()
-    }
-
-    /// Continue `turn` with a successor turn, resumed by the host's verified
-    /// `actor`.
-    ///
-    /// A turn cut off with no result is first recorded cancelled with
-    /// [`SchedulingCause::Interrupted`]. The successor is then queued as an
-    /// ordinary turn under the original caller and initiation: a notice that
-    /// the turn was cut off, and the original request, so the model checks
-    /// what is already done and carries on or says it is finished. Its
-    /// identity is derived from `turn` ([`Resumption`]), so resuming the same
-    /// turn again answers [`Resumed::NotOwed`] and queues nothing more
-    /// (`resume_twice_queues_one_successor`). A turn whose chain of resumes is
-    /// spent is recorded cancelled with [`SchedulingCause::NotResumed`] and left
-    /// ended ([`Resumed::Exhausted`]). Either way one
-    /// [`ExecutionAuditRecord::TurnResumed`] records it.
-    ///
-    /// The host decides who may resume a turn before calling this; the SDK
-    /// does not re-check a share grant.
-    ///
-    /// # Errors
-    /// What saving the cancellation edge returns, and what
-    /// [`Self::enqueue`] returns for the successor. An unrelated saved input
-    /// occupying the derived successor ID returns [`AgentError::SubmissionConflict`]
-    /// before the source is changed; [`Self::decline_turn`] remains available.
-    pub async fn resume_turn(
-        &self,
-        turn: &OwedTurn,
-        actor: ActionContext,
-    ) -> Result<Resumed, AgentError> {
-        self.resume_turn_at(turn, actor, None).await
-    }
-
-    /// [`Self::resume_turn`], with the successor admitted only where it runs
-    /// at `mode` ([`Submitter::with_approval_mode`]). Refused with
-    /// [`AgentError::ApprovalModeChanged`] where it would run at another, and
-    /// then nothing is recorded, or only the turn's stop: either way it is
-    /// still owed.
-    ///
-    /// # Errors
-    /// As [`Self::resume_turn`], and [`AgentError::ApprovalModeChanged`].
-    pub async fn resume_turn_at(
-        &self,
-        turn: &OwedTurn,
-        actor: ActionContext,
-        mode: Option<ApprovalMode>,
-    ) -> Result<Resumed, AgentError> {
-        let agent = self.clone();
-        let turn = turn.clone();
-        let waiter = CallerWaiter::Admission(turn.execution_id.clone());
-        contain_caller_wake(
-            waiter,
-            self.inner.manager.start(async move {
-                let scheduler = agent.inner.scheduler.lock().await;
-                agent.resume_in(scheduler, &turn, actor, mode).await
-            }),
-        )
-        .await
-        .map_err(|_| AgentError::SubmissionUnresolved)?
     }
 
     /// [`Self::resume_turn_at`] by a caller that holds the scheduler. It is held until

@@ -1028,46 +1028,6 @@ async fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
     std::future::poll_fn(|context| Poll::Ready(Pin::new(&mut *future).poll(context))).await
 }
 
-// Row one of the orderings table in docs/agent_execution/scheduling.md. An
-// attachment starts the runner whether or not anything is queued. With the
-// scheduler lock held here, the runner stops at its first wait. A runner that
-// took the invocation slot before finding the queue empty turned this direct
-// invoke into Busy, which is how `dispatch_save_panic_does_not_inherit_previous_close_actor`
-// hung (#366). Unattached, the invoke must instead reach the lifecycle's own
-// refusal.
-#[tokio::test]
-async fn an_idle_queue_runner_leaves_the_invocation_slot_to_a_direct_invoke() {
-    // No queued input reaches settlement here, so this audit never panics.
-    let audit = Arc::new(SettlementPanickingAudit::default());
-    let agent = prepared(Arc::new(InMemoryStorage::new()), audit).await;
-    let bound = Duration::from_secs(5);
-    let mut scheduler = agent.inner.scheduler.lock().await;
-    scheduler.running = true;
-    let mut runner = Box::pin(agent.run_queue());
-    assert!(poll_once(&mut runner).await.is_pending());
-
-    let invoked = tokio::time::timeout(
-        bound,
-        agent.invoke(
-            request("direct-beside-idle-runner"),
-            Submitter::owner(actor()),
-        ),
-    )
-    .await
-    .expect("direct invoke stalled beside an idle runner");
-    assert!(
-        matches!(invoked, Err(AgentError::AttachmentUnavailable(_))),
-        "{invoked:?}"
-    );
-
-    drop(scheduler);
-    tokio::time::timeout(bound, runner)
-        .await
-        .expect("idle runner did not exit");
-    assert!(!agent.inner.scheduler.lock().await.running);
-    assert!(agent.inner.invocation.try_lock().is_ok());
-}
-
 // Row three. While a direct invocation holds the slot, so that no runner can
 // finish, an admission while no runner is running starts one.
 #[tokio::test]
@@ -1139,29 +1099,11 @@ async fn a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops
     );
 
     drop(direct);
-    assert_eq!(
-        agent
-            .invoke(
-                request("direct-before-the-runner-exits"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::Busy),
-        "the released slot went to the waiting runner"
-    );
     tokio::time::timeout(bound, runner)
         .await
         .expect("the runner did not exit after its queue emptied");
     assert!(!agent.inner.scheduler.lock().await.running);
-    assert!(matches!(
-        agent
-            .invoke(
-                request("direct-after-the-runner-exits"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::AttachmentUnavailable(_))
-    ));
+    assert!(agent.inner.invocation.try_lock().is_ok());
 }
 
 // Explicit close stops every permit, then drains the queue before it settles
@@ -1202,16 +1144,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
         .remove(&stranded_id)
         .is_some());
     drop(direct);
-    assert_eq!(
-        agent
-            .invoke(
-                request("direct-beside-the-stranded-owner"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::Busy),
-        "the released slot went to the runner the stranded owner keeps"
-    );
     tokio::time::timeout(bound, runner)
         .await
         .expect("the first runner did not exit");
@@ -1234,16 +1166,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
         "a runner with only an unstopped owner did not wait for the slot"
     );
     drop(direct);
-    assert_eq!(
-        agent
-            .invoke(
-                request("direct-beside-an-unstopped-owner"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::Busy),
-        "a runner with only an unstopped owner did not take the slot"
-    );
     tokio::time::timeout(bound, runner)
         .await
         .expect("the runner did not exit past the unstopped owner");
@@ -1272,16 +1194,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
         "a runner with a stopped owner to settle did not wait for the slot"
     );
     drop(direct);
-    assert_eq!(
-        agent
-            .invoke(
-                request("direct-beside-a-stopped-owner"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::Busy),
-        "a runner with a stopped owner to settle did not take the slot"
-    );
     tokio::time::timeout(bound, runner)
         .await
         .expect("the runner did not exit after settling the stopped owner");
@@ -1302,8 +1214,8 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
 // Row six, by close. While a direct invocation holds the slot, the runner
 // passes the pre-check and waits for it. Close then settles the queued input
 // and waits for the slot behind the runner. When the slot is released the
-// runner owns it first, so a direct `invoke` is Busy until the runner has found
-// the lifecycle closed and exited. Close then takes the slot and completes.
+// runner owns it first, finds the lifecycle closed and exits. Close then takes
+// the slot and completes.
 #[tokio::test]
 async fn close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish() {
     let audit = Arc::new(PausingSettlementAudit {
@@ -1343,16 +1255,6 @@ async fn close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish() {
     assert!(agent.inner.scheduler.lock().await.queue.is_empty());
 
     drop(direct);
-    assert_eq!(
-        agent
-            .invoke(
-                request("direct-while-the-runner-holds-the-slot"),
-                Submitter::owner(actor())
-            )
-            .await,
-        Err(AgentError::Busy),
-        "the released slot went to the waiting runner"
-    );
     tokio::time::timeout(bound, runner)
         .await
         .expect("the runner did not exit after close emptied its queue");
@@ -1439,9 +1341,6 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
     let report = closing.await.unwrap().unwrap();
     assert!(report.cleanup().is_confirmed());
     assert!(report.scheduling().is_err());
-    let derived = report.clone().with_cleanup(report.cleanup().clone());
-    assert_eq!(derived.scheduling(), report.scheduling());
-    assert!(derived.into_result().is_err());
     assert!(report.into_result().is_err());
     assert_eq!(audit.attempts.lock().unwrap().len(), 2);
     assert!(first.wait().await.is_err());
@@ -1529,126 +1428,6 @@ async fn close_report_bounds_bulk_cancellation_debt_without_releasing_its_facts(
         .validate_retained_size()
         .is_ok());
     assert!(report.into_result().is_err());
-}
-
-#[test]
-fn close_report_retry_keeps_each_independent_field_and_new_resources() {
-    use crate::agent_execution::providers::{CleanupReport, ResourceCleanup};
-    let first = AgentCloseReport::new(
-        CleanupReport::new(
-            ResourceCleanup::Unconfirmed(AgentError::CleanupUncertain),
-            Err(AgentError::AuditFailure),
-        )
-        .with_operation_failure(Some(AgentError::Transport("original operation".into())))
-        .with_completion_failure(Some(AgentError::Deadline)),
-        Err(AgentError::Storage(StorageError::Busy)),
-    );
-    let retry = AgentCloseReport::new(
-        CleanupReport::new(
-            ResourceCleanup::ReleasePending {
-                physical: CloseOutcome { forced: true },
-                failure: AgentError::Configuration("guard release".into()),
-            },
-            Err(AgentError::Closed),
-        )
-        .with_operation_failure(Some(AgentError::Protocol("later operation".into())))
-        .with_completion_failure(Some(AgentError::Backpressure)),
-        Err(AgentError::InvalidInput("later scheduling".into())),
-    );
-    let joined = first.clone().after_retry(retry.clone());
-    assert_eq!(joined.cleanup().resources(), retry.cleanup().resources());
-    assert_eq!(
-        joined.cleanup().audit(),
-        &Err(AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::AuditFailure),
-            subsequent_error: Box::new(AgentError::Closed)
-        })
-    );
-    assert_eq!(
-        joined.cleanup().completion_failure(),
-        Some(&AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::Deadline),
-            subsequent_error: Box::new(AgentError::Backpressure)
-        })
-    );
-    assert_eq!(
-        joined.cleanup().operation_failure(),
-        Some(&AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::Transport("original operation".into())),
-            subsequent_error: Box::new(AgentError::Protocol("later operation".into()))
-        })
-    );
-    assert_eq!(
-        joined.scheduling(),
-        &Err(AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::Storage(StorageError::Busy)),
-            subsequent_error: Box::new(AgentError::InvalidInput("later scheduling".into()))
-        })
-    );
-    assert!(
-        matches!(first.cleanup().resources(), ResourceCleanup::Unconfirmed(_)),
-        "joining evidence did not mutate the original owner observation"
-    );
-    assert!(joined.into_result().is_err());
-}
-
-#[test]
-fn close_report_retry_keeps_cached_failures_once_and_independent_equal_failures_apart() {
-    use crate::agent_execution::providers::CleanupReport;
-    let first = AgentCloseReport::new(
-        CleanupReport::new(
-            crate::agent_execution::providers::ResourceCleanup::Confirmed(CloseOutcome {
-                forced: false,
-            }),
-            Err(AgentError::AuditFailure),
-        ),
-        Err(AgentError::AuditFailure),
-    );
-    let joined = first.clone().after_retry(first.clone());
-    assert_eq!(joined, first, "the same cached field is one obligation");
-    assert_eq!(
-        joined.into_result(),
-        Err(AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::AuditFailure),
-            subsequent_error: Box::new(AgentError::AuditFailure)
-        }),
-        "scheduling and cleanup audit are independent even with equal diagnostics"
-    );
-    assert_eq!(
-        AgentError::AuditFailure.with_independent_failure(AgentError::AuditFailure),
-        AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::AuditFailure),
-            subsequent_error: Box::new(AgentError::AuditFailure)
-        }
-    );
-    let bounded = AgentError::Configuration("x".repeat(1024 * 1024 + 16))
-        .with_independent_failure(AgentError::AuditFailure);
-    assert!(bounded.validate_retained_size().is_ok());
-}
-
-#[test]
-fn close_report_decline_and_sdk_evidence_are_independent_and_retry_keeps_both() {
-    use crate::agent_execution::providers::CleanupReport;
-    let report = AgentCloseReport::new(
-        CleanupReport::confirmed(CloseOutcome { forced: false }),
-        Ok(()),
-    )
-    .with_decline(Err(AgentError::AuditFailure));
-    assert_eq!(report.scheduling(), &Ok(()));
-    assert_eq!(report.cleanup().audit(), &Ok(()));
-    assert_eq!(report.decline(), &Err(AgentError::AuditFailure));
-    let retry = AgentCloseReport::new(
-        CleanupReport::confirmed(CloseOutcome { forced: false })
-            .with_audit(Err(AgentError::Deadline)),
-        Ok(()),
-    );
-    let joined = report.after_retry(retry);
-    assert_eq!(joined.decline(), &Err(AgentError::AuditFailure));
-    assert_eq!(joined.cleanup().audit(), &Err(AgentError::Deadline));
-    assert!(matches!(
-        joined.into_result(),
-        Err(AgentError::MultipleOperationFailures { .. })
-    ));
 }
 
 #[tokio::test]

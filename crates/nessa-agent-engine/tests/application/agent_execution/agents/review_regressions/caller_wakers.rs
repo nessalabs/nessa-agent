@@ -726,7 +726,6 @@ fn triple_fault_attachment_waiter_child() {
 /// Public operations that spawn their owner and await its `JoinHandle`.
 #[derive(Clone, Copy, Debug)]
 enum JoinedOperation {
-    Invoke,
     Enqueue,
     EnqueueSteering,
     Steer,
@@ -739,8 +738,7 @@ enum JoinedOperation {
     CancelPermission,
     AnswerQuestion,
 }
-const JOINED_OPERATIONS: [JoinedOperation; 12] = [
-    JoinedOperation::Invoke,
+const JOINED_OPERATIONS: [JoinedOperation; 11] = [
     JoinedOperation::Enqueue,
     JoinedOperation::EnqueueSteering,
     JoinedOperation::Steer,
@@ -760,14 +758,6 @@ impl JoinedOperation {
         let session = agent.session_manager().id().as_str().to_owned();
         let execution = ExecutionId::new("joined").unwrap();
         match self {
-            Self::Invoke => (
-                Box::pin(async {
-                    let _ = agent
-                        .invoke(input("joined"), Submitter::owner(actor()))
-                        .await;
-                }),
-                "invocation joined".into(),
-            ),
             Self::Enqueue => (
                 Box::pin(async {
                     let _ = agent

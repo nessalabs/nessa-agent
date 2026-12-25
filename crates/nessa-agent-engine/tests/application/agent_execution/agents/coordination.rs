@@ -610,7 +610,7 @@ async fn control_admitted_before_provider_reply_cannot_first_poll_after_unusable
     ] {
         let (agent, _) = agent_with_backend().await;
         let control = agent.accept_control().unwrap();
-        let invocation = agent.inner.lifecycle.accept_work().unwrap();
+        let invocation = agent.inner.lifecycle.accept_preparation().unwrap();
         agent
             .inner
             .lifecycle
@@ -982,10 +982,9 @@ async fn close_after_work_admission_preserves_input_and_closer_before_handoff() 
         let record = &snapshot.invocations[0];
         assert_eq!(record.request, input());
         assert_eq!(record.actor, actor());
-        assert_eq!(record.submission, SubmissionMode::Immediate);
-        assert!(record.scheduling.is_empty());
-        assert_eq!(record.result, Some(Err(AgentError::Closed)));
-        let cancellation = record.cancellation.as_ref().unwrap();
+        assert_eq!(record.submission, SubmissionMode::Queued);
+        let cancellation = record.scheduling.last().unwrap();
+        assert_eq!(cancellation.stage, InvocationStage::Cancelled);
         assert_eq!(cancellation.cause, SchedulingCause::SessionClosed);
         assert_eq!(cancellation.actor, Some(closer.clone()));
         assert!(record.events.is_empty());
@@ -1001,7 +1000,7 @@ async fn close_after_work_admission_preserves_input_and_closer_before_handoff() 
 #[tokio::test]
 async fn observation_deadline_keeps_an_unstarted_execution_failed_fence() {
     let (agent, backend) = agent_with_backend().await;
-    let work = agent.inner.lifecycle.accept_work().unwrap();
+    let work = agent.inner.lifecycle.accept_preparation().unwrap();
     agent
         .inner
         .lifecycle
@@ -1023,7 +1022,7 @@ async fn cleanup_required_settlement_names_an_unstarted_execution_failed_fence()
         SessionCloseRequest::DeadlineExceeded,
     ] {
         let (agent, backend) = agent_with_backend().await;
-        let work = agent.inner.lifecycle.accept_work().unwrap();
+        let work = agent.inner.lifecycle.accept_preparation().unwrap();
         agent
             .inner
             .lifecycle
@@ -1040,7 +1039,7 @@ async fn cleanup_required_settlement_names_an_unstarted_execution_failed_fence()
 async fn automatic_cleanup_after_provider_fence_preserves_concurrent_close() {
     for explicit_first in [false, true] {
         let (agent, backend) = agent_with_backend().await;
-        let work = agent.inner.lifecycle.accept_work().unwrap();
+        let work = agent.inner.lifecycle.accept_preparation().unwrap();
         agent
             .inner
             .lifecycle
@@ -1094,7 +1093,7 @@ async fn automatic_cleanup_after_provider_fence_preserves_concurrent_close() {
 #[tokio::test]
 async fn local_failure_during_automatic_cleanup_requires_explicit_recovery() {
     let agent = agent().await;
-    let work = agent.inner.lifecycle.accept_work().unwrap();
+    let work = agent.inner.lifecycle.accept_preparation().unwrap();
     let attempt = agent.start_shutdown(SessionCloseRequest::ExecutionFailed);
     // The provider cleanup is now known, but a local supervisor reports a
     // failure before its evidence has settled. Resource success cannot clear it.

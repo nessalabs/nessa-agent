@@ -374,12 +374,6 @@ async fn scheduling_fifo_across_clones_and_steering_priority_keep_saved_admissio
         .await
         .unwrap();
     let running = started(&mut calls, "first").await;
-    assert_eq!(
-        agent
-            .invoke(request("busy"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::Busy)
-    );
     let clone = agent.clone();
     let ordinary_one = clone
         .enqueue(request("ordinary-1"), Submitter::owner(actor()))

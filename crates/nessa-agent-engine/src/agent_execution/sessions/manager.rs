@@ -46,7 +46,7 @@ use nessa_agent_ports::{
     runner::checked_load,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fmt,
     future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
@@ -1352,21 +1352,6 @@ impl SessionManager {
     pub(crate) fn attachment(&self) -> Arc<AttachmentLease> {
         self.attachment.clone()
     }
-    pub(crate) async fn begin(
-        &self,
-        request: ExecutionRequest,
-        submitter: Submitter,
-    ) -> Result<usize, AgentError> {
-        self.begin_record(
-            request,
-            submitter,
-            SubmissionMode::Immediate,
-            Vec::new(),
-            NoteIntake::default(),
-            None,
-        )
-        .await
-    }
     /// Saves input and its first scheduling event atomically before admission.
     /// A failed write is reconciled by reading storage. Uncertain persisted input
     /// remains observed so a later save cannot erase it or retry it blindly.
@@ -1576,28 +1561,6 @@ impl SessionManager {
     ) -> T {
         inspect(self.evidence.lock().await.observed())
     }
-    /// Each observed invocation that `pick` keeps, read in saved order under
-    /// the evidence lock with its index and all saved execution identities.
-    pub(crate) async fn pick_invocations<T>(
-        &self,
-        mut pick: impl FnMut(usize, &InvocationRecord, &HashSet<&ExecutionId>) -> Option<T>,
-    ) -> Vec<T> {
-        let evidence = self.evidence.lock().await;
-        let Some(snapshot) = evidence.observed() else {
-            return Vec::new();
-        };
-        let saved: HashSet<&ExecutionId> = snapshot
-            .invocations
-            .iter()
-            .map(|record| &record.request.execution_id)
-            .collect();
-        snapshot
-            .invocations
-            .iter()
-            .enumerate()
-            .filter_map(|(index, record)| pick(index, record, &saved))
-            .collect()
-    }
     /// What became of the message `id`, as the session's state and its last save
     /// tell it. Where the two differ, a restart may read either: it may have been
     /// applied, and it is owed when either one owes it.
@@ -1682,32 +1645,6 @@ impl SessionManager {
                 "permission receipt has no retained review".into(),
             )),
         }
-    }
-
-    /// Retain the local cancellation and its caller before settling the input.
-    /// Failed writes keep observed evidence for the next persistence attempt.
-    pub(crate) async fn record_cancellation(
-        &self,
-        index: usize,
-        cancellation: InvocationCancellationEvent,
-    ) -> Result<(), StorageError> {
-        let mut evidence = self.evidence.lock().await;
-        let record = evidence
-            .observed()
-            .and_then(|snapshot| snapshot.invocations.get(index))
-            .ok_or_else(|| {
-                StorageError::Corrupt("cancellation has no submitted invocation".into())
-            })?;
-        let mut history = super::validation::invocation_history(record)?;
-        history
-            .record_cancellation(cancellation.cancellation()?)
-            .map_err(|error| StorageError::Corrupt(error.to_string()))?;
-        let execution_id = record.request.execution_id.clone();
-        evidence.record(vec![SessionChange::StopDecision {
-            execution_id,
-            event: cancellation,
-        }])?;
-        self.save_observed(&mut evidence).await
     }
     /// Check the bounded session-level reorder budget before changing live order.
     pub(crate) async fn check_queue_reorder_capacity(&self) -> Result<(), StorageError> {

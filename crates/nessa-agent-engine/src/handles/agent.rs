@@ -361,7 +361,7 @@ impl Agent {
         let id = request.execution_id.clone();
         let engine = &self.inner.engine;
         match engine.enqueue_with_notes(request, submitter, notes).await {
-            Ok(admission) => self.queued(id, feed, admission).await,
+            Ok(admission) => self.queued(feed, admission).await,
             Err(error) => Err(errors::send_failure(&error, self.refused(&id).await)),
         }
     }
@@ -398,7 +398,7 @@ impl Agent {
         };
         match given {
             Ok(SteeringDelivery::Queued(admission)) => {
-                self.queued(id, feed, admission).await.map(Steered::Waits)
+                self.queued(feed, admission).await.map(Steered::Waits)
             }
             Ok(SteeringDelivery::Injected { evidence, .. }) => {
                 let turn = self.turn(id.as_str()).await.ok_or(SendError::Unresolved)?;
@@ -519,11 +519,10 @@ impl Agent {
     /// The turn of a message that is in the queue, or that was sent before.
     async fn queued(
         &self,
-        id: ExecutionId,
         feed: Option<Arc<TurnFeed>>,
         admission: QueueAdmission,
     ) -> Result<Turn, SendError> {
-        let (result, evidence) = admission.into_parts();
+        let (id, result, evidence) = admission.into_parts();
         let turn = match feed {
             Some(feed) => self.turn_of(id.clone(), id, feed, result),
             None => self.turn(id.as_str()).await.ok_or(SendError::Unresolved)?,
