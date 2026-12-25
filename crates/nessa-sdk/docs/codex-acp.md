@@ -50,6 +50,9 @@ same code the Claude binding runs on. What differs is behind `AcpProfile`:
   query of a web search). The first input is kept and the turn goes on. An
   approval that states another input is refused, and so is one that states none
   after the input changed, because what would be shown is no longer what runs.
+- **Content Nessa cannot draw is said, not refused.** A picture or any other
+  unknown block in a tool's content becomes the shared "unsupported tool result
+  content" text, as it does for every other agent.
 
 ## Supported native profile
 

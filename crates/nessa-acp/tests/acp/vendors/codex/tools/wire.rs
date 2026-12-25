@@ -89,6 +89,24 @@ fn an_approval_after_changed_progress_needs_the_first_input_stated() {
     assert!(asked(Some(&first)).is_ok());
 }
 
+#[test]
+fn a_picture_codex_made_is_shown_as_unsupported_content() {
+    for item in [
+        json!({"type":"content","content":{"type":"image","mimeType":"image/png","data":"aGk="}}),
+        json!({"type":"audio","data":"..."}),
+    ] {
+        let update = tool_call(
+            &json!({"sessionUpdate":"tool_call_update","toolCallId":"image-1","status":"completed","content":[item]}),
+            &mut ObservedTools::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            update.content().as_deref(),
+            Some(&vec![text(UNSUPPORTED_TOOL_CONTENT)][..])
+        );
+    }
+}
+
 fn permission(tool: Value, meta: Option<Value>) -> Value {
     let mut request = json!({"sessionId": "session-1", "toolCall": tool});
     if let Some(meta) = meta {
@@ -261,8 +279,8 @@ fn diffs_and_links_survive_translation_and_unknown_shapes_do_not_pass_as_empty()
         )
     );
     for frame in [
-        json!({"toolCallId":"file-2","content":[{"type":"audio","data":"..."}]}),
-        json!({"toolCallId":"file-2","content":[{"type":"content","content":{"type":"image","data":"..."}}]}),
+        json!({"toolCallId":"file-2","content":[{"data":"..."}]}),
+        json!({"toolCallId":"file-2","content":[{"type":"content","content":{"data":"..."}}]}),
         json!({"toolCallId":"file-2","content":[{"type":"terminal"}]}),
         json!({"toolCallId":"file-2","content":"not a list"}),
         json!({"toolCallId":"file-2","rawOutput":{"formatted_output":7}}),

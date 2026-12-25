@@ -326,10 +326,10 @@ fn normalize<'a>(
                         content.push(text_content(string(block, "uri")?));
                         rewritten = true;
                     }
-                    _ => return Err(protocol("unsupported nested tool content type")),
+                    _ => content.push(item.clone()),
                 }
             }
-            _ => return Err(protocol("unsupported tool content type")),
+            _ => content.push(item.clone()),
         }
     }
     let mut accumulated = None;
