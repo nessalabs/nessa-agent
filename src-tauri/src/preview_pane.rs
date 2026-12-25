@@ -71,6 +71,7 @@ enum Request {
         title: String,
     },
     PageCame(String),
+    Refused(String),
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
@@ -288,7 +289,14 @@ impl BrowserLoop {
                     }
                 }
                 Request::PageCame(key) => {
-                    self.children.with_view(&key, BrowserChild::page_came);
+                    self.children.with_view(&key, |child| {
+                        child.popups.clear_passkey();
+                        child.page_came();
+                    });
+                }
+                Request::Refused(key) => {
+                    self.children
+                        .with_view(&key, |child| child.popups.tell_refused());
                 }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
                 Request::AgentScript { ticket, raw } => {
@@ -1245,6 +1253,8 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     enforce::navigation_rules(
         builder,
         rules.gate,
+        rules.popups.refusals(),
+        rules.popups.on_refused(),
         rules.popups.notifier(),
         || {},
         move |url| {
@@ -1537,6 +1547,7 @@ impl NativeBrowser for WryBrowser {
             private,
             self.enterprise.clone(),
             Rc::clone(&self.gate),
+            self.commands.clone(),
         );
         if !private {
             let helpers = self.enterprise.helpers();

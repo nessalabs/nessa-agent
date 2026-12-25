@@ -8,6 +8,8 @@ import { fakeSource, settle, testIndex, testStore } from "../../testing"
 import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
 import { ToolSteps } from "./tool-steps"
 import { IconButton } from "../../../ui/icon-button"
+import { BrowserNotices } from "../../../browser/browser-notices"
+import { noTint, stepTint } from "../../../browser/model/page-tint"
 import "../../../browser/browser-view.css"
 
 const sessionId = "b"
@@ -119,7 +121,9 @@ export const TabBar: State = {
           <IconButton icon="back" label="Back" disabled />
           <IconButton icon="forward" label="Forward" disabled />
         </div>
-        <BrowserTabAsks tabId="tab-1" />
+        <BrowserNotices tint={noTint}>
+          <BrowserTabAsks tabId="tab-1" />
+        </BrowserNotices>
       </div>
     </WithStore>
   ),
@@ -158,7 +162,9 @@ export const TabBarAnswerRefused: State = {
           <IconButton icon="back" label="Back" disabled />
           <IconButton icon="forward" label="Forward" disabled />
         </div>
-        <BrowserTabAsks tabId="tab-1" />
+        <BrowserNotices tint={noTint}>
+          <BrowserTabAsks tabId="tab-1" />
+        </BrowserNotices>
       </div>
     </WithStore>
   ),
@@ -170,6 +176,26 @@ export const TabBarAnswerRefused: State = {
     const failure = canvas.querySelector(".workspace-browser-ask-failure")
     check("Says why the answer was refused", (failure?.textContent ?? "").length > 0)
   },
+}
+
+export const BarOnColoredPages: State = {
+  render: () => (
+    <WithStore approvals={[actAsk]}>
+      {["#751a0c", "#ffffff", "#1a73e8", "#0d1117"].map((color) => (
+        <div key={color} className="workspace-browser" style={{ height: 90 }}>
+          <BrowserNotices
+            tint={stepTint(noTint, {
+              kind: "read",
+              url: "https://expenses.test/",
+              color,
+            })}
+          >
+            <BrowserTabAsks tabId="tab-1" />
+          </BrowserNotices>
+        </div>
+      ))}
+    </WithStore>
+  ),
 }
 
 export const FoldedAfterAnswers: State = {

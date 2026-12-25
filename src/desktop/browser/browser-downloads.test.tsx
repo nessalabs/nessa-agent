@@ -74,6 +74,7 @@ it("asks for one site permission in a sentence", () => {
 it("shows a remembered answer as a line", () => {
   const host = render(
     <PermissionMemory
+      site="https://example.com"
       rows={[{ prompt: "camera", answer: "deny" }]}
       onReset={() => undefined}
     />,

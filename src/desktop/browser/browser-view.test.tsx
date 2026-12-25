@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { StrictMode, act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { previewPane } from "../../host/window"
+import { listenBrowserBlocked, previewPane } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
 import { ClockProvider } from "../../clock"
@@ -686,4 +686,73 @@ it("BROWSERTINT-003 paints the toolbar in the page's colour", async () => {
   color = "#ffffff"
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   expect(toolbar()?.dataset.pageInk).toBe("dark")
+})
+
+it("shows one closable notice, and gives the page the room it takes and gives back", async () => {
+  let refused = (_: { key: string; message: string }) => {}
+  vi.mocked(listenBrowserBlocked).mockImplementation(async (handler) => {
+    refused = handler
+    return () => {}
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read"
+      ? {
+          url: "https://a.test/",
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+          passkeyFallback: true,
+        }
+      : null,
+  )
+  const notices = () => host.querySelector(".workspace-browser-notices") as Element
+  const place = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const taken = host.querySelector(".workspace-browser-notice") ? 40 : 0
+      return this.className === "workspace-browser-page"
+        ? new DOMRect(0, 40 + taken, 800, 560 - taken)
+        : new DOMRect(0, 0, 800, 600)
+    })
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => host.querySelector(".workspace-browser-page"),
+  })
+  const placedAt = () => {
+    const last = invoke.mock.calls.filter(([, action]) => action.kind === "place").pop()
+    const action = last?.[1]
+    return action?.kind === "place" ? action.bounds?.top : undefined
+  }
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await act(async () => {
+    show(<BrowserView initialUrl="https://a.test/" active onLocationChange={() => {}} />)
+  })
+  await wait()
+  await wait()
+  expect(notices().textContent).toContain("Passkeys aren't available in this build.")
+  expect(notices().textContent).toContain("Open in your browser")
+  expect(placedAt()).toBe(80)
+
+  const key = invoke.mock.calls[0]?.[0] ?? ""
+  await act(async () => refused({ key: "another", message: "Not here" }))
+  expect(notices().textContent).not.toContain("Not here")
+  await act(async () =>
+    refused({ key, message: "This page tried to open a blocked address." }),
+  )
+  expect(notices().childElementCount).toBe(1)
+  expect(notices().textContent).toBe("This page tried to open a blocked address.")
+
+  await act(async () =>
+    notices().querySelector<HTMLElement>("[aria-label='Dismiss']")?.click(),
+  )
+  await wait()
+  await wait()
+  expect(notices().childElementCount).toBe(0)
+  expect(placedAt()).toBe(40)
+  place.mockRestore()
+  Reflect.deleteProperty(document, "elementFromPoint")
 })

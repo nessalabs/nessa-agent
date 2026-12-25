@@ -1,0 +1,47 @@
+.workspace-browser-notices {
+  flex: none;
+  padding: 0 6px 6px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.workspace-browser-notices:not([data-page-ink]) {
+  padding-top: 6px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}
+.workspace-browser-notices:empty,
+.workspace-browser-notices > :not(:first-child) {
+  display: none;
+}
+.workspace-browser-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(
+    in srgb,
+    var(--browser-address-shade, currentColor) 7%,
+    transparent
+  );
+  font-size: var(--desktop-text-body);
+}
+.workspace-browser-notice > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.workspace-browser-notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-browser-notice-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.workspace-browser-notices > .workspace-browser-ask {
+  margin: 0;
+}

@@ -12,9 +12,10 @@ use wry::{
 
 use nessa_browser_policy::{EnforcementGate, Surface};
 
+use super::enforce::Refusals;
 use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
-use super::{website, Bounds, Browser};
+use super::{website, Bounds, Browser, BrowserCommands, Request};
 
 struct Popup {
     id: u64,
@@ -33,6 +34,8 @@ pub(super) struct Popups {
     enterprise: EnterpriseSession,
     passkey: Rc<Cell<bool>>,
     gate: Rc<RefCell<EnforcementGate>>,
+    refusals: Rc<Refusals>,
+    commands: BrowserCommands,
     helper_hooks: RefCell<Option<(HelperHook, HelperHook)>>,
 }
 
@@ -59,6 +62,7 @@ impl Popups {
         private: bool,
         enterprise: EnterpriseSession,
         gate: Rc<RefCell<EnforcementGate>>,
+        commands: BrowserCommands,
     ) -> Rc<Self> {
         let popups = Rc::new(Self {
             window,
@@ -72,6 +76,8 @@ impl Popups {
             enterprise,
             passkey: Rc::new(Cell::new(false)),
             gate,
+            refusals: Rc::default(),
+            commands,
             helper_hooks: RefCell::new(None),
         });
         popups.place(bounds);
@@ -95,6 +101,21 @@ impl Popups {
                 message,
             },
         );
+    }
+
+    pub(super) fn refusals(&self) -> &Rc<Refusals> {
+        &self.refusals
+    }
+
+    pub(super) fn on_refused(&self) -> impl Fn() + 'static {
+        let (commands, key) = (self.commands.clone(), self.key.clone());
+        move || commands.enqueue(Request::Refused(key.clone()))
+    }
+
+    pub(super) fn tell_refused(&self) {
+        if let Some(message) = self.refusals.take() {
+            self.blocked(message);
+        }
     }
 
     pub(super) fn close_id(&self, id: u64) {
@@ -341,6 +362,8 @@ fn build(
     let builder = super::enforce::navigation_rules(
         builder,
         &popups.gate,
+        popups.refusals(),
+        popups.on_refused(),
         popups.notifier(),
         move || {
             if let Some(popups) = close_owner.upgrade() {

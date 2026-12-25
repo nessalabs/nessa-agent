@@ -92,7 +92,7 @@ hook vocabulary stays in [Browser phase contracts](browser-contracts.md).
   Required scenarios: unreadable-config
 - **BRENT-004**: The Windows negotiate argument is the Kerberos hosts the allowlist covers, and nothing else. A host outside the allowlist is absent. No allowlist produces no argument. The argument does not disable platform passkeys. The macOS checked list is that same host list.
   Required scenarios: kerberos-from-policy
-- **BRENT-005**: macOS without the WebAuthn entitlement, Linux, and any other system use the fallback sentence "Passkeys aren't available in this build. Open in your browser". macOS with the entitlement, and Windows, use the platform authenticator. The default entitlements file does not contain the WebAuthn key. The official file does, and it keeps the default keys.
+- **BRENT-005**: macOS without the WebAuthn entitlement, Linux, and any other system use the fallback sentence "Passkeys aren't available in this build. Open in your browser". macOS with the entitlement, and Windows, use the platform authenticator. The default entitlements file does not contain the WebAuthn key. The official file does, and it keeps the default keys. A page that only offers passkeys while a name is typed (`mediation: "conditional"`) is refused without the sentence, and a build without the authenticator answers no when a page asks whether it has one, so the page offers another way in.
   Required scenarios: passkey-unavailable-fallback
 - **BRENT-006**: When the audit line is not written, a presentation becomes a cancel and an extra-CA trust becomes the system default. A host that does not parse is recorded as `unscoped`. The audit JSON has no passphrase, private key, or PEM armor.
   Required scenarios: audit-downgrade

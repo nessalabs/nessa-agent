@@ -626,7 +626,7 @@ pub(super) fn passkey_fallback_script() -> String {
     );
     script.push_str(&message);
     script.push_str(
-        ";function wrap(name){var original=credentials[name];if(typeof original!==\"function\")return;credentials[name]=function(options){if(!options||!options.publicKey)return original.apply(this,arguments);try{if(window.ipc&&typeof window.ipc.postMessage===\"function\")window.ipc.postMessage(\"passkey\");}catch(error){}return Promise.reject(new DOMException(message,\"NotAllowedError\"));};}wrap(\"get\");wrap(\"create\");})();",
+        ";function wrap(name){var original=credentials[name];if(typeof original!==\"function\")return;credentials[name]=function(options){if(!options||!options.publicKey)return original.apply(this,arguments);if(options.mediation!==\"conditional\")try{if(window.ipc&&typeof window.ipc.postMessage===\"function\")window.ipc.postMessage(\"passkey\");}catch(error){}return Promise.reject(new DOMException(message,\"NotAllowedError\"));};}wrap(\"get\");wrap(\"create\");var kind=window.PublicKeyCredential;if(!kind)return;[\"isConditionalMediationAvailable\",\"isUserVerifyingPlatformAuthenticatorAvailable\"].forEach(function(name){if(typeof kind[name]===\"function\")kind[name]=function(){return Promise.resolve(false);};});})();",
     );
     script
 }
@@ -1039,6 +1039,8 @@ mod tests {
         let script = passkey_fallback_script();
         assert!(script.contains(PASSKEY_FALLBACK_MESSAGE));
         assert!(script.contains("postMessage(\"passkey\")"));
+        assert!(script.contains("mediation!==\"conditional\""));
+        assert!(script.contains("isConditionalMediationAvailable"));
         assert!(!script.contains("eval("));
         assert!(passkey_notice("passkey"));
         assert!(passkey_notice("\"passkey\""));

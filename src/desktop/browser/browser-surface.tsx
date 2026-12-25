@@ -47,6 +47,8 @@ import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
+import { BrowserNotices, NoticeShown } from "./browser-notices"
+import { firstNotice, stepNotice } from "./model/browser-notice"
 import { registerBrowserSurface } from "./browser-session"
 import { usePageSwipe } from "./page-swipe"
 import type { SwipeDirection } from "./model/page-swipe"
@@ -59,7 +61,6 @@ import {
 } from "./live-pages"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
-import { PasskeyFallback } from "./passkey-fallback"
 import { browserPlace, browserViewport, type BrowserPlace } from "./browser-viewport"
 import {
   coverImage,
@@ -202,7 +203,7 @@ export function BrowserSurface({
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
-  const [error, setError] = useState(initialError)
+  const [notice, noticeStep] = useReducer(stepNotice, initialError, firstNotice)
   const [ready, setReady] = useState(false)
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
@@ -256,7 +257,6 @@ export function BrowserSurface({
   useLayoutEffect(() => {
     sheet.current = popupOpen
   }, [popupOpen])
-  const [passkeyNotice, setPasskeyNotice] = useState(false)
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
   const visible = useRef(active)
@@ -545,7 +545,8 @@ export function BrowserSurface({
         if (live && popup.key === owner.current) setPopupOpen(popup.open)
       }),
       listenBrowserBlocked((notice) => {
-        if (live && notice.key === owner.current) setError(notice.message)
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "said", message: notice.message })
       }),
     ]).then((stops) => {
       if (!live) stops.forEach((unlisten) => unlisten())
@@ -597,7 +598,7 @@ export function BrowserSurface({
     )
     keep(
       listenBrowserPasskey((notice) => {
-        if (live && notice.key === owner.current) setPasskeyNotice(true)
+        if (live && notice.key === owner.current) noticeStep({ kind: "passkeyAsked" })
       }),
     )
     return () => {
@@ -625,7 +626,8 @@ export function BrowserSurface({
           () => owner.current === key,
         )
       } catch (cause) {
-        if (owner.current === key) setError(browserFailureMessage(cause))
+        if (owner.current === key)
+          noticeStep({ kind: "said", message: browserFailureMessage(cause) })
         opening.current = false
         return
       }
@@ -633,8 +635,7 @@ export function BrowserSurface({
         if (owner.current !== key) return
         navigation.current++
         closeSwipe()
-        setError("")
-        setPasskeyNotice(false)
+        noticeStep({ kind: "moved" })
         const creating = !native.current
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
@@ -645,7 +646,8 @@ export function BrowserSurface({
               ...(tabId ? { tab: tabId } : {}),
               ...(privateRef.current ? { private: true } : {}),
             })
-        if (owner.current === key && page?.blocked) setError(page.blocked)
+        if (owner.current === key && page?.blocked)
+          noticeStep({ kind: "said", message: page.blocked })
         if (owner.current !== key) {
           await closePage(key)
           return
@@ -709,7 +711,7 @@ export function BrowserSurface({
         const key = owner.current
         if (key) void loadPermissions(key).then(setRemembered)
         if (key) void followZoom(key, observed.url)
-        setError("")
+        noticeStep({ kind: "moved" })
       }
       current.current = observed.url
       setDraft(observed.url)
@@ -749,8 +751,8 @@ export function BrowserSurface({
             generation === navigation.current &&
             owner.current === key
           ) {
-            if (observe(observed)) setPasskeyNotice(false)
-            else if (observed.passkeyFallback) setPasskeyNotice(true)
+            if (!observe(observed) && observed.passkeyFallback)
+              noticeStep({ kind: "passkeyRead" })
           }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
@@ -815,10 +817,8 @@ export function BrowserSurface({
                   ? previous
                   : observed,
               )
-              if (observe(observed)) {
-                setPasskeyNotice(false)
-                ticksUntilPicture = settleTicks
-              } else if (observed.passkeyFallback) setPasskeyNotice(true)
+              if (observe(observed)) ticksUntilPicture = settleTicks
+              else if (observed.passkeyFallback) noticeStep({ kind: "passkeyRead" })
             }
           }
         } catch (cause) {
@@ -853,7 +853,8 @@ export function BrowserSurface({
     if (!key) return
     void previewPane(key, { kind }).catch((cause) => {
       if (owner.current !== key) return
-      if (kind === "openInBrowser") setError(browserFailureMessage(cause))
+      if (kind === "openInBrowser")
+        noticeStep({ kind: "said", message: browserFailureMessage(cause) })
       else fail(key, cause)
     })
   }
@@ -1061,41 +1062,47 @@ export function BrowserSurface({
           }}
         />
       ) : null}
-      {permission && permission.key === owner.current ? (
-        <PermissionPrompt
-          origin={permission.origin}
-          prompt={permission.prompt}
-          onAllow={() => {
+      <BrowserNotices tint={tint}>
+        {permission && permission.key === owner.current ? (
+          <PermissionPrompt
+            origin={permission.origin}
+            prompt={permission.prompt}
+            onAllow={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "allow").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+            onDeny={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "deny").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+          />
+        ) : null}
+        {pageAsk}
+        <NoticeShown
+          notice={notice.shown}
+          onOpenInBrowser={() => command("openInBrowser")}
+          onClose={() => noticeStep({ kind: "closed" })}
+        />
+        <PermissionMemory
+          site={originOf(draft)}
+          rows={remembered}
+          onReset={() => {
             const key = owner.current
-            const request = permission.request
-            setPermission(null)
             if (!key) return
-            void answerPermission(key, request, "allow").then(() =>
-              refreshPermissions(key),
-            )
-          }}
-          onDeny={() => {
-            const key = owner.current
-            const request = permission.request
-            setPermission(null)
-            if (!key) return
-            void answerPermission(key, request, "deny").then(() =>
-              refreshPermissions(key),
-            )
+            void resetPermissions(key).then(() => refreshPermissions(key))
           }}
         />
-      ) : null}
-      <PermissionMemory
-        rows={remembered}
-        onReset={() => {
-          const key = owner.current
-          if (!key) return
-          void resetPermissions(key).then(() => refreshPermissions(key))
-        }}
-      />
-      {passkeyNotice ? <PasskeyFallback onOpen={() => command("openInBrowser")} /> : null}
-      {pageAsk}
-      {error && <p role="alert">{error}</p>}
+      </BrowserNotices>
       <div
         ref={slot}
         className="workspace-browser-page"
