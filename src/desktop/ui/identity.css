@@ -1,8 +1,3 @@
-/*
- * The window's name at a sidebar's foot (`identity.tsx`): "nessa Studio",
- * and in Settings "‹ nessa Studio" in the same place.
- */
-
 .desktop-identity {
   display: flex;
   min-width: 200px;
