@@ -1,5 +1,6 @@
 use super::*;
 use crate::conversation::domain::ChannelId;
+use crate::product::MOST_CALLS_WAITING;
 use crate::product::following::Records;
 use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsGet, RecordsGetError};
@@ -333,6 +334,35 @@ async fn spec_follow_043_a_call_under_way_holds_up_no_follow_and_calls_keep_thei
 }
 
 #[tokio::test]
+async fn spec_manage_008_it_is_answered_while_a_slow_call_runs_and_the_queue_is_full() {
+    let gateway = with_an_app_that(PluginRight::RecordsRead).await;
+    let gate = Arc::new(Semaphore::new(0));
+    let state = gateway
+        .started_unchecked()
+        .with_areas(Routes::new().on::<RecordsGet, _>(&Arc::new(Slow(gate.clone()))));
+    let mut page = Page::open(&gateway, state).await;
+    page.send("slow", "records.get", json!({ "key": "a" }));
+    let alive = page.ask("alive", "connection.get", json!({})).await;
+    assert_eq!(alive["ok"], true, "{alive}");
+    for call in 0..MOST_CALLS_WAITING {
+        page.send(&format!("w{call}"), "records.get", json!({ "key": "a" }));
+    }
+    let over = page.ask("over", "records.get", json!({ "key": "a" })).await;
+    assert_eq!(code(&over), "busy", "{over}");
+    assert_eq!(over["error"]["applied"], "no", "{over}");
+    let still = page.ask("still", "connection.get", json!({})).await;
+    assert_eq!(still["ok"], true, "{still}");
+    let wrong = page.ask("wrong", "connection.get", json!({ "a": 1 })).await;
+    assert_eq!(code(&wrong), "invalid_request", "{wrong}");
+    gate.add_permits(1);
+    assert_eq!(text(page.next().await)["id"], "slow");
+    for call in 0..MOST_CALLS_WAITING {
+        assert_eq!(text(page.next().await)["id"], format!("w{call}"));
+    }
+    assert!(denials(&gateway.journal.settled(0).await).is_empty());
+}
+
+#[tokio::test]
 async fn spec_follow_043_a_blocked_plugin_ends_while_a_call_is_under_way() {
     let gateway = with_an_app_that(PluginRight::RecordsRead).await;
     let gate = Arc::new(Semaphore::new(0));
@@ -368,7 +398,7 @@ async fn spec_follow_044_a_plugin_follows_the_tasks_of_its_own_project_and_no_ot
     page.send(
         "c1",
         "issues.create",
-        json!({ "projectId": board.own, "title": "made by the plugin" }),
+        json!({ "requestId": "made", "projectId": board.own, "title": "made by the plugin" }),
     );
     for _ in 0..8 {
         let frame = text(page.next().await);
@@ -508,6 +538,7 @@ async fn issue_made(board: &Board, title: &str) {
     );
     for project in [&board.own, &board.another] {
         let issue = CreateIssue {
+            named: None,
             project: ProjectId::new(project).unwrap(),
             title: Title::new(title).unwrap(),
             description: Description::default(),

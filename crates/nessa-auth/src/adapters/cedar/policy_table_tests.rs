@@ -843,6 +843,26 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             call(app_call(CREATES_ISSUE, Reach::Own, rights, &["startLead"])),
         ));
     }
+    for reach in [Reach::Own, Reach::Everywhere] {
+        let naming = |chats: PluginRight| {
+            call(app_call(
+                CREATES_ISSUE,
+                reach,
+                &[PluginRight::IssuesChangeEverywhere, chats],
+                &["namedChat"],
+            ))
+        };
+        for chats in [
+            PluginRight::SessionsChange,
+            PluginRight::SessionsChangeEverywhere,
+        ] {
+            rows.push(allow("app-names-a-chat-it-may-send-to", naming(chats)));
+        }
+        rows.push(deny(
+            "app-names-a-chat-it-may-send-to",
+            naming(PluginRight::SessionsReadEverywhere),
+        ));
+    }
 }
 
 fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {

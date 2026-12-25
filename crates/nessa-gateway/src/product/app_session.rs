@@ -27,12 +27,14 @@ use super::state::ProductRouteState;
 use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 
 mod following;
+mod missing;
 mod serving;
 mod way_in;
 
 pub(super) use self::following::AppAsk;
 pub(super) use self::serving::serve;
 pub(super) use self::way_in::AppCall;
+pub(crate) use serving::MOST_CALLS_WAITING;
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
@@ -146,6 +148,15 @@ async fn app_admitted(
     still_admitted(apps, session.binding().app()).await
 }
 
+fn lead_asks(params: &Value, chat: &str) -> Option<AppCallAsk> {
+    let named = |field: &str| params.get(field).is_some_and(|value| !value.is_null());
+    if named("startLead") {
+        Some(AppCallAsk::StartLead)
+    } else {
+        named(chat).then_some(AppCallAsk::NamedChat)
+    }
+}
+
 fn always_asks(method: &str) -> &'static [AppCallAsk] {
     match method {
         "voice.startCall" => &[AppCallAsk::StartCall],
@@ -223,6 +234,9 @@ async fn offered(
     let mut methods = Vec::new();
     for method in ProductMethod::ALL {
         let Some(right) = method.right() else {
+            if method.every_caller() {
+                methods.push(method.as_str().to_owned());
+            }
             continue;
         };
         if areas.waits(method.as_str()) {
@@ -346,6 +360,9 @@ fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
         "sessions.fork" => frame.params.get("sourceSessionId"),
         "projects.listRules" => frame.params.get("projectId"),
+        "issues.create" => frame.params.get("projectId"),
+        "issues.listChildren" => frame.params.get("parentIssueId"),
+        method if method.starts_with("issues.") => frame.params.get("issueId"),
         "workflows.save" | "workflows.delete" => frame.params.get("workflowId"),
         "workflowRuns.start"
         | "workflowRuns.answer"
@@ -578,12 +595,16 @@ fn asked(
                 Some(own) => reach_of(named.or(Some(own))),
                 None => AppRightReach::Everywhere,
             };
-            if frame.method == "issues.create" && frame.params.get("startLead").is_some() {
-                asked.asks.push(AppCallAsk::StartLead);
+            if frame.method == "issues.create" {
+                asked.asks.extend(lead_asks(&frame.params, "leadSessionId"));
             }
             if frame.method == "artifacts.create" && asked.reach == AppRightReach::Everywhere {
                 asked.asks.push(AppCallAsk::StartChat);
             }
+        }
+        "issues.setLead" => asked.asks.extend(lead_asks(&frame.params, "sessionId")),
+        "issues.setHelper" if frame.params.get("helping") != Some(&Value::Bool(false)) => {
+            asked.asks.push(AppCallAsk::NamedChat);
         }
         "projects.create" => {
             if frame.params.get("approvalMode").and_then(Value::as_str)

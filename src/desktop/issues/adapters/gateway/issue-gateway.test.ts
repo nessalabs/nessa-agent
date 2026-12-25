@@ -82,7 +82,7 @@ describe("the issue port on a gateway client", () => {
       },
       {
         method: "issues.create",
-        params: { projectId: "default", title: "T" },
+        params: { requestId: "request-1", projectId: "default", title: "T" },
       },
       {
         method: "issues.setSource",

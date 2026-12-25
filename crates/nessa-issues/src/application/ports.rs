@@ -1,6 +1,6 @@
 use crate::domain::{
-    Actor, AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber,
-    ProjectId, Role, Status, ThreadId,
+    Actor, AskedFor, AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId,
+    IssueNumber, ProjectId, Role, Status, ThreadId,
 };
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::{future::Future, pin::Pin};
@@ -20,6 +20,7 @@ pub enum CommitRefusal {
     ParentCycle,
     ParentTooDeep,
     ParentOtherProject,
+    Reused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -81,6 +82,7 @@ pub struct NewIssue {
     pub issue: Issue,
     pub opened: Entry,
     pub only_if: Opening,
+    pub asked: Option<AskedFor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +98,13 @@ pub enum Opening {
 
 pub trait IssueStore: Send + Sync {
     fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
+
+    fn made_before(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        asked: AskedFor,
+    ) -> IssueFuture<'_, Option<Result<Issue, CommitRefusal>>>;
 
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>>;
 
@@ -181,7 +190,8 @@ pub trait IssueStore: Send + Sync {
         owner: Owner,
         entry: Entry,
         by: Appender,
-    ) -> IssueFuture<'_, Result<(), CommitRefusal>>;
+        asked: Option<AskedFor>,
+    ) -> IssueFuture<'_, Result<Entry, CommitRefusal>>;
 
     fn lead_assignment_open(
         &self,

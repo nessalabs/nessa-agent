@@ -41,10 +41,12 @@ test("[GROUPS-001|test|every-method-once] only signing in and following are inte
   assert.equal(groups.sessions.listFollowers, "sessions.listFollowers")
 })
 
-test("a plugin's calls are the methods that name a right", () => {
+test("a plugin's calls are the methods that name a right, and every caller's", () => {
   const { groups, plugins, pluginFollows } = groupsOf()
   const open = Object.keys(manifest.methods).filter(
-    (method) => manifest.methods[method].right !== undefined,
+    (method) =>
+      manifest.methods[method].right !== undefined ||
+      manifest.methods[method].everyCaller,
   )
   assert.ok(open.length > 0)
   assert.deepEqual([...callsOf(plugins), ...callsOf(pluginFollows)].sort(), open.sort())

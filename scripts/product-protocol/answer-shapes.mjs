@@ -68,6 +68,7 @@ export const namedByClient = [
   "McpServersInvalidDetails",
   "McpServersRevisionConflictDetails",
   "McpServersStorageUnavailableDetails",
+  "NotAllowedDetails",
   "PageFirst",
   "InvitesCreateParams",
   "PublishingPausedDetails",

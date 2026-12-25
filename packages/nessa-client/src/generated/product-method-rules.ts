@@ -3058,8 +3058,8 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   },
   "issues.create": {
     changes: true,
-    repeat: "once",
-    requestId: false,
+    repeat: "remembered",
+    requestId: true,
     errors: [
       "issue_not_found",
       "issue_parent_too_deep",
@@ -3154,8 +3154,8 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   },
   "issues.addComment": {
     changes: true,
-    repeat: "once",
-    requestId: false,
+    repeat: "remembered",
+    requestId: true,
     errors: ["issue_not_found"],
   },
   "issues.setExternalLink": {

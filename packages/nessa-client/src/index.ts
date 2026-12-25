@@ -28,6 +28,7 @@ export {
   type PageTheme,
 } from "./protocol/page-messages.js"
 export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
+export { notAllowedDetails } from "./application/not-allowed.js"
 export {
   cloudLimitOf,
   publishingPausedForEveryone,

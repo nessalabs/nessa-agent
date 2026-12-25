@@ -3375,7 +3375,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   who asks: a person's connection or one with a plugin's key.
 - `crates/nessa-gateway/src/product/app_session/`: a connection with a plugin's key.
   `serving.rs` runs its calls one at a time beside its follows, `following.rs` asks its
-  rights for them, and `socket/app_writer.rs` writes both.
+  rights for them, and `socket/app_writer.rs` writes both. `missing.rs` works out which
+  right a refused call lacks.
+- `crates/nessa-issues/src/domain/asked.rs`: the ids that a request gives to an issue or
+  a comment, so that a repeat finds it. Rules:
+  [managed-work.md](../design/features/gateway/managed-work.md).
 - `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
   `connection-follows.ts` keeps all of a connection's follows for it. `gateway-follows.ts`
   builds both for a program and for a plugin's page.

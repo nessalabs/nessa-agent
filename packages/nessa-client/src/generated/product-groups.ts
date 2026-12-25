@@ -502,9 +502,10 @@ export const productGroups = {
   },
 } as const
 
-/** The calls a plugin may make: the methods that name a right. */
+/** The calls a plugin may make: the methods that name a right, or that are every caller's. */
 export const pluginGroups = {
   connection: {
+    get: "connection.get",
     getGatewayHealth: "gateway.getHealth",
     getGatewayReach: "gateway.getReach",
     getGatewayActivity: "gateway.getActivity",
@@ -519,9 +520,15 @@ export const pluginGroups = {
     stopTurn: "turns.stop",
     getReceipt: "sessions.getReceipt",
     getNote: "sessions.getNote",
+    archive: "sessions.archive",
+    unarchive: "sessions.unarchive",
+    rename: "sessions.rename",
     beginAttachmentUpload: "attachments.beginUpload",
     writeAttachmentUpload: "attachments.writeUpload",
     getEarlier: "sessions.getEarlier",
+    getTranscript: "sessions.getTranscript",
+    searchTranscript: "sessions.searchTranscript",
+    getActiveTurn: "sessions.getActiveTurn",
     fork: "sessions.fork",
     listChanges: "changes.list",
     readChangeFile: "changes.readFile",
@@ -608,7 +615,19 @@ export const pluginGroups = {
     stopComputeJob: "computeJobs.stop",
   },
   voice: { getStatus: "voice.getStatus", startCall: "voice.startCall" },
-  issues: { create: "issues.create", list: "issues.list", get: "issues.get" },
+  issues: {
+    create: "issues.create",
+    list: "issues.list",
+    get: "issues.get",
+    getText: "issues.getText",
+    update: "issues.update",
+    setStatus: "issues.setStatus",
+    setLead: "issues.setLead",
+    setHelper: "issues.setHelper",
+    addComment: "issues.addComment",
+    setExternalLink: "issues.setExternalLink",
+    listChildren: "issues.listChildren",
+  },
   sharing: {
     setShare: "shares.set",
     revokeShare: "shares.revoke",
