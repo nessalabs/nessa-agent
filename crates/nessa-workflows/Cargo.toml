@@ -1,0 +1,19 @@
+[package]
+name = "nessa-workflows"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Workflows: saved steps and links, and runs of them that go on after a restart, behind the ports of an engine, a store, scripts and agents"
+
+[dependencies]
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-workflows-core = { path = "../nessa-workflows-core" }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+
+[lints]
+workspace = true

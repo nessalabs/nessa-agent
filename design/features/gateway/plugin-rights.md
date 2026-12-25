@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `voice`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `voice`, `usage`, `agents`, `projects`, `workflows` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. `workflows` is the person's workflows and their runs. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -145,6 +145,11 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
   says on them, and for how long, is between it and the provider, and the server
   does not count or limit them. Saving or forgetting the key has no right, and neither has the
   Decisions call and what goes with it, since that answers for the person.
+- `workflows` is everywhere only. A run asks agents on the person's plan and goes on
+  after the plugin is gone, so what a plugin starts is the person's from the start.
+  Changing includes answering a run's question for the person, which is a step of a
+  workflow they made, not a review of an agent's action
+  ([rules](workflows.md)).
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -286,6 +291,8 @@ authorizes by, so it is never handed to that one.
   Required scenarios: plugin-starts-call, call-needs-the-chat, no-decisions-call
 - **APPRIGHT-019**: A plugin with `compute.read.everywhere` sees which accounts are connected, what they offer, the price list, and what runs, and rents nothing. One with `compute.change.everywhere` also rents a group with a time limit, works on it and gives it back, each recorded with the plugin's principal, and a refused change is journaled with the provider and group it named. No right connects or lets go an account. An agent in a chat made for the plugin may read a machine with the reading right and use one with the changing right; a chat of no plugin, or of one whose right was turned off, may do neither.
   Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats
+- **APPRIGHT-020**: A plugin with `workflows.read.everywhere` sees its person's workflows and runs and changes none. One with `workflows.change.everywhere` also saves, deletes, starts, answers, stops and tries again, each recorded with the plugin's principal. No other right gives either, and no plugin reaches another person's.
+  Required scenarios: plugin-runs-a-workflow, read-changes-nothing, change-is-critical
 
 ## Verification
 
@@ -395,3 +402,9 @@ authorizes by, so it is never handed to that one.
   (no-key-method-open), and eval story
   `verification/eval/desktop/stories/app-right-machines.ts` over a running gateway
   (plugin-rents-and-its-agent-works-there).
+- APPRIGHT-020: every row of `spec_appright_002_*` in
+  `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`;
+  `crates/nessa-gateway-work/tests/workflows.rs` (read-changes-nothing);
+  `setup-sheet.test.ts` (change-is-critical); and eval story
+  `verification/eval/desktop/stories/workflow-runs.ts` over a running gateway
+  (plugin-runs-a-workflow).

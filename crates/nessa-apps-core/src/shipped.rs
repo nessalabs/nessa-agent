@@ -27,6 +27,13 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
         name: "Side chat",
         description: "Ask on the side. Opens a chat beside yours that knows what was said, and leaves yours as it was.",
     },
+    ShippedVersion {
+        app: "workflows",
+        digest: "1591333593a750ffeb601c522346cc1760b54df0f37c8622b85136c0f763bebb",
+        name: "Workflows",
+        description:
+            "Put steps in order and watch them run: agents, scripts, checks, and questions for you.",
+    },
 ];
 
 pub const MAX_SHIPPED_VERSIONS: usize = 8;

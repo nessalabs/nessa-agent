@@ -2131,7 +2131,7 @@ mod catalogue {
     }
 
     fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
-        ["experiments", "side-chat", "student-workspace"]
+        ["experiments", "side-chat", "student-workspace", "workflows"]
             .iter()
             .map(|app| ((*app).to_owned(), "nessa".to_owned()))
             .chain(
@@ -2253,6 +2253,7 @@ mod catalogue {
                 .to_string()
         };
         let (workspace, experiments, side_chat) = (shipped(0), shipped(1), shipped(2));
+        let workflows = shipped(3);
         assert_eq!(
             entries
                 .iter()
@@ -2266,12 +2267,13 @@ mod catalogue {
                 (SHIPPED[1].name, experiments.as_str(), "nessa"),
                 (SHIPPED[2].name, side_chat.as_str(), "nessa"),
                 (SHIPPED[0].name, workspace.as_str(), "nessa"),
+                (SHIPPED[3].name, workflows.as_str(), "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
         );
-        assert!(entries[3].get("description").is_none());
-        assert_eq!(entries[3]["digest"], json!(digest));
+        assert!(entries[4].get("description").is_none());
+        assert_eq!(entries[4]["digest"], json!(digest));
         let read = payload(
             call(
                 &state,

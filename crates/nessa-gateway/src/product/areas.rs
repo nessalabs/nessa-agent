@@ -298,6 +298,17 @@ answered_by_areas! {
     RecordsGet
     RecordsSet
     RecordsDelete
+    WorkflowsList
+    WorkflowsGet
+    WorkflowsSave
+    WorkflowsDelete
+    WorkflowRunsList
+    WorkflowRunsGet
+    WorkflowRunsGetStep
+    WorkflowRunsStart
+    WorkflowRunsAnswer
+    WorkflowRunsStop
+    WorkflowRunsRetry
     ArtifactsCreate
     McpAppsCallTool
     McpAppsGetResource

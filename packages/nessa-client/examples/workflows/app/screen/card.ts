@@ -1,0 +1,259 @@
+import type { WorkflowStep } from "@nessa/client"
+
+import type { Desk } from "../desk"
+import { START, stepOf, withStep, withoutStep } from "../model/form"
+import { askingStep, givenTo, seenStep } from "../model/run"
+import { failureWords, gaveRows, gaveWords, label, runWords } from "../model/words"
+import { button, icon, iconButton, make } from "./make"
+
+export interface CardParts {
+  readonly desk: Desk
+  readonly close: () => void
+  readonly input: Map<string, string>
+  readonly dropped: () => void
+}
+
+const isListed = (seen: ReturnType<typeof seenStep>) =>
+  seen?.sessionId !== undefined &&
+  (seen.standing === "now" || seen.standing === "failed") &&
+  seen.reason !== "session_deleted"
+
+const asks = {
+  agent: "Say what it should do, in your own words",
+  ask: "What do you want to be asked?",
+} as const
+
+function gaveNode(json: string | undefined): HTMLElement {
+  const rows = gaveRows(json)
+  if (!rows) return make("blockquote", {}, gaveWords(json))
+  const lines = rows.map(([name, value]) =>
+    make("div", {}, make("dt", {}, name), make("dd", {}, value)),
+  )
+  return make("dl", {}, ...lines)
+}
+
+function whenWords(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+}
+
+function field(
+  desk: Desk,
+  step: WorkflowStep,
+  part: "name" | "text",
+  {
+    multiline,
+    hint,
+    title,
+  }: {
+    readonly multiline: boolean
+    readonly hint: string
+    readonly title: (text: string) => void
+  },
+): HTMLElement {
+  const made = multiline ? make("textarea", { rows: 3 }) : make("input", { type: "text" })
+  made.value = step[part] ?? ""
+  made.placeholder = hint
+  made.maxLength = part === "name" ? 80 : 4000
+  made.setAttribute("aria-label", part === "name" ? "Name" : hint)
+  made.addEventListener("input", () => {
+    const { opened } = desk.state()
+    if (!opened) return
+    const text = part === "name" ? made.value.trim() || "Step" : made.value
+    desk.edit(
+      withStep(opened.form, step.stepId, { [part]: text }),
+      `${step.stepId} ${part}`,
+    )
+    title(text)
+  })
+  made.addEventListener("blur", () => desk.endEdit())
+  return made
+}
+
+function twice(text: string, sure: string, act: () => void): HTMLButtonElement {
+  let ready = false
+  const made = button(text, () => {
+    if (ready) return act()
+    ready = true
+    made.textContent = sure
+  })
+  made.addEventListener("blur", () => {
+    ready = false
+    made.textContent = text
+  })
+  return made
+}
+
+export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): void {
+  const { desk } = parts
+  const { opened, watched, mode, runs } = desk.state()
+  const form = mode === "watch" && watched ? watched.form : opened?.form
+  const step = form && stepOf(form, stepId)
+  if (!opened || !step) return parts.close()
+  const run = mode === "watch" ? watched?.run : undefined
+  const seen = seenStep(run, stepId)
+  const asksThis = mode === "watch" && step.kind === "ask" ? step.text?.trim() : ""
+  const heading = make("h2", { textContent: asksThis || label(step) })
+  const put: Node[] = [
+    make(
+      "div",
+      { className: "head" },
+      make("span", { className: `picture ${step.kind}` }, icon(step.kind)),
+      heading,
+      iconButton("close", "Close", parts.close),
+    ),
+  ]
+  const says = (text: string) => put.push(make("p", {}, text))
+  const actions = (...made: readonly HTMLElement[]) =>
+    put.push(make("div", { className: "actions" }, ...made))
+
+  if (step.kind === "start") {
+    if (mode === "build") {
+      const name = make("input", {
+        value: opened.form.name,
+        maxLength: 80,
+        label: "Name of this workflow",
+      })
+      name.addEventListener("input", () => {
+        const now = desk.state().opened
+        if (now)
+          desk.edit(
+            { ...now.form, name: name.value.trim() || "Workflow" },
+            "workflow name",
+          )
+      })
+      name.addEventListener("blur", () => desk.endEdit())
+      says("It begins when you press Run. This is the workflow's name:")
+      put.push(name)
+      actions(
+        twice("Delete this workflow", "Press again to delete it", () => {
+          parts.close()
+          void desk.remove()
+        }),
+      )
+    } else {
+      const input = make("textarea", {
+        rows: 2,
+        value: parts.input.get(opened.workflowId) ?? "",
+        placeholder: "Leave it empty, or write what this run is about",
+        label: "What the next run starts with",
+        maxLength: 4000,
+      })
+      input.addEventListener("input", () => {
+        parts.input.set(opened.workflowId, input.value)
+      })
+      if (seen?.gave !== undefined && seen.gave !== "null") put.push(gaveNode(seen.gave))
+      says("What should the next run start with?")
+      put.push(input)
+      if (runs.length > 0) {
+        says("Earlier runs")
+        const list = make("div", { className: "options" })
+        for (const each of runs.slice(0, 6)) {
+          const pressed = each.runId === run?.runId
+          const made = button("", () => void desk.lookAt(each.runId), "")
+          made.setAttribute("aria-pressed", String(pressed))
+          made.append(
+            make("span", {}, whenWords(each.startedAtMs)),
+            make("span", {}, runWords(each)),
+          )
+          list.append(made)
+        }
+        put.push(list)
+      }
+    }
+    card.replaceChildren(...put)
+    return
+  }
+
+  if (mode === "build") {
+    const title = (text: string) => {
+      heading.textContent = text
+    }
+    put.push(field(desk, step, "name", { multiline: false, hint: "Name", title }))
+    if (step.kind === "agent" || step.kind === "ask")
+      put.push(
+        field(desk, step, "text", {
+          multiline: true,
+          hint: asks[step.kind],
+          title: () => undefined,
+        }),
+      )
+    if (step.kind === "script")
+      says("What it does is written in the script. Open it with Script.")
+    if (step.kind === "stop") says("This way ends here, on purpose.")
+    if (stepId !== START)
+      actions(
+        button("Remove this step", () => {
+          const now = desk.state().opened
+          if (now) desk.edit(withoutStep(now.form, stepId))
+          parts.dropped()
+        }),
+      )
+    card.replaceChildren(...put)
+    return
+  }
+
+  if (askingStep(run) !== undefined && seen?.standing === "asking") {
+    if (!asksThis) says("It stopped here so you can choose which way it goes.")
+    for (const each of givenTo(form, run, stepId)) put.push(gaveNode(each.gave))
+    const answer = (yes: boolean) => () => {
+      parts.close()
+      void desk.answer(stepId, yes)
+    }
+    actions(button("No", answer(false)), button("Yes", answer(true), "btn go"))
+    card.replaceChildren(...put)
+    return
+  }
+
+  switch (seen?.standing) {
+    case "done": {
+      if (step.kind === "ask") says(`You said ${seen.way ?? "yes"}.`)
+      else if (step.kind === "if")
+        says(`It checked, and went the “${seen.way ?? "yes"}” way.`)
+      else if (step.kind === "stop") says("It ended here.")
+      else {
+        const gave = gaveNode(seen.gave)
+        put.push(gave)
+        if (run && gave.textContent?.endsWith("…")) {
+          const more = button("Show all of it", () => {
+            void desk.whole(run.runId, stepId).then((json) => {
+              if (json === undefined) return
+              gave.replaceWith(gaveNode(json))
+              more.remove()
+            })
+          })
+          actions(more)
+        }
+      }
+      break
+    }
+    case "now":
+      says("Working on it now.")
+      break
+    case "failed":
+      put.push(make("p", { className: "bad" }, failureWords(seen)))
+      if (seen.reason && step.kind !== "agent")
+        put.push(make("blockquote", {}, seen.reason))
+      break
+    case "cut_off":
+      says("It was stopped before it finished.")
+      break
+    case "passed_by":
+      says("It wasn't needed this time.")
+      break
+    default:
+      says(
+        run === undefined
+          ? "Press Run to see it work."
+          : step.kind === "ask"
+            ? "It will stop here and ask you."
+            : "Its turn hasn't come yet.",
+      )
+  }
+  if (step.kind === "agent" && step.text && seen?.standing !== "failed") says(step.text)
+  if (step.kind === "agent" && isListed(seen)) says("Its chat is in your list of chats.")
+  card.replaceChildren(...put)
+}

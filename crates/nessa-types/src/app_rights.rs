@@ -30,6 +30,8 @@ pub enum AppRightGroup {
     Projects,
     /// `compute`
     Compute,
+    /// `workflows`
+    Workflows,
 }
 
 impl AppRightGroup {
@@ -49,6 +51,7 @@ impl AppRightGroup {
             Self::Agents => "agents",
             Self::Projects => "projects",
             Self::Compute => "compute",
+            Self::Workflows => "workflows",
         }
     }
 }
@@ -180,13 +183,17 @@ pub enum PluginRight {
     ComputeReadEverywhere,
     /// `compute.change.everywhere`
     ComputeChangeEverywhere,
+    /// `workflows.read.everywhere`
+    WorkflowsReadEverywhere,
+    /// `workflows.change.everywhere`
+    WorkflowsChangeEverywhere,
     /// `everything`
     Everything,
 }
 
 impl PluginRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 40] = [
         Self::SessionsRead,
         Self::SessionsChange,
         Self::SessionsReadEverywhere,
@@ -224,6 +231,8 @@ impl PluginRight {
         Self::ProjectsChangeEverywhere,
         Self::ComputeReadEverywhere,
         Self::ComputeChangeEverywhere,
+        Self::WorkflowsReadEverywhere,
+        Self::WorkflowsChangeEverywhere,
         Self::Everything,
     ];
 
@@ -272,6 +281,8 @@ impl PluginRight {
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
             Self::ComputeReadEverywhere => "compute.read.everywhere",
             Self::ComputeChangeEverywhere => "compute.change.everywhere",
+            Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
+            Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -465,6 +476,16 @@ impl PluginRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::WorkflowsReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Workflows,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::WorkflowsChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Workflows,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::Everything => None,
         }
     }
@@ -550,6 +571,11 @@ impl PluginRight {
             Self::ComputeChangeEverywhere => {
                 &[Self::ComputeReadEverywhere, Self::ComputeChangeEverywhere]
             }
+            Self::WorkflowsReadEverywhere => &[Self::WorkflowsReadEverywhere],
+            Self::WorkflowsChangeEverywhere => &[
+                Self::WorkflowsReadEverywhere,
+                Self::WorkflowsChangeEverywhere,
+            ],
             Self::Everything => &[
                 Self::SessionsRead,
                 Self::SessionsChange,
@@ -588,6 +614,8 @@ impl PluginRight {
                 Self::ProjectsChangeEverywhere,
                 Self::ComputeReadEverywhere,
                 Self::ComputeChangeEverywhere,
+                Self::WorkflowsReadEverywhere,
+                Self::WorkflowsChangeEverywhere,
                 Self::Everything,
             ],
         }
@@ -626,6 +654,8 @@ impl PluginRight {
                 | Self::ProjectsChangeEverywhere
                 | Self::ComputeReadEverywhere
                 | Self::ComputeChangeEverywhere
+                | Self::WorkflowsReadEverywhere
+                | Self::WorkflowsChangeEverywhere
                 | Self::Everything
         )
     }

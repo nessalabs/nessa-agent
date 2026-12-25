@@ -4253,6 +4253,8 @@ export const PluginRight = {
   ProjectsChangeEverywhere: "projects.change.everywhere",
   ComputeReadEverywhere: "compute.read.everywhere",
   ComputeChangeEverywhere: "compute.change.everywhere",
+  WorkflowsReadEverywhere: "workflows.read.everywhere",
+  WorkflowsChangeEverywhere: "workflows.change.everywhere",
   Everything: "everything",
 } as const
 export type PluginRight = (typeof PluginRight)[keyof typeof PluginRight]
@@ -12942,6 +12944,326 @@ export interface ComputeJobRead {
   /** How much output there is so far. */
   outputBytes: number
 }
+/** What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent in a session of its own. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end. */
+export const WorkflowStepKind = {
+  Start: "start",
+  Script: "script",
+  Agent: "agent",
+  If: "if",
+  Ask: "ask",
+  Stop: "stop",
+} as const
+export type WorkflowStepKind = (typeof WorkflowStepKind)[keyof typeof WorkflowStepKind]
+/** Which way a link is taken, after an if or an ask. */
+export const WorkflowWay = { Yes: "yes", No: "no" } as const
+export type WorkflowWay = (typeof WorkflowWay)[keyof typeof WorkflowWay]
+/** One step of a workflow. */
+export interface WorkflowStep {
+  /** The step, unique in its workflow. */
+  stepId: string
+  /** What a person reads on the map. */
+  name: string
+  /** What it does. */
+  kind: WorkflowStepKind
+  /** Plain words: what an agent is asked, what an if stands for, or the question of an ask. Left out for the other kinds. */
+  text?: string
+  /** The JavaScript function of a script or an if. It is given { start, steps, now } and gives a JSON value; for an if, true or false. Left out for the other kinds. */
+  code?: string
+  /** Where a person put it on the map. Left out where the map finds a place itself. */
+  place?: WorkflowPlace
+}
+/** A step's middle on the map, in points from the start. */
+export interface WorkflowPlace {
+  /** To the right. */
+  x: number
+  /** Down. */
+  y: number
+}
+/** One step comes after another. */
+export interface WorkflowLink {
+  /** The step before. */
+  from: string
+  /** The step after. */
+  to: string
+  /** Which way, when the step before is an if or an ask. Left out otherwise. */
+  when?: WorkflowWay
+}
+/** A workflow as it is saved: its steps and what comes after what. At most 48 KiB as JSON. */
+export interface WorkflowForm {
+  /** What a person calls it. */
+  name: string
+  /** Its steps, in the order they are listed. */
+  steps: WorkflowStep[]
+  /** What comes after what. No link leads back to an earlier step. */
+  links: WorkflowLink[]
+}
+/** What a step still misses before the workflow can run. nothing_after_start: no step comes after the start. nothing_leads_here: no way from the start leads to it. no_script: its script is empty. no_words: what it asks is empty. yes_leads_nowhere, no_leads_nowhere: nothing comes after that way. */
+export const WorkflowMissing = {
+  NothingAfterStart: "nothing_after_start",
+  NothingLeadsHere: "nothing_leads_here",
+  NoScript: "no_script",
+  NoWords: "no_words",
+  YesLeadsNowhere: "yes_leads_nowhere",
+  NoLeadsNowhere: "no_leads_nowhere",
+} as const
+export type WorkflowMissing = (typeof WorkflowMissing)[keyof typeof WorkflowMissing]
+/** One thing a workflow misses. */
+export interface WorkflowGap {
+  /** The step, unique in its workflow. */
+  stepId: string
+  /** What is missing. */
+  missing: WorkflowMissing
+}
+/** One saved workflow, without its steps. */
+export interface WorkflowSummary {
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** What a person calls it. */
+  name: string
+  /** How often it was saved. */
+  revision: number
+  /** When it was last saved, in Unix milliseconds. */
+  changedAtMs: number
+}
+/** The person's workflows (workflows.list). */
+export interface WorkflowsListResult {
+  /** The last changed first. */
+  items: WorkflowSummary[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** Read one workflow (workflows.get). */
+export interface WorkflowsGetParams {
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** Read it as this run has it, which later saves don't change. Left out, as it is saved now. */
+  runId?: string
+}
+/** One workflow. */
+export interface WorkflowsGetResult {
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** The revision read. */
+  revision: number
+  /** Its steps and links. */
+  form: WorkflowForm
+  /** What it misses. It runs only when this is empty. */
+  gaps: WorkflowGap[]
+}
+/** Create a workflow, or replace the one that is there (workflows.save). A run that began keeps the workflow it began with. */
+export interface WorkflowsSaveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** Its steps and links. */
+  form: WorkflowForm
+  /** The revision it replaces, or 0 for a new one. Refused revision_moved when another is there. */
+  ifRevision: number
+}
+/** What was saved. */
+export interface WorkflowsSaveResult {
+  /** The revision now. */
+  revision: number
+  /** What it misses. It is saved all the same, and runs only when this is empty. */
+  gaps: WorkflowGap[]
+}
+/** Delete a workflow and its runs for good (workflows.delete). */
+export interface WorkflowsDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+}
+/** Where a run is. stopping: it was asked to stop and has not ended. */
+export const WorkflowRunStanding = {
+  Running: "running",
+  Stopping: "stopping",
+  Done: "done",
+  Failed: "failed",
+  Stopped: "stopped",
+} as const
+export type WorkflowRunStanding =
+  (typeof WorkflowRunStanding)[keyof typeof WorkflowRunStanding]
+/** One run of a workflow, without its steps. */
+export interface WorkflowRunSummary {
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+  /** Where it is. */
+  standing: WorkflowRunStanding
+  /** How often it was tried. */
+  tries: number
+  /** When it began, in Unix milliseconds. */
+  startedAtMs: number
+  /** When it ended, in Unix milliseconds. Absent while it goes on. */
+  endedAtMs?: number
+}
+/** Read a workflow's last runs (workflowRuns.list). */
+export interface WorkflowRunsListParams {
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+}
+/** The last runs of a workflow. */
+export interface WorkflowRunsListResult {
+  /** The newest first. */
+  items: WorkflowRunSummary[]
+  /** False when there are earlier runs. */
+  complete: boolean
+}
+/** Where a step is. next: it has not begun. now: it is being done. asking: it waits for the person's yes or no. done: it gave its value. passed_by: the run went another way. failed: it ended the run. cut_off: it was being done when the run ended. */
+export const WorkflowStepStanding = {
+  Next: "next",
+  Now: "now",
+  Asking: "asking",
+  Done: "done",
+  PassedBy: "passed_by",
+  Failed: "failed",
+  CutOff: "cut_off",
+} as const
+export type WorkflowStepStanding =
+  (typeof WorkflowStepStanding)[keyof typeof WorkflowStepStanding]
+/** Why a step failed. script_threw: its script threw. script_too_slow, script_too_big: past the time or the memory a script has. not_json: it gave something that is not JSON. not_yes_or_no: the script of an if gave neither true nor false. gave_too_much: it gave more than 16 KiB. scripts_unavailable: scripts can't run here. agent_unavailable: no agent took the work. agent_failed: the agent ended without a reply. broken: Nessa's own fault. */
+export const WorkflowStepFailure = {
+  ScriptThrew: "script_threw",
+  ScriptTooSlow: "script_too_slow",
+  ScriptTooBig: "script_too_big",
+  NotJson: "not_json",
+  NotYesOrNo: "not_yes_or_no",
+  GaveTooMuch: "gave_too_much",
+  ScriptsUnavailable: "scripts_unavailable",
+  AgentUnavailable: "agent_unavailable",
+  AgentFailed: "agent_failed",
+  Broken: "broken",
+} as const
+export type WorkflowStepFailure =
+  (typeof WorkflowStepFailure)[keyof typeof WorkflowStepFailure]
+/** Where one step of a run is. */
+export interface WorkflowRunStep {
+  /** The step, unique in its workflow. */
+  stepId: string
+  /** Where it is. */
+  standing: WorkflowStepStanding
+  /** The way an if or an ask took. */
+  way?: WorkflowWay
+  /** The start of what it gave, as JSON text of at most 240 characters. workflowRuns.getStep answers all of it. */
+  gave?: string
+  /** The session its agent works in. */
+  sessionId?: string
+  /** Why it failed. */
+  failure?: WorkflowStepFailure
+  /** What the script or the agent said about the failure. */
+  reason?: string
+}
+/** Name one run. */
+export interface WorkflowRunParams {
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+}
+/** Name one run and the request to change it (workflowRuns.stop, workflowRuns.retry). */
+export interface WorkflowRunChangeParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+}
+/** One run and where each of its steps is (workflowRuns.get). */
+export interface WorkflowRun {
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** The revision of the workflow it runs. */
+  revision: number
+  /** Where it is. */
+  standing: WorkflowRunStanding
+  /** How often it was tried. */
+  tries: number
+  /** When it began, in Unix milliseconds. */
+  startedAtMs: number
+  /** When it ended, in Unix milliseconds. Absent while it goes on. */
+  endedAtMs?: number
+  /** Its steps, in the workflow's order. */
+  steps: WorkflowRunStep[]
+}
+/** Read what one step of a run gave (workflowRuns.getStep). */
+export interface WorkflowRunsGetStepParams {
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+  /** The step, unique in its workflow. */
+  stepId: string
+}
+/** What one step gave. */
+export interface WorkflowRunsGetStepResult {
+  /** All of it, as JSON text. Absent when it gave nothing yet. */
+  json?: string
+}
+/** Start a run (workflowRuns.start). The same runId again, with the same params, answers the run that began. */
+export interface WorkflowRunsStartParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+  /** The revision to run. Refused revision_moved when it was saved since. */
+  ifRevision: number
+  /** What the run starts with, as JSON text. Left out, null. */
+  inputJson?: string
+}
+/** Answer a waiting question of a run (workflowRuns.answer). */
+export interface WorkflowRunsAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+  /** The step, unique in its workflow. */
+  stepId: string
+  /** The answer. */
+  yes: boolean
+}
+/** Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all. */
+export const WorkflowProblem = {
+  TooLarge: "too_large",
+  NameLength: "name_length",
+  TooManySteps: "too_many_steps",
+  TooManyLinks: "too_many_links",
+  StepId: "step_id",
+  StepParts: "step_parts",
+  StepNameLength: "step_name_length",
+  WordsTooLong: "words_too_long",
+  ScriptTooLong: "script_too_long",
+  RepeatedStep: "repeated_step",
+  NotOneStart: "not_one_start",
+  LinkToNowhere: "link_to_nowhere",
+  RepeatedLink: "repeated_link",
+  WrongWay: "wrong_way",
+  LeadsToStart: "leads_to_start",
+  GoesOnAfterStop: "goes_on_after_stop",
+  Circle: "circle",
+} as const
+export type WorkflowProblem = (typeof WorkflowProblem)[keyof typeof WorkflowProblem]
+/** Attached to a refusal coded workflow_invalid. */
+export interface WorkflowInvalidDetails {
+  /** What is wrong. */
+  problem: WorkflowProblem
+  /** The step it is about. */
+  stepId?: string
+}
+/** Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way. */
+export const WorkflowErrorCode = {
+  WorkflowNotFound: "workflow_not_found",
+  WorkflowRunNotFound: "workflow_run_not_found",
+  WorkflowInvalid: "workflow_invalid",
+  WorkflowUnfinished: "workflow_unfinished",
+  WorkflowRunning: "workflow_running",
+  WorkflowLimitReached: "workflow_limit_reached",
+  WorkflowRunLimitReached: "workflow_run_limit_reached",
+  WorkflowRunEnded: "workflow_run_ended",
+  WorkflowRunNotFailed: "workflow_run_not_failed",
+  WorkflowNotAsked: "workflow_not_asked",
+  WorkflowAnswered: "workflow_answered",
+} as const
+export type WorkflowErrorCode = (typeof WorkflowErrorCode)[keyof typeof WorkflowErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -13704,6 +14026,17 @@ export const ProductMethod = {
   ComputeJobsStart: "computeJobs.start",
   ComputeJobsGet: "computeJobs.get",
   ComputeJobsStop: "computeJobs.stop",
+  WorkflowsList: "workflows.list",
+  WorkflowsGet: "workflows.get",
+  WorkflowsSave: "workflows.save",
+  WorkflowsDelete: "workflows.delete",
+  WorkflowRunsList: "workflowRuns.list",
+  WorkflowRunsGet: "workflowRuns.get",
+  WorkflowRunsGetStep: "workflowRuns.getStep",
+  WorkflowRunsStart: "workflowRuns.start",
+  WorkflowRunsAnswer: "workflowRuns.answer",
+  WorkflowRunsStop: "workflowRuns.stop",
+  WorkflowRunsRetry: "workflowRuns.retry",
 } as const
 export const ProductEvent = {
   ConnectionChallenged: "connection.challenged",
@@ -13795,6 +14128,11 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
   ],
   "compute.read.everywhere": ["compute.read.everywhere"],
   "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
+  "workflows.read.everywhere": ["workflows.read.everywhere"],
+  "workflows.change.everywhere": [
+    "workflows.read.everywhere",
+    "workflows.change.everywhere",
+  ],
   everything: [
     "sessions.read",
     "sessions.change",
@@ -13833,6 +14171,8 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
     "projects.change.everywhere",
     "compute.read.everywhere",
     "compute.change.everywhere",
+    "workflows.read.everywhere",
+    "workflows.change.everywhere",
     "everything",
   ],
 }
@@ -13861,6 +14201,8 @@ export const appRightsStartOff: readonly PluginRight[] = [
   "projects.change.everywhere",
   "compute.read.everywhere",
   "compute.change.everywhere",
+  "workflows.read.everywhere",
+  "workflows.change.everywhere",
   "everything",
 ]
 /** What a person's own work asks for, one permission for each thing and what is done to it. */
@@ -13884,6 +14226,8 @@ export const workPermissions = [
   "voice.change",
   "window.change",
   "window.read",
+  "workflows.change",
+  "workflows.read",
 ] as const
 /** What reading the gateway and what it keeps asks for. */
 export const readPermissions = [
@@ -14402,6 +14746,17 @@ export const productReadyMethods = [
   "computeJobs.start",
   "computeJobs.get",
   "computeJobs.stop",
+  "workflows.list",
+  "workflows.get",
+  "workflows.save",
+  "workflows.delete",
+  "workflowRuns.list",
+  "workflowRuns.get",
+  "workflowRuns.getStep",
+  "workflowRuns.start",
+  "workflowRuns.answer",
+  "workflowRuns.stop",
+  "workflowRuns.retry",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or connection.get. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage. */
 export const productMethodGrants = {
@@ -14869,4 +15224,15 @@ export const productMethodGrants = {
   "computeJobs.start": "compute.manage",
   "computeJobs.get": "compute.manage",
   "computeJobs.stop": "compute.manage",
+  "workflows.list": "workflows.read",
+  "workflows.get": "workflows.read",
+  "workflows.save": "workflows.change",
+  "workflows.delete": "workflows.change",
+  "workflowRuns.list": "workflows.read",
+  "workflowRuns.get": "workflows.read",
+  "workflowRuns.getStep": "workflows.read",
+  "workflowRuns.start": "workflows.change",
+  "workflowRuns.answer": "workflows.change",
+  "workflowRuns.stop": "workflows.change",
+  "workflowRuns.retry": "workflows.change",
 } as const

@@ -486,6 +486,19 @@ export const productGroups = {
     listAccountKeyUnlocks: "accountKey.listUnlocks",
     getUsage: "cloud.getUsage",
   },
+  workflows: {
+    list: "workflows.list",
+    get: "workflows.get",
+    save: "workflows.save",
+    delete: "workflows.delete",
+    listRuns: "workflowRuns.list",
+    getRun: "workflowRuns.get",
+    getRunStep: "workflowRuns.getStep",
+    startRun: "workflowRuns.start",
+    answerRun: "workflowRuns.answer",
+    stopRun: "workflowRuns.stop",
+    retryRun: "workflowRuns.retry",
+  },
 } as const
 
 /** The calls a plugin may make: the methods that name a right. */
@@ -608,6 +621,19 @@ export const pluginGroups = {
     deleteBudget: "budgets.delete",
     listUsageModelRequests: "usage.listModelRequests",
     getUsageSummary: "usage.getSummary",
+  },
+  workflows: {
+    list: "workflows.list",
+    get: "workflows.get",
+    save: "workflows.save",
+    delete: "workflows.delete",
+    listRuns: "workflowRuns.list",
+    getRun: "workflowRuns.get",
+    getRunStep: "workflowRuns.getStep",
+    startRun: "workflowRuns.start",
+    answerRun: "workflowRuns.answer",
+    stopRun: "workflowRuns.stop",
+    retryRun: "workflowRuns.retry",
   },
 } as const
 

@@ -29,6 +29,10 @@
     "nessa-apps-core": {
       "layer": "domain"
     },
+    "nessa-workflows-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-cloud-client-core": {
       "layer": "domain",
       "only": []
@@ -236,6 +240,12 @@
       "beside": ["nessa-telemetry"]
     },
     "nessa-compute": {
+      "layer": "adapters"
+    },
+    "nessa-workflows": {
+      "layer": "use cases"
+    },
+    "nessa-workflows-keel": {
       "layer": "adapters"
     },
     "nessa-backup": {

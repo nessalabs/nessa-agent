@@ -464,6 +464,17 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "computeJobs.start",
     "computeJobs.get",
     "computeJobs.stop",
+    "workflows.list",
+    "workflows.get",
+    "workflows.save",
+    "workflows.delete",
+    "workflowRuns.list",
+    "workflowRuns.get",
+    "workflowRuns.getStep",
+    "workflowRuns.start",
+    "workflowRuns.answer",
+    "workflowRuns.stop",
+    "workflowRuns.retry",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -935,6 +946,17 @@ pub enum ProductMethod {
     ComputeJobsStart,
     ComputeJobsGet,
     ComputeJobsStop,
+    WorkflowsList,
+    WorkflowsGet,
+    WorkflowsSave,
+    WorkflowsDelete,
+    WorkflowRunsList,
+    WorkflowRunsGet,
+    WorkflowRunsGetStep,
+    WorkflowRunsStart,
+    WorkflowRunsAnswer,
+    WorkflowRunsStop,
+    WorkflowRunsRetry,
 }
 
 impl ProductMethod {
@@ -1403,6 +1425,17 @@ impl ProductMethod {
         ProductMethod::ComputeJobsStart,
         ProductMethod::ComputeJobsGet,
         ProductMethod::ComputeJobsStop,
+        ProductMethod::WorkflowsList,
+        ProductMethod::WorkflowsGet,
+        ProductMethod::WorkflowsSave,
+        ProductMethod::WorkflowsDelete,
+        ProductMethod::WorkflowRunsList,
+        ProductMethod::WorkflowRunsGet,
+        ProductMethod::WorkflowRunsGetStep,
+        ProductMethod::WorkflowRunsStart,
+        ProductMethod::WorkflowRunsAnswer,
+        ProductMethod::WorkflowRunsStop,
+        ProductMethod::WorkflowRunsRetry,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -1873,6 +1906,17 @@ impl ProductMethod {
             "computeJobs.start" => Some(ProductMethod::ComputeJobsStart),
             "computeJobs.get" => Some(ProductMethod::ComputeJobsGet),
             "computeJobs.stop" => Some(ProductMethod::ComputeJobsStop),
+            "workflows.list" => Some(ProductMethod::WorkflowsList),
+            "workflows.get" => Some(ProductMethod::WorkflowsGet),
+            "workflows.save" => Some(ProductMethod::WorkflowsSave),
+            "workflows.delete" => Some(ProductMethod::WorkflowsDelete),
+            "workflowRuns.list" => Some(ProductMethod::WorkflowRunsList),
+            "workflowRuns.get" => Some(ProductMethod::WorkflowRunsGet),
+            "workflowRuns.getStep" => Some(ProductMethod::WorkflowRunsGetStep),
+            "workflowRuns.start" => Some(ProductMethod::WorkflowRunsStart),
+            "workflowRuns.answer" => Some(ProductMethod::WorkflowRunsAnswer),
+            "workflowRuns.stop" => Some(ProductMethod::WorkflowRunsStop),
+            "workflowRuns.retry" => Some(ProductMethod::WorkflowRunsRetry),
             _ => None,
         }
     }
@@ -2343,6 +2387,17 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStart => "computeJobs.start",
             ProductMethod::ComputeJobsGet => "computeJobs.get",
             ProductMethod::ComputeJobsStop => "computeJobs.stop",
+            ProductMethod::WorkflowsList => "workflows.list",
+            ProductMethod::WorkflowsGet => "workflows.get",
+            ProductMethod::WorkflowsSave => "workflows.save",
+            ProductMethod::WorkflowsDelete => "workflows.delete",
+            ProductMethod::WorkflowRunsList => "workflowRuns.list",
+            ProductMethod::WorkflowRunsGet => "workflowRuns.get",
+            ProductMethod::WorkflowRunsGetStep => "workflowRuns.getStep",
+            ProductMethod::WorkflowRunsStart => "workflowRuns.start",
+            ProductMethod::WorkflowRunsAnswer => "workflowRuns.answer",
+            ProductMethod::WorkflowRunsStop => "workflowRuns.stop",
+            ProductMethod::WorkflowRunsRetry => "workflowRuns.retry",
         }
     }
 
@@ -2812,6 +2867,17 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStart => Some("compute.manage"),
             ProductMethod::ComputeJobsGet => Some("compute.manage"),
             ProductMethod::ComputeJobsStop => Some("compute.manage"),
+            ProductMethod::WorkflowsList => Some("workflows.read"),
+            ProductMethod::WorkflowsGet => Some("workflows.read"),
+            ProductMethod::WorkflowsSave => Some("workflows.change"),
+            ProductMethod::WorkflowsDelete => Some("workflows.change"),
+            ProductMethod::WorkflowRunsList => Some("workflows.read"),
+            ProductMethod::WorkflowRunsGet => Some("workflows.read"),
+            ProductMethod::WorkflowRunsGetStep => Some("workflows.read"),
+            ProductMethod::WorkflowRunsStart => Some("workflows.change"),
+            ProductMethod::WorkflowRunsAnswer => Some("workflows.change"),
+            ProductMethod::WorkflowRunsStop => Some("workflows.change"),
+            ProductMethod::WorkflowRunsRetry => Some("workflows.change"),
         }
     }
 
@@ -3733,6 +3799,61 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::WorkflowsList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowsGet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowsSave => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowsDelete => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsGet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsGetStep => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsStart => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsAnswer => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsStop => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkflowRunsRetry => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
         }
     }
 
@@ -4202,6 +4323,17 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStart => false,
             ProductMethod::ComputeJobsGet => false,
             ProductMethod::ComputeJobsStop => false,
+            ProductMethod::WorkflowsList => false,
+            ProductMethod::WorkflowsGet => false,
+            ProductMethod::WorkflowsSave => false,
+            ProductMethod::WorkflowsDelete => false,
+            ProductMethod::WorkflowRunsList => false,
+            ProductMethod::WorkflowRunsGet => false,
+            ProductMethod::WorkflowRunsGetStep => false,
+            ProductMethod::WorkflowRunsStart => false,
+            ProductMethod::WorkflowRunsAnswer => false,
+            ProductMethod::WorkflowRunsStop => false,
+            ProductMethod::WorkflowRunsRetry => false,
         }
     }
 
@@ -4671,6 +4803,17 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStart => true,
             ProductMethod::ComputeJobsGet => false,
             ProductMethod::ComputeJobsStop => true,
+            ProductMethod::WorkflowsList => false,
+            ProductMethod::WorkflowsGet => false,
+            ProductMethod::WorkflowsSave => true,
+            ProductMethod::WorkflowsDelete => true,
+            ProductMethod::WorkflowRunsList => false,
+            ProductMethod::WorkflowRunsGet => false,
+            ProductMethod::WorkflowRunsGetStep => false,
+            ProductMethod::WorkflowRunsStart => true,
+            ProductMethod::WorkflowRunsAnswer => true,
+            ProductMethod::WorkflowRunsStop => true,
+            ProductMethod::WorkflowRunsRetry => true,
         }
     }
 
@@ -5140,6 +5283,17 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStart => ProductLane::Requests,
             ProductMethod::ComputeJobsGet => ProductLane::Requests,
             ProductMethod::ComputeJobsStop => ProductLane::Controls,
+            ProductMethod::WorkflowsList => ProductLane::Requests,
+            ProductMethod::WorkflowsGet => ProductLane::Requests,
+            ProductMethod::WorkflowsSave => ProductLane::Requests,
+            ProductMethod::WorkflowsDelete => ProductLane::Requests,
+            ProductMethod::WorkflowRunsList => ProductLane::Requests,
+            ProductMethod::WorkflowRunsGet => ProductLane::Requests,
+            ProductMethod::WorkflowRunsGetStep => ProductLane::Requests,
+            ProductMethod::WorkflowRunsStart => ProductLane::Requests,
+            ProductMethod::WorkflowRunsAnswer => ProductLane::Requests,
+            ProductMethod::WorkflowRunsStop => ProductLane::Requests,
+            ProductMethod::WorkflowRunsRetry => ProductLane::Requests,
         }
     }
 
@@ -6833,6 +6987,39 @@ impl ProductMethod {
             }
             ProductMethod::ComputeJobsStop => {
                 decodes::<nessa_contract_machines::methods::ComputeJobsStop>(params)
+            }
+            ProductMethod::WorkflowsList => {
+                decodes::<nessa_contract_work::methods::WorkflowsList>(params)
+            }
+            ProductMethod::WorkflowsGet => {
+                decodes::<nessa_contract_work::methods::WorkflowsGet>(params)
+            }
+            ProductMethod::WorkflowsSave => {
+                decodes::<nessa_contract_work::methods::WorkflowsSave>(params)
+            }
+            ProductMethod::WorkflowsDelete => {
+                decodes::<nessa_contract_work::methods::WorkflowsDelete>(params)
+            }
+            ProductMethod::WorkflowRunsList => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsList>(params)
+            }
+            ProductMethod::WorkflowRunsGet => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsGet>(params)
+            }
+            ProductMethod::WorkflowRunsGetStep => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsGetStep>(params)
+            }
+            ProductMethod::WorkflowRunsStart => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsStart>(params)
+            }
+            ProductMethod::WorkflowRunsAnswer => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsAnswer>(params)
+            }
+            ProductMethod::WorkflowRunsStop => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsStop>(params)
+            }
+            ProductMethod::WorkflowRunsRetry => {
+                decodes::<nessa_contract_work::methods::WorkflowRunsRetry>(params)
             }
         }
     }

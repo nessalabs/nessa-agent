@@ -82,6 +82,10 @@
     "compute": {
       "read": ["everywhere"],
       "change": ["everywhere"]
+    },
+    "workflows": {
+      "read": ["everywhere"],
+      "change": ["everywhere"]
     }
   },
   "methods": {
@@ -3019,6 +3023,83 @@
       "grant": "compute.manage",
       "right": "compute.change.everywhere",
       "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "workflows.list": {
+      "params": null,
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsListResult"
+    },
+    "workflows.get": {
+      "params": "WorkflowsGetParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsGetResult"
+    },
+    "workflows.save": {
+      "params": "WorkflowsSaveParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsSaveResult"
+    },
+    "workflows.delete": {
+      "params": "WorkflowsDeleteParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflowRuns.list": {
+      "params": "WorkflowRunsListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunsListResult"
+    },
+    "workflowRuns.get": {
+      "params": "WorkflowRunParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRun"
+    },
+    "workflowRuns.getStep": {
+      "params": "WorkflowRunsGetStepParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunsGetStepResult"
+    },
+    "workflowRuns.start": {
+      "params": "WorkflowRunsStartParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunSummary"
+    },
+    "workflowRuns.answer": {
+      "params": "WorkflowRunsAnswerParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflowRuns.stop": {
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflowRuns.retry": {
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
       "result": "EmptyResult"
     }
   },

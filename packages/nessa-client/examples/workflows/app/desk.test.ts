@@ -1,0 +1,529 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type {
+  WorkflowForm,
+  WorkflowRun,
+  WorkflowsGetResult,
+  WorkflowsSaveParams,
+} from "@nessa/client"
+
+import { asJson, openDesk, type DeskParts } from "./desk"
+import { emptyForm, newStep, withStep, withStepAfter } from "./model/form"
+
+class Refused extends Error {
+  constructor(readonly code: string) {
+    super(code)
+  }
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+function stage() {
+  const kept = new Map<string, WorkflowsGetResult>()
+  const waits = new Set<{ readonly ms: number; readonly run: () => void }>()
+  const saves: WorkflowsSaveParams["form"][] = []
+  const calls: string[] = []
+  let run: WorkflowRun | undefined
+  let refuses: string | undefined
+  let holds: Promise<void> | undefined
+  let heldGet: { readonly id: string; readonly until: Promise<void> } | undefined
+  let looksFail = 0
+  let isFull = false
+  let loses: string | undefined
+  const lost = (call: string) => {
+    if (!loses || !call.startsWith(loses)) return
+    loses = undefined
+    throw new Refused("unavailable")
+  }
+  const told = async (call: string) => {
+    calls.push(call)
+    const code = refuses
+    refuses = undefined
+    if (code !== undefined) throw new Refused(code)
+  }
+  const workflow = (id: string) => {
+    const found = kept.get(id)
+    if (!found) throw new Refused("workflow_not_found")
+    return found
+  }
+  const workflows = {
+    list: async () => {
+      await told("list")
+      const items = [...kept.values()].map(({ workflowId, form, revision }) => ({
+        workflowId,
+        name: form.name,
+        revision,
+        changedAtMs: 1,
+      }))
+      return { items, complete: true }
+    },
+    get: async ({ workflowId }: { readonly workflowId: string }) => {
+      if (heldGet?.id === workflowId) await heldGet.until
+      return workflow(workflowId)
+    },
+    save: async ({
+      workflowId,
+      form,
+      ifRevision,
+    }: Omit<WorkflowsSaveParams, "requestId">) => {
+      await holds
+      await told("save")
+      if (isFull && !kept.has(workflowId)) throw new Refused("workflow_limit_reached")
+      if ((kept.get(workflowId)?.revision ?? 0) !== ifRevision)
+        throw new Refused("revision_moved")
+      saves.push(form)
+      const revision = ifRevision + 1
+      const gaps =
+        form.links.length === 0
+          ? [{ stepId: "start", missing: "nothing_after_start" as const }]
+          : []
+      kept.set(workflowId, { workflowId, form, revision, gaps })
+      lost("save")
+      return { revision, gaps }
+    },
+    delete: async ({ workflowId }: { readonly workflowId: string }) => {
+      await told("delete")
+      kept.delete(workflowId)
+      return {}
+    },
+    listRuns: async () => ({ items: run ? [run] : [], complete: true }),
+    getRun: async () => {
+      if (looksFail > 0) {
+        looksFail -= 1
+        throw new Refused("unavailable")
+      }
+      if (!run) throw new Refused("workflow_run_not_found")
+      return run
+    },
+    getRunStep: async () => ({ json: "1" }),
+    startRun: async ({
+      runId,
+      workflowId,
+      ifRevision,
+      inputJson,
+    }: {
+      readonly runId: string
+      readonly workflowId: string
+      readonly ifRevision: number
+      readonly inputJson?: string
+    }) => {
+      await told(`start ${ifRevision} ${inputJson ?? "-"}`)
+      run = {
+        runId,
+        workflowId,
+        revision: ifRevision,
+        standing: "running",
+        tries: 1,
+        startedAtMs: 1,
+        steps: [{ stepId: "start", standing: "done" }],
+      }
+      lost("start")
+      return run
+    },
+    answerRun: ({ stepId, yes }: { readonly stepId: string; readonly yes: boolean }) =>
+      told(`answer ${stepId} ${yes}`).then(() => ({})),
+    stopRun: () => told("stop").then(() => ({})),
+    retryRun: () => told("retry").then(() => ({})),
+  }
+  let ids = 0
+  const parts = {
+    nessa: {
+      client: { workflows },
+      refusal: (cause: unknown) => (cause instanceof Refused ? cause.code : undefined),
+    },
+    clock: {
+      after: (ms: number, act: () => void) => {
+        const wait = { ms, run: act }
+        waits.add(wait)
+        return () => {
+          waits.delete(wait)
+        }
+      },
+    },
+    newId: () => `id${(ids += 1)}`,
+  } as unknown as DeskParts
+  return {
+    desk: openDesk(parts),
+    kept,
+    saves,
+    calls,
+    waits,
+    pass: async (ms: number) => {
+      const due = [...waits].filter((wait) => wait.ms <= ms)
+      for (const wait of due) {
+        waits.delete(wait)
+        wait.run()
+      }
+      await settle()
+    },
+    refuseNext: (code: string) => {
+      refuses = code
+    },
+    fillUp: () => {
+      isFull = true
+    },
+    makeRoom: () => {
+      isFull = false
+    },
+    loseNext: (call: string) => {
+      loses = call
+    },
+    hold: () => {
+      let release = () => {}
+      holds = new Promise((resolve) => {
+        release = resolve
+      })
+      return release
+    },
+    holdGet: (id: string) => {
+      let release = () => {}
+      const until = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      heldGet = { id, until }
+      return release
+    },
+    failLook: () => {
+      looksFail = 1
+    },
+    setRun: (next: WorkflowRun | undefined) => {
+      run = next
+    },
+    run: () => run,
+  }
+}
+
+const withAgent = (form: WorkflowForm) =>
+  withStepAfter(form, { from: "start" }, newStep(form, "agent"))
+
+let lab: ReturnType<typeof stage>
+const form = () => {
+  const { opened } = lab.desk.state()
+  if (!opened) throw new Error("nothing is open")
+  return opened.form
+}
+
+beforeEach(async () => {
+  lab = stage()
+  await lab.desk.create("Mine")
+})
+
+describe("the desk", () => {
+  it("[WORKFLOW-019|test|saves-itself] saves each change after the last, over the one before", async () => {
+    expect(lab.desk.state().opened?.gaps).toHaveLength(1)
+    lab.desk.edit(withAgent(form()))
+    lab.desk.edit(withStep(form(), "agent1", { text: "a" }), "text")
+    lab.desk.edit(withStep(form(), "agent1", { text: "ab" }), "text")
+    expect(lab.saves).toHaveLength(1)
+    await lab.pass(400)
+    expect(lab.saves).toHaveLength(2)
+    expect(lab.kept.get("id1")?.form).toBe(form())
+    expect(lab.desk.state().opened).toMatchObject({ revision: 2, saved: true, gaps: [] })
+  })
+
+  it("[WORKFLOW-019|test|changed-while-saving] saves again what changed while it was saving", async () => {
+    lab.desk.edit(withAgent(form()))
+    const release = lab.hold()
+    const saved = lab.desk.save()
+    await settle()
+    lab.desk.edit(withStep(form(), "agent1", { text: "later" }))
+    release()
+    expect(await saved).toBe(true)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: form() })
+  })
+
+  it("[WORKFLOW-019|test|changed-elsewhere] shows the newest and says so when another writer was first", async () => {
+    const theirs = { ...form(), name: "Theirs" }
+    lab.kept.set("id1", { workflowId: "id1", form: theirs, revision: 5, gaps: [] })
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "revision_moved" },
+      opened: { revision: 5, form: theirs, saved: true },
+    })
+  })
+
+  it("[WORKFLOW-019|test|changed-elsewhere] follows a change by another writer when nothing here is unsaved", async () => {
+    await lab.desk.load()
+    const theirs = { ...form(), name: "Theirs" }
+    lab.kept.set("id1", { workflowId: "id1", form: theirs, revision: 2, gaps: [] })
+    await lab.pass(5_000)
+    expect(form()).toBe(theirs)
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] keeps the change and saves it with the next try", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.refuseNext("unavailable")
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "unavailable" },
+      opened: { saved: false },
+    })
+    expect(await lab.desk.save()).toBe(true)
+  })
+
+  it("[WORKFLOW-020|test|undo] goes back one change at a time, a typed text as one", async () => {
+    const before = form()
+    lab.desk.edit(withAgent(form()))
+    const added = form()
+    lab.desk.edit(withStep(form(), "agent1", { text: "a" }), "text")
+    lab.desk.edit(withStep(form(), "agent1", { text: "ab" }), "text")
+    lab.desk.undo()
+    expect(form()).toBe(added)
+    lab.desk.undo()
+    expect(form()).toBe(before)
+    lab.desk.undo()
+    expect(form()).toBe(before)
+  })
+
+  it("[WORKFLOW-019|test|run-saves-first] saves before it runs, and doesn't run what misses something", async () => {
+    expect(await lab.desk.start("")).toBe(false)
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.start(" 84 dollars ")).toBe(true)
+    expect(lab.calls.slice(-2)).toEqual(["save", 'start 2 "84 dollars"'])
+    expect(lab.desk.state()).toMatchObject({
+      mode: "watch",
+      watched: { run: { standing: "running" } },
+    })
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] looks again until the run has ended", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    await lab.pass(1_000)
+    const run = lab.run()
+    if (!run) throw new Error("no run")
+    lab.setRun({ ...run, standing: "done" })
+    await lab.pass(1_000)
+    expect(lab.desk.state().watched?.run.standing).toBe("done")
+    expect(lab.desk.state().runs[0]?.standing).toBe("done")
+    expect(lab.waits.size).toBe(0)
+  })
+
+  it("[WORKFLOW-021|test|answers] sends the answer and shows a refusal of it", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    await lab.desk.answer("ask1", true)
+    expect(lab.calls.at(-1)).toBe("answer ask1 true")
+    lab.refuseNext("workflow_answered")
+    await lab.desk.answer("ask1", false)
+    expect(lab.desk.state().refused).toEqual({ code: "workflow_answered" })
+  })
+
+  it("[WORKFLOW-019|test|delete] deletes one and opens the next", async () => {
+    await lab.desk.create("Other")
+    await lab.desk.remove()
+    expect([...lab.kept.keys()]).toEqual(["id1"])
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    lab.refuseNext("workflow_running")
+    await lab.desk.remove()
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_running" },
+      opened: { workflowId: "id1" },
+    })
+  })
+
+  it("[WORKFLOW-019|test|not-allowed] says why nothing is shown, and tries again", async () => {
+    const other = stage()
+    other.refuseNext("not_allowed")
+    await other.desk.load()
+    expect(other.desk.state()).toMatchObject({
+      ready: true,
+      refused: { code: "not_allowed" },
+    })
+    other.kept.set("w", { workflowId: "w", form: emptyForm("W"), revision: 1, gaps: [] })
+    await other.desk.load()
+    expect(other.desk.state().refused).toBeUndefined()
+    expect(other.desk.state().opened?.workflowId).toBe("w")
+  })
+
+  it("passes on JSON as it is and anything else as text", () => {
+    expect(asJson(' {"a": 1}')).toBe('{"a":1}')
+    expect(asJson("Maya, 84")).toBe('"Maya, 84"')
+    expect(asJson("84")).toBe("84")
+    expect(asJson("9400111899223197428490")).toBe('"9400111899223197428490"')
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] goes on from a save whose answer was lost", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("save")
+    expect(await lab.desk.save()).toBe(false)
+    const typed = withStep(form(), "agent1", { text: "a careful text" })
+    lab.desk.edit(typed)
+    expect(await lab.desk.save()).toBe(true)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: typed })
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] goes on when a second save fails after a lost answer", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("save")
+    expect(await lab.desk.save()).toBe(false)
+    lab.desk.edit(withStep(form(), "agent1", { text: "one" }))
+    lab.refuseNext("unavailable")
+    expect(await lab.desk.save()).toBe(false)
+    const typed = withStep(form(), "agent1", { text: "one and two" })
+    lab.desk.edit(typed)
+    expect(await lab.desk.save()).toBe(true)
+    expect(form()).toBe(typed)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: typed })
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] keeps what was built while there is no room for it", async () => {
+    lab.fillUp()
+    await lab.desk.create("Other")
+    const built = withAgent(form())
+    lab.desk.edit(built)
+    await lab.desk.open("id1")
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    await lab.pass(5_000)
+    expect(lab.desk.state().items.map(({ workflowId }) => workflowId)).toEqual([
+      "id1",
+      "id2",
+    ])
+    lab.makeRoom()
+    await lab.desk.open("id2")
+    expect(form()).toBe(built)
+    expect(lab.kept.get("id2")?.form).toBe(built)
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] lets go of a new one there is no room for", async () => {
+    lab.fillUp()
+    await lab.desk.create("Other")
+    expect(lab.desk.state().opened?.workflowId).toBe("id2")
+    await lab.desk.open("id1")
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    await lab.desk.create("Another")
+    await lab.desk.remove()
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    expect([...lab.kept.keys()]).toEqual(["id1"])
+  })
+
+  it("[WORKFLOW-021|test|one-press-one-run] asks for the same run again when the answer was lost", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("start")
+    expect(await lab.desk.start("")).toBe(false)
+    const first = lab.run()?.runId
+    expect(await lab.desk.start("")).toBe(true)
+    expect(lab.run()?.runId).toBe(first)
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] finds a run that was started elsewhere", async () => {
+    await lab.desk.load()
+    lab.desk.edit(withAgent(form()))
+    lab.loseNext("start")
+    await lab.desk.start("")
+    await lab.pass(5_000)
+    expect(lab.desk.state().watched?.run.runId).toBe(lab.run()?.runId)
+  })
+
+  it("[WORKFLOW-021|test|answers] stops telling about a refused answer after a while", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    lab.refuseNext("workflow_answered")
+    await lab.desk.answer("ask1", false)
+    await lab.pass(5_000)
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] closes what another window deleted, and goes on saving", async () => {
+    await lab.desk.create("Other")
+    lab.kept.delete("id2")
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_not_found" },
+      opened: { workflowId: "id1" },
+    })
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(true)
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] closes it without an edit too, and opens what appears", async () => {
+    await lab.desk.load()
+    const kept = lab.kept.get("id1")
+    lab.kept.clear()
+    await lab.pass(5_000)
+    expect(lab.desk.state().opened).toBeUndefined()
+    if (kept) lab.kept.set("id1", kept)
+    await lab.pass(5_000)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] stays with a change that can't be saved", async () => {
+    await lab.desk.create("Other")
+    const mine = withAgent(form())
+    lab.desk.edit(mine)
+    lab.refuseNext("workflow_invalid")
+    await lab.desk.open("id1")
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_invalid" },
+      opened: { workflowId: "id2", saved: false },
+    })
+    expect(form()).toBe(mine)
+    await lab.desk.open("id1")
+    expect(lab.kept.get("id2")?.form).toBe(mine)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|changed-while-opening] keeps what is changed while another one opens", async () => {
+    await lab.desk.create("Other")
+    const release = lab.holdGet("id1")
+    const opened = lab.desk.open("id1")
+    await settle()
+    const mine = withAgent(form())
+    lab.desk.edit(mine)
+    release()
+    await opened
+    expect(lab.kept.get("id2")?.form).toBe(mine)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|the-last-press-wins] shows the workflow that was pressed last", async () => {
+    await lab.desk.create("Other")
+    const release = lab.holdGet("id1")
+    const slow = lab.desk.open("id1")
+    await settle()
+    await lab.desk.open("id2")
+    release()
+    await slow
+    expect(lab.desk.state().opened?.workflowId).toBe("id2")
+  })
+
+  it("[WORKFLOW-021|test|one-press-one-run] starts one run however often Run is pressed", async () => {
+    lab.desk.edit(withAgent(form()))
+    const both = await Promise.all([lab.desk.start(""), lab.desk.start("")])
+    expect(both).toEqual([true, false])
+    expect(lab.calls.filter((call) => call.startsWith("start"))).toHaveLength(1)
+    expect(lab.desk.state().starting).toBe(false)
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] goes on following after a look that failed", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.failLook()
+    await lab.desk.start("")
+    expect(lab.desk.state()).toMatchObject({
+      watched: undefined,
+      refused: { code: "unavailable" },
+    })
+    await lab.pass(1_000)
+    expect(lab.desk.state().watched?.run.standing).toBe("running")
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-021|test|the-last-press-wins] leaves the run that is watched now alone", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    const mine = lab.desk.state().opened?.workflowId ?? ""
+    const release = lab.hold()
+    lab.desk.edit(withStep(form(), "agent1", { text: "x" }))
+    const saved = lab.desk.save()
+    release()
+    await saved
+    const stopped = lab.desk.stop()
+    await lab.desk.create("Other")
+    await stopped
+    expect(lab.desk.state().opened?.workflowId).not.toBe(mine)
+    expect(lab.desk.state().watched).toBeUndefined()
+  })
+})
