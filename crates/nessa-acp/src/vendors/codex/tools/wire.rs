@@ -56,6 +56,7 @@ pub(in crate::vendors::codex) struct ObservedTool {
     output: String,
     /// Original action input, needed by sparse MCP approval requests.
     input: Option<Box<str>>,
+    input_changed: bool,
     /// Whether a frame for this call carried Codex's MCP marker. Only the
     /// announcement does; the completion that carries the result does not
     /// (codex-acp 1.12.0 `index.js:25123-25130`), so it is remembered here.
@@ -155,25 +156,23 @@ fn without_shell(command: &str) -> Option<&str> {
     }
 }
 
-fn new_input(
-    value: &Value,
-    retained: Option<&str>,
-    used: usize,
-    search_completion: bool,
-) -> Result<Option<Box<str>>, AgentError> {
+enum Input {
+    Unchanged,
+    First(Box<str>),
+    Changed,
+}
+
+fn observed_input(value: &Value, retained: Option<&str>, used: usize) -> Result<Input, AgentError> {
     let input = match value.get("rawInput") {
-        None | Some(Value::Null) => return Ok(None),
+        None | Some(Value::Null) => return Ok(Input::Unchanged),
         Some(input) if input.is_object() => input,
         Some(_) => return Err(protocol("invalid tool input")),
     };
     if let Some(retained) = retained {
-        if search_completion
-            && same_search_identity(retained, input, identifier(value, "toolCallId")?)?
-        {
-            return Ok(None);
-        }
-        same_input(retained, input)?;
-        return Ok(None);
+        return Ok(match same_input(retained, input) {
+            Ok(()) => Input::Unchanged,
+            Err(_) => Input::Changed,
+        });
     }
     // Count encoded bytes before allocating the retained copy. Box<str> keeps
     // capacity equal to its charged length rather than retaining spare capacity.
@@ -181,34 +180,7 @@ fn new_input(
         return Err(protocol("tool input retention limit exceeded"));
     }
     let encoded = serde_json::to_string(input).map_err(|_| protocol("invalid tool input"))?;
-    Ok(Some(encoded.into_boxed_str()))
-}
-
-// codex-acp 1.12.0 fills query/action on webSearch completion. These are
-// observation metadata; permission_input still compares the original input.
-fn same_search_identity(retained: &str, incoming: &Value, id: &str) -> Result<bool, AgentError> {
-    let original: Value =
-        serde_json::from_str(retained).map_err(|_| protocol("invalid retained tool input"))?;
-    let Some(original) = original.as_object() else {
-        return Ok(false);
-    };
-    let Some(incoming) = incoming.as_object() else {
-        return Ok(false);
-    };
-    if original.get("type").and_then(Value::as_str) != Some("webSearch")
-        || incoming.get("type").and_then(Value::as_str) != Some("webSearch")
-        || original.get("id").and_then(Value::as_str) != Some(id)
-        || incoming.get("id").and_then(Value::as_str) != Some(id)
-    {
-        return Ok(false);
-    }
-    let stable = |key: &str| key != "query" && key != "action";
-    Ok(original
-        .iter()
-        .all(|(key, value)| !stable(key) || incoming.get(key) == Some(value))
-        && incoming
-            .keys()
-            .all(|key| !stable(key) || original.contains_key(key)))
+    Ok(Input::First(encoded.into_boxed_str()))
 }
 
 /// The last `bytes` bytes of `text`, moved forward to the next character
@@ -513,18 +485,11 @@ pub(in crate::vendors::codex) fn tool_call(
         .entries
         .get(&id)
         .and_then(|tool| tool.input.as_deref());
-    let search_completion = value.get("sessionUpdate").and_then(Value::as_str)
-        == Some("tool_call_update")
-        && value.get("status").and_then(Value::as_str) == Some("completed")
-        && tools.entries.get(&id).is_some_and(|tool| {
-            tool.kind.as_deref() == Some("search") && tool.name.is_none() && !tool.mcp
-        })
-        && declared_name(value)?.is_none()
-        && !is_mcp_call(value)
-        && value
-            .get("kind")
-            .is_none_or(|kind| kind.is_null() || kind.as_str() == Some("search"));
-    let input = new_input(value, retained, tools.input_bytes, search_completion)?;
+    let (input, input_changed) = match observed_input(value, retained, tools.input_bytes)? {
+        Input::Unchanged => (None, false),
+        Input::First(input) => (Some(input), false),
+        Input::Changed => (None, true),
+    };
     let added_bytes = input.as_ref().map_or(0, |input| input.len());
     let streamed = tools
         .entries
@@ -562,6 +527,7 @@ pub(in crate::vendors::codex) fn tool_call(
             if let Some(input) = input {
                 tool.input = Some(input);
             }
+            tool.input_changed |= input_changed;
             if let Some(accumulated) = accumulated {
                 tool.output = accumulated;
             }
@@ -574,6 +540,7 @@ pub(in crate::vendors::codex) fn tool_call(
                     kind: kind.map(str::to_owned),
                     output: accumulated.unwrap_or_default(),
                     input,
+                    input_changed,
                     mcp,
                 },
             );
@@ -636,7 +603,8 @@ pub(in crate::vendors::codex) fn permission_input(
     // File-edit approvals in the pinned adapter carry locations on toolCall,
     // not rawInput. Preserve that request as evidence; the execution's existing
     // observation retains the previously streamed diff for the same tool ID.
-    let retained = tools.entries.get(id).and_then(|tool| tool.input.as_deref());
+    let observed = tools.entries.get(id);
+    let retained = observed.and_then(|tool| tool.input.as_deref());
     let arguments_json = match tool.get("rawInput") {
         Some(arguments) if arguments.is_object() => {
             if let Some(retained) = retained {
@@ -645,6 +613,9 @@ pub(in crate::vendors::codex) fn permission_input(
             arguments.to_string()
         }
         None | Some(Value::Null) => {
+            if observed.is_some_and(|tool| tool.input_changed) {
+                return Err(protocol("tool input changed"));
+            }
             if let Some(retained) = retained {
                 retained.to_owned()
             } else if tool.get("kind").and_then(Value::as_str) == Some("edit") {

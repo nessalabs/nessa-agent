@@ -45,6 +45,11 @@ same code the Claude binding runs on. What differs is behind `AcpProfile`:
   `toolCall`. The binding prefers `rawInput` and falls back to `_meta.codex`;
   neither present is a request that fails closed rather than one reviewed on
   nothing.
+- **Progress may change `rawInput`; an approval may not.** Codex rewrites a
+  tool's `rawInput` while it runs (a `status` on its own subagent tools, the
+  query of a web search). The first input is kept and the turn goes on. An
+  approval that states another input is refused, and so is one that states none
+  after the input changed, because what would be shown is no longer what runs.
 
 ## Supported native profile
 
