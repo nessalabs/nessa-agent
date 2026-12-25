@@ -621,14 +621,7 @@ impl EnterpriseSession {
 pub(super) fn passkey_fallback_script() -> String {
     let message =
         serde_json::to_string(PASSKEY_FALLBACK_MESSAGE).unwrap_or_else(|_| "\"\"".to_string());
-    let mut script = String::from(
-        "(function(){var credentials=navigator.credentials;if(!credentials)return;var message=",
-    );
-    script.push_str(&message);
-    script.push_str(
-        ";function wrap(name){var original=credentials[name];if(typeof original!==\"function\")return;credentials[name]=function(options){if(!options||!options.publicKey)return original.apply(this,arguments);if(options.mediation!==\"conditional\")try{if(window.ipc&&typeof window.ipc.postMessage===\"function\")window.ipc.postMessage(\"passkey\");}catch(error){}return Promise.reject(new DOMException(message,\"NotAllowedError\"));};}wrap(\"get\");wrap(\"create\");var kind=window.PublicKeyCredential;if(!kind)return;[\"isConditionalMediationAvailable\",\"isUserVerifyingPlatformAuthenticatorAvailable\"].forEach(function(name){if(typeof kind[name]===\"function\")kind[name]=function(){return Promise.resolve(false);};});})();",
-    );
-    script
+    include_str!("../browser-passkey.js").replace("__NESSA_PASSKEY_MESSAGE__", &message)
 }
 
 fn passkey_notice(body: &str) -> bool {
@@ -638,12 +631,14 @@ fn passkey_notice(body: &str) -> bool {
 #[derive(Clone, serde::Serialize)]
 struct PasskeyNotice<'a> {
     key: &'a str,
+    asks: u32,
+    page: &'a str,
 }
 
 pub(super) fn secure<'a>(
     builder: WebViewBuilder<'a>,
     session: &EnterpriseSession,
-    passkey: &Rc<Cell<bool>>,
+    passkey: &Rc<Cell<u32>>,
     window: &WebviewWindow,
     key: &str,
     on_page: impl Fn(wry::http::Request<String>) + 'static,
@@ -663,7 +658,7 @@ pub(super) fn secure<'a>(
         .map(|loaded| loaded.passkey)
         .unwrap_or(PasskeySupport::Fallback)
         == PasskeySupport::Fallback;
-    let flag = Rc::clone(passkey);
+    let asks = Rc::clone(passkey);
     let window = window.clone();
     let key = key.to_owned();
     let builder = if fallback {
@@ -673,8 +668,16 @@ pub(super) fn secure<'a>(
     };
     builder.with_ipc_handler(move |request| {
         if fallback && passkey_notice(request.body()) {
-            flag.set(true);
-            let _ = window.emit(crate::host::BROWSER_PASSKEY, PasskeyNotice { key: &key });
+            asks.set(asks.get().saturating_add(1));
+            let page = request.uri().to_string();
+            let _ = window.emit(
+                crate::host::BROWSER_PASSKEY,
+                PasskeyNotice {
+                    key: &key,
+                    asks: asks.get(),
+                    page: &page,
+                },
+            );
             return;
         }
         on_page(request);
@@ -1039,8 +1042,6 @@ mod tests {
         let script = passkey_fallback_script();
         assert!(script.contains(PASSKEY_FALLBACK_MESSAGE));
         assert!(script.contains("postMessage(\"passkey\")"));
-        assert!(script.contains("mediation!==\"conditional\""));
-        assert!(script.contains("isConditionalMediationAvailable"));
         assert!(!script.contains("eval("));
         assert!(passkey_notice("passkey"));
         assert!(passkey_notice("\"passkey\""));

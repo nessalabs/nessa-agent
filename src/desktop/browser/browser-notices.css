@@ -11,6 +11,7 @@
 .workspace-browser-notices[data-page-ink] {
   --nessa-chat-accent-ink: var(--foreground);
   --desktop-ink-2: var(--foreground);
+  --desktop-needs: var(--foreground);
   --desktop-selected: color-mix(
     in oklab,
     var(--browser-address-shade, var(--foreground)) 12%,

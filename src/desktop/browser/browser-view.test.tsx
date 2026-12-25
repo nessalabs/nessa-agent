@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { StrictMode, act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { listenBrowserBlocked, previewPane } from "../../host/window"
+import { listenBrowserBlocked, previewPane, type BrowserBlocked } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
 import { ClockProvider } from "../../clock"
@@ -689,7 +689,7 @@ it("BROWSERTINT-003 paints the toolbar in the page's colour", async () => {
 })
 
 it("shows one closable notice, and gives the page the room it takes and gives back", async () => {
-  let refused = (_: { key: string; message: string }) => {}
+  let refused = (_: BrowserBlocked) => {}
   vi.mocked(listenBrowserBlocked).mockImplementation(async (handler) => {
     refused = handler
     return () => {}
@@ -705,7 +705,7 @@ it("shows one closable notice, and gives the page the room it takes and gives ba
           snapshot: null,
           canGoBack: false,
           canGoForward: false,
-          passkeyFallback: true,
+          passkeyAsks: 1,
         }
       : null,
   )
@@ -738,10 +738,14 @@ it("shows one closable notice, and gives the page the room it takes and gives ba
   expect(placedAt()).toBe(80)
 
   const key = invoke.mock.calls[0]?.[0] ?? ""
-  await act(async () => refused({ key: "another", message: "Not here" }))
+  await act(async () => refused({ key: "another", message: "Not here", page: null }))
   expect(notices().textContent).not.toContain("Not here")
   await act(async () =>
-    refused({ key, message: "This page tried to open a blocked address." }),
+    refused({
+      key,
+      message: "This page tried to open a blocked address.",
+      page: "https://a.test/",
+    }),
   )
   expect(notices().childElementCount).toBe(1)
   expect(notices().textContent).toBe("This page tried to open a blocked address.")

@@ -24,6 +24,7 @@ export function PermissionPrompt({
 }) {
   return (
     <NoticeBar
+      asks
       icon={iconOf(prompt)}
       actions={
         <>
@@ -38,11 +39,9 @@ export function PermissionPrompt({
 }
 
 export function PermissionMemory({
-  site,
   rows,
   onReset,
 }: {
-  site: string
   rows: readonly PermissionRow[]
   onReset: () => void
 }) {
@@ -54,12 +53,11 @@ export function PermissionMemory({
       (row) => `${titled(row.prompt)} ${row.answer === "allow" ? "allowed" : "denied"}`,
     )
     .join(", ")
-  const now = `${site} ${said}`
-  if (closed === now) return null
+  if (closed === said) return null
   return (
     <NoticeBar
       icon={iconOf(first.prompt)}
-      onClose={() => setClosed(now)}
+      onClose={() => setClosed(said)}
       actions={<NoticeAction onClick={onReset}>Reset</NoticeAction>}
     >
       {said}

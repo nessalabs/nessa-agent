@@ -23,7 +23,7 @@ async function installAskingBrowser(page: Page): Promise<void> {
         snapshot: null,
         canGoBack: false,
         canGoForward: false,
-        passkeyFallback: true,
+        passkeyAsks: 1,
       })
     }
   })

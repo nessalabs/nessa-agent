@@ -65,7 +65,6 @@ export const Permission = shown(
 )
 export const RememberedAnswers = shown(
   <PermissionMemory
-    site="https://meet.example.com"
     rows={[
       { prompt: "microphone", answer: "allow" },
       { prompt: "camera", answer: "deny" },

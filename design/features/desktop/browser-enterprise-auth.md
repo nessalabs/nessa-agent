@@ -131,5 +131,5 @@ hook vocabulary stays in [Browser phase contracts](browser-contracts.md).
 - `spec_brent_002_mtls_custom_ca`, `spec_brent_003_unreadable_config`, `spec_brent_004_kerberos_from_policy`, `spec_brent_005_passkey_fallback`, and `spec_brent_006_audit_downgrade` in the same file.
 - `passkey fallback opens the system browser` in `src/desktop/browser/passkey-fallback.test.tsx`.
 - `spec_brent_002_host_material`, `spec_brent_002_passphrase_symlink_is_not_loaded`, and `spec_brent_002_pkcs12_closes_other_hosts` in `src-tauri/src/preview_pane/enterprise.rs`.
-- `spec_brent_003_unreadable_config_does_not_panic` and `spec_brent_005_passkey_script` in the same file.
+- `spec_brent_003_unreadable_config_does_not_panic` and `spec_brent_005_passkey_script` in the same file, and what the passkey script does in `src/desktop/browser/browser-passkey-script.test.ts`.
 - `scripts/desktop/bundle-entitlements.test.mjs` checks the two plist files and that `tauri.conf.json` names the default file.

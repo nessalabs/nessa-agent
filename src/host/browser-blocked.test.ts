@@ -6,7 +6,11 @@ describe("blocked browser notice", () => {
     expect(blockedNotice({ key: "tab", message: "This site is blocked." })).toEqual({
       key: "tab",
       message: "This site is blocked.",
+      page: null,
     })
+    expect(
+      blockedNotice({ key: "tab", message: "Refused", page: "https://a.test/" })?.page,
+    ).toBe("https://a.test/")
     expect(blockedNotice({ key: "tab" })).toBeNull()
     expect(blockedNotice({ message: "This download is blocked." })).toBeNull()
     expect(blockedNotice({ key: "tab", message: "" })).toBeNull()

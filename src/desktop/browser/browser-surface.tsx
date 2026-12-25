@@ -203,6 +203,7 @@ export function BrowserSurface({
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
+  const [reloads, setReloads] = useState(0)
   const [notice, noticeStep] = useReducer(stepNotice, initialError, firstNotice)
   const [ready, setReady] = useState(false)
   const [downloadsOpen, setDownloadsOpen] = useState(false)
@@ -448,6 +449,7 @@ export function BrowserSurface({
     const key = handed?.key ?? crypto.randomUUID()
     owner.current = key
     if (handed) {
+      noticeStep({ kind: "viewHanded" })
       native.current = true
       current.current = handed.url
       resume.current = ""
@@ -546,7 +548,7 @@ export function BrowserSurface({
       }),
       listenBrowserBlocked((notice) => {
         if (live && notice.key === owner.current)
-          noticeStep({ kind: "said", message: notice.message })
+          noticeStep({ kind: "said", message: notice.message, page: notice.page })
       }),
     ]).then((stops) => {
       if (!live) stops.forEach((unlisten) => unlisten())
@@ -598,7 +600,8 @@ export function BrowserSurface({
     )
     keep(
       listenBrowserPasskey((notice) => {
-        if (live && notice.key === owner.current) noticeStep({ kind: "passkeyAsked" })
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "passkeyAsked", asks: notice.asks, page: notice.page })
       }),
     )
     return () => {
@@ -635,8 +638,9 @@ export function BrowserSurface({
         if (owner.current !== key) return
         navigation.current++
         closeSwipe()
-        noticeStep({ kind: "moved" })
+        noticeStep({ kind: "moved", page: null })
         const creating = !native.current
+        if (creating) noticeStep({ kind: "viewMade" })
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
           : await previewPane(key, {
@@ -675,13 +679,18 @@ export function BrowserSurface({
     [closeSwipe, engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
   )
   visitRef.current = visit
+  const readPasskey = useCallback((observed: BrowserPage) => {
+    if (observed.passkeyAsks !== undefined)
+      noticeStep({ kind: "passkeyRead", asks: observed.passkeyAsks, page: observed.url })
+  }, [])
   const observe = useCallback(
     (observed: BrowserPage): boolean => {
       tintStep({ kind: "read", url: observed.url, color: observed.color ?? null })
       if (
         !observed.url ||
         observed.url === "about:blank" ||
-        observed.url.startsWith("data:")
+        observed.url.startsWith("data:") ||
+        observed.url.startsWith("blob:")
       )
         return false
       const moved = current.current !== observed.url
@@ -707,11 +716,14 @@ export function BrowserSurface({
         navigation.current++
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
-        if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
+        if (originOf(current.current) !== originOf(observed.url)) {
+          setPermission(null)
+          setRemembered([])
+        }
         const key = owner.current
         if (key) void loadPermissions(key).then(setRemembered)
         if (key) void followZoom(key, observed.url)
-        noticeStep({ kind: "moved" })
+        noticeStep({ kind: "moved", page: observed.url })
       }
       current.current = observed.url
       setDraft(observed.url)
@@ -751,8 +763,8 @@ export function BrowserSurface({
             generation === navigation.current &&
             owner.current === key
           ) {
-            if (!observe(observed) && observed.passkeyFallback)
-              noticeStep({ kind: "passkeyRead" })
+            observe(observed)
+            readPasskey(observed)
           }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
@@ -818,7 +830,7 @@ export function BrowserSurface({
                   : observed,
               )
               if (observe(observed)) ticksUntilPicture = settleTicks
-              else if (observed.passkeyFallback) noticeStep({ kind: "passkeyRead" })
+              readPasskey(observed)
             }
           }
         } catch (cause) {
@@ -840,6 +852,7 @@ export function BrowserSurface({
     ready,
     now,
     observe,
+    readPasskey,
     overlayCheck,
     resetCover,
     takePicture,
@@ -851,6 +864,7 @@ export function BrowserSurface({
   function command(kind: "reload" | "openInBrowser") {
     const key = owner.current
     if (!key) return
+    if (kind === "reload") setReloads((times) => times + 1)
     void previewPane(key, { kind }).catch((cause) => {
       if (owner.current !== key) return
       if (kind === "openInBrowser")
@@ -1065,6 +1079,7 @@ export function BrowserSurface({
       <BrowserNotices tint={tint}>
         {permission && permission.key === owner.current ? (
           <PermissionPrompt
+            key={permission.request}
             origin={permission.origin}
             prompt={permission.prompt}
             onAllow={() => {
@@ -1094,7 +1109,7 @@ export function BrowserSurface({
           onClose={() => noticeStep({ kind: "closed" })}
         />
         <PermissionMemory
-          site={originOf(draft)}
+          key={`${originOf(draft)} ${reloads}`}
           rows={remembered}
           onReset={() => {
             const key = owner.current

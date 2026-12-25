@@ -32,7 +32,7 @@ pub(super) struct Popups {
     stores: Rc<RefCell<EverydayStores>>,
     private: bool,
     enterprise: EnterpriseSession,
-    passkey: Rc<Cell<bool>>,
+    passkey: Rc<Cell<u32>>,
     gate: Rc<RefCell<EnforcementGate>>,
     refusals: Rc<Refusals>,
     commands: BrowserCommands,
@@ -51,6 +51,7 @@ struct PopupNotice<'a> {
 struct BlockedNotice<'a> {
     key: &'a str,
     message: &'a str,
+    page: Option<&'a str>,
 }
 
 impl Popups {
@@ -74,7 +75,7 @@ impl Popups {
             stores,
             private,
             enterprise,
-            passkey: Rc::new(Cell::new(false)),
+            passkey: Rc::new(Cell::new(0)),
             gate,
             refusals: Rc::default(),
             commands,
@@ -88,17 +89,18 @@ impl Popups {
         let popups = sheet_owner(self);
         move |message| {
             if let Some(popups) = popups.upgrade() {
-                popups.blocked(message);
+                popups.blocked(message, None);
             }
         }
     }
 
-    pub(super) fn blocked(&self, message: &str) {
+    fn blocked(&self, message: &str, page: Option<&str>) {
         let _ = self.window.emit(
             crate::host::BROWSER_BLOCKED,
             BlockedNotice {
                 key: &self.key,
                 message,
+                page,
             },
         );
     }
@@ -112,9 +114,9 @@ impl Popups {
         move || commands.enqueue(Request::Refused(key.clone()))
     }
 
-    pub(super) fn tell_refused(&self) {
+    pub(super) fn tell_refused(&self, page: Option<&str>) {
         if let Some(message) = self.refusals.take() {
-            self.blocked(message);
+            self.blocked(message, page);
         }
     }
 
@@ -187,12 +189,8 @@ impl Popups {
         }
     }
 
-    pub(super) fn passkey_fallback(&self) -> bool {
+    pub(super) fn passkey_asks(&self) -> u32 {
         self.passkey.get()
-    }
-
-    pub(super) fn clear_passkey(&self) {
-        self.passkey.set(false);
     }
 
     pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
@@ -261,7 +259,7 @@ pub(super) fn accept(
         .navigation_allowed(Surface::Popup, &url);
     if !decision.allowed() {
         if !decision.message().is_empty() {
-            popups.blocked(decision.message());
+            popups.blocked(decision.message(), None);
         }
         return NewWindowResponse::Deny;
     }
