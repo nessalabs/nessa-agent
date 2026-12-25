@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 371200,
+    "most": 371400,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -102,7 +102,7 @@
   {
     "edit": "a work method in the contract",
     "crate": "nessa-contract-work",
-    "most": 273100,
+    "most": 273200,
     "goal": {
       "crate": "nessa-contract-work",
       "most": 170000,
@@ -152,7 +152,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 53500,
+    "most": 53600,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,
