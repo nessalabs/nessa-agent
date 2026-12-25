@@ -253,7 +253,7 @@ header {
 .place {
   z-index: 6;
   flex: none;
-  width: min(620px, 100%);
+  width: min(620px, 100% + 3px);
   padding: 6px clamp(12px, 3vw, 36px) 0;
   margin-left: -3px;
 }
@@ -321,6 +321,9 @@ header {
   color: var(--soft);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.empty .heard p {
+  text-align: center;
 }
 .heard.waits p {
   color: var(--ink);
@@ -1085,7 +1088,7 @@ header {
   .prompt:not(.whole) {
     display: none;
   }
-  [data-mode="build"] > .read {
+  [data-mode="build"] > .prompt:not(.whole) + .read {
     display: none;
   }
 }

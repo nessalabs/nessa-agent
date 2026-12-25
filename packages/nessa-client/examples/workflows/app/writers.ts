@@ -1,7 +1,14 @@
 import type { NessaPage } from "@nessa/client"
 
 import type { Clock } from "./desk"
-import { chatOf, isWriting, messageOf, standingIn, type Writing } from "./model/writing"
+import {
+  chatOf,
+  hasArrived,
+  isWriting,
+  messageOf,
+  standingIn,
+  type Writing,
+} from "./model/writing"
 
 export interface WritersParts {
   readonly nessa: {
@@ -37,7 +44,11 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
     ["session_not_found", "session_deleted"].includes(nessa.refusal(cause) ?? "")
 
   const chatNow = async (projectId: string, workflowId: string) => {
-    const { items } = await sessions.list({})
+    const lists = await Promise.all([
+      sessions.list({}),
+      sessions.list({ archived: true }),
+    ])
+    const items = lists.flatMap((list) => list.items)
     const kept = new Map(items.map((item) => [item.sessionId, item]))
     for (let times = deleted.get(workflowId) ?? 0; times < MOST_CHATS; times += 1) {
       const chat = kept.get(chatOf(projectId, workflowId, times))
@@ -79,13 +90,11 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
     if (projectId === undefined || isWriting(writings.get(workflowId))) return
     const chat = await chatNow(projectId, workflowId)
     if (!chat || isWriting(writings.get(workflowId))) return
-    const { sessionId, preview } = chat
-    if (!chat.running) {
-      put(workflowId, { standing: "done", sessionId, said: preview ?? undefined })
-      return
-    }
-    put(workflowId, { standing: "writing", sessionId })
-    void follow(workflowId, sessionId)
+    const { sessionId, running } = chat
+    const known = writings.get(workflowId)
+    if (!running && known?.sessionId === sessionId) return
+    put(workflowId, { standing: running ? "writing" : "earlier", sessionId })
+    if (running) void follow(workflowId, sessionId)
   }
 
   const begin = async (projectId: string, workflowId: string): Promise<string> => {
@@ -113,8 +122,11 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
       await find(workflowId)
       const text = messageOf(words, workflowId, name)
       const before = unsure.get(workflowId)
-      if (isWriting(writings.get(workflowId))) {
-        if (before?.text !== text) return false
+      const now = writings.get(workflowId)
+      if (isWriting(now)) {
+        if (before?.text !== text || now?.sessionId === undefined) return false
+        const chat = await sessions.get({ sessionId: now.sessionId })
+        if (!hasArrived(chat, before.turnId)) return false
         unsure.delete(workflowId)
         return true
       }

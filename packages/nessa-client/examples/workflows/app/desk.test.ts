@@ -130,8 +130,8 @@ function stage() {
   const gone = new Set<string>()
   const sent: { readonly sessionId: string; readonly turnId: string; text: string }[] = []
   const sessions = {
-    list: async () => ({
-      items: [...chats].map((sessionId) => ({
+    list: async ({ archived = false }) => ({
+      items: (archived ? [] : [...chats]).map((sessionId) => ({
         sessionId,
         running: chat.status === "running",
         preview: chat.text ?? null,
@@ -153,7 +153,7 @@ function stage() {
       if (gone.has(sessionId)) throw new Refused("session_deleted")
       const turnId = answers ? sent.at(-1)?.turnId : "before"
       const messages = [{ turnId, status: chat.status }]
-      return { messages, permissions: chat.asks ? [1] : [], questions: [] }
+      return { messages, pending: [], permissions: chat.asks ? [1] : [], questions: [] }
     },
   }
   let ids = 0
@@ -633,7 +633,10 @@ describe("the desk", () => {
     const later = lab.again()
     await later.load()
     await settle()
-    expect(later.state().writing).toMatchObject({ standing: "done", said: "Done." })
+    expect(later.state().writing).toEqual({
+      standing: "earlier",
+      sessionId: lab.sent[0]?.sessionId,
+    })
   })
 
   it("[WORKFLOW-026|test|asked-and-shown] asks for the workflow that was open when it was pressed", async () => {
@@ -678,6 +681,14 @@ describe("the desk", () => {
     lab.says({ status: "completed" })
     expect(await lab.desk.ask("Go on")).toBe(true)
     expect(lab.sent[1]).toEqual(lab.sent[0])
+  })
+
+  it("[WORKFLOW-026|test|refused-keeps-the-words] keeps them when somebody else's message is what runs", async () => {
+    lab.loseNext("send")
+    expect(await lab.desk.ask("Go on")).toBe(false)
+    lab.showsIt(false)
+    expect(await lab.desk.ask("Go on")).toBe(false)
+    expect(lab.sent).toHaveLength(1)
   })
 
   it("[WORKFLOW-026|test|refused-keeps-the-words] finds that a message it was unsure of arrived", async () => {

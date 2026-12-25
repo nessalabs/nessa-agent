@@ -693,7 +693,12 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       missingButton.textContent = `${missingNow} missing`
       if (guide !== undefined) tell(guide)
       else if (picks) tell("Choose what happens")
-      else if (!refused && isWriting(desk.state().writing)) tell("An agent is writing")
+      else if (!refused && isWriting(desk.state().writing))
+        tell(
+          desk.state().writing?.standing === "waiting"
+            ? "The agent needs you"
+            : "An agent is writing",
+        )
       else if (!refused)
         tell(
           form.steps.length < 2
@@ -789,7 +794,9 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     emptyTitle.textContent = refused ? "Can't show your workflows" : "No workflows yet"
     emptyWords.textContent = refused
       ? refusalWords(refused.code)
-      : "Say what should happen, and an agent puts the steps in order."
+      : asker.isAlone()
+        ? "Put steps in order, and Nessa runs them for you."
+        : "Say what should happen, and an agent puts the steps in order."
     emptyButton.classList.toggle("go", refused !== undefined)
     if (refused) press(emptyButton, "Try again", () => void desk.load())
     else press(emptyButton, "Start from nothing", create)

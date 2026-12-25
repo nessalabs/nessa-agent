@@ -31,6 +31,8 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
   })
   const heard = make("div", { className: "heard" }, says, chat)
 
+  const isAlone = () =>
+    nessa.context !== undefined && nessa.context.projectId === undefined
   const isFree = () =>
     !sending && nessa.context?.projectId !== undefined && !isWriting(desk.state().writing)
 
@@ -92,11 +94,10 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
       (opened?.form.steps.length ?? 0) > 1
         ? "Say what should change"
         : "When a refund is over $50, ask me first"
-    const isAlone = nessa.context !== undefined && nessa.context.projectId === undefined
-    asker.hidden = isWriting(writing) || isAlone
-    heard.hidden = writing === undefined && !isAlone
+    asker.hidden = isWriting(writing) || isAlone()
+    heard.hidden = writing === undefined && !isAlone()
     heard.classList.toggle("waits", writing?.standing === "waiting")
-    const now = isAlone
+    const now = isAlone()
       ? "Open Workflows from the sidebar to ask an agent."
       : writing && writingWords(writing)
     if (now !== undefined && says.textContent !== now) says.textContent = now
@@ -106,5 +107,5 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     keepFocus()
   }
 
-  return { show, isFree }
+  return { show, isFree, isAlone }
 }

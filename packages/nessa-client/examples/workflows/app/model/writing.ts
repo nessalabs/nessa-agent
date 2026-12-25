@@ -1,6 +1,7 @@
 import type { NessaPage } from "@nessa/client"
 
-export type WritingStands = "asking" | "writing" | "waiting" | "done" | "stopped"
+export type WritingStands =
+  "asking" | "writing" | "waiting" | "done" | "stopped" | "earlier"
 
 export interface Writing {
   readonly standing: WritingStands
@@ -44,16 +45,21 @@ export function chatOf(projectId: string, workflowId: string, deleted: number): 
   ].join("-")
 }
 
-export function standingIn(
-  { messages, permissions, questions }: SeenChat,
-  turnId?: string,
-): WritingStands {
-  const isMine = (turn: SeenChat["messages"][number]) =>
-    turn.turnId === turnId || turn.resumedFrom === turnId
-  const turn = messages.at(-1)
+const isOf = (turnId: string) => (turn: SeenChat["messages"][number]) =>
+  turn.turnId === turnId || turn.resumedFrom === turnId
+
+export const hasArrived = ({ messages, pending }: SeenChat, turnId: string) =>
+  messages.some(isOf(turnId)) || pending.some((input) => input.turnId === turnId)
+
+export function standingIn(chat: SeenChat, turnId?: string): WritingStands {
+  const { messages, permissions, questions } = chat
   if (permissions.length > 0 || questions.length > 0) return "waiting"
-  if (!turn || (turnId !== undefined && !messages.some(isMine))) return "writing"
-  if (turn.retryOwed || turn.status === "queued" || turn.status === "running")
-    return "writing"
-  return turn.status === "completed" ? "done" : "stopped"
+  if (turnId !== undefined && !hasArrived(chat, turnId)) return "writing"
+  const goesOn = messages.some(
+    ({ status, retryOwed }) => retryOwed || status === "queued" || status === "running",
+  )
+  if (goesOn || messages.length === 0) return "writing"
+  const ended = messages.filter(({ status }) => status !== "injected")
+  const mine = turnId === undefined ? undefined : ended.filter(isOf(turnId)).at(-1)
+  return (mine ?? ended.at(-1))?.status === "completed" ? "done" : "stopped"
 }

@@ -122,6 +122,7 @@ export function openStage(parts: StageParts) {
   let endWriting: (() => void) | undefined
   const drawn = new Map<string, Drawn>()
   let home: (() => void) | undefined
+  let top = 0
   const tied = new Map<string, Tied>()
 
   const placeOf = (stepId: string): WorkflowPlace =>
@@ -237,6 +238,14 @@ export function openStage(parts: StageParts) {
     }
   }
 
+  const showNow = (now: number) => {
+    const { x, y, scale } = camera
+    world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+    setLines()
+    draw(now / 1000)
+    parts.moved()
+  }
+
   const frame = (now: number) => {
     awaits = 0
     const seconds = last === 0 ? 0 : Math.min(0.05, (now - last) / 1000)
@@ -263,11 +272,7 @@ export function openStage(parts: StageParts) {
       nodeScale = scaled
       world.style.setProperty("--node-scale", String(scaled))
     }
-    const { x, y, scale } = camera
-    world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-    setLines()
-    draw(now / 1000)
-    parts.moved()
+    showNow(now)
     if (aim || isFilling(lit) || breathes()) wake()
     else last = 0
   }
@@ -626,6 +631,9 @@ export function openStage(parts: StageParts) {
   const measure = () => {
     if (flow.clientWidth === width && flow.clientHeight === height) return
     const isNew = width === 0 || width < NARROW !== flow.clientWidth < NARROW
+    const isWider = width !== flow.clientWidth
+    const down = flow.offsetTop - top
+    top = flow.offsetTop
     width = flow.clientWidth
     height = flow.clientHeight
     const dense = Math.min(window.devicePixelRatio || 1, 2)
@@ -635,8 +643,12 @@ export function openStage(parts: StageParts) {
     flow.classList.toggle("downwards", downwards)
     setNodes()
     if (isNew) begin()
-    else home?.()
-    draw(last / 1000)
+    else if (isWider) home?.()
+    else {
+      camera = { ...camera, y: camera.y - down }
+      if (aim) aim = { ...aim, y: aim.y - down }
+    }
+    showNow(last)
   }
 
   const begin = () => {

@@ -251,6 +251,7 @@ const writings: Readonly<Record<Writing["standing"], string>> = {
   waiting: "The agent needs you in its chat.",
   done: "The agent is done.",
   stopped: "The agent stopped before it was done.",
+  earlier: "An agent worked on this before.",
 }
 
 export function writingWords({ standing, said }: Writing): string {
