@@ -10,7 +10,7 @@ project".
 
 Work is in a project somebody made, or in none. A chat in no project is in
 Recents; a task in no project is under Tasks. "No project" is not a project of
-its own, so nothing lists it as one and it has nothing to set.
+its own, so nothing lists it as one and it has no settings.
 
 ## Observations and assumptions
 
@@ -19,8 +19,12 @@ its own, so nothing lists it as one and it has nothing to set.
   project" ([channels](../../../docs/design/channels.md)).
 - A chat in no project works in the gateway's own workspace, on the computer the
   gateway runs on. It has no home to change.
-- The lead chat a person had in Conversations keeps its messages. It is an
-  ordinary chat in Recents after this.
+- The lead chat a person had in Conversations keeps its messages and is in
+  Recents with the other chats. Its agent keeps the instructions it was started
+  with, as every chat does, so it still speaks as a lead.
+- Two choices still take `default`: where its tasks come from
+  (`issues.setSource`) and the decision helper's rules. The window offers the
+  rules on the Decisions page and offers no task source.
 - The window's layouts without Recents (Three columns, Chats in sidebar) reach
   these chats through one row named "No project". It has no settings.
 
@@ -30,6 +34,6 @@ its own, so nothing lists it as one and it has nothing to set.
 | --- | --- | --- |
 | NOPROJECT-001 | `projects.list` lists only projects somebody made. | `spec_sessarea_060_only_made_projects_are_listed_and_files_are_not_told` in `crates/nessa-gateway-sessions/src/projects/answers_tests.rs` |
 | NOPROJECT-002 | "No project" has no settings, coordinator, picture, folder copy or home: asking to set one is refused and nothing is stored. | `spec_noproject_002_no_project_has_no_settings_and_is_not_listed` in `crates/nessa-conversation/tests/conversation/channels.rs`, `no_project_has_no_settings` in `crates/nessa-gateway-sessions/src/contract_tests/projects.rs` |
-| NOPROJECT-003 | The window's sidebar and Projects page in the Issues layout, the Library's project folders and the quick switcher's projects never offer "No project". | `verification/eval/issues/stories/work-in-no-project.ts`, `src/desktop/workspace/adapters/store/selectors.test.ts`, `src/desktop/workspace/model/session-search.test.ts` |
-| NOPROJECT-004 | A person with no projects makes a task from Tasks: New task starts on "No project", and the task is made in no project, opens and is listed under Tasks. | `verification/eval/issues/stories/work-in-no-project.ts` |
+| NOPROJECT-003 | The window's sidebar and Projects page in the Issues layout, the Library's project folders and the quick switcher's projects never offer "No project". | `verification/eval/issues/stories/work-in-no-project.ts`, `src/desktop/issues/adapters/store/project-tabs-root.test.ts`, `src/desktop/workspace/model/session-search.test.ts` |
+| NOPROJECT-004 | A person with no projects makes a task from Tasks: New task starts on "No project", and the task is made in no project, opens and is listed under Tasks. Its page stays open when the list of projects changes, and a link in it opens as a loose tab. | `verification/eval/issues/stories/work-in-no-project.ts`, `src/desktop/issues/adapters/store/project-tabs-root.test.ts` |
 | NOPROJECT-005 | A chat started from Recents is in no project and says so in its record (SPACE-005). | `verification/eval/issues/stories/recents-chat-belongs-to-no-project.ts` |

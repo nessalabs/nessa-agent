@@ -177,8 +177,8 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
   and what changed in its files; a chat it started outside that project is not in
   it. With `projects.change` it also changes that project's settings, copies its
   folder, and keeps the guide to a change. `projects.read.everywhere` and
-  `projects.change.everywhere` are the same for every project of the person's,
-  the default one included. Projects a team owns are not reached.
+  `projects.change.everywhere` are the same for every project of the person's
+  and for work in no project. Projects a team owns are not reached.
 - Making a project is `projects.change.everywhere`: a new project is the
   person's, never the plugin's, and its folder may be any on this computer, which
   it can then copy. Its instructions reach agents as the person's own. The card says all

@@ -12,12 +12,6 @@
  * required-work failure beside the card. Questions
  * the view lists, and a notice that a review or question was left out, are
  * kept; a question or notice that names nothing is left out.
- *
- * The gateway has no sections, so the index has one, and every channel the
- * gateway lists is in it: its default channel as `gatewayChannel`, then the
- * person's own (`channelFrom`). It keeps no pin and no unread mark, so every
- * summary is unpinned and read. Its summaries name no model: the one passed
- * in is the adapter's best word for it (`modelFor`).
  */
 import {
   clientDueAtMs,
@@ -126,7 +120,6 @@ function modelControlFrom(view: SessionView): ModelControl {
 /** The one section the gateway's conversations are listed under. */
 export const gatewaySection: Section = { id: "gateway", name: "Nessa" }
 
-/** The gateway's default channel: every conversation made in no other. */
 export const gatewayChannel: Channel = {
   id: DEFAULT_CHANNEL_ID,
   name: "No project",
@@ -135,10 +128,8 @@ export const gatewayChannel: Channel = {
   topic: "",
 }
 
-/** The gateway's id for its default channel, which the index names `gatewayChannel`. */
 const defaultChannelId = "default"
 
-/** A channel's id in the index, from the gateway's: its default one is `gatewayChannel`. */
 export function channelIdFrom(gatewayId: string | undefined): string {
   return gatewayId === undefined || gatewayId === defaultChannelId
     ? gatewayChannel.id

@@ -712,12 +712,10 @@ export function gatewayStartsOn(
     : undefined
 }
 
+export { isDefaultChannel } from "../model/gateway-id"
+
 export function defaultChannelOf(state: WorkspaceState): string {
   return qualifyEntityId(state.activeGatewayId, DEFAULT_CHANNEL_ID)
-}
-
-export function isDefaultChannel(channelId: string): boolean {
-  return parseQualifiedId(channelId).rawId === DEFAULT_CHANNEL_ID
 }
 
 /** The model a draft starts on: the one picked for it, else its channel's as it is now. */

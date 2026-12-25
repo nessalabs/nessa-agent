@@ -6,6 +6,7 @@ import {
   canOpenBeside,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
+import { isDefaultChannel } from "../../../workspace/model/gateway-id"
 import { mayOpen } from "../../model/space"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { drawnConversation, selectHeldPages } from "./project-tabs-root"
@@ -29,7 +30,9 @@ function placeForPage(
   project: string | null,
   newId: () => string,
 ): string {
-  return project !== null && mayOpen(project, "browser", places.apps)
+  return project !== null &&
+    !isDefaultChannel(project) &&
+    mayOpen(project, "browser", places.apps)
     ? project
     : generalSpaceOf(newId())
 }

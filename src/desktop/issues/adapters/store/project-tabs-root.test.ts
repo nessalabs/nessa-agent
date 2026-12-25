@@ -34,6 +34,8 @@ import {
   showProject,
 } from "./project-tabs-commands"
 import { openPages, pageProject, tabsOf, type PlacesState } from "./places-slice"
+import { projectLanding } from "./link-landing"
+import { isGeneral } from "../../model/general-tabs"
 import { selectHeldPages, tabKeyOf } from "./project-tabs-root"
 import { pagesOf, projectOfKey } from "../../model/page-panes"
 
@@ -804,5 +806,23 @@ describe("no project is no place of its own", () => {
       kind: "project",
       project: noProject,
     })
+  })
+
+  it("NOPROJECT-004: keeps a task's page open when the projects are read again", async () => {
+    const store = await withNoProject()
+    store.dispatch(issuesActions.allPageShown({ project: noProject, issueId: "i-1" }))
+    const { shown } = store.getState().issues.places
+    await store.dispatch(loadWorkspace())
+    expect(store.getState().issues.places.shown).toEqual(shown)
+  })
+
+  it("NOPROJECT-004: opens a link from a task's page as a loose tab", async () => {
+    const store = await withNoProject()
+    store.dispatch(issuesActions.allPageShown({ project: noProject, issueId: "i-1" }))
+    store.dispatch(
+      projectLanding.open({ url: "https://b.test/", private: false, sessionId: null }),
+    )
+    const { shown } = store.getState().issues.places
+    expect(shown.kind === "project" && isGeneral(shown.project)).toBe(true)
   })
 })

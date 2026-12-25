@@ -19581,7 +19581,7 @@
         },
         "coordinatorOn": {
           "type": "boolean",
-          "description": "Whether the project's coordinator is on; a made project and the default one start with it on, and the default one is also false when it has no coordinatorSessionId. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
+          "description": "Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
         },
         "place": {
           "$ref": "#/$defs/ProjectPlace",
@@ -19589,7 +19589,7 @@
         },
         "twinOf": {
           "anyOf": [{ "$ref": "#/$defs/ProjectTwinOf" }, { "type": "null" }],
-          "description": "The root project this one is a twin of, as projects.create was told; null for any other project, and always for the default one."
+          "description": "The root project this one is a twin of, as projects.create was told; null for any other project."
         }
       },
       "required": [

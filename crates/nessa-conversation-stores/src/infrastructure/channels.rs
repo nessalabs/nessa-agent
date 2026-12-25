@@ -754,7 +754,7 @@ impl ChannelStore for LocalChannelStore {
         self.run(move |connection| {
             connection
                 .query_row(
-                    "SELECT EXISTS (SELECT 1 FROM channel_places WHERE home_box = ?1)",
+                    "SELECT EXISTS (SELECT 1 FROM channel_places JOIN channels USING (channel) WHERE home_box = ?1)",
                     [box_id],
                     |row| row.get::<_, bool>(0),
                 )

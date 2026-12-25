@@ -341,14 +341,7 @@ function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
-    places = projectsGone(
-      places,
-      new Set(
-        workspace.channels
-          .map((each) => each.id)
-          .filter((project) => !isDefaultChannel(project)),
-      ),
-    )
+    places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
   if (workspace.drafts !== before.workspace.drafts) {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)

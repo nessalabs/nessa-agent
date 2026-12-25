@@ -7521,11 +7521,11 @@ export interface Project {
   createdAtMs: number
   /** Stable main-agent session identity. Opening a project uses this session while coordinatorOn; New thread uses another identity. */
   coordinatorSessionId: string | null
-  /** Whether the project's coordinator is on; a made project and the default one start with it on, and the default one is also false when it has no coordinatorSessionId. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
+  /** Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
   coordinatorOn: boolean
   /** Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it. */
   place: ProjectPlace
-  /** The root project this one is a twin of, as projects.create was told; null for any other project, and always for the default one. */
+  /** The root project this one is a twin of, as projects.create was told; null for any other project. */
   twinOf: ProjectTwinOf | null
 }
 /** A project's project on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the project that box's gateway made. */

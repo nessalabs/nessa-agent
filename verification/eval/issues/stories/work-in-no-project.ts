@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { everyProject } from "../../src/client-steps.ts"
+import { openLibrary } from "../../desktop/pages/library.ts"
 import { asApp, everyIssue } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
@@ -54,6 +55,19 @@ export default story(
       listed.filter((name) => name.trim() !== PROJECT),
       [],
       "the sidebar lists no project nobody made",
+    )
+
+    await openLibrary(page)
+    await page.getByRole("tab", { name: "Projects", exact: true }).click()
+    await page.locator("[data-library-folders]").waitFor({ timeout: 15_000 })
+    assert.deepEqual(
+      await page
+        .locator("[data-library-folder]")
+        .evaluateAll((all) =>
+          all.map((each) => each.getAttribute("data-library-folder")),
+        ),
+      [PROJECT],
+      "the Library has a folder for the made project alone",
     )
     assert.deepEqual(window.errors(), [])
   },

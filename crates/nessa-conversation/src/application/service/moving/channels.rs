@@ -1371,7 +1371,9 @@ impl ConversationService {
         if binding.project_id == ChannelId::DEFAULT {
             return Ok(self.inner.workspace.as_ref().map(|folder| AgentPlace {
                 folder: PathBuf::from(folder),
-                instructions: format!("Decision helper workspace for default project at {folder}."),
+                instructions: format!(
+                    "Decision helper workspace for work in no project at {folder}."
+                ),
             }));
         }
         let Ok(channel_id) = ChannelId::new(&binding.project_id) else {

@@ -502,7 +502,8 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     let twin = |box_id: &PlaceBox, seed| {
         ChannelTwin::new(box_id.clone(), ChannelId::from_random([seed; 10])).unwrap()
     };
-    let channel = ChannelId::from_random([9; 10]);
+    let project = made("request-1", "design", 1);
+    let channel = project.id().clone();
     {
         let store = store(directory.path());
         assert_eq!(
@@ -539,6 +540,8 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
             )
             .await
             .unwrap();
+        assert!(!store.is_home_box(&first).await.unwrap());
+        store.create(project).await.unwrap();
         assert!(store.is_home_box(&first).await.unwrap());
         assert!(!store.is_home_box(&second).await.unwrap());
     }
