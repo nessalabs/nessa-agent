@@ -2594,6 +2594,69 @@ pub struct SessionsFollowListParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnsFollowViewParams {
+    pub follow_id: FollowId,
+    pub session_id: String,
+    pub turn_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TurnState {
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "waiting_for_person")]
+    WaitingForPerson,
+    #[serde(rename = "ended")]
+    Ended,
+}
+impl TurnState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::WaitingForPerson => "waiting_for_person",
+            Self::Ended => "ended",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TurnOutcome {
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "output_limit")]
+    OutputLimit,
+    #[serde(rename = "request_limit")]
+    RequestLimit,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl TurnOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::OutputLimit => "output_limit",
+            Self::RequestLimit => "request_limit",
+            Self::Refused => "refused",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnFollowed {
+    pub state: TurnState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<TurnOutcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionViewFollowed {
     pub cursor: SessionViewCursor,
     pub view: SessionView,

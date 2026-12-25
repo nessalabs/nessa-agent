@@ -340,6 +340,7 @@
     "turns.remove": {
       "params": "TurnsRemoveParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "controls",
       "result": "SessionMutationResult"
     },
@@ -1277,9 +1278,18 @@
       "result": "EmptyResult",
       "change": "SessionViewFollowed"
     },
+    "turns.followView": {
+      "params": "TurnsFollowViewParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "TurnFollowed"
+    },
     "sessions.followList": {
       "params": "SessionsFollowListParams",
       "grant": "sessions.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "SessionsListFollowed"
@@ -1510,12 +1520,14 @@
     "sessions.setModel": {
       "params": "SessionsSetModelParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionsSetModelResult"
     },
     "sessions.setAgent": {
       "params": "SessionsSetAgentParams",
       "grant": "sessions.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionsSetAgentResult"
     },

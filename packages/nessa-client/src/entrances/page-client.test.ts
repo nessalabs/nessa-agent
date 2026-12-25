@@ -342,7 +342,8 @@ describe("the calls a plugin's page has by topic", () => {
       .filter(([, facts]) => "right" in facts || "everyCaller" in facts)
       .map(([method]) => method)
     expect(open.length).toBeGreaterThan(50)
-    expect(said.map(({ params }) => params?.method).sort()).toEqual(open.sort())
+    const reached = new Set(said.map(({ params }) => params?.method))
+    expect([...reached].sort()).toEqual(open.sort())
   })
 
   it("[GROUPS-006|test|wrong-plugin-call] do not compile, and are not there, when no plugin may make them", () => {

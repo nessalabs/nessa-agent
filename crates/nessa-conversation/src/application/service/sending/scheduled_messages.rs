@@ -223,6 +223,13 @@ impl ScheduledCommandEvidence {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Continuation {
+    Coming,
+    Sent(String),
+    NotComing,
+}
+
 /// A continuation the store has accepted or is delivering.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduledMessage {
@@ -569,6 +576,11 @@ pub trait ScheduledMessageStore: Send + Sync {
         conversation: &str,
         execution: &str,
     ) -> ConversationFuture<'_, Option<String>>;
+    fn continuation(
+        &self,
+        conversation: &str,
+        causal_execution: &str,
+    ) -> ConversationFuture<'_, Option<Continuation>>;
     /// The fence generation stored for `conversation`, or 0 when none is sealed.
     /// Read this before the session, then put it on [`HistoryGeneration`].
     /// The default is an empty fence.
@@ -1140,6 +1152,26 @@ impl ConversationService {
                 .open(&conversation)
                 .await
                 .map_or(true, |open| open.is_some())
+    }
+
+    pub(in crate::application::service) async fn continuation_of(
+        &self,
+        id: &ConversationId,
+        execution: &str,
+    ) -> Result<Continuation, ConversationError> {
+        let Some(store) = self.scheduled_messages() else {
+            return Ok(Continuation::NotComing);
+        };
+        let conversation = id.to_string();
+        if let Some(found) = store.continuation(&conversation, execution).await? {
+            return Ok(found);
+        }
+        if !store.preference().await?.enabled {
+            return Ok(Continuation::NotComing);
+        }
+        self.reconcile_usage_limit_schedule(id).await?;
+        let planned = store.continuation(&conversation, execution).await?;
+        Ok(planned.unwrap_or(Continuation::NotComing))
     }
 
     /// Apply [`plan_continuation`] to one conversation's saved history.

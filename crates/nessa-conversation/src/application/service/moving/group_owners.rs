@@ -3,7 +3,7 @@ use super::super::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ListedConversation, OwnerTransfer, Reader, RequestShape,
+    Catalogue, ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
 use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
 use nessa_artifacts::domain::CommentAuthor;
@@ -270,12 +270,31 @@ impl ConversationService {
     ///
     /// # Errors
     /// `Unavailable` when the registry could not be read.
-    pub fn reached_catalogues(
+    pub async fn reached_catalogues(
         &self,
         caller: &ConversationCaller,
         first: Owner,
-    ) -> Result<Vec<Owner>, ConversationError> {
-        self.reached_owners(caller, first)
+    ) -> Result<Vec<Catalogue>, ConversationError> {
+        let whole = self.reached_owners(caller, first)?;
+        let mut part = Vec::new();
+        if let Some(person) = self.app_acts_for(caller)? {
+            let (organization, app) = (&caller.organization_id, &caller.principal_id);
+            part.push(person);
+            part.extend(self.inner.listing.owners_of_app(organization, app).await?);
+            part.retain(|owner| !whole.contains(owner));
+        }
+        let whole = whole.into_iter().map(Catalogue::whole);
+        let part = part.into_iter().map(|owner| Catalogue {
+            owner,
+            only_of_app: Some(caller.principal_id.clone()),
+        });
+        let mut catalogues: Vec<_> = whole.chain(part).collect();
+        catalogues.sort_by_cached_key(|catalogue| {
+            let subject = catalogue.owner.subject();
+            (subject.kind(), subject.id().to_owned())
+        });
+        catalogues.dedup();
+        Ok(catalogues)
     }
 
     /// # Errors

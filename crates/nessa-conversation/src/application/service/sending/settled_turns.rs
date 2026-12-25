@@ -153,20 +153,44 @@ pub(in crate::application::service) fn in_record(
     record: &InvocationRecord,
     failure: bool,
 ) -> Found {
-    if let Some(next) = resumed_turn_id(history, &record.request.execution_id) {
-        return invocation(history, next.as_str())
-            .map(|next| in_record(history, next, failure))
-            .unwrap_or(Found::Continuing);
+    match took_it_on(history, record) {
+        Some(last) => in_last(last, failure),
+        None => Found::Continuing,
     }
+}
+
+pub(in crate::application::service) fn took_it_on<'h>(
+    history: &'h SettledHistory,
+    first: &'h InvocationRecord,
+) -> Option<&'h InvocationRecord> {
+    let mut record = first;
+    loop {
+        let host = || {
+            let last = record.scheduling.last()?;
+            let steered = last.stage == InvocationStage::Injected;
+            invocation(history, last.target.as_ref().filter(|_| steered)?.as_str())
+        };
+        record = match resumed_turn_id(history, &record.request.execution_id) {
+            Some(next) => invocation(history, next.as_str())?,
+            None if goes_on(history, record) => return None,
+            None => match host() {
+                Some(host) => host,
+                None => return Some(record),
+            },
+        };
+    }
+}
+
+fn goes_on(history: &SettledHistory, record: &InvocationRecord) -> bool {
     let id = &record.request.execution_id;
-    let continues = if history.finished.contains(id) {
+    if history.finished.contains(id) {
         record.result.is_none()
     } else {
         history.owed.contains(id) && Resumption::of(id).successor().is_some()
-    };
-    if continues {
-        return Found::Continuing;
     }
+}
+
+fn in_last(record: &InvocationRecord, failure: bool) -> Found {
     let last = record.scheduling.last();
     if settled(record) {
         return match &record.result {
@@ -182,15 +206,7 @@ pub(in crate::application::service) fn in_record(
         };
     }
     match last.map(|event| event.stage) {
-        Some(InvocationStage::Injected) => {
-            let host = last
-                .and_then(|event| event.target.as_ref())
-                .and_then(|target| invocation(history, target.as_str()));
-            let Some(host) = host else {
-                return Found::Waiting(None);
-            };
-            in_record(history, host, failure)
-        }
+        Some(InvocationStage::Injected) => Found::Waiting(None),
         _ => match &record.result {
             Some(result) => Found::Settling(Some((outcome(result), reply(record)))),
             None if failure && last.map(|event| event.stage) == Some(InvocationStage::Queued) => {

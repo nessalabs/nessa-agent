@@ -144,6 +144,36 @@ when
   !resource.deleted
 };
 
+@id("app.made_for_choose_runtime")
+permit (
+  principal is NessaConversation::Person,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  resource has madeFor &&
+  resource.madeFor == principal.id &&
+  principal.organization == resource.organization &&
+  !resource.deleted
+};
+
+@id("app.all_chats_choose_runtime")
+permit (
+  principal is NessaConversation::Person,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  principal has app &&
+  principal.app.rights.contains("sessions.change.everywhere") &&
+  resource.owner == principal.app.actsFor &&
+  principal.organization == resource.organization &&
+  principal.appNamespace == resource.appNamespace &&
+  !resource.deleted
+};
+
 @id("team_chat.runtime_from_profile")
 forbid (
   principal,

@@ -600,6 +600,17 @@ async fn a_followed_conversation_is_not_parked() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_answer_004_waiting_for_an_answer_keeps_no_agent_running() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    let waiting = fixture.service.live_changes_unseen(&fixture.id);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    fixture.turn("again").await;
+    assert!(waiting.has_changed().unwrap());
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_zero_limit_parks_nothing() {
     let fixture = Fixture::new(None).await;
     let sweeping = {

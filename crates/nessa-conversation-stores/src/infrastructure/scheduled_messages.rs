@@ -13,7 +13,7 @@
 //! each commit their own audit, with the policy ids, before the command result.
 
 use crate::application::{
-    ConversationError, ConversationFuture, PlanToken, PreferenceCommandOutcome,
+    Continuation, ConversationError, ConversationFuture, PlanToken, PreferenceCommandOutcome,
     PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, ReconcileRetry,
     RecordedPreference, ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence,
     ScheduledMessage, ScheduledMessageStore, SelectionChange, SelectionRequest, UnsettledEnable,
@@ -1946,6 +1946,31 @@ impl ScheduledMessageStore for LocalScheduledMessages {
                 )
                 .optional()
                 .map_err(failed)
+        })
+    }
+
+    fn continuation(
+        &self,
+        conversation: &str,
+        causal_execution: &str,
+    ) -> ConversationFuture<'_, Option<Continuation>> {
+        let conversation = conversation.to_owned();
+        let causal = causal_execution.to_owned();
+        self.run(move |connection| {
+            let found: Option<(String, String)> = connection
+                .query_row(
+                    "SELECT execution_id, status FROM message \
+                     WHERE conversation = ?1 AND causal_execution = ?2",
+                    params![conversation, causal],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(failed)?;
+            Ok(found.map(|(execution, status)| match status.as_str() {
+                "scheduled" | "delivering" | "submitting" => Continuation::Coming,
+                "delivered" => Continuation::Sent(execution),
+                _ => Continuation::NotComing,
+            }))
         })
     }
 

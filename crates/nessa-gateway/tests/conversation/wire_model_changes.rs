@@ -801,6 +801,13 @@ impl ScheduledMessageStore for ScheduleReads {
     ) -> ConversationFuture<'_, bool> {
         schedule_unavailable()
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::conversation::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }

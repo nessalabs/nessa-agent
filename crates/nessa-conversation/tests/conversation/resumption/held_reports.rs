@@ -7,27 +7,27 @@ use nessa_session_store::RecordStorage;
 use nessa_types::agents::AgentId;
 use std::sync::atomic::AtomicU64;
 
-struct MovingClock(AtomicU64);
+pub(super) struct MovingClock(pub(super) AtomicU64);
 impl Clock for MovingClock {
     fn unix_milliseconds(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }
 }
 
-struct Desk {
-    durable: Durable,
-    service: ConversationService,
+pub(super) struct Desk {
+    pub(super) durable: Durable,
+    pub(super) service: ConversationService,
     storage: Arc<RecordStorage>,
-    schedule: Arc<dyn ScheduledMessageStore>,
+    pub(super) schedule: Arc<dyn ScheduledMessageStore>,
     reports: Arc<dyn ThreadReportStore>,
-    clock: Arc<MovingClock>,
+    pub(super) clock: Arc<MovingClock>,
     _directory: TempDir,
 }
 
-const RESET_AFTER_MS: u64 = 60_000;
+pub(super) const RESET_AFTER_MS: u64 = 60_000;
 
 impl Desk {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
         let clock = Arc::new(MovingClock(AtomicU64::new(TestClock.unix_milliseconds())));
@@ -61,7 +61,7 @@ impl Desk {
         ))
     }
 
-    async fn limited(&self) -> ConversationId {
+    pub(super) async fn limited(&self) -> ConversationId {
         let id = failed_turn(
             &self.service,
             &self.durable,

@@ -3,7 +3,7 @@ use crate::product::chat_access::tests::with_sessions_area;
 
 const MISSING: &str = "iss_00000000000000000000000000000000";
 
-async fn signed_in(gateway: &Gateway) -> (Board, TestPeer) {
+pub(in crate::product) async fn signed_in(gateway: &Gateway) -> (Board, TestPeer) {
     let mut board = with_a_board(gateway, gateway.started_unchecked()).await;
     board.state = with_sessions_area(&board.state);
     let (peer, ready) = gateway.sign_in_to(board.state.clone()).await;
@@ -11,13 +11,13 @@ async fn signed_in(gateway: &Gateway) -> (Board, TestPeer) {
     (board, peer)
 }
 
-async fn done(peer: &mut TestPeer, method: &str, params: Value) -> Value {
+pub(in crate::product) async fn done(peer: &mut TestPeer, method: &str, params: Value) -> Value {
     let answered = asked_of(peer, method, method, params).await;
     assert_eq!(answered["ok"], true, "{method}: {answered}");
     answered["payload"].clone()
 }
 
-async fn refused(peer: &mut TestPeer, method: &str, params: Value) -> Value {
+pub(in crate::product) async fn refused(peer: &mut TestPeer, method: &str, params: Value) -> Value {
     let answered = asked_of(peer, method, method, params).await;
     assert_eq!(answered["ok"], false, "{method}: {answered}");
     answered["error"].clone()

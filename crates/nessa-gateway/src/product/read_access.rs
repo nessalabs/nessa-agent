@@ -222,6 +222,7 @@ pub(super) async fn admit_paired_read(
             | "sessions.getEarlier"
             | "sessions.followView"
             | "sessions.follow"
+            | "turns.followView"
             | "sessions.list"
             | "sessions.listAll"
             | "sessions.followList"
@@ -451,13 +452,14 @@ fn paired_action(method: &str) -> AccessAction {
     }
 }
 
-const ADMITTED_BY_ITS_OWN_CHECK: [&str; 8] = [
+const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
     "sessions.get",
     "sessions.getEarlier",
     "sessions.list",
     "sessions.listAll",
     "sessions.followView",
     "sessions.follow",
+    "turns.followView",
     "sessions.getActiveTurn",
     "sessions.followList",
 ];

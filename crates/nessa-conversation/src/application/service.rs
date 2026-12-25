@@ -129,7 +129,7 @@ pub use sending::mutation::SubmittedCommand;
 pub use sending::plans::PlanWriteError;
 pub use sending::scheduled_messages::FENCE_LEASE_MS;
 pub use sending::scheduled_messages::{
-    HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    Continuation, HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
     PreferenceReading, PreferenceUpdate, ReconcileRetry, RecordedPreference, ScheduleActor,
     ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SelectionChange, SelectionRequest, UnsettledEnable, UsageLimitSnapshot,
@@ -145,6 +145,7 @@ pub use sending::turn_origins::{
     MAX_TURN_HOPS, WORKFLOW_SURFACE_PREFIX,
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
+pub use sending::turn_standing::TurnStanding;
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
 pub use sharing::shared_chats::{SharedChats, MAX_SHARED_CHATS};

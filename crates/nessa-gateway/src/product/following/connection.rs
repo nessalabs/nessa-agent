@@ -10,6 +10,7 @@ use super::{
     list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
     records::Records,
+    turn::OneTurn,
     view::{ChatView, ViewAccess},
     workflows::Workflows,
 };
@@ -31,6 +32,7 @@ use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_sessions::shapes::SessionsFollowListParams;
 use nessa_contract_sessions::shapes::SessionsFollowParams;
 use nessa_contract_sessions::shapes::SessionsFollowViewParams;
+use nessa_contract_sessions::shapes::TurnsFollowViewParams;
 use nessa_contract_work::shapes::{
     ArtifactsFollowParams, IssuesFollowParams, RecordsFollowParams, WorkflowRunsFollowListParams,
     WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
@@ -93,6 +95,7 @@ impl ConnectionFollows {
                 | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW
                 | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_LIST
                 | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW
+                | nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW
                 | nessa_contract_people::methods::names::GRANTS_FOLLOW
                 | nessa_contract_work::methods::names::ISSUES_FOLLOW
                 | nessa_contract_work::methods::names::RECORDS_FOLLOW
@@ -226,8 +229,23 @@ impl ConnectionFollows {
                 asker: asker.clone(),
                 conversation,
                 follow_id: follow.follow_id.clone(),
+                method: nessa_contract_sessions::methods::names::SESSIONS_FOLLOW,
             };
             return self.open(follow.follow_id, follow.after, source, access);
+        }
+        if frame.method == nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW {
+            let follow: TurnsFollowViewParams = params(frame)?;
+            let conversation = conversation_id(&follow.session_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let source = OneTurn::new(state, conversation.clone(), follow.turn_id);
+            let access = EventsAccess {
+                state: state.clone(),
+                asker: asker.clone(),
+                conversation,
+                follow_id: follow.follow_id.clone(),
+                method: nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW,
+            };
+            return self.open(follow.follow_id, None, source, access);
         }
         if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
             none_is_null(frame, &["after"])?;

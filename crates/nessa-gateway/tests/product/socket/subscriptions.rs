@@ -1911,6 +1911,7 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
         "sessions.list",
         "sessions.listAll",
         "sessions.followView",
+        "turns.followView",
         "sessions.followList",
         "grants.follow",
     ];

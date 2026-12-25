@@ -821,7 +821,7 @@ describe("the app's own context", () => {
 describe("following through the frame bridge (PAGECLIENT-011)", () => {
   it("passes on as a follow only what a plugin may follow", () => {
     expect(isFollow("records.follow")).toBe(true)
-    for (const method of ["records.list", "grants.follow", "sessions.followList", 7])
+    for (const method of ["records.list", "grants.follow", "sessions.answer", 7])
       expect(isFollow(method)).toBe(false)
   })
 

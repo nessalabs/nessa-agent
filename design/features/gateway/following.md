@@ -126,8 +126,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Every caller follows the same way.** Our apps, another program, an agent and a plugin
   open the same methods over the same engine and limits. A right is asked beside it, never
   built into it: a caller with a plugin's key needs what the matching read needs, at the
-  open and around every read. `grants.follow` and `sessions.followList` stay with the
-  person's own apps. Stopping needs no right.
+  open and around every read. `grants.follow` stays with the person's own apps. Stopping needs no right.
 - **A record's place is the list's cursor.** Deleting leaves no row, so it starts the
   follow again, as it does the list ([plugin records](plugin-records.md)).
 - **On a connection with a plugin's key, calls run beside the follows,** one at a time and in
@@ -138,7 +137,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 
 | Message | Fields |
 |---|---|
-| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow`, `records.follow`, `workflows.followList`, `workflowRuns.followList`, `workflowRuns.followView` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `turns.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow`, `records.follow`, `workflows.followList`, `workflowRuns.followList`, `workflowRuns.followView` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |

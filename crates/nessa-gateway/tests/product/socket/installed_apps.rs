@@ -4766,4 +4766,8 @@ mod admission {
     mod managed_work {
         include!("installed_apps/managed_work.rs");
     }
+
+    mod answers {
+        include!("installed_apps/answers.rs");
+    }
 }

@@ -996,6 +996,7 @@ fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
         (AccessAction::Act, "app.made_for_act"),
         (AccessAction::Read, "app.made_for_read"),
         (AccessAction::Locate, "app.made_for_locate"),
+        (AccessAction::ChooseRuntime, "app.made_for_choose_runtime"),
     ] {
         assert_eq!(
             allowed_by(&ask(action, &live, &org, &app)),
@@ -1008,6 +1009,12 @@ fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
     }
     assert!(!allowed(&ask(AccessAction::Act, &gone, &org, &app)));
     assert!(!allowed(&ask(AccessAction::Read, &gone, &org, &app)));
+    assert!(!allowed(&ask(
+        AccessAction::ChooseRuntime,
+        &gone,
+        &org,
+        &app
+    )));
     for action in [
         AccessAction::Erase,
         AccessAction::Share,

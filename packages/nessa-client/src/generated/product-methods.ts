@@ -645,6 +645,8 @@ import type {
   TerminalsWriteParams,
   TranscriptAttachmentRange,
   TranscriptPage,
+  TurnFollowed,
+  TurnsFollowViewParams,
   TurnsRemoveParams,
   TurnsStopParams,
   UsageGetSummaryParams,
@@ -2587,6 +2589,12 @@ export interface ProductMethods {
     result: EmptyResult
     change: SessionViewFollowed
     errors: "follow_limit_reached"
+  }
+  "turns.followView": {
+    params: TurnsFollowViewParams
+    result: EmptyResult
+    change: TurnFollowed
+    errors: "follow_limit_reached" | "turn_not_found"
   }
   "sessions.followList": {
     params: SessionsFollowListParams

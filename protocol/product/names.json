@@ -1658,7 +1658,7 @@
       "area": "sessions",
       "client": "sessions.followList",
       "permission": "sessions.read",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.followView": {
       "area": "sessions",
@@ -1812,7 +1812,7 @@
       "area": "sessions",
       "client": "sessions.setAgent",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "sessions.setApprovalMode": {
       "area": "sessions",
@@ -1824,7 +1824,7 @@
       "area": "sessions",
       "client": "sessions.setModel",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "sessions.setProfile": {
       "area": "sessions",
@@ -1850,11 +1850,17 @@
       "permission": "sessions.change",
       "right": "sessions.change"
     },
+    "turns.followView": {
+      "area": "sessions",
+      "client": "sessions.followTurnView",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
     "turns.remove": {
       "area": "sessions",
       "client": "sessions.removeTurn",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "turns.stop": {
       "area": "sessions",
@@ -3811,7 +3817,8 @@
       "sessions.listAll",
       "sessions.followList",
       "grants.follow",
-      "sessions.followView"
+      "sessions.followView",
+      "turns.followView"
     ],
     "commands": [
       "sessions.send",

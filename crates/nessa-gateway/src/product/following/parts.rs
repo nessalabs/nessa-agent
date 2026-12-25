@@ -22,6 +22,27 @@ pub(super) fn in_parts<T: Serialize>(items: Vec<T>) -> Vec<Vec<T>> {
     parts
 }
 
+pub(super) fn text_in_parts(text: &str) -> Vec<String> {
+    let room = (MAX_PAYLOAD_BYTES as usize).saturating_sub(AROUND);
+    let mut parts = vec![String::new()];
+    let mut used = 0;
+    for letter in text.chars() {
+        let bytes = match letter {
+            '"' | '\\' => 2,
+            letter if letter.is_control() => 6,
+            letter => letter.len_utf8(),
+        };
+        if used + bytes > room {
+            parts.push(String::new());
+            used = 0;
+        }
+        let last = parts.last_mut().expect("there is a part");
+        last.push(letter);
+        used += bytes;
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::outlet::fits;
@@ -40,6 +61,33 @@ mod tests {
             "change": {"shared": {"part": 4095, "of": 4096, "complete": false, "sessions": [chats]}},
         });
         assert!(fits(&frame));
+    }
+
+    #[test]
+    fn spec_answer_003_every_part_of_a_text_fits_a_frame() {
+        assert_eq!(text_in_parts(""), [""]);
+        for letter in [
+            "a", "é", "😀", "\"", "\\", "\n", "\u{1}", "\u{7f}", "\u{85}",
+        ] {
+            let text = letter.repeat(80_000);
+            let parts = text_in_parts(&text);
+            assert!(parts.len() > 1);
+            assert_eq!(parts.concat(), text);
+            for part in parts {
+                let frame = json!({
+                    "followId": "f".repeat(64),
+                    "whole": true,
+                    "more": true,
+                    "change": {
+                        "state": "ended",
+                        "outcome": "request_limit",
+                        "turnId": "\u{1}".repeat(256),
+                        "text": part
+                    },
+                });
+                assert!(fits(&frame));
+            }
+        }
     }
 
     #[test]

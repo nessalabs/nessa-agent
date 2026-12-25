@@ -5835,7 +5835,9 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
 
 #[tokio::test]
 async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
-    use crate::application::{ChangeCursor, Changed, ConversationListing, OwnerTransfer};
+    use crate::application::{
+        Catalogue, ChangeCursor, Changed, ConversationListing, OwnerTransfer,
+    };
     use nessa_auth::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let store = &opened.store;
@@ -5872,7 +5874,8 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
         let mut after: Option<ChangeCursor> = None;
         let mut revision = since;
         loop {
-            let changes = store.changes(&mine, false, since, after, 1, reader);
+            let all = Catalogue::whole(mine.clone());
+            let changes = store.changes(&all, false, since, after, 1, reader);
             let changes = changes.await.unwrap();
             for (cursor, changed) in changes.rows {
                 assert!(cursor.revision > revision, "each has its own place");
@@ -5892,6 +5895,68 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
     let gone = [private, shared, other];
     assert_eq!(left(&Reader::Owner, seen).await, gone);
     assert_eq!(left(&phone, seen_by_phone).await, gone[1..]);
+}
+
+#[tokio::test]
+async fn spec_answer_006_an_app_reads_its_part_of_a_catalogue_and_no_other_row() {
+    use crate::application::{Catalogue, Changed, ConversationListing, OwnerTransfer};
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let opened = opened();
+    let store = &opened.store;
+    let mine = Owner::person(org(), alice());
+    let app = PrincipalId::new("app:alice:notes").unwrap();
+    let [kept, given, others, damaged] = [(); 4].map(|()| new_id());
+    for id in [&kept, &given, &others, &damaged] {
+        store.create(owned(id)).await.unwrap();
+    }
+    for id in [&kept, &given] {
+        raw(&opened.path)
+            .execute(
+                "UPDATE conversations SET made_for = ?1 WHERE id = ?2",
+                [app.as_str(), &id.to_string()],
+            )
+            .unwrap();
+    }
+    raw(&opened.path)
+        .execute(
+            "UPDATE conversations SET creator_surface = CAST(x'80' AS TEXT) WHERE id = ?1",
+            [damaged.to_string()],
+        )
+        .unwrap();
+    let seen = store.head(&mine, &Reader::Owner).await.unwrap().revision;
+    let team = Owner::new(org(), OwnerRef::Group(GroupId::new("team").unwrap()));
+    let transfer = OwnerTransfer {
+        from: mine.clone(),
+        to: team.clone(),
+        initiator: alice(),
+        surface: "panel".into(),
+        action: "give".into(),
+        at_ms: 5,
+    };
+    let moving = OwnerMoves::default().moving().await;
+    for id in [&given, &others] {
+        assert!(store.transfer(id, &transfer, &moving).await.unwrap());
+    }
+    let owners = store.owners_of_app(&org(), &app).await.unwrap();
+    assert_eq!(owners, [team.clone(), mine.clone()]);
+    let removed = async |owner: &Owner, since: u64| {
+        let part = Catalogue {
+            owner: owner.clone(),
+            only_of_app: Some(app.clone()),
+        };
+        let page = store.changes(&part, false, since, None, 9, &Reader::Owner);
+        let page = page.await.unwrap();
+        assert_eq!(page.unreadable, 0);
+        let id = |(_, changed)| match changed {
+            Changed::Removed(id) => id,
+            Changed::Listed(row) => panic!("{row:?} has no summary"),
+        };
+        page.rows.into_iter().map(id).collect::<Vec<_>>()
+    };
+    assert_eq!(removed(&mine, 0).await, [kept]);
+    let given = [given];
+    assert_eq!(removed(&mine, seen).await, given);
+    assert_eq!(removed(&team, 0).await, given);
 }
 
 #[test]

@@ -5723,13 +5723,14 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. turn_not_found: the session has no such turn. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
   IssueNotPermitted: "issue_not_permitted",
   WorkflowNotFound: "workflow_not_found",
   WorkflowRunNotFound: "workflow_run_not_found",
+  TurnNotFound: "turn_not_found",
   EventsUnsupported: "events_unsupported",
   EventHistoryPruned: "event_history_pruned",
   EventHistoryGap: "event_history_gap",
@@ -6905,6 +6906,41 @@ export interface SessionsFollowListParams {
   after?: FollowPlace
   /** Follow only archived sessions when true; only unarchived ones when false or absent. */
   archived?: boolean
+}
+/** Follow how one message stands until it is finished for good, without opening its agent. It is told at once and again when it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface TurnsFollowViewParams {
+  followId: FollowId
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** The turn that sent the message. */
+  turnId: string
+}
+/** working: the message waits its turn, runs, or will go on after a restart or a usage limit. waiting_for_person: the session waits for a person to allow something or to answer. ended: nothing of the message goes on. */
+export const TurnState = {
+  Working: "working",
+  WaitingForPerson: "waiting_for_person",
+  Ended: "ended",
+} as const
+export type TurnState = (typeof TurnState)[keyof typeof TurnState]
+/** How a message ended. output_limit and request_limit: the agent stopped at a limit, so what it said may be cut short. */
+export const TurnOutcome = {
+  Completed: "completed",
+  OutputLimit: "output_limit",
+  RequestLimit: "request_limit",
+  Refused: "refused",
+  Cancelled: "cancelled",
+  Failed: "failed",
+} as const
+export type TurnOutcome = (typeof TurnOutcome)[keyof typeof TurnOutcome]
+/** How the message stands. A text too long for one frame comes in several changes, in order, each with a part of it and more: true on all but the last. A change that comes with whole: true starts over. */
+export interface TurnFollowed {
+  state: TurnState
+  /** Once ended, the turn that gave the answer. It is another one than the followed turn when the message went on after a restart or a usage limit, or was given to a turn that was running. */
+  turnId?: string
+  /** Once ended, how. */
+  outcome?: TurnOutcome
+  /** Once ended, what the agent said after its last tool call. Absent when it said nothing. */
+  text?: string
 }
 /** The session's current view, read after a committed or live change. Replace what was held with it. */
 export interface SessionViewFollowed {
@@ -13867,6 +13903,7 @@ export const ProductMethod = {
   RemoteGatewaysGetCredential: "remoteGateways.getCredential",
   GrantsFollow: "grants.follow",
   SessionsFollowView: "sessions.followView",
+  TurnsFollowView: "turns.followView",
   SessionsFollowList: "sessions.followList",
   GrantsSet: "grants.set",
   GrantsRevoke: "grants.revoke",
@@ -14593,6 +14630,7 @@ export const productReadyMethods = [
   "remoteGateways.getCredential",
   "grants.follow",
   "sessions.followView",
+  "turns.followView",
   "sessions.followList",
   "grants.set",
   "grants.revoke",
@@ -15077,6 +15115,7 @@ export const productMethodGrants = {
   "remoteGateways.getCredential": "machines.manage",
   "grants.follow": "sharing.read",
   "sessions.followView": "sessions.read",
+  "turns.followView": "sessions.read",
   "sessions.followList": "sessions.read",
   "grants.set": "sharing.manage",
   "grants.revoke": "sharing.manage",

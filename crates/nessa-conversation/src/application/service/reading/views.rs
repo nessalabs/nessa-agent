@@ -57,6 +57,10 @@ impl ConversationService {
         self.inner.live_changes.subscribe(id)
     }
 
+    pub fn live_changes_unseen(&self, id: &ConversationId) -> tokio::sync::watch::Receiver<u64> {
+        self.inner.live_changes.subscribe_unseen(id)
+    }
+
     /// [`Self::read`], with where in the committed history the view was
     /// folded through: the projection's accepted position, so the cursor
     /// never runs ahead of, or behind, what the view shows. `opening` says

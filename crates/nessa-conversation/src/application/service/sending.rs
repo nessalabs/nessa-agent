@@ -16,6 +16,7 @@ pub(super) mod thread_report_admission;
 pub(super) mod thread_reports;
 pub(super) mod turn_origins;
 pub(super) mod turn_outcomes;
+pub(super) mod turn_standing;
 
 use crate::application::ConversationTurnOriginAudit;
 use host_notes::HostNoteGate;

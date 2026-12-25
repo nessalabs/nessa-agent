@@ -618,7 +618,7 @@ pub trait ConversationListing: Send + Sync {
     ) -> ConversationFuture<'_, ObservedConversations>;
     fn changes(
         &self,
-        owner: &Owner,
+        catalogue: &Catalogue,
         archived: bool,
         since: u64,
         after: Option<ChangeCursor>,
@@ -635,6 +635,26 @@ pub trait ConversationListing: Send + Sync {
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
     fn owners(&self) -> ConversationFuture<'_, Vec<Owner>>;
+    fn owners_of_app(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<Owner>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Catalogue {
+    pub owner: Owner,
+    pub only_of_app: Option<PrincipalId>,
+}
+
+impl Catalogue {
+    pub fn whole(owner: Owner) -> Self {
+        Self {
+            owner,
+            only_of_app: None,
+        }
+    }
 }
 
 /// Where an observation pass resumes.

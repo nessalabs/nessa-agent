@@ -2007,6 +2007,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
+  "turns.followView": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached", "turn_not_found"],
+  },
   "sessions.followList": {
     changes: false,
     repeat: "safe",

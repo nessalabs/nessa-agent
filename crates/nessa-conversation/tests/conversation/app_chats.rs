@@ -152,6 +152,25 @@ impl Chats {
             .unwrap()
     }
 
+    async fn gives_to_a_team(&self, id: &ConversationId) {
+        use crate::application::{ConversationRepository, OwnerTransfer};
+        use nessa_auth::application::owner_moves::OwnerMoves;
+        use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+        let person = caller("person", "give");
+        let team = OwnerRef::Group(GroupId::new("team").unwrap());
+        let transfer = OwnerTransfer {
+            from: person.owner(),
+            to: Owner::new(person.organization_id.clone(), team),
+            initiator: person.principal_id,
+            surface: "panel".into(),
+            action: "give".into(),
+            at_ms: 5,
+        };
+        let moving = OwnerMoves::default().moving().await;
+        let moved = self.fixture.metadata.transfer(id, &transfer, &moving);
+        assert!(moved.await.unwrap());
+    }
+
     async fn persons(&self, mode: ConversationApprovalMode) -> ConversationId {
         self.started("person", None, mode).await.unwrap()
     }
@@ -389,6 +408,107 @@ async fn spec_appchats_003_an_app_with_all_chats_sends_to_and_stops_a_persons_ch
         chats.sends(&id, "say").await.unwrap();
         assert!(chats.stops(&id, "say").await, "{mode:?}");
         assert_eq!(chats.record(&id).await.approval_mode(), mode);
+    }
+}
+
+#[tokio::test]
+async fn spec_answer_006_an_app_follows_its_own_chats_and_hears_nothing_of_others() {
+    use crate::application::{Catalogue, ChangePage, ListChange, ListScope, Reader};
+    let auto = ConversationApprovalMode::Auto;
+    for (right, others) in [
+        (PluginRight::SessionsRead, false),
+        (PluginRight::SessionsReadEverywhere, true),
+    ] {
+        let chats = Chats::with(right);
+        let service = &chats.fixture.service;
+        let project = chats.project_of(APP).await;
+        let own = chats.started(APP, Some(&project), auto).await.unwrap();
+        chats.says("person", &own, "own").await.unwrap();
+        let team = chats.started(APP, Some(&project), auto).await.unwrap();
+        chats.says("person", &team, "team").await.unwrap();
+        chats.gives_to_a_team(&team).await;
+        let persons = chats.persons_said(auto).await;
+        let who = caller(APP, "follow");
+        let app = who.principal_id.clone();
+        let told = || async {
+            let scope = ListScope {
+                reader: &Reader::Owner,
+                owner: &app,
+                policy: None,
+            };
+            let catalogues = service.reached_catalogues(&who, who.owner()).await.unwrap();
+            let whole = |one: &&Catalogue| one.only_of_app.is_none();
+            assert_eq!(catalogues.len(), 3);
+            assert_eq!(catalogues.iter().filter(whole).count(), 1 + others as usize);
+            let mut told = Vec::new();
+            for catalogue in &catalogues {
+                let page = ChangePage {
+                    since: 0,
+                    after: None,
+                    limit: 64,
+                };
+                let page = service.list_changes(who.clone(), false, &scope, catalogue, page);
+                told.extend(
+                    page.await
+                        .unwrap()
+                        .rows
+                        .into_iter()
+                        .map(|(_, change)| change),
+                );
+            }
+            let listed = |id: &ConversationId| {
+                let id = id.to_string();
+                told.iter().find_map(|change| match change {
+                    ListChange::Listed(entry) if entry.conversation_id == id => Some(true),
+                    ListChange::Removed(left) if *left == id => Some(false),
+                    _ => None,
+                })
+            };
+            (listed(&own), listed(&team), listed(&persons))
+        };
+        assert_eq!(
+            told().await,
+            (Some(true), Some(true), others.then_some(true))
+        );
+        let ids = [own.clone(), team.clone(), persons.clone()];
+        let scope = ListScope {
+            reader: &Reader::Owner,
+            owner: &app,
+            policy: None,
+        };
+        let rows = service.listed_rows(who.clone(), false, &scope, &ids);
+        assert_eq!(rows.await.unwrap().len(), if others { 3 } else { 2 });
+        for id in [own.clone(), persons.clone()] {
+            let away = service.archive(id, caller("person", "archive"), true);
+            away.await.unwrap();
+        }
+        assert_eq!(
+            told().await,
+            (Some(false), Some(true), others.then_some(false))
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_answer_006_an_app_chooses_the_model_only_of_chats_it_may_change() {
+    let auto = ConversationApprovalMode::Auto;
+    for (right, others) in [
+        (PluginRight::SessionsChange, false),
+        (PluginRight::SessionsChangeEverywhere, true),
+    ] {
+        let chats = Chats::with(right);
+        let own = chats.started(APP, None, auto).await.unwrap();
+        let persons = chats.persons(auto).await;
+        for (id, may) in [(own, true), (persons, others)] {
+            let model = ConversationModelId::new("another").unwrap();
+            let service = &chats.fixture.service;
+            let chosen = service.set_model(id, caller(APP, "model"), None, model);
+            let refused = matches!(
+                chosen.await,
+                Err(ConversationError::NotFound | ConversationError::ProfileNotUsable)
+            );
+            assert_eq!(refused, !may, "{right:?}");
+        }
     }
 }
 

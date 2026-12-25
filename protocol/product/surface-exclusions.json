@@ -23,6 +23,7 @@
   "attachments.writeUpload": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachments.beginUpload; the bytes are not a JSON call.",
   "grants.follow": "Follows this receiver's grants by a stream of events after the answer. One call would drop the stream.",
   "sessions.followView": "Follows one conversation by a stream of events after the answer. One call would drop the stream.",
+  "turns.followView": "Follows how one message stands by a stream of events after the answer. One call would drop the stream.",
   "sessions.followList": "Follows the conversation list by a stream of events after the answer. One call would drop the stream.",
   "sessions.follow": "Follows one conversation's events by a stream after the answer. One call would drop the stream.",
   "agents.follow": "Follows the agent catalog by a stream of events after the answer. One call would drop the stream.",

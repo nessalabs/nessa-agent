@@ -348,6 +348,8 @@ export type {
 } from "./generated/product.js"
 export { CallFailed, Refusal } from "./application/call-errors.js"
 export type { Following, FollowOptions } from "./application/following.js"
+export type { Answer, AnswerOptions, AnswerState } from "./application/answer.js"
+export type { TurnToFollow } from "./presentation/client-follows.js"
 export type { FollowState, Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
