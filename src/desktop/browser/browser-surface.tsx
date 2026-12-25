@@ -49,6 +49,8 @@ import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
+import { BrowserNotices, NoticeShown } from "./browser-notices"
+import { firstNotice, stepNotice } from "./model/browser-notice"
 import { registerBrowserSurface } from "./browser-session"
 import { usePageSwipe } from "./page-swipe"
 import type { SwipeDirection } from "./model/page-swipe"
@@ -61,7 +63,6 @@ import {
 } from "./live-pages"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
-import { PasskeyFallback } from "./passkey-fallback"
 import { browserPlace, browserViewport } from "./browser-viewport"
 import { holdOverlays } from "./overlay-hold"
 import { PageCoverImage } from "./page-cover-image"
@@ -158,7 +159,8 @@ export function BrowserSurface({
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
-  const [error, setError] = useState(initialError)
+  const [reloads, setReloads] = useState(0)
+  const [notice, noticeStep] = useReducer(stepNotice, initialError, firstNotice)
   const [ready, setReady] = useState(false)
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
@@ -183,6 +185,8 @@ export function BrowserSurface({
   }, [permission])
   const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
+  const answersFor = useRef<string | null>(null)
+  const ownPiece = useRef<string | null>(null)
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
     favicon: null,
@@ -206,7 +210,6 @@ export function BrowserSurface({
   useLayoutEffect(() => {
     popupsNow.current = popups
   }, [popups])
-  const [passkeyNotice, setPasskeyNotice] = useState(false)
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
   const visible = useRef(active)
@@ -234,7 +237,7 @@ export function BrowserSurface({
       ask !== asked.current ||
       generation !== navigation.current ||
       !page?.snapshot ||
-      page.url !== current.current
+      page.url !== (ownPiece.current ?? current.current)
     )
       return
     pictureListener.current?.({ url: page.url, image: page.snapshot })
@@ -243,7 +246,7 @@ export function BrowserSurface({
     key: () => owner.current,
     shown: () => visible.current,
     settled: () => native.current && !opening.current,
-    url: () => current.current,
+    url: () => ownPiece.current ?? current.current,
     generation: () => navigation.current,
     snapshot: (key) => previewPane(key, { kind: "snapshot", full: true }),
     place: (key, bounds) => previewPane(key, { kind: "place", bounds }),
@@ -299,8 +302,10 @@ export function BrowserSurface({
     const key = handed?.key ?? crypto.randomUUID()
     owner.current = key
     if (handed) {
+      noticeStep({ kind: "viewHanded" })
       native.current = true
       current.current = handed.url
+      ownPiece.current = null
       resume.current = ""
       title.current = handed.title
       favicon.current = handed.favicon
@@ -396,7 +401,8 @@ export function BrowserSurface({
         if (live && popup.key === owner.current) setPopups(popup.open)
       }),
       listenBrowserBlocked((notice) => {
-        if (live && notice.key === owner.current) setError(notice.message)
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "said", message: notice.message })
       }),
     ]).then((stops) => {
       if (!live) stops.forEach((unlisten) => unlisten())
@@ -453,7 +459,8 @@ export function BrowserSurface({
     )
     keep(
       listenBrowserPasskey((notice) => {
-        if (live && notice.key === owner.current) setPasskeyNotice(true)
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "passkeyAsked", asks: notice.asks })
       }),
     )
     return () => {
@@ -469,6 +476,19 @@ export function BrowserSurface({
     },
     [onFailure],
   )
+  const siteChanged = useCallback((from: string, to: string) => {
+    answersFor.current = null
+    if (originOf(from) === originOf(to)) return
+    setPermission(null)
+    setRemembered((rows) => (rows.length ? [] : rows))
+  }, [])
+  const readAnswers = useCallback((key: string, to: string) => {
+    if (answersFor.current === to) return
+    answersFor.current = to
+    void loadPermissions(key).then((rows) => {
+      if (owner.current === key && answersFor.current === to) setRemembered(rows)
+    })
+  }, [])
   const visit = useCallback(
     async (text: string) => {
       const key = owner.current
@@ -481,7 +501,8 @@ export function BrowserSurface({
           () => owner.current === key,
         )
       } catch (cause) {
-        if (owner.current === key) setError(browserFailureMessage(cause))
+        if (owner.current === key)
+          noticeStep({ kind: "said", message: browserFailureMessage(cause) })
         opening.current = false
         return
       }
@@ -489,9 +510,9 @@ export function BrowserSurface({
         if (owner.current !== key) return
         navigation.current++
         closeSwipe()
-        setError("")
-        setPasskeyNotice(false)
+        noticeStep({ kind: "left" })
         const creating = !native.current
+        if (creating) noticeStep({ kind: "viewMade" })
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
           : await previewPane(key, {
@@ -501,13 +522,17 @@ export function BrowserSurface({
               ...(tabId ? { tab: tabId } : {}),
               ...(privateRef.current ? { private: true } : {}),
             })
-        if (owner.current === key && page?.blocked) setError(page.blocked)
+        if (owner.current === key && page?.blocked)
+          noticeStep({ kind: "said", message: page.blocked })
         if (owner.current !== key) {
           await closePage(key)
           return
         }
         native.current = true
+        const from = current.current
         current.current = url
+        ownPiece.current = null
+        siteChanged(from, url)
         favicon.current = browserFavicons.lookup(url)
         title.current = null
         audible.current = false
@@ -526,7 +551,17 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [closeSwipe, engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
+    [
+      closeSwipe,
+      engine,
+      fail,
+      followZoom,
+      onAttach,
+      report,
+      resolveAddress,
+      siteChanged,
+      tabId,
+    ],
   )
   visitRef.current = visit
   const observe = useCallback(
@@ -540,10 +575,17 @@ export function BrowserSurface({
       if (
         !observed.url ||
         observed.url === "about:blank" ||
-        observed.url.startsWith("data:")
-      )
+        observed.url.startsWith("data:") ||
+        observed.url.startsWith("blob:")
+      ) {
+        noticeStep({ kind: "read", moved: false, asks: observed.passkeyAsks })
+        ownPiece.current = observed.url || null
+        siteChanged(current.current, observed.url)
         return false
+      }
+      ownPiece.current = null
       const moved = current.current !== observed.url
+      noticeStep({ kind: "read", moved, asks: observed.passkeyAsks })
       const icon = observed.faviconSettled
         ? observed.favicon
         : moved
@@ -566,17 +608,16 @@ export function BrowserSurface({
         navigation.current++
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
-        if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
-        if (key) void loadPermissions(key).then(setRemembered)
+        siteChanged(current.current, observed.url)
         if (key) void followZoom(key, observed.url)
-        setError("")
       }
       current.current = observed.url
+      if (owner.current) readAnswers(owner.current, observed.url)
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, report, swipeMoved],
+    [coverStep, followZoom, readAnswers, report, siteChanged, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -610,8 +651,7 @@ export function BrowserSurface({
             generation === navigation.current &&
             owner.current === key
           ) {
-            if (observe(observed, "clock")) setPasskeyNotice(false)
-            else if (observed.passkeyFallback) setPasskeyNotice(true)
+            observe(observed, "clock")
           }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
@@ -661,10 +701,7 @@ export function BrowserSurface({
             ? previous
             : observed,
         )
-        if (observe(observed, cause)) {
-          setPasskeyNotice(false)
-          ticksUntilPicture = settleTicks
-        } else if (observed.passkeyFallback) setPasskeyNotice(true)
+        if (observe(observed, cause)) ticksUntilPicture = settleTicks
       } catch (failure) {
         if (!stopped && navigation.current === generation) fail(key, failure)
       }
@@ -726,9 +763,11 @@ export function BrowserSurface({
   function command(kind: "reload" | "openInBrowser") {
     const key = owner.current
     if (!key) return
+    if (kind === "reload") setReloads((times) => times + 1)
     void previewPane(key, { kind }).catch((cause) => {
       if (owner.current !== key) return
-      if (kind === "openInBrowser") setError(browserFailureMessage(cause))
+      if (kind === "openInBrowser")
+        noticeStep({ kind: "said", message: browserFailureMessage(cause) })
       else fail(key, cause)
     })
   }
@@ -926,41 +965,48 @@ export function BrowserSurface({
           }}
         />
       ) : null}
-      {permission && permission.key === owner.current ? (
-        <PermissionPrompt
-          origin={permission.origin}
-          prompt={permission.prompt}
-          onAllow={() => {
+      <BrowserNotices tint={tint} active={active}>
+        {permission && permission.key === owner.current ? (
+          <PermissionPrompt
+            key={permission.request}
+            origin={permission.origin}
+            prompt={permission.prompt}
+            onAllow={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "allow").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+            onDeny={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "deny").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+          />
+        ) : null}
+        {pageAsk}
+        <NoticeShown
+          notice={notice.shown}
+          onOpenInBrowser={() => command("openInBrowser")}
+          onClose={() => noticeStep({ kind: "closed" })}
+        />
+        <PermissionMemory
+          key={`${originOf(draft)} ${reloads}`}
+          rows={remembered}
+          onReset={() => {
             const key = owner.current
-            const request = permission.request
-            setPermission(null)
             if (!key) return
-            void answerPermission(key, request, "allow").then(() =>
-              refreshPermissions(key),
-            )
-          }}
-          onDeny={() => {
-            const key = owner.current
-            const request = permission.request
-            setPermission(null)
-            if (!key) return
-            void answerPermission(key, request, "deny").then(() =>
-              refreshPermissions(key),
-            )
+            void resetPermissions(key).then(() => refreshPermissions(key))
           }}
         />
-      ) : null}
-      <PermissionMemory
-        rows={remembered}
-        onReset={() => {
-          const key = owner.current
-          if (!key) return
-          void resetPermissions(key).then(() => refreshPermissions(key))
-        }}
-      />
-      {passkeyNotice ? <PasskeyFallback onOpen={() => command("openInBrowser")} /> : null}
-      {pageAsk}
-      {error && <p role="alert">{error}</p>}
+      </BrowserNotices>
       <div
         ref={slot}
         className="workspace-browser-page"
