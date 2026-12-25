@@ -119,7 +119,9 @@ permit (
         Nessa::Action::"voice.change",
         Nessa::Action::"voice.read",
         Nessa::Action::"window.change",
-        Nessa::Action::"window.read"
+        Nessa::Action::"window.read",
+        Nessa::Action::"workflows.change",
+        Nessa::Action::"workflows.read"
     ],
     resource is Nessa::Resource
 )
@@ -165,7 +167,8 @@ when {
         "projects.change", "projects.read", "records.change",
         "records.read", "sessions.change", "sessions.history",
         "sessions.read", "sharing.change", "sharing.read",
-        "voice.change", "voice.read", "window.change", "window.read"
+        "voice.change", "voice.read", "window.change", "window.read",
+        "workflows.change", "workflows.read"
     ].contains(context.action)
 };
 

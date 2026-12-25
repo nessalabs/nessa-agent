@@ -70,6 +70,8 @@ rights.
 | `sharing` | `sharing.read.everywhere` | `getShareCandidates`, `listReceivedShares` |
 | `voice` | `voice.change.everywhere` | `startCall` |
 | `voice` | `voice.read.everywhere` | `getStatus` |
+| `workflows` | `workflows.change.everywhere` | `answerRun`, `delete`, `retryRun`, `save`, `startRun`, `stopRun` |
+| `workflows` | `workflows.read.everywhere` | `get`, `getRun`, `getRunStep`, `list`, `listRuns` |
 
 The right says what a call touches, and the group says where a program looks for
 it. They differ for the gateway's three calls (`connection`), usage (`account`),
@@ -115,7 +117,7 @@ call (`sessions.follow`, `voice.getStatus`) is no plugin call.
 
 ## The rest, in one minute
 
-There are 463 methods in 14 client groups:
+There are 474 methods in 15 client groups:
 
 | Group | What is in it |
 | --- | --- |
@@ -132,9 +134,10 @@ There are 463 methods in 14 client groups:
 | `account` | budgets, usage, model keys, the vault |
 | `window` | the desktop window, terminals, previews |
 | `voice` | voice calls |
+| `workflows` | workflows and their runs |
 | `cloud` | the Nessa Cloud connection, pages, docs, copies, webhooks, the account key |
 
-Signing in and the gateway's own health are in a fifteenth, `connection`. A
+Signing in and the gateway's own health are in a sixteenth, `connection`. A
 program rarely calls it, because the client signs in by itself.
 
 The name on the wire has the thing first: `groups.rename`. The client puts it in

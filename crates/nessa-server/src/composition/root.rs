@@ -336,6 +336,7 @@ impl CompositionRoot {
             github_app,
             voice,
             github_live,
+            workflows,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -617,6 +618,16 @@ impl CompositionRoot {
             "compute_sweep",
             Box::pin(async move { compute.run_sweep().await }),
         );
+        if let Some(workflows) = workflows {
+            scheduler.spawn(
+                "workflow_runs",
+                Box::pin(async move {
+                    if let Err(problem) = workflows.go_on_with_all().await {
+                        tracing::error!(?problem, "workflow runs could not be read to go on");
+                    }
+                }),
+            );
+        }
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {

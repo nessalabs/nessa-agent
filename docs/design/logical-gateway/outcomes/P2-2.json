@@ -1239,5 +1239,20 @@
     ],
     "text": "Leader-scoped",
     "note": "Which machines a group has is read from their tags at the provider on every call; a new leader starts with an empty map and loses nothing. See design/features/gateway/compute.md."
+  },
+  {
+    "id": "A50",
+    "item": "Workflow runs being looked after, and agent sessions being started for them",
+    "sites": [
+      "crates/nessa-workflows/src/application/workflows.rs",
+      "crates/nessa-gateway-work/src/workflows/agents.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Which runs go on is read from the store when a leader starts, and a step's session has the same id wherever it is started, so a new leader starts with empty maps and loses nothing. See design/features/gateway/workflows.md."
   }
 ]

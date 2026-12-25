@@ -14,7 +14,7 @@ use nessa_auth::application::session::{
 use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
 use nessa_contract_people::shapes::ShareErrorCode;
 use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
-use nessa_contract_work::shapes::PluginErrorCode;
+use nessa_contract_work::shapes::{PluginErrorCode, WorkflowErrorCode};
 use nessa_product_values::shapes::{ApprovalMode, ProjectErrorCode};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{interval, timeout};
@@ -464,6 +464,11 @@ fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
         "sessions.fork" => frame.params.get("sourceSessionId"),
         "projects.listRules" => frame.params.get("projectId"),
+        "workflows.save" | "workflows.delete" => frame.params.get("workflowId"),
+        "workflowRuns.start"
+        | "workflowRuns.answer"
+        | "workflowRuns.stop"
+        | "workflowRuns.retry" => frame.params.get("runId"),
         "remoteGateways.remove" => frame.params.get("remoteGatewayId"),
         "boxes.setProvider" => frame.params.get("cloud"),
         "boxes.wake" | "boxes.sleep" | "boxes.rename" | "boxes.delete" | "boxes.remove" => {
@@ -589,6 +594,23 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             VoiceErrorCode::VoiceKeyMissing.as_str(),
             VoiceErrorCode::VaultLocked.as_str(),
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Workflows,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            WorkflowErrorCode::WorkflowNotFound.as_str(),
+            WorkflowErrorCode::WorkflowRunNotFound.as_str(),
+            WorkflowErrorCode::WorkflowInvalid.as_str(),
+            WorkflowErrorCode::WorkflowUnfinished.as_str(),
+            WorkflowErrorCode::WorkflowRunning.as_str(),
+            WorkflowErrorCode::WorkflowLimitReached.as_str(),
+            WorkflowErrorCode::WorkflowRunLimitReached.as_str(),
+            WorkflowErrorCode::WorkflowRunEnded.as_str(),
+            WorkflowErrorCode::WorkflowRunNotFailed.as_str(),
+            WorkflowErrorCode::WorkflowNotAsked.as_str(),
+            WorkflowErrorCode::WorkflowAnswered.as_str(),
+        ],
         _ => &[],
     };
     codes.contains(&refused)
@@ -620,7 +642,8 @@ async fn dispatch(
         | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
-        | AppRightGroup::Voice => nothing_done(&frame.id, "not_allowed"),
+        | AppRightGroup::Voice
+        | AppRightGroup::Workflows => nothing_done(&frame.id, "not_allowed"),
     }
 }
 

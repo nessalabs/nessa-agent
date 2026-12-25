@@ -30,6 +30,7 @@ use nessa_gateway_work::issues::{
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
+use nessa_gateway_work::workflows::WorkflowsArea;
 use nessa_issues::application::SourceView;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
@@ -37,6 +38,7 @@ use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::{ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
+use nessa_workflows::application::Workflows;
 
 pub(super) struct Work {
     pub(super) routes: Routes,
@@ -47,6 +49,7 @@ pub(super) fn work(
     product: &ProductRouteState,
     vault: Arc<nessa_vault::application::Vault>,
     github: Option<Github>,
+    workflows: Option<Arc<Workflows>>,
 ) -> Work {
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
@@ -155,7 +158,8 @@ pub(super) fn work(
         .join(records.routes())
         .join(issues.routes())
         .join(apps.routes())
-        .join(trusted.routes());
+        .join(trusted.routes())
+        .join(WorkflowsArea { workflows }.routes());
     Work {
         routes,
         transfers: Arc::new(transfers),
