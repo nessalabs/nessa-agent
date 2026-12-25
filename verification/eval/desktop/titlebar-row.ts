@@ -11,6 +11,7 @@ interface Sample {
   readonly y: number
   readonly under: Under
   readonly name: string
+  readonly presses: boolean
 }
 
 const FREE_SHARE = 0.4
@@ -20,7 +21,13 @@ async function samples(page: Page): Promise<readonly Sample[]> {
     const height = parseFloat(
       getComputedStyle(document.querySelector("[data-titlebar-row]") as Element).height,
     )
-    const found: { x: number; y: number; under: Under; name: string }[] = []
+    const found: {
+      x: number
+      y: number
+      under: Under
+      name: string
+      presses: boolean
+    }[] = []
     for (const y of [4, height / 2, height - 4])
       for (let x = from + 6; x < innerWidth - 12; x += 150) {
         const element = document.elementFromPoint(x, y)
@@ -35,6 +42,9 @@ async function samples(page: Page): Promise<readonly Sample[]> {
             : element?.closest("[data-drag-pane]")
               ? "pane"
               : "free",
+          presses:
+            control?.matches("a, button") === true &&
+            !control.closest('[role="tab"], [aria-haspopup], [data-drag-item]'),
           name: `${element?.tagName}.${element?.getAttribute("class") ?? ""}`,
         })
       }
@@ -78,16 +88,27 @@ export async function rowActsAsTitlebar(
       await page.waitForTimeout(10)
     assert.deepEqual(await acts(), wanted, what)
   }
+  const drag = async ({ x, y }: Sample, back: boolean) => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 6, y)
+    if (back) await page.mouse.move(x, y + 300)
+    await page.mouse.up()
+  }
   for (const sample of free) {
-    const { x, y } = sample
-    await during(sample, ["move"], async () => {
-      await page.mouse.move(x, y)
+    await during(sample, ["move"], () => drag(sample, false))
+    await during(sample, ["zoom"], () => page.mouse.dblclick(sample.x, sample.y))
+  }
+  for (const sample of row.filter((each) => each.presses))
+    await during(sample, [], () => drag(sample, true))
+  for (const sample of panes) {
+    await during(sample, [], async () => {
+      await page.mouse.move(sample.x, sample.y)
       await page.mouse.down()
-      await page.mouse.move(x + 6, y)
+      await page.mouse.move(sample.x + 5, sample.y)
+      await page.mouse.move(sample.x, sample.y)
       await page.mouse.up()
     })
-    await during(sample, ["zoom"], () => page.mouse.dblclick(x, y))
-  }
-  for (const sample of panes)
     await during(sample, ["zoom"], () => page.mouse.dblclick(sample.x, sample.y))
+  }
 }

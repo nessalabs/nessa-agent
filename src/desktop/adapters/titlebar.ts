@@ -1,7 +1,9 @@
 import {
+  holdsOf,
   noPress,
   stepTitlebarPress,
-  type Holds,
+  type Point,
+  type PressedOn,
   type TitlebarEvent,
   type WindowAct,
 } from "../model/titlebar-press"
@@ -53,10 +55,15 @@ const holdsItsDrag = "[data-drag-pane], [data-drag-item]"
 
 const framePress = "nessa:frame-titlebar"
 
-export interface FramePress {
-  readonly act: WindowAct
-  readonly y: number
-}
+export type FramePress =
+  | {
+      readonly type: "press"
+      readonly at: Point
+      readonly clicks: number
+      readonly control: boolean
+      readonly scrollEnds: readonly number[]
+    }
+  | Exclude<TitlebarEvent, { type: "press" }>
 
 export function framePressed(frame: HTMLIFrameElement, press: FramePress): boolean {
   return !frame.dispatchEvent(
@@ -68,20 +75,21 @@ export function framePressed(frame: HTMLIFrameElement, press: FramePress): boole
   )
 }
 
-function onScrollbar({ target, clientX }: MouseEvent): boolean {
-  if (!(target instanceof HTMLElement) || target.clientWidth === 0) return false
-  const { overflowY } = getComputedStyle(target)
-  const end = target.getBoundingClientRect().left + target.clientLeft + target.clientWidth
-  return (overflowY === "auto" || overflowY === "scroll") && clientX >= end
-}
-
-function holdsOf(event: MouseEvent): Holds {
+function pressedOn(event: MouseEvent): PressedOn {
   const path = event
     .composedPath()
     .filter((each): each is Element => each instanceof Element)
-  if (onScrollbar(event) || path.some((element) => element.matches(holdsItsPress)))
-    return "press"
-  return path.some((element) => element.matches(holdsItsDrag)) ? "drag" : "nothing"
+  return {
+    control: path.some((element) => element.matches(holdsItsPress)),
+    carried: path.some((element) => element.matches(holdsItsDrag)),
+    scrollEnds: path
+      .filter(
+        (element) =>
+          element.scrollHeight > element.clientHeight &&
+          /auto|scroll/.test(getComputedStyle(element).overflowY),
+      )
+      .map((element) => element.getBoundingClientRect().right),
+  }
 }
 
 export function followTitlebar(document: Document, host: TitlebarHost): () => void {
@@ -99,14 +107,18 @@ export function followTitlebar(document: Document, host: TitlebarHost): () => vo
       console.warn(`The titlebar could not ${act} the window`, error),
     )
   let state = noPress
-  const step = (event: TitlebarEvent) => {
+  const step = (event: TitlebarEvent): boolean => {
     const next = stepTitlebarPress(state, event)
     state = next.state
     if (next.act) perform(next.act)
+    return next.act !== undefined
   }
   const at = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY })
   const press = (event: MouseEvent) => {
-    const holds = event.button === 0 && inRow(event.clientY) ? holdsOf(event) : "press"
+    const holds =
+      event.button === 0 && inRow(event.clientY)
+        ? holdsOf(pressedOn(event), event.clientX)
+        : "press"
     if (holds === "nothing") event.preventDefault()
     step({ type: "press", at: at(event), clicks: event.detail, holds })
   }
@@ -114,11 +126,21 @@ export function followTitlebar(document: Document, host: TitlebarHost): () => vo
     step({ type: "move", at: at(event), held: (event.buttons & 1) === 1 })
   const release = (event: MouseEvent) => step({ type: "release", at: at(event) })
   const pressedInFrame = (event: Event) => {
-    const { act, y } = (event as CustomEvent<FramePress>).detail
+    const said = (event as CustomEvent<FramePress>).detail
     const top = (event.target as Element).getBoundingClientRect().top
-    if (!inRow(top + y)) return
-    event.preventDefault()
-    perform(act)
+    const acted = step(
+      said.type === "press"
+        ? {
+            type: "press",
+            at: said.at,
+            clicks: said.clicks,
+            holds: inRow(top + said.at.y)
+              ? holdsOf({ ...said, carried: false }, said.at.x)
+              : "press",
+          }
+        : said,
+    )
+    if (acted) event.preventDefault()
   }
   view.addEventListener("mousedown", press, true)
   view.addEventListener("mousemove", move, true)

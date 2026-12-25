@@ -8,7 +8,6 @@ import {
 } from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
 import { framePressed, holdsItsPress, type FramePress } from "../../../adapters/titlebar"
-import { WINDOW_MOVES_AFTER } from "../../../model/titlebar-press"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
 import { openAsk } from "../model/open-ask"
@@ -176,19 +175,23 @@ window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
 },true);
-var from=null;
-function titlebar(act){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:{proof:proof,act:act,y:from.clientY}},"*");from=null}
-function strayed(event){return Math.hypot(event.clientX-from.clientX,event.clientY-from.clientY)>=${WINDOW_MOVES_AFTER}}
+var pressing=false,call=Reflect.apply,matches=Element.prototype.matches,path=Event.prototype.composedPath,styleOf=getComputedStyle;
+function titlebar(said){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:Object.assign({proof:proof},said)},"*")}
+function at(event){return{x:event.clientX,y:event.clientY}}
 window.addEventListener("mousedown",function(event){
-from=event.isTrusted&&event.button===0&&event.clientX<document.documentElement.clientWidth&&!event.composedPath().some(function(each){return each instanceof Element&&each.matches(${JSON.stringify(holdsItsPress)})})?event:null
+pressing=event.isTrusted&&event.button===0;
+if(!pressing)return;
+var root=document.documentElement,under=call(path,event,[]).filter(function(each){return each.nodeType===1});
+titlebar({type:"press",at:at(event),clicks:event.detail,control:under.some(function(each){return call(matches,each,[${JSON.stringify(holdsItsPress)}])}),scrollEnds:under.filter(function(each){return each===root?root.scrollHeight>innerHeight:each.scrollHeight>each.clientHeight&&/auto|scroll/.test(styleOf(each).overflowY)}).map(function(each){return each===root?innerWidth:each.getBoundingClientRect().right})})
 },true);
 window.addEventListener("mousemove",function(event){
-if(from&&!(event.buttons&1))from=null;
-if(from&&strayed(event))titlebar("move")
+if(!pressing||!event.isTrusted)return;
+pressing=(event.buttons&1)===1;
+titlebar({type:"move",at:at(event),held:pressing})
 },true);
 window.addEventListener("mouseup",function(event){
-if(from&&from.detail===2&&!strayed(event))titlebar("zoom");
-from=null
+if(pressing&&event.isTrusted)titlebar({type:"release",at:at(event)});
+pressing=false
 },true);
 window.addEventListener("keydown",function(event){
 if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
@@ -280,10 +283,33 @@ function methodOf(data: unknown): { method: string; params: unknown } | undefine
 
 function titlebarPress(params: unknown): FramePress | undefined {
   if (!params || typeof params !== "object") return undefined
-  const { act, y } = params as { act?: unknown; y?: unknown }
-  return (act === "move" || act === "zoom") && typeof y === "number" && y >= 0
-    ? { act, y }
-    : undefined
+  const said = params as Record<string, unknown>
+  const { x, y } = (said.at ?? {}) as { x?: unknown; y?: unknown }
+  if (typeof x !== "number" || typeof y !== "number") return undefined
+  const at = { x, y }
+  switch (said.type) {
+    case "press":
+      return typeof said.clicks === "number" &&
+        typeof said.control === "boolean" &&
+        Array.isArray(said.scrollEnds) &&
+        said.scrollEnds.every((end) => typeof end === "number")
+        ? {
+            type: "press",
+            at,
+            clicks: said.clicks,
+            control: said.control,
+            scrollEnds: said.scrollEnds,
+          }
+        : undefined
+    case "move":
+      return typeof said.held === "boolean"
+        ? { type: "move", at, held: said.held }
+        : undefined
+    case "release":
+      return { type: "release", at }
+    default:
+      return undefined
+  }
 }
 
 export function SandboxedDocumentFrame({

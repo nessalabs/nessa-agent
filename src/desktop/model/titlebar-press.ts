@@ -30,6 +30,20 @@ export type WindowAct = "move" | "zoom"
 
 export const noPress: TitlebarPress = { kind: "idle" }
 
+export const SCROLLBAR_WIDTH = 16
+
+export interface PressedOn {
+  readonly control: boolean
+  readonly carried: boolean
+  readonly scrollEnds: readonly number[]
+}
+
+export function holdsOf(on: PressedOn, x: number): Holds {
+  if (on.control || on.scrollEnds.some((end) => x >= end - SCROLLBAR_WIDTH && x <= end))
+    return "press"
+  return on.carried ? "drag" : "nothing"
+}
+
 const strayed = (from: Point, at: Point) =>
   Math.hypot(at.x - from.x, at.y - from.y) >= WINDOW_MOVES_AFTER
 

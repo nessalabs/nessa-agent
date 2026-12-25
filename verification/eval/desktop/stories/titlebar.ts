@@ -1,8 +1,5 @@
-import assert from "node:assert/strict"
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
-import { closeSettings } from "../../src/window-settings.ts"
-import { createChatInWindow } from "../pages/workspace.ts"
-import { rowActsAsTitlebar } from "../titlebar-row.ts"
+import { gateway, mock, story } from "../../src/index.ts"
+import { everyPageActs } from "../titlebar-pages.ts"
 
 export default story(
   {
@@ -11,69 +8,5 @@ export default story(
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ world, people, abort }) => {
-    const client = await people.owner.app()
-    const opened = await people.owner.window("chromium", { host: "desktop" })
-    const { page, host } = opened
-    assert.ok(host)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    const holds = (where: string, expected?: { panes?: boolean }) =>
-      rowActsAsTitlebar(page, host, where, expected)
-
-    await page.locator("[data-composer-field]").first().waitFor()
-    await holds("a new chat's home")
-    await createChatInWindow(
-      page,
-      client,
-      world.agent("codex"),
-      "open chat for the titlebar",
-      "titlebar ready",
-      abort,
-    )
-    await holds("one chat")
-    await page.keyboard.press("ControlOrMeta+KeyB")
-    await holds("one chat, no sidebar")
-    await page.keyboard.press("ControlOrMeta+KeyB")
-    await page.getByRole("button", { name: /^Show Panel/ }).click()
-    await holds("the right panel")
-    await page.getByRole("button", { name: /^Hide Panel/ }).click()
-    await page.keyboard.press("ControlOrMeta+Shift+KeyN")
-    await waitFor(
-      () => page.locator("article[data-pane-key]").count(),
-      (count) => count === 2,
-      abort,
-      "a second pane",
-    )
-    await holds("two chats side by side", { panes: true })
-    await page.keyboard.press("ControlOrMeta+KeyW")
-    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
-    await page.locator(".workspace-overview-layer").waitFor()
-    await holds("the Agents overview")
-    await page.keyboard.press("Escape")
-
-    await page.locator(".sidebar-view-toggle").click()
-    const places = page.locator(".workspace-sidebar .sidebar-place")
-    await places.first().waitFor()
-    for (let at = 0; at < (await places.count()); at += 1) {
-      const place = places.nth(at)
-      await place.click()
-      await holds(`the place ${(await place.innerText()).trim()}`)
-    }
-    await page.locator(".sidebar-view-toggle").click()
-    await page
-      .locator(".workspace-sidebar")
-      .getByRole("button", { name: /^Library/ })
-      .click()
-    await page.locator('.place-view[data-place="library"]:not([hidden])').waitFor()
-    await holds("the Library")
-
-    await openSettings(page, abort, "Appearance")
-    const tabs = page.locator(".settings-nav-item")
-    for (let at = 0; at < (await tabs.count()); at += 1) {
-      await tabs.nth(at).click()
-      await holds(`Settings, ${(await tabs.nth(at).innerText()).trim()}`)
-    }
-    await closeSettings(page, abort)
-    assert.deepEqual(opened.errors(), [])
-  },
+  (context) => everyPageActs("chromium", context),
 )

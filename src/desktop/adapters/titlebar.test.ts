@@ -104,10 +104,23 @@ it("[TITLEBAR-003|unit|plugin-page-moves-and-zooms] takes a page's press only wh
   const frame = on("<iframe data-under></iframe>") as HTMLIFrameElement
   const top = vi.spyOn(frame, "getBoundingClientRect")
   top.mockReturnValue({ top: 0 } as DOMRect)
-  expect(framePressed(frame, { act: "move", y: 20 })).toBe(true)
-  expect(framePressed(frame, { act: "zoom", y: 48 })).toBe(false)
+  const drag = (y: number, on: { control?: boolean; scrollEnds?: number[] } = {}) => {
+    framePressed(frame, {
+      type: "press",
+      at: { x: 9, y },
+      clicks: 1,
+      control: false,
+      scrollEnds: [],
+      ...on,
+    })
+    return framePressed(frame, { type: "move", at: { x: 19, y }, held: true })
+  }
+  expect(drag(20)).toBe(true)
+  expect(drag(48)).toBe(false)
+  expect(drag(20, { control: true })).toBe(false)
+  expect(drag(20, { scrollEnds: [20] })).toBe(false)
   top.mockReturnValue({ top: 48 } as DOMRect)
-  expect(framePressed(frame, { act: "zoom", y: 0 })).toBe(false)
+  expect(drag(0)).toBe(false)
   expect(acts).toEqual(["move"])
 })
 
@@ -118,4 +131,19 @@ it("[TITLEBAR-001|unit|free-row-moves-and-zooms] is allowed what it asks the hos
       "core:window:allow-internal-toggle-maximize",
     ]),
   )
+})
+
+it("[TITLEBAR-002|unit|controls-keep-their-press] leaves a scrollbar at the end of a page that scrolls, drawn over it or beside it", () => {
+  const text = on(
+    '<div class="page" style="overflow-y:auto"><p data-under>Text</p></div>',
+  )
+  const page = document.querySelector(".page") as HTMLElement
+  vi.spyOn(page, "getBoundingClientRect").mockReturnValue({ right: 104 } as DOMRect)
+  vi.spyOn(page, "scrollHeight", "get").mockReturnValue(900)
+  vi.spyOn(page, "clientHeight", "get").mockReturnValue(300)
+  drag(text)
+  expect(acts).toEqual([])
+  vi.spyOn(page, "scrollHeight", "get").mockReturnValue(300)
+  drag(text)
+  expect(acts).toEqual(["move"])
 })

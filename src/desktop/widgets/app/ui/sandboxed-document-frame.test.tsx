@@ -263,7 +263,14 @@ describe("a press in the page (APPPANE-003)", () => {
 
   it("[TITLEBAR-003|unit|plugin-page-moves-and-zooms] hands on a titlebar press only on Nessa's own proof, and says it was taken", () => {
     render(recorder().link)
-    const params = { proof: proofGiven(), act: "zoom", y: 4 }
+    const press = {
+      type: "press",
+      at: { x: 1, y: 4 },
+      clicks: 2,
+      control: false,
+      scrollEnds: [],
+    }
+    const params = { proof: proofGiven(), ...press }
     const heard: unknown[] = []
     const take = (event: Event) => {
       heard.push((event as CustomEvent).detail)
@@ -275,13 +282,21 @@ describe("a press in the page (APPPANE-003)", () => {
     post.mockClear()
     say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, proof: "guessed" } })
     say({ jsonrpc: "2.0", method: pageTitlebar, params }, window)
-    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, act: "close" } })
-    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, y: "4" } })
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, type: "close" } })
+    say({
+      jsonrpc: "2.0",
+      method: pageTitlebar,
+      params: { ...params, at: { x: 1, y: "4" } },
+    })
     expect(heard).toEqual([])
     expect(post).not.toHaveBeenCalled()
+    container.setAttribute("data-under-cover", "")
+    say({ jsonrpc: "2.0", method: pageTitlebar, params })
+    container.removeAttribute("data-under-cover")
+    expect(heard).toEqual([])
     say({ jsonrpc: "2.0", method: pageTitlebar, params })
     window.removeEventListener("nessa:frame-titlebar", take)
-    expect(heard).toEqual([{ act: "zoom", y: 4 }])
+    expect(heard).toEqual([press])
     expect(JSON.stringify(post.mock.calls)).toContain(titlebarTaken)
   })
 
