@@ -3,7 +3,7 @@ id: gateway-github-reads
 title: GitHub reads
 kind: statechart
 status: implemented
-sourceRevision: "25f1e3526bd9dda8668c299bf7e40e5bdf22e28f"
+sourceRevision: "ee51008bb84a0d41bfb67b92d1a4cf2ea990b413"
 summary: An admitted agent turn can read GitHub metadata without receiving
   Nessa's sign-in.
 parent: gateway
