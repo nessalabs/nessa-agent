@@ -41,7 +41,7 @@ at its top. It sends no colour: the same read stays the only one that answers
 it. Any other change (a class swapped with no transition, an animation, a move
 inside an app page) waits for the clock. A read the page asked for is a
 `glance`: it answers the same but leaves the browsing history alone, so
-scrolling writes nothing.
+a glance writes nothing.
 
 | While | The clock asks | The page asks | The read answers |
 | --- | --- | --- | --- |
