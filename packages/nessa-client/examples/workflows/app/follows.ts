@@ -38,38 +38,54 @@ export const openFollows =
     const onState: FollowOptions["onState"] = (state, code) => {
       if (state === "waiting" && !isLeft()) waits?.(code)
     }
+    let newest: { readonly now: Told } | undefined
+    let isTelling = false
+    let endPause = () => {}
     const pause = (ms: number) =>
       new Promise<void>((resolve) => {
         const endWait = clock.after(ms, resolve)
-        const leave = () => {
+        endPause = () => {
           endWait()
           resolve()
         }
-        signal.addEventListener("abort", leave, { once: true })
       })
-    const tell = async (now: Told) => {
-      for (
-        let ms = TRY_AGAIN_AFTER_MS;
-        !isLeft();
-        ms = Math.min(2 * ms, LONGEST_PAUSE_MS)
-      )
+    signal.addEventListener("abort", () => endPause(), { once: true })
+
+    const tellNewest = async () => {
+      if (isTelling) return
+      isTelling = true
+      let ms = TRY_AGAIN_AFTER_MS
+      while (newest && !isLeft()) {
+        const telling = newest
+        newest = undefined
         try {
-          await told(now, isLeft)
-          return
+          await told(telling.now, isLeft)
+          ms = TRY_AGAIN_AFTER_MS
         } catch (cause) {
           if (isLeft()) return
           waits?.(nessa.refusal(cause))
+          if (newest) continue
+          newest = telling
           await pause(ms)
+          ms = Math.min(2 * ms, LONGEST_PAUSE_MS)
         }
+      }
+      isTelling = false
     }
+
     const run = async () => {
       try {
         for await (const { changes, more } of follow({ signal, onState })) {
           const now = changes.at(-1)
-          if (now !== undefined && !more) await tell(now)
+          if (now === undefined || more) continue
+          newest = { now }
+          endPause()
+          void tellNewest()
         }
       } catch (cause) {
-        if (!isLeft()) ended(cause)
+        if (isLeft()) return
+        leaving.abort()
+        ended(cause)
       }
     }
     void run()

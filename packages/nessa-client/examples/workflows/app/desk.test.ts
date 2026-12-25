@@ -558,7 +558,10 @@ describe("the desk", () => {
     await lab.desk.save()
     lab.loseNext("get")
     await lab.desk.start("")
-    expect(lab.desk.state().refused).toEqual({ code: "unavailable", whileLooking: true })
+    expect(lab.desk.state().refused).toEqual({
+      code: "unavailable",
+      whileLooking: "at a run",
+    })
     await lab.pass(1_000)
     expect(lab.desk.state().refused).toBeUndefined()
     expect(lab.desk.state().watched?.run.runId).toBe(lab.run()?.runId)
@@ -573,6 +576,47 @@ describe("the desk", () => {
     expect(lab.desk.state().opened?.revision).toBe(1)
     await lab.pass(1_000)
     expect(lab.desk.state().opened?.revision).toBe(2)
+  })
+
+  it("[WORKFLOW-019|test|delete] stays deleted when an earlier look is tried again", async () => {
+    const kept = lab.kept.get("id1")
+    if (!kept) throw new Error("not saved")
+    lab.loseNext("get")
+    lab.kept.set("id1", { ...kept, revision: 2 })
+    await lab.pass(0)
+    await lab.desk.remove()
+    await settle()
+    await lab.pass(1_000)
+    expect(lab.desk.state()).toMatchObject({ opened: undefined, items: [] })
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] opens the next when the first is gone before it opens", async () => {
+    await lab.desk.create("Other")
+    const again = lab.again()
+    const release = lab.holdGet("id1")
+    const loaded = again.load()
+    await settle()
+    lab.kept.delete("id1")
+    release()
+    await loaded
+    await lab.pass(0)
+    expect(again.state().opened?.workflowId).toBe("id2")
+    expect(again.state().items.map(({ workflowId }) => workflowId)).toEqual(["id2"])
+  })
+
+  it("[WORKFLOW-019|test|changed-while-opening] keeps what was pressed while the first still opened", async () => {
+    await lab.desk.create("Other")
+    const again = lab.again()
+    const release = lab.holdGet("id1")
+    void again.load()
+    await settle()
+    const pressed = again.open("id2")
+    release()
+    await pressed
+    await lab.pass(8_000)
+    expect(again.state().opened?.workflowId).toBe("id2")
+    expect(again.state().refused).toBeUndefined()
   })
 
   it("[WORKFLOW-021|test|follows-a-run] opens a run of another window after its own was refused", async () => {
@@ -614,7 +658,7 @@ describe("the desk", () => {
     lab.says({ status: "completed", text: "Done." })
     lab.loseNext("chats")
     await lab.pass(0)
-    expect(lab.desk.state().writing?.standing).toBe("writing")
+    expect(lab.desk.state().writing).toMatchObject({ standing: "done" })
     await lab.pass(1_000)
     expect(lab.desk.state().writing).toMatchObject({ standing: "done", said: "Done." })
     expect(lab.follows()).not.toContain("chat")

@@ -63,7 +63,9 @@ export function openWriters({ nessa, clock, newId, changed }: WritersParts) {
   const follow = (workflowId: string, sessionId: string, turnId?: string) => {
     leave(workflowId)
     const { projectId = "" } = nessa.context ?? {}
-    const ended = () => put(workflowId, { standing: "stopped" })
+    const ended = () => {
+      if (isWriting(writings.get(workflowId))) put(workflowId, { standing: "stopped" })
+    }
     const view = (options: FollowOptions) => sessions.followView(sessionId, options)
     leaves.set(
       workflowId,
@@ -71,7 +73,12 @@ export function openWriters({ nessa, clock, newId, changed }: WritersParts) {
         async told({ view }, isLeft): Promise<void> {
           const standing = standingIn(view, turnId)
           const chat =
-            standing === "done" ? await chatNow(projectId, workflowId) : undefined
+            standing === "done"
+              ? await chatNow(projectId, workflowId).catch((cause: unknown) => {
+                  if (!isLeft()) put(workflowId, { standing, sessionId })
+                  throw cause
+                })
+              : undefined
           if (isLeft()) return
           const now = { standing, sessionId, said: chat?.preview ?? undefined }
           put(workflowId, now)
