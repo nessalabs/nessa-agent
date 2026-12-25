@@ -407,6 +407,14 @@ describe("rights by group", () => {
     expect(normal).toMatchObject({ kind: "flat", lines: [{ name: "agents.read" }] })
   })
 
+  it("[APPRIGHT-020|unit|change-is-critical] says that changing workflows also runs them and answers for the person", () => {
+    const { critical } = sheetLayout(["workflows.change.everywhere"])
+    expect(critical.map(({ facts }) => facts.label)).toEqual([
+      "Change and run your workflows",
+    ])
+    expect(critical[0]?.facts.detail).toMatch(/answer their questions as you/)
+  })
+
   it("[APPRIGHT-012|unit|own-is-not-everywhere] shows its own project as lines and all of them as cards that name what they give", () => {
     const { critical, normal } = sheetLayout([
       "projects.read",

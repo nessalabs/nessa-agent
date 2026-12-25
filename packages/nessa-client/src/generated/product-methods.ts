@@ -675,6 +675,22 @@ import type {
   WindowPublishResult,
   WindowShowParams,
   WindowShowResult,
+  WorkflowRun,
+  WorkflowRunChangeParams,
+  WorkflowRunParams,
+  WorkflowRunSummary,
+  WorkflowRunsAnswerParams,
+  WorkflowRunsGetStepParams,
+  WorkflowRunsGetStepResult,
+  WorkflowRunsListParams,
+  WorkflowRunsListResult,
+  WorkflowRunsStartParams,
+  WorkflowsDeleteParams,
+  WorkflowsGetParams,
+  WorkflowsGetResult,
+  WorkflowsListResult,
+  WorkflowsSaveParams,
+  WorkflowsSaveResult,
   WorkspaceControlResult,
   WorkspaceReadResult,
 } from "./product.js"
@@ -5335,6 +5351,68 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "compute_unrecorded"
       | "vault_locked"
+  }
+  "workflows.list": {
+    params: Record<string, never>
+    result: WorkflowsListResult
+    errors: never
+  }
+  "workflows.get": {
+    params: WorkflowsGetParams
+    result: WorkflowsGetResult
+    errors: "workflow_not_found" | "workflow_run_not_found"
+  }
+  "workflows.save": {
+    params: Omit<WorkflowsSaveParams, "requestId">
+    result: WorkflowsSaveResult
+    requestId: true
+    errors: "workflow_invalid" | "workflow_limit_reached"
+  }
+  "workflows.delete": {
+    params: Omit<WorkflowsDeleteParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "workflow_not_found" | "workflow_running"
+  }
+  "workflowRuns.list": {
+    params: WorkflowRunsListParams
+    result: WorkflowRunsListResult
+    errors: "workflow_not_found"
+  }
+  "workflowRuns.get": {
+    params: WorkflowRunParams
+    result: WorkflowRun
+    errors: "workflow_run_not_found"
+  }
+  "workflowRuns.getStep": {
+    params: WorkflowRunsGetStepParams
+    result: WorkflowRunsGetStepResult
+    errors: "workflow_run_not_found"
+  }
+  "workflowRuns.start": {
+    params: Omit<WorkflowRunsStartParams, "requestId">
+    result: WorkflowRunSummary
+    requestId: true
+    errors: "workflow_not_found" | "workflow_unfinished" | "workflow_run_limit_reached"
+  }
+  "workflowRuns.answer": {
+    params: Omit<WorkflowRunsAnswerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "workflow_run_not_found" | "workflow_not_asked" | "workflow_answered"
+  }
+  "workflowRuns.stop": {
+    params: Omit<WorkflowRunChangeParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "workflow_run_not_found" | "workflow_run_ended"
+  }
+  "workflowRuns.retry": {
+    params: Omit<WorkflowRunChangeParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      "workflow_run_not_found" | "workflow_run_not_failed" | "workflow_run_limit_reached"
   }
 }
 

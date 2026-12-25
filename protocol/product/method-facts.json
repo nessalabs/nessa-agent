@@ -98,6 +98,10 @@
     "publishing_paused": {
       "shape": "PublishingPausedDetails",
       "always": false
+    },
+    "workflow_invalid": {
+      "shape": "WorkflowInvalidDetails",
+      "always": true
     }
   },
   "errorGroups": {
@@ -4701,6 +4705,71 @@
       "changes": true,
       "repeat": "once",
       "answeredWithin": 150
+    },
+    "workflows.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "workflows.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["workflow_not_found", "workflow_run_not_found"]
+    },
+    "workflows.save": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": ["workflow_invalid", "workflow_limit_reached"]
+    },
+    "workflows.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "workflowId",
+      "errors": ["workflow_not_found", "workflow_running"]
+    },
+    "workflowRuns.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["workflow_not_found"]
+    },
+    "workflowRuns.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["workflow_run_not_found"]
+    },
+    "workflowRuns.getStep": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["workflow_run_not_found"]
+    },
+    "workflowRuns.start": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "workflow_not_found",
+        "workflow_unfinished",
+        "workflow_run_limit_reached"
+      ]
+    },
+    "workflowRuns.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["workflow_run_not_found", "workflow_not_asked", "workflow_answered"]
+    },
+    "workflowRuns.stop": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["workflow_run_not_found", "workflow_run_ended"]
+    },
+    "workflowRuns.retry": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "workflow_run_not_found",
+        "workflow_run_not_failed",
+        "workflow_run_limit_reached"
+      ]
     }
   }
 }

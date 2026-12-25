@@ -3539,6 +3539,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "keel-rt"
+version = "0.1.0"
+source = "git+https://github.com/nessalabs/keel-rt?rev=2ff2a21be0268cb7c0b40b317ab9aebcb7900192#2ff2a21be0268cb7c0b40b317ab9aebcb7900192"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "getrandom 0.2.16",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5555,11 +5571,14 @@ dependencies = [
  "nessa-product-codecs",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-store",
  "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-workflows",
+ "nessa-workflows-keel",
  "ring",
  "rusqlite",
  "serde",
@@ -6344,6 +6363,8 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-workflows",
+ "nessa-workflows-keel",
  "nessa-workspace-windows",
  "reqwest 0.13.4",
  "rustls",
@@ -6592,6 +6613,43 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-workflows"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "nessa-workflows-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-workflows-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-workflows-keel"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "keel-rt",
+ "nessa-local-database",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-workflows",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -9849,6 +9907,7 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
+ "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",

@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 370500,
+    "most": 371200,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -162,7 +162,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 57300,
+    "most": 58900,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,

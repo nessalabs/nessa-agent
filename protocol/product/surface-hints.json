@@ -1446,5 +1446,49 @@
   "computeJobs.stop": {
     "readOnly": false,
     "destructive": true
+  },
+  "workflows.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflows.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "workflowRuns.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.getStep": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.stop": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.retry": {
+    "readOnly": false,
+    "destructive": false
   }
 }

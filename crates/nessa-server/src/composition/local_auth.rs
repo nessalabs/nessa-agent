@@ -164,6 +164,7 @@ pub(super) struct LocalProduct {
     pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
     pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
+    pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
@@ -1676,7 +1677,13 @@ pub(super) async fn product_state(
         caller_kinds,
     );
     product = product.with_areas(programs);
-    let work = super::work_area::work(&product, vault.vault.clone(), github_answered);
+    let workflows = super::workflows::compose(namespace, product.conversation.service.clone());
+    let work = super::work_area::work(
+        &product,
+        vault.vault.clone(),
+        github_answered,
+        workflows.clone(),
+    );
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
@@ -1710,6 +1717,7 @@ pub(super) async fn product_state(
         github_app,
         voice,
         github_live,
+        workflows,
     })
 }
 

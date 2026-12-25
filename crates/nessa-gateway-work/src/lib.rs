@@ -9,3 +9,4 @@ pub mod mcp_apps;
 pub mod mcp_servers;
 mod page_limits;
 pub mod records;
+pub mod workflows;
