@@ -9,6 +9,7 @@ import type {
 
 import { stepOf } from "./form"
 import { inOrder } from "./map"
+import type { Writing } from "./writing"
 
 export interface Part {
   readonly text: string
@@ -242,6 +243,18 @@ const standings: Readonly<Record<WorkflowRunSummary["standing"], string>> = {
 
 export function runWords(run: Pick<WorkflowRunSummary, "standing">): string {
   return standings[run.standing]
+}
+
+const writings: Readonly<Record<Writing["standing"], string>> = {
+  asking: "Asking an agent",
+  writing: "An agent is writing this. The steps appear as it saves them.",
+  waiting: "The agent needs you in its chat.",
+  done: "The agent is done.",
+  stopped: "The agent stopped before it was done.",
+}
+
+export function writingWords({ standing, said }: Writing): string {
+  return said || writings[standing]
 }
 
 const refusals: Readonly<Record<string, string>> = {

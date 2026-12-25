@@ -4,13 +4,17 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": ["workflows.change.everywhere"],
+  "requestedCapabilities": [
+    "workflows.change.everywhere",
+    "sessions.change",
+    "window.change"
+  ],
   "views": [{ "id": "home", "title": "Workflows", "places": ["sidebar", "pane"] }],
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 66685,
-      "sha256": "7f7e2fbe7c2aaa01f775ab10f055a661d7055647094956f81e2f5fafc75d5ebb"
+      "sizeBytes": 71917,
+      "sha256": "48b85dff75f57ecfe8a5fe2e5afdfb2757e592df601cd543f4f6e115ebdda5ea"
     }
   ]
 }

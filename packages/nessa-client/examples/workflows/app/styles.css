@@ -250,6 +250,75 @@ header {
   z-index: 9;
 }
 
+.place {
+  z-index: 6;
+  flex: none;
+  width: min(620px, 100%);
+  padding: 6px clamp(12px, 3vw, 36px) 0;
+}
+.empty .place {
+  width: min(520px, 100%);
+  margin-top: 14px;
+  padding: 0;
+}
+.asker {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--fill);
+  text-align: start;
+}
+.asker:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.asker textarea {
+  flex: 1;
+  height: 30px;
+  max-height: 120px;
+  padding: 5px 9px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 13.5px;
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+}
+.asker textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.asker .ic {
+  flex: none;
+  background: var(--ink);
+  color: var(--bg);
+}
+.asker .ic:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.heard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 0 5px 0 14px;
+  font-size: 13px;
+  text-align: start;
+}
+.heard p {
+  flex: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .flow {
   position: relative;
   flex: 1;
@@ -1016,6 +1085,7 @@ header {
   }
   .card input,
   .card textarea,
+  .asker textarea,
   .says {
     font-size: 16px;
   }

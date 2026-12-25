@@ -3040,6 +3040,13 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "workflows.runScript": {
+      "params": "WorkflowsRunScriptParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsRunScriptResult"
+    },
     "workflowRuns.list": {
       "params": "WorkflowRunsListParams",
       "grant": "workflows.read",

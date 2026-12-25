@@ -105,6 +105,7 @@ pub mod names {
     pub const WORKFLOWS_GET: &str = "workflows.get";
     pub const WORKFLOWS_SAVE: &str = "workflows.save";
     pub const WORKFLOWS_DELETE: &str = "workflows.delete";
+    pub const WORKFLOWS_RUN_SCRIPT: &str = "workflows.runScript";
     pub const WORKFLOW_RUNS_LIST: &str = "workflowRuns.list";
     pub const WORKFLOW_RUNS_GET: &str = "workflowRuns.get";
     pub const WORKFLOW_RUNS_GET_STEP: &str = "workflowRuns.getStep";
@@ -211,6 +212,7 @@ pub mod names {
         WORKFLOWS_GET,
         WORKFLOWS_SAVE,
         WORKFLOWS_DELETE,
+        WORKFLOWS_RUN_SCRIPT,
         WORKFLOW_RUNS_LIST,
         WORKFLOW_RUNS_GET,
         WORKFLOW_RUNS_GET_STEP,
@@ -2401,6 +2403,14 @@ impl ErrorCode for WorkflowsDeleteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowsRunScriptError {}
+impl ErrorCode for WorkflowsRunScriptError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowRunsListError {
     WorkflowNotFound,
 }
@@ -3576,6 +3586,17 @@ impl Method for WorkflowsDelete {
     type Params = shapes::WorkflowsDeleteParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = WorkflowsDeleteError;
+}
+pub struct WorkflowsRunScript;
+impl Method for WorkflowsRunScript {
+    const NAME: &'static str = names::WORKFLOWS_RUN_SCRIPT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::WorkflowsRunScriptParams;
+    type Answer = shapes::WorkflowsRunScriptResult;
+    type Error = WorkflowsRunScriptError;
 }
 pub struct WorkflowRunsList;
 impl Method for WorkflowRunsList {

@@ -22,11 +22,12 @@ import { fillCard } from "./card"
 import { button, drag, icon, iconButton, make, pressable } from "./make"
 import { fillScript } from "./script"
 import { openStage } from "./stage"
+import { openAsker } from "./asker"
 
 export interface PageParts {
   readonly main: HTMLElement
   readonly desk: Desk
-  readonly nessa: Pick<NessaPage, "theme" | "onTheme" | "open" | "refusal">
+  readonly nessa: Pick<NessaPage, "theme" | "onTheme" | "open" | "context" | "onContext">
 }
 
 const pieces: readonly (readonly [AddedKind, string])[] = [
@@ -120,9 +121,19 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   const emptyTitle = make("h1")
   const emptyWords = make("p")
   const emptyButton = button("", () => undefined, "btn go")
-  const empty = make("div", { className: "empty" }, emptyTitle, emptyWords, emptyButton)
+  const asker = openAsker({ desk, nessa, named: newName })
+  const emptyPlace = make("div", { className: "place" })
+  const place = make("div", { className: "place" })
+  const empty = make(
+    "div",
+    { className: "empty" },
+    emptyTitle,
+    emptyWords,
+    emptyPlace,
+    emptyButton,
+  )
 
-  main.append(header, prompt, readAll, flow, missing, dock, empty)
+  main.append(header, prompt, readAll, place, flow, missing, dock, empty)
 
   const theme = () => nessa.theme
   const stage = openStage({
@@ -164,12 +175,16 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     if (opened) desk.edit(to(opened.form), as)
   }
 
-  function create() {
-    closeAll()
+  function newName(): string {
     const taken = new Set(desk.state().items.map(({ name }) => name))
     let name = "My workflow"
     for (let number = 2; taken.has(name); number += 1) name = `My workflow ${number}`
-    void desk.create(name)
+    return name
+  }
+
+  function create() {
+    closeAll()
+    void desk.create(newName())
   }
 
   function setMode(mode: "watch" | "build") {
@@ -517,6 +532,17 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         return made
       }),
     )
+    if (gaps.some(({ missing: what }) => what === "no_script"))
+      missing.append(
+        button(
+          "Let an agent write the scripts",
+          () => {
+            showMissing(false)
+            void desk.ask("Write the scripts that are missing.")
+          },
+          "ask",
+        ),
+      )
     missing.inert = false
     missing.classList.remove("off")
     if (isNew || hadFocus) missing.querySelector("button")?.focus({ preventScroll: true })
@@ -760,7 +786,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     emptyTitle.textContent = refused ? "Can't show your workflows" : "No workflows yet"
     emptyWords.textContent = refused
       ? refusalWords(refused.code)
-      : "Put steps in order, and Nessa runs them for you."
+      : "Say what should happen, and an agent puts the steps in order."
+    emptyButton.classList.toggle("go", refused !== undefined)
     if (refused) press(emptyButton, "Try again", () => void desk.load())
     else press(emptyButton, "Start from nothing", create)
   }
@@ -771,6 +798,9 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     main.classList.toggle("is-empty", ready && !opened)
     main.classList.toggle("is-waiting", !ready && !opened)
     empty.hidden = !ready || opened !== undefined
+    asker.show(opened ? place : emptyPlace)
+    place.hidden = mode !== "build"
+    emptyPlace.hidden = desk.state().refused !== undefined && !opened
     showEmpty()
     watchButton.setAttribute("aria-pressed", String(mode === "watch"))
     buildButton.setAttribute("aria-pressed", String(mode === "build"))
@@ -793,6 +823,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         const field = document.activeElement
         if (card.contains(field) && field instanceof HTMLElement) field.blur()
         openedFor = ""
+        if (desk.state().writing && openStep === undefined && !picks) stage.seeAll()
       }
       showCard()
       if (scripts) fillScript(script, desk)

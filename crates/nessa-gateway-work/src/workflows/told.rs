@@ -1,7 +1,7 @@
 use nessa_contract_work::shapes::{
     WorkflowGap, WorkflowMissing, WorkflowRun, WorkflowRunStanding as RunStanding, WorkflowRunStep,
     WorkflowRunSummary, WorkflowStepFailure as Failure, WorkflowStepStanding as Standing,
-    WorkflowSummary, WorkflowWay,
+    WorkflowSummary, WorkflowWay, WorkflowsRunScriptResult,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_workflows::{
@@ -12,6 +12,7 @@ use nessa_workflows::{
         route::Way,
     },
 };
+use serde_json::Value;
 
 const MOST_LIST_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 8 * 1024;
 const MOST_SHOWN_CHARS: usize = 240;
@@ -149,6 +150,24 @@ fn step(look: StepLook) -> WorkflowRunStep {
         }
     };
     told
+}
+
+pub(super) fn script(tried: Result<Value, StepProblem>) -> WorkflowsRunScriptResult {
+    match tried {
+        Ok(gave) => WorkflowsRunScriptResult {
+            json: Some(gave.to_string()),
+            failure: None,
+            reason: None,
+        },
+        Err(problem) => {
+            let (failure, reason) = failed(&problem);
+            WorkflowsRunScriptResult {
+                json: None,
+                failure: Some(failure),
+                reason: reason.map(beginning),
+            }
+        }
+    }
 }
 
 fn failed(problem: &StepProblem) -> (Failure, Option<&str>) {

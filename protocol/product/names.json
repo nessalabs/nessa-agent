@@ -3393,6 +3393,12 @@
       "right": "workflows.change.everywhere",
       "calledBy": ["workflows"]
     },
+    "workflows.runScript": {
+      "area": "work",
+      "client": "workflows.runScript",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
     "workflowRuns.list": {
       "area": "work",
       "client": "workflows.listRuns",

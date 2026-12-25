@@ -356,6 +356,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::AppRecordsChange
             | AccessAction::AppMachinesRead
             | AccessAction::AppMachinesUse
+            | AccessAction::WorkflowsRead
+            | AccessAction::WorkflowsChange
             | AccessAction::ProjectRulesRead
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
@@ -1295,6 +1297,58 @@ fn spec_appright_019_a_turn_uses_machines_only_in_its_apps_live_chat_while_it_ma
             &owner,
             Some(&rents[..])
         ));
+    }
+}
+
+#[test]
+fn spec_workflow_024_an_agent_reaches_workflows_only_for_its_person_and_as_far_as_its_app() {
+    let policy = policy();
+    let (org, owner, app, guest) = (
+        organization("org"),
+        principal("owner"),
+        principal("app-workflows"),
+        principal("guest"),
+    );
+    let own = |deleted| conversation("org", "owner", deleted);
+    let made = |deleted| own(deleted).in_project_made_for(Some(app.clone()));
+    let reads = [PluginRight::WorkflowsReadEverywhere];
+    let changes = [PluginRight::WorkflowsChangeEverywhere];
+    let other = [PluginRight::SessionsChangeEverywhere];
+    for action in [AccessAction::WorkflowsRead, AccessAction::WorkflowsChange] {
+        let is_read = action == AccessAction::WorkflowsRead;
+        let ask = |chat: &Conversation, principal: &PrincipalId, owner_initiated, app_holds| {
+            allowed(&policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization: &org,
+                    principal,
+                    owner_initiated,
+                    conversation: "source",
+                    is_helper: false,
+                },
+                action,
+                resource: AccessResource::of(chat),
+                held: None,
+                request: RequestShape {
+                    app_holds,
+                    ..RequestShape::default()
+                },
+                target: None,
+            }))
+        };
+        assert!(ask(&own(false), &owner, true, None));
+        assert_eq!(ask(&own(false), &owner, false, None), is_read);
+        assert!(!ask(&own(false), &guest, true, None));
+        assert!(!ask(&own(true), &owner, true, None));
+        assert!(!ask(&own(false), &app, true, Some(&changes[..])));
+        for who in [&owner, &app] {
+            assert!(ask(&made(false), who, true, Some(&changes[..])));
+            assert_eq!(ask(&made(false), who, false, Some(&changes[..])), is_read);
+            assert_eq!(ask(&made(false), who, true, Some(&reads[..])), is_read);
+            assert!(!ask(&made(false), who, true, Some(&other[..])));
+            assert!(!ask(&made(false), who, true, None));
+            assert!(!ask(&made(true), who, true, Some(&changes[..])));
+        }
+        assert!(!ask(&made(false), &guest, true, Some(&changes[..])));
     }
 }
 
@@ -3810,6 +3864,8 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::AppRecordsChange,
         AccessAction::AppMachinesRead,
         AccessAction::AppMachinesUse,
+        AccessAction::WorkflowsRead,
+        AccessAction::WorkflowsChange,
     ] {
         assert!(
             !calls(&shared(ShareRole::Use, true), action, false),

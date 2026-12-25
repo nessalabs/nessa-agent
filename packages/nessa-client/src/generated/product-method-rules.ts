@@ -5097,6 +5097,13 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: true,
     errors: ["workflow_not_found", "workflow_running"],
   },
+  "workflows.runScript": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+    answeredWithin: { ms: 60000 },
+  },
   "workflowRuns.list": {
     changes: false,
     repeat: "safe",

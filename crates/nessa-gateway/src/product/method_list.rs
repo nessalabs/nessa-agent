@@ -467,6 +467,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "workflows.get",
     "workflows.save",
     "workflows.delete",
+    "workflows.runScript",
     "workflowRuns.list",
     "workflowRuns.get",
     "workflowRuns.getStep",
@@ -948,6 +949,7 @@ pub enum ProductMethod {
     WorkflowsGet,
     WorkflowsSave,
     WorkflowsDelete,
+    WorkflowsRunScript,
     WorkflowRunsList,
     WorkflowRunsGet,
     WorkflowRunsGetStep,
@@ -1426,6 +1428,7 @@ impl ProductMethod {
         ProductMethod::WorkflowsGet,
         ProductMethod::WorkflowsSave,
         ProductMethod::WorkflowsDelete,
+        ProductMethod::WorkflowsRunScript,
         ProductMethod::WorkflowRunsList,
         ProductMethod::WorkflowRunsGet,
         ProductMethod::WorkflowRunsGetStep,
@@ -1906,6 +1909,7 @@ impl ProductMethod {
             "workflows.get" => Some(ProductMethod::WorkflowsGet),
             "workflows.save" => Some(ProductMethod::WorkflowsSave),
             "workflows.delete" => Some(ProductMethod::WorkflowsDelete),
+            "workflows.runScript" => Some(ProductMethod::WorkflowsRunScript),
             "workflowRuns.list" => Some(ProductMethod::WorkflowRunsList),
             "workflowRuns.get" => Some(ProductMethod::WorkflowRunsGet),
             "workflowRuns.getStep" => Some(ProductMethod::WorkflowRunsGetStep),
@@ -2386,6 +2390,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => "workflows.get",
             ProductMethod::WorkflowsSave => "workflows.save",
             ProductMethod::WorkflowsDelete => "workflows.delete",
+            ProductMethod::WorkflowsRunScript => "workflows.runScript",
             ProductMethod::WorkflowRunsList => "workflowRuns.list",
             ProductMethod::WorkflowRunsGet => "workflowRuns.get",
             ProductMethod::WorkflowRunsGetStep => "workflowRuns.getStep",
@@ -2865,6 +2870,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => Some("workflows.read"),
             ProductMethod::WorkflowsSave => Some("workflows.change"),
             ProductMethod::WorkflowsDelete => Some("workflows.change"),
+            ProductMethod::WorkflowsRunScript => Some("workflows.change"),
             ProductMethod::WorkflowRunsList => Some("workflows.read"),
             ProductMethod::WorkflowRunsGet => Some("workflows.read"),
             ProductMethod::WorkflowRunsGetStep => Some("workflows.read"),
@@ -3788,6 +3794,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::WorkflowsRunScript => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workflows,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::WorkflowRunsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4295,6 +4306,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => false,
             ProductMethod::WorkflowsSave => false,
             ProductMethod::WorkflowsDelete => false,
+            ProductMethod::WorkflowsRunScript => false,
             ProductMethod::WorkflowRunsList => false,
             ProductMethod::WorkflowRunsGet => false,
             ProductMethod::WorkflowRunsGetStep => false,
@@ -4774,6 +4786,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => false,
             ProductMethod::WorkflowsSave => true,
             ProductMethod::WorkflowsDelete => true,
+            ProductMethod::WorkflowsRunScript => false,
             ProductMethod::WorkflowRunsList => false,
             ProductMethod::WorkflowRunsGet => false,
             ProductMethod::WorkflowRunsGetStep => false,
@@ -5253,6 +5266,7 @@ impl ProductMethod {
             ProductMethod::WorkflowsGet => ProductLane::Requests,
             ProductMethod::WorkflowsSave => ProductLane::Requests,
             ProductMethod::WorkflowsDelete => ProductLane::Requests,
+            ProductMethod::WorkflowsRunScript => ProductLane::Requests,
             ProductMethod::WorkflowRunsList => ProductLane::Requests,
             ProductMethod::WorkflowRunsGet => ProductLane::Requests,
             ProductMethod::WorkflowRunsGetStep => ProductLane::Requests,
@@ -5572,6 +5586,9 @@ impl ProductMethod {
             }
             ProductMethod::ComputeJobsStop => {
                 within::<nessa_contract_machines::methods::ComputeJobsStop>()
+            }
+            ProductMethod::WorkflowsRunScript => {
+                within::<nessa_contract_work::methods::WorkflowsRunScript>()
             }
             _ => TimeLimit::Ordinary,
         }
@@ -6962,6 +6979,9 @@ impl ProductMethod {
             }
             ProductMethod::WorkflowsDelete => {
                 decodes::<nessa_contract_work::methods::WorkflowsDelete>(params)
+            }
+            ProductMethod::WorkflowsRunScript => {
+                decodes::<nessa_contract_work::methods::WorkflowsRunScript>(params)
             }
             ProductMethod::WorkflowRunsList => {
                 decodes::<nessa_contract_work::methods::WorkflowRunsList>(params)

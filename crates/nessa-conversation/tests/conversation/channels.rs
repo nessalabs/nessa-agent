@@ -1143,6 +1143,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
         let source = |action| AgentToolSource {
             asked_of: caller("person", action).principal_id,
             made_for: None,
+            owned_by: None,
             caller: caller("person", action),
             source: parent.clone(),
             execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new("active")

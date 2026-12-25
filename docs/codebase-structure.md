@@ -950,10 +950,10 @@ and `Agents` ports in `step_work.rs` are what it needs from outside.
 [keel-rt](https://github.com/nessalabs/keel-rt), `sql/` keeps workflows, runs and the
 engine's state in one database, and `scripts/` runs a script in a process of its own
 (`src/bin/run_script.rs`). `crates/nessa-gateway-work/src/workflows` answers the
-`workflows.*` and `workflowRuns.*` calls and asks agents through the conversation
-service, and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
+`workflows.*` and `workflowRuns.*` calls, asks agents through the conversation
+service, and gives agents the `nessa-workflows` tools (`tools.rs`); and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
 the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds its state,
-`app/model` is pure and `app/screen` draws.
+`app/writers.ts` asks an agent to write and follows it, `app/model` is pure and `app/screen` draws.
 
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the

@@ -9,6 +9,8 @@ import type {
 
 import { emptyForm } from "./model/form"
 import { isGoing } from "./model/run"
+import { isWriting, type Writing } from "./model/writing"
+import { openWriters } from "./writers"
 
 export type Mode = "watch" | "build"
 
@@ -35,6 +37,7 @@ export interface DeskState {
   readonly runs: readonly WorkflowRunSummary[]
   readonly watched?: Watched
   readonly starting: boolean
+  readonly writing?: Writing
   readonly refused?: Refused
 }
 
@@ -54,10 +57,10 @@ export interface Clock {
   readonly after: (ms: number, run: () => void) => () => void
 }
 
-export type DeskClient = Pick<NessaPage["client"], "workflows">
+export type DeskClient = Pick<NessaPage["client"], "workflows" | "sessions">
 
 export interface DeskParts {
-  readonly nessa: Pick<NessaPage, "refusal"> & { readonly client: DeskClient }
+  readonly nessa: Pick<NessaPage, "refusal" | "context"> & { readonly client: DeskClient }
   readonly clock: Clock
   readonly newId: () => string
 }
@@ -107,8 +110,16 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
 
   const show = (change: Partial<DeskState>) => {
     state = { ...state, ...change }
+    state = { ...state, writing: writers.of(state.opened?.workflowId ?? "") }
     for (const hear of [...hearers]) hear()
   }
+  const writers = openWriters({
+    nessa,
+    clock,
+    newId,
+    changed: () => show({}),
+    looked: () => list().then(follow),
+  })
   const refuse = (cause: unknown) => show({ refused: { code: nessa.refusal(cause) } })
   const isUnsaved = () => state.opened !== undefined && !state.opened.saved
   const showOpened = (workflowId: string, change: Partial<Opened>) => {
@@ -227,6 +238,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   }
 
   const close = async (workflowId: string) => {
+    writers.forget(workflowId)
     drafts.delete(workflowId)
     const items = state.items.filter((item) => item.workflowId !== workflowId)
     show({ items })
@@ -381,6 +393,31 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     return true
   }
 
+  const create = async (name: string) => {
+    opening += 1
+    if (!(await saveBeforeLeaving(opening))) return
+    unwatch()
+    unsure = []
+    arrivals += 1
+    joins = undefined
+    show({
+      mode: "build",
+      runs: [],
+      watched: undefined,
+      refused: undefined,
+      opened: {
+        workflowId: newId(),
+        revision: 0,
+        form: emptyForm(name),
+        gaps: [],
+        past: [],
+        saved: false,
+        arrived: arrivals,
+      },
+    })
+    await save()
+  }
+
   return {
     state: () => state,
     hear(handler: () => void) {
@@ -411,29 +448,20 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       endListWait = clock.after(LOOK_AT_LIST_AFTER_MS, () => void again())
     },
     open,
-    async create(name: string) {
-      opening += 1
-      if (!(await saveBeforeLeaving(opening))) return
-      unwatch()
-      unsure = []
-      arrivals += 1
-      joins = undefined
-      show({
-        mode: "build",
-        runs: [],
-        watched: undefined,
-        refused: undefined,
-        opened: {
-          workflowId: newId(),
-          revision: 0,
-          form: emptyForm(name),
-          gaps: [],
-          past: [],
-          saved: false,
-          arrived: arrivals,
-        },
-      })
-      await save()
+    create,
+    async ask(words: string): Promise<boolean> {
+      const text = words.trim()
+      if (text === "" || !(await save()) || !state.opened) return false
+      const { workflowId, form } = state.opened
+      if (isWriting(state.writing)) return false
+      show({ mode: "build", refused: undefined })
+      try {
+        await writers.ask(workflowId, form.name, text)
+        return true
+      } catch (cause) {
+        if (state.opened?.workflowId === workflowId) refuse(cause)
+        return false
+      }
     },
     setMode(mode: Mode) {
       joins = undefined
