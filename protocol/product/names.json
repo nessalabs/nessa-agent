@@ -1405,7 +1405,7 @@
       "area": "machines",
       "client": "agents.follow",
       "permission": "agents.read",
-      "right": null
+      "right": "agents.read"
     },
     "follows.stop": {
       "area": "desk",
@@ -1652,7 +1652,7 @@
       "area": "sessions",
       "client": "sessions.follow",
       "permission": "sessions.read",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.followList": {
       "area": "sessions",
@@ -1664,7 +1664,7 @@
       "area": "sessions",
       "client": "sessions.followView",
       "permission": "sessions.read",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.fork": {
       "area": "sessions",
@@ -2162,7 +2162,7 @@
       "area": "work",
       "client": "artifacts.follow",
       "permission": "artifacts.read",
-      "right": null
+      "right": "artifacts.read"
     },
     "artifacts.get": {
       "area": "work",
@@ -2301,7 +2301,7 @@
       "area": "work",
       "client": "issues.follow",
       "permission": "issues.read",
-      "right": null
+      "right": "issues.read"
     },
     "issues.get": {
       "area": "work",
@@ -2683,6 +2683,12 @@
       "permission": "records.read",
       "right": "records.read",
       "calledBy": ["experiments"]
+    },
+    "records.follow": {
+      "area": "work",
+      "client": "records.follow",
+      "permission": "records.read",
+      "right": "records.read"
     },
     "records.set": {
       "area": "work",

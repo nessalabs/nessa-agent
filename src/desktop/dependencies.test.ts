@@ -33,6 +33,12 @@ const settingsParts = {
   ...describedCalls,
   files: {} as ClientFiles,
   docs: {} as import("@nessa/client/internal").DocEvents,
+  records: {
+    ...describedCalls.records,
+    follow: () => {
+      throw new Error("No record is followed here")
+    },
+  },
   artifacts: {
     ...describedCalls.artifacts,
     follow: () => {
@@ -388,6 +394,7 @@ function fixtureCalls(
     ...calls,
     ...client,
     artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
+    records: settingsParts.records,
     issues: { ...calls.issues, follow: settingsParts.issues.follow },
     files: { ...settingsParts.files, ...client.files },
     agents: { ...calls.agents, ...client.agents },

@@ -9,6 +9,7 @@
   "issueProviders.check": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog.",
   "artifacts.create": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifacts.addVersion and an agent publishes with publish_file.",
   "window.openTab": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands.",
+  "records.follow": "Follows the app's records by a stream of events after the answer. One call would drop the stream.",
   "records.list": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",
   "records.get": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",
   "records.set": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",

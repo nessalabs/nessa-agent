@@ -2,12 +2,14 @@ use super::{
     access::{Also, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
+    asker::Asker,
     delivery::Deliveries,
     events::{ChatEvents, EventsAccess, MOST_EVENT_READERS},
     grants::Grants,
     issues::Issues,
     list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
+    records::Records,
     view::{ChatView, ViewAccess},
 };
 use crate::conversation::application::WindowFocus;
@@ -20,14 +22,14 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_app_package::RecordPrefix;
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
 use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_sessions::shapes::SessionsFollowListParams;
 use nessa_contract_sessions::shapes::SessionsFollowParams;
 use nessa_contract_sessions::shapes::SessionsFollowViewParams;
-use nessa_contract_work::shapes::{ArtifactsFollowParams, IssuesFollowParams};
+use nessa_contract_work::shapes::{ArtifactsFollowParams, IssuesFollowParams, RecordsFollowParams};
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{
     limits::{FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS},
@@ -88,6 +90,7 @@ impl ConnectionFollows {
                 | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW
                 | nessa_contract_people::methods::names::GRANTS_FOLLOW
                 | nessa_contract_work::methods::names::ISSUES_FOLLOW
+                | nessa_contract_work::methods::names::RECORDS_FOLLOW
                 | nessa_contract_desk::methods::names::FOLLOWS_STOP
         )
     }
@@ -95,18 +98,45 @@ impl ConnectionFollows {
     pub fn answer(
         &mut self,
         state: &ProductRouteState,
-        session: &AuthenticatedSession,
+        asker: &Asker,
         frame: &RequestFrame,
     ) -> Result<(), NoRoom> {
-        if self.deliveries.answers_waiting() >= MOST_ANSWERS_WAITING {
-            note_limit("socket.follow_answers");
-            return Err(NoRoom);
-        }
-        let answer = match self.handle(state, session, frame) {
+        self.has_room()?;
+        let answer = match self.handle(state, asker, frame) {
             Ok(()) => success(&frame.id, &EmptyResult {}),
             Err(code) => nothing_done(&frame.id, code),
         };
         self.say(answer);
+        Ok(())
+    }
+
+    pub fn stop(&mut self, frame: &RequestFrame) -> Result<(), NoRoom> {
+        self.has_room()?;
+        let answer = match self.stopped(frame) {
+            Ok(()) => success(&frame.id, &EmptyResult {}),
+            Err(code) => nothing_done(&frame.id, code),
+        };
+        self.say(answer);
+        Ok(())
+    }
+
+    fn stopped(&mut self, frame: &RequestFrame) -> Result<(), &'static str> {
+        let stop: FollowsStopParams = params(frame)?;
+        self.follows.stop(&stop.follow_id);
+        Ok(())
+    }
+
+    pub fn refuse(&self, request: &str, code: &'static str) -> Result<(), NoRoom> {
+        self.has_room()?;
+        self.say(nothing_done(request, code));
+        Ok(())
+    }
+
+    fn has_room(&self) -> Result<(), NoRoom> {
+        if self.deliveries.answers_waiting() >= MOST_ANSWERS_WAITING {
+            note_limit("socket.follow_answers");
+            return Err(NoRoom);
+        }
         Ok(())
     }
 
@@ -117,20 +147,18 @@ impl ConnectionFollows {
     fn handle(
         &mut self,
         state: &ProductRouteState,
-        session: &AuthenticatedSession,
+        asker: &Asker,
         frame: &RequestFrame,
     ) -> Result<(), &'static str> {
         if !valid_product_request(frame) {
             return Err(SharedRefusal::InvalidRequest.code());
         }
         if frame.method == nessa_contract_desk::methods::names::FOLLOWS_STOP {
-            let stop: FollowsStopParams = params(frame)?;
-            self.follows.stop(&stop.follow_id);
-            return Ok(());
+            return self.stopped(frame);
         }
         let access = |method, also| SessionAccess {
             state: state.clone(),
-            session: session.clone(),
+            asker: asker.clone(),
             method,
             also,
         };
@@ -143,6 +171,9 @@ impl ConnectionFollows {
             let chat = chat
                 .transpose()
                 .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            if chat.is_none() && matches!(asker, Asker::App(_)) {
+                return Err(SharedRefusal::InvalidRequest.code());
+            }
             let also = chat.clone().map_or(Also::OwnSession, Also::Chat);
             let source = OneArtifact::new(state, artifact, chat);
             let access = access(nessa_contract_work::methods::names::ARTIFACTS_FOLLOW, also);
@@ -166,7 +197,7 @@ impl ConnectionFollows {
             let source = ChatView::new(state, conversation.clone(), self.focus.as_ref());
             let access = ViewAccess {
                 state: state.clone(),
-                session: session.clone(),
+                asker: asker.clone(),
                 conversation,
             };
             return self.open(follow.follow_id, None, source, access);
@@ -180,7 +211,7 @@ impl ConnectionFollows {
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
             let access = EventsAccess {
                 state: state.clone(),
-                session: session.clone(),
+                asker: asker.clone(),
                 conversation,
                 follow_id: follow.follow_id.clone(),
             };
@@ -198,11 +229,26 @@ impl ConnectionFollows {
         if frame.method == nessa_contract_work::methods::names::ISSUES_FOLLOW {
             none_is_null(frame, &["projectId", "owner", "after", "closedSince"])?;
             let follow: IssuesFollowParams = params(frame)?;
-            let source = Issues::new(state, session, &follow)
+            let source = Issues::new(state, asker, &follow)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
             let access = access(
                 nessa_contract_work::methods::names::ISSUES_FOLLOW,
                 Also::Board(Box::new(source.board())),
+            );
+            return self.open(follow.follow_id, follow.after, source, access);
+        }
+        if frame.method == nessa_contract_work::methods::names::RECORDS_FOLLOW {
+            none_is_null(frame, &["after", "prefix"])?;
+            let follow: RecordsFollowParams = params(frame)?;
+            let Asker::App(app) = asker else {
+                return Err(SharedRefusal::NotAllowed.code());
+            };
+            let prefix = RecordPrefix::new(follow.prefix.unwrap_or_default())
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let source = Records::new(state, app.app().clone(), prefix);
+            let access = access(
+                nessa_contract_work::methods::names::RECORDS_FOLLOW,
+                Also::Nothing,
             );
             return self.open(follow.follow_id, follow.after, source, access);
         }

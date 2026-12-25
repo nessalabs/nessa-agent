@@ -639,9 +639,19 @@ export const pluginGroups = {
   },
 } as const
 
+/** What a plugin may follow: the follows that name a right. */
+export const pluginFollows = {
+  records: { follow: "records.follow" },
+  agents: { follow: "agents.follow" },
+  sessions: { followView: "sessions.followView", follow: "sessions.follow" },
+  issues: { follow: "issues.follow" },
+  artifacts: { follow: "artifacts.follow" },
+} as const
+
 /** The methods no group has, and what uses them. */
 export const internalMethods = {
   "connection.authenticate": "handshake",
+  "records.follow": "following",
   "agents.follow": "following",
   "follows.stop": "following",
   "grants.follow": "following",

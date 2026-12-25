@@ -3122,7 +3122,7 @@ mod admission {
         in_another: String,
         in_own: String,
         channels: Arc<dyn crate::conversation::application::ChannelStore>,
-        _folder: tempfile::TempDir,
+        folder: tempfile::TempDir,
     }
 
     async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
@@ -3248,7 +3248,7 @@ mod admission {
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
             channels,
-            _folder: folder,
+            folder,
         }
     }
 
@@ -4165,7 +4165,8 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["agents.list", "agents.listDetails", "agents.listRuntimes"])
+            json!(["agents.list", "agents.listDetails",
+                "agents.follow", "agents.listRuntimes"])
         );
         for method in ["agents.listDetails", "agents.listRuntimes"] {
             assert_eq!(
@@ -4686,5 +4687,9 @@ mod admission {
         assert_eq!(closed_for(peer.message().await), "temporary_unavailable");
         assert!(area.reached_by().is_empty());
         assert!(denials(&gateway.journal.settled(2).await).is_empty());
+    }
+
+    mod following {
+        include!("installed_apps/following.rs");
     }
 }

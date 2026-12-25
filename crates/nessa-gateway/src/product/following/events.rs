@@ -1,5 +1,6 @@
 use super::{
     access::{not_admitted, request_turn},
+    asker::Asker,
     trying::backoff,
     view::{not_read, watched},
 };
@@ -8,15 +9,13 @@ use crate::conversation::application::{
     ConversationEventError, ConversationService, EventProgress, ThreadEvent,
 };
 use crate::product::{
-    conversation::caller, read_access::admit_conversation, socket::admit_now,
-    state::ProductRouteState,
+    conversation::caller, read_access::admit_conversation, state::ProductRouteState,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchState, CommittedChangeWatch, CommittedEventCursor, CommittedEventPage,
     CommittedEventReader, EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
 };
-use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{
     limits::{MAX_FOLLOWED_EVENT_KINDS, MIN_FOLLOWED_EVENT_KINDS},
     methods::names::SESSIONS_FOLLOW,
@@ -36,7 +35,7 @@ const SAVED_BYTES_AT_ONCE: usize = 256 * 1024 * 1024;
 
 pub(super) struct EventsAccess {
     pub state: ProductRouteState,
-    pub session: AuthenticatedSession,
+    pub asker: Asker,
     pub conversation: ConversationId,
     pub follow_id: String,
 }
@@ -47,9 +46,7 @@ impl Access for EventsAccess {
 
     async fn admit(&self) -> Result<ConversationCaller, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = admit_now(&self.state, &self.session, SESSIONS_FOLLOW)
-            .await
-            .map_err(not_admitted)?;
+        let session = self.asker.admit(&self.state, SESSIONS_FOLLOW).await?;
         admit_conversation(&self.state, &session, &self.conversation)
             .await
             .map_err(not_admitted)?;

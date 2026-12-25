@@ -7,6 +7,7 @@ publish = false
 description = "How the record pages, the catalogue pages, a phone's introduction, and an app window's name and its server's error become checked values and go back on the wire, for the gateway, its areas and its clients"
 
 [dependencies]
+nessa-app-package = { path = "../nessa-app-package" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }

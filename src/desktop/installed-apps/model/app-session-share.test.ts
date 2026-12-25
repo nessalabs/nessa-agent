@@ -45,7 +45,7 @@ function events(world: World): readonly ShareEvent[] {
       { type: "refused" as const, epoch, ended: false },
       { type: "refused" as const, epoch, ended: true },
       { type: "dropped" as const, epoch },
-      { type: "closed" as const, epoch },
+      { type: "closed" as const, epoch, revoked: false },
     ]),
   ]
 }
