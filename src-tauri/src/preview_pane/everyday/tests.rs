@@ -11,7 +11,7 @@ use nessa_browser_contracts::page::PageUrl;
 
 use super::journal::{Journal, MAX_VISITS, PAGE};
 use super::menu::{menu_lines, MenuTarget};
-use super::message::{page_script, parse_page_message, PageEvent, Settle};
+use super::message::{page_script, parse_page_message, settle_script, PageEvent, Settle};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
 
 fn scratch() -> std::path::PathBuf {
@@ -461,8 +461,13 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
         r#"{"kind":"permission","request":"1","prompt":"camera"}"#
     )
     .is_none());
-    let script = page_script(channel);
+    let script = page_script(channel, "key");
     assert!(script.contains("\"abc\""));
+    assert!(script.contains("\"key\""));
+    assert_eq!(
+        settle_script("key", "1", Settle::Allow).as_deref(),
+        Some("window.nessaBrowserSettle?.(\"key\",\"1\",true)")
+    );
     assert!(!script.contains("__NESSA_"));
     match ask(
         "https://example.com/",

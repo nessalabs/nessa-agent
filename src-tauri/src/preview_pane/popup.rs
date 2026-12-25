@@ -184,7 +184,7 @@ impl Popups {
         on_page: impl Fn(wry::http::Request<String>) + 'static,
     ) -> WebViewBuilder<'a> {
         super::enterprise::secure(
-            builder,
+            super::capture::rules(builder, &self.stores, self.private),
             &self.enterprise,
             &self.passkey,
             &self.window,
