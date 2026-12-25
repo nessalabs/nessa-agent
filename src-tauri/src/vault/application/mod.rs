@@ -65,9 +65,6 @@ pub enum Failure {
 /// Composition supplies the sole native process/pipe connection. Tests substitute it.
 pub trait VaultConnection: Send + Sync {
     fn next_request(&self) -> u64;
-    /// Preserve the exact gateway receipt when available. For change, an
-    /// unavailable error is pre-dispatch only; missing answers after any bytes
-    /// may have been sent return VaultChangeUnconfirmed and retire the child.
     fn command(&self, request: Command, request_id: u64) -> Result<serde_json::Value, Failure>;
     fn interrupt(&self, request_id: u64);
     fn close(&self);
