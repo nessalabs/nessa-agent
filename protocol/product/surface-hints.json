@@ -1463,6 +1463,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "workflows.runScript": {
+    "readOnly": true,
+    "destructive": false
+  },
   "workflowRuns.list": {
     "readOnly": true,
     "destructive": false

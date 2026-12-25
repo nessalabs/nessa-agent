@@ -13,6 +13,8 @@ pub const MAX_SCRIPT_BYTES: usize = 16 * 1024;
 pub struct StepId(String);
 
 impl StepId {
+    pub const PATTERN: &str = "^[A-Za-z_][A-Za-z0-9_]{0,39}$";
+
     pub fn new(id: impl Into<String>) -> Option<Self> {
         let id = id.into();
         let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';

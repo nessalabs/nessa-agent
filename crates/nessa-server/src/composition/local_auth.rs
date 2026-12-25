@@ -33,8 +33,6 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
-use crate::mcp_servers::application::BuiltInServer;
-#[cfg(unix)]
 use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
@@ -690,6 +688,7 @@ pub(super) async fn product_state(
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
+    let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -808,6 +807,8 @@ pub(super) async fn product_state(
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
                         machine_tools: machine_tools.clone(),
+                        thread_machine: config.thread_machine(),
+                        workflow_tools: workflow_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -1639,6 +1640,15 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
+    if let Some(namespace) = directory.parent() {
+        product = product.with_local_timings(Arc::new(
+            crate::product::turn_timing::FileFirstTokenStore::new(
+                namespace
+                    .join("logs")
+                    .join(crate::core::local_timings::MESSAGE_TO_FIRST_TOKEN_FILE),
+            ),
+        ));
+    }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
     if let Some(people) = super::areas::people(
         &product,
@@ -1670,6 +1680,10 @@ pub(super) async fn product_state(
     );
     product = product.with_areas(programs);
     let workflows = super::workflows::compose(namespace, product.conversation.service.clone());
+    if let Some((service, workflows)) = product.conversation.service.clone().zip(workflows.clone())
+    {
+        workflow_tools.attach(service, workflows);
+    }
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),
@@ -1690,17 +1704,6 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
-    // The auth directory's parent is the stage namespace. Timings sit in its
-    // logs folder, the same place `nessa doctor` reads, and stay on this machine.
-    if let Some(namespace) = directory.parent() {
-        product = product.with_local_timings(Arc::new(
-            crate::product::turn_timing::FileFirstTokenStore::new(
-                namespace
-                    .join("logs")
-                    .join(crate::core::local_timings::MESSAGE_TO_FIRST_TOKEN_FILE),
-            ),
-        ));
-    }
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,
@@ -1938,6 +1941,8 @@ struct ConversationSettings {
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
+    thread_machine: bool,
+    workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2302,6 +2307,8 @@ async fn conversations(
         issues,
         record_tools,
         machine_tools,
+        thread_machine,
+        workflow_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2326,12 +2333,14 @@ async fn conversations(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();
-    let mut built_in: Vec<Arc<dyn BuiltInServer>> = vec![
+    let mut built_in = super::thread_machine_tools::offered(
+        thread_machine,
         conversation_tools.clone(),
         background_tools.clone(),
-        record_tools,
-        machine_tools,
-    ];
+    );
+    built_in.push(record_tools);
+    built_in.push(machine_tools);
+    built_in.push(workflow_tools);
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

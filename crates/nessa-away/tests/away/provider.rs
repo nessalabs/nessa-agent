@@ -117,9 +117,9 @@ impl ProgramHarness for Elsewhere {
         let does = match conduct {
             Conduct::Answers => Does::Echoes,
             Conduct::Stalls => Does::Runs,
-            Conduct::Dies => Does::Fails("it is gone"),
+            Conduct::Dies => Does::Breaks(""),
             Conduct::Malformed => Does::Garbage,
-            Conduct::LosesAnswer => Does::FailsAfter(WORKING),
+            Conduct::LosesAnswer => Does::Breaks(WORKING),
         };
         *world.cloud.far.always.lock().unwrap() = Some(does);
         let aways = world.aways.clone();

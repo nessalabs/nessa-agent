@@ -13197,6 +13197,26 @@ export interface WorkflowRun {
   /** Its steps, in the workflow's order. */
   steps: WorkflowRunStep[]
 }
+/** Run one script on given values as a step would, and keep nothing (workflows.runScript). */
+export interface WorkflowsRunScriptParams {
+  /** The script: one JavaScript function of { start, steps, now }. */
+  code: string
+  /** What the run would have started with, as JSON text. Null when left out. */
+  startJson?: string
+  /** What the steps before it would have given, as JSON text: an object by step id. Empty when left out. */
+  stepsJson?: string
+  /** Whether it is the script of an if, which must give true or false. */
+  decides?: boolean
+}
+/** What a tried script gave, or why it failed. One of json and failure is there. */
+export interface WorkflowsRunScriptResult {
+  /** What it gave, as JSON text. */
+  json?: string
+  /** Why it failed. */
+  failure?: WorkflowStepFailure
+  /** What the script said about the failure. */
+  reason?: string
+}
 /** Read what one step of a run gave (workflowRuns.getStep). */
 export interface WorkflowRunsGetStepParams {
   /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
@@ -14042,6 +14062,7 @@ export const ProductMethod = {
   WorkflowsGet: "workflows.get",
   WorkflowsSave: "workflows.save",
   WorkflowsDelete: "workflows.delete",
+  WorkflowsRunScript: "workflows.runScript",
   WorkflowRunsList: "workflowRuns.list",
   WorkflowRunsGet: "workflowRuns.get",
   WorkflowRunsGetStep: "workflowRuns.getStep",
@@ -14762,6 +14783,7 @@ export const productReadyMethods = [
   "workflows.get",
   "workflows.save",
   "workflows.delete",
+  "workflows.runScript",
   "workflowRuns.list",
   "workflowRuns.get",
   "workflowRuns.getStep",
@@ -15240,6 +15262,7 @@ export const productMethodGrants = {
   "workflows.get": "workflows.read",
   "workflows.save": "workflows.change",
   "workflows.delete": "workflows.change",
+  "workflows.runScript": "workflows.change",
   "workflowRuns.list": "workflows.read",
   "workflowRuns.get": "workflows.read",
   "workflowRuns.getStep": "workflows.read",

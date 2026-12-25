@@ -139,7 +139,7 @@ async fn spec_threadkey_002_a_message_that_still_runs_on_the_key_before_is_stopp
     let created = methods("sessions.create");
     assert_eq!(created.len(), 2);
     assert!(stopped < created[1], "{stopped} {created:?}");
-    assert_eq!(calls[stopped].1["turnId"], "one");
+    assert_eq!(calls[stopped].1["turnId"], "away-one");
     let first = &calls[created[0]].1["sessionId"];
     assert_eq!(&calls[stopped].1["sessionId"], first);
 
@@ -166,7 +166,7 @@ async fn spec_threadkey_002_no_message_is_sent_beside_an_earlier_one() {
     world.turn("two").await.0.unwrap();
     let stopped = world.cloud.far.asked("turns.stop");
     let stopped: Vec<_> = stopped.iter().map(|stop| &stop["turnId"]).collect();
-    assert_eq!(stopped, ["one"]);
+    assert_eq!(stopped, ["away-one"]);
     let sent = world.cloud.far.asked("sessions.send");
     assert_eq!(sent[0]["sessionId"], sent[1]["sessionId"]);
     assert!(!sent[1]["text"]

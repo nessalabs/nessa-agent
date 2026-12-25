@@ -339,7 +339,7 @@ impl BuiltInGithub {
                             .await
                             .is_ok();
                     if !finished {
-                        ran.outcome = MirrorOutcome::Unavailable;
+                        ran.cut_off();
                     }
                     audit = ran;
                     opened.finish().await;

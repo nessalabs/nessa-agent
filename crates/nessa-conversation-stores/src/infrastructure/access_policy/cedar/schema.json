@@ -1329,6 +1329,24 @@
           }
         }
       },
+      "workflows.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "workflows.change": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "app.records.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],

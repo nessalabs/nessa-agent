@@ -9,19 +9,22 @@ summary: A thread's files go to its machine before a turn and come home after
   files are home.
 sources:
   - crates/nessa-away-core/src/lib.rs
+  - crates/nessa-away/src/application/far_turn.rs
+  - crates/nessa-away/src/application/heard.rs
   - crates/nessa-away/src/application/keeper.rs
   - crates/nessa-away/src/application/steps.rs
-sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
+sourceRevision: "d132eb7f3efd9c0884711faaae6c51e978fd88c6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwayThread.tla
   config: tla/services/gateway/AwayThread.cfg
 modelCheck:
+  sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
   checker: tlc-1.7.4
-  date: 2026-12-24T02:50:02.640Z
+  date: 2026-12-24T23:02:24.944Z
   config: tla/services/gateway/AwayThread.cfg
-  modelDigest: 65a936ba1254a88fbd55fe5ca8f327937dbeaa77d54cb6dff921c86af460ecde
-  states: 1224
+  modelDigest: e35c23cc71e0bcbec2d30f935da4f84279589caae3c84f0602b12c9a8e307de7
+  states: 1368
   held:
     - TypeOK
     - NeverMoreThanAllowed
@@ -47,7 +50,7 @@ stateDiagram-v2
     Home --> Going: a turn runs and the machine is up
     Going --> There: the folder there is open
     There --> There: the agent works
-    There --> Returning: no turn runs there any more
+    There --> Returning: no turn runs or waits there any more
     Returning --> Home: the folder here is open
     Going --> Home: these files can't be moved
     Returning --> There: a file changed on the way
@@ -86,8 +89,17 @@ next one. Its disk keeps them.
 
 The record says `There`, with the turn that runs there. After the restart no turn
 runs here. Nessa stops the one there, saves `Returning` and carries the files
-home. The thread's own retry then sends the message again, and the files go back
+home. When the gateway there had begun that turn again, the newest try is stopped. The thread's own retry then sends the message again, and the files go back
 as they came.
+
+## When the turn there has ended
+
+The gateway there may send a turn to the agent again by itself: after a failure, or
+when it restarted in the middle. Its session marks a turn it will send again with
+`retryOwed`, and each next try has an id made from the one before. A turn has ended
+when its newest try has, and that try isn't marked. The same rule serves a turn that
+is followed and one that was cut off here. A turn is sent there as
+`away-<its id here>`, so the tries there never share an id with the tries here.
 
 ## Rules
 
@@ -103,8 +115,9 @@ as they came.
 
 ## Scenario
 
-Two threads and room for one machine. A turn can be cut off at any point, by Stop
-or a restart. A person can delete a machine at any point. A thread can be closed
+Two threads and room for one machine. The turn there can fail and be sent again by
+the gateway there, also after its machine was stopped and woken. A turn can be cut
+off at any point, by Stop or a restart. A person can delete a machine at any point. A thread can be closed
 and written to again. `Scope` stops a run at the first state that broke a rule. It
 cuts nothing off the design itself, where no such state is reached.
 
@@ -115,6 +128,7 @@ cuts nothing off the design itself, where no such state is reached.
 | Take a machine without asking for room | `NeverMoreThanAllowed` |
 | Let go of the machine before it is deleted | `NothingRunsUnseen` |
 | Start the agent before the files arrived | `WorksOnTheLatest` |
+| Bring files home while the gateway there still owes the turn | `WorksOnTheLatest` |
 | Delete the machine of a done thread without its files | `WorkIsNeverDeleted` |
 | Stop a machine while the turn runs | `NeverStoppedAtWork` |
 | Save "home" before the files came | `HomeIsTrue` |

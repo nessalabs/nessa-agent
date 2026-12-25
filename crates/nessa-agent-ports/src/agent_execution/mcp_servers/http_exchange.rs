@@ -68,6 +68,18 @@ pub struct HttpRequest {
     pub headers: Vec<(String, String)>,
     /// The body, empty when there is none.
     pub body: Vec<u8>,
+    /// How long the adapter waits for the response's status and headers.
+    pub header_wait: HeaderWait,
+}
+
+/// How long an exchange may wait for a response's status and headers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeaderWait {
+    /// The adapter's own bound. No answer within it is a failure.
+    Bounded,
+    /// For as long as the caller waits. A server that answers a call with
+    /// plain JSON sends its headers only once the tool has finished.
+    UntilAnswered,
 }
 
 impl fmt::Debug for HttpRequest {

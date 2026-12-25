@@ -3615,6 +3615,27 @@ pub struct WorkflowRun {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsRunScriptParams {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decides: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsRunScriptResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<WorkflowStepFailure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowRunsGetStepParams {
     pub run_id: String,
     pub step_id: String,

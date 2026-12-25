@@ -4704,6 +4704,61 @@ mod admission {
         assert!(denials(&gateway.journal.settled(2).await).is_empty());
     }
 
+    #[tokio::test]
+    async fn spec_appright_001_a_quiet_apps_question_is_answered_and_not_journaled() {
+        let gateway = with_an_app_that(PluginRight::IssuesRead).await;
+        let (mut peer, ready) = gateway.sign_in().await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for id in ["first", "second"] {
+            let alive = asked_of(&mut peer, id, "connection.get", json!({})).await;
+            assert_eq!(alive["payload"], ready["payload"], "{alive}");
+        }
+        let more = json!({ "sessionId": OWN_CHAT });
+        let refused = asked_of(&mut peer, "more", "connection.get", more).await;
+        assert_eq!(refused["error"]["code"], "invalid_request", "{refused}");
+        let refused = asked_of(&mut peer, "denied", "connection.refresh", json!({})).await;
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["connection.refresh"]);
+    }
+
+    struct NeverDone(tokio::sync::Notify);
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_desk::methods::WindowShow> for NeverDone {
+        async fn handle(
+            &self,
+            _: &Caller,
+            _: WindowShowParams,
+        ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>>
+        {
+            self.0.notify_one();
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_001_an_apps_question_is_answered_while_a_call_runs() {
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
+        let slow = Arc::new(NeverDone(tokio::sync::Notify::new()));
+        let state = gateway.started_unchecked().with_areas(
+            Routes::new().on::<nessa_contract_desk::methods::WindowShow, _>(&slow),
+        );
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let params = json!({ "kind": "session", "sessionId": OWN_CHAT });
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "slow", "method": "window.show", "params": params })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        slow.0.notified().await;
+        let alive = asked_of(&mut peer, "alive", "connection.get", json!({})).await;
+        assert_eq!(alive["ok"], true, "{alive}");
+    }
+
     mod following {
         include!("installed_apps/following.rs");
     }

@@ -82,11 +82,7 @@ impl StepWork {
             }
             Does::If { code, .. } => {
                 let (code, given) = (code.clone(), given());
-                match self.scripts.run(ScriptWork { code, given }).await? {
-                    Value::Bool(true) => (Way::Yes, Value::Bool(true)),
-                    Value::Bool(false) => (Way::No, Value::Bool(false)),
-                    _ => return Err(StepProblem::NotYesOrNo),
-                }
+                decided(self.scripts.run(ScriptWork { code, given }).await?)?
             }
             Does::Agent { asked } => {
                 let work = AgentWork {
@@ -107,6 +103,14 @@ impl StepWork {
             return Err(StepProblem::GaveTooMuch);
         }
         Ok((way, gave))
+    }
+}
+
+pub(super) fn decided(gave: Value) -> Result<(Way, Value), StepProblem> {
+    match gave {
+        Value::Bool(true) => Ok((Way::Yes, gave)),
+        Value::Bool(false) => Ok((Way::No, gave)),
+        _ => Err(StepProblem::NotYesOrNo),
     }
 }
 

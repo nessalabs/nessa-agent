@@ -57,6 +57,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-workflows-keel = { path = "../nessa-workflows-keel" }
 hex = "0.4"
+regex = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 

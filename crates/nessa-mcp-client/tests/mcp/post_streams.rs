@@ -476,8 +476,8 @@ async fn post_cancellation_with_full_outgoing_queue_releases_active_body() {
 }
 
 #[tokio::test]
-async fn post_cancellation_during_headers_releases_late_body() {
-    let (probe, body) = Probe::body();
+async fn post_cancellation_during_headers_drops_the_exchange() {
+    let (_probe, body) = Probe::body();
     let gate = Arc::new(Notify::new());
     let peer = Arc::new(Peer {
         bodies: Mutex::new(vec![body].into()),
@@ -493,9 +493,15 @@ async fn post_cancellation_during_headers_releases_late_body() {
     let mut call = Box::pin(connection.call("tools/list", None));
     bounded(async { tokio::select! { _ = &mut call => panic!("header gate bypassed"), _ = peer.entered.notified() => {} } }).await;
     drop(call);
+    bounded(peer.entered.notified()).await;
+    assert_eq!(peer.posts.load(Ordering::SeqCst), 2);
     gate.notify_one();
-    // The cancellation is consumed by dispatch before its own gated POST.
-    probe.released().await;
+    bounded(connection.notify("notifications/test", None))
+        .await
+        .unwrap();
+    bounded(peer.entered.notified()).await;
+    assert_eq!(peer.posts.load(Ordering::SeqCst), 3);
+    assert_eq!(peer.bodies.lock().unwrap().len(), 1);
     connection.close(McpError::Closed);
     finish(&session).await;
 }

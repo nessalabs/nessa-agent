@@ -69,7 +69,7 @@ fn why(refused: NotAWorkflow) -> WorkflowInvalidDetails {
     let at = |step: StepId| Some(step.as_str().to_owned());
     let (problem, step) = match refused {
         NotAWorkflow::TooLarge => (Problem::TooLarge, None),
-        NotAWorkflow::BadStepId(_) => (Problem::StepId, None),
+        NotAWorkflow::BadStepId(id) => (Problem::StepId, Some(id.chars().take(128).collect())),
         NotAWorkflow::Malformed(malformed) => match malformed {
             Malformed::NameLength => (Problem::NameLength, None),
             Malformed::TooManySteps => (Problem::TooManySteps, None),

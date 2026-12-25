@@ -234,13 +234,14 @@ pub fn desk_with(
     let store = Arc::new(SqlWorkflows::new(database.clone()));
     let work = StepWork {
         store: store.clone(),
-        scripts,
+        scripts: scripts.clone(),
         agents: agents.clone(),
     };
     let workflows = Workflows::new(WorkflowParts {
         store: store.clone(),
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
+        scripts,
         in_background: nessa_workflows_keel::in_background,
     });
     Desk { workflows, store }

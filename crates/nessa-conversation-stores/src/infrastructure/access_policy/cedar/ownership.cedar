@@ -1100,6 +1100,57 @@ when {
     context.appHolds.contains("compute.change.everywhere")
 };
 
+@id("agent.workflows")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action in
+        [NessaConversation::Action::"workflows.read",
+         NessaConversation::Action::"workflows.change"],
+    resource is NessaConversation::Conversation
+)
+when {
+    !(resource has madeFor) &&
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted
+};
+
+@id("agent.app_workflows_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"workflows.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.ownerKind == "person" &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.containsAny(["workflows.read.everywhere", "workflows.change.everywhere"])
+};
+
+@id("agent.app_workflows_change")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"workflows.change",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.ownerKind == "person" &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("workflows.change.everywhere")
+};
+
 @id("app.projects_create")
 permit (
     principal is NessaConversation::Person,

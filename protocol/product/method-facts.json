@@ -4739,6 +4739,12 @@
       "ends": "workflowId",
       "errors": ["workflow_not_found", "workflow_running"]
     },
+    "workflows.runScript": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 60,
+      "errors": []
+    },
     "workflowRuns.list": {
       "changes": false,
       "repeat": "safe",

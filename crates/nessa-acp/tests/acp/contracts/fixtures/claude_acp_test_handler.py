@@ -420,6 +420,14 @@ while True:
             if mode == "provider-error-once":
                 text("retained-before-failure")
             send({"id": pending, "error": {"code": -32001, "message": "provider plan does not allow this request"}})
+        elif mode == "tool-image":
+            picture = {"type": "image", "data": "i" * 700_000, "mimeType": "image/png"}
+            update({"sessionUpdate": "tool_call", **tool("Read")})
+            update({"sessionUpdate": "tool_call_update", "toolCallId": tool("Read")["toolCallId"],
+                    "status": "completed", "rawOutput": [picture],
+                    "content": [{"type": "content", "content": picture}]})
+            text("I looked at the picture.")
+            result(pending, {"stopReason": "end_turn"})
         elif mode == "unsupported-tool-content":
             update({"sessionUpdate": "tool_call", **tool(), "content": [
                 {"type": "content", "content": {"type": "text", "text": "before"}},

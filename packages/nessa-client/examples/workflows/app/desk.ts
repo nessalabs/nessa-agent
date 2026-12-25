@@ -9,6 +9,8 @@ import type {
 
 import { emptyForm } from "./model/form"
 import { isGoing } from "./model/run"
+import { isTooLong, isWriting, messageOf, type Writing } from "./model/writing"
+import { openWriters } from "./writers"
 
 export type Mode = "watch" | "build"
 
@@ -35,6 +37,7 @@ export interface DeskState {
   readonly runs: readonly WorkflowRunSummary[]
   readonly watched?: Watched
   readonly starting: boolean
+  readonly writing?: Writing
   readonly refused?: Refused
 }
 
@@ -54,10 +57,10 @@ export interface Clock {
   readonly after: (ms: number, run: () => void) => () => void
 }
 
-export type DeskClient = Pick<NessaPage["client"], "workflows">
+export type DeskClient = Pick<NessaPage["client"], "workflows" | "sessions">
 
 export interface DeskParts {
-  readonly nessa: Pick<NessaPage, "refusal"> & { readonly client: DeskClient }
+  readonly nessa: Pick<NessaPage, "refusal" | "context"> & { readonly client: DeskClient }
   readonly clock: Clock
   readonly newId: () => string
 }
@@ -102,13 +105,22 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   let opening = 0
   let arrivals = 0
   let unsure: readonly WorkflowForm[] = []
+  let asking = false
   const drafts = new Map<string, Opened>()
   let attempt: Attempt | undefined
 
   const show = (change: Partial<DeskState>) => {
     state = { ...state, ...change }
+    state = { ...state, writing: writers.of(state.opened?.workflowId ?? "") }
     for (const hear of [...hearers]) hear()
   }
+  const writers = openWriters({
+    nessa,
+    clock,
+    newId,
+    changed: () => show({}),
+    looked: () => list().then(follow),
+  })
   const refuse = (cause: unknown) => show({ refused: { code: nessa.refusal(cause) } })
   const isUnsaved = () => state.opened !== undefined && !state.opened.saved
   const showOpened = (workflowId: string, change: Partial<Opened>) => {
@@ -227,6 +239,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
   }
 
   const close = async (workflowId: string) => {
+    writers.forget(workflowId)
     drafts.delete(workflowId)
     const items = state.items.filter((item) => item.workflowId !== workflowId)
     show({ items })
@@ -325,6 +338,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       const opened = { workflowId, form, gaps, revision, arrived, past: [], saved: true }
       const mode = form.steps.length < 2 ? "build" : "watch"
       show({ opened, runs, mode, watched: undefined, refused: undefined })
+      void writers.find(workflowId).catch(() => undefined)
       if (runs[0]) await watch(workflowId, runs[0].runId)
     } catch (cause) {
       if (turn === opening) refuse(cause)
@@ -381,6 +395,33 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     return true
   }
 
+  const create = async (name: string): Promise<string | undefined> => {
+    opening += 1
+    if (!(await saveBeforeLeaving(opening))) return undefined
+    const workflowId = newId()
+    unwatch()
+    unsure = []
+    arrivals += 1
+    joins = undefined
+    show({
+      mode: "build",
+      runs: [],
+      watched: undefined,
+      refused: undefined,
+      opened: {
+        workflowId,
+        revision: 0,
+        form: emptyForm(name),
+        gaps: [],
+        past: [],
+        saved: false,
+        arrived: arrivals,
+      },
+    })
+    await save()
+    return workflowId
+  }
+
   return {
     state: () => state,
     hear(handler: () => void) {
@@ -411,29 +452,31 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       endListWait = clock.after(LOOK_AT_LIST_AFTER_MS, () => void again())
     },
     open,
-    async create(name: string) {
-      opening += 1
-      if (!(await saveBeforeLeaving(opening))) return
-      unwatch()
-      unsure = []
-      arrivals += 1
-      joins = undefined
-      show({
-        mode: "build",
-        runs: [],
-        watched: undefined,
-        refused: undefined,
-        opened: {
-          workflowId: newId(),
-          revision: 0,
-          form: emptyForm(name),
-          gaps: [],
-          past: [],
-          saved: false,
-          arrived: arrivals,
-        },
-      })
-      await save()
+    create,
+    async ask(words: string, workflowId = state.opened?.workflowId): Promise<boolean> {
+      const text = words.trim()
+      const isOpen = () => state.opened?.workflowId === workflowId
+      if (text === "" || !isOpen() || asking || isWriting(state.writing)) return false
+      asking = true
+      try {
+        if (!(await save()) || !isOpen() || workflowId === undefined) return false
+        const name = state.opened?.form.name ?? ""
+        if (isTooLong(messageOf(text, workflowId, name))) {
+          show({ refused: { code: "message_too_long" } })
+          return false
+        }
+        show({ mode: "build", refused: undefined })
+        return await writers.ask(workflowId, name, text)
+      } catch (cause) {
+        if (isOpen()) refuse(cause)
+        return false
+      } finally {
+        asking = false
+      }
+    },
+    async findWriter() {
+      const { opened } = state
+      if (opened) await writers.find(opened.workflowId).catch(() => undefined)
     },
     setMode(mode: Mode) {
       joins = undefined

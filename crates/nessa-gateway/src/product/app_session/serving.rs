@@ -208,7 +208,7 @@ impl App {
             return Ok(follows.stop(&frame)?);
         }
         if frame.method == CONNECTION_GET {
-            return Ok(follows.tell(self.now(&frame).await?)?);
+            return Ok(follows.reply(self.now(&frame).await?)?);
         }
         let Some(right) = right_of(&frame.method) else {
             self.journal
@@ -224,7 +224,7 @@ impl App {
                 refused,
             )
             .await;
-            return Ok(follows.tell(refused)?);
+            return Ok(follows.reply(refused)?);
         };
         if !ConnectionFollows::method(&frame.method) {
             if !calls.has_room() {
@@ -249,7 +249,7 @@ impl App {
                 let (reach, asks) = (asking.reach(), asking.asks());
                 let refused =
                     told(&self.state, &self.session, &method, reach, &asks, refused).await;
-                Ok(follows.tell(refused)?)
+                Ok(follows.reply(refused)?)
             }
             Err(Stopped::SessionEnds(error)) => {
                 refused(&self.journal, &self.session, &method, error);

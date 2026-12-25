@@ -116,6 +116,15 @@ struct Peer {
     control_panic: AtomicBool,
     delete_panic: AtomicBool,
     initialized_panic: AtomicBool,
+    calls: Mutex<VecDeque<(CallAnswer, Arc<Gate>)>>,
+    streams: Mutex<VecDeque<HttpBody>>,
+}
+#[derive(Clone, Copy)]
+enum CallAnswer {
+    Reply,
+    Expired,
+    Lost,
+    Panic,
 }
 impl Peer {
     fn new() -> Self {
@@ -142,6 +151,8 @@ impl Peer {
             control_panic: AtomicBool::new(false),
             delete_panic: AtomicBool::new(false),
             initialized_panic: AtomicBool::new(false),
+            calls: Mutex::default(),
+            streams: Mutex::default(),
         }
     }
     async fn observed(&self, predicate: impl Fn(&HttpRequest) -> bool) {
@@ -205,11 +216,14 @@ impl HttpExchange for Peer {
                     body: HttpBody::Buffered(vec![]),
                 })
             }
-            HttpMethod::Get => Ok(HttpResponse {
-                status: 405,
-                headers: vec![],
-                body: HttpBody::Buffered(vec![]),
-            }),
+            HttpMethod::Get => {
+                let stream = self.streams.lock().unwrap().pop_front();
+                Ok(HttpResponse {
+                    status: if stream.is_some() { 200 } else { 405 },
+                    headers: vec![("content-type".into(), "text/event-stream".into())],
+                    body: stream.unwrap_or(HttpBody::Buffered(vec![])),
+                })
+            }
             HttpMethod::Post => {
                 let message: Value = serde_json::from_slice(&request.body).unwrap();
                 if method(&request).as_deref() == Some("initialize") {
@@ -309,7 +323,21 @@ impl HttpExchange for Peer {
                         body: HttpBody::Buffered(vec![]),
                     });
                 }
-                if self.expire.swap(false, Ordering::SeqCst) {
+                let held = self.calls.lock().unwrap().pop_front();
+                let answer = match held {
+                    Some((answer, gate)) => {
+                        gate.enter().await;
+                        answer
+                    }
+                    None => CallAnswer::Reply,
+                };
+                assert!(!matches!(answer, CallAnswer::Panic), "injected call panic");
+                if matches!(answer, CallAnswer::Lost) {
+                    return Err(HttpFailure::Unreachable);
+                }
+                if matches!(answer, CallAnswer::Expired)
+                    || self.expire.swap(false, Ordering::SeqCst)
+                {
                     return Ok(HttpResponse {
                         status: 404,
                         headers: vec![],
@@ -3747,4 +3775,182 @@ async fn j26_close_fences_http_and_publishes_before_response_wakes() {
         peer.count(|request| method_of(request, "notifications/test")),
         0
     );
+}
+
+async fn opened(peer: Arc<Peer>, clock: Arc<dyn Clock>) -> (Arc<Connection>, Arc<HttpSession>) {
+    let (session, incoming) = transport(peer, Arc::default());
+    let connection = Arc::new(Connection::open_http(session.clone(), incoming, clock));
+    bounded(connection.call("initialize", None))
+        .await
+        .unwrap()
+        .unwrap();
+    (connection, session)
+}
+
+fn hold(peer: &Peer, answer: CallAnswer) -> Arc<Gate> {
+    let gate = Arc::new(Gate::default());
+    peer.calls.lock().unwrap().push_back((answer, gate.clone()));
+    gate
+}
+
+fn calling(connection: &Arc<Connection>) -> tokio::task::JoinHandle<Result<Reply, McpError>> {
+    let connection = connection.clone();
+    tokio::spawn(async move { connection.call("tools/call", None).await })
+}
+
+#[tokio::test]
+async fn j29_a_call_holding_its_headers_holds_nothing_else() {
+    let peer = Arc::new(Peer::new());
+    let gate = hold(&peer, CallAnswer::Reply);
+    let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
+    let held = calling(&connection);
+    gate.reached().await;
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    held.abort();
+    peer.observed(|request| method_of(request, "notifications/cancelled"))
+        .await;
+    assert_eq!(connection.end_cause(), None);
+
+    let gate = hold(&peer, CallAnswer::Reply);
+    let slow = calling(&connection);
+    gate.reached().await;
+    gate.release();
+    bounded(slow).await.unwrap().unwrap().unwrap();
+    stop(&session).await;
+}
+
+#[tokio::test]
+async fn j29_a_lost_call_fails_alone() {
+    let peer = Arc::new(Peer::new());
+    let gate = hold(&peer, CallAnswer::Lost);
+    let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
+    let lost = calling(&connection);
+    gate.reached().await;
+    gate.release();
+    assert_eq!(
+        bounded(lost).await.unwrap().unwrap_err(),
+        McpError::Unconfirmed
+    );
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(connection.end_cause(), None);
+    stop(&session).await;
+}
+
+#[tokio::test]
+async fn j29_a_call_panic_ends_server_gone() {
+    let peer = Arc::new(Peer::new());
+    let gate = hold(&peer, CallAnswer::Panic);
+    let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
+    let call = calling(&connection);
+    gate.reached().await;
+    gate.release();
+    assert_eq!(
+        bounded(call).await.unwrap().unwrap_err(),
+        McpError::ServerGone
+    );
+    stop(&session).await;
+}
+
+#[tokio::test]
+async fn j29_calls_that_expire_together_recover_once() {
+    let peer = Arc::new(Peer::new());
+    let gates = [(); 3].map(|()| hold(&peer, CallAnswer::Expired));
+    let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
+    let mut calls = VecDeque::new();
+    for gate in &gates {
+        calls.push_back(calling(&connection));
+        gate.reached().await;
+    }
+    for gate in &gates[..2] {
+        gate.release();
+        assert_eq!(
+            bounded(calls.pop_front().unwrap())
+                .await
+                .unwrap()
+                .unwrap_err(),
+            McpError::SessionExpired
+        );
+    }
+    bounded(async {
+        loop {
+            match connection.call("tools/list", None).await {
+                Err(McpError::Busy) => tokio::task::yield_now().await,
+                other => break other,
+            }
+        }
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    gates[2].release();
+    assert_eq!(
+        bounded(calls.pop_front().unwrap())
+            .await
+            .unwrap()
+            .unwrap_err(),
+        McpError::SessionExpired
+    );
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(connection.end_cause(), None);
+    assert_eq!(peer.count(|request| method_of(request, "initialize")), 2);
+    stop(&session).await;
+}
+
+#[tokio::test]
+async fn j29_dropping_a_connection_releases_its_held_call() {
+    let peer = Arc::new(Peer::new());
+    let gate = hold(&peer, CallAnswer::Reply);
+    let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
+    let mut finished = session.finished();
+    {
+        let mut held = std::pin::pin!(connection.call("tools/call", None));
+        pending(held.as_mut()).await;
+        gate.reached().await;
+    }
+    drop((connection, session));
+    bounded(finished.wait_for(|done| *done)).await.unwrap();
+    assert_eq!(
+        peer.count(|request| request.method == HttpMethod::Delete),
+        1
+    );
+}
+
+#[tokio::test]
+async fn c6_a_closed_server_stream_is_opened_again() {
+    let peer = Arc::new(Peer::new());
+    let (first, closed) = Probe::body();
+    first.send.send(Ok(None)).unwrap();
+    let (second, reopened) = Probe::body();
+    peer.streams.lock().unwrap().extend([closed, reopened]);
+    let clock = Arc::new(ManualClock::default());
+    let (connection, session) = opened(peer.clone(), clock.clone()).await;
+    let mut notices = connection.notices();
+    first.released().await;
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(peer.count(|request| request.method == HttpMethod::Get), 1);
+    bounded(clock.run_out(|_| true)).await;
+    second.event(json!({"method":"notifications/tools/list_changed"}));
+    let notice = bounded(notices.recv()).await.unwrap();
+    assert_eq!(notice["method"], "notifications/tools/list_changed");
+    second.send.send(Err(HttpFailure::Unreachable)).unwrap();
+    second.released().await;
+    peer.streams.lock().unwrap().clear();
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(connection.end_cause(), None);
+    stop(&session).await;
 }

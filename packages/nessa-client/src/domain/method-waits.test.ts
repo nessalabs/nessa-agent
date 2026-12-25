@@ -134,6 +134,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "vault.create": 150_000 + travelMs,
     "vault.unlock": 150_000 + travelMs,
     "vault.unlockWithRecoveryCode": 150_000 + travelMs,
+    "workflows.runScript": 60_000 + travelMs,
   })
 })
 

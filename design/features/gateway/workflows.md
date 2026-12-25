@@ -63,7 +63,7 @@ check for gaps, and the saved workflow.
   no change is without its record.
 - **Runs are Nessa's, the page is a plugin.** Nothing in a plugin runs while its page
   is closed, so the engine, the saved workflows and the runs live in the gateway,
-  behind eleven `workflows.*` calls. The page only shows and changes them, and any
+  behind twelve `workflows.*` and `workflowRuns.*` calls. The page only shows and changes them, and any
   other plugin can do the same with the same right.
 - **One right, everywhere only.** A workflow is started by whoever may start it, asks
   agents on the person's plan, and outlives the plugin. So there is no smaller reach
@@ -83,9 +83,25 @@ check for gaps, and the saved workflow.
 - **Gaps are the server's answer to a save.** The page saves by itself and shows what
   came back. It doesn't work gaps out again.
 
+- **An agent writes what a person would build.** It saves the same steps and links
+  through the same check, over the revision it read, so a workflow is never written
+  in a second form and a person's change is never written over unseen. The page shows
+  what it saves as it does any change made elsewhere.
+- **An agent writes and tries, the person runs.** An agent's tools list, read, save and
+  try a script. They start, stop, answer and delete nothing: a run asks more agents on
+  the person's plan, and what a person was asked is theirs to answer.
+- **Trying a script is a call of its own**, `workflows.runScript`. It runs one script on
+  given values exactly as a step would, and keeps nothing. An agent finds out that a
+  script works before it saves it, and a page or a plugin can do the same. That a
+  script fails is the answer, not a refusal.
+- **Asking an agent for a workflow has no call of its own.** It is a chat like any
+  other: `sessions.create` with what the person said. The page starts it in the
+  plugin's own project, where the plugin may also open it, so it asks for the rights
+  `sessions.change` and `window.change` beside its own. Without them everything else
+  on the page works.
+
 Not in this version: starting at a time or when a message comes in, loops, waiting
-for a while, one workflow inside another, and tools with which an agent writes a
-workflow or the script of an If.
+for a while, and one workflow inside another.
 
 ## The life of a run
 
@@ -142,6 +158,45 @@ sequenceDiagram
 | A step fails while others run side by side | The others are cut off, and their agents are stopped before the run ends |
 | Try again after a failure | Steps that ended keep what they gave; the failed one and those after it run |
 
+## An agent writes one
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Asking: the person says what they want
+    Asking --> Writing: the open workflow is saved and the chat began
+    Asking --> Idle: refused, with the reason and the words kept
+    Writing --> Idle: the agent's turn ended
+```
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant G as Page
+    participant N as Nessa
+    participant A as Agent
+    P->>G: "When a refund is over $50, ask me first"
+    G->>N: save what is open
+    G->>N: a chat with these words and the workflow's id
+    N->>A: the chat begins
+    A->>N: read_workflow
+    A->>N: try_script, until it gives what it should
+    A->>N: save_workflow over the revision it read
+    N-->>A: the new revision, and what is still missing
+    G->>N: anything new?
+    N-->>G: the new steps, on the same map
+    P->>G: Run
+```
+
+| Order | Result |
+| --- | --- |
+| The person saves between the agent's read and its save | The agent's save is refused, and it reads again |
+| The agent saves while the person has a change not saved yet | The person's save is refused, the agent's is shown, and the page says so |
+| The agent leaves something out | It is told what is missing; the page shows the same list |
+| The page is closed while the agent writes | The agent goes on; opened again, the page finds its chat and says that it writes |
+| Two windows ask at the same time | Both messages go to the workflow's one chat, and the agent answers them one after the other |
+| The workflow is deleted while the agent writes | Its save over a revision that is gone is refused |
+
 ## Requirements
 
 - **WORKFLOW-001**: A step runs exactly when a taken link leads to it, and is passed by when everything before it has ended and no link to it was taken. `[provable]`
@@ -186,6 +241,14 @@ sequenceDiagram
   Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers, one-press-one-run, the-last-press-wins
 - **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map: it has no card, except to say why it failed.
   Required scenarios: reads-as-sentences, an-if-is-its-words, what-a-step-gave, refusals
+- **WORKFLOW-023**: An agent sees its person's workflows with what is missing and how their last runs went, and saves one through the same check and over the revision it read. It is told in one answer what is wrong and where. No tool starts, stops, answers or deletes.
+  Required scenarios: an-agent-writes-one, over-a-newer-one, told-what-is-wrong, no-tool-runs-one
+- **WORKFLOW-024**: These tools work in a person's own chat, in a turn that person started; in a plugin's chat only as far as the plugin's own right reaches. In a chat of a group, in a turn that somebody else started, and in a deleted chat they don't. Every use is on record with the chat.
+  Required scenarios: who-may, a-plugins-chat
+- **WORKFLOW-025**: `workflows.runScript` answers what the script gives for the given values, or why it failed, in the words a run would use, and keeps nothing.
+  Required scenarios: gives-and-fails, a-condition, nothing-kept
+- **WORKFLOW-026**: In the page a person says what they want and an agent writes it into the open workflow, whose steps appear as they are saved. What was open is saved first. A workflow has one chat, named by the workflow and the project, so one agent at a time writes it, whatever window asks, and a deleted chat is followed by a new one. The page says that it writes and offers its chat, and a refusal keeps the person's words.
+  Required scenarios: asked-and-shown, saved-first, one-at-a-time, found-again, refused-keeps-the-words, ends, written-in-the-window
 
 ## Limits
 
@@ -207,6 +270,11 @@ a run is O(steps).
 - WORKFLOW-005, 007, 008, 016 and 017 over a running gateway that is restarted in the
   middle of a run: eval stories `workflow-runs.ts` and, killed while
   an agent works, `workflow-agent-restart.ts` in `verification/eval/desktop/stories/`.
+- WORKFLOW-023 to 025: `crates/nessa-gateway-work/tests/workflows.rs` over the real
+  database, and `crates/nessa-conversation-stores/tests/conversation/access_policy.rs`
+  for who may; a scripted agent with the real tools in the eval story
+  `workflow-written.ts`.
+- WORKFLOW-026: `desk.test.ts` beside the page, and `workflow-written.ts` in the window.
 - WORKFLOW-019 to 022: `packages/nessa-client/examples/workflows/app/desk.test.ts` and
   `app/model/model.test.ts`; and the shipped page in the desktop window:
   `verification/eval/desktop/stories/workflows-page.ts`.

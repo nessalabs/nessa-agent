@@ -46,8 +46,9 @@ it leaves out an erased one. It used to require both, and refused the whole
 Stop `session_not_found`, so the parent's turn kept running and every
 later Stop was refused the same way.
 
-Leaving it out loses nothing. Stop selects under the thread admission lock,
-which creation holds too, so in a running gateway it never meets a creation
+Leaving it out loses nothing. Stop selects under its family's
+[thread admission lock](../../../design/agent-thread-tools.md#service-admission-order),
+which creation in that family holds too, so in a running gateway it never meets a creation
 half done. A thread left by a restart has no turn, and its first message
 comes from the parent's turn, which the captured Stop refuses.
 
