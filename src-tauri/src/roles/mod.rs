@@ -107,6 +107,7 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings
     });
     let peer = Peer {
         version: app.package_info().version.to_string(),
+        gateway_home: deps.gateway_home.as_deref().map(str::to_owned),
         session,
     };
     app.manage(NessaLink::new(
@@ -168,7 +169,11 @@ pub fn panel_ready(
         platform::bind_window(&window, settings);
     }
     if let Some(link) = app.try_state::<PanelLink>() {
-        link.listen(own, app.package_info().version.to_string());
+        link.listen(
+            own,
+            app.package_info().version.to_string(),
+            deps.gateway_home.clone(),
+        );
     }
 }
 

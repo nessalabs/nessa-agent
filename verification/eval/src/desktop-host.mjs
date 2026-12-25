@@ -385,6 +385,7 @@ export function gatewayHost({
         args?.event === "nessa://browser-history" ||
         args?.event === "nessa://browser-open-tab" ||
         args?.event === "nessa://browser-input" ||
+        args?.event === "nessa://browser-repainted" ||
         args?.event === "nessa://browser-swipe" ||
         args?.event === "nessa://menu-shortcut"
       if ((started || dragged) && command === "plugin:event|listen") {

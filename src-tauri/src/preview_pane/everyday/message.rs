@@ -20,6 +20,7 @@ pub(in crate::preview_pane) enum PageEvent {
     OpenTab(PageUrl),
     OpenPreview(PageUrl),
     Pressed,
+    Repainted,
     Key(PageKey),
 }
 
@@ -99,6 +100,7 @@ pub(in crate::preview_pane) fn parse_page_message(
         "openTab" => http_field(&value, "href").map(PageEvent::OpenTab),
         "openPreview" => http_field(&value, "href").map(PageEvent::OpenPreview),
         "pressed" => Some(PageEvent::Pressed),
+        "repainted" => Some(PageEvent::Repainted),
         "key" => PageKey::deserialize(&value).ok().map(PageEvent::Key),
         _ => None,
     }
