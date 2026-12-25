@@ -1,5 +1,5 @@
 .browser-popup-layer {
-  --popup-bezel: 4px;
+  --popup-bezel: 6px;
   --popup-bar: 36px;
   --popup-margin: 16px;
   position: absolute;

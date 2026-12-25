@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react"
 import {
   previewPane,
@@ -24,9 +25,9 @@ import "./popup-window.css"
 const placeMs = 100
 const ticksPerRead = 8
 
-type Shown = Pick<BrowserPage, "url" | "favicon"> & { title: string | null }
+export type PopupSite = Pick<BrowserPage, "url" | "favicon"> & { title: string | null }
 
-const nothingYet: Shown = { url: "", favicon: null, title: null }
+const nothingYet: PopupSite = { url: "", favicon: null, title: null }
 
 const isSite = (url: string) => /^https?:/.test(url)
 
@@ -39,13 +40,12 @@ export function PopupWindowFrame({
   popup: PopupWindow
   active: boolean
 }) {
-  const { id, size } = popup
-  const name = useId()
+  const { id } = popup
   const slot = useRef<HTMLDivElement>(null)
   const shown = useRef(active)
   const at = useRef("")
   const generation = useRef(0)
-  const [site, setSite] = useState<Shown>(nothingYet)
+  const [site, setSite] = useState<PopupSite>(nothingYet)
   const [owner] = useState(page)
   const act = useCallback(
     (what: PopupAct) =>
@@ -117,6 +117,31 @@ export function PopupWindowFrame({
     }
   }, [act, active, follow, replace, reset, saw])
 
+  return (
+    <PopupFrame
+      popup={popup}
+      site={site}
+      onClose={() => void act({ kind: "close" }).catch(() => undefined)}
+    >
+      <div ref={slot} className="browser-popup-page">
+        <PageCoverImage {...cover} />
+      </div>
+    </PopupFrame>
+  )
+}
+
+export function PopupFrame({
+  popup: { id, size },
+  site,
+  onClose,
+  children,
+}: {
+  popup: PopupWindow
+  site: PopupSite
+  onClose: () => void
+  children: ReactNode
+}) {
+  const name = useId()
   const known = isSite(site.url)
   const { host, rest } = shownAddress(site.url, site.title)
   return (
@@ -157,15 +182,9 @@ export function PopupWindowFrame({
               <span className="browser-address-rest">Loading…</span>
             )}
           </div>
-          <IconButton
-            icon="close"
-            label="Close window"
-            onClick={() => void act({ kind: "close" }).catch(() => undefined)}
-          />
+          <IconButton icon="close" label="Close window" onClick={onClose} />
         </div>
-        <div ref={slot} className="browser-popup-page">
-          <PageCoverImage {...cover} />
-        </div>
+        {children}
       </div>
     </div>
   )

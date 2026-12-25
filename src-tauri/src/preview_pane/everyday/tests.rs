@@ -560,6 +560,19 @@ fn spec_tabsplit_006_a_press_needs_the_pages_channel() {
 }
 
 #[test]
+fn spec_browsertint_006_a_repaint_needs_the_pages_channel() {
+    let ask = |channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "repainted", "channel": channel }).to_string(),
+            "abc",
+        )
+    };
+    assert_eq!(ask("abc"), Some(PageEvent::Repainted));
+    assert_eq!(ask("other"), None);
+}
+
+#[test]
 fn the_journal_lists_newest_first_with_times_and_pages_older_rows() {
     let path = scratch();
     let mut stores = EverydayStores::new();

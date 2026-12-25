@@ -181,6 +181,13 @@ async function press(label: string, within?: () => ParentNode) {
   })
 }
 
+const keyDown = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+const pointerDown = () => window.dispatchEvent(new Event("pointerdown"))
+const nextFrames = async () => {
+  for (let frames = 0; frames < 3; frames += 1)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
 const sidebar = () => host.querySelector(".issues-side") as HTMLElement
 const labels = () =>
   [...host.querySelectorAll(".project-tabs [role=tab]")].map((tab) =>
@@ -459,6 +466,7 @@ describe("the Library as a place with tabs", () => {
     const { source } = await openPlan()
     await press("Show chat")
     named("Close chat").focus()
+    keyDown()
     await act(async () => {
       source.eraseChat("a")
       await settle()
@@ -468,8 +476,30 @@ describe("the Library as a place with tabs", () => {
     )
   })
 
+  it("[LIBTAB-007|test] moves the focus to no tab for a person using a pointer", async () => {
+    await mount()
+    keyDown()
+    pointerDown()
+    await press("Library", sidebar)
+    await eventually(() => named("Open Our trip"))
+    await act(nextFrames)
+    expect(document.activeElement).toBe(document.body)
+
+    named("Open Our trip").focus()
+    pointerDown()
+    await press("Open Our trip")
+    await eventually(() => expect(host.querySelector(".artifact-tab")).not.toBeNull())
+    await act(nextFrames)
+    expect(document.activeElement?.getAttribute("role")).not.toBe("tab")
+  })
+
   it("[LIBTAB-007|test] keeps the keyboard's place", async () => {
-    await openPlan()
+    await mount()
+    await press("Library", sidebar)
+    await eventually(() => named("Open Our trip"))
+    named("Open Our trip").focus()
+    keyDown()
+    await press("Open Our trip")
     const at = () => document.activeElement
     await eventually(() => expect(at()?.getAttribute("role")).toBe("tab"))
     expect(at()?.getAttribute("aria-selected")).toBe("true")

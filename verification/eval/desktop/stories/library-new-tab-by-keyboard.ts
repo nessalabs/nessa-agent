@@ -7,6 +7,7 @@ import {
   frontName,
   libraryCard,
   openLibraryPlace,
+  reopenByPointer,
   tabNames,
   tabTo,
 } from "../pages/library-tabs.ts"
@@ -43,6 +44,12 @@ export default story(
     await openLibraryPlace(page)
     await installFakeBrowser(page)
     await libraryCard(page, "plan.md").waitFor()
+    await reopenByPointer(page)
+    assert.equal(
+      await page.evaluate(() => document.activeElement === document.body),
+      true,
+      "opening the Library puts the focus on no tab",
+    )
 
     await page.keyboard.press("ControlOrMeta+t")
     const tiles = page.locator(".library-new-tab button")
@@ -63,6 +70,9 @@ export default story(
       abort,
       "the plan to take that place in turn",
     )
+    await page
+      .locator('.project-tabs [role="tab"][aria-selected="true"]:focus-visible')
+      .waitFor()
 
     await page.keyboard.press("ControlOrMeta+t")
     await tiles.first().waitFor()
