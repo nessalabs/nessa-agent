@@ -78,11 +78,13 @@ export function NoticeBar({
       <span className="workspace-browser-notice-text" role={role}>
         {children}
       </span>
-      {actions ? (
-        <span className="workspace-browser-notice-actions">{actions}</span>
-      ) : null}
-      {onClose ? (
-        <IconButton icon="close" label="Dismiss" size="sm" onClick={onClose} />
+      {actions || onClose ? (
+        <span className="workspace-browser-notice-actions">
+          {actions}
+          {onClose ? (
+            <IconButton icon="close" label="Dismiss" size="sm" onClick={onClose} />
+          ) : null}
+        </span>
       ) : null}
     </div>
   )

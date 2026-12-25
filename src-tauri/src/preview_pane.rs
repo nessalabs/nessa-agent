@@ -1536,13 +1536,13 @@ impl NativeBrowser for WryBrowser {
         let popups = popup::Popups::new(
             window.clone(),
             key.to_owned(),
-            bounds.as_ref(),
             Rc::clone(&self.everyday),
             private,
             self.enterprise.clone(),
             Rc::clone(&self.gate),
             self.commands.clone(),
         );
+        popups.place(bounds.as_ref());
         if !private {
             let helpers = self.enterprise.helpers();
             popups.set_helper_hooks(

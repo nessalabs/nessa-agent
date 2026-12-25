@@ -3913,9 +3913,15 @@ export const screens = [
           const first = range.getClientRects()[0]
           const mark = icon.getBoundingClientRect()
           const centre = mark.top + mark.height / 2
-          return Math.abs(centre - (first.top + first.bottom) / 2) <= 1
-            ? []
-            : ["The icon is not on the first line of the notice"]
+          const cross = row
+            .querySelector("[aria-label='Dismiss']")
+            ?.getBoundingClientRect()
+          const found = []
+          if (Math.abs(centre - (first.top + first.bottom) / 2) > 1)
+            found.push("The icon is not on the first line of the notice")
+          if (!cross || Math.abs(centre - (cross.top + cross.bottom) / 2) > 0.6)
+            found.push("Dismiss is not level with the icon")
+          return found
         }),
     sources: [
       "src/desktop/browser/browser-notices.tsx",

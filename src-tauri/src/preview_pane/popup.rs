@@ -57,14 +57,13 @@ impl Popups {
     pub(super) fn new(
         window: WebviewWindow,
         key: String,
-        bounds: Option<&super::Bounds>,
         stores: Rc<RefCell<EverydayStores>>,
         private: bool,
         enterprise: EnterpriseSession,
         gate: Rc<RefCell<EnforcementGate>>,
         commands: BrowserCommands,
     ) -> Rc<Self> {
-        let popups = Rc::new(Self {
+        Rc::new(Self {
             window,
             key,
             sheet: Cell::new(None),
@@ -79,9 +78,7 @@ impl Popups {
             refusals: Rc::default(),
             commands,
             helper_hooks: RefCell::new(None),
-        });
-        popups.place(bounds);
-        popups
+        })
     }
 
     pub(super) fn notifier(self: &Rc<Self>) -> impl Fn(&'static str) + 'static {
