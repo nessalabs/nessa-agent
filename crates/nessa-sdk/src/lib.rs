@@ -367,7 +367,9 @@ pub mod acp {
 /// For a host: the process scope it supervises for an agent program that runs elsewhere.
 #[cfg(feature = "acp")]
 pub mod harness_process {
-    pub use nessa_acp::harness_process::{spawn_held_std, SupervisedHarness};
+    #[cfg(unix)]
+    pub use nessa_acp::harness_process::spawn_held_std;
+    pub use nessa_acp::harness_process::SupervisedHarness;
 }
 
 /// For a host: the folders an agent program may use.
