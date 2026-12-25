@@ -646,6 +646,11 @@ export const pluginFollows = {
   sessions: { followView: "sessions.followView", follow: "sessions.follow" },
   issues: { follow: "issues.follow" },
   artifacts: { follow: "artifacts.follow" },
+  workflows: {
+    followList: "workflows.followList",
+    followRunList: "workflowRuns.followList",
+    followRunView: "workflowRuns.followView",
+  },
 } as const
 
 /** The methods no group has, and what uses them. */
@@ -660,4 +665,7 @@ export const internalMethods = {
   "sessions.follow": "following",
   "issues.follow": "following",
   "artifacts.follow": "following",
+  "workflows.followList": "following",
+  "workflowRuns.followList": "following",
+  "workflowRuns.followView": "following",
 } as const

@@ -247,3 +247,45 @@ it("[FOLLOW-042|test|records-in-every-client] follows a plugin's records, from a
   connection.say("changed", { followId: "f1", change: { key: "todo/a" }, place: "6" })
   await expect(next).rejects.toThrow()
 })
+
+it("[WORKFLOW-027|test|in-every-client] follows workflows, the runs of one and one run", async () => {
+  const run = {
+    runId: "run",
+    standing: "running",
+    tries: 1,
+    startedAtMs: 1,
+  }
+  const view = {
+    ...run,
+    workflowId: "refunds",
+    revision: 1,
+    steps: [{ stepId: "start", standing: "done" }],
+  }
+  const list = { workflowId: "refunds", name: "Refunds", revision: 1, changedAtMs: 1 }
+  for (const [method, params, change] of [
+    ["workflows.followList", {}, { items: [list], complete: true }],
+    [
+      "workflowRuns.followList",
+      { workflowId: "refunds" },
+      { items: [run], complete: true },
+    ],
+    ["workflowRuns.followView", { runId: "run" }, view],
+  ] as const) {
+    const { connection, follower } = followed()
+    const { workflows } = clientFollows(follower)
+    const following = {
+      "workflows.followList": () => workflows.followList(),
+      "workflowRuns.followList": () => workflows.followRunList("refunds"),
+      "workflowRuns.followView": () => workflows.followRunView("run"),
+    }[method]()
+    const first = following.next()
+    expect(connection.sends).toMatchObject([
+      { method, params: { followId: "f1", ...params } },
+    ])
+    connection.say("changed", { followId: "f1", whole: true, change })
+    expect((await first).value).toMatchObject({ start: true, changes: [change] })
+    const next = following.next()
+    connection.say("changed", { followId: "f1", whole: true, change: { odd: 1 } })
+    await expect(next).rejects.toThrow()
+  }
+})

@@ -3375,6 +3375,12 @@
       "area": "work",
       "client": "workflows.list",
       "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflows.followList": {
+      "area": "work",
+      "client": "workflows.followList",
+      "permission": "workflows.read",
       "right": "workflows.read.everywhere",
       "calledBy": ["workflows"]
     },
@@ -3412,9 +3418,22 @@
       "right": "workflows.read.everywhere",
       "calledBy": ["workflows"]
     },
+    "workflowRuns.followList": {
+      "area": "work",
+      "client": "workflows.followRunList",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
     "workflowRuns.get": {
       "area": "work",
       "client": "workflows.getRun",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflowRuns.followView": {
+      "area": "work",
+      "client": "workflows.followRunView",
       "permission": "workflows.read",
       "right": "workflows.read.everywhere",
       "calledBy": ["workflows"]

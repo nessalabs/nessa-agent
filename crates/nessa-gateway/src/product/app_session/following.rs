@@ -1,6 +1,6 @@
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
-use nessa_auth::domain::OwnerRef;
+use nessa_auth::domain::{OwnerRef, PrincipalId};
 use nessa_contract_work::methods::names::ISSUES_FOLLOW;
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_follows::{NotRead, Refusal};
@@ -47,6 +47,10 @@ impl AppAsk {
 
     pub(in crate::product) fn app(&self) -> &ExtensionAppId {
         self.session.binding().app()
+    }
+
+    pub(in crate::product) fn person(&self) -> &PrincipalId {
+        self.session.binding().person()
     }
 
     pub(in crate::product) fn identity(&self) -> &AuthenticatedSession {

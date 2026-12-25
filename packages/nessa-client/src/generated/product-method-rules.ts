@@ -5085,6 +5085,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     answeredWithin: { ms: 150000 },
   },
   "workflows.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "workflows.followList": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
   "workflows.get": {
     changes: false,
     repeat: "safe",
@@ -5116,11 +5122,23 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["workflow_not_found"],
   },
+  "workflowRuns.followList": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached", "workflow_not_found"],
+  },
   "workflowRuns.get": {
     changes: false,
     repeat: "safe",
     requestId: false,
     errors: ["workflow_run_not_found"],
+  },
+  "workflowRuns.followView": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached", "workflow_run_not_found"],
   },
   "workflowRuns.getStep": {
     changes: false,

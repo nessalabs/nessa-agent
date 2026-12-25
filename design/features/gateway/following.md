@@ -138,7 +138,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 
 | Message | Fields |
 |---|---|
-| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow`, `records.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow`, `records.follow`, `workflows.followList`, `workflowRuns.followList`, `workflowRuns.followView` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
@@ -211,6 +211,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 | The chat list | log of rows, plus running chats and shared chats | done: `product/following/list.rs` |
 | A chat's view | picture | done: `product/following/view.rs` |
 | A chat's events | log | done: `product/following/events.rs` |
+| Workflows, the runs of one, and one run | pictures | done: `product/following/workflows.rs` |
 
 What each keeps, moves or drops:
 

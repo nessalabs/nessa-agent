@@ -15,6 +15,47 @@ class Refused extends Error {
   }
 }
 
+interface FollowOptions {
+  readonly signal?: AbortSignal
+  readonly onState?: (state: string, code?: string) => void
+}
+
+function openFeed() {
+  const waiting = new Set<() => void>()
+  let told = 0
+  const next = (seen: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      if (seen !== told || signal?.aborted) return resolve()
+      waiting.add(resolve)
+      signal?.addEventListener("abort", () => resolve())
+    })
+  return {
+    tell() {
+      told += 1
+      for (const wake of waiting) wake()
+      waiting.clear()
+    },
+    async *of<Told>(read: () => Promise<Told>, options: FollowOptions = {}) {
+      const { signal, onState } = options
+      let last: string | undefined
+      while (!signal?.aborted) {
+        const seen = told
+        try {
+          const now = await read()
+          const text = JSON.stringify(now)
+          if (text !== last && !signal?.aborted) yield { start: true, changes: [now] }
+          last = text
+        } catch (cause) {
+          last = undefined
+          if (!(cause instanceof Refused) || cause.code !== "unavailable") throw cause
+          onState?.("waiting", cause.code)
+        }
+        await next(seen, signal)
+      }
+    },
+  }
+}
+
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 function stage() {
@@ -29,6 +70,7 @@ function stage() {
   let looksFail = 0
   let isFull = false
   let loses: string | undefined
+  let tellsFirst = false
   const lost = (call: string) => {
     if (!loses || !call.startsWith(loses)) return
     loses = undefined
@@ -45,7 +87,8 @@ function stage() {
     if (!found) throw new Refused("workflow_not_found")
     return found
   }
-  const workflows = {
+  const feed = openFeed()
+  const read = {
     list: async () => {
       await told("list")
       const items = [...kept.values()].map(({ workflowId, form, revision }) => ({
@@ -56,6 +99,20 @@ function stage() {
       }))
       return { items, complete: true }
     },
+    runs: async () => ({ items: run ? [run] : [], complete: true }),
+    run: async () => {
+      if (looksFail > 0) {
+        looksFail -= 1
+        throw new Refused("unavailable")
+      }
+      if (!run) throw new Refused("workflow_run_not_found")
+      return run
+    },
+  }
+  const workflows = {
+    followList: (options?: FollowOptions) => feed.of(read.list, options),
+    followRunList: (_: string, options?: FollowOptions) => feed.of(read.runs, options),
+    followRunView: (_: string, options?: FollowOptions) => feed.of(read.run, options),
     get: async ({ workflowId }: { readonly workflowId: string }) => {
       if (heldGet?.id === workflowId) await heldGet.until
       return workflow(workflowId)
@@ -78,22 +135,17 @@ function stage() {
           : []
       kept.set(workflowId, { workflowId, form, revision, gaps })
       lost("save")
+      feed.tell()
       return { revision, gaps }
     },
     delete: async ({ workflowId }: { readonly workflowId: string }) => {
       await told("delete")
       kept.delete(workflowId)
+      lost("delete")
+      feed.tell()
       return {}
     },
-    listRuns: async () => ({ items: run ? [run] : [], complete: true }),
-    getRun: async () => {
-      if (looksFail > 0) {
-        looksFail -= 1
-        throw new Refused("unavailable")
-      }
-      if (!run) throw new Refused("workflow_run_not_found")
-      return run
-    },
+    listRuns: read.runs,
     getRunStep: async () => ({ json: "1" }),
     startRun: async ({
       runId,
@@ -116,7 +168,12 @@ function stage() {
         startedAtMs: 1,
         steps: [{ stepId: "start", standing: "done" }],
       }
+      if (tellsFirst) {
+        feed.tell()
+        await settle()
+      }
       lost("start")
+      feed.tell()
       return run
     },
     answerRun: ({ stepId, yes }: { readonly stepId: string; readonly yes: boolean }) =>
@@ -148,6 +205,8 @@ function stage() {
       lost("send")
       return {}
     },
+    followView: (sessionId: string, options?: FollowOptions) =>
+      feed.of(async () => ({ view: await sessions.get({ sessionId }) }), options),
     get: async ({ sessionId }: { readonly sessionId: string }) => {
       await told("look at the chat")
       if (gone.has(sessionId)) throw new Refused("session_deleted")
@@ -198,6 +257,7 @@ function stage() {
         waits.delete(wait)
         wait.run()
       }
+      feed.tell()
       await settle()
     },
     refuseNext: (code: string) => {
@@ -208,6 +268,9 @@ function stage() {
     },
     makeRoom: () => {
       isFull = false
+    },
+    tellFirst: () => {
+      tellsFirst = true
     },
     loseNext: (call: string) => {
       loses = call
@@ -249,6 +312,7 @@ const form = () => {
 
 beforeEach(async () => {
   lab = stage()
+  await lab.desk.load()
   await lab.desk.create("Mine")
 })
 
@@ -324,7 +388,10 @@ describe("the desk", () => {
     expect(await lab.desk.start("")).toBe(false)
     lab.desk.edit(withAgent(form()))
     expect(await lab.desk.start(" 84 dollars ")).toBe(true)
-    expect(lab.calls.slice(-2)).toEqual(["save", 'start 2 "84 dollars"'])
+    expect(lab.calls.filter((call) => call !== "list").slice(-2)).toEqual([
+      "save",
+      'start 2 "84 dollars"',
+    ])
     expect(lab.desk.state()).toMatchObject({
       mode: "watch",
       watched: { run: { standing: "running" } },
@@ -451,6 +518,26 @@ describe("the desk", () => {
     const first = lab.run()?.runId
     expect(await lab.desk.start("")).toBe(true)
     expect(lab.run()?.runId).toBe(first)
+  })
+
+  it("[WORKFLOW-021|test|one-press-one-run] shows the run when only the answer was lost", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.tellFirst()
+    lab.loseNext("start")
+    expect(await lab.desk.start("")).toBe(true)
+    expect(lab.desk.state().refused).toBeUndefined()
+    expect(lab.desk.state()).toMatchObject({
+      mode: "watch",
+      watched: { run: { runId: lab.run()?.runId } },
+    })
+  })
+
+  it("[WORKFLOW-019|test|delete] lets go of one when only the answer was lost", async () => {
+    lab.loseNext("delete")
+    await lab.desk.remove()
+    await settle()
+    await lab.pass(0)
+    expect(lab.desk.state().opened).toBeUndefined()
   })
 
   it("[WORKFLOW-021|test|follows-a-run] finds a run that was started elsewhere", async () => {

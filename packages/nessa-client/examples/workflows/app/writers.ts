@@ -1,6 +1,6 @@
 import type { NessaPage } from "@nessa/client"
 
-import type { Clock } from "./desk"
+import { keepUp, type FollowOptions } from "./follows"
 import {
   chatOf,
   hasArrived,
@@ -16,10 +16,8 @@ export interface WritersParts {
     readonly context: { readonly projectId?: string } | undefined
     readonly refusal: NessaPage["refusal"]
   }
-  readonly clock: Clock
   readonly newId: () => string
   readonly changed: () => void
-  readonly looked: () => Promise<unknown>
 }
 
 interface Unsure {
@@ -27,14 +25,14 @@ interface Unsure {
   readonly text: string
 }
 
-const LOOK_AFTER_MS = 1_000
 const MOST_CHATS = 20
 
-export function openWriters({ nessa, clock, newId, changed, looked }: WritersParts) {
+export function openWriters({ nessa, newId, changed }: WritersParts) {
   const { sessions } = nessa.client
   const writings = new Map<string, Writing>()
   const deleted = new Map<string, number>()
   const unsure = new Map<string, Unsure>()
+  const leaves = new Map<string, () => void>()
 
   const put = (workflowId: string, writing: Writing) => {
     writings.set(workflowId, writing)
@@ -59,30 +57,28 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
     return undefined
   }
 
-  const follow = async (
-    workflowId: string,
-    sessionId: string,
-    turnId?: string,
-  ): Promise<void> => {
-    const isAsked = () => writings.get(workflowId)?.sessionId === sessionId
-    if (!isAsked()) return
-    try {
-      const standing = standingIn(await sessions.get({ sessionId }), turnId)
-      await looked()
-      const { projectId = "" } = nessa.context ?? {}
-      const chat = standing === "done" ? await chatNow(projectId, workflowId) : undefined
-      if (!isAsked()) return
-      const now = { standing, sessionId, said: chat?.preview ?? undefined }
-      put(workflowId, now)
-      if (!isWriting(now)) return
-    } catch (cause) {
-      if (!isAsked()) return
-      if (isGone(cause)) {
-        put(workflowId, { standing: "stopped" })
-        return
-      }
-    }
-    clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId, turnId))
+  const leave = (workflowId: string) => leaves.get(workflowId)?.()
+
+  const follow = (workflowId: string, sessionId: string, turnId?: string) => {
+    leave(workflowId)
+    const { projectId = "" } = nessa.context ?? {}
+    const ended = () => put(workflowId, { standing: "stopped" })
+    const view = (options: FollowOptions) => sessions.followView(sessionId, options)
+    leaves.set(
+      workflowId,
+      keepUp(view, {
+        async told({ view }, isLeft): Promise<void> {
+          const standing = standingIn(view, turnId)
+          const chat =
+            standing === "done" ? await chatNow(projectId, workflowId) : undefined
+          if (isLeft()) return
+          const now = { standing, sessionId, said: chat?.preview ?? undefined }
+          put(workflowId, now)
+          if (!isWriting(now)) leave(workflowId)
+        },
+        ended,
+      }),
+    )
   }
 
   const find = async (workflowId: string): Promise<void> => {
@@ -94,7 +90,7 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
     const known = writings.get(workflowId)
     if (!running && known?.sessionId === sessionId) return
     put(workflowId, { standing: running ? "writing" : "earlier", sessionId })
-    if (running) void follow(workflowId, sessionId)
+    if (running) follow(workflowId, sessionId)
   }
 
   const begin = async (projectId: string, workflowId: string): Promise<string> => {
@@ -114,6 +110,7 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
     of: (workflowId: string) => writings.get(workflowId),
     find,
     forget(workflowId: string) {
+      leave(workflowId)
       writings.delete(workflowId)
     },
     async ask(workflowId: string, name: string, words: string): Promise<boolean> {
@@ -140,7 +137,7 @@ export function openWriters({ nessa, clock, newId, changed, looked }: WritersPar
         unsure.delete(workflowId)
         if (writings.get(workflowId) !== asking) return true
         put(workflowId, { standing: "writing", sessionId })
-        clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId, turnId))
+        follow(workflowId, sessionId, turnId)
         return true
       } catch (cause) {
         if (writings.get(workflowId) === asking) writings.delete(workflowId)

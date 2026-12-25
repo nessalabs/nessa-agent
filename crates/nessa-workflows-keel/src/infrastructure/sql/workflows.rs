@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
+use tokio::sync::watch;
 
 use super::{
     database::{now_ms, unavailable, WorkflowDatabase},
@@ -158,6 +159,10 @@ fn all<Row>(
 
 #[async_trait]
 impl WorkflowStore for SqlWorkflows {
+    fn changes(&self) -> watch::Receiver<u64> {
+        self.0.changes()
+    }
+
     async fn save(
         &self,
         owner: &Owner,

@@ -4716,6 +4716,11 @@
       "repeat": "safe",
       "errors": []
     },
+    "workflows.followList": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "workflows.get": {
       "changes": false,
       "repeat": "safe",
@@ -4744,10 +4749,20 @@
       "repeat": "safe",
       "errors": ["workflow_not_found"]
     },
+    "workflowRuns.followList": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "workflow_not_found"]
+    },
     "workflowRuns.get": {
       "changes": false,
       "repeat": "safe",
       "errors": ["workflow_run_not_found"]
+    },
+    "workflowRuns.followView": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "workflow_run_not_found"]
     },
     "workflowRuns.getStep": {
       "changes": false,

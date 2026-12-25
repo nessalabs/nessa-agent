@@ -5716,11 +5716,13 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
   IssueNotPermitted: "issue_not_permitted",
+  WorkflowNotFound: "workflow_not_found",
+  WorkflowRunNotFound: "workflow_run_not_found",
   EventsUnsupported: "events_unsupported",
   EventHistoryPruned: "event_history_pruned",
   EventHistoryGap: "event_history_gap",
@@ -13154,6 +13156,22 @@ export interface WorkflowRunStep {
   /** What the script or the agent said about the failure. */
   reason?: string
 }
+/** Follow the person's workflows: what workflows.list answers, told whole at once and each time it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowsFollowListParams {
+  followId: FollowId
+}
+/** Follow a workflow's last runs: what workflowRuns.list answers, told whole at once and each time it differs. Ends when the workflow is deleted. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowRunsFollowListParams {
+  followId: FollowId
+  /** The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it. */
+  workflowId: string
+}
+/** Follow one run: what workflowRuns.get answers, told whole at once and each time it differs. Goes on after the run has ended, because trying again changes it. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface WorkflowRunsFollowViewParams {
+  followId: FollowId
+  /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
+  runId: string
+}
 /** Name one run. */
 export interface WorkflowRunParams {
   /** The run: up to 64 letters, digits, dashes and underscores, chosen by who started it. */
@@ -14047,12 +14065,15 @@ export const ProductMethod = {
   ComputeJobsGet: "computeJobs.get",
   ComputeJobsStop: "computeJobs.stop",
   WorkflowsList: "workflows.list",
+  WorkflowsFollowList: "workflows.followList",
   WorkflowsGet: "workflows.get",
   WorkflowsSave: "workflows.save",
   WorkflowsDelete: "workflows.delete",
   WorkflowsRunScript: "workflows.runScript",
   WorkflowRunsList: "workflowRuns.list",
+  WorkflowRunsFollowList: "workflowRuns.followList",
   WorkflowRunsGet: "workflowRuns.get",
+  WorkflowRunsFollowView: "workflowRuns.followView",
   WorkflowRunsGetStep: "workflowRuns.getStep",
   WorkflowRunsStart: "workflowRuns.start",
   WorkflowRunsAnswer: "workflowRuns.answer",
@@ -14768,12 +14789,15 @@ export const productReadyMethods = [
   "computeJobs.get",
   "computeJobs.stop",
   "workflows.list",
+  "workflows.followList",
   "workflows.get",
   "workflows.save",
   "workflows.delete",
   "workflows.runScript",
   "workflowRuns.list",
+  "workflowRuns.followList",
   "workflowRuns.get",
+  "workflowRuns.followView",
   "workflowRuns.getStep",
   "workflowRuns.start",
   "workflowRuns.answer",
@@ -15247,12 +15271,15 @@ export const productMethodGrants = {
   "computeJobs.get": "compute.manage",
   "computeJobs.stop": "compute.manage",
   "workflows.list": "workflows.read",
+  "workflows.followList": "workflows.read",
   "workflows.get": "workflows.read",
   "workflows.save": "workflows.change",
   "workflows.delete": "workflows.change",
   "workflows.runScript": "workflows.change",
   "workflowRuns.list": "workflows.read",
+  "workflowRuns.followList": "workflows.read",
   "workflowRuns.get": "workflows.read",
+  "workflowRuns.followView": "workflows.read",
   "workflowRuns.getStep": "workflows.read",
   "workflowRuns.start": "workflows.change",
   "workflowRuns.answer": "workflows.change",

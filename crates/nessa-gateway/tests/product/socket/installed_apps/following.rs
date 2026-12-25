@@ -1,3 +1,4 @@
+use super::super::super::subscriptions::following::workflows::{asks, following, StandIn};
 use super::*;
 use crate::conversation::domain::ChannelId;
 use crate::product::following::Records;
@@ -257,14 +258,17 @@ async fn spec_follow_041_a_plugin_follows_only_what_its_rights_let_it_read() {
         "issues.follow",
         "sessions.followList",
         "grants.follow",
+        "workflows.followList",
+        "workflowRuns.followList",
+        "workflowRuns.followView",
     ] {
         let params = json!({ "followId": "f", "sessionId": OWN_CHAT });
         let refused = page.ask(method, method, params).await;
         assert_eq!(code(&refused), "not_allowed", "{method}: {refused}");
         assert_eq!(refused["error"]["applied"], "no", "{method}: {refused}");
     }
-    let records = gateway.journal.settled(8).await;
-    assert_eq!(denials(&records).len(), 7);
+    let records = gateway.journal.settled(11).await;
+    assert_eq!(denials(&records).len(), 10);
     page.quiet().await;
 }
 
@@ -527,5 +531,26 @@ async fn issue_made(board: &Board, title: &str) {
             )
             .await
             .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_workflow_027_a_plugin_follows_its_persons_workflows() {
+    let gateway = with_an_app_that(PluginRight::WorkflowsReadEverywhere).await;
+    let kept = StandIn::new();
+    let state = gateway
+        .started_unchecked()
+        .with_shown_workflows(Some(kept.clone()));
+    let mut page = Page::open(&gateway, state).await;
+    for (method, params, what) in asks() {
+        let opened = page.ask(method, method, following(method, &params)).await;
+        assert_eq!(opened["ok"], true, "{opened}");
+        let told = page.told().await;
+        assert_eq!(told["change"]["what"], what, "{told}");
+        assert_eq!(told["change"]["of"], "organization/owner", "{told}");
+    }
+    let written = kept.write();
+    for _ in asks() {
+        assert_eq!(page.told().await["change"]["written"], written);
     }
 }
