@@ -47,3 +47,5 @@ When a page opens a window of its own, such as Google's sign-in, it floats over 
 ## Not checked in the cloud
 
 The native half on a Mac: that the view sits inside the frame, that Google's sign-in completes, and that a page learns its pop-up was closed.
+
+A link pop-up kept as a tab while a site's own window is open may show that window's frame up to 1.5 seconds late.
