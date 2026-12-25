@@ -332,14 +332,14 @@ describe("a call from a plugin's page", () => {
 describe("the calls a plugin's page has by topic", () => {
   type AnyCall = (params: unknown) => Promise<unknown>
 
-  it("[GROUPS-006|test|exactly-the-plugin-list] are the methods the contract gives a plugin a right to, and no others", async () => {
+  it("[GROUPS-006|test|exactly-the-plugin-list] are the methods the contract gives a plugin a right to or gives every caller, and no others", async () => {
     const { nessa, said } = page()
     Object.values(nessa.client)
       .flatMap((actions) => Object.values(actions) as AnyCall[])
       .map((call) => call({}) as Promise<unknown> | Following<unknown>)
       .forEach((asked) => void failed("next" in asked ? asked.next() : asked))
     const open = Object.entries(manifest.methods)
-      .filter(([, facts]) => "right" in facts)
+      .filter(([, facts]) => "right" in facts || "everyCaller" in facts)
       .map(([method]) => method)
     expect(open.length).toBeGreaterThan(50)
     expect(said.map(({ params }) => params?.method).sort()).toEqual(open.sort())

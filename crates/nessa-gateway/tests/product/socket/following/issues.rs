@@ -116,6 +116,7 @@ async fn create(
 ) -> Issue {
     let moves = OwnerMoves::default().steady().await;
     let task = CreateIssue {
+        named: None,
         project: ProjectId::new(project).unwrap(),
         title: Title::new(title).unwrap(),
         description: Description::default(),
@@ -302,7 +303,7 @@ async fn spec_follow_025_a_task_moves_with_its_comments_and_its_sub_tasks() {
     let standing = first.issues.iter().find(|issue| issue["title"] == "parent");
     let entries = standing.unwrap()["entryCount"].as_u64();
     let body = "x".repeat(CommentBody::MAX_BYTES);
-    let comment = json!({"issueId": parent.id.as_str(), "body": body, "intent": "note"});
+    let comment = json!({"requestId": "say", "issueId": parent.id.as_str(), "body": body, "intent": "note"});
     client.send("say", "issues.addComment", comment);
     let commented = client
         .shown_until("tasks", |shown, _| {

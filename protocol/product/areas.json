@@ -11,7 +11,8 @@
       "ConnectionAuthenticateParams",
       "ConnectionChallenge",
       "ConnectionRefreshParams",
-      "ConnectionEnded"
+      "ConnectionEnded",
+      "NotAllowedDetails"
     ],
     "people": [
       "ConnectorRevisionConflictDetails",

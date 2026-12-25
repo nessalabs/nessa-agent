@@ -76,6 +76,7 @@ impl IssueFixture {
     ) -> nessa_issues::domain::Issue {
         self.service
             .create(self.owner(), self.author(), CreateIssue {
+                    named: None,
                     project: ProjectId::new("default").unwrap(),
                     title: Title::new(title).unwrap(),
                     description: Description::default(),
@@ -121,6 +122,7 @@ impl IssueFixture {
     pub(super) async fn open_in(&self, project: &str, title: &str) -> nessa_issues::domain::Issue {
         self.service
             .create(self.owner(), self.author(), CreateIssue {
+                    named: None,
                     project: ProjectId::new(project).unwrap(),
                     title: Title::new(title).unwrap(),
                     description: Description::default(),

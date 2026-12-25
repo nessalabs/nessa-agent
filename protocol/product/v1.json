@@ -2487,6 +2487,27 @@
       },
       "description": "A saved group change, recorded with who made it."
     },
+    "NotAllowedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "missing": {
+          "x-refuses-null": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A right this call can need that the app's credential doesn't hold, as a package asks for it."
+        },
+        "closed": {
+          "x-refuses-null": true,
+          "type": "boolean",
+          "const": true,
+          "description": "The method is open to no app, whatever its rights."
+        }
+      },
+      "description": "What an app is told beside not_allowed. It is read from the method, what the call asks for and the rights held, never from what the call named, so it doesn't tell whether that exists. Neither field is there when the app holds every right the call can need."
+    },
     "GroupRevisionConflictDetails": {
       "type": "object",
       "additionalProperties": false,
@@ -23061,15 +23082,23 @@
         "issue_source_rate_limited",
         "session_not_started",
         "issue_slot_closed",
-        "issue_slot_limit_reached"
+        "issue_slot_limit_reached",
+        "request_reused"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). revision_moved: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. already_linked / not_linked: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_link_limit_reached: at most 16 outside issues. session_not_found: no session by that id that this caller can see. project_issues_external: the project takes its issues from an outside tracker, where they are opened. project_issues_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. not_allowed: policy refused this thread's write, or the caller may not use this project. unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_helper_limit_reached: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. revision_moved: the ifSourceRevision named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. session_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_limit_reached: this connection already holds 16 open slot pages; end one with issues.closeSlot."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). revision_moved: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. already_linked / not_linked: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_link_limit_reached: at most 16 outside issues. session_not_found: no session by that id that this caller can see. project_issues_external: the project takes its issues from an outside tracker, where they are opened. project_issues_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. not_allowed: policy refused this thread's write, or the caller may not use this project. unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_helper_limit_reached: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. revision_moved: the ifSourceRevision named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. session_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_limit_reached: this connection already holds 16 open slot pages; end one with issues.closeSlot. request_reused: the requestId already asked for something else; nothing was made."
     },
     "IssuesCreateParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["projectId", "title"],
+      "required": ["requestId", "projectId", "title"],
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
         "owner": {
           "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
@@ -23144,7 +23173,7 @@
           "description": "Start a new lead thread for the issue as it opens. Not with leadSessionId."
         }
       },
-      "description": "Open an issue (issues.create)."
+      "description": "Open an issue (issues.create). The same requestId with the same params, from the same person or app, is answered with the issue it opened before, however long after, and starts no second lead; other params under it are refused request_reused."
     },
     "IssuesCreateResult": {
       "type": "object",
@@ -23884,8 +23913,15 @@
     "IssuesAddCommentParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issueId", "body"],
+      "required": ["requestId", "issueId", "body"],
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
         "owner": {
           "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
@@ -23911,7 +23947,7 @@
           "description": "What it is for; note when absent."
         }
       },
-      "description": "Comment on an issue as its owner (issues.addComment). A comment does not move the version."
+      "description": "Comment on an issue as its owner (issues.addComment). A comment does not move the version. The same requestId with the same params, from the same person or app, is answered with the comment it wrote before; other params under it are refused request_reused."
     },
     "IssuesAddCommentResult": {
       "type": "object",

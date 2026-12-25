@@ -1627,7 +1627,7 @@
       "area": "sessions",
       "client": "sessions.archive",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "sessions.close": {
       "area": "sessions",
@@ -1684,7 +1684,7 @@
       "area": "sessions",
       "client": "sessions.getActiveTurn",
       "permission": "sessions.read",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.getCatalogEntry": {
       "area": "sessions",
@@ -1732,7 +1732,7 @@
       "area": "sessions",
       "client": "sessions.getTranscript",
       "permission": "sessions.history",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.getWebhookCursor": {
       "area": "sessions",
@@ -1775,7 +1775,7 @@
       "area": "sessions",
       "client": "sessions.rename",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "sessions.reorderTurns": {
       "area": "sessions",
@@ -1799,7 +1799,7 @@
       "area": "sessions",
       "client": "sessions.searchTranscript",
       "permission": "sessions.history",
-      "right": null
+      "right": "sessions.read"
     },
     "sessions.send": {
       "area": "sessions",
@@ -1848,7 +1848,7 @@
       "area": "sessions",
       "client": "sessions.unarchive",
       "permission": "sessions.change",
-      "right": null
+      "right": "sessions.change"
     },
     "turns.remove": {
       "area": "sessions",
@@ -2276,7 +2276,7 @@
       "area": "work",
       "client": "issues.addComment",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issues.callSlot": {
       "area": "work",
@@ -2325,7 +2325,7 @@
       "area": "work",
       "client": "issues.getText",
       "permission": "issues.read",
-      "right": null
+      "right": "issues.read"
     },
     "issues.list": {
       "area": "work",
@@ -2337,7 +2337,7 @@
       "area": "work",
       "client": "issues.listChildren",
       "permission": "issues.read",
-      "right": null
+      "right": "issues.read"
     },
     "issues.openSlot": {
       "area": "work",
@@ -2349,19 +2349,19 @@
       "area": "work",
       "client": "issues.setExternalLink",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issues.setHelper": {
       "area": "work",
       "client": "issues.setHelper",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issues.setLead": {
       "area": "work",
       "client": "issues.setLead",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issues.setSource": {
       "area": "work",
@@ -2373,7 +2373,7 @@
       "area": "work",
       "client": "issues.setStatus",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issues.syncSource": {
       "area": "work",
@@ -2385,7 +2385,7 @@
       "area": "work",
       "client": "issues.update",
       "permission": "issues.change",
-      "right": null
+      "right": "issues.change"
     },
     "issueProviders.check": {
       "area": "work",

@@ -12,6 +12,7 @@ pub fn error_code(error: &IssueError) -> nessa_contract_work::shapes::IssueError
         IssueError::ParentCycle => Code::IssueParentCycle,
         IssueError::ParentTooDeep => Code::IssueParentTooDeep,
         IssueError::ParentOtherProject => Code::IssueParentOtherProject,
+        IssueError::Reused => Code::RequestReused,
         IssueError::Refused(refusal) => match refusal {
             IssueRefusal::Stale => Code::RevisionMoved,
             IssueRefusal::Closed => Code::IssueClosed,

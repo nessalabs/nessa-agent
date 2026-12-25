@@ -83,7 +83,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         &state,
         session,
         "issues.create",
-        json!({"projectId": "default", "title": "Answer from the phone"}),
+        json!({"requestId": "answer", "projectId": "default", "title": "Answer from the phone"}),
     )
     .await
     .unwrap();
@@ -124,7 +124,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         &state,
         session,
         "issues.addComment",
-        json!({"issueId": id, "body": "Looked at it on the train"}),
+        json!({"requestId": "look", "issueId": id, "body": "Looked at it on the train"}),
     )
     .await
     .unwrap();
@@ -152,6 +152,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             "issues.create",
             json!({
                 "owner": {"kind": "person", "id": "someone-else"},
+                "requestId": "theirs",
                 "projectId": "default",
                 "title": "Not the owner's board",
             }),
@@ -221,6 +222,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     };
     use nessa_agent_domain::agent_execution::executions::Initiation;
+    use nessa_artifacts::application::ChatArtifacts;
     use nessa_session_view::domain::ConversationApprovalMode::Auto;
     use nessa_session_view::domain::ConversationId;
 
@@ -352,8 +354,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     };
     assert!(made.ok, "{made:?}");
 
-    let named =
-        |lead: &str| json!({"projectId": "default", "title": "Named lead", "leadSessionId": lead});
+    let named = |lead: &str| json!({"requestId": "named", "projectId": "default", "title": "Named lead", "leadSessionId": lead});
     assert_eq!(
         request(&state, session, "issues.create", named(theirs_id)).await,
         Err("session_not_found".to_owned())
@@ -401,7 +402,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         Some(mine)
     );
 
-    let start = |project: &str| json!({"projectId": project, "title": "Started from the phone", "startLead": {}});
+    let start = |project: &str| json!({"requestId": "started", "projectId": project, "title": "Started from the phone", "startLead": {}});
     assert_eq!(
         request(&state, session, "issues.create", start(auto.id().as_str())).await,
         Err("not_allowed".to_owned())
@@ -415,13 +416,63 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         started["issue"]["issueId"].as_str().unwrap(),
     )
     .await;
-    assert!(lead_of(&started).is_some());
+    let lead = lead_of(&started).expect("a lead chat was started");
+    let again = request(&state, session, "issues.create", start("default"))
+        .await
+        .unwrap();
+    assert_eq!(again["issue"]["issueId"], started.id.as_str());
+    assert_eq!(again["issue"]["lead"]["sessionId"], lead);
+
+    let lost = |name: &str| {
+        let store = LocalIssueStore::open(&private.join(name)).unwrap();
+        let issues = IssuesService::new(
+            Arc::new(store),
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(SystemWallClock),
+        );
+        state.clone().with_issues(Arc::new(issues))
+    };
+    let saved_later = request(&lost("lost"), session, "issues.create", start("default"))
+        .await
+        .unwrap();
+    assert_eq!(saved_later["issue"]["issueId"], started.id.as_str());
+    assert_eq!(saved_later["issue"]["lead"]["sessionId"], lead);
+    let gone = ConversationCaller {
+        action_id: "gone".into(),
+        ..desktop.clone()
+    };
+    service
+        .delete_with(
+            ConversationId::new(&lead).unwrap(),
+            gone,
+            ChatArtifacts::Delete,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        request(&lost("gone"), session, "issues.create", start("default")).await,
+        Err("session_not_started".to_owned())
+    );
+
+    let mut both = start("default");
+    both["requestId"] = json!("both");
+    let (one, other) = tokio::join!(
+        request(&state, session, "issues.create", both.clone()),
+        request(&state, session, "issues.create", both),
+    );
+    let (one, other) = (one.unwrap(), other.unwrap());
+    assert_eq!(one["issue"]["issueId"], other["issue"]["issueId"]);
+    let id = one["issue"]["issueId"].as_str().unwrap();
+    let lead = lead_of(&stored(&issues, &board, id).await).expect("one lead chat");
+    assert_eq!(other["issue"]["lead"]["sessionId"], lead);
+    let lead = ConversationId::new(&lead).unwrap();
+    service.admits_viewer(&lead, &desktop).await.unwrap();
 
     let in_auto = request(
         &state,
         session,
         "issues.create",
-        json!({"projectId": auto.id().as_str(), "title": "Hand it on later"}),
+        json!({"requestId": "later", "projectId": auto.id().as_str(), "title": "Hand it on later"}),
     )
     .await
     .unwrap();
@@ -445,7 +496,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         &state,
         session,
         "issues.create",
-        json!({"projectId": "default", "title": "Hand it a new thread"}),
+        json!({"requestId": "fresh", "projectId": "default", "title": "Hand it a new thread"}),
     )
     .await
     .unwrap();

@@ -1,4 +1,7 @@
-use nessa_agent_ports::agent_execution::commands::CreationFailure;
+use std::time::Duration;
+
+use nessa_agent_ports::agent_execution::commands::{CreationFailure, CreationStorageError};
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -11,6 +14,7 @@ use nessa_issues_wire::{error_code, issue_ref, Malformed};
 use nessa_product_values::Applied;
 
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
+use sha2::{Digest, Sha256};
 
 use super::{socket::admit_now, state::ProductRouteState};
 use crate::conversation::application::{
@@ -71,6 +75,13 @@ impl From<LeadRefused> for Refused {
     fn from(refused: LeadRefused) -> Self {
         Self::Code(refused.code)
     }
+}
+
+fn is_busy(failure: &CreationFailure<ConversationError>) -> bool {
+    matches!(
+        failure,
+        CreationFailure::Storage(CreationStorageError::Storage(StorageError::Busy))
+    )
 }
 
 pub(super) fn may_have_started(failure: &CreationFailure<ConversationError>) -> bool {
@@ -271,6 +282,17 @@ pub(super) struct Threads<'a> {
     pub(super) request: &'a str,
 }
 
+const NO_PROJECT: &str = "";
+const ASK_AGAIN_AFTER: Duration = Duration::from_millis(200);
+const ASK_AGAIN_TIMES: u32 = 100;
+
+fn lead_id(issue: &IssueId) -> uuid::Uuid {
+    let digest = Sha256::digest(format!("nessa.issue.lead\0{issue}"));
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Builder::from_random_bytes(bytes).into_uuid()
+}
+
 impl Threads<'_> {
     pub(super) async fn thread(&self, id: &str) -> Result<ThreadId, Refused> {
         let conversations = self
@@ -293,6 +315,7 @@ impl Threads<'_> {
         &self,
         project: &ProjectId,
         start: &nessa_contract_work::shapes::IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, LeadRefused> {
         let conversations = self
             .state
@@ -300,17 +323,29 @@ impl Threads<'_> {
             .service
             .as_ref()
             .ok_or(Refused::Unavailable)?;
-        let lead = self.lead(project, start).await?;
-        let thread = lead.thread()?;
         let store = conversations.commands().ok_or(Refused::Unavailable)?;
-        let made = conversations
-            .create_command(store, lead.id, lead.caller, lead.requested)
-            .await;
+        let mut again = if issue.is_some() { ASK_AGAIN_TIMES } else { 0 };
+        let (thread, made) = loop {
+            let lead = self.lead(project, start, issue).await?;
+            let thread = lead.thread()?;
+            let made = conversations
+                .create_command(store.clone(), lead.id, lead.caller, lead.requested)
+                .await;
+            if again == 0 || !matches!(&made, Err(failure) if is_busy(failure)) {
+                break (thread, made);
+            }
+            again -= 1;
+            crate::timer::clock::sleep(ASK_AGAIN_AFTER).await;
+        };
         let Err(failure) = made else {
-            return Ok(thread);
+            return match self.thread(thread.as_str()).await {
+                Err(Refused::ThreadNotFound) => Err(Refused::ThreadNotStarted.into()),
+                Err(refused) => Err(refused.into()),
+                Ok(thread) => Ok(thread),
+            };
         };
         let may_have_started = may_have_started(&failure);
-        if may_have_started {
+        if may_have_started && issue.is_none() {
             self.abandon(thread).await;
         }
         Err(LeadRefused {
@@ -323,6 +358,7 @@ impl Threads<'_> {
         &self,
         project: &ProjectId,
         start: &nessa_contract_work::shapes::IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<Lead, Refused> {
         let conversations = self
             .state
@@ -343,9 +379,12 @@ impl Threads<'_> {
             .then(|| ChannelId::new(project.as_str()))
             .transpose()
             .map_err(|_| Refused::Invalid)?;
-        let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())
+        let id = ConversationId::new(&issue.map_or_else(uuid::Uuid::new_v4, lead_id).to_string())
             .map_err(|_| Refused::Unavailable)?;
-        let caller = self.lead_caller("start", &id);
+        let mut caller = self.lead_caller("start", &id);
+        if let Some(issue) = issue {
+            caller.surface_id = format!("issue:{issue}");
+        }
         let default_mode = conversations
             .creation_default_mode(&caller, channel.as_ref())
             .await
@@ -402,11 +441,11 @@ impl Threads<'_> {
 }
 
 impl Asking<'_> {
-    async fn app_reaches(&self, project: &ProjectId) -> Result<(), Refused> {
+    async fn app_reaches(&self, project: &str) -> Result<(), Refused> {
         let Some(app) = &self.app else {
             return Ok(());
         };
-        match app.may_reach(self.method, project.as_str()).await {
+        match app.may_reach(self.method, project).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(Refused::Denied),
             Err(AccessError::Unavailable) => Err(Refused::Unavailable),
@@ -416,7 +455,7 @@ impl Asking<'_> {
 
     pub(super) async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
         if self.app.is_some() {
-            self.app_reaches(project).await?;
+            self.app_reaches(project.as_str()).await?;
             return on_board(self.state, &self.owner, project).await;
         }
         reached(
@@ -438,12 +477,13 @@ impl Asking<'_> {
             .await
         {
             Err(IssueError::NotFound) if missing_is_refused(self.access, self.app.is_some()) => {
-                return Err(Refused::Project)
+                self.app_reaches(NO_PROJECT).await?;
+                return Err(Refused::Project);
             }
             found => found?,
         };
         if self.app.is_some() {
-            self.app_reaches(&found.project).await?;
+            self.app_reaches(found.project.as_str()).await?;
             on_board(self.state, &self.owner, &found.project).await?;
             return Ok(found);
         }
@@ -664,7 +704,24 @@ impl IssueAccess {
     }
 
     pub async fn thread(&self, caller: &Caller, named: &str) -> Told<ThreadId> {
-        self.threads(caller).thread(named).await.map_err(told)
+        let thread = self.threads(caller).thread(named).await.map_err(told)?;
+        if is_plugin(caller) {
+            self.may_send(caller, &thread).await?;
+        }
+        Ok(thread)
+    }
+
+    async fn may_send(&self, caller: &Caller, thread: &ThreadId) -> Told<()> {
+        use nessa_contract_work::shapes::IssueErrorCode;
+        let id = ConversationId::new(thread.as_str()).map_err(|_| IssueErrorCode::NotAllowed)?;
+        let sender = super::conversation::caller(caller.session(), caller.frame().to_owned());
+        match conversations(&self.0)?.may_submit(&id, &sender).await {
+            Ok(()) => Ok(()),
+            Err(ConversationError::Unavailable | ConversationError::Storage(_)) => {
+                Err(IssueErrorCode::Unavailable)
+            }
+            Err(_) => Err(IssueErrorCode::NotAllowed),
+        }
     }
 
     pub async fn start_lead(
@@ -672,9 +729,10 @@ impl IssueAccess {
         caller: &Caller,
         project: &ProjectId,
         start: &nessa_contract_work::shapes::IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, LeadRefused> {
         let here = Self(self.0.on(caller));
-        here.threads(caller).start_lead(project, start).await
+        here.threads(caller).start_lead(project, start, issue).await
     }
 
     pub async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool {

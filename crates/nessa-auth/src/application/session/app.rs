@@ -130,6 +130,7 @@ pub enum AppCallAsk {
     /// A new conversation in `full` approval mode.
     FullAccess,
     StartLead,
+    NamedChat,
     StartChat,
     StartCall,
     DecisionsCall,
@@ -147,6 +148,7 @@ impl AppCallAsk {
         match self {
             Self::FullAccess => "fullAccess",
             Self::StartLead => "startLead",
+            Self::NamedChat => "namedChat",
             Self::StartChat => "startChat",
             Self::StartCall => "startCall",
             Self::DecisionsCall => "decisionsCall",

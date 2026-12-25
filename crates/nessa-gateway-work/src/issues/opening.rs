@@ -3,26 +3,14 @@ use nessa_contract_work::methods::{IssuesCreate, IssuesCreateError};
 use nessa_contract_work::shapes::{Issue as ToldIssue, IssuesCreateParams, IssuesCreateResult};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_issues::application::CreateIssue;
-use nessa_issues::domain::{Actor, Description, ProjectId, Title};
+use nessa_issues::domain::{Description, ProjectId, Request, Title};
 use nessa_issues_wire::{external, issue_ref, labels, priority, wire_issue, Malformed};
 use nessa_product_values::Method;
 
 use super::leads::not_started;
-use super::refusals::{malformed, refused, unchanged};
+use super::naming::{asked_for, author};
+use super::refusals::{malformed, refused, unchanged, unread};
 use super::{IssuesArea, Opened};
-
-fn author(caller: &Caller) -> Actor {
-    match caller.admitted_as() {
-        AdmittedAs::App { app, person, .. } => Actor::App {
-            app: app.clone(),
-            person: person.clone(),
-        },
-        AdmittedAs::Owner
-        | AdmittedAs::Grant { .. }
-        | AdmittedAs::Share { .. }
-        | AdmittedAs::Visitor { .. } => Actor::Person(caller.principal().clone()),
-    }
-}
 
 fn asked(params: &IssuesCreateParams) -> Result<CreateIssue, Malformed> {
     if params.lead_session_id.is_some() && params.start_lead.is_some() {
@@ -30,6 +18,7 @@ fn asked(params: &IssuesCreateParams) -> Result<CreateIssue, Malformed> {
     }
     let description = params.description.as_deref().unwrap_or_default();
     Ok(CreateIssue {
+        named: None,
         project: ProjectId::new(&params.project_id).map_err(|_| Malformed)?,
         title: Title::new(&params.title).map_err(|_| Malformed)?,
         description: Description::new(description).map_err(|_| Malformed)?,
@@ -89,6 +78,21 @@ impl Handle<IssuesCreate> for IssuesArea {
             .open_to_apps(IssuesCreate::NAME, caller, params.owner.as_ref())
             .await?;
         opened.project(&create.project).await.map_err(refused)?;
+        let request = Request {
+            owner: &opened.board.owner,
+            author: &author(caller),
+            id: &params.request_id,
+        };
+        let named = request.issue(asked_for(&params)?);
+        let owner = opened.board.owner.clone();
+        let before = opened.issues.made_before(owner, named.clone()).await;
+        if let Some(issue) = before.map_err(unread)? {
+            return Ok(IssuesCreateResult {
+                issue: wire_issue(&issue),
+            });
+        }
+        let id = named.id.clone();
+        create.named = Some(named);
         let plugin = matches!(caller.admitted_as(), AdmittedAs::App { .. });
         if let Some(parent) = params.parent_issue_id.as_deref().filter(|_| plugin) {
             opened.issue(parent).await?;
@@ -103,12 +107,13 @@ impl Handle<IssuesCreate> for IssuesArea {
         };
         let thread = opened
             .door
-            .start_lead(caller, &create.project, start)
+            .start_lead(caller, &create.project, start, Some(&id))
             .await
             .map_err(not_started)?;
         create.lead = Some(thread.clone());
         match self.land(&opened, create).await {
             Ok(issue) => Ok(IssuesCreateResult { issue }),
+            Err(unknown @ (Refused::Unknown(_) | Refused::UnknownShared(_))) => Err(unknown),
             Err(refused) => Err(opened.without_a_lead(thread, refused).await),
         }
     }

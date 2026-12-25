@@ -8,14 +8,17 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::session::ScopedAppSession;
-use nessa_contract_desk::methods::names::FOLLOWS_STOP;
-use nessa_product_values::shapes::ConnectionCloseReason;
+use nessa_contract_desk::methods::names::{CONNECTION_GET, FOLLOWS_STOP};
+use nessa_product_values::shapes::{ConnectionCloseReason, ConnectionReady};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::interval;
+use nessa_types::app_rights::AppRightReach;
+use serde_json::{Map, Value};
 use tokio::sync::Semaphore;
 use tokio::time::MissedTickBehavior;
 
 use super::following::AppAsk;
+use super::missing::told;
 use super::way_in::{self, Asking, Stopped};
 use super::{answer, current, offered, refused, right_of, target};
 use crate::product::event_sequence::EventSequence;
@@ -59,6 +62,23 @@ struct App {
     journal: Arc<SocketJournal>,
 }
 
+fn takes_nothing(params: &Value) -> bool {
+    params.is_null() || params.as_object().is_some_and(Map::is_empty)
+}
+
+fn ready(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    methods: Vec<String>,
+) -> ConnectionReady {
+    ready_frame(
+        state.gateway_id().as_str(),
+        session.app_identity(),
+        Vec::new(),
+        methods,
+    )
+}
+
 pub(in crate::product) async fn serve<S>(
     mut socket: S,
     state: ProductRouteState,
@@ -78,12 +98,7 @@ pub(in crate::product) async fn serve<S>(
             return;
         }
     };
-    let ready = ready_frame(
-        state.gateway_id().as_str(),
-        session.app_identity(),
-        Vec::new(),
-        methods,
-    );
+    let ready = ready(&state, &session, methods);
     let response = bounded_success(&request_id, &ready);
     let accepted = response.is_success();
     if send(write_timeout, &mut socket, response).await.is_err() || !accepted {
@@ -192,16 +207,32 @@ impl App {
         if frame.method == FOLLOWS_STOP {
             return Ok(follows.stop(&frame)?);
         }
+        if frame.method == CONNECTION_GET {
+            calls.waiting.push_back(frame);
+            return Ok(());
+        }
         let Some(right) = right_of(&frame.method) else {
             self.journal
                 .denied_to_app(&self.session, &frame.method, target(&frame));
-            return Ok(follows.refuse(&frame.id, "not_allowed")?);
+            let refused = nothing_done(&frame.id, "not_allowed");
+            let reach = AppRightReach::Own;
+            let refused = told(
+                &self.state,
+                &self.session,
+                &frame.method,
+                reach,
+                &[],
+                refused,
+            )
+            .await;
+            return Ok(follows.tell(refused)?);
         };
         if !ConnectionFollows::method(&frame.method) {
             calls.waiting.push_back(frame);
             return Ok(());
         }
         let (id, method, target) = (frame.id.clone(), frame.method.clone(), target(&frame));
+        let mut asked = frame.clone();
         match AppAsk::open(&self.state, &self.session, frame, right).await {
             Ok(ask) => {
                 let frame = ask.frame().clone();
@@ -210,7 +241,12 @@ impl App {
             Err(Stopped::Refused(code)) => Ok(follows.refuse(&id, code)?),
             Err(Stopped::Denied(code)) => {
                 self.journal.denied_to_app(&self.session, &method, target);
-                Ok(follows.refuse(&id, code)?)
+                let refused = nothing_done(&id, code);
+                let asking = Asking::read(&self.state, &self.session, &mut asked, right).await;
+                let (reach, asks) = (asking.reach(), asking.asks());
+                let refused =
+                    told(&self.state, &self.session, &method, reach, &asks, refused).await;
+                Ok(follows.tell(refused)?)
             }
             Err(Stopped::SessionEnds(error)) => {
                 refused(&self.journal, &self.session, &method, error);
@@ -227,6 +263,18 @@ impl App {
             journal,
         } = &self;
         let method = frame.method.clone();
+        if method == CONNECTION_GET {
+            if !takes_nothing(&frame.params) {
+                return Ok(nothing_done(&frame.id, "invalid_request"));
+            }
+            return match offered(state, session).await {
+                Ok(methods) => Ok(bounded_success(&frame.id, &ready(state, session, methods))),
+                Err(error) => {
+                    refused(journal, session, &method, error);
+                    Err(close_reason(error))
+                }
+            };
+        }
         let Some(right) = right_of(&method) else {
             return Ok(nothing_done(&frame.id, "not_allowed"));
         };
@@ -239,7 +287,9 @@ impl App {
                 Err(Stopped::Refused(code)) => Ok(nothing_done(&frame.id, code)),
                 Err(Stopped::Denied(code)) => {
                     journal.denied_to_app(session, &method, target(&frame));
-                    Ok(nothing_done(&frame.id, code))
+                    let refused = nothing_done(&frame.id, code);
+                    let (reach, asks) = (asking.reach(), asking.asks());
+                    Ok(told(state, session, &method, reach, &asks, refused).await)
                 }
                 Err(Stopped::SessionEnds(error)) => Err(error),
             }

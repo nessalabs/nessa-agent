@@ -154,6 +154,7 @@ async fn opened(store: &LocalIssueStore, owner: &Owner, by: Actor) -> IssueId {
                     kind: EntryKind::Event(opened),
                 },
                 only_if: Opening::InNessaProject,
+                asked: None,
             },
         )
         .await

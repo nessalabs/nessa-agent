@@ -68,8 +68,9 @@ impl IssueDoor for Door {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, NoLead> {
-        let started = self.0.start_lead(caller, project, start).await;
+        let started = self.0.start_lead(caller, project, start, issue).await;
         started.map_err(|refused| NoLead {
             code: refused.code,
             may_have_started: refused.may_have_started,

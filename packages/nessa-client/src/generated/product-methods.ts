@@ -3543,8 +3543,9 @@ export interface ProductMethods {
     errors: "terminal_not_found" | "terminal_resume_unavailable"
   }
   "issues.create": {
-    params: IssuesCreateParams
+    params: Omit<IssuesCreateParams, "requestId">
     result: IssuesCreateResult
+    requestId: true
     errors:
       | "issue_not_found"
       | "issue_parent_too_deep"
@@ -3625,8 +3626,9 @@ export interface ProductMethods {
       | "session_not_found"
   }
   "issues.addComment": {
-    params: IssuesAddCommentParams
+    params: Omit<IssuesAddCommentParams, "requestId">
     result: IssuesAddCommentResult
+    requestId: true
     errors: "issue_not_found"
   }
   "issues.setExternalLink": {

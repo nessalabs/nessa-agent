@@ -76,7 +76,8 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
       manifest.rightGroups.issues = { read: ["own"], change: ["everywhere"] }
-      manifest.methods["issues.create"].right = "issues.change.everywhere"
+      for (const method of Object.values(manifest.methods))
+        if (method.right === "issues.change") method.right = "issues.change.everywhere"
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)

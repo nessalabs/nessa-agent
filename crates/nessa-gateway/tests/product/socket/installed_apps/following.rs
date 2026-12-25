@@ -368,7 +368,7 @@ async fn spec_follow_044_a_plugin_follows_the_tasks_of_its_own_project_and_no_ot
     page.send(
         "c1",
         "issues.create",
-        json!({ "projectId": board.own, "title": "made by the plugin" }),
+        json!({ "requestId": "made", "projectId": board.own, "title": "made by the plugin" }),
     );
     for _ in 0..8 {
         let frame = text(page.next().await);
@@ -508,6 +508,7 @@ async fn issue_made(board: &Board, title: &str) {
     );
     for project in [&board.own, &board.another] {
         let issue = CreateIssue {
+            named: None,
             project: ProjectId::new(project).unwrap(),
             title: Title::new(title).unwrap(),
             description: Description::default(),

@@ -2,6 +2,7 @@ mod changes;
 mod leads;
 mod linked;
 mod listing;
+mod naming;
 mod opening;
 mod reads;
 mod refusals;
@@ -22,7 +23,7 @@ use nessa_contract_work::methods::{
 use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_issues::application::IssuesService;
-use nessa_issues::domain::{Issue, ProjectId, ThreadId};
+use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
 
@@ -75,6 +76,7 @@ pub trait IssueDoor: Send + Sync {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
+        issue: Option<&IssueId>,
     ) -> Result<ThreadId, LeadRefused>;
 
     async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool;
