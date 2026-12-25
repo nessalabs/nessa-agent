@@ -455,24 +455,6 @@ impl Agent {
     /// an audited live order that close then drains. This does not replay pending
     /// work after restart.
     ///
-    /// # Examples
-    /// ```
-    /// use nessa_agent_engine::agent_execution::{
-    ///     agents::{Agent, AgentError, QueueReorder}, permissions::ActionContext,
-    /// };
-    /// use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    /// # async fn reorder(agent: &Agent, desired: Vec<ExecutionId>, actor: ActionContext) -> Result<(), AgentError> {
-    /// match agent.reorder_queued(desired, actor).await? {
-    ///     QueueReorder::Applied | QueueReorder::Unchanged => {},
-    ///     QueueReorder::QueueChanged | QueueReorder::PriorityConflict => {
-    ///         let current = agent.queued_ids().await;
-    ///         // Present current order and let the caller choose a fresh command.
-    ///         # let _ = current;
-    ///     }
-    /// }
-    /// # Ok(()) }
-    /// ```
-    ///
     /// The caller's `Waker` is woken when the operation's own task finishes;
     /// a panic from it is logged and does not affect the operation. See
     /// "Caller wakers" in docs/agent_execution/lifecycle.md.

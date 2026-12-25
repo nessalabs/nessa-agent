@@ -33,16 +33,12 @@ pub enum CallerWaiter {
     ProviderOpenStop(Option<SessionId>),
     /// `Agent::queued_ids` on this session's Agent.
     QueuedIds(SessionId),
-    /// `Agent::idle_for_approval_change` on this session's Agent.
-    IdleForApprovalChange(SessionId),
     /// `Agent::set_approval_mode` on this session's Agent.
     ApprovalModeChange(SessionId),
     /// `SessionManager::snapshot` for this session.
     CommittedSnapshot(SessionId),
     /// `AttachmentWait::wait` for this attachment generation.
     Attachment { generation: u64 },
-    /// `Agent::invoke` of this input.
-    Invocation(ExecutionId),
     /// `Agent::enqueue` or `Agent::enqueue_steering` of this input.
     Admission(ExecutionId),
     /// `Agent::steer` of this input.
@@ -67,8 +63,6 @@ pub enum CallerWaiter {
     TurnCancel(ExecutionId),
     /// `Agent::answer_question` on this session's Agent.
     QuestionAnswer(SessionId),
-    /// `AgentInitializationError::retry_cleanup`.
-    InitializationCleanup,
 }
 
 impl fmt::Display for CallerWaiter {
@@ -96,9 +90,6 @@ impl fmt::Display for CallerWaiter {
             Self::QueuedIds(session) => {
                 write!(formatter, "queued ids of session {}", session.as_str())
             }
-            Self::IdleForApprovalChange(session) => {
-                write!(formatter, "idle check of session {}", session.as_str())
-            }
             Self::ApprovalModeChange(session) => {
                 write!(
                     formatter,
@@ -116,7 +107,6 @@ impl fmt::Display for CallerWaiter {
             Self::Attachment { generation } => {
                 write!(formatter, "attachment generation {generation}")
             }
-            Self::Invocation(id) => write!(formatter, "invocation {}", id.as_str()),
             Self::Admission(id) => write!(formatter, "admission of {}", id.as_str()),
             Self::Steering(id) => write!(formatter, "steering of {}", id.as_str()),
             Self::QueueReorder(session) => {
@@ -149,7 +139,6 @@ impl fmt::Display for CallerWaiter {
                 )
             }
             Self::TurnCancel(id) => write!(formatter, "turn cancel of {}", id.as_str()),
-            Self::InitializationCleanup => formatter.write_str("initialization cleanup retry"),
             Self::QuestionAnswer(session) => {
                 write!(formatter, "question answer in session {}", session.as_str())
             }

@@ -23,7 +23,7 @@ use nessa_agent_domain::agent_execution::{
     ExecutionError,
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{Agent, AttachmentRequest},
+    agents::inside::{Agent, AttachmentRequest},
     sessions::SessionManager,
 };
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
@@ -1530,7 +1530,9 @@ async fn durable_queue_admission_keeps_the_admitted_model_after_selection_change
         executions::{GrantInitiator, Initiation},
         prompts::{PromptText, UserMessage},
     };
-    use nessa_agent_engine::agent_execution::{agents::SteeringDelivery, executions::Submitter};
+    use nessa_agent_engine::agent_execution::{
+        agents::inside::SteeringDelivery, executions::Submitter,
+    };
     use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 
     let root = tempfile::tempdir().unwrap();

@@ -466,7 +466,6 @@ async fn panicking_provider_open_stop_waiter_does_not_interrupt_close() {
 #[derive(Clone, Copy, Debug)]
 enum LockWaiter {
     QueuedIds,
-    IdleForApprovalChange,
     SetApprovalMode,
     CommittedSnapshot,
 }
@@ -475,7 +474,6 @@ enum LockWaiter {
 async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
     for waiter in [
         LockWaiter::QueuedIds,
-        LockWaiter::IdleForApprovalChange,
         LockWaiter::SetApprovalMode,
         LockWaiter::CommittedSnapshot,
     ] {
@@ -498,9 +496,6 @@ async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
             let mut waiting: Pin<Box<dyn Future<Output = ()> + Send + '_>> = match waiter {
                 LockWaiter::QueuedIds => Box::pin(async {
                     agent.queued_ids().await;
-                }),
-                LockWaiter::IdleForApprovalChange => Box::pin(async {
-                    agent.idle_for_approval_change().await;
                 }),
                 LockWaiter::SetApprovalMode => Box::pin(async {
                     let _ = agent

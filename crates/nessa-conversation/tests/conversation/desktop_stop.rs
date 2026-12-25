@@ -258,7 +258,7 @@ impl Fixture {
         live
     }
 
-    /// Poll until `Agent::idle_for_approval_change` is true (#563).
+    /// Poll until no turn runs or waits (#563).
     async fn wait_until_idle(&self, live: &LiveConversation) {
         tokio::time::timeout(BOUND, async {
             while !live.agent.state().unfinished().is_empty() {

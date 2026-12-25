@@ -281,9 +281,9 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
 #[tokio::test]
 async fn an_unused_kept_credential_context_reopens_without_native_history() {
     use nessa_agent_domain::agent_execution::{prompts::SystemPromptBuilder, sessions::SessionId};
-    use nessa_agent_engine::agent_execution::{
-        agents::{Agent, AttachmentRequest},
-        sessions::SessionManager,
+    use nessa_agent_engine::{
+        agent_execution::sessions::SessionManager,
+        handles::{Agent, AgentParts, Close},
     };
     use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
@@ -307,22 +307,18 @@ async fn an_unused_kept_credential_context_reopens_without_native_history() {
         )
         .await
         .unwrap();
-        let agent = Agent::prepare(
+        let agent = Agent::open(AgentParts {
             provider,
-            manager,
-            Arc::new(nessa_conversation_stores::conversation_test_support::AcceptingAudit),
-        )
+            session: manager,
+            audit: Arc::new(nessa_conversation_stores::conversation_test_support::AcceptingAudit),
+            actor: actor(request).into(),
+            models: None,
+            hooks: Vec::new(),
+            lifetime: None,
+        })
         .await
         .unwrap();
-        let authorization = agent
-            .authorize_attachment(AttachmentRequest::CallerRequested(actor(request)))
-            .unwrap();
-        agent
-            .start_attachment(authorization)
-            .unwrap()
-            .wait()
-            .await
-            .unwrap();
+        agent.start().await.unwrap();
         agent
     }
 
@@ -366,18 +362,18 @@ async fn an_unused_kept_credential_context_reopens_without_native_history() {
     let id = SessionId::new("credentialed-unused-context").unwrap();
     let storage = Arc::new(RecordStorage::new(&path).unwrap());
     let first = attach(provider.clone(), storage.clone(), id.clone(), "open-first").await;
-    let before = first.session_manager().snapshot().await.unwrap();
+    let before = first.session().snapshot().await.unwrap();
     assert!(before.invocations.is_empty());
     assert_eq!(before.provider_context.admission_watermark(), Some(0));
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 1);
-    first.close(actor("close-first")).await.unwrap();
+    first.close(Close::Now).await.unwrap();
     drop(first);
     storage.shutdown().await.unwrap();
     std::fs::remove_file(root.path().join("saved-session")).unwrap();
 
     let storage = Arc::new(RecordStorage::new(&path).unwrap());
     let second = attach(provider, storage.clone(), id, "open-second").await;
-    let after = second.session_manager().snapshot().await.unwrap();
+    let after = second.session().snapshot().await.unwrap();
     assert!(after.invocations.is_empty());
     assert_eq!(after.provider_context.admission_watermark(), Some(0));
     assert_ne!(
@@ -394,7 +390,7 @@ async fn an_unused_kept_credential_context_reopens_without_native_history() {
         "2"
     );
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 2);
-    second.close(actor("close-second")).await.unwrap();
+    second.close(Close::Now).await.unwrap();
     drop(second);
     storage.shutdown().await.unwrap();
 }

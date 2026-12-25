@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    resumption::{OwedTurn, Resumed},
+    *,
+};
 use crate::agent_execution::{
     caller_wake::{contain_caller_wake, CallerWaiter},
     executions::{ExecutionAudit, ExecutionRequest, Submitter},
@@ -6,6 +9,7 @@ use crate::agent_execution::{
     permissions::{ActionContext, QuestionAnswer},
     providers::{AgentProvider, ApprovalMode, CloseOutcome},
     sessions::{NoteCandidates, SessionManager},
+    traces::GenAiSpan,
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, InvocationKind},
@@ -26,6 +30,13 @@ impl Agent {
         Self::prepared(provider, session_manager, context, audit).await
     }
 
+    pub fn read_traces(&self, conversation_id: &str) -> Vec<GenAiSpan> {
+        let store = self.inner.traces.as_ref();
+        store
+            .map(|store| store.read(conversation_id))
+            .unwrap_or_default()
+    }
+
     pub fn active_execution_id(&self) -> Option<ExecutionId> {
         self.inner.lifecycle.active()
     }
@@ -40,12 +51,8 @@ impl Agent {
     }
 
     pub async fn idle_for_approval_change(&self) -> bool {
-        let waiter = CallerWaiter::IdleForApprovalChange(self.inner.manager.id().clone());
-        contain_caller_wake(waiter, async {
-            let scheduler = self.inner.scheduler.lock().await;
-            scheduler.is_idle() && self.inner.lifecycle.active().is_none()
-        })
-        .await
+        let scheduler = self.inner.scheduler.lock().await;
+        scheduler.is_idle() && self.inner.lifecycle.active().is_none()
     }
 
     pub fn add_hook<E, F>(&self, event: E, callback: F)
@@ -225,10 +232,6 @@ impl OwedTurn {
 }
 
 impl AgentCloseReport {
-    pub fn decline(&self) -> &Result<(), AgentError> {
-        &self.decline
-    }
-
     pub fn scheduling(&self) -> &Result<(), AgentError> {
         &self.scheduling
     }

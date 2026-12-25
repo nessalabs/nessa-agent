@@ -2923,18 +2923,6 @@ impl Agent {
     /// Independent audit, completion and cancellation-save failures remain in
     /// the report. [`super::AgentCloseReport::into_result`] gives the ordinary
     /// close result without changing any resource observation.
-    ///
-    /// ```no_run
-    /// # async fn close(agent: &nessa_agent_engine::agent_execution::agents::Agent) -> Result<(), nessa_agent_engine::agent_execution::agents::AgentError> {
-    /// use nessa_agent_engine::agent_execution::agents::Close;
-    /// use nessa_agent_engine::agent_execution::permissions::ActionContext;
-    /// let actor = ActionContext::new("owner", "host", "close")?;
-    /// let report = agent.close_report(Close::WhenIdle, actor).await?;
-    /// let resources = report.cleanup().resources();
-    /// let _ = resources;
-    /// report.into_result()?;
-    /// # Ok(()) }
-    /// ```
     pub fn close_report(
         &self,
         how: Close,

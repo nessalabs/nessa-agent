@@ -1,7 +1,7 @@
 use super::support::*;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_engine::agent_execution::{
-    agents::SteeringDelivery,
+    agents::inside::SteeringDelivery,
     hooks::{BeforeInvocation, InvocationContext},
     sessions::{
         SessionChange, SessionLoad, SessionManager, SessionSaveGeneration, SessionSaveReceipt,

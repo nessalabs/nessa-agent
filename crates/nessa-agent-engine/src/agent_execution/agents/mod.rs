@@ -85,13 +85,19 @@ pub(crate) use stopping::StopFailure;
 pub use stopping::StoppedTurn;
 pub(crate) use submissions::Settlement;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "../../../tests/application/agent_execution/agents/calls.rs"]
 mod calls;
 mod models;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod inside {
+    pub use super::{
+        agent::Agent,
+        attachment::{AttachmentRequest, AttachmentWait},
+        resumption::{OwedTurn, Resumed},
+        scheduling::{AdmissionEvidence, QueueAdmission, QueueRemoval, SteeringDelivery},
+    };
+}
 #[cfg(test)]
-pub(crate) use {
-    agent::AgentEvents,
-    attachment::AttachmentCancellation,
-    resumption::{Declined, OwedTurn, Resumed},
-};
+pub(crate) use resumption::{Declined, OwedTurn, Resumed};
