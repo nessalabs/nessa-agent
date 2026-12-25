@@ -41,7 +41,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: pills-sent-as-their-words
 - **COMPPILL-002**: In the desktop window's composer the text box shown while the editor loads gives way to it only before the box is used or once its message is sent, with the same draft and height, without moving the chat above it or taking focus from another pane, the same words become pills, and Send delivers the message exactly as it was typed, with no character read as formatting.
   Required scenarios: window-draft-becomes-pills
-- **COMPPILL-003**: In the desktop window the Return that confirms a word of an input method only confirms it, in the composer and in every other field where Return sends or saves what is typed, and the next Return sends.
+- **COMPPILL-003**: In the desktop window the Return that confirms a word of an input method only confirms it, in the composer and in every other field where Return sends, saves or picks by what is typed, and the next Return sends.
   Required scenarios: word-confirmed
 
 ## Plan
@@ -63,6 +63,8 @@ Sources, each quoted where a rule below rests on it:
 - [x] `unit` `src/desktop/ui/composer.test.tsx` and
   `src/desktop/workspace/ui/overview/reply-pill.test.tsx`: such a Return sends
   nothing, and the next one sends.
+- [x] `unit` `src/desktop/workspace/ui/quick-switcher/quick-switcher.test.tsx`:
+  such a Return picks nothing, and the next one picks.
 - [x] `unit` `src/desktop/ui/composer-editor.test.tsx`: an editor handed the focus
   puts the caret after the draft.
 
@@ -76,3 +78,4 @@ Sources, each quoted where a rule below rests on it:
 - `src/desktop/ui/composing.test.ts`
 - `src/desktop/ui/composer.test.tsx`
 - `src/desktop/workspace/ui/overview/reply-pill.test.tsx`
+- `src/desktop/workspace/ui/quick-switcher/quick-switcher.test.tsx`

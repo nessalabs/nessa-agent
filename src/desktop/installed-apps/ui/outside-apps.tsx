@@ -2,6 +2,7 @@ import { Input } from "@nessa-ui/react/input"
 import { useEffect, useReducer, useRef, useState } from "react"
 import { useNow } from "../../../clock"
 import { useClipboardWrite } from "../../../conversation"
+import { composing } from "../../ui/composing"
 import { dayOf } from "../../model/when"
 import { Choice, Group, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
@@ -177,6 +178,7 @@ export function OutsideApps({
               data-outside-key-name=""
               onChange={(event) => send({ type: "named", name: event.target.value })}
               onKeyDown={(event) => {
+                if (composing(event)) return
                 if (event.key === "Enter") {
                   event.preventDefault()
                   make()

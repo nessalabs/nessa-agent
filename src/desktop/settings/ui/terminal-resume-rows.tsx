@@ -7,6 +7,7 @@ import type {
   TerminalResumeState,
 } from "@nessa/client"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
+import { composing } from "../../ui/composing"
 import { setting } from "../model/settings-catalogue"
 import {
   describeRule,
@@ -217,7 +218,7 @@ export function TerminalResumeRows() {
                 if (problem) setProblem("")
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return
+                if (event.key !== "Enter" || composing(event)) return
                 event.preventDefault()
                 add()
               }}
