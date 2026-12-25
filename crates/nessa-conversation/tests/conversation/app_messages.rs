@@ -16,6 +16,7 @@ use crate::application::{
 use crate::conversation_test_support::DELETION_BUDGETS;
 use crate::domain::ConversationDeletion;
 use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
+use nessa_agent_engine::handles::SendError;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
@@ -489,10 +490,7 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
         .await
         .unwrap();
     assert!(
-        matches!(
-            conflicting,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(conflicting, Err(ConversationError::IdTaken)),
         "{conflicting:?}"
     );
     assert_eq!(
@@ -1830,10 +1828,7 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
     let result = task.await.unwrap();
     fixture.storage_panics.store(false, Ordering::SeqCst);
     assert!(
-        matches!(
-            result,
-            Err(ConversationError::Agent(AgentError::SubmissionUnresolved))
-        ),
+        matches!(result, Err(ConversationError::Unresolved)),
         "{result:?}"
     );
     let phases = fixture.audit.phases();
@@ -2019,10 +2014,7 @@ async fn a_person_resending_an_apps_turn_as_theirs_is_a_conflict() {
         )
         .await;
     assert!(
-        matches!(
-            resent,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(resent, Err(ConversationError::IdTaken)),
         "{resent:?}"
     );
 }
@@ -2526,7 +2518,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     assert!(
         matches!(
             refused,
-            Err(ConversationError::Agent(AgentError::Storage(_)))
+            Err(ConversationError::Send(ref error)) if matches!(**error, SendError::NotSaved { .. })
         ),
         "{refused:?}"
     );

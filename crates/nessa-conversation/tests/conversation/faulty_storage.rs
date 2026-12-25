@@ -1,5 +1,6 @@
 use nessa_agent_domain::agent_execution::executions::InvocationStage;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
@@ -11,8 +12,15 @@ use std::sync::{
 
 #[derive(Clone)]
 pub(super) enum Fault {
-    DiesAfterTheReport { died: Arc<AtomicBool> },
-    RefusesOneSettlement { refused: Arc<AtomicBool> },
+    DiesAfterTheReport {
+        died: Arc<AtomicBool>,
+    },
+    RefusesOneSettlement {
+        refused: Arc<AtomicBool>,
+    },
+    HoldsReviews {
+        held: tokio::sync::watch::Receiver<bool>,
+    },
 }
 
 pub(super) struct FaultyStorage {
@@ -69,6 +77,19 @@ impl SessionStorageLease for FaultyLease {
                     return Box::pin(async { Err(StorageError::Busy) });
                 }
                 self.inner.save_changes(binding, units)
+            }
+            Fault::HoldsReviews { held } => {
+                let asks = changes.any(|change| {
+                    matches!(change, SessionChange::ProviderObservation(event)
+                        if matches!(event.update(), ExecutionUpdate::PermissionRequested { .. }))
+                });
+                let mut held = held.clone();
+                Box::pin(async move {
+                    if asks {
+                        let _ = held.wait_for(|held| !held).await;
+                    }
+                    self.inner.save_changes(binding, units).await
+                })
             }
         }
     }

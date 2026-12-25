@@ -1,6 +1,7 @@
 //! What a program that embeds an agent sees through its handles.
 mod dropping;
 mod fixtures;
+mod hosting;
 mod reading;
 mod recovery;
 mod reviews;

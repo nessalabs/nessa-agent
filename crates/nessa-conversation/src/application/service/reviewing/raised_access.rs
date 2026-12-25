@@ -29,20 +29,24 @@
 //! ([`UnsettledRaise`]), so a replay of that same request (a lost reply, a
 //! retry) tries them again and reports what still fails, rather than
 //! answering the saved mode alone.
-use super::super::LiveConversation;
+use super::super::{recorded_reviews, LiveConversation};
 use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::permissions::{
     PendingReview, PermissionEffect, PermissionOption, PermissionOptionId,
 };
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_engine::handles::{Permission, ReviewError};
 use nessa_agent_ports::agent_execution::permissions::{
-    once_option, ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot,
-    PermissionAnswer,
+    once_option, ActionContext, ApprovalBasis, ApprovalModeSnapshot,
 };
 use nessa_conversation_core::ConversationId;
+use nessa_timer::clock;
+use std::{collections::HashSet, time::Duration};
 
 /// The mode name an answer made by raising to Full is recorded under.
 const FULL_ACCESS: &str = "full";
+
+const SAVED_WAIT: Duration = Duration::from_secs(2);
+const SAVED_AGAIN: Duration = Duration::from_millis(20);
 
 /// The option Full answers `review` with: its first allow for this request
 /// alone, the card's Allow once — never a Nessa rule it would remember, nor a
@@ -129,48 +133,51 @@ async fn allow_reviews(
     request_id: &str,
     only: Option<&[String]>,
 ) -> Result<usize, ConversationError> {
-    let snapshot = ApprovalModeSnapshot::new(FULL_ACCESS, request_id)
+    let mode = ApprovalModeSnapshot::new(FULL_ACCESS, request_id)
         .map_err(|_| ConversationError::InvalidInput)?;
-    let reviews = live.agent.pending_reviews().unwrap_or_default();
+    let reviews = live.handle.acting_as(actor.clone().into()).reviews();
+    let deadline = clock::now() + SAVED_WAIT;
     let mut allowed = 0;
     let mut failed = None;
     let mut unsettled = Vec::new();
-    for review in reviews
-        .iter()
-        .filter(|review| only.is_none_or(|keys| keys.contains(&review.content.key())))
-    {
-        let Some(option_id) = allowed_once(review) else {
-            continue;
-        };
-        let answer = live
-            .agent
-            .answer_permission(PermissionAnswer {
-                key: Some(review.content.key()),
-                attribution: ApprovalAttribution::new(
-                    actor.clone(),
-                    ApprovalBasis::Mode(snapshot.clone()),
-                ),
-                execution_id: review.execution_id.clone(),
-                id: review.id.clone(),
-                option_id: option_id.clone(),
-            })
-            .await;
-        match answer {
-            Ok(_) => allowed += 1,
-            // Answered or gone meanwhile: nothing left to allow.
-            Err(failure) if matches!(failure.error(), AgentError::StalePermission) => {}
-            Err(failure) => {
-                let (error, selection) = failure.into_parts();
-                tracing::warn!(
-                    conversation_id = %id,
-                    permission_id = %review.id.as_str(),
-                    error = %error,
-                    "a review open when access was raised to full was not allowed",
-                );
-                failed.get_or_insert(ConversationError::PermissionAnswer { error, selection });
-                unsettled.push(review.content.key());
+    let mut tried = HashSet::new();
+    loop {
+        let snapshot = live.agent.session_manager().snapshot().await;
+        for asked in recorded_reviews(live, snapshot.as_ref()) {
+            let Some(review) = asked.waits() else {
+                continue;
+            };
+            let key = review.content.key();
+            if !tried.insert(key.clone()) || only.is_some_and(|keys| !keys.contains(&key)) {
+                continue;
+            }
+            let Some(option_id) = allowed_once(review) else {
+                continue;
+            };
+            let basis = ApprovalBasis::Mode(mode.clone());
+            match reviews.choose_by(&asked, option_id, basis).await {
+                Ok(()) => allowed += 1,
+                Err(ReviewError::NotWaiting) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        conversation_id = %id,
+                        permission_id = %review.id.as_str(),
+                        error = %error,
+                        "a review open when access was raised to full was not allowed",
+                    );
+                    failed.get_or_insert(ConversationError::PermissionAnswer(error));
+                    unsettled.push(key);
+                }
             }
         }
+        let saving = |asked: &Permission| {
+            let key = asked.waits().map(|review| review.content.key());
+            key.is_some_and(|key| !tried.contains(&key))
+        };
+        if !live.permissions().iter().any(saving) || clock::now() >= deadline {
+            break;
+        }
+        clock::sleep(SAVED_AGAIN).await;
     }
     live.unsettled_raise.keep(request_id, unsettled);
     failed.map_or(Ok(allowed), Err)

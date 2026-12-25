@@ -496,11 +496,6 @@ pub trait ConversationRepository: Send + Sync {
 /// Which conversations may have a turn that a restart would leave unfinished:
 /// the startup sweep's question
 /// ([`super::ConversationService::resume_unfinished`]).
-///
-/// A mark only says where to look. The conversation's own history decides
-/// what is owed (`Agent::owed_turns`), so a mark left behind costs one opening
-/// that finds nothing, and is cleared; a mark missing would lose a turn, so
-/// one is written, durably, before the agent is given a turn.
 pub trait UnfinishedTurns: Send + Sync {
     /// Mark `id`. Durable before it returns; marking a marked one is not an
     /// error.

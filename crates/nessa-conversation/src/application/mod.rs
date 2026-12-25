@@ -298,6 +298,7 @@ pub use mcp_apps::{
     TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
     RESOURCE_TICKET_LIFETIME_MS,
 };
+pub use nessa_agent_engine::handles::ReviewError;
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use refusal_causes::{refusal_causes, trace_refusal_causes};

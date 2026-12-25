@@ -575,8 +575,11 @@ fn spec_embed_005_review_says_whether_it_still_waits() {
     let invalid = answer(AgentError::InvalidInput("no".into()), Pending);
     assert_eq!(invalid, ReviewError::Invalid("no".into()));
     let unrecorded = answer(AgentError::AuditFailure, Consumed);
-    assert_eq!(unrecorded, ReviewError::Unrecorded);
+    let selection = Consumed;
+    assert_eq!(unrecorded, ReviewError::Unrecorded { selection });
     assert_eq!(unrecorded.applied(), Applied::Unknown);
+    let waits = answer(AgentError::AuditFailure, Pending);
+    assert_eq!(waits.applied(), Applied::No);
     for (selection, applied) in [
         (Pending, Applied::No),
         (Consumed, Applied::Unknown),

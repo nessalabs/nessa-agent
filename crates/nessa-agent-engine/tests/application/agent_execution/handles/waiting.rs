@@ -304,8 +304,8 @@ async fn spec_embed_024_what_waits_is_listed_put_in_order_and_taken_out() {
         turns.push(named(&agent, id).await);
     }
     assert_eq!(queue.list().await, ["a", "b", "c"]);
-    within(queue.reorder(["c", "a", "b"])).await.unwrap();
-    within(queue.reorder(queue.list().await)).await.unwrap();
+    assert_eq!(within(queue.reorder(["c", "a", "b"])).await, Ok(true));
+    assert_eq!(within(queue.reorder(queue.list().await)).await, Ok(false));
     assert_eq!(queue.list().await, ["c", "a", "b"]);
     within(queue.remove("a")).await.unwrap();
     assert_eq!(queue.list().await, ["c", "b"]);

@@ -31,6 +31,7 @@ use crate::timer::clock;
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
 };
+use nessa_agent_engine::handles::StopError;
 use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
@@ -729,19 +730,15 @@ impl ConversationService {
         ) else {
             return;
         };
-        if live
-            .agent
-            .queued_ids()
+        if let Some(turn) = live
+            .handle
+            .acting_as(actor.into())
+            .turn(turn.as_str())
             .await
-            .iter()
-            .any(|queued| queued == &turn)
         {
-            if let Err(error) = live.agent.remove_queued(turn.clone(), actor.clone()).await {
-                tracing::warn!(%id, ?error, "a queued shared turn could not be withdrawn");
-            }
-        } else if live.agent.active_execution_id().as_ref() == Some(&turn) {
-            if let Err(error) = live.agent.cancel_turn(turn.clone()).await {
-                tracing::warn!(%id, error = ?error.into_parts().0, "a shared turn could not be stopped");
+            match turn.stop().await {
+                Ok(_) | Err(StopError::Ended) => {}
+                Err(error) => tracing::warn!(%id, %error, "a shared turn could not be stopped"),
             }
         }
         self.inner.live_changes.publish(id);

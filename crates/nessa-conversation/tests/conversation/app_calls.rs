@@ -13,7 +13,7 @@ use crate::mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_auth::domain::PrincipalId;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -253,10 +253,7 @@ async fn a_destructive_call_waits_on_the_persons_review_and_is_sent_once_allowed
     // answers it stale itself.
     assert!(matches!(
         again,
-        Err(ConversationError::PermissionAnswer {
-            error: AgentError::StalePermission,
-            ..
-        })
+        Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
     ));
     assert_eq!(fixture.apps.calls(), 1);
 }

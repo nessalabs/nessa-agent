@@ -1,13 +1,16 @@
 use crate::domain::ConversationRefusal;
+use nessa_agent_engine::handles::{
+    EvidenceFault, InputRefusal, QueueError, RecoveryError, ReviewError, SendError, StartFault,
+    StopError,
+};
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     commands::{CreationFailure, CreationStorageError},
-    permissions::PermissionSelectionState,
     sessions::StorageError,
 };
 use nessa_conversation_core::project_rules::RuleState;
 use nessa_product_values::shapes::SessionErrorCode;
-use std::{error::Error, fmt};
+use std::{error::Error, fmt, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleBasisRefusal {
@@ -212,10 +215,7 @@ pub enum ConversationError {
     Audit,
     /// The SDK owns the submission receipt, but one or both mandatory evidence
     /// stores did not acknowledge admission.
-    AdmissionEvidence {
-        audit: Option<AgentError>,
-        storage: Option<StorageError>,
-    },
+    AdmissionEvidence(EvidenceFault),
     /// Every failed owner is retained; successful cleanup of another owner never erases it.
     Retirement(Vec<(String, AgentError)>),
     /// Retirement attempted cleanup despite an unsettled admitted command.
@@ -223,11 +223,17 @@ pub enum ConversationError {
         cleanup_error: Option<Box<ConversationError>>,
     },
     Agent(AgentError),
-    /// A permission-answer failure retains whether the domain review was consumed.
-    PermissionAnswer {
-        error: AgentError,
-        selection: PermissionSelectionState,
-    },
+    Closed,
+    IdTaken,
+    Unresolved,
+    Refused(InputRefusal),
+    Start(StartFault),
+    Send(Arc<SendError>),
+    Stop(StopError),
+    Queue(QueueError),
+    Recovery(Arc<RecoveryError>),
+    PermissionAnswer(ReviewError),
+    Review(ReviewError),
     Storage(StorageError),
     /// An MCP App's call refused, or failed once sent.
     McpApp(super::mcp_apps::McpAppError),
@@ -266,12 +272,55 @@ impl From<AgentError> for ConversationError {
         Self::Agent(error)
     }
 }
+impl From<SendError> for ConversationError {
+    fn from(error: SendError) -> Self {
+        match error {
+            SendError::Closed | SendError::Recovering | SendError::NeedsClose => Self::Closed,
+            SendError::HostRefused => Self::RevokedAfterSave,
+            SendError::HostUnavailable => Self::UnavailableAfterSave,
+            SendError::IdTaken => Self::IdTaken,
+            SendError::Unresolved => Self::Unresolved,
+            SendError::Refused(InputRefusal::AccessChanged) => Self::ApprovalModeNotApplied,
+            SendError::Refused(why) => Self::Refused(why),
+            SendError::NotReady(why) => Self::Start(why),
+            SendError::Unrecorded { missing, .. } => Self::AdmissionEvidence(missing),
+            error => Self::Send(Arc::new(error)),
+        }
+    }
+}
+impl From<RecoveryError> for ConversationError {
+    fn from(error: RecoveryError) -> Self {
+        match error {
+            RecoveryError::Closed => Self::Closed,
+            RecoveryError::NotReady(why) => Self::Start(why),
+            RecoveryError::Refused(InputRefusal::AccessChanged) => Self::ApprovalModeNotApplied,
+            RecoveryError::Refused(why) => Self::Refused(why),
+            error => Self::Recovery(Arc::new(error)),
+        }
+    }
+}
+impl From<StopError> for ConversationError {
+    fn from(error: StopError) -> Self {
+        match error {
+            StopError::Closed => Self::Closed,
+            error => Self::Stop(error),
+        }
+    }
+}
+impl From<QueueError> for ConversationError {
+    fn from(error: QueueError) -> Self {
+        match error {
+            QueueError::Closed => Self::Closed,
+            error => Self::Queue(error),
+        }
+    }
+}
 impl From<CreationFailure<ConversationError>> for ConversationError {
     fn from(failure: CreationFailure<ConversationError>) -> Self {
         match failure {
             CreationFailure::Target(error) => error,
-            CreationFailure::Conflict => Self::Agent(AgentError::SubmissionConflict),
-            CreationFailure::Interrupted(_) => Self::Agent(AgentError::SubmissionUnresolved),
+            CreationFailure::Conflict => Self::IdTaken,
+            CreationFailure::Interrupted(_) => Self::Unresolved,
             CreationFailure::Storage(CreationStorageError::Storage(error)) => Self::Storage(error),
             CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => Self::Unavailable,
         }

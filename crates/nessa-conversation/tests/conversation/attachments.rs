@@ -21,6 +21,7 @@ use nessa_agent_domain::{
     agent_execution::{prompts::ImageReference, sessions::SessionId},
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
+use nessa_agent_engine::handles::InputRefusal;
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     sessions::{
@@ -353,7 +354,7 @@ async fn a_retry_with_the_same_images_recovers_and_with_other_images_conflicts()
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "first", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     assert_eq!(*provider.executions.lock().unwrap(), ["first"]);
@@ -569,7 +570,7 @@ async fn a_retry_of_a_delivered_image_turn_does_not_depend_on_its_upload_still_b
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "image-turn", "look", &different).await,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
+            Err(ConversationError::IdTaken)
         ));
     }
     // A new turn still has to hold what it names.
@@ -685,7 +686,7 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
         .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
-        Err(ConversationError::Agent(AgentError::ImageInputRefused(
+        Err(ConversationError::Refused(InputRefusal::Image(
             nessa_agent_ports::agent_execution::providers::ImageInputRefusal::MediaType(_)
         )))
     ));

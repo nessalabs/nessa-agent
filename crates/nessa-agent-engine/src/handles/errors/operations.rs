@@ -474,13 +474,17 @@ pub enum ReviewError {
     Invalid(String),
     /// The answer did not reach the agent program for certain.
     Undelivered {
-        /// `No` when the agent was not given the answer.
-        applied: Applied,
+        /// What is known of the review now.
+        selection: PermissionSelectionState,
         /// What went wrong.
         because: Aftermath,
     },
-    /// The audit sink did not take the record of the answer, so the agent stops.
-    Unrecorded,
+    /// The audit sink did not take the record of the answer. The agent stops, unless
+    /// the review still waits.
+    Unrecorded {
+        /// What is known of the review now.
+        selection: PermissionSelectionState,
+    },
     /// The waiting reviews could not be listed, so one may be waiting.
     Unreadable(String),
 }
@@ -488,10 +492,20 @@ pub enum ReviewError {
 impl ReviewError {
     /// Whether the answer may have been taken.
     pub fn applied(&self) -> Applied {
+        match self.selection() {
+            PermissionSelectionState::Pending => Applied::No,
+            _ => Applied::Unknown,
+        }
+    }
+
+    /// Whether the review took the answer. `Pending` when it did not, also when it does
+    /// not wait any more.
+    pub fn selection(&self) -> PermissionSelectionState {
         match self {
-            Self::NotWaiting | Self::Invalid(_) | Self::Unreadable(_) => Applied::No,
-            Self::Undelivered { applied, .. } => *applied,
-            Self::Unrecorded => Applied::Unknown,
+            Self::Undelivered { selection, .. } | Self::Unrecorded { selection } => *selection,
+            Self::NotWaiting | Self::Invalid(_) | Self::Unreadable(_) => {
+                PermissionSelectionState::Pending
+            }
         }
     }
 }
@@ -501,19 +515,19 @@ impl fmt::Display for ReviewError {
         match self {
             Self::NotWaiting => f.write_str("the review is not waiting any more"),
             Self::Invalid(why) => write!(f, "the review does not take that answer: {why}"),
-            Self::Undelivered { applied, because } => {
-                f.write_str(match applied {
+            Self::Undelivered { because, .. } => {
+                f.write_str(match self.applied() {
                     Applied::No => "the review was not answered",
                     Applied::Unknown => "the review's answer may not have arrived",
                 })?;
                 because.fmt(f)
             }
-            Self::Unrecorded => {
-                write!(
-                    f,
-                    "the agent stops at this review: {}",
-                    EvidenceFault::Audit
-                )
+            Self::Unrecorded { .. } => {
+                let what = match self.applied() {
+                    Applied::No => "the review was not answered",
+                    Applied::Unknown => "the agent stops at this review",
+                };
+                write!(f, "{what}: {}", EvidenceFault::Audit)
             }
             Self::Unreadable(why) => {
                 write!(f, "the waiting reviews could not be read: {why}")
@@ -534,9 +548,9 @@ pub(in crate::handles) fn review_failure(
         Fault::StaleReview => ReviewError::NotWaiting,
         Fault::Closed | Fault::NotReady(_) if waits => ReviewError::NotWaiting,
         Fault::Input(InputRefusal::Invalid(why)) if waits => ReviewError::Invalid(why),
-        Fault::Audit if !waits => ReviewError::Unrecorded,
+        Fault::Audit => ReviewError::Unrecorded { selection },
         first => ReviewError::Undelivered {
-            applied: if waits { Applied::No } else { Applied::Unknown },
+            selection,
             because: also.after(&first),
         },
     }

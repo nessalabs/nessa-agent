@@ -205,7 +205,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
                 service
                     .submit(id.clone(), retry_actor, "saved".into(), retry_message, mode)
                     .await,
-                Err(ConversationError::Agent(AgentError::SubmissionConflict))
+                Err(ConversationError::IdTaken)
             ));
         }
         service

@@ -1,5 +1,6 @@
 use super::{applied, ChatCommand};
 use crate::application::ConversationError;
+use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
@@ -74,8 +75,8 @@ fn spec_sessarea_016_cannot_tell() {
         ConversationError::Metadata,
         ConversationError::Storage(StorageError::Store("lost".into())),
         ConversationError::RevokedAfterSave,
-        ConversationError::Agent(AgentError::SubmissionUnresolved),
-        ConversationError::Agent(AgentError::Closed),
+        ConversationError::Unresolved,
+        ConversationError::Closed,
         ConversationError::ApprovalModeUncertain,
         ConversationError::ModelChangeUncertain,
     ] {
@@ -118,10 +119,7 @@ fn spec_sessarea_016_said_by_the_work_itself() {
         (PermissionSelectionState::Consumed, Applied::Unknown),
         (PermissionSelectionState::Unknown, Applied::Unknown),
     ] {
-        let answered = ConversationError::PermissionAnswer {
-            error: AgentError::AgentUnavailable,
-            selection,
-        };
+        let answered = ConversationError::PermissionAnswer(ReviewError::Unrecorded { selection });
         assert_eq!(applied(ChatCommand::Answer, &answered), expected);
     }
     assert_eq!(
