@@ -74,6 +74,7 @@ fn model(id: &str) -> StartableModel {
             ConversationApprovalMode::Full,
         ],
         efforts: vec![
+            EffortLevel::new("low".to_owned()).unwrap(),
             EffortLevel::new("medium".to_owned()).unwrap(),
             EffortLevel::new("high".to_owned()).unwrap(),
         ],
@@ -186,7 +187,7 @@ impl Setup {
                 if snapshot
                     .invocations
                     .iter()
-                    .any(|invocation| invocation.request.execution_id == turn)
+                    .any(|turned| turned.request.execution_id == turn && turned.result.is_some())
                 {
                     return snapshot
                         .notes
@@ -200,7 +201,7 @@ impl Setup {
             }
         })
         .await
-        .expect("the turn is accepted")
+        .expect("the turn ends")
     }
 
     async fn told_now(&self) -> String {
@@ -398,7 +399,7 @@ async fn spec_whodoes_007_changed_back_says_nothing() {
     let again = setup.fixture.service.note_candidates(&lead, &live).await;
     assert_eq!(again.authorized, left.authorized);
 
-    setup.set(&[Step::Work], Some(sol("medium"))).await.unwrap();
+    setup.set(&[Step::Work], Some(sol("low"))).await.unwrap();
     let replaced = setup.fixture.service.note_candidates(&lead, &live).await;
     assert_eq!(replaced.revoked, left.authorized);
     assert_eq!(replaced.authorized.len(), 1);
