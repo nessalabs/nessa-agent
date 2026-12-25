@@ -19,9 +19,9 @@ export default story(
       PROMPT,
       [{ do: "fail", message: "Provider connection lost" }],
       (saved) => saved.includes(RESULT_SAVED) && !ENDING.test(saved),
-      async () => {
+      async (_conversationId, words) => {
         await waitFor(
-          async () => timesAsked(await codex.frames(), PROMPT),
+          async () => timesAsked(await codex.frames(), words),
           (asked) => asked === 1,
           context.abort,
           "the agent to get the prompt",
@@ -34,6 +34,6 @@ export default story(
     assert.equal(turn.status, "completed")
     assert.equal(turn.retried, true)
     assert.equal(replyText(turn), "Went on.")
-    assert.equal(timesAsked(await codex.frames(), PROMPT), 2)
+    assert.equal(timesAsked(await codex.frames(), turn.userText), 2)
   },
 )
