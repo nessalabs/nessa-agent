@@ -53,11 +53,7 @@ export function inertPath(path) {
  * Markdown files a Rust test reads at run time, by repository path. The test
  * beside this file holds the list equal to what the Rust sources name.
  */
-export const READ_BY_RUST = new Set([
-  "crates/nessa-gateway-work/src/workflows/tools.md",
-  "docs/guides/embed-an-agent.md",
-  "docs/limits.md",
-])
+export const READ_BY_RUST = new Set(["docs/guides/embed-an-agent.md", "docs/limits.md"])
 
 /**
  * Whether every changed path is inert.

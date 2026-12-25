@@ -30,7 +30,9 @@ test("every Markdown file a Rust source names is code, and no other", () => {
     path,
     readFileSync(new URL(`../${path}`, import.meta.url), "utf8"),
   ])
-  const rust = sources.map(([, text]) => text).join("\n")
+  const quoted = sources.flatMap(([, text]) =>
+    [...text.matchAll(/\/[^"\n]*\.md(?=")/g)].map(([file]) => file),
+  )
   const embedded = sources.flatMap(([path, text]) =>
     [...text.matchAll(/include_str!\s*\(\s*"([^"]*\.md)"/g)].map(([, file]) =>
       posix.join(posix.dirname(path), file),
@@ -38,7 +40,8 @@ test("every Markdown file a Rust source names is code, and no other", () => {
   )
   const named = listed("*.md").filter(
     (path) =>
-      embedded.includes(path) || (path.includes("/") && rust.includes(`/${path}"`)),
+      embedded.includes(path) ||
+      (path.includes("/") && quoted.some((file) => file.endsWith(`/${path}`))),
   )
   assert.deepEqual(named.toSorted(), [...READ_BY_RUST].toSorted())
   for (const path of READ_BY_RUST) assert.equal(documentationOnly([path]), false, path)
