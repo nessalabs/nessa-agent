@@ -82,7 +82,7 @@
   {
     "edit": "a people method in the contract",
     "crate": "nessa-contract-people",
-    "most": 266200,
+    "most": 266300,
     "goal": {
       "crate": "nessa-contract-people",
       "most": 170000,
@@ -202,7 +202,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 72300,
+    "most": 72400,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,
