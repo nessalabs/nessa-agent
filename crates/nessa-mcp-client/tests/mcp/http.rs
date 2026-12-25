@@ -806,27 +806,27 @@ async fn a_legacy_post_with_no_status_is_unreachable() {
 }
 
 #[tokio::test]
-async fn c6_a_dropped_get_stream_is_unconfirmed() {
-    let peer = Peer::new(Behavior::DropGet);
-    match open(peer).await {
-        Ok(session) => {
-            let error = session.list_tools().await.unwrap_err();
-            assert!(
-                matches!(
-                    error,
-                    McpError::Unconfirmed | McpError::ServerGone | McpError::Closed
-                ),
-                "{error}"
-            );
-        }
-        Err(error) => assert!(
-            matches!(
-                error,
-                McpError::Unconfirmed | McpError::ServerGone | McpError::Handshake(_)
-            ),
-            "{error}"
-        ),
+async fn c6_a_dropped_get_stream_leaves_the_session_up() {
+    let session = open(Peer::new(Behavior::DropGet)).await.unwrap();
+    for _ in 0..3 {
+        session.list_tools().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
+}
+
+#[tokio::test]
+async fn c6_a_closed_legacy_stream_ends_the_session() {
+    let peer = Peer::new(Behavior::Legacy);
+    let session = open(peer.clone()).await.unwrap();
+    session.list_tools().await.unwrap();
+    peer.log.lock().unwrap().legacy = None;
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while session.list_tools().await != Err(McpError::Unconfirmed) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

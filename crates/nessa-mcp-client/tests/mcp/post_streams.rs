@@ -497,8 +497,9 @@ async fn post_cancellation_during_headers_drops_the_exchange() {
     assert_eq!(peer.posts.load(Ordering::SeqCst), 2);
     // One release reaches the cancellation's POST: the call no longer waits.
     gate.notify_one();
-    let mut next = Box::pin(connection.notify("notifications/test", None));
-    bounded(&mut next).await.unwrap();
+    bounded(connection.notify("notifications/test", None))
+        .await
+        .unwrap();
     bounded(peer.entered.notified()).await;
     assert_eq!(peer.posts.load(Ordering::SeqCst), 3);
     assert_eq!(peer.bodies.lock().unwrap().len(), 1);

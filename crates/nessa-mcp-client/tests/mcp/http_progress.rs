@@ -3912,7 +3912,7 @@ async fn j29_dropping_a_connection_releases_its_held_call() {
     let (connection, session) = opened(peer.clone(), Arc::new(RuntimeClock::new())).await;
     let mut finished = session.finished();
     {
-        let mut held = Box::pin(connection.call("tools/call", None));
+        let mut held = std::pin::pin!(connection.call("tools/call", None));
         pending(held.as_mut()).await;
         gate.reached().await;
     }
@@ -3922,4 +3922,35 @@ async fn j29_dropping_a_connection_releases_its_held_call() {
         peer.count(|request| request.method == HttpMethod::Delete),
         1
     );
+}
+
+#[tokio::test]
+async fn c6_a_closed_server_stream_is_opened_again() {
+    let peer = Arc::new(Peer::new());
+    let (first, closed) = Probe::body();
+    first.send.send(Ok(None)).unwrap();
+    let (second, reopened) = Probe::body();
+    peer.streams.lock().unwrap().extend([closed, reopened]);
+    let clock = Arc::new(ManualClock::default());
+    let (connection, session) = opened(peer.clone(), clock.clone()).await;
+    let mut notices = connection.notices();
+    first.released().await;
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(peer.count(|request| request.method == HttpMethod::Get), 1);
+    bounded(clock.run_out(|_| true)).await;
+    second.event(json!({"method":"notifications/tools/list_changed"}));
+    let notice = bounded(notices.recv()).await.unwrap();
+    assert_eq!(notice["method"], "notifications/tools/list_changed");
+    second.send.send(Err(HttpFailure::Unreachable)).unwrap();
+    second.released().await;
+    peer.streams.lock().unwrap().clear();
+    bounded(connection.call("tools/list", None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(connection.end_cause(), None);
+    stop(&session).await;
 }

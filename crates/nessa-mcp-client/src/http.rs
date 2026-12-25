@@ -57,6 +57,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::task::{AbortHandle, JoinHandle};
@@ -203,6 +204,11 @@ struct HttpWriter {
 
 /// Retained POST body/startup readers, independent of pending JSON-RPC call capacity.
 pub(crate) const MAX_POST_STREAMS: usize = 256;
+
+/// The wait before a server stream the peer closed is opened again. It doubles
+/// while the stream stays silent, up to [`SERVER_STREAM_REOPEN_MAX`].
+const SERVER_STREAM_REOPEN: Duration = Duration::from_secs(1);
+const SERVER_STREAM_REOPEN_MAX: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct ReaderTasks {
@@ -828,7 +834,9 @@ impl HttpSession {
                 &self.runtime,
                 self.weak.clone(),
                 HttpTask::LegacyStream,
-                read_legacy_stream(response, inbound, Some(endpoint_tx), None),
+                async move {
+                    read_event_stream(response, &inbound, Some(endpoint_tx), None).await;
+                },
             );
             readers.stop_get();
             readers.get.push(task);
@@ -1055,36 +1063,63 @@ impl HttpSession {
         let inbound = self.inbound.clone();
         let authorization = self.authorization.clone();
         let server = self.server;
+        let clock = self
+            .writer
+            .lock()
+            .expect("http writer")
+            .as_ref()
+            .map(|writer| writer.clock.clone());
         let (task, _) = spawn_tracked(
             &self.runtime,
             self.weak.clone(),
             HttpTask::ServerStream,
             async move {
-                let mut headers = vec![("Accept".into(), "text/event-stream".into())];
-                headers.push(("Mcp-Session-Id".into(), session_id));
-                if let Some(version) = version {
-                    headers.push(("MCP-Protocol-Version".into(), version));
+                let modern = (weak, origin);
+                let mut opened = false;
+                let mut wait = SERVER_STREAM_REOPEN;
+                loop {
+                    let mut headers = vec![
+                        ("Accept".into(), "text/event-stream".into()),
+                        ("Mcp-Session-Id".into(), session_id.clone()),
+                    ];
+                    if let Some(version) = &version {
+                        headers.push(("MCP-Protocol-Version".into(), version.clone()));
+                    }
+                    if let Ok(Some(bearer)) = authorization.bearer(server).await {
+                        headers
+                            .push(("Authorization".into(), format!("Bearer {}", bearer.token())));
+                    }
+                    let response = exchange
+                        .exchange(HttpRequest {
+                            method: HttpMethod::Get,
+                            url: url.clone(),
+                            headers,
+                            body: Vec::new(),
+                            header_wait: HeaderWait::Bounded,
+                        })
+                        .await;
+                    match response {
+                        Ok(response)
+                            if response.status == 200
+                                && sse::is_event_stream(response.header("content-type")) =>
+                        {
+                            opened = true;
+                            match read_event_stream(response, &inbound, None, Some(&modern)).await {
+                                StreamEnd::Ended => return,
+                                StreamEnd::Closed { heard: true } => wait = SERVER_STREAM_REOPEN,
+                                StreamEnd::Closed { heard: false } => {}
+                            }
+                        }
+                        Ok(response) if opened && response.status >= 500 => {}
+                        Err(_) if opened => {}
+                        Ok(_) | Err(_) => return,
+                    }
+                    let Some(clock) = &clock else {
+                        return;
+                    };
+                    clock.sleep_until(clock.now() + wait).await;
+                    wait = (wait * 2).min(SERVER_STREAM_REOPEN_MAX);
                 }
-                if let Ok(Some(bearer)) = authorization.bearer(server).await {
-                    headers.push(("Authorization".into(), format!("Bearer {}", bearer.token())));
-                }
-                let response = match exchange
-                    .exchange(HttpRequest {
-                        method: HttpMethod::Get,
-                        url,
-                        headers,
-                        body: Vec::new(),
-                        header_wait: HeaderWait::Bounded,
-                    })
-                    .await
-                {
-                    Ok(response) => response,
-                    Err(_) => return,
-                };
-                if response.status == 405 || response.status != 200 {
-                    return;
-                }
-                read_legacy_stream(response, inbound, None, Some((weak, origin))).await;
             },
         );
         readers.stop_get();
@@ -1780,12 +1815,22 @@ fn body_is_initialize(body: &[u8]) -> bool {
         .unwrap_or(false)
 }
 
-async fn read_legacy_stream(
+/// How a GET event stream stopped being read.
+enum StreamEnd {
+    /// The peer closed it, after a message or without one. Only the legacy
+    /// transport loses anything by that, because its replies arrive here.
+    Closed { heard: bool },
+    /// The connection was told why it ends.
+    Ended,
+}
+
+async fn read_event_stream(
     response: HttpResponse,
-    inbound: mpsc::Sender<Result<HttpMessage, McpError>>,
+    inbound: &mpsc::Sender<Result<HttpMessage, McpError>>,
     mut endpoint: Option<tokio::sync::oneshot::Sender<String>>,
-    modern: Option<(Weak<HttpSession>, ReplyContext)>,
-) {
+    modern: Option<&(Weak<HttpSession>, ReplyContext)>,
+) -> StreamEnd {
+    let mut heard = false;
     let mut stream = match response.body {
         super::HttpBody::Stream(stream) => stream,
         super::HttpBody::Buffered(bytes) => {
@@ -1797,20 +1842,17 @@ async fn read_legacy_stream(
                             let _ = tx.send(event.data);
                         }
                     } else if !event.data.is_empty() {
-                        if let Err(error) = forward_stream_message(
-                            event.data.into_bytes(),
-                            &inbound,
-                            modern.as_ref(),
-                        )
-                        .await
+                        if let Err(error) =
+                            forward_stream_message(event.data.into_bytes(), inbound, modern).await
                         {
                             let _ = inbound.send(Err(error)).await;
-                            return;
+                            return StreamEnd::Ended;
                         }
+                        heard = true;
                     }
                 }
             }
-            return;
+            return StreamEnd::Closed { heard };
         }
     };
     let mut parser = SseParser::bounded();
@@ -1818,21 +1860,24 @@ async fn read_legacy_stream(
         let chunk = match stream.next().await {
             Ok(Some(chunk)) => chunk,
             Ok(None) | Err(_) => {
+                if modern.is_some() {
+                    return StreamEnd::Closed { heard };
+                }
                 let _ = inbound.send(Err(McpError::Unconfirmed)).await;
-                return;
+                return StreamEnd::Ended;
             }
         };
         let events = match parser.push(&chunk) {
             Ok(events) => events,
             Err(SseError::TooLarge) => {
                 let _ = inbound.send(Err(McpError::TooLarge("an SSE event"))).await;
-                return;
+                return StreamEnd::Ended;
             }
             Err(SseError::Utf8) => {
                 let _ = inbound
                     .send(Err(McpError::Malformed("an SSE event is not UTF-8".into())))
                     .await;
-                return;
+                return StreamEnd::Ended;
             }
         };
         for event in events {
@@ -1846,11 +1891,12 @@ async fn read_legacy_stream(
                 continue;
             }
             if let Err(error) =
-                forward_stream_message(event.data.into_bytes(), &inbound, modern.as_ref()).await
+                forward_stream_message(event.data.into_bytes(), inbound, modern).await
             {
                 let _ = inbound.send(Err(error)).await;
-                return;
+                return StreamEnd::Ended;
             }
+            heard = true;
         }
     }
 }

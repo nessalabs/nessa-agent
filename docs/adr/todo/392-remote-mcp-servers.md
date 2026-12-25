@@ -272,7 +272,11 @@ references. Resumption/polling remains an explicit limitation of the first slice
   Count before buffering past a bound. Skip valid SSE keepalive/priming events
   without interpreting them as JSON-RPC responses.
 - Optional GET stream is separately owned. A 405 there means GET is unsupported,
-  not that POST session initialization failed or needs legacy fallback.
+  not that POST session initialization failed or needs legacy fallback. The
+  server may close that stream at any time. That ends nothing: the same reader
+  opens it again after one second, doubling to one minute while the stream stays
+  silent, and gives up when the server no longer offers it. Only the legacy
+  HTTP+SSE transport, whose replies arrive on its stream, ends when it closes.
 - A stream can carry notices/requests before its matching response. Deliver
   each to the existing connection owner; do not reorder or misroute responses
   between a POST stream and an unrelated GET stream.
@@ -290,7 +294,7 @@ references. Resumption/polling remains an explicit limitation of the first slice
   establish the replacement. A harness need not initiate another relay to trigger
   this recovery. Subsequent admitted calls resolve the current replacement;
   already-admitted calls against the retired epoch retain their own outcome.
-- A disconnected stream does not itself cancel a remote request. Optional stream
+- A disconnected request stream does not itself cancel a remote request. Optional stream
   resumability is distinct from session reinitialization and command retry. The
   first slice reports an unconfirmed pending request and ends its local session;
   supporting server-directed polling/resumption requires correlated event ids,
@@ -895,7 +899,7 @@ OAuth storage or desktop controls already satisfy these rows.
 | C3 | Optional modern GET returns 405 | Continue supported POST operations without legacy fallback |
 | C4 | Notices/requests precede response, split chunks or keepalive events | Preserve bounded framing, order and request correlation |
 | C5 | Session 404 with calls in flight; recovery races owner close/revoke | Fence expired epoch, preserve old results/uncertainty and start bounded fresh initialize without old id; late recovery joins close; no tool replay |
-| C6 | Stream disconnect before or after reply; optional polling advertised | Do not infer cancellation; retain an observed reply. Request POST EOF before its matching reply publishes `Unconfirmed` immediately; uncorrelated EOF releases normally. Report unsupported resumption accurately |
+| C6 | Stream disconnect before or after reply; optional polling advertised | Do not infer cancellation; retain an observed reply. Request POST EOF before its matching reply publishes `Unconfirmed` immediately; uncorrelated EOF releases normally. A closed modern GET stream leaves the session open and is opened again after a growing wait; a closed legacy stream ends the session (`c6_a_dropped_get_stream_leaves_the_session_up`, `c6_a_closed_server_stream_is_opened_again`, `c6_a_closed_legacy_stream_ends_the_session`). Report unsupported resumption accurately |
 | C7 | Two conversations use same server; one closes; second initialize repeats an owned session id | Separate local ids/grants and cleanup; survivor remains usable; reject upstream id collision without DELETE of the survivor |
 | C8 | Close during initialize, caller loss or late HTTP result | Fence dispatch, drain owned startup and accepted requests; ignore late readiness for current admission |
 | C9 | DELETE acknowledged, refused 405, fails or times out | Local drain still runs; remote observation remains distinct from physical confirmation |
