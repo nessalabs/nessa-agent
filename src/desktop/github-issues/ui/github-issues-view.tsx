@@ -750,9 +750,6 @@ export default function GithubIssuesView({
       }
     : undefined
 
-  const modalIndex = modalItem
-    ? visibleList.findIndex((i) => i.key === modalItem.key)
-    : -1
   const modalLinkedItem = modalItem
     ? modalItem.kind === "issue"
       ? findLinkedPull(modalItem, pulls)
@@ -1144,9 +1141,6 @@ export default function GithubIssuesView({
           key={modalItem.key}
           item={modalItem}
           viewerLogin={viewerLogin}
-          positionText={
-            modalIndex >= 0 ? `${modalIndex + 1} / ${visibleList.length}` : ""
-          }
           nowMs={nowMs}
           linkedItem={modalLinkedItem}
           onClose={() => setModalRef(null)}

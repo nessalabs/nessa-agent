@@ -88,11 +88,6 @@ export function isTerminalId(id: string): boolean {
   return remote !== null && rawTerminalId.test(remote.rawId)
 }
 
-/** The sidebar section ID for a gateway. */
-export function gatewaySectionId(gatewayId: string): string {
-  return qualifyEntityId(gatewayId, "gateway")
-}
-
 /** Lifecycle status of one registered gateway connection (ADR 1417 G1–G11). */
 export type GatewayConnectionState =
   | "connecting"
@@ -123,8 +118,6 @@ export interface GatewaySnapshot {
   readonly status: GatewayConnectionState
   /** Plain-language detail when disconnected, auth-refused, or refused. */
   readonly detail?: string
-  /** Server-reported gatewayId verified during handshake. */
-  readonly serverGatewayId?: string
   /** Present when this gateway is backed by a managed persistent Cloud VM. */
   readonly cloudBox?: CloudBoxMetadata
   readonly sshHost?: SshHostMetadata

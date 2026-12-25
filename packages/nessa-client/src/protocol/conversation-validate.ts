@@ -12,7 +12,6 @@ import type {
   DecisionAgentGuess,
   DecisionChangeNote,
   DecisionDayBucket,
-  DecisionsExplainResult,
   DecisionHelperFlags,
   DecisionHelperNote,
   DecisionHelperSettingsState,
@@ -1747,14 +1746,6 @@ function optionalSchemaText(
 ): string | undefined {
   if (!Object.hasOwn(item, key) || item[key] === undefined) return undefined
   return schemaText(item, key, shape)
-}
-
-export function decisionExplain(value: unknown): DecisionsExplainResult {
-  const item = record(value)
-  const askId = schemaText(item, "askId", "DecisionsExplainResult")
-  const reason = schemaText(item, "reason", "DecisionsExplainResult")
-  const explainedAtMs = time(item, "explainedAtMs")
-  return { askId, reason, explainedAtMs }
 }
 
 export function decisionLog(value: unknown): DecisionsListSettledResult {

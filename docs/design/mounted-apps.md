@@ -1,7 +1,7 @@
 # Mountable Nessa Apps
 
 Status: proposal for [#2362](https://github.com/nessalabs/nessa-agent/issues/2362).
-Builds on [application-framework.md](application-framework.md), [ADR 326](../adr/done/326-widgets.md) (widgets), and [ADR 344](../adr/done/344-mcp-apps.md) (MCP Apps).
+Builds on [application-framework.md](application-framework.md), [ADR 326](../adr/done/326-widgets.md) (widgets), and [ADR 344](../adr/done/344-mcp-ui.md) (MCP Apps).
 Checkable rules live in [design/features/desktop/mounted-apps.md](../../design/features/desktop/mounted-apps.md).
 
 ## Problem

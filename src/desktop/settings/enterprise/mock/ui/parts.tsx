@@ -178,27 +178,6 @@ export function Section({
   )
 }
 
-export function TextButton({
-  children,
-  onClick,
-  disabled,
-}: {
-  children: ReactNode
-  onClick: () => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      className="teams-text-button"
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </button>
-  )
-}
-
 export function Confirm({
   title,
   confirm,

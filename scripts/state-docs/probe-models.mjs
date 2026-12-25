@@ -109,7 +109,6 @@ import { probes as decisionAnswerHold } from "./probes/decision-answer-hold.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as sharedReach } from "./probes/shared-reach.mjs"
-import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as evalWorld } from "./probes/eval-world.mjs"
 import { probes as simClock } from "./probes/sim-clock.mjs"
 import { probes as simClockControl } from "./probes/sim-clock-control.mjs"
@@ -322,7 +321,6 @@ const probes = [
   ...orgOfferKeeper,
   ...teammateReach,
   ...sharedReach,
-  ...demoRun,
   ...evalWorld,
   ...simClock,
   ...simClockControl,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { dayLabel, daysOf, lastDayOf, usageWindow } from "./usage-window"
+import { dayLabel, daysOf, usageWindow } from "./usage-window"
 
 const now = Date.UTC(2026, 11, 6, 7, 30)
 
@@ -38,7 +38,6 @@ describe("usage windows", () => {
     ])
     expect(daysOf(usageWindow("month", now))).toHaveLength(31)
     expect(daysOf(usageWindow("lastMonth", now))).toHaveLength(30)
-    expect(lastDayOf(usageWindow("month", now))).toBe("2026-12-31")
     expect(dayLabel("2026-12-01")).toBe("Dec 1")
   })
 })

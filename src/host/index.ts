@@ -181,7 +181,6 @@ export {
   type OutputWindowFile,
 } from "./window"
 export {
-  canHoldSshForwards,
   holdSshForwards,
   onSshForwardChanged,
   openSshHost,

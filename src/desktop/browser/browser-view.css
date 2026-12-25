@@ -183,43 +183,25 @@
   font-size: 0.85rem;
 }
 
-.workspace-browser-permission ul,
-.workspace-browser-history {
+.workspace-browser-permission ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.workspace-browser-permission li,
-.workspace-browser-history li {
+.workspace-browser-permission li {
   display: flex;
   gap: 0.75rem;
   align-items: baseline;
   padding: 0.15rem 0;
 }
 
-.workspace-browser-permission button,
-.workspace-browser-history button {
+.workspace-browser-permission button {
   font: inherit;
   color: inherit;
   background: transparent;
   border: 0;
   padding: 0;
-}
-
-.workspace-browser-history {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  padding: 0.35rem 0.6rem;
-  background: var(--background);
-  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.workspace-browser-history span {
-  opacity: 0.7;
 }
 
 .workspace-browser[hidden] {

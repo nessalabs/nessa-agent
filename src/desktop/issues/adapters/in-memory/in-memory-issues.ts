@@ -50,14 +50,12 @@ export interface InMemoryIssues extends IssuesGateway {
       question?: { readonly body: string; readonly decisionId: string }
     },
   ): Issue
-  elsewhere(): void
   drop(): void
   lag(projectId: string): void
   restore(keep?: (issue: Issue) => boolean): void
   revoke(projectId: string): void
   grant(projectId: string): void
   githubRead(issueId: string): void
-  githubRefuse(code: string | null): void
   hold(): void
   release(): void
   readonly calls: readonly string[]
@@ -102,7 +100,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     return `started-${start?.agent ?? "default"}-${started}`
   }
   const githubHeld = new Map<string, IssuesGetGithubResult>()
-  let githubRefusal: string | null = null
   const sources = new Map<
     string,
     { kind: "nessa" | "github"; repository?: string; version: number }
@@ -390,10 +387,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       return full(stored)
     },
 
-    elsewhere() {
-      seq += 1
-    },
-
     drop: lose,
 
     lag(projectId) {
@@ -674,7 +667,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     readGithub(issue, refresh) {
       calls.push(`readGithub:${refresh}`)
       return answer(() => {
-        if (githubRefusal) throw refused(githubRefusal, "refused")
         const stored = find(issue)
         check(stored.issue.projectId)
         const id = stored.issue.issueId
@@ -694,10 +686,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       const mark = (githubMarks.get(id)?.mark ?? 0) + 1
       githubMarks.set(id, { projectId, mark })
       wake(projectId)
-    },
-
-    githubRefuse(code) {
-      githubRefusal = code
     },
   }
   return gateway

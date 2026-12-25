@@ -360,7 +360,6 @@ function startWindow(
         ? hostAppGateway(environment)
         : undefined,
     stage: environment.stage,
-    permissionGrants,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
     sample,

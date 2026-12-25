@@ -28,12 +28,7 @@ export interface StartLead {
 
 export type LeadPick = { readonly sessionId: string } | { readonly startLead: StartLead }
 
-export {
-  nessaSource,
-  sourceSeen,
-  type SourceSeen,
-  type SourceSync,
-} from "../model/issue-source"
+export { sourceSeen, type SourceSeen, type SourceSync } from "../model/issue-source"
 import type { KnownSource } from "../model/issue-source"
 import type { IssueTextBounds } from "../model/issue-text"
 

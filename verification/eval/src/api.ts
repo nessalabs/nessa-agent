@@ -1,6 +1,5 @@
 import type { WindowClient } from "@nessa/client/internal"
 import type { Page } from "playwright"
-import type { LegacyKind, LegacySuite } from "./layout.ts"
 
 export type Capability =
   | "world.local"
@@ -53,8 +52,6 @@ export type Capability =
   | "enterprise.link"
   | "enterprise.authority"
   | "enterprise.signer"
-  | `legacy.${LegacyKind}`
-  | "legacy.junit"
 
 export type { Area, Phase, Tier } from "./layout.ts"
 
@@ -616,14 +613,6 @@ export type TaggedCase = {
   readonly result: CheckResult
 }
 
-export type LegacyCase = {
-  readonly suite: LegacySuite
-  readonly classname: string
-  readonly title: string
-  readonly seconds: number
-  readonly result: CheckResult
-}
-
 export type RunCase = {
   readonly suite: string
   readonly classname: string
@@ -632,7 +621,7 @@ export type RunCase = {
   readonly result: CheckResult
 }
 
-export type ReceiptCase = TaggedCase | LegacyCase | RunCase
+export type ReceiptCase = TaggedCase | RunCase
 
 export class UndeclaredError extends Error {
   readonly capability: Capability

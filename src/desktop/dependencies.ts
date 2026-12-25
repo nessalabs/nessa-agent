@@ -19,7 +19,6 @@ import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
-import type { PermissionGrants } from "./permissions/model/grant-port"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
@@ -290,7 +289,6 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly terminalResume: TerminalResumeGateway | undefined
   /** Remembered permission rules, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly permissionRules: PermissionRulesGateway | undefined
-  readonly permissionGrants: PermissionGrants | undefined
   /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
   readonly nessaCloud: NessaCloudGateway | undefined
@@ -436,7 +434,6 @@ export function createDesktopDependencies(
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
     mockAgents?: boolean
-    permissionGrants?: PermissionGrants
   } = {},
 ): DesktopDependencies {
   // The real clock and timers; tests pass their own. The clock is a steady
@@ -871,7 +868,6 @@ export function createDesktopDependencies(
     terminalResume: source
       ? terminalResumeGateway({ connected: () => source.connected() })
       : undefined,
-    permissionGrants: options.permissionGrants,
     permissionRules: source
       ? permissionRulesGateway({ connected: () => source.connected(), newId })
       : undefined,

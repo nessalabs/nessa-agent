@@ -1,4 +1,3 @@
-export type { NessaClientConnectOptions } from "../application/options.js"
 export {
   createConversationReadTools,
   type ConversationReadToolDescriptor,

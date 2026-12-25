@@ -2254,10 +2254,6 @@ export interface SshForward {
   readonly detail: string | null
 }
 
-export function canHoldSshForwards(): boolean {
-  return inTauri
-}
-
 export async function holdSshForwards(
   hosts: readonly { gatewayId: string; sshAlias: string; localPort: number }[],
 ): Promise<readonly SshForward[]> {

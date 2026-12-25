@@ -84,14 +84,6 @@ export function wrongStageSentence(stages: StageMismatch | null | undefined): st
   return fill("wrong-stage", stages)
 }
 
-export function documentUnservedSentence(page: string): string {
-  return fill("document-unserved", { page })
-}
-
-export function scriptUnservedSentence(page: string, script: string): string {
-  return fill("script-unserved", { page, script })
-}
-
 /** A host command refused with a reason the page can branch on, not a sentence it parses. */
 export class HostRefusalError extends Error {
   readonly reason: StartupRefusalReason

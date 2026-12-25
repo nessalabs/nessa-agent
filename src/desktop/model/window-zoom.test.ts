@@ -1,12 +1,5 @@
 import { expect, it } from "vitest"
-import {
-  DEFAULT_ZOOM,
-  parseZoom,
-  zoomPercent,
-  zoomSteps,
-  zoomedIn,
-  zoomedOut,
-} from "./window-zoom"
+import { DEFAULT_ZOOM, parseZoom, zoomSteps, zoomedIn, zoomedOut } from "./window-zoom"
 
 it("reads only a known step, as a number or as it is stored", () => {
   expect(parseZoom("1.25")).toBe(1.25)
@@ -27,15 +20,4 @@ it("steps through every size and stops at each end", () => {
 it("holds the default among its steps, in order", () => {
   expect(zoomSteps).toContain(DEFAULT_ZOOM)
   expect([...zoomSteps].sort((a, b) => a - b)).toEqual([...zoomSteps])
-})
-
-it("says the zoom as a whole percentage", () => {
-  expect(zoomSteps.map(zoomPercent)).toEqual([
-    "80%",
-    "90%",
-    "100%",
-    "110%",
-    "125%",
-    "150%",
-  ])
 })

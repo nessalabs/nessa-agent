@@ -83,7 +83,7 @@ Sources:
 | DSCR-004 | `decisions-v2.test.tsx` transcript-toggle |
 | DSCR-005 | `decisions-v2.test.tsx` why-against-recommendation |
 | DSCR-006 | `decision-insights.test.ts` + `decisions-v2.test.tsx` rule-basis-read-live |
-| DSCR-007 | `decision-insights.test.ts` + `decisions-v2.test.tsx` project-filter-search |
+| DSCR-007 | `decisions-v2.test.tsx` project-filter-search |
 | DSCR-008 | `decision-insights.test.ts` inherited-settings; `sample-decision-insights.test.ts` helper-stale-rereads |
 | DSCR-009 | `decisions-v2.test.tsx` overview |
 | DSCR-010 | `decisions-v2.test.tsx` helper-rows |

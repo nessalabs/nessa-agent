@@ -26,7 +26,7 @@ import {
 } from "./capabilities.ts"
 import type { ProcessPort } from "./process.ts"
 import { AGENT_HANDLES } from "./agents.ts"
-import { bridgePresent, CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
+import { CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
 import { nativePackages } from "./native-app.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
@@ -144,31 +144,17 @@ describe("capability registry", () => {
   })
 
   test("E0 capabilities are present with a built gateway; later ones are absent", () => {
-    const present = detect(
-      fakeEnv(
-        {
-          "/repo/verification/eval/legacy/run.mjs": "",
-        },
-        { gateway: true },
-      ),
-    )
+    const present = detect(fakeEnv({}, { gateway: true }))
     const shipped: Capability[] = [
       "world.local",
       "records.read",
       "clock.real",
       "fault.kill",
-      "legacy.stress",
-      "legacy.pair",
-      "legacy.chaos",
-      "legacy.checks",
     ]
     assert.deepEqual(missing(shipped, present), [])
     assert.deepEqual(
-      missing(
-        ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
-        present,
-      ),
-      ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
+      missing(["agent.mock", "world.pair", "clock.warp.monotonic"], present),
+      ["agent.mock", "world.pair", "clock.warp.monotonic"],
     )
   })
 
@@ -589,44 +575,6 @@ describe("capability registry", () => {
     assert.deepEqual(cargoMetadataRun(port(101, "", "no Cargo.toml\n"), "/repo", {}), {
       error: "cargo metadata exited with 101: no Cargo.toml",
     })
-  })
-
-  test("legacy capabilities need the bridge folder to exist and hold a file", () => {
-    const legacy = (files: Files) =>
-      missing(
-        ["legacy.stress", "legacy.pair", "legacy.chaos", "legacy.checks"],
-        detect(fakeEnv(files)),
-      )
-    assert.deepEqual(legacy({ "/repo/verification/eval/legacy/run.ts": "" }), [])
-    assert.equal(
-      bridgePresent(
-        "/repo",
-        () => true,
-        () => [],
-      ),
-      false,
-    )
-    assert.deepEqual(legacy({}), [
-      "legacy.stress",
-      "legacy.pair",
-      "legacy.chaos",
-      "legacy.checks",
-    ])
-  })
-
-  test("legacy.junit is present once the stress JUnit bridge exists", () => {
-    assert.equal(
-      detect(fakeEnv({ "/repo/verification/eval/legacy/stress-junit.mjs": "" }))(
-        "legacy.junit",
-      ),
-      true,
-    )
-    assert.equal(
-      detect(fakeEnv({ "/repo/verification/eval/legacy/bridge.mjs": "" }))(
-        "legacy.junit",
-      ),
-      false,
-    )
   })
 })
 

@@ -224,11 +224,6 @@
   min-height: 0;
 }
 
-.shared-subline .teams-person {
-  width: 18px;
-  height: 18px;
-}
-
 .shared-ended {
   display: flex;
   flex-direction: column;
@@ -260,8 +255,7 @@
   font-size: var(--desktop-text-body);
 }
 
-.shared-project-name .teams-person,
-.shared-project-name .teams-team {
+.shared-project-name .teams-person {
   width: 18px;
   height: 18px;
 }
