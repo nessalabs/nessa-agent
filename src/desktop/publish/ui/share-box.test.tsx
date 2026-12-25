@@ -860,6 +860,29 @@ describe("the Share box", () => {
     )
   })
 
+  it("[PAGEUI-004|test|asked-first] gives the keyboard to the message field in use when an asked box closes", async () => {
+    window_ = shareWindow("app-unused")
+    const composer = (words: string, focused: boolean) => (
+      <div {...(focused ? { "data-pane-focused": "" } : {})}>
+        <div className="desktop-composer">
+          <div data-composer-field tabIndex={0} aria-label={words} />
+        </div>
+      </div>
+    )
+    await window_.show(
+      <>
+        {composer("Other chat", false)}
+        {composer("This chat", true)}
+        <ShareBoxHost />
+      </>,
+    )
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    await press("button", "Close")
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("This chat"),
+    )
+  })
+
   it("[PAGEUI-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
     window_ = shareWindow("app-unused")
     await window_.show(

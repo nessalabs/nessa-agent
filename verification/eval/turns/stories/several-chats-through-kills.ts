@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { openChat, runTurn } from "../../desktop/artifacts.ts"
 import { libraryRows } from "../../desktop/library.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 import { chatRow } from "../../desktop/pages/rows.ts"
 import { end, publish, say, writeFile } from "../../desktop/steps/artifacts.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
@@ -46,7 +47,7 @@ async function show(page: Page, chat: string): Promise<void> {
 async function sendInWindow(page: Page, sent: Sent): Promise<void> {
   await show(page, sent.chat)
   const dock = page.locator(".workspace-conversation .workspace-dock")
-  await dock.locator("textarea").fill(promptOf(sent), { timeout: STEP_MS })
+  await dock.locator("[data-composer-field]").fill(promptOf(sent), { timeout: STEP_MS })
   await dock
     .getByRole("button", { name: "Send", exact: true })
     .click({ timeout: STEP_MS })
@@ -190,7 +191,9 @@ export default story(
         )
         assert.equal(await page.locator("[data-unsent]").count(), 0)
         assert.equal(
-          await shown.locator(".workspace-dock textarea").first().inputValue(),
+          await messageText(
+            shown.locator(".workspace-dock [data-composer-field]").first(),
+          ),
           "",
         )
       }
