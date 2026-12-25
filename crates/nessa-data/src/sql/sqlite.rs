@@ -230,7 +230,7 @@ impl Engine for SqliteEngine {
     }
 
     fn reader(&self) -> Arc<dyn Engine> {
-        Arc::new(SqliteReader::at(&self.path, self.version, self.key.clone()))
+        Arc::new(SqliteReader::at(&self.path, self.version))
     }
 }
 
