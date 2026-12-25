@@ -309,6 +309,9 @@ pub(super) struct Metadata {
     pub(super) local_cancellation: Option<InvocationCancellation>,
     pub(super) local_outcome: Option<Outcome>,
     pub(super) cancellation: Option<InvocationCancellation>,
+    /// The stop of this turn alone that was accepted; absent when none was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) stop_asked: Option<InvocationCancellation>,
     pub(super) result: Option<Result<Outcome, SavedError>>,
 }
 #[derive(Serialize, Deserialize)]
@@ -640,6 +643,7 @@ impl From<&InvocationRecord> for Metadata {
             local_cancellation: value.local_cancellation.as_ref().map(Into::into),
             local_outcome: value.local_outcome.map(Into::into),
             cancellation: value.cancellation.as_ref().map(Into::into),
+            stop_asked: value.stop_asked.as_ref().map(Into::into),
             result: value
                 .result
                 .clone()
@@ -918,6 +922,10 @@ impl Metadata {
             local_outcome: self.local_outcome.map(Into::into),
             cancellation: self
                 .cancellation
+                .map(InvocationCancellation::decode)
+                .transpose()?,
+            stop_asked: self
+                .stop_asked
                 .map(InvocationCancellation::decode)
                 .transpose()?,
             result: self.result.map(decode_result).transpose()?,

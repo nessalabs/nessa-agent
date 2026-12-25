@@ -288,7 +288,8 @@ pub fn project_events(
                     }
                 }
                 SessionChange::Opened { .. } => projected.status = Some("opened"),
-                SessionChange::StopDecision { execution_id, .. } => {
+                SessionChange::StopDecision { execution_id, .. }
+                | SessionChange::StopAsked { execution_id, .. } => {
                     projected.execution_id = Some(execution_id.as_str().to_owned());
                     projected.status = Some("stop_requested");
                 }

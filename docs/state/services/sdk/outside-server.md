@@ -91,9 +91,9 @@ stateDiagram-v2
 | a turn waits for a review | the server is told to stop | the turn is cut, its caller gets the ending, and the session still owes it |
 | an agent program cannot be ended | the server is told to stop | the server names the session, shuts the records down and ends with an error |
 
-A session that still owes a turn does not run it by itself after the restart: the
-agent API has no call for that yet (`recovery()` in the
-[agent API plan](../../../../design/features/agents/agent-api.md)).
+A session that still owes a turn does not run it by itself after the restart. The server
+does not call `recovery()` of the
+[agent API](../../../../design/features/agents/agent-api.md) yet; that is OUTSIDE-008.
 
 ## Bounded rule model
 

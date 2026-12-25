@@ -415,6 +415,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }],

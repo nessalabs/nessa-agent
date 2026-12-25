@@ -48,7 +48,9 @@ mod coordination;
 mod initialization;
 pub(crate) mod lifecycle;
 mod live_events;
+mod message;
 mod reading;
+mod recovery;
 mod resumption;
 mod scheduling;
 mod stopping;
@@ -63,6 +65,7 @@ pub use closing::{AgentCloseReport, Close};
 pub use initialization::AgentInitializationError;
 pub(crate) use lifecycle::Stopped;
 pub(crate) use live_events::{Fed, TurnFeed};
+pub(crate) use message::Followed;
 pub(crate) use nessa_agent_ports::agent_execution::agents::saved_turns::MessageRecord;
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::agents::DiagnosticTreeLimits;
@@ -75,12 +78,14 @@ pub use nessa_agent_ports::agent_execution::agents::{
 };
 use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
 pub use reading::{Phase, Stage};
+pub(crate) use recovery::{NextRun, RecoveryFailure};
 pub use resumption::{Declined, OwedTurn, Resumed};
 pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
 };
 pub(crate) use stopping::StopFailure;
+pub use stopping::StoppedTurn;
 pub(crate) use submissions::Settlement;
 
 mod models;

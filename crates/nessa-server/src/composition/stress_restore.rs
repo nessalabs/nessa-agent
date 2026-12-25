@@ -317,6 +317,7 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
         result: Some(Ok(ExecutionOutcome::Completed)),
     };

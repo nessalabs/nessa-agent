@@ -321,6 +321,7 @@ fn turn_record(
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
         cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),

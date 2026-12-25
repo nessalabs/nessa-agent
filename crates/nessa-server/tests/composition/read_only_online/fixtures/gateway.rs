@@ -1113,6 +1113,7 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         result: None,
     }))

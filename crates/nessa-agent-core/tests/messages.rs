@@ -1,5 +1,5 @@
 use nessa_agent_core::fate::{
-    Applied, Cause, Contradiction, Fault, Faults, Outcome, Owing, Sent, Step,
+    Applied, Cause, Contradiction, Fault, Faults, Outcome, Owing, Sent, Stands, Step,
 };
 use nessa_agent_core::messages::Messages;
 
@@ -513,4 +513,40 @@ fn spec_embed_019_a_message_an_earlier_try_gave_was_not_left_unsent() {
     messages.resume(&"a", true).unwrap();
     run(&mut messages, "a", &[Step::Ended(Cause::Restart)]);
     assert!(!left_unsent(&messages, "a"));
+}
+
+#[test]
+fn spec_embed_033_what_waited_behind_a_limit_when_the_process_died_is_held() {
+    let limited = session(&[
+        ("limited", Sent::Queued, &ran_into(LIMIT)),
+        ("behind", Sent::Queued, &[]),
+    ]);
+    let left = limited.owed(|_| false);
+    let left: Vec<_> = left.iter().map(|owed| (*owed.id, owed.owing)).collect();
+    assert_eq!(left, [("behind", Owing::Finish)]);
+    assert_eq!(limited.owed(|id| *id == "behind"), []);
+
+    let mut held = limited;
+    run(&mut held, "behind", &BEHIND);
+    assert_eq!(owed(&held, &[]), [""; 0]);
+    let alone = held.fate(&"behind").unwrap().stands(false);
+    assert!(matches!(alone, Stands::Owed(Owing::Resume { .. })));
+}
+
+#[test]
+fn spec_embed_033_a_start_that_failed_gets_its_ending() {
+    for (fault, owing) in [
+        (REFUSED, Owing::Finish),
+        (
+            RETRYABLE,
+            Owing::Resume {
+                behind_a_failure: false,
+            },
+        ),
+    ] {
+        let failed = session(&[("sent", Sent::Queued, &[failed(&[fault])])]);
+        let fate = failed.fate(&"sent").unwrap();
+        assert_eq!(fate.stands(false), Stands::Owed(owing));
+        assert_eq!(fate.stands(true), Stands::Held);
+    }
 }

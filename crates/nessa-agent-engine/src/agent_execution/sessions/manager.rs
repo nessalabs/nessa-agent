@@ -1488,6 +1488,7 @@ impl SessionManager {
                 scheduling,
                 provider_report: None,
                 local_cancellation: None,
+                stop_asked: None,
                 local_outcome: None,
                 cancellation: None,
                 result: None,
@@ -2154,6 +2155,30 @@ impl SessionManager {
         event: InvocationSchedulingEvent,
     ) -> Result<(), StorageError> {
         self.record_scheduling_with_queue(index, event, None).await
+    }
+    /// Save that `run` is stopped by `stop` while it has not ended. The first one stays.
+    /// `false` when it has ended in another way.
+    pub(crate) async fn record_stop_asked(
+        &self,
+        run: &ExecutionId,
+        stop: InvocationCancellationEvent,
+    ) -> Result<bool, StorageError> {
+        let mut evidence = self.evidence.lock().await;
+        let Some((_, record)) = evidence.invocation(run) else {
+            return Ok(false);
+        };
+        let ended = record.ending().map(|ending| ending.cause);
+        if ended.is_some_and(|cause| cause != SchedulingCause::TurnStopped) {
+            return Ok(false);
+        }
+        if ended.is_none() && record.stop_asked.is_none() {
+            evidence.record(vec![SessionChange::StopAsked {
+                execution_id: run.clone(),
+                event: stop,
+            }])?;
+        }
+        self.save_observed(&mut evidence).await?;
+        Ok(true)
     }
     /// Retire earlier SDK proof and join this owner's retained write before
     /// the replacement attachment can produce external effects.

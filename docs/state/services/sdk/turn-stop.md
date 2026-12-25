@@ -19,7 +19,7 @@ model:
   config: tla/services/sdk/TurnStop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T21:22:40.290Z
+  date: 2026-12-24T21:52:42.037Z
   config: tla/services/sdk/TurnStop.cfg
   modelDigest: 2c474701514cc6be59ac6a507fc266b88408a61f6b68bf6759c96842b9ea1238
   states: 1632
@@ -83,7 +83,7 @@ depends on what came first.
 | the turn waits | a stop, while the queue selects it | one of the two wins; the stop then finds it as selected |
 | the turn is selected | a stop, before it reaches the agent | the agent never gets it, and hooks that did not run yet do not |
 | the agent gets the turn | a stop | the agent is asked, or the call says it cannot stop one turn |
-| the turn is just ending | a stop | the call says that it has ended |
+| the turn is just ending | a stop | the call waits for that. It says that the turn has ended, or, when the turn would go on, declines it. An agent that refuses the stop just before its turn ends makes the call say so |
 | a stop was asked | the turn finishes first | it ends as it finished |
 | a close cuts the turn | a stop | the call says that the agent is closing, and a close for a restart leaves the turn owed |
 | a stop reached the turn | a close, or the agent dies | the turn is recorded as stopped, and is not owed |
@@ -95,7 +95,7 @@ depends on what came first.
 | two stops ask the agent | a close, and then the agent answers the second one first | the turn names the stop that came first |
 | a stop reached the turn | saving the turn panics | the turn is recorded as stopped by that person, and is not owed |
 | a stop, between the last look at it and the handoff | the handoff refuses the turn | the turn ends as cancelled, and what waits behind it goes on |
-| another message is being saved | a stop of a turn that is selected or runs | the stop does not wait for the save. A stop of a turn that has ended can |
+| another message is being saved | a stop of a turn that is selected or runs | the agent is told at once. The answer waits, because the stop is saved after that message |
 
 A stopped turn ends as cancelled, also one that only waited, and its record names who
 stopped it. The turns behind it go on.
@@ -120,12 +120,11 @@ The controls in `scripts/state-docs/probes/turn-stop.mjs` break each rule.
 
 ## What the model leaves out
 
-A stop that finds the turn selected or running is saved with how the turn ends. If the
-process crashes or the store refuses before that, the turn can still be owed. A stop of a
-turn that waits is saved before it answers. A waiting turn that a close for a restart took
-out is over for this agent, so its stop says "ended"; its result says that it is owed.
+Every stop is saved before it answers ok. When the store refuses it, the call says
+`Unrecorded`: the turn ends, and after a crash it can be owed. What a stop does to a turn
+that was cut and can go on, and what a crash leaves, is in
+[One message through every run](turn-goes-on.md).
 
 Whether an agent that was asked obeys, and when. Other turns are not in the model; tests
 cover them. The model does not tell who stopped the turn when several people did, and
 a panic is the same step as an agent that dies; tests cover both. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).
-A turn that a restart continued under another id is not found by its first id yet.

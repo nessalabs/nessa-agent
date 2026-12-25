@@ -61,6 +61,18 @@ pub(super) fn canonical_successors(history: &[InvocationRecord]) -> Vec<Option<u
         .collect()
 }
 
+/// The id that the message of the turn `id` was sent under: what the first of its
+/// turns has. `id` itself when `history` has no turn that `id` resumes.
+pub fn message_id<'a>(history: &'a [InvocationRecord], id: &'a ExecutionId) -> &'a ExecutionId {
+    let mut first = id;
+    for record in history.iter().rev() {
+        if &record.request.execution_id == first {
+            first = record.resumed_from.as_ref().unwrap_or(first);
+        }
+    }
+    first
+}
+
 fn positions(history: &[InvocationRecord]) -> HashMap<&ExecutionId, usize> {
     history
         .iter()

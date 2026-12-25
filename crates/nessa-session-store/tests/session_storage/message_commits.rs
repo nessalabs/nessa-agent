@@ -98,6 +98,7 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: complete.then_some(ExecutionOutcome::Completed),
         cancellation: None,
         result: complete.then_some(Ok(ExecutionOutcome::Completed)),

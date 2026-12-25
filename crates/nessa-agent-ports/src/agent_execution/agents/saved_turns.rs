@@ -19,7 +19,7 @@ use crate::agent_execution::{
     sessions::{InvocationRecord, InvocationSchedulingEvent, SessionSnapshot},
 };
 use nessa_agent_core::{
-    fate::{Applied, Cause, Contradiction, Fate, Outcome, Owing, Sent, Step},
+    fate::{Applied, Cause, Contradiction, Fate, Outcome, Owing, Sent, Stands, Step},
     messages::Messages,
 };
 use nessa_agent_domain::agent_execution::executions::{
@@ -176,8 +176,9 @@ fn steps(
         )
 }
 
-/// The stop saved for `record` before its ending, and who asked for it: of a
-/// running turn, or of one still waiting in the queue.
+/// The stop saved for `record` before its ending, and who asked for it: the one that
+/// ended a running turn, the one of a turn still waiting in the queue, or one of this
+/// turn alone that was accepted while it had not ended.
 pub fn captured_stop(
     record: &InvocationRecord,
 ) -> Option<(SchedulingCause, Option<&ActionContext>)> {
@@ -190,7 +191,12 @@ pub fn captured_stop(
         .as_ref()
         .filter(|_| record.ending().is_none())
         .map(|decision| (decision.event().cause, decision.event().actor.as_ref()));
-    running.or(waiting)
+    let asked = record
+        .stop_asked
+        .as_ref()
+        .filter(|_| record.ending().is_none())
+        .map(|stop| (stop.cause, stop.actor.as_ref()));
+    running.or(waiting).or(asked)
 }
 
 fn declined(record: &InvocationRecord) -> bool {
@@ -246,7 +252,7 @@ pub fn owed(snapshot: &SessionSnapshot, live: impl Fn(&ExecutionId) -> bool) -> 
 
 /// The owed turns of `snapshot` when no process holds one, and the newest turns
 /// of the messages that were left unsent for good.
-pub(super) fn left(snapshot: &SessionSnapshot) -> (Vec<Owed>, Vec<usize>) {
+pub fn left(snapshot: &SessionSnapshot) -> (Vec<Owed>, Vec<usize>) {
     let mut read = read(&snapshot.invocations, &queued(snapshot));
     let owed = read.owed(|_| false);
     for turn in &owed {
@@ -276,9 +282,15 @@ pub struct MessageRecord {
     pub ending: Option<SchedulingCause>,
 }
 
-/// What became of the message whose turn is `id`, from that message's own turns
-/// alone. `None` when `snapshot` has no such turn. Linear in the history.
-pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<MessageRecord> {
+/// One message, folded over every turn of it.
+struct Folded {
+    newest: usize,
+    ran: bool,
+    /// `None` when the steps contradict each other.
+    fate: Option<Fate>,
+}
+
+fn folded(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Folded> {
     let history = &snapshot.invocations;
     let place = history
         .iter()
@@ -315,22 +327,41 @@ pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Me
         known = known.and_then(|()| messages.resume(&first, true));
         index = next;
     }
-    let fate = messages.fate(&first)?;
-    let ending = history[index].ending().map(|event| event.cause);
-    Some(match known {
-        Ok(()) => MessageRecord {
-            applied: fate.applied(),
-            owed: fate.owing(false, false).is_some(),
-            ran,
-            ending,
-        },
-        Err(_contradiction) => MessageRecord {
-            applied: Applied::Unknown,
-            owed: false,
-            ran,
-            ending,
-        },
+    Some(Folded {
+        newest: index,
+        ran,
+        fate: known.ok().and_then(|()| messages.fate(&first).copied()),
     })
+}
+
+/// What became of the message whose turn is `id`, from that message's own turns
+/// alone. `None` when `snapshot` has no such turn. Linear in the history.
+pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<MessageRecord> {
+    let folded = folded(snapshot, id)?;
+    let ending = snapshot.invocations[folded.newest].ending();
+    Some(MessageRecord {
+        applied: folded.fate.map_or(Applied::Unknown, |fate| fate.applied()),
+        owed: folded
+            .fate
+            .is_some_and(|fate| fate.owing(false, false).is_some()),
+        ran: folded.ran,
+        ending: ending.map(|event| event.cause),
+    })
+}
+
+/// Where the message that `id` names is, by its own turns alone: the place of its
+/// newest turn, and what the saved steps say of it. `id` can be that of any turn of
+/// it. A message whose steps contradict each other is over. `live` is whether this
+/// process holds a turn. Linear in the history.
+pub fn stands(
+    snapshot: &SessionSnapshot,
+    id: &ExecutionId,
+    live: impl Fn(&ExecutionId) -> bool,
+) -> Option<(usize, Stands)> {
+    let Folded { newest, fate, .. } = folded(snapshot, id)?;
+    let held = live(&snapshot.invocations[newest].request.execution_id);
+    let over = if held { Stands::Held } else { Stands::Over };
+    Some((newest, fate.map_or(over, |fate| fate.stands(held))))
 }
 
 struct Read {
@@ -491,6 +522,7 @@ mod tests {
             ],
             cancellation: None,
             local_cancellation: None,
+            stop_asked: None,
             provider_report: None,
             result: None,
             local_outcome: None,

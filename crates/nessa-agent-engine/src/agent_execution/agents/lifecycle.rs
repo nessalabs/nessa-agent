@@ -105,13 +105,21 @@ struct OwnedWork {
     work_generation: WorkGeneration,
     phase: WorkPhase,
     /// The message this is the work of. A control is of none.
-    message: Option<ExecutionId>,
+    message: Option<Named>,
+    /// The run that a stop finds.
     execution: Option<ExecutionId>,
     /// Its outcome is known.
     retired: bool,
     asks: StopAsks,
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
+}
+/// A message under the id it was sent with, and its run that this agent holds. They
+/// differ when the message goes on after a restart.
+#[derive(Clone)]
+pub(super) struct Named {
+    pub(super) message: ExecutionId,
+    pub(super) run: ExecutionId,
 }
 /// Who asked the agent program to stop one turn. An ask counts from the moment it is
 /// made, until the program refuses it: an answer that got lost may have stopped the turn.
@@ -136,6 +144,13 @@ impl StopAsks {
     }
 }
 impl OwnedWork {
+    /// Whether a stop of `id`, a message or a run of it, finds this work.
+    fn answers_to(&self, id: &ExecutionId) -> bool {
+        self.execution.as_ref().is_some_and(|run| {
+            let message = self.message.as_ref().map(|named| &named.message);
+            run == id || message == Some(id)
+        })
+    }
     fn stage(&self) -> Stage {
         let stopped = self.cancellation.borrow().is_some();
         match self.phase {
@@ -169,7 +184,7 @@ pub(super) enum Published {
     Permission(PermissionId),
     Question(QuestionId),
 }
-fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
+pub(super) fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
     InvocationCancellationEvent {
         cause: SchedulingCause::TurnStopped,
         actor,
@@ -179,8 +194,11 @@ fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
 pub(super) enum TurnStop {
     /// No turn here has that id: it waits, its outcome is known, or it has ended.
     Absent,
-    /// It is never given to the agent program, and ends as stopped.
-    Stopped,
+    /// It is never given to the agent program, and `run` ends by `stop`.
+    Stopped {
+        run: ExecutionId,
+        stop: InvocationCancellationEvent,
+    },
     /// It ends with the agent, for the reason that was there first.
     Closing,
     /// The agent program has it and cannot stop one turn.
@@ -188,6 +206,7 @@ pub(super) enum TurnStop {
     /// The agent program has it, and is to be asked. The answer goes to
     /// [`SessionLifecycle::turn_stop_answered`].
     Ask {
+        run: ExecutionId,
         session: ProviderSession,
         permit: WorkPermit,
         turn: u64,
@@ -425,11 +444,11 @@ impl WorkPermit {
     fn generations(&self) -> (WorkGeneration, ProviderGeneration) {
         *self.binding.lock().expect("work binding")
     }
-    /// The message `id` is taken, and this is its work until it has ended.
-    pub(super) fn takes(&self, id: ExecutionId) {
+    /// This is the work of a message until its run has ended.
+    pub(super) fn takes(&self, named: Named) {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
-        work.message = Some(id);
+        work.message = Some(named);
     }
     pub(super) fn activate(&self) -> Result<(), AgentError> {
         self.owner.activate_waiting(self, None)
@@ -743,7 +762,7 @@ impl SessionLifecycle {
         let mut unfinished: Vec<_> = state
             .work
             .iter()
-            .filter_map(|(id, work)| Some((*id, (work.message.clone()?, work.stage()))))
+            .filter_map(|(id, work)| Some((*id, (work.message.clone()?.message, work.stage()))))
             .collect();
         unfinished.sort_unstable_by_key(|(id, _)| *id);
         Reading {
@@ -1639,6 +1658,20 @@ impl SessionLifecycle {
         });
         Ok(work_generation)
     }
+    /// Whether `run` was selected and its outcome is not known.
+    pub(super) fn runs(&self, run: &ExecutionId) -> bool {
+        let state = self.state.lock().expect("session lifecycle");
+        let mut work = state.work.values();
+        work.any(|work| work.execution.as_ref() == Some(run))
+    }
+    /// The message whose run `run` this agent holds, and `run` itself when it holds
+    /// no such run.
+    pub(super) fn message_of(&self, run: &ExecutionId) -> ExecutionId {
+        let state = self.state.lock().expect("session lifecycle");
+        let mut held = state.work.values().filter_map(|work| work.message.as_ref());
+        let named = held.find(|named| &named.run == run);
+        named.map_or(run, |named| &named.message).clone()
+    }
     /// Stop the turn `id`, or say what has it. One look decides, under the lock that
     /// native_handoff, a close and the ending of the turn take too. Linear in the
     /// turns that wait or run. `actor` is recorded with the stop.
@@ -1656,20 +1689,24 @@ impl SessionLifecycle {
             }
             _ => None,
         };
-        let known = |(_, work): &(&u64, &mut OwnedWork)| work.execution.as_ref() == Some(id);
+        let known = |(_, work): &(&u64, &mut OwnedWork)| work.answers_to(id);
         let Some((key, work)) = state.work.iter_mut().find(known) else {
             return TurnStop::Absent;
         };
+        let run = work.execution.clone().expect("the run that was found");
         if let Some(first) = work.cancellation.borrow().as_ref() {
             return match first.cause {
-                SchedulingCause::TurnStopped => TurnStop::Stopped,
+                SchedulingCause::TurnStopped => TurnStop::Stopped {
+                    run,
+                    stop: first.clone(),
+                },
                 _ => TurnStop::Closing,
             };
         }
         if !matches!(work.phase, WorkPhase::Executing) {
             let stop = turn_stopped(actor.cloned());
-            work.cancellation.send_replace(Some(stop));
-            return TurnStop::Stopped;
+            work.cancellation.send_replace(Some(stop.clone()));
+            return TurnStop::Stopped { run, stop };
         }
         let Some(session) = session else {
             return TurnStop::Closing;
@@ -1686,18 +1723,26 @@ impl SessionLifecycle {
             work.asks.unanswered.push((permit.id, actor.clone()));
         }
         TurnStop::Ask {
+            run,
             session,
             permit,
             turn,
         }
     }
     /// The agent program answered the stop that `ask` carried, or its answer got lost.
-    /// A refused one leaves nothing behind.
-    pub(super) fn turn_stop_answered(&self, turn: u64, ask: &WorkPermit, refused: bool) {
+    /// A refused one leaves nothing behind. Answers the stop that came first of those
+    /// that stand, or `None` when there is none or the turn is gone.
+    pub(super) fn turn_stop_answered(
+        &self,
+        turn: u64,
+        ask: &WorkPermit,
+        refused: bool,
+    ) -> Option<InvocationCancellationEvent> {
         let mut state = self.state.lock().expect("session lifecycle");
-        if let Some(work) = state.work.get_mut(&turn) {
-            work.asks.answered(ask.id, refused);
-        }
+        let work = state.work.get_mut(&turn)?;
+        work.asks.answered(ask.id, refused);
+        let first = work.asks.first()?.clone();
+        Some(turn_stopped(Some(first)))
     }
     pub(super) fn finish_execution(&self, work_generation: WorkGeneration) {
         let mut state = self.state.lock().expect("session lifecycle");

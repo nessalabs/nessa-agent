@@ -34,8 +34,12 @@ pub(super) enum Fault {
     Busy,
     /// Nothing says what became of it.
     Unresolved,
-    /// The host's own check, asked after the save, refused it or could not answer.
-    HostCheck,
+    /// The host's own check, asked after the save, refused it.
+    HostRefused,
+    /// The host's own check, asked after the save, could not answer.
+    HostUnavailable,
+    /// The agent program was asked to take it in, and nothing says whether it did.
+    Unanswered,
     /// The review is not waiting any more.
     StaleReview,
     Input(InputRefusal),
@@ -62,7 +66,9 @@ impl fmt::Display for Fault {
             Self::IdTaken => f.write_str("the id was used for another message"),
             Self::Busy => f.write_str("the agent is busy"),
             Self::Unresolved => f.write_str("nothing says what became of it"),
-            Self::HostCheck => f.write_str("the host's own check did not let it through"),
+            Self::HostRefused => f.write_str("the host's own check refused it"),
+            Self::HostUnavailable => f.write_str("the host's own check could not answer"),
+            Self::Unanswered => f.write_str("nothing says whether the agent took it in"),
             Self::StaleReview => f.write_str("the review is not waiting any more"),
             Self::Input(why) => why.fmt(f),
             Self::Start(why) => why.fmt(f),
@@ -227,11 +233,13 @@ impl Read {
             AgentError::Scheduling(SchedulingError::InvalidCapacity) => Fault::Start(
                 StartFault::Settings(SchedulingError::InvalidCapacity.to_string()),
             ),
-            AgentError::SubmissionUnresolved | AgentError::SteeringUnconfirmed => Fault::Unresolved,
+            AgentError::SubmissionUnresolved => Fault::Unresolved,
+            AgentError::SteeringUnconfirmed => Fault::Unanswered,
             AgentError::Storage(error) => Fault::Store(error.clone()),
             AgentError::Unsupported(what) => Fault::Start(StartFault::Unsupported(what.clone())),
             AgentError::InvalidInput(why) => Fault::Input(InputRefusal::Invalid(why.clone())),
-            AgentError::RefusedAfterSave | AgentError::AfterSaveUnavailable => Fault::HostCheck,
+            AgentError::RefusedAfterSave => Fault::HostRefused,
+            AgentError::AfterSaveUnavailable => Fault::HostUnavailable,
             AgentError::UnknownApp(why) => Fault::Input(InputRefusal::UnknownApp(*why)),
             AgentError::UserImage(why) => Fault::Input(InputRefusal::ImageBytes(*why)),
             AgentError::UserFile(why) => Fault::Input(InputRefusal::File(*why)),
@@ -329,7 +337,9 @@ pub(super) fn start_fault(first: Fault) -> StartFault {
         | Fault::IdTaken
         | Fault::Busy
         | Fault::Unresolved
-        | Fault::HostCheck
+        | Fault::HostRefused
+        | Fault::HostUnavailable
+        | Fault::Unanswered
         | Fault::StaleReview
         | Fault::OutputLimit
         | Fault::HookBefore(_)

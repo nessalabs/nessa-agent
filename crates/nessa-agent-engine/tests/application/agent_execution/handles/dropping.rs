@@ -235,3 +235,25 @@ async fn spec_embed_031_an_open_can_be_dropped_at_every_step() {
         }
     }
 }
+
+#[tokio::test]
+async fn spec_embed_008_an_agent_ends_when_its_review_cannot_be_declined() {
+    for fault in ["audit once", "audit", "storage"] {
+        println!("{fault}");
+        let host = Host::new();
+        let program = Asking::new();
+        let agent = host.start(program.clone()).await;
+        let mut turn = agent.send("permission").await.unwrap();
+        permission(&mut turn).await;
+        match fault {
+            "audit once" => host.audit.refuse_once.store(true, Ordering::SeqCst),
+            "audit" => host.audit.refusing.store(true, Ordering::SeqCst),
+            _ => host.storage.refusing.store(true, Ordering::SeqCst),
+        }
+        drop(agent);
+        within(program.releasing()).await;
+        host.audit.refusing.store(false, Ordering::SeqCst);
+        host.storage.refusing.store(false, Ordering::SeqCst);
+        open_again(&host, Asking::new()).await;
+    }
+}

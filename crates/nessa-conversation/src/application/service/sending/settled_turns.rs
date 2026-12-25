@@ -342,6 +342,7 @@ mod tests {
             cancellation: None,
             provider_report: given.then_some(report),
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: Some(cancelled()),
         };
