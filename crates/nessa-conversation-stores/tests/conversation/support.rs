@@ -2581,8 +2581,10 @@ pub fn fixture_with_policy(
     let summaries = Arc::new(MemorySummaries::default());
     let repository = Arc::new(MemoryRepository::default());
     let (service, provider, _, _) = assemble_with(
-        |provider| mode_agents(provider, Arc::new(AcceptingAudit)),
-        access_policy,
+        Chosen {
+            agents: |provider| mode_agents(provider, Arc::new(AcceptingAudit)),
+            access_policy,
+        },
         ConversationLimits::default(),
         crate::infrastructure::in_process_environment().into(),
         Arc::new(MemoryListing {
@@ -2610,8 +2612,10 @@ fn assemble(
     Arc<InMemoryStorage>,
 ) {
     assemble_with(
-        |provider| only(Arc::new(Provider::new(provider))),
-        crate::conversation_test_support::access_policy(),
+        Chosen {
+            agents: |provider| only(Arc::new(Provider::new(provider))),
+            access_policy: crate::conversation_test_support::access_policy(),
+        },
         limits,
         environment,
         listing,
@@ -2621,9 +2625,13 @@ fn assemble(
     )
 }
 
-fn assemble_with(
+struct Chosen {
     agents: fn(Arc<ProviderFactory>) -> ConversationAgents,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+}
+
+fn assemble_with(
+    chosen: Chosen,
     limits: ConversationLimits,
     environment: crate::application::Environments,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2640,8 +2648,8 @@ fn assemble_with(
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy,
-            agents: agents(provider.clone()),
+            access_policy: chosen.access_policy,
+            agents: (chosen.agents)(provider.clone()),
             storage: storage.clone(),
             metadata: repository.clone(),
             mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
