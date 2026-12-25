@@ -18,6 +18,7 @@ use nessa_types::app_identity::ExtensionAppId;
 use nessa_workflows::application::{
     ScriptWork, Scripts, StepProblem, StepWork, WorkflowParts, Workflows,
 };
+use nessa_workflows::domain::workflow::StepId;
 use nessa_workflows_keel::{in_background, KeelEngine, SqlWorkflows, WorkflowDatabase};
 use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
@@ -522,10 +523,13 @@ async fn spec_workflow_023_told_what_is_wrong() {
     round["links"][2]["to"] = "write".into();
     let mut unknown = form();
     unknown["steps"][1]["kind"] = "robot".into();
+    let mut hyphen = form();
+    hyphen["steps"][1]["stepId"] = "check-amount".into();
     let half = json!({ "workflowId": "refunds", "workflow": form() });
     let asks = |workflow: Value| json!({ "workflow": workflow });
     for (at, (asked, code, why)) in [
         (asks(round), "workflow_invalid", "circle"),
+        (asks(hyphen), "workflow_invalid", "check-amount"),
         (asks(unknown), "invalid_request", "robot"),
         (half, "invalid_request", "ifRevision"),
     ]
@@ -539,6 +543,29 @@ async fn spec_workflow_023_told_what_is_wrong() {
     }
     let listed = lab.call("workflows.list", json!({})).await;
     assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn spec_workflow_023_the_tool_asks_for_the_ids_that_are_taken() {
+    let tools = WorkflowTools::new().tools();
+    let save = tools.iter().find(|tool| tool["name"] == "save_workflow");
+    let steps = &save.unwrap()["inputSchema"]["properties"]["workflow"]["properties"]["steps"];
+    let pattern = &steps["items"]["properties"]["stepId"]["pattern"];
+    let pattern = regex::Regex::new(pattern.as_str().unwrap()).unwrap();
+    let (longest, longer) = ("x".repeat(40), "x".repeat(41));
+    for id in [
+        "a",
+        "_1",
+        "find_order",
+        "a-b",
+        "1st",
+        "",
+        "é",
+        &longest,
+        &longer,
+    ] {
+        assert_eq!(pattern.is_match(id), StepId::new(id).is_some(), "{id}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -125,10 +125,22 @@ function stage() {
     retryRun: () => told("retry").then(() => ({})),
   }
   let chat: { status: string; text?: string; asks?: boolean } = { status: "running" }
+  let answers = true
+  const chats = new Set<string>()
+  const gone = new Set<string>()
   const sent: { readonly sessionId: string; readonly turnId: string; text: string }[] = []
   const sessions = {
-    create: async ({ projectId }: { readonly projectId: string }) => {
-      await told(`chat in ${projectId}`)
+    list: async () => ({
+      items: [...chats].map((sessionId) => ({
+        sessionId,
+        running: chat.status === "running",
+        preview: chat.text ?? null,
+      })),
+    }),
+    create: async (made: { readonly projectId: string; readonly sessionId: string }) => {
+      await told(`chat in ${made.projectId}`)
+      if (gone.has(made.sessionId)) throw new Refused("session_deleted")
+      chats.add(made.sessionId)
       return {}
     },
     send: async (message: (typeof sent)[number]) => {
@@ -136,15 +148,12 @@ function stage() {
       lost("send")
       return {}
     },
-    get: async () => {
+    get: async ({ sessionId }: { readonly sessionId: string }) => {
       await told("look at the chat")
-      const { status, text, asks } = chat
-      const parts = text === undefined ? [] : [{ kind: "text", text }]
-      return {
-        messages: [{ status, parts }],
-        permissions: asks ? [1] : [],
-        questions: [],
-      }
+      if (gone.has(sessionId)) throw new Refused("session_deleted")
+      const turnId = answers ? sent.at(-1)?.turnId : "before"
+      const messages = [{ turnId, status: chat.status }]
+      return { messages, permissions: chat.asks ? [1] : [], questions: [] }
     },
   }
   let ids = 0
@@ -168,8 +177,16 @@ function stage() {
   return {
     desk: openDesk(parts),
     sent,
+    again: () => openDesk(parts),
     says: (now: typeof chat) => {
       chat = now
+    },
+    showsIt: (now: boolean) => {
+      answers = now
+    },
+    deleteChats: () => {
+      for (const id of chats) gone.add(id)
+      chats.clear()
     },
     kept,
     saves,
@@ -601,18 +618,79 @@ describe("the desk", () => {
     expect(lab.sent).toHaveLength(2)
   })
 
+  it("[WORKFLOW-026|test|found-again] finds the agent that writes from another window", async () => {
+    await lab.desk.ask("One")
+    const other = lab.again()
+    await other.load()
+    await settle()
+    expect(other.state().writing).toMatchObject({
+      standing: "writing",
+      sessionId: lab.sent[0]?.sessionId,
+    })
+    expect(await other.ask("Two")).toBe(false)
+    expect(lab.sent).toHaveLength(1)
+    lab.says({ status: "completed", text: "Done." })
+    const later = lab.again()
+    await later.load()
+    await settle()
+    expect(later.state().writing).toMatchObject({ standing: "done", said: "Done." })
+  })
+
+  it("[WORKFLOW-026|test|asked-and-shown] asks for the workflow that was open when it was pressed", async () => {
+    const release = lab.hold()
+    lab.desk.edit(withAgent(form()))
+    const asked = lab.desk.ask("For this one")
+    const other = lab.desk.create("Other")
+    release()
+    await other
+    const isSent = await asked
+    expect(lab.sent.every(({ text }) => text.includes("workflowId id1"))).toBe(true)
+    expect(lab.sent).toHaveLength(isSent ? 1 : 0)
+  })
+
+  it.each([
+    ["é", 3_900, true],
+    ["é", 4_100, false],
+  ])(
+    "[WORKFLOW-026|test|refused-keeps-the-words] counts bytes: %s x %i",
+    async (letter, times, fits) => {
+      expect(await lab.desk.ask(letter.repeat(times))).toBe(fits)
+      expect(lab.desk.state().refused?.code).toBe(fits ? undefined : "message_too_long")
+    },
+  )
+
+  it("[WORKFLOW-026|test|ends] waits for its own turn, not the one before", async () => {
+    lab.says({ status: "completed", text: "Before" })
+    lab.showsIt(false)
+    await lab.desk.ask("Go on")
+    await lab.pass(1_000)
+    expect(lab.desk.state().writing?.standing).toBe("writing")
+    lab.showsIt(true)
+    await lab.pass(1_000)
+    expect(lab.desk.state().writing?.standing).toBe("done")
+  })
+
   it("[WORKFLOW-026|test|refused-keeps-the-words] says why, and sends the same message again", async () => {
     lab.loseNext("send")
     expect(await lab.desk.ask("Go on")).toBe(false)
     expect(lab.desk.state()).toMatchObject({ refused: { code: "unavailable" } })
     expect(lab.desk.state().writing).toBeUndefined()
+    lab.says({ status: "completed" })
     expect(await lab.desk.ask("Go on")).toBe(true)
     expect(lab.sent[1]).toEqual(lab.sent[0])
   })
 
+  it("[WORKFLOW-026|test|refused-keeps-the-words] finds that a message it was unsure of arrived", async () => {
+    lab.loseNext("send")
+    expect(await lab.desk.ask("Go on")).toBe(false)
+    expect(await lab.desk.ask("Go on")).toBe(true)
+    expect(lab.sent).toHaveLength(1)
+    expect(lab.desk.state().writing?.standing).toBe("writing")
+  })
+
   it.each([
     [{ status: "completed", text: "Done. Press Run." }, "done", "Done. Press Run."],
-    [{ status: "failed" }, "stopped", undefined],
+    [{ status: "failed", text: "x" }, "stopped", undefined],
   ])(
     "[WORKFLOW-026|test|ends] stops looking when the turn ended: %j",
     async (now, standing, said) => {
@@ -635,7 +713,7 @@ describe("the desk", () => {
 
   it("[WORKFLOW-026|test|ends] says so when the chat was deleted, and asks in a new one", async () => {
     await lab.desk.ask("Go on")
-    lab.refuseNext("session_deleted")
+    lab.deleteChats()
     await lab.pass(1_000)
     expect(lab.desk.state().writing).toEqual({ standing: "stopped" })
     await lab.desk.ask("Go on")

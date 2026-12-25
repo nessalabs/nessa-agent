@@ -20,7 +20,7 @@ use nessa_workflows::{
     application::{Asker, ChangeProblem, KeptWorkflow, RunProblem, Workflows},
     domain::{
         gaps::gaps,
-        workflow::{MAX_LINKS, MAX_NAME_CHARS, MAX_STEPS},
+        workflow::{StepId, MAX_LINKS, MAX_NAME_CHARS, MAX_STEPS},
         By, Owner, WorkflowId,
     },
 };
@@ -314,7 +314,7 @@ fn answer(told: Told) -> Value {
 }
 
 fn form_schema() -> Value {
-    let id = json!({ "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" });
+    let id = json!({ "type": "string", "pattern": StepId::PATTERN });
     json!({
         "type": "object",
         "additionalProperties": false,

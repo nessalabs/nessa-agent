@@ -1100,24 +1100,12 @@ when {
     context.appHolds.contains("compute.change.everywhere")
 };
 
-@id("agent.workflows_read")
+@id("agent.workflows")
 permit (
     principal is NessaConversation::AgentTurn,
-    action == NessaConversation::Action::"workflows.read",
-    resource is NessaConversation::Conversation
-)
-when {
-    !(resource has madeFor) &&
-    resource.ownerKind == "person" &&
-    principal in resource.owner &&
-    principal.organization == resource.organization &&
-    !resource.deleted
-};
-
-@id("agent.workflows_change")
-permit (
-    principal is NessaConversation::AgentTurn,
-    action == NessaConversation::Action::"workflows.change",
+    action in
+        [NessaConversation::Action::"workflows.read",
+         NessaConversation::Action::"workflows.change"],
     resource is NessaConversation::Conversation
 )
 when {
@@ -1140,6 +1128,7 @@ when {
     resource.ownerKind == "person" &&
     (principal in resource.owner || resource.madeFor == principal.id) &&
     principal.organization == resource.organization &&
+    principal.ownerInitiated &&
     !resource.deleted &&
     context has appHolds &&
     context.appHolds.containsAny(["workflows.read.everywhere", "workflows.change.everywhere"])

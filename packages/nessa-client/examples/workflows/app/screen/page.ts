@@ -23,6 +23,7 @@ import { button, drag, icon, iconButton, make, pressable } from "./make"
 import { fillScript } from "./script"
 import { openStage } from "./stage"
 import { openAsker } from "./asker"
+import { isWriting } from "../model/writing"
 
 export interface PageParts {
   readonly main: HTMLElement
@@ -500,6 +501,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     }
     const now = JSON.stringify([
       opened.workflowId,
+      asker.isFree(),
       gaps.map(({ stepId, missing: what }) => {
         const step = stepOf(opened.form, stepId)
         return [stepId, what, step && label(step)]
@@ -532,7 +534,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         return made
       }),
     )
-    if (gaps.some(({ missing: what }) => what === "no_script"))
+    if (gaps.some(({ missing: what }) => what === "no_script") && asker.isFree())
       missing.append(
         button(
           "Let an agent write the scripts",
@@ -691,6 +693,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       missingButton.textContent = `${missingNow} missing`
       if (guide !== undefined) tell(guide)
       else if (picks) tell("Choose what happens")
+      else if (!refused && isWriting(desk.state().writing)) tell("An agent is writing")
       else if (!refused)
         tell(
           form.steps.length < 2

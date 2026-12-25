@@ -273,6 +273,7 @@ const refusals: Readonly<Record<string, string>> = {
   workflow_not_asked: "It isn't your turn yet.",
   workflow_answered: "This was already answered.",
   revision_moved: "This was changed in another window. You now see the newest.",
+  message_too_long: "That is too long for one message. Make it shorter.",
   unavailable: "Nessa isn't ready. Try again.",
 }
 

@@ -11,18 +11,13 @@ export interface AskerParts {
   readonly named: () => string
 }
 
-const MOST_CHARS = 8_000
-
 export function openAsker({ desk, nessa, named }: AskerParts) {
   const typed = new Map<string, string>()
   let sending = false
+  let hadFocus = false
   let of = ""
 
-  const words = make("textarea", {
-    rows: 1,
-    maxLength: MOST_CHARS,
-    label: "What should happen",
-  })
+  const words = make("textarea", { rows: 1, label: "What should happen" })
   const send = iconButton("send", "Ask an agent to write it", () => void ask())
   const asker = make("div", { className: "asker" }, words, send)
   const says = make("p")
@@ -36,13 +31,15 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
   })
   const heard = make("div", { className: "heard" }, says, chat)
 
+  const isFree = () =>
+    !sending && nessa.context?.projectId !== undefined && !isWriting(desk.state().writing)
+
   const fit = () => {
     words.style.height = ""
-    words.style.height = `${Math.max(30, words.scrollHeight)}px`
+    words.style.height = `${words.scrollHeight}px`
   }
   const canSend = () => {
-    send.disabled =
-      sending || words.value.trim() === "" || nessa.context?.projectId === undefined
+    send.disabled = !isFree() || words.value.trim() === ""
   }
 
   async function ask() {
@@ -50,15 +47,15 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     if (send.disabled) return
     const text = words.value
     sending = true
+    hadFocus = asker.contains(document.activeElement)
     canSend()
-    if (!desk.state().opened) await desk.create(named())
-    const { opened } = desk.state()
-    const id = opened?.workflowId ?? ""
-    if (opened) typed.delete("")
-    typed.set(id, text)
-    const isAsked = opened !== undefined && (await desk.ask(text))
+    const id = desk.state().opened?.workflowId ?? (await desk.create(named()))
+    if (id !== undefined) {
+      if (typed.get("") === text) typed.delete("")
+      typed.set(id, text)
+      if ((await desk.ask(text, id)) && typed.get(id) === text) typed.delete(id)
+    }
     sending = false
-    if (isAsked && typed.get(id) === text) typed.delete(id)
     show()
   }
 
@@ -72,7 +69,18 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     event.preventDefault()
     if (!event.repeat) void ask()
   })
-  nessa.onContext(canSend)
+  nessa.onContext(() => {
+    void desk.findWriter()
+    show()
+  })
+
+  function keepFocus() {
+    if (!hadFocus) return
+    if (!document.hasFocus() || document.activeElement !== document.body) return
+    const next = !asker.hidden ? words : !chat.hidden ? chat : undefined
+    next?.focus({ preventScroll: true })
+    if (next && !sending) hadFocus = false
+  }
 
   function show(place?: HTMLElement) {
     const { opened, writing } = desk.state()
@@ -83,17 +91,20 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     words.placeholder =
       (opened?.form.steps.length ?? 0) > 1
         ? "Say what should change"
-        : "Say what should happen, step by step"
-    asker.hidden = isWriting(writing)
-    heard.hidden = writing === undefined
-    if (writing) {
-      const now = writingWords(writing)
-      if (says.textContent !== now) says.textContent = now
-    }
+        : "When a refund is over $50, ask me first"
+    const isAlone = nessa.context !== undefined && nessa.context.projectId === undefined
+    asker.hidden = isWriting(writing) || isAlone
+    heard.hidden = writing === undefined && !isAlone
+    heard.classList.toggle("waits", writing?.standing === "waiting")
+    const now = isAlone
+      ? "Open Workflows from the sidebar to ask an agent."
+      : writing && writingWords(writing)
+    if (now !== undefined && says.textContent !== now) says.textContent = now
     chat.hidden = writing?.sessionId === undefined
     fit()
     canSend()
+    keepFocus()
   }
 
-  return { show }
+  return { show, isFree }
 }

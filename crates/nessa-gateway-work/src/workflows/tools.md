@@ -9,6 +9,8 @@ A workflow is steps and links. Your person sees it as a map with a sentence for 
 
 ## Steps
 
+A `stepId` is letters, digits and `_`, at most 40, and doesn't begin with a digit, so a script can say `steps.find_order`.
+
 - `start`: exactly one, and nothing leads to it. What a run starts with is `start` in every script.
 - `agent`: an agent does what `text` says and its last message is what the next steps get. It has its own tools: reading mail, changing files and looking things up belong here. It is told what the steps before it gave.
 - `script`: `code` works something out from what is there. It has no network, no files and no clock but `now`.

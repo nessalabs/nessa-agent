@@ -193,7 +193,8 @@ sequenceDiagram
 | The person saves between the agent's read and its save | The agent's save is refused, and it reads again |
 | The agent saves while the person has a change not saved yet | The person's save is refused, the agent's is shown, and the page says so |
 | The agent leaves something out | It is told what is missing; the page shows the same list |
-| The page is closed while the agent writes | The agent goes on, and the workflow is there afterwards |
+| The page is closed while the agent writes | The agent goes on; opened again, the page finds its chat and says that it writes |
+| Two windows ask at the same time | Both messages go to the workflow's one chat, and the agent answers them one after the other |
 | The workflow is deleted while the agent writes | Its save over a revision that is gone is refused |
 
 ## Requirements
@@ -246,8 +247,8 @@ sequenceDiagram
   Required scenarios: who-may, a-plugins-chat
 - **WORKFLOW-025**: `workflows.runScript` answers what the script gives for the given values, or why it failed, in the words a run would use, and keeps nothing.
   Required scenarios: gives-and-fails, a-condition, nothing-kept
-- **WORKFLOW-026**: In the page a person says what they want and an agent writes it into the open workflow, whose steps appear as they are saved. What was open is saved first. One agent at a time is asked for one workflow, the page says that it writes and offers its chat, and a refusal keeps the person's words.
-  Required scenarios: asked-and-shown, saved-first, one-at-a-time, refused-keeps-the-words, ends, written-in-the-window
+- **WORKFLOW-026**: In the page a person says what they want and an agent writes it into the open workflow, whose steps appear as they are saved. What was open is saved first. A workflow has one chat, named by the workflow and the project, so one agent at a time writes it, whatever window asks, and a deleted chat is followed by a new one. The page says that it writes and offers its chat, and a refusal keeps the person's words.
+  Required scenarios: asked-and-shown, saved-first, one-at-a-time, found-again, refused-keeps-the-words, ends, written-in-the-window
 
 ## Limits
 

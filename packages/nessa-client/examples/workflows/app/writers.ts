@@ -1,7 +1,7 @@
 import type { NessaPage } from "@nessa/client"
 
 import type { Clock } from "./desk"
-import { isWriting, seenIn, type Writing } from "./model/writing"
+import { chatOf, isWriting, messageOf, standingIn, type Writing } from "./model/writing"
 
 export interface WritersParts {
   readonly nessa: {
@@ -15,75 +15,126 @@ export interface WritersParts {
   readonly looked: () => Promise<unknown>
 }
 
-interface Chat {
-  readonly sessionId: string
+interface Unsure {
   readonly turnId: string
   readonly text: string
 }
 
 const LOOK_AFTER_MS = 1_000
-const GONE = ["session_not_found", "session_deleted"]
-
-const askedFor = (words: string, workflowId: string, name: string) =>
-  `${words}\n\nThis is about my Nessa workflow ${JSON.stringify(name)} (workflowId ${workflowId}). Read it, change it and save it with the nessa-workflows tools.`
+const MOST_CHATS = 20
 
 export function openWriters({ nessa, clock, newId, changed, looked }: WritersParts) {
   const { sessions } = nessa.client
   const writings = new Map<string, Writing>()
-  const chats = new Map<string, Chat>()
+  const deleted = new Map<string, number>()
+  const unsure = new Map<string, Unsure>()
 
   const put = (workflowId: string, writing: Writing) => {
     writings.set(workflowId, writing)
     changed()
   }
+  const isGone = (cause: unknown) =>
+    ["session_not_found", "session_deleted"].includes(nessa.refusal(cause) ?? "")
 
-  const follow = async (workflowId: string, sessionId: string): Promise<void> => {
+  const chatNow = async (projectId: string, workflowId: string) => {
+    const { items } = await sessions.list({})
+    const kept = new Map(items.map((item) => [item.sessionId, item]))
+    for (let times = deleted.get(workflowId) ?? 0; times < MOST_CHATS; times += 1) {
+      const chat = kept.get(chatOf(projectId, workflowId, times))
+      if (!chat) continue
+      deleted.set(workflowId, times)
+      return chat
+    }
+    return undefined
+  }
+
+  const follow = async (
+    workflowId: string,
+    sessionId: string,
+    turnId?: string,
+  ): Promise<void> => {
     const isAsked = () => writings.get(workflowId)?.sessionId === sessionId
     if (!isAsked()) return
     try {
-      const now = seenIn(await sessions.get({ sessionId }))
+      const standing = standingIn(await sessions.get({ sessionId }), turnId)
       await looked()
+      const { projectId = "" } = nessa.context ?? {}
+      const chat = standing === "done" ? await chatNow(projectId, workflowId) : undefined
       if (!isAsked()) return
-      put(workflowId, { ...now, sessionId })
+      const now = { standing, sessionId, said: chat?.preview ?? undefined }
+      put(workflowId, now)
       if (!isWriting(now)) return
     } catch (cause) {
       if (!isAsked()) return
-      if (GONE.includes(nessa.refusal(cause) ?? "")) {
-        chats.delete(workflowId)
+      if (isGone(cause)) {
         put(workflowId, { standing: "stopped" })
         return
       }
     }
-    clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId))
+    clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId, turnId))
+  }
+
+  const find = async (workflowId: string): Promise<void> => {
+    const { projectId } = nessa.context ?? {}
+    if (projectId === undefined || isWriting(writings.get(workflowId))) return
+    const chat = await chatNow(projectId, workflowId)
+    if (!chat || isWriting(writings.get(workflowId))) return
+    const { sessionId, preview } = chat
+    if (!chat.running) {
+      put(workflowId, { standing: "done", sessionId, said: preview ?? undefined })
+      return
+    }
+    put(workflowId, { standing: "writing", sessionId })
+    void follow(workflowId, sessionId)
+  }
+
+  const begin = async (projectId: string, workflowId: string): Promise<string> => {
+    const times = deleted.get(workflowId) ?? 0
+    const sessionId = chatOf(projectId, workflowId, times)
+    try {
+      await sessions.create({ sessionId, projectId })
+      return sessionId
+    } catch (cause) {
+      if (!isGone(cause) || times + 1 >= MOST_CHATS) throw cause
+      deleted.set(workflowId, times + 1)
+      return begin(projectId, workflowId)
+    }
   }
 
   return {
     of: (workflowId: string) => writings.get(workflowId),
+    find,
     forget(workflowId: string) {
       writings.delete(workflowId)
-      chats.delete(workflowId)
     },
-    async ask(workflowId: string, name: string, words: string): Promise<void> {
+    async ask(workflowId: string, name: string, words: string): Promise<boolean> {
       const { projectId } = nessa.context ?? {}
-      const text = askedFor(words, workflowId, name)
-      const before = chats.get(workflowId)
-      const sessionId = before?.sessionId ?? newId()
+      if (projectId === undefined) return false
+      await find(workflowId)
+      const text = messageOf(words, workflowId, name)
+      const before = unsure.get(workflowId)
+      if (isWriting(writings.get(workflowId))) {
+        if (before?.text !== text) return false
+        unsure.delete(workflowId)
+        return true
+      }
       const turnId = before?.text === text ? before.turnId : newId()
-      chats.set(workflowId, { sessionId, turnId, text })
-      put(workflowId, { standing: "asking" })
+      const asking: Writing = { standing: "asking" }
+      put(workflowId, asking)
       try {
-        await sessions.create({ sessionId, projectId })
+        const sessionId = await begin(projectId, workflowId)
+        unsure.set(workflowId, { turnId, text })
         await sessions.send({ sessionId, turnId, text, attachments: [], files: [] })
+        unsure.delete(workflowId)
+        if (writings.get(workflowId) !== asking) return true
+        put(workflowId, { standing: "writing", sessionId })
+        clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId, turnId))
+        return true
       } catch (cause) {
-        if (GONE.includes(nessa.refusal(cause) ?? "")) chats.delete(workflowId)
-        writings.delete(workflowId)
+        if (writings.get(workflowId) === asking) writings.delete(workflowId)
         changed()
         throw cause
       }
-      chats.set(workflowId, { sessionId, turnId: newId(), text: "" })
-      if (!writings.has(workflowId)) return
-      put(workflowId, { standing: "writing", sessionId })
-      clock.after(LOOK_AFTER_MS, () => void follow(workflowId, sessionId))
     },
   }
 }
