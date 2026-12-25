@@ -123,11 +123,22 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Live docs are not a source.** `docs.*` is a two-way connection with its own log,
   places and catching up, owned by the sync engine. A second owner would be a copy.
 
+- **Every caller follows the same way.** Our apps, another program, an agent and a plugin
+  open the same methods over the same engine and limits. A right is asked beside it, never
+  built into it: a caller with a plugin's key needs what the matching read needs, at the
+  open and around every read. `grants.follow` and `sessions.followList` stay with the
+  person's own apps. Stopping needs no right.
+- **A record's place is the list's cursor.** Deleting leaves no row, so it starts the
+  follow again, as it does the list ([plugin records](plugin-records.md)).
+- **On a connection with a plugin's key, calls run beside the follows,** one at a time and in
+  the order they came. A call that waits long holds up no follow, and access that ends is
+  noticed during one.
+
 ## On the wire
 
 | Message | Fields |
 |---|---|
-| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow`, `records.follow` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
@@ -398,6 +409,18 @@ retires the page and its model, or cuts them down to what is left.
   Tier: pr
 - **FOLLOW-040**: While the gateway is killed and started again and connections are cut or stall, with turns running in several chats, every follower ends with exactly the saved messages and events, no event is told twice, and events never start over.
   Required scenarios: chats-across-cuts-and-restarts
+  Tier: pr
+- **FOLLOW-041**: A caller with a plugin's key follows only what its rights let it read, and never the grants or the chat list. The right is asked at the open and around every read, so nothing is read after the right is turned off or the plugin is removed or blocked.
+  Required scenarios: a-plugin-follows-only-what-its-rights-let-it-read, a-plugin-follows-no-chat-it-may-not-read, a-plugin-no-longer-let-in-is-told-nothing-more
+  Tier: pr
+- **FOLLOW-042**: Whoever holds a plugin's key and may read its records can follow them, with or without a page. Each write is told, also one an agent made, with the chat it came from. A place is the list's cursor, and a deletion starts the follow again.
+  Required scenarios: a-plugins-records-keep-what-every-source-promises, a-plugins-page-is-told-what-itself-and-an-agent-write, a-deletion-starts-again-and-a-stop-tells-nothing-more, records-in-every-client, a-program-is-told-what-an-agent-writes, a-page-is-told-what-an-agent-writes
+  Tier: pr
+- **FOLLOW-043**: A call on a connection with a plugin's key holds up no follow, and calls keep their order. Access that ends during a call ends both.
+  Required scenarios: a-call-under-way-holds-up-no-follow-and-calls-keep-their-order, a-blocked-plugin-ends-while-a-call-is-under-way
+  Tier: pr
+- **FOLLOW-044**: A plugin follows the issues of its own project and of no other. It is told neither the source nor GitHub work.
+  Required scenarios: a-plugin-follows-the-tasks-of-its-own-project-and-no-other, a-plugin-with-no-project-follows-no-tasks
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

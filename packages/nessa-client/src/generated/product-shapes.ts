@@ -912,6 +912,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "artifacts.create": ["ArtifactsCreateResult"],
   "window.openTab": ["WindowOpenTabResult"],
   "records.list": ["RecordsListResult"],
+  "records.follow": ["EmptyResult"],
   "records.get": ["RecordsGetResult"],
   "records.set": ["RecordsSetResult"],
   "records.delete": ["RecordsDeleteResult"],
@@ -1302,6 +1303,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
 }
 /** The schema definition of each change a follow tells. */
 export const productMethodChanges = {
+  "records.follow": "PluginRecord",
   "agents.follow": "AgentsListResult",
   "grants.follow": "GrantFollowed",
   "sessions.followView": "SessionViewFollowed",

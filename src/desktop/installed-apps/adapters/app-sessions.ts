@@ -1,7 +1,10 @@
 import {
+  ConnectionCloseReason,
+  NessaConnectionClosedError,
   pageSessionClosed,
   refusalCode,
   type AppRelayApi,
+  type AppFollowTold,
   type ConnectionState,
 } from "@nessa/client/internal"
 import {
@@ -24,8 +27,17 @@ export interface AppSessionClient {
 
 export type ConnectApp = (credential: string) => Promise<AppSessionClient>
 
+export interface HolderFollowTold {
+  readonly type: "followTold"
+  readonly name: string
+  readonly ended: boolean
+  readonly payload: object
+}
+
+export type SessionNews = ShareNews | HolderFollowTold
+
 export interface AppSessions {
-  want(appId: string, holder: string, tell: (news: ShareNews) => void): void
+  want(appId: string, holder: string, tell: (news: SessionNews) => void): void
   release(appId: string, holder: string): boolean
   call(...asked: [appId: string, ...Parameters<AppRelayApi["call"]>]): Promise<unknown>
 }
@@ -34,10 +46,19 @@ export class AppSessionClosed extends Error {
   readonly code = pageSessionClosed
 }
 
+const betweenHolderAndName = "."
+
+export const followIdOf = (holder: string, name: string): string =>
+  `${holder}${betweenHolderAndName}${name}`
+
+const isRevoked = (error: Error): boolean =>
+  error instanceof NessaConnectionClosedError &&
+  error.closeReason === ConnectionCloseReason.CredentialRevoked
+
 interface Shared {
   state: ShareState
   open: { readonly epoch: number; readonly client: AppSessionClient } | undefined
-  readonly tells: Map<string, (news: ShareNews) => void>
+  readonly tells: Map<string, (news: SessionNews) => void>
 }
 
 export function appSessions({
@@ -59,6 +80,13 @@ export function appSessions({
     return made
   }
 
+  const pass = (appId: string, { ended, payload }: AppFollowTold) => {
+    const { followId, ...rest } = payload
+    const at = followId.indexOf(betweenHolderAndName)
+    const tell = at < 0 ? undefined : sharedOf(appId).tells.get(followId.slice(0, at))
+    tell?.({ type: "followTold", name: followId.slice(at + 1), ended, payload: rest })
+  }
+
   const run = (appId: string, event: ShareEvent) => {
     const shared = sharedOf(appId)
     const [next, effects] = shareStep(shared.state, event)
@@ -74,7 +102,16 @@ export function appSessions({
           .then(
             (client) => {
               shared.open = { epoch: effect.epoch, client }
-              client.onClose(() => run(appId, { type: "closed", epoch: effect.epoch }))
+              client.appRelay.onFollowTold((told) => {
+                if (shared.open?.client === client) pass(appId, told)
+              })
+              client.onClose((error) =>
+                run(appId, {
+                  type: "closed",
+                  epoch: effect.epoch,
+                  revoked: isRevoked(error),
+                }),
+              )
               const follow = ({ status }: ConnectionState) => {
                 if (status === "connected")
                   run(appId, { type: "opened", epoch: effect.epoch })

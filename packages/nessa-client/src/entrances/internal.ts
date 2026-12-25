@@ -4,6 +4,7 @@ export { mcpServersRefusal } from "../application/mcp-servers-error.js"
 export { guestReaches } from "./guest-reach.js"
 export { connectWindow, type WindowClient } from "./connected-client.js"
 export {
+  type AppFollowTold,
   type AppRelayApi,
   type ClientFollows,
   type IssueSlotRead,
@@ -21,8 +22,10 @@ export {
   pageSessionClosed,
   pageTokensCss,
   pageTokensStyleId,
+  type PageFollowTold,
   type PageHostContext,
 } from "../protocol/page-messages.js"
+export { pluginFollows } from "../generated/product-groups.js"
 export { longestTimerMs } from "../domain/longest-timer.js"
 export {
   isStage,

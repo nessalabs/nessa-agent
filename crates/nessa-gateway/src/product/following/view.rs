@@ -1,5 +1,6 @@
 use super::{
     access::{not_admitted, request_turn, Patience},
+    asker::Asker,
     visible_route::follow_visible_route,
 };
 use crate::conversation::application::{
@@ -10,7 +11,6 @@ use crate::product::{
     conversation::{caller, read_view, ReadView},
     read_access::admit_conversation,
     shared_chat,
-    socket::admit_now,
     state::ProductRouteState,
 };
 use async_trait::async_trait;
@@ -29,7 +29,7 @@ use tokio::sync::watch;
 
 pub(super) struct ViewAccess {
     pub state: ProductRouteState,
-    pub session: AuthenticatedSession,
+    pub asker: Asker,
     pub conversation: ConversationId,
 }
 
@@ -44,9 +44,7 @@ impl Access for ViewAccess {
 
     async fn admit(&self) -> Result<Viewer, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = admit_now(&self.state, &self.session, SESSIONS_FOLLOW_VIEW)
-            .await
-            .map_err(not_admitted)?;
+        let session = self.asker.admit(&self.state, SESSIONS_FOLLOW_VIEW).await?;
         let granted = admit_conversation(&self.state, &session, &self.conversation)
             .await
             .map_err(not_admitted)?;

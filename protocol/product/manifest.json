@@ -578,6 +578,14 @@
       "lane": "controls",
       "result": "RecordsListResult"
     },
+    "records.follow": {
+      "params": "RecordsFollowParams",
+      "grant": "records.read",
+      "right": "records.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "PluginRecord"
+    },
     "records.get": {
       "params": "RecordsGetParams",
       "grant": "records.read",
@@ -764,6 +772,7 @@
     "agents.follow": {
       "params": "AgentsFollowParams",
       "grant": "agents.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "AgentsListResult"
@@ -1243,6 +1252,7 @@
       "guest": true,
       "params": "SessionsFollowViewParams",
       "grant": "sessions.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "SessionViewFollowed"
@@ -1430,6 +1440,7 @@
       "guest": true,
       "params": "SessionsFollowParams",
       "grant": "sessions.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "SessionEvent"
@@ -2021,6 +2032,7 @@
       "guest": true,
       "params": "IssuesFollowParams",
       "grant": "issues.read",
+      "right": "issues.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "IssuesFollowed"
@@ -2536,6 +2548,7 @@
       "params": "ArtifactsFollowParams",
       "guest": true,
       "grant": "artifacts.read",
+      "right": "artifacts.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "ArtifactsFollowed"

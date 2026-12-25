@@ -79,7 +79,8 @@ client.close()
   `sessionId`.
 
 - `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
-  `client.artifacts.follow` and `client.issues.follow` follow what changes. Each is a
+  `client.artifacts.follow`, `client.issues.follow` and, with a plugin's key,
+  `client.records.follow` follow what changes. Each is a
   loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
   connection, throws only a refusal, and ends when it is left or its `signal` aborts.
   `onState` says when it is live.
@@ -359,8 +360,23 @@ await artifacts.addVersion(
 )
 ```
 
-A call no plugin may make is not there, and does not compile. A page is told of no
-changes, so read again to see what changed.
+A call no plugin may make is not there, and does not compile.
+
+A plugin follows with the same loops as any program, each with the permission that
+reading needs: `sessions.follow`, `sessions.followView`, `artifacts.follow`,
+`issues.follow` (its own project's), `agents.follow` and `records.follow`.
+
+```ts
+const held = new Map()
+for await (const { start, changes } of nessa.client.records.follow({ prefix: "todo/" })) {
+  if (start) held.clear()
+  for (const record of changes) held.set(record.key, record)
+  draw([...held.values()])
+}
+```
+
+Records written by the page, by another program with the plugin's key and by an agent in
+its chats all arrive here. A deleted record is not told: the follow starts again without it.
 
 A command that arrives while only context is subscribed is kept, the latest one, for
 the first command subscriber (`src/entrances/page-client.test.ts`).

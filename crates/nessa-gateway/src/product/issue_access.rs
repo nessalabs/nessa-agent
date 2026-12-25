@@ -508,6 +508,31 @@ pub struct IssueAccess(ProductRouteState);
 
 type Told<T> = Result<T, nessa_contract_work::shapes::IssueErrorCode>;
 
+fn conversations(state: &ProductRouteState) -> Told<&ConversationService> {
+    let service = state.conversation.service.as_deref();
+    service.ok_or(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
+}
+
+pub(super) async fn plugins_owner(
+    state: &ProductRouteState,
+    own_project: Option<&str>,
+) -> Told<Owner> {
+    let own = own_project.and_then(|project| ChannelId::new(project).ok());
+    let own = own.ok_or(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)?;
+    match conversations(state)?.channel_owner(&own).await {
+        Ok(Some(owner)) => Ok(owner),
+        Ok(None) | Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
+    }
+}
+
+pub(super) async fn plugin_reads(
+    state: &ProductRouteState,
+    board: &Owner,
+    project: &ProjectId,
+) -> Told<()> {
+    on_board(state, board, project).await.map_err(told)
+}
+
 fn told(refused: Refused) -> nessa_contract_work::shapes::IssueErrorCode {
     code(&refused)
 }
@@ -583,16 +608,8 @@ impl IssueAccess {
         caller: &Caller,
         project: Option<&str>,
     ) -> Told<(IssueBoard, Box<dyn Send>)> {
-        use nessa_contract_work::shapes::IssueErrorCode as Code;
-        let conversations = self.conversations()?;
-        let own = project.and_then(|project| ChannelId::new(project).ok());
-        let own = own.ok_or(Code::NotAllowed)?;
-        let owner = match conversations.channel_owner(&own).await {
-            Ok(Some(owner)) => owner,
-            Ok(None) | Err(_) => return Err(Code::NotAllowed),
-        };
         let board = IssueBoard {
-            owner,
+            owner: plugins_owner(&self.0, project).await?,
             shared: false,
         };
         let held = if shared_action(method) == Some(SharedAction::Read) {
@@ -603,20 +620,12 @@ impl IssueAccess {
         Ok((board, held))
     }
 
-    fn conversations(&self) -> Told<&ConversationService> {
-        self.0
-            .conversation
-            .service
-            .as_deref()
-            .ok_or(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
-    }
-
     pub async fn unstopped(&self, caller: &Caller) -> Told<Box<dyn Send>> {
         if !is_plugin(caller) {
             return Ok(Box::new(()));
         }
         let gate = super::conversation::caller(caller.session(), caller.frame().to_owned());
-        match self.conversations()?.unfenced(&gate).await {
+        match conversations(&self.0)?.unfenced(&gate).await {
             Ok(unfenced) => Ok(Box::new(unfenced)),
             Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
         }

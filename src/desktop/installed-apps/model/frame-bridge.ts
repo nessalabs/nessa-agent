@@ -1,6 +1,20 @@
 import type { Applied } from "../../widgets/app/model/json-rpc"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
+import {
+  endsAll,
+  followLimits,
+  followNameOf,
+  heardOne,
+  isOpen,
+  noFollows,
+  stopMethod,
+  told,
+  without,
+  type FollowLimits,
+  type FollowTold,
+  type FrameFollows,
+} from "./frame-follows"
 
 export type SessionPhase = "none" | "opening" | "open"
 
@@ -11,12 +25,14 @@ export interface FrameCall {
   readonly params: unknown
   readonly bytes: number
   readonly tab?: TabAsk
+  readonly follow?: string
   readonly atLeastMs?: number
 }
 
 export interface BridgeLimits {
   readonly calls: number
   readonly bytes: number
+  readonly following?: FollowLimits
 }
 
 export const retainedBytesLimit = 8 * 1024 * 1024
@@ -43,9 +59,12 @@ export interface BridgeState {
   readonly listening: boolean
   readonly pressed: boolean
   readonly tabsDrawn: boolean
+  readonly follows: FrameFollows
+  readonly yielded: boolean
 }
 
 export type BridgeRefusal =
+  | "follow_limit_reached"
   | "app_unavailable"
   | "app_session_closed"
   | "invalid_request"
@@ -61,13 +80,25 @@ export type BridgeEvent =
       readonly id: unknown
       readonly method: unknown
       readonly params: unknown
+      readonly follows?: boolean
       readonly atLeastMs?: number
     }
   | { readonly type: "callForgotten"; readonly document: number; readonly id: unknown }
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionDropped" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
-  | { readonly type: "sessionClosed"; readonly ended: boolean }
+  | {
+      readonly type: "sessionClosed"
+      readonly ended: boolean
+      readonly yields?: boolean
+    }
+  | { readonly type: "attended" }
+  | {
+      readonly type: "followTold"
+      readonly document: number
+      readonly told: FollowTold
+    }
+  | { readonly type: "followHeard"; readonly document: number }
   | {
       readonly type: "answered"
       readonly call: FrameCall
@@ -110,6 +141,8 @@ export type BridgeEffect =
       readonly tab: TabAsk
       readonly opens: readonly TabKind[]
     }
+  | { readonly kind: "follow"; readonly document: number; readonly told: FollowTold }
+  | { readonly kind: "stopFollow"; readonly document: number; readonly name: string }
   | { readonly kind: "tabRefused"; readonly code: string }
   | { readonly kind: "tabsEnded" }
   | { readonly kind: "asksDropped" }
@@ -133,6 +166,8 @@ export function openBridge(
     listening: false,
     pressed: false,
     tabsDrawn: false,
+    follows: noFollows,
+    yielded: false,
   }
 }
 
@@ -143,11 +178,13 @@ function callOf(
   if (typeof id !== "string" && typeof id !== "number") return undefined
   if (typeof event.method !== "string" || event.method.length === 0) return undefined
   const params = JSON.stringify(event.params) as string | undefined
+  const follow = event.follows ? followNameOf(event.params) : undefined
   return {
     document: event.document,
     id,
     method: event.method,
     params: event.params,
+    ...(follow === undefined ? {} : { follow }),
     ...(event.atLeastMs === undefined ? {} : { atLeastMs: event.atLeastMs }),
     bytes:
       utf8.encode(JSON.stringify(id)).length +
@@ -160,7 +197,8 @@ const utf8 = new TextEncoder()
 
 function withinLimits(state: BridgeState, call: FrameCall): boolean {
   const held = [...state.waiting, ...state.sent]
-  if (held.length >= state.limits.calls) return false
+  const counted = held.filter((each) => each.follow === undefined).length
+  if (call.follow === undefined && counted >= state.limits.calls) return false
   const bytes = held.reduce((total, each) => total + each.bytes, call.bytes)
   return bytes <= state.limits.bytes
 }
@@ -205,9 +243,79 @@ function taken(
     return [{ ...state, sent: [...state.sent, call] }, [{ kind: "send", call }]]
   }
   const waiting = [...state.waiting, call]
-  return state.session === "opening"
+  if (state.session === "opening") return [{ ...state, waiting }, []]
+  return state.yielded && call.follow !== undefined
     ? [{ ...state, waiting }, []]
-    : [{ ...state, session: "opening", waiting }, [{ kind: "openSession" }]]
+    : opening({ ...state, waiting })
+}
+
+const opening = (state: BridgeState): readonly [BridgeState, readonly BridgeEffect[]] => [
+  { ...state, session: "opening", yielded: false },
+  [{ kind: "openSession" }],
+]
+
+const limitsOf = (state: BridgeState): FollowLimits =>
+  state.limits.following ?? followLimits
+
+const posted = (
+  state: BridgeState,
+  posts: readonly FollowTold[],
+): readonly BridgeEffect[] =>
+  posts.map((each) => ({ kind: "follow", document: state.document, told: each }))
+
+const stops = (state: BridgeState, names: readonly string[]): readonly BridgeEffect[] =>
+  state.session === "open"
+    ? names.map((name) => ({ kind: "stopFollow", document: state.document, name }))
+    : []
+
+const isWaiting = (state: BridgeState, name: string): boolean =>
+  state.waiting.some((call) => call.follow === name && call.document === state.document)
+
+const askedNames = (state: BridgeState): readonly string[] =>
+  state.follows.open.map(({ name }) => name).filter((name) => !isWaiting(state, name))
+
+function followed(
+  state: BridgeState,
+  call: FrameCall,
+): readonly [BridgeState, readonly BridgeEffect[]] {
+  const name = call.follow
+  if (name === undefined || isOpen(state.follows, name))
+    return [state, refuse(call, "invalid_request")]
+  const pending = [...state.waiting, ...state.sent].filter(
+    (each) => each.follow !== undefined && !isOpen(state.follows, each.follow),
+  ).length
+  if (state.follows.open.length + pending >= limitsOf(state).follows)
+    return [state, refuse(call, "follow_limit_reached")]
+  const [next, effects] = taken(state, call)
+  if (next === state) return [state, effects]
+  const open = [...state.follows.open, { name, asked: call.id }]
+  return [{ ...next, follows: { ...state.follows, open } }, effects]
+}
+
+function stopped(
+  state: BridgeState,
+  call: FrameCall,
+): readonly [BridgeState, readonly BridgeEffect[]] {
+  const name = followNameOf(call.params)
+  const done = answerTo(call, { kind: "result", result: {} })
+  if (name === undefined) return [state, done]
+  const asked = isOpen(state.follows, name) && !isWaiting(state, name)
+  return [
+    {
+      ...state,
+      waiting: state.waiting.filter((each) => each.follow !== name),
+      follows: without(state.follows, name),
+    },
+    [...(asked ? stops(state, [name]) : []), ...done],
+  ]
+}
+
+function endedAgain(
+  state: BridgeState,
+  names: readonly string[],
+): readonly [FrameFollows, readonly BridgeEffect[]] {
+  const [follows, posts] = endsAll(state.follows, names, limitsOf(state))
+  return [follows, posted(state, posts)]
 }
 
 function contextFor(state: BridgeState): readonly BridgeEffect[] {
@@ -259,6 +367,8 @@ export function bridgeStep(
       ) {
         return [state, refuse(call, "invalid_request")]
       }
+      if (call.method === stopMethod) return stopped(state, call)
+      if (event.follows) return followed(state, call)
       if (call.method !== tabMethod) return taken(state, call)
       const tab = tabAskOf(call.params)
       if (!tab) return [state, refuse(call, "invalid_request")]
@@ -270,12 +380,14 @@ export function bridgeStep(
     }
     case "callForgotten": {
       const { document, id } = event
-      const waiting = state.waiting.filter(
-        (call) => call.document !== document || call.id !== id,
+      const given = state.waiting.find(
+        (call) => call.document === document && call.id === id,
       )
-      return waiting.length === state.waiting.length
-        ? [state, []]
-        : [{ ...state, waiting }, []]
+      if (!given) return [state, []]
+      const waiting = state.waiting.filter((call) => call !== given)
+      const follows =
+        given.follow === undefined ? state.follows : without(state.follows, given.follow)
+      return [{ ...state, waiting, follows }, []]
     }
     case "sessionOpened": {
       if (state.session !== "opening") return [state, []]
@@ -291,11 +403,15 @@ export function bridgeStep(
     }
     case "sessionDropped": {
       if (state.session !== "open") return [state, []]
+      const [follows, ends] = endedAgain(state, askedNames(state))
       return [
-        { ...state, session: "opening", sent: [] },
-        state.sent
-          .filter((call) => call.document === state.document)
-          .flatMap((call) => refuse(call, "app_session_closed", "unknown")),
+        { ...state, session: "opening", sent: [], follows },
+        [
+          ...state.sent
+            .filter((call) => call.document === state.document)
+            .flatMap((call) => refuse(call, "app_session_closed", "unknown")),
+          ...ends,
+        ],
       ]
     }
     case "sessionRefused":
@@ -308,6 +424,11 @@ export function bridgeStep(
       }
       const code: BridgeRefusal = event.ended ? "app_unavailable" : "app_session_closed"
       const shown = (call: FrameCall) => call.document === state.document
+      const [open, ends] = endedAgain(state, askedNames(state))
+      const follows = state.follows.open
+        .map(({ name }) => name)
+        .filter((name) => isWaiting(state, name))
+        .reduce(without, open)
       return [
         {
           ...state,
@@ -315,10 +436,13 @@ export function bridgeStep(
           waiting: [],
           sent: [],
           ended: state.ended || event.ended,
+          follows,
+          yielded: event.type === "sessionClosed" && event.yields === true,
         },
         [
           ...state.waiting.filter(shown).flatMap((call) => refuse(call, code)),
           ...state.sent.filter(shown).flatMap((call) => refuse(call, code, "unknown")),
+          ...ends,
           { kind: "tabsEnded" },
         ],
       ]
@@ -326,10 +450,39 @@ export function bridgeStep(
     case "answered": {
       const held = state.sent.find((each) => sameCall(each, event.call))
       if (!held) return [state, []]
-      return [
-        { ...state, sent: state.sent.filter((each) => each !== held) },
-        held.document === state.document ? answerTo(held, event.answer) : [],
-      ]
+      const next = { ...state, sent: state.sent.filter((each) => each !== held) }
+      if (held.document !== state.document) return [next, []]
+      const effects = answerTo(held, event.answer)
+      const name = held.follow
+      const lapsed =
+        name !== undefined &&
+        event.answer.kind === "error" &&
+        state.follows.open.some((each) => each.name === name && each.asked === held.id)
+      if (!lapsed || event.answer.kind !== "error") return [next, effects]
+      if (event.answer.applied === "no")
+        return [{ ...next, follows: without(state.follows, name) }, effects]
+      const [follows, ends] = endedAgain(state, [name])
+      return [{ ...next, follows }, [...effects, ...stops(state, [name]), ...ends]]
+    }
+    case "attended": {
+      if (!state.yielded) return [state, []]
+      return state.waiting.length > 0 && state.session === "none"
+        ? opening(state)
+        : [{ ...state, yielded: false }, []]
+    }
+    case "followTold": {
+      if (event.document !== state.document) return [state, []]
+      const [follows, posts, overrun] = told(state.follows, event.told, limitsOf(state))
+      return follows === state.follows
+        ? [state, []]
+        : [{ ...state, follows }, [...posted(state, posts), ...stops(state, overrun)]]
+    }
+    case "followHeard": {
+      if (event.document !== state.document) return [state, []]
+      const [follows, posts] = heardOne(state.follows)
+      return follows === state.follows
+        ? [state, []]
+        : [{ ...state, follows }, posted(state, posts)]
     }
     case "documentLeft":
       return [
@@ -339,8 +492,9 @@ export function bridgeStep(
           waiting: [],
           listening: false,
           pressed: false,
+          follows: noFollows,
         },
-        [{ kind: "asksDropped" }],
+        [{ kind: "asksDropped" }, ...stops(state, askedNames(state))],
       ]
     case "pressed":
       return event.document === state.document && !state.pressed

@@ -53,3 +53,18 @@ export function groupsOf<Table extends GroupTable>(
 
 export const clientGroups = (requester: Requester<ProductMethods>): ClientGroups =>
   groupsOf(productGroups, requester)
+
+type Table = Readonly<Record<string, object>>
+
+export const together = <Groups extends Table, Follows extends Table>(
+  groups: Groups,
+  follows: Follows,
+) =>
+  Object.fromEntries(
+    Object.entries(groups).map(([name, calls]) => [
+      name,
+      Object.hasOwn(follows, name)
+        ? Object.freeze({ ...calls, ...follows[name] })
+        : calls,
+    ]),
+  ) as Groups & Follows

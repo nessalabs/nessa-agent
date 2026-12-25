@@ -6,7 +6,7 @@ export {
   type ConversationReadToolsOptions,
 } from "./conversation-read-tools.js"
 export type { NessaPage, PageOpenOptions } from "./nessa-page.js"
-export type { AppRelayApi } from "./app-relay-api.js"
+export type { AppFollowTold, AppRelayApi } from "./app-relay-api.js"
 export type {
   ClientFollows,
   IssuesToFollow,

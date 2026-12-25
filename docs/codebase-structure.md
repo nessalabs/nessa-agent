@@ -2324,7 +2324,8 @@ follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limit
 and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
 `infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
-`nessa-installed-apps/src/records.rs` is the use case,
+`nessa-installed-apps/src/records.rs` is the use case, `record_changes.rs` beside it wakes
+who follows them,
 `nessa-gateway-work/src/records.rs` the page's methods, and
 `nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
 an agent in the app's chats uses. Packages built in other repositories and shipped
@@ -3347,9 +3348,16 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
 - `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
   asks for permission, `outlet.rs` writes, `connection.rs` answers `*.follow` and
-  `follows.stop`, and each thing followed is one file, such as `agents.rs`.
+  `follows.stop`, and each thing followed is one file, such as `agents.rs`. `asker.rs` says
+  who asks: a person's connection or one with a plugin's key.
+- `crates/nessa-gateway/src/product/app_session/`: a connection with a plugin's key.
+  `serving.rs` runs its calls one at a time beside its follows, `following.rs` asks its
+  rights for them, and `socket/app_writer.rs` writes both.
 - `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
-  `connection-follows.ts` keeps all of a connection's follows for it.
+  `connection-follows.ts` keeps all of a connection's follows for it. `gateway-follows.ts`
+  builds both for a program and for a plugin's page.
+- `src/desktop/installed-apps/model/frame-follows.ts` decides what the window carries of a
+  page's follows.
 
 ## Publishing pages
 

@@ -33,6 +33,9 @@ Sources:
   row behind, so a cursor from before one starts again and says so (`restarted`).
   Rejected: a row kept for each deleted record, which needs its own limit and
   its own clean-up.
+- A caller that wants changes as they happen follows them (`records.follow`,
+  [FOLLOW-042](following.md)), over the same read as the list: the place it goes on from is
+  the list's cursor.
 - A write may expect the record to be absent or at a revision. A write that
   expects nothing replaces what is there. A lost answer is settled by reading
   the record; no request id is kept.

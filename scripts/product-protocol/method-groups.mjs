@@ -6,10 +6,16 @@ export function methodGroups({ methods, handshakeMethod, names }) {
   const groups = {}
   const internal = {}
   const plugins = {}
+  const pluginFollows = {}
   for (const [method, { right }] of Object.entries(methods)) {
     if (method === handshakeMethod || following.test(method)) {
-      if (right !== undefined)
-        throw new Error(`Method ${method} is open to plugins, but no group has it`)
+      if (right !== undefined) {
+        const call = method === handshakeMethod ? undefined : clientCall(method, names)
+        const [group, action] = call?.split(".") ?? []
+        if (!action?.startsWith("follow"))
+          throw new Error(`Method ${method} is open to plugins, but no group has it`)
+        ;(pluginFollows[group] ??= {})[action] = method
+      }
       internal[method] = method === handshakeMethod ? "handshake" : "following"
       continue
     }
@@ -22,7 +28,7 @@ export function methodGroups({ methods, handshakeMethod, names }) {
     calls[action] = method
     if (right !== undefined) (plugins[group] ??= {})[action] = method
   }
-  return { groups, plugins, internal }
+  return { groups, plugins, pluginFollows, internal }
 }
 
 const table = (groups) =>
@@ -30,12 +36,15 @@ const table = (groups) =>
     .map(([group, calls]) => `${group}: ${JSON.stringify(calls)}`)
     .join(", ")} } as const`
 
-export function typescriptGroups({ groups, plugins, internal }) {
+export function typescriptGroups({ groups, plugins, pluginFollows, internal }) {
   return `/** Every call of the client by its group, with the method it sends. */
 export const productGroups = ${table(groups)}
 
 /** The calls a plugin may make: the methods that name a right. */
 export const pluginGroups = ${table(plugins)}
+
+/** What a plugin may follow: the follows that name a right. */
+export const pluginFollows = ${table(pluginFollows)}
 
 /** The methods no group has, and what uses them. */
 export const internalMethods = ${JSON.stringify(internal)} as const

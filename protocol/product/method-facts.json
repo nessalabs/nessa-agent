@@ -945,6 +945,11 @@
       "repeat": "safe",
       "errors": ["plugin_not_installed"]
     },
+    "records.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "records.get": {
       "changes": false,
       "repeat": "safe",

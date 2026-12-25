@@ -17,6 +17,7 @@ pub mod names {
     pub const ARTIFACTS_ADD_VERSION: &str = "artifacts.addVersion";
     pub const ARTIFACTS_CREATE: &str = "artifacts.create";
     pub const RECORDS_LIST: &str = "records.list";
+    pub const RECORDS_FOLLOW: &str = "records.follow";
     pub const RECORDS_GET: &str = "records.get";
     pub const RECORDS_SET: &str = "records.set";
     pub const RECORDS_DELETE: &str = "records.delete";
@@ -112,6 +113,7 @@ pub mod names {
         ARTIFACTS_ADD_VERSION,
         ARTIFACTS_CREATE,
         RECORDS_LIST,
+        RECORDS_FOLLOW,
         RECORDS_GET,
         RECORDS_SET,
         RECORDS_DELETE,
@@ -458,6 +460,18 @@ impl ErrorCode for RecordsListError {
     fn code(&self) -> &'static str {
         match *self {
             Self::PluginNotInstalled => "plugin_not_installed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordsFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for RecordsFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
         }
     }
 }
@@ -2430,6 +2444,17 @@ impl Method for RecordsList {
     type Params = shapes::RecordsListParams;
     type Answer = shapes::RecordsListResult;
     type Error = RecordsListError;
+}
+pub struct RecordsFollow;
+impl Method for RecordsFollow {
+    const NAME: &'static str = names::RECORDS_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("records.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RecordsFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = RecordsFollowError;
 }
 pub struct RecordsGet;
 impl Method for RecordsGet {

@@ -985,6 +985,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["plugin_not_installed"],
   },
+  "records.follow": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
   "records.get": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "records.set": {
     changes: true,

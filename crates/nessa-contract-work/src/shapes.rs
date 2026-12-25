@@ -789,6 +789,15 @@ pub struct PluginRecord {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordsFollowParams {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<FollowPlace>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecordsListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,

@@ -41,6 +41,10 @@
       "reason": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands."
     },
     {
+      "method": "records.follow",
+      "reason": "Follows the app's records by a stream of events after the answer. One call would drop the stream."
+    },
+    {
       "method": "records.list",
       "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
     },

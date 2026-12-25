@@ -4274,6 +4274,14 @@ export interface PluginRecord {
   /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
   sessionId?: string
 }
+/** Follow the app's records: each one there now, in the order they were last written, then each one as it is written. A deletion begins afresh. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. From an installed app's own connection only, as records.list. */
+export interface RecordsFollowParams {
+  followId: FollowId
+  /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty follows every record. */
+  prefix?: string
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
+}
 /** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own connection only, admitted by the app_call.right policy while the person leaves records.read on; a person's connection is refused not_allowed. */
 export interface RecordsListParams {
   /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
@@ -13307,6 +13315,7 @@ export const ProductMethod = {
   ArtifactsCreate: "artifacts.create",
   WindowOpenTab: "window.openTab",
   RecordsList: "records.list",
+  RecordsFollow: "records.follow",
   RecordsGet: "records.get",
   RecordsSet: "records.set",
   RecordsDelete: "records.delete",
@@ -14004,6 +14013,7 @@ export const productReadyMethods = [
   "artifacts.create",
   "window.openTab",
   "records.list",
+  "records.follow",
   "records.get",
   "records.set",
   "records.delete",
@@ -14470,6 +14480,7 @@ export const productMethodGrants = {
   "artifacts.create": "artifacts.change",
   "window.openTab": "window.change",
   "records.list": "records.read",
+  "records.follow": "records.read",
   "records.get": "records.read",
   "records.set": "records.change",
   "records.delete": "records.change",

@@ -53,8 +53,8 @@ Sources:
   credential. A plugin keeps its principal, so a comment is still recognized, but
   a sent message is remembered for one credential: its repeat is refused as a
   conflict if the first arrived. The call then says `unknown`, and nothing is done twice.
-- Two windows with one plugin close each other's sessions, so a repeat in one can end a
-  call that is out in the other. No call is asked more than three times, so it stops.
+- Two windows with one plugin share one session's place, so opening it in one closes it in
+  the other, and a repeat in one can end a call that is out in the other. No call is asked more than three times, so it stops.
 - A request says how long it may take (`atLeastMs`), as it does over a socket.
   Otherwise the window would give up on starting a chat in its project while the
   gateway is still at it.
@@ -64,8 +64,9 @@ Sources:
 
 ## Limits
 
-- The gateway pushes nothing to an app's session, so there is nothing to follow with.
-  A page reads again to see what changed.
+- A page follows at most 64 things at a time. It says how far it has taken what it was told. Past 64
+  changes it has not taken, the window keeps the rest for it, up to 1,024 or 8 MiB.
+  Beyond that the follow ends and the page's loop opens it again.
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by
   its time limit or a cancel, keeps its place once it was sent, until the gateway
   answers or the window's own limit passes, because a sent call can't be called back.
@@ -94,6 +95,25 @@ Sources:
   Required scenarios: page-says-it-gave-up, given-up-is-not-sent
 - **PAGECLIENT-010**: When the plugin's session closes before a call was answered, the page asks again for a read or a remembered change, with the same request ID and at most three times in all. Any other change fails as lost, and may have happened. A call the window never sent on fails at once as not connected. While the session reconnects, the window keeps the page's calls and sends them once it is back; if it does not come back, they were never sent.
   Required scenarios: held-while-reconnecting, lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
+- **PAGECLIENT-011**: A page follows with the same loop as every client ([following](following.md)); the window only carries what it asks and what it is told, in order. Two pages of a plugin share its session and neither is told the other's. A page that is replaced or closed stops what it followed, and one whose session drops is told so once and opens again from its place.
+  Required scenarios: same-follow-in-a-page, asks-again-from-its-place, relays-each-follow-event, one-session-many-pages, stops-when-it-goes, ended-when-the-session-goes, follows-in-every-order
+- **PAGECLIENT-012**: When another window takes over the plugin's session, this one takes it back only when the person is in it. So two windows with one plugin do not close each other's sessions in turn.
+  Required scenarios: yields-to-the-window-in-use
+
+One follow of a page, as the window holds it:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Asked: the page asks
+    Asked --> Told: the gateway answers
+    Asked --> [*]: refused, said once
+    Told --> Told: a change, handed on
+    Told --> Keeping: 64 changes not yet taken
+    Keeping --> Told: the page took some
+    Keeping --> [*]: 1,024 or 8 MiB kept, ended with again
+    Told --> [*]: ended, or the session dropped, said once
+    Told --> [*]: the page stops, goes or is replaced
+```
 
 ## Order
 
@@ -106,6 +126,9 @@ Sources:
 | The app's session reconnects | the page makes a call | The window keeps it and sends it once the session is back |
 | The window keeps a call | the session does not come back | Answered `app_session_closed`, never sent; the next call opens a session |
 | The app's session reconnects | the last page of the plugin goes | The session is closed and does not come back |
+| A page follows | the session drops | Its follow ends with `again`, once; the page's loop opens it from its place |
+| A page stopped a follow | the window still holds changes for it | They are dropped |
+| Another window took the session | a page follows or calls here, and the person is elsewhere | It waits until the person is in this window |
 | A call waits for the connection | the page gives it up | Dropped; the opening connection sends the rest |
 
 ## Verification
@@ -123,6 +146,10 @@ Sources:
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`, the exhaustive
   checks in `src/desktop/installed-apps/model/`, and
   `verification/eval/desktop/stories/app-page-session-closed.ts`.
+- PAGECLIENT-011: `page-client.test.ts`, `packages/nessa-client/src/presentation/app-relay-api.test.ts`,
+  `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts` and the exhaustive check in
+  `src/desktop/installed-apps/model/frame-follows.test.ts`.
+- PAGECLIENT-012: `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.

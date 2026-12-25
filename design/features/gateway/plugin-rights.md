@@ -157,8 +157,8 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
   one run its own hooks, looks for the programs again, and restarts the gateway so
   a pick takes effect. The card says that the program may be any on this computer,
   and that an agent's own hooks can approve actions without asking.
-  An agent's accounts and keys (`agentAccounts.*`, `modelKeys.*`) have no right,
-  and neither has `agents.follow`, since nothing is pushed to a plugin.
+  An agent's accounts and keys (`agentAccounts.*`, `modelKeys.*`) have no right.
+- Following a thing needs the right that reading it needs ([FOLLOW-041](following.md)).
 - `agents.read` answers what the person's window sees: the paths of the agents'
   programs, and the names of credential variables set in the shell, never a
   value. Reading the status can start the sign-in checks it starts for the

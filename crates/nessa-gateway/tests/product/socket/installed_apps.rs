@@ -4163,7 +4163,8 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["agents.list", "agents.listDetails", "agents.listRuntimes"])
+            json!(["agents.list", "agents.listDetails",
+                "agents.follow", "agents.listRuntimes"])
         );
         for method in ["agents.listDetails", "agents.listRuntimes"] {
             assert_eq!(
@@ -4684,5 +4685,9 @@ mod admission {
         assert_eq!(closed_for(peer.message().await), "temporary_unavailable");
         assert!(area.reached_by().is_empty());
         assert!(denials(&gateway.journal.settled(2).await).is_empty());
+    }
+
+    mod following {
+        include!("installed_apps/following.rs");
     }
 }

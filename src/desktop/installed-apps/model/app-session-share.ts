@@ -12,13 +12,17 @@ export type ShareEvent =
   | { readonly type: "opened"; readonly epoch: number }
   | { readonly type: "refused"; readonly epoch: number; readonly ended: boolean }
   | { readonly type: "dropped"; readonly epoch: number }
-  | { readonly type: "closed"; readonly epoch: number }
+  | { readonly type: "closed"; readonly epoch: number; readonly revoked: boolean }
 
 export type ShareNews =
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionDropped" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
-  | { readonly type: "sessionClosed"; readonly ended: boolean }
+  | {
+      readonly type: "sessionClosed"
+      readonly ended: boolean
+      readonly revoked: boolean
+    }
 
 export type ShareEffect =
   | { readonly kind: "open"; readonly epoch: number }
@@ -99,7 +103,11 @@ export function shareStep(
       }
       return [
         { ...state, phase: "none", holders: [] },
-        tellAll(state.holders, { type: "sessionClosed", ended: false }),
+        tellAll(state.holders, {
+          type: "sessionClosed",
+          ended: false,
+          revoked: event.revoked,
+        }),
       ]
     }
   }
