@@ -3,7 +3,7 @@ id: storage-database
 title: Database opening and version refusal
 kind: operation
 status: implemented
-sourceRevision: 7cb240392c95a72d1592d2aca61cf63ac24722ef
+sourceRevision: 14b18302f4abbb444b18484d9ef190ee3d92e474
 summary: "Nessa opens its private database only when the file and format are
   acceptable."
 parent: storage
@@ -33,7 +33,7 @@ modelCheck:
 
 Nessa opens its private database only when the file and format are acceptable. It checks the schema version before changes that could affect the database.
 
-An unsupported version is preserved rather than silently repaired. An older version with an explicit validated forward upgrade chain is upgraded in one transaction; failure rolls back the whole chain. A private file path alone does not prove every platform permission guarantee. This page follows database opening, not the lifetime of every row stored in it.
+An unsupported version is preserved rather than silently repaired. An older version with an explicit validated forward upgrade chain is upgraded in one transaction; failure rolls back the whole chain. A private file path alone does not prove every platform permission guarantee. The shared store raises its fence in that same transaction, after the version is accepted and before the first step, so a refused fence changes nothing ([rules](../../../../design/features/gateway/data-crate.md)). This page follows database opening, not the lifetime of every row stored in it.
 
 ```mermaid
 stateDiagram-v2
@@ -61,9 +61,9 @@ stateDiagram-v2
 
 Direct model: One version-2 database with an explicitly supported upgrade to version 3; staged schema changes commit together or roll back.
 
-The finite model checks safety only. Fresh schema creation, current-version open, multiple migration steps, SQL contents, private path and encrypted-key boundaries remain source contracts; arbitrary older versions are still refused. Terminal states may stutter; no eventual completion or implementation proof is claimed.
+The finite model checks safety only. The fence raise, fresh schema creation, current-version open, multiple migration steps, SQL contents, private path and encrypted-key boundaries remain source contracts; arbitrary older versions are still refused. Terminal states may stutter; no eventual completion or implementation proof is claimed.
 
-This scoped review covers validation, upgrade commit, journal configuration and the unchanged main grant schema at the source revision above. The database-helper suite passed 20 tests on Linux. Native platforms and full CI remain outside this evidence.
+This scoped review covers validation, upgrade commit, journal configuration, the fence raise and the unchanged main grant schema at the source revision above. The `nessa-data` suite passed on Linux. Native platforms and full CI remain outside this evidence.
 
 Optional encrypted opening supplies a validated database key before schema access. Encryption/key management and platform private-file permissions are boundary contracts, not migration states.
 
