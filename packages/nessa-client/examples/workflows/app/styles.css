@@ -250,6 +250,85 @@ header {
   z-index: 9;
 }
 
+.place {
+  z-index: 6;
+  flex: none;
+  width: min(620px, 100% + 3px);
+  padding: 6px clamp(12px, 3vw, 36px) 0;
+  margin-left: -3px;
+}
+.empty .place {
+  width: 100%;
+  margin-left: 0;
+  margin-top: 14px;
+  padding: 0;
+}
+.asker {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--fill);
+  text-align: start;
+}
+.asker:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.asker textarea {
+  flex: 1;
+  min-height: 30px;
+  max-height: 120px;
+  padding: 5px 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 13.5px;
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+}
+.asker textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.asker .ic {
+  width: 30px;
+  height: 30px;
+  background: var(--ink);
+  color: var(--bg);
+}
+.asker .ic:disabled {
+  background: var(--fill);
+  color: var(--idle);
+  cursor: default;
+}
+.heard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 0 5px 0 11px;
+  font-size: 13px;
+  text-align: start;
+}
+.heard p {
+  flex: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.empty .heard p {
+  text-align: center;
+}
+.heard.waits p {
+  color: var(--ink);
+}
+
 .flow {
   position: relative;
   flex: 1;
@@ -804,6 +883,12 @@ header {
   padding: 6px 10px;
   border-radius: 11px;
 }
+.missing .ask {
+  margin-top: 7px;
+  border-radius: 0 0 11px 11px;
+  box-shadow: 0 -1px var(--line);
+  font-weight: 500;
+}
 .missing small {
   display: block;
   color: var(--soft);
@@ -924,6 +1009,7 @@ header {
   inset: 0;
   z-index: 7;
   display: grid;
+  grid-template-columns: minmax(0, 520px);
   place-content: center;
   justify-items: center;
   gap: 6px;
@@ -948,12 +1034,12 @@ header {
 
 @media (hover: hover) and (pointer: fine) {
   .tabs button:hover,
-  .ic:hover,
+  .ic:not(.asker .ic):hover,
   .add:hover,
   .remove:hover {
     color: var(--ink);
   }
-  .ic:hover,
+  .ic:not(.asker .ic):hover,
   .zoom .btn:hover,
   .pick button:hover,
   .missing button:hover {
@@ -1002,6 +1088,9 @@ header {
   .prompt:not(.whole) {
     display: none;
   }
+  [data-mode="build"] > .prompt:not(.whole) + .read {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
   .tabs button,
@@ -1016,10 +1105,16 @@ header {
   }
   .card input,
   .card textarea,
+  .asker textarea,
   .says {
     font-size: 16px;
   }
+  .asker textarea {
+    min-height: 42px;
+    padding-block: 11px;
+  }
   .ic,
+  .asker .ic,
   .zoom .ic {
     width: 42px;
     height: 42px;

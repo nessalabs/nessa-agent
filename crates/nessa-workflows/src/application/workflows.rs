@@ -8,10 +8,10 @@ use std::{
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use super::view::{EngineView, StepStanding};
+use super::view::{EngineView, StepProblem, StepStanding};
 use super::{
     engine::{EngineProblem, WorkflowEngine},
-    step_work::{Agents, MAX_GAVE_BYTES},
+    step_work::{decided, Agents, ScriptWork, Scripts, MAX_GAVE_BYTES},
     store::{
         Answered, KeptRun, KeptWorkflow, NewRun, RunHead, StoreProblem, WorkflowHead, WorkflowStore,
     },
@@ -128,6 +128,7 @@ pub struct WorkflowParts {
     pub store: Arc<dyn WorkflowStore>,
     pub engine: Arc<dyn WorkflowEngine>,
     pub agents: Arc<dyn Agents>,
+    pub scripts: Arc<dyn Scripts>,
     pub in_background: InBackground,
 }
 
@@ -135,6 +136,7 @@ pub struct Workflows {
     pub(super) store: Arc<dyn WorkflowStore>,
     pub(super) engine: Arc<dyn WorkflowEngine>,
     pub(super) agents: Arc<dyn Agents>,
+    scripts: Arc<dyn Scripts>,
     pub(super) in_background: InBackground,
     pub(super) tended: Mutex<HashMap<RunId, Arc<Notify>>>,
 }
@@ -145,6 +147,7 @@ impl Workflows {
             store: parts.store,
             engine: parts.engine,
             agents: parts.agents,
+            scripts: parts.scripts,
             in_background: parts.in_background,
             tended: Mutex::default(),
         })
@@ -177,6 +180,14 @@ impl Workflows {
     ) -> Result<KeptWorkflow, ChangeProblem> {
         let found = self.store.workflow(owner, id).await?;
         found.ok_or(ChangeProblem::NotFound)
+    }
+
+    pub async fn run_script(&self, work: ScriptWork, decides: bool) -> Result<Value, StepProblem> {
+        let gave = self.scripts.run(work).await?;
+        if decides {
+            return decided(gave).map(|(_, gave)| gave);
+        }
+        Ok(gave)
     }
 
     pub async fn list(&self, owner: &Owner) -> Result<Vec<WorkflowHead>, ChangeProblem> {

@@ -691,6 +691,8 @@ import type {
   WorkflowsGetParams,
   WorkflowsGetResult,
   WorkflowsListResult,
+  WorkflowsRunScriptParams,
+  WorkflowsRunScriptResult,
   WorkflowsSaveParams,
   WorkflowsSaveResult,
   WorkspaceControlResult,
@@ -5381,6 +5383,11 @@ export interface ProductMethods {
     result: EmptyResult
     requestId: true
     errors: "workflow_not_found" | "workflow_running"
+  }
+  "workflows.runScript": {
+    params: WorkflowsRunScriptParams
+    result: WorkflowsRunScriptResult
+    errors: never
   }
   "workflowRuns.list": {
     params: WorkflowRunsListParams

@@ -22,6 +22,7 @@ import {
 import { beginning, curve, hue, inOrder, places, pointOn } from "./map"
 import { allLit, askingStep, givenTo, isFilling, litAfter, wasTaken } from "./run"
 import { gaveWords, label, refusalWords, sentences, stepNote } from "./words"
+import { standingIn } from "./writing"
 
 function grown(...added: readonly (readonly [Exit, AddedKind])[]): WorkflowForm {
   return added.reduce(
@@ -249,5 +250,26 @@ describe("words for what was cut", () => {
     ['{"a":{"b":1},"c":"x', "a: b: 1, c: x…"],
   ])("[WORKFLOW-022|test|what-a-step-gave] reads %s without its signs", (json, words) => {
     expect(gaveWords(json)).toBe(words)
+  })
+
+  it.each([
+    [["running", "injected"], "writing"],
+    [["running", "cancelled"], "writing"],
+    [["completed", "injected"], "done"],
+    [["completed", "cancelled"], "done"],
+    [["failed"], "stopped"],
+    [["injected"], "stopped"],
+    [["failed", "failed", "completed"], "done"],
+    [["failed", "failed", "failed"], "stopped"],
+  ])("[WORKFLOW-026|test|ends] a chat with %j stands at %s", (statuses, standing) => {
+    const messages = statuses.map((status, turn) => ({
+      turnId: `t${turn}`,
+      status,
+      ...(turn > 0 && statuses[0] === "failed" ? { resumedFrom: `t${turn - 1}` } : {}),
+    }))
+    const chat = { messages, pending: [], permissions: [], questions: [] }
+    expect(standingIn(chat as unknown as Parameters<typeof standingIn>[0], "t0")).toBe(
+      standing,
+    )
   })
 })

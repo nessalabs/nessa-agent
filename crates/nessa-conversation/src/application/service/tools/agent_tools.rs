@@ -8,11 +8,12 @@ use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
     AppHoldings, DecisionsRead, PlaceRefused, RequestShape, StoredHelperSettings, ThreadAccess,
-    LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
+    CHANGE_WORKFLOWS_TOOL, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL,
+    READ_WORKFLOWS_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
 use nessa_session_view::view::{OwnerAsk, RaisedAccess};
@@ -718,6 +719,8 @@ impl ConversationService {
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
                 READ_MACHINES_TOOL => AccessAction::AppMachinesRead,
                 USE_MACHINES_TOOL => AccessAction::AppMachinesUse,
+                READ_WORKFLOWS_TOOL => AccessAction::WorkflowsRead,
+                CHANGE_WORKFLOWS_TOOL => AccessAction::WorkflowsChange,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
@@ -863,6 +866,10 @@ impl ConversationService {
             lease,
             asked_of,
             made_for: record.made_for().cloned(),
+            owned_by: match record.owner().subject() {
+                OwnerRef::Person(person) => Some(person.clone()),
+                OwnerRef::Group(_) => None,
+            },
         })
     }
 }

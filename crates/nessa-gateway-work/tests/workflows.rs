@@ -1,22 +1,27 @@
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{atomic::Ordering, Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_auth::domain::PrincipalId;
-use nessa_conversation::application::ConversationService;
+use nessa_conversation::application::{
+    AgentToolAudit, AgentToolAuditRecord, ConversationFuture, ConversationService,
+};
+use nessa_conversation::mcp_servers::application::BuiltInServer;
 use nessa_conversation_stores::conversation_test_support::{self, ProviderFactory};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
-use nessa_gateway_work::workflows::{ServiceAgents, WorkflowsArea};
+use nessa_gateway_work::workflows::{ServiceAgents, WorkflowTools, WorkflowsArea};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workflows::application::{
     ScriptWork, Scripts, StepProblem, StepWork, WorkflowParts, Workflows,
 };
+use nessa_workflows::domain::workflow::StepId;
 use nessa_workflows_keel::{in_background, KeelEngine, SqlWorkflows, WorkflowDatabase};
 use serde_json::{json, Value};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 struct Literal;
 
@@ -27,10 +32,22 @@ impl Scripts for Literal {
     }
 }
 
+#[derive(Default)]
+struct Audit(Mutex<Vec<AgentToolAuditRecord>>);
+
+impl AgentToolAudit for Audit {
+    fn record(&self, record: AgentToolAuditRecord) -> ConversationFuture<'_, ()> {
+        self.0.lock().unwrap().push(record);
+        Box::pin(async { Ok(()) })
+    }
+}
+
 struct Lab {
     _folder: tempfile::TempDir,
     provider: Arc<ProviderFactory>,
     service: Arc<ConversationService>,
+    tools: Arc<WorkflowTools>,
+    audit: Arc<Audit>,
     area: WayIn<StandInWire>,
 }
 
@@ -54,13 +71,20 @@ fn lab() -> Lab {
         store,
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
+        scripts: Arc::new(Literal),
         in_background,
     });
+    let tools = WorkflowTools::new();
+    tools.attach(service.clone(), workflows.clone());
+    let audit = Arc::new(Audit::default());
+    service.bind_agent_tool_audit(audit.clone());
     let workflows = Some(workflows);
     Lab {
         _folder: folder,
         provider,
         service,
+        tools,
+        audit,
         area: WayIn::new(WorkflowsArea { workflows }.routes(), StandInWire::default()),
     }
 }
@@ -163,6 +187,52 @@ impl Lab {
                 panic!("never seen: {}", self.call("workflowRuns.get", run).await)
             }
         }
+    }
+}
+
+struct Writer<'a> {
+    lab: &'a Lab,
+    session: SessionId,
+    _turn: oneshot::Sender<()>,
+}
+
+impl Lab {
+    async fn writer(&self) -> Writer<'_> {
+        self.provider.turn_cancel.store(true, Ordering::SeqCst);
+        let (turn, gate) = oneshot::channel();
+        *self.provider.execution_gate.lock().unwrap() = Some(gate);
+        self.started().await;
+        let going = |run: &Value| at(run, "write")["sessionId"].is_string();
+        let run = self.until(going).await;
+        let session = at(&run, "write")["sessionId"].as_str().unwrap();
+        let begun = async {
+            while self.provider.executions.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let begun = tokio::time::timeout(Duration::from_secs(20), begun).await;
+        begun.expect("the agent works");
+        Writer {
+            lab: self,
+            session: SessionId::new(session).unwrap(),
+            _turn: turn,
+        }
+    }
+}
+
+impl Writer<'_> {
+    async fn uses(&self, call: &str, tool: &str, arguments: Value) -> (Value, bool) {
+        let (_going, stop) = watch::channel(false);
+        let answer = self
+            .lab
+            .tools
+            .call(&self.session, call.into(), tool.into(), arguments, stop);
+        let answer = json!(answer.await.result);
+        let told = answer["content"][0]["text"].as_str().unwrap();
+        (
+            serde_json::from_str(told).unwrap(),
+            answer["isError"] == true,
+        )
     }
 }
 
@@ -360,4 +430,217 @@ async fn spec_workflow_018_each_refusal_says_why() {
     let kept = json!({ "workflowId": "refunds" });
     let kept = lab.call("workflows.get", kept).await;
     assert_eq!(kept["form"], form());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_023_an_agent_writes_one() {
+    let lab = lab();
+    let agent = lab.writer().await;
+    let mut written = form();
+    written["name"] = "Orders".into();
+    written["links"].as_array_mut().unwrap().pop();
+    let save = json!({ "workflow": written });
+    let (made, refused) = agent.uses("c1", "save_workflow", save.clone()).await;
+    assert!(!refused, "{made}");
+    assert_eq!(made["revision"], 1);
+    assert_eq!(
+        made["missing"],
+        json!([
+            { "stepId": "sure", "missing": "no_leads_nowhere" },
+            { "stepId": "stop", "missing": "nothing_leads_here" },
+        ])
+    );
+    let id = made["workflowId"].clone();
+    let kept = lab.call("workflows.get", json!({ "workflowId": id })).await;
+    assert_eq!(kept["form"]["name"], "Orders");
+    assert_eq!(kept["gaps"], made["missing"]);
+    let (listed, _) = agent.uses("c2", "list_workflows", json!({})).await;
+    assert_eq!(listed["workflows"].as_array().unwrap().len(), 2);
+
+    let refunds = json!({ "workflowId": "refunds" });
+    let (read, refused) = agent.uses("c3", "read_workflow", refunds).await;
+    assert!(!refused, "{read}");
+    assert_eq!(read["revision"], 1);
+    assert_eq!(read["missing"], json!([]));
+    assert_eq!(read["runs"][0]["standing"], "running");
+    assert_eq!(at(&read["newestRun"], "write")["standing"], "now");
+    let shown = read["workflow"].clone();
+    assert!(shown["steps"][2].get("place").is_none(), "{shown}");
+
+    let mut changed = shown;
+    changed["name"] = "Refunds, kindly".into();
+    let save = json!({ "workflowId": "refunds", "ifRevision": 1, "workflow": changed });
+    let (saved, refused) = agent.uses("c4", "save_workflow", save).await;
+    assert!(!refused, "{saved}");
+    let refunds = json!({ "workflowId": "refunds" });
+    let kept = lab.call("workflows.get", refunds).await;
+    assert_eq!(kept["form"]["name"], "Refunds, kindly");
+    assert_eq!(
+        kept["form"]["steps"][2]["place"],
+        json!({ "x": 520, "y": -70 })
+    );
+
+    let used = lab.audit.0.lock().unwrap();
+    assert_eq!(used.len(), 4);
+    assert!(used.iter().all(|record| record.allowed));
+    assert_eq!(used[0].command, id.as_str().unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_023_over_a_newer_one() {
+    let lab = lab();
+    let agent = lab.writer().await;
+    let mut mine = form();
+    mine["name"] = "Mine".into();
+    let save = json!({
+        "requestId": "r9", "workflowId": "refunds", "form": mine, "ifRevision": 1,
+    });
+    lab.call("workflows.save", save).await;
+    let save =
+        |over: u64| json!({ "workflowId": "refunds", "ifRevision": over, "workflow": form() });
+    let (told, refused) = agent.uses("c1", "save_workflow", save(1)).await;
+    assert!(refused);
+    assert_eq!(
+        (&told["error"], &told["revision"]),
+        (&json!("revision_moved"), &json!(2))
+    );
+    let refunds = json!({ "workflowId": "refunds" });
+    let kept = lab.call("workflows.get", refunds).await;
+    assert_eq!(kept["form"]["name"], "Mine");
+    let (saved, refused) = agent.uses("c2", "save_workflow", save(2)).await;
+    assert!(!refused, "{saved}");
+    let gone = json!({ "workflowId": "gone", "ifRevision": 1, "workflow": form() });
+    let (told, refused) = agent.uses("c3", "save_workflow", gone).await;
+    assert!(refused);
+    assert_eq!(told["error"], "workflow_not_found");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_023_told_what_is_wrong() {
+    let lab = lab();
+    let agent = lab.writer().await;
+    let mut round = form();
+    round["links"][2]["to"] = "write".into();
+    let mut unknown = form();
+    unknown["steps"][1]["kind"] = "robot".into();
+    let mut hyphen = form();
+    hyphen["steps"][1]["stepId"] = "check-amount".into();
+    let half = json!({ "workflowId": "refunds", "workflow": form() });
+    let asks = |workflow: Value| json!({ "workflow": workflow });
+    for (at, (asked, code, why)) in [
+        (asks(round), "workflow_invalid", "circle"),
+        (asks(hyphen), "workflow_invalid", "check-amount"),
+        (asks(unknown), "invalid_request", "robot"),
+        (half, "invalid_request", "ifRevision"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (told, refused) = agent.uses(&format!("c{at}"), "save_workflow", asked).await;
+        assert!(refused);
+        assert_eq!(told["error"], code, "{told}");
+        assert!(told["why"].to_string().contains(why), "{told}");
+    }
+    let listed = lab.call("workflows.list", json!({})).await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn spec_workflow_023_the_tool_asks_for_the_ids_that_are_taken() {
+    let tools = WorkflowTools::new().tools();
+    let save = tools.iter().find(|tool| tool["name"] == "save_workflow");
+    let steps = &save.unwrap()["inputSchema"]["properties"]["workflow"]["properties"]["steps"];
+    let pattern = &steps["items"]["properties"]["stepId"]["pattern"];
+    let pattern = regex::Regex::new(pattern.as_str().unwrap()).unwrap();
+    let (longest, longer) = ("x".repeat(40), "x".repeat(41));
+    for id in [
+        "a",
+        "_1",
+        "find_order",
+        "a-b",
+        "1st",
+        "",
+        "é",
+        &longest,
+        &longer,
+    ] {
+        assert_eq!(pattern.is_match(id), StepId::new(id).is_some(), "{id}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_023_no_tool_runs_one() {
+    let lab = lab();
+    let tools = lab.tools.tools();
+    let names = tools.iter().map(|tool| tool["name"].as_str().unwrap());
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        [
+            "list_workflows",
+            "read_workflow",
+            "save_workflow",
+            "try_script"
+        ]
+    );
+    assert!(lab.tools.skills().is_some());
+    let agent = lab.writer().await;
+    let (told, refused) = agent.uses("c1", "start_workflow", json!({})).await;
+    assert!(refused);
+    assert_eq!(told["error"], "invalid_request");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_024_only_in_a_turn_that_goes_on() {
+    let lab = lab();
+    let session = SessionId::new(uuid::Uuid::new_v4().to_string()).unwrap();
+    let agent = Writer {
+        lab: &lab,
+        session,
+        _turn: oneshot::channel().0,
+    };
+    for tool in ["list_workflows", "save_workflow"] {
+        let asked = match tool {
+            "save_workflow" => json!({ "workflow": form() }),
+            _ => json!({}),
+        };
+        let (told, refused) = agent.uses(tool, tool, asked).await;
+        assert!(refused);
+        assert_eq!(told["error"], "not_allowed");
+    }
+    let listed = lab.call("workflows.list", json!({})).await;
+    assert_eq!(listed["items"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_025_gives_and_fails() {
+    let lab = lab();
+    let run =
+        |code: &str| json!({ "code": code, "startJson": "{\"amount\":84}", "stepsJson": "{}" });
+    let gave = lab.call("workflows.runScript", run("[1]")).await;
+    assert_eq!(gave, json!({ "json": "[1]" }));
+    let failed = lab.call("workflows.runScript", run("boom")).await;
+    assert_eq!(
+        failed,
+        json!({ "failure": "script_threw", "reason": "boom" })
+    );
+    let bad = json!({ "code": "1", "stepsJson": "[1]" });
+    let refused = lab.refusal("workflows.runScript", bad).await;
+    assert_eq!(refused.code, "invalid_request");
+    let agent = lab.writer().await;
+    let asked = json!({ "code": "boom", "steps": { "a": 1 } });
+    let (told, refused) = agent.uses("c1", "try_script", asked).await;
+    assert!(!refused);
+    assert_eq!(told, failed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_025_a_condition_and_nothing_kept() {
+    let lab = lab();
+    let run = |code: &str| json!({ "code": code, "decides": true });
+    let gave = lab.call("workflows.runScript", run("true")).await;
+    assert_eq!(gave, json!({ "json": "true" }));
+    let failed = lab.call("workflows.runScript", run("1")).await;
+    assert_eq!(failed, json!({ "failure": "not_yes_or_no" }));
+    let listed = lab.call("workflows.list", json!({})).await;
+    assert_eq!(listed["items"], json!([]));
 }

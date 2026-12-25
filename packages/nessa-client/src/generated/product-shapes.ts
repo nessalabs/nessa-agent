@@ -810,6 +810,7 @@ export type ProductShapeName =
   | "WorkflowWay"
   | "WorkflowsGetResult"
   | "WorkflowsListResult"
+  | "WorkflowsRunScriptResult"
   | "WorkflowsSaveResult"
   | "WorkspaceAction"
   | "WorkspaceActionKind"
@@ -1324,6 +1325,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "workflows.get": ["WorkflowsGetResult"],
   "workflows.save": ["WorkflowsSaveResult"],
   "workflows.delete": ["EmptyResult"],
+  "workflows.runScript": ["WorkflowsRunScriptResult"],
   "workflowRuns.list": ["WorkflowRunsListResult"],
   "workflowRuns.get": ["WorkflowRun"],
   "workflowRuns.getStep": ["WorkflowRunsGetStepResult"],
@@ -2897,6 +2899,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"form":{"$ref":"WorkflowForm"},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}}},"required":["workflowId","revision","form","gaps"]}',
   WorkflowsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"WorkflowSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  WorkflowsRunScriptResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"json":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"failure":{"$ref":"WorkflowStepFailure"},"reason":{"type":["string"],"maxLength":400}},"required":[]}',
   WorkflowsSaveResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}}},"required":["revision","gaps"]}',
   WorkspaceAction:

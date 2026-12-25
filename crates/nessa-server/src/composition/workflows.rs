@@ -38,15 +38,17 @@ pub(super) fn compose(
     };
     let store = Arc::new(SqlWorkflows::new(database.clone()));
     let agents = Arc::new(ServiceAgents::new(conversations));
+    let scripts = Arc::new(ProcessScripts::new(program, ScriptLimits::default()));
     let work = StepWork {
         store: store.clone(),
-        scripts: Arc::new(ProcessScripts::new(program, ScriptLimits::default())),
+        scripts: scripts.clone(),
         agents: agents.clone(),
     };
     Some(Workflows::new(WorkflowParts {
         store,
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
+        scripts,
         in_background,
     }))
 }
