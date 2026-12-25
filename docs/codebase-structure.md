@@ -571,6 +571,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   and the copy box. What they may publish, and over which change number, is
   decided in `publish/model/building.ts`. Their Lightbox states and
   `building-preview.html` draw from `publish/ui/builders/fixture/`.
+- `github-issues-preview.html` draws the GitHub issues page from
+  `github-issues/fixture/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.

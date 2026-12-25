@@ -34,10 +34,11 @@ modelCheck:
 ---
 # Share one GitHub budget and answer cache per sign-in
 
-Two things in the gateway read GitHub with the person's sign-in: an agent's
-repository read ([GitHub reads](github-reads.md)) and an issue's linked
-work ([Read an issue's linked GitHub work](issue-linked-work.md)). GitHub
-counts both against one token's rate limit, so the gateway keeps one
+Three things in the gateway read GitHub with the person's sign-in: an agent's
+repository read and the desktop's GitHub issues page
+([GitHub reads](github-reads.md)), and an issue's linked work
+([Read an issue's linked GitHub work](issue-linked-work.md)). GitHub
+counts them all against one token's rate limit, so the gateway keeps one
 budget and one answer cache for that token, in `GithubConnections`. Nothing
 of it is written to disk. The issue sync runs in the built-in GitHub
 provider, a process of its own with the same token

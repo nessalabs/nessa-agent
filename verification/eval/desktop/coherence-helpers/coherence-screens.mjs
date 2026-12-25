@@ -111,6 +111,10 @@ const githubIssues = (name, open) => ({
 async function openGithubIssue(page) {
   await page.locator(githubIssuesPreview.ready).first().click()
   await page.locator(githubIssuesPreview.diagram).waitFor()
+  await page
+    .getByRole("button", { name: /expand/i })
+    .first()
+    .waitFor()
 }
 
 const sharedProjectSources = [

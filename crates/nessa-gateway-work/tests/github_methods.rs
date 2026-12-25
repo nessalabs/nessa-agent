@@ -1205,6 +1205,7 @@ async fn spec_workarea_019_open_issues_are_told_before_closed_ones_and_what_is_l
     assert_eq!(told["issues"].as_array().unwrap().len(), 50);
     assert_eq!(told["moreIssuesIn"], json!([REPOSITORY]));
     assert_eq!(told["morePullRequestsIn"], json!([]));
+    assert_eq!(told["truncated"], true);
     let many: Vec<Value> = (1..=50).map(|number| pull(number, 1)).collect();
     feed_is(&desk.github, json!([]), json!(many));
     let told = desk
@@ -1212,6 +1213,7 @@ async fn spec_workarea_019_open_issues_are_told_before_closed_ones_and_what_is_l
         .await;
     assert_eq!(told["moreIssuesIn"], json!([]));
     assert_eq!(told["morePullRequestsIn"], json!([REPOSITORY]));
+    assert_eq!(told["truncated"], true);
 }
 
 #[tokio::test]

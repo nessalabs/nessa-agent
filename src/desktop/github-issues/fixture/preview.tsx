@@ -34,6 +34,13 @@ flowchart TB
 \`\`\`ts
 const width = window.innerWidth
 \`\`\`
+
+<details>
+<summary>How it was measured</summary>
+
+In the browser's device frame.
+
+</details>
 `
 
 const issues = [

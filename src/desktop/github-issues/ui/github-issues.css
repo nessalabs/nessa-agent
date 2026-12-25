@@ -1404,6 +1404,21 @@ a.gh-run:hover {
   gap: 6px;
 }
 
+.gh-md-summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 2px;
+  border: solid var(--gh-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.gh-md-details[open] > .gh-md-summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
 .gh-md-details-body {
   margin-top: 10px;
   padding-top: 10px;
