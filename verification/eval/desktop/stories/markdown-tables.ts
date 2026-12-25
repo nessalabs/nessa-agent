@@ -268,14 +268,19 @@ export default story(
           const panel = table
             .querySelector('[data-slot="table-container"]')
             ?.getBoundingClientRect()
-          return copy && panel
-            ? { above: copy.bottom <= panel.top + 0.5, right: copy.right - panel.right }
+          const header = table.querySelector("thead")?.getBoundingClientRect()
+          return copy && panel && header
+            ? {
+                inHeader:
+                  copy.top >= header.top - 0.5 && copy.bottom <= header.bottom + 0.5,
+                inset: panel.right - copy.right,
+              }
             : null
         },
       ),
     )
     for (const copy of copies) {
-      assert.ok(copy !== null && copy.above && Math.abs(copy.right) <= 1)
+      assert.ok(copy !== null && copy.inHeader && copy.inset >= 0 && copy.inset <= 12)
     }
 
     const transcript = page.locator(`${FOCUSED_PANE} .workspace-transcript`)

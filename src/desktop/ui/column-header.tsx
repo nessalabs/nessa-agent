@@ -65,7 +65,6 @@ export function ColumnHeader({
         ref={bar}
         className="desktop-column-bar"
         data-title={titled ? placement : undefined}
-        data-tauri-drag-region
       >
         {placement === "inline" ? heading : null}
         {titled ? (

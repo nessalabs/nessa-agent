@@ -372,7 +372,6 @@ it("pictures the pane's header and leaves its conversation out of the copy", asy
   // The window's drag region and the focused pane's mark are no part of a copy.
   // The header picture's night scene is tens of thousands of characters; shaping
   // it is the lift's long layout.
-  header(1).setAttribute("data-tauri-drag-region", "")
   pane.setAttribute("data-pane-focused", "")
   const sliver = document.createElement("div")
   sliver.dataset.sliver = ""
@@ -381,7 +380,7 @@ it("pictures the pane's header and leaves its conversation out of the copy", asy
   await press(60, 16, header(1))
   pointer("pointermove", 90, 40)
   const ghost = host.querySelector(`.${classes.ghost}`)
-  expect(ghost?.querySelector("[data-tauri-drag-region], [data-pane-focused]")).toBeNull()
+  expect(ghost?.querySelector("[data-pane-focused]")).toBeNull()
   expect(ghost?.querySelector("[data-sliver]")).toBeNull()
   expect(ghost?.querySelector(".workspace-drag-title")?.textContent).toBe(
     pane.getAttribute("aria-label"),

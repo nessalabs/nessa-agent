@@ -204,7 +204,7 @@ export default story(
         "the shared project's Chats tab to list both chats",
       )
 
-      await opened.locator('[data-tab="tasks"]').click()
+      await page.keyboard.press("ControlOrMeta+Digit2")
       await opened
         .locator(`[id="issue-row-${issue}"]`)
         .first()
@@ -215,7 +215,7 @@ export default story(
         "the shared project does not offer New task",
       )
 
-      await opened.locator('[data-tab="chats"]').click()
+      await page.keyboard.press("ControlOrMeta+Digit1")
       await opened.locator(`[data-chat="${chats[0]!}"]`).click({ timeout: 15_000 })
       await page
         .locator(

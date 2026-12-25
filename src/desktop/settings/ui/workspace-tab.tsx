@@ -6,6 +6,7 @@ import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-pr
 import { labelOf } from "../../adapters/key-bindings"
 import { commandName } from "../../installed-apps/model/command-choices"
 import { useChatCommands } from "../../installed-apps/ui/use-chat-commands"
+import { pageKeys, tabKeyNames } from "../../issues/ui/tab-keys"
 import {
   useZoomAvailable,
   zoomNames,
@@ -99,6 +100,11 @@ function ShortcutsPreview() {
       key: binding.command,
       label: shortcutNames[binding.command],
       chord: chordLabel(binding.chord, isMac),
+    })),
+    ...pageKeys.map(({ command, chord }) => ({
+      key: `tab-${command}`,
+      label: tabKeyNames[command],
+      chord: chordLabel(chord, isMac),
     })),
     ...groups.flatMap(({ appId, appName, commands }) =>
       commands.flatMap(({ id, title, shortcut }) =>
