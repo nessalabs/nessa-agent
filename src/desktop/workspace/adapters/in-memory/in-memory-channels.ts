@@ -5,11 +5,16 @@
  * id, as the gateway does. A refusal is one a test asks for (`refuse`), as a
  * typed `ChannelCreationError`.
  */
-import { ChannelCreationError, type ChannelSource } from "../../application/ports"
+import {
+  ChannelCreationError,
+  type ChannelSource,
+  type OwnerPeople,
+} from "../../application/ports"
 import {
   channelName,
   type ChannelDraft,
   type ChannelFailure,
+  type OwnerOption,
 } from "../../model/channel-draft"
 import type { StepAgent } from "../../model/step-agents"
 import type { Channel } from "../../model/workspace-index"
@@ -25,10 +30,12 @@ export function inMemoryChannels({
   add,
   icons = {},
   suggested = [],
+  owners,
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
   icons?: Readonly<Record<string, string>>
   suggested?: readonly StepAgent[]
+  owners?: { readonly choices: readonly OwnerOption[]; readonly reached: OwnerPeople }
 }): InMemoryChannels {
   const calls: { requestId: string; draft: ChannelDraft }[] = []
   const made = new Map<string, Channel>()
@@ -69,6 +76,10 @@ export function inMemoryChannels({
       made.set(requestId, channel)
       return Promise.resolve(channel)
     },
+    ...(owners && {
+      ownerChoices: () => Promise.resolve(owners.choices),
+      ownerPeople: () => Promise.resolve(owners.reached),
+    }),
     stepAgents(channelId) {
       return Promise.resolve(steps.get(channelId) ?? suggested)
     },

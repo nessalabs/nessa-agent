@@ -9,6 +9,7 @@ use crate::domain::{StartableAgent, StartableModel, StepAgents, StepPick, StepPi
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::NoteState;
 use nessa_conversation_core::step_agents::Step;
 use std::collections::HashMap;
@@ -67,7 +68,11 @@ fn model(id: &str) -> StartableModel {
     StartableModel {
         model: ConversationModelId::new(id).unwrap(),
         name: id.to_owned(),
-        modes: vec![ConversationApprovalMode::Ask],
+        modes: vec![
+            ConversationApprovalMode::Ask,
+            ConversationApprovalMode::Auto,
+            ConversationApprovalMode::Full,
+        ],
         efforts: vec![
             EffortLevel::new("medium".to_owned()).unwrap(),
             EffortLevel::new("high".to_owned()).unwrap(),

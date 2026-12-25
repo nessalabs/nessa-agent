@@ -112,9 +112,11 @@ export default story(
       "an ordinary thread started while coordinator is off was told the coordinator job",
     )
 
+    await page.reload()
     await assertCoordinatorPinned(page, made, false, abort)
 
     await switchCoordinator(client, made, true, abort)
+    await page.reload()
     await assertCoordinatorPinned(page, made, true, abort)
 
     const dock = await openChat(page, coordinatorId)

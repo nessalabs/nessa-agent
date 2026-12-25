@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { makeChannel } from "../pages/channels.ts"
+import { chat } from "../pages/chat.ts"
+import { STEP_MS } from "../turns.ts"
 
 export default story(
   {
@@ -24,6 +26,16 @@ export default story(
         quiet.coordinatorSessionId.length > 0,
       "a channel made without a coordinator names no main chat to turn on",
     )
+    await window.page.reload()
+    await window.page
+      .locator(".workspace-sidebar nav")
+      .getByText(quiet.name, { exact: true })
+      .first()
+      .click({ timeout: STEP_MS })
+    await window.page
+      .locator(`${chat.focusedPane} ${chat.paneHome}`)
+      .getByRole("textbox", { name: "Message" })
+      .waitFor({ state: "visible", timeout: STEP_MS })
     await waitFor(
       () => window.page.locator('[data-list-group="coordinator"]').count(),
       (count) => count === 0,

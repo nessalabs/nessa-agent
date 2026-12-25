@@ -32,7 +32,7 @@ const failureText: Record<StepAgentsFailure, string> = {
   unavailable: "Couldn’t save that. Try again in a moment.",
 }
 
-const list = new Intl.ListFormat("en", { type: "conjunction" })
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" })
 
 export function WhoDoesWhatPage({
   channelId,

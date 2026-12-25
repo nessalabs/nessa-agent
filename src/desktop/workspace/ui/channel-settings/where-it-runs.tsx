@@ -37,7 +37,7 @@ const shortStep = {
 
 const failedText: Record<PlaceFailure, string> = {
   signIn: "Boat sign-in didn’t finish.",
-  locked: "Your saved sign-ins are locked. Unlock them, then try again.",
+  locked: "Your saved sign-ins are locked. Unlock them first.",
   box: "Boat couldn’t set up your cloud box.",
   unreachable: "Your cloud box didn’t answer.",
   twin: "Your cloud box couldn’t take the project.",
@@ -45,6 +45,11 @@ const failedText: Record<PlaceFailure, string> = {
   changed: "Where it runs changed elsewhere.",
   refused: "That cloud box isn’t yours any more.",
   lost: "Nessa didn’t answer.",
+}
+
+/** Where a folder's own name begins, its separator included. */
+function folderNameAt(folder: string): number {
+  return Math.max(0, folder.search(/[/\\][^/\\]+[/\\]?$/))
 }
 
 function workingSentence(working: readonly WorkingElsewhere[]): string {
@@ -168,7 +173,8 @@ export function WhereItRuns({ channelId }: { channelId: string }) {
           detail:
             shown === "here" && channel?.folder ? (
               <span className="project-place-folder" title={channel.folder}>
-                {channel.folder}
+                <span>{channel.folder.slice(0, folderNameAt(channel.folder))}</span>
+                <span>{channel.folder.slice(folderNameAt(channel.folder))}</span>
               </span>
             ) : null,
           art: <DeviceArt />,

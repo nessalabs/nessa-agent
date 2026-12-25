@@ -3747,6 +3747,11 @@ impl crate::application::StartableAgents for Offered {
         &self,
     ) -> crate::application::ConversationFuture<'_, Option<Vec<crate::domain::StartableAgent>>>
     {
+        let known = self.known();
+        Box::pin(async move { Ok(known) })
+    }
+
+    fn known(&self) -> Option<Vec<crate::domain::StartableAgent>> {
         let model = ConversationModelId::new(CODEX_MODEL).unwrap();
         let offered = crate::domain::StartableAgent {
             agent: AgentId::CODEX,
@@ -3758,7 +3763,7 @@ impl crate::application::StartableAgents for Offered {
                 efforts: Vec::new(),
             }],
         };
-        Box::pin(async move { Ok(Some(vec![offered])) })
+        Some(vec![offered])
     }
 }
 

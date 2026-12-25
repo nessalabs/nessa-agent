@@ -27,6 +27,10 @@ impl StartableAgents for Found {
     fn startable(&self) -> ConversationFuture<'_, Option<Vec<StartableAgent>>> {
         Box::pin(async { Ok(Some(offered())) })
     }
+
+    fn known(&self) -> Option<Vec<StartableAgent>> {
+        Some(offered())
+    }
 }
 
 fn pick(model: &str) -> StepPick {

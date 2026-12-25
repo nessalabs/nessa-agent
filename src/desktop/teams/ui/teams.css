@@ -404,6 +404,10 @@ button.teams-item,
   color: var(--desktop-muted);
 }
 
+.teams-owner-label {
+  font-weight: 500;
+}
+
 .teams-owner-button {
   display: flex;
   align-items: center;
@@ -431,6 +435,10 @@ button.teams-item,
 
 .teams-owner-button:active {
   transform: scale(0.98);
+}
+
+.teams-owner-button:focus-visible {
+  outline: var(--desktop-focus-outline);
 }
 
 .teams-owner-button:focus-visible > svg {

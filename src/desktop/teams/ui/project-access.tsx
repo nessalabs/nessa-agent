@@ -27,10 +27,10 @@ export function ProjectAccess({
   if (!owner) return null
   return (
     <div className="teams-access">
-      <div className="teams-card" data-flat>
+      <div className="teams-card">
         <div className="teams-item">
           <span className="teams-row-text">
-            <span className="teams-row-name">Owner</span>
+            <span className="teams-row-name teams-owner-label">Owner</span>
           </span>
           <button
             type="button"
@@ -50,14 +50,13 @@ export function ProjectAccess({
         people={people}
         total={owner.people}
         empty="Nobody yet"
-        flat
       />
       {shared ?? (
         <div className="teams-section">
           <div className="teams-section-head">
             <h3>Shared with</h3>
           </div>
-          <div className="teams-card" data-flat>
+          <div className="teams-card">
             <p className="teams-empty">No one else</p>
           </div>
         </div>

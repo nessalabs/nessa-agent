@@ -18,7 +18,7 @@
   padding: 52px 48px;
 }
 
-.channel-settings [data-slot="dialog-header"] {
+.channel-settings [data-slot="dialog-header"]:has(.channel-settings-name) {
   padding: 20px 20px 16px;
   gap: 0;
 }
@@ -43,9 +43,11 @@
   white-space: nowrap;
 }
 
-.channel-settings [data-slot="dialog-description"] {
+.channel-settings
+  [data-slot="dialog-header"]:has(.channel-settings-name)
+  [data-slot="dialog-description"] {
   padding-inline-start: 45px;
-  margin-top: 16px;
+  margin-top: 10px;
   font-size: var(--desktop-text-footnote);
   line-height: 1.35;
 }
@@ -124,6 +126,7 @@
 }
 
 .channel-settings .settings-row {
+  justify-content: center;
   min-height: 56px;
 }
 
@@ -136,6 +139,27 @@
   padding: 0 16px 12px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
+}
+
+/* Access: the teams surface's lists, in this window's cards. */
+.channel-settings-page .teams-card {
+  --teams-line: transparent;
+  border: 0;
+  border-radius: var(--desktop-radius-md);
+  background: var(--settings-fill);
+  box-shadow: inset 0 0 0 1px var(--settings-hairline);
+}
+
+html:not(.dark) .channel-settings-page .teams-card {
+  background: color-mix(in oklab, var(--background) 70%, white);
+}
+
+.channel-settings-page .teams-section {
+  margin-top: 28px;
+}
+
+.channel-settings-page .teams-section-head h3 {
+  font-size: var(--desktop-text-body);
 }
 
 /* Who does what: whose list it is, and the way back to the suggested one. */
@@ -179,6 +203,10 @@
   transition:
     box-shadow var(--desktop-fast) ease,
     transform var(--desktop-fast) var(--channel-settings-ease);
+}
+
+html:not(.dark) .project-place {
+  background: color-mix(in oklab, var(--background) 70%, white);
 }
 
 .project-place[aria-checked="true"] {
@@ -240,7 +268,7 @@
 }
 
 .project-place-art .art-cloud {
-  fill: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  fill: color-mix(in oklab, var(--foreground) 14%, transparent);
 }
 
 .project-place-art .art-lamp {
@@ -301,12 +329,22 @@
 
 /* A long folder keeps its end, which names the project, in view. */
 .project-place-folder {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
   color: var(--desktop-muted);
   font-family: var(--nessa-font-mono);
   font-size: var(--desktop-text-caption);
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-place-folder > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-place-folder > :last-child {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
 }
 
 .project-place-note {
