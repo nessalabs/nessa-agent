@@ -559,6 +559,10 @@
       "how": "plugin page",
       "file": "packages/nessa-client/examples/student-workspace/app/host.ts"
     },
+    "workflows": {
+      "how": "plugin page",
+      "file": "packages/nessa-client/examples/workflows/app/desk.ts"
+    },
     "outside-dashboard": {
       "how": "client",
       "file": "packages/nessa-client/examples/outside-dashboard/dashboard.ts"
@@ -3365,67 +3369,78 @@
       "area": "work",
       "client": "workflows.list",
       "permission": "workflows.read",
-      "right": "workflows.read.everywhere"
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflows.get": {
       "area": "work",
       "client": "workflows.get",
       "permission": "workflows.read",
-      "right": "workflows.read.everywhere"
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflows.save": {
       "area": "work",
       "client": "workflows.save",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflows.delete": {
       "area": "work",
       "client": "workflows.delete",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.list": {
       "area": "work",
       "client": "workflows.listRuns",
       "permission": "workflows.read",
-      "right": "workflows.read.everywhere"
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.get": {
       "area": "work",
       "client": "workflows.getRun",
       "permission": "workflows.read",
-      "right": "workflows.read.everywhere"
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.getStep": {
       "area": "work",
       "client": "workflows.getRunStep",
       "permission": "workflows.read",
-      "right": "workflows.read.everywhere"
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.start": {
       "area": "work",
       "client": "workflows.startRun",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.answer": {
       "area": "work",
       "client": "workflows.answerRun",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.stop": {
       "area": "work",
       "client": "workflows.stopRun",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     },
     "workflowRuns.retry": {
       "area": "work",
       "client": "workflows.retryRun",
       "permission": "workflows.change",
-      "right": "workflows.change.everywhere"
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
     }
   },
   "ownRequestIds": {

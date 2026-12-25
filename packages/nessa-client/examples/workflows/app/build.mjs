@@ -1,3 +1,3 @@
-import { buildPage } from "../../build-page.mjs"
+import { buildPage } from "../../../build-page.mjs"
 
 await buildPage("workflows")

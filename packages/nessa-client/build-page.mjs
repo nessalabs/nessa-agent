@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url"
 import { format, resolveConfig } from "prettier"
 import { build } from "vite"
 
-const examples = dirname(fileURLToPath(import.meta.url))
-const shipped = resolve(examples, "../../../crates/nessa-apps-core/src/shipped.rs")
+const client = dirname(fileURLToPath(import.meta.url))
+const examples = resolve(client, "examples")
+const shipped = resolve(client, "../../crates/nessa-apps-core/src/shipped.rs")
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex")
 
 export async function buildPage(name) {
