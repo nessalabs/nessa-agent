@@ -112,10 +112,11 @@ export async function changedStarter(
 export async function connectApp(
   world: World,
   credential: string,
+  reconnect?: { readonly maxAttempts?: number },
 ): Promise<PersonClient> {
   const gateway = world.gateway
   if (gateway === undefined) throw new Error("an app connects to the world's gateway")
-  return connectPerson(gateway, `app-${randomUUID()}`, credential)
+  return connectPerson(gateway, `app-${randomUUID()}`, credential, "panel", reconnect)
 }
 
 export const FULL = ["sessions.change", "sessions.read"] as const
@@ -125,6 +126,7 @@ export async function installedApp(
   owner: PersonClient,
   appId: string,
   capabilities: readonly string[] = FULL,
+  reconnect?: { readonly maxAttempts?: number },
 ): Promise<{
   readonly app: PersonClient
   readonly credential: string
@@ -135,7 +137,7 @@ export async function installedApp(
     { pluginId: appId },
     { requestId: randomUUID() },
   )
-  const app = await connectApp(world, issued.credential)
+  const app = await connectApp(world, issued.credential, reconnect)
   return { app, credential: issued.credential, principal: app.productSession.principalId }
 }
 
