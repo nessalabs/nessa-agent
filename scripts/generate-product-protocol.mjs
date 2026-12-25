@@ -624,6 +624,13 @@ rustPieces.limit(
 )
 rustPieces.limit(`pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`)
 rustPieces.limit(`pub const FOLLOW_WRITE_MS: u64 = ${followLimits.writeMs};\n`)
+const { controls: connectionControls, ...otherConnectionCalls } =
+  schema["x-connectionCalls"] ?? {}
+if (!Number.isSafeInteger(connectionControls) || connectionControls <= 0)
+  throw new Error("Invalid x-connectionCalls.controls")
+if (Object.keys(otherConnectionCalls).length > 0)
+  throw new Error("Unknown x-connectionCalls limit")
+rustPieces.limit(`pub const MAX_CONNECTION_CONTROLS: usize = ${connectionControls};\n`)
 const backgroundId = schema.$defs.SessionTool.properties.backgroundTaskId
 rustPieces.limit(
   `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`,

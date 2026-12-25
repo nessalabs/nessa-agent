@@ -110,3 +110,41 @@ fn spec_call_013_one_at_a_time() {
     session.close().unwrap();
     peer.join();
 }
+
+#[test]
+fn spec_call_013_controls_at_once() {
+    let mut offered = ready();
+    offered.methods = vec!["turns.stop".into(), "sessions.list".into()];
+    let (endpoint, peer) = peer_ready(offered, |wire| {
+        let stops: Vec<_> = (0..4).map(|_| wire.request().unwrap()).collect();
+        assert!(stops.iter().all(|stop| stop.method == "turns.stop"));
+        let other = wire.request().unwrap();
+        assert_eq!(other.method, "sessions.list");
+        wire.response(&other.id);
+        wire.response(&stops[2].id);
+        let fifth = wire.request().unwrap();
+        assert_eq!(
+            (fifth.id.as_str(), fifth.method.as_str()),
+            ("5", "turns.stop")
+        );
+        for stop in [&stops[0], &stops[1], &stops[3], &fifth] {
+            wire.response(&stop.id);
+        }
+        assert!(wire.request().is_none());
+    });
+    let limits =
+        ProductLimits::new(8, 1, MAX_PROTECTED_RESPONSE_BYTES, 5, 2_000, 2_000, 500).unwrap();
+    let session = open(endpoint, limits);
+    let mut calls: Vec<_> = (0..5)
+        .map(|_| session.request("turns.stop", "{}").unwrap())
+        .collect();
+    calls.push(session.request("sessions.list", "{}").unwrap());
+    for ticket in calls {
+        assert!(matches!(
+            ticket.wait().value(),
+            ProductCompletion::Response(response) if response.ok
+        ));
+    }
+    session.close().unwrap();
+    peer.join();
+}

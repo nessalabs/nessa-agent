@@ -95,8 +95,8 @@ Sources:
 - **CALL-012** [model]: A gateway that no longer answers does not leave the client connected for more than about 35 seconds, and one that answers within ten seconds is never given up, also when the computer slept, the window was in the background or a long upload is on its way.
   Model rules: client-connection#AnsweringGatewayIsKept, client-connection#SilenceEndsTheConnection
   Required scenarios: gone-gateway, quiet-gateway, anything-counts, slept, long-upload
-- **CALL-013**: The phone's client waits for each call as long as the contract lets the gateway work on it, and sends the next calls meanwhile, so a Stop passes a message whose agent is still starting. An answer that comes too late ends its own call and no other. In a lane with few places on the gateway it has one call at a time.
-  Required scenarios: waits-as-long, late-answer, one-at-a-time
+- **CALL-013**: The phone's client waits for each call as long as the contract lets the gateway work on it, and sends the next calls meanwhile, so a Stop passes a message whose agent is still starting. An answer that comes too late ends its own call and no other. It has at most four `controls` calls out at once, the number the contract gives each connection (`x-connectionCalls`) and the gateway's own default, so the gateway does not refuse one of them as busy. A gateway configured with fewer `controlSlots` still does. In the other lanes with few places it has one call at a time.
+  Required scenarios: waits-as-long, late-answer, one-at-a-time, controls-at-once
 
 ## Plan
 

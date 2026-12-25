@@ -1,5 +1,5 @@
 use super::session::{ProductCompletion, ProductFailure, Ticket};
-use nessa_product_values::ProductLane;
+use nessa_product_values::{limits::MAX_CONNECTION_CONTROLS, ProductLane};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -51,8 +51,13 @@ impl Calls {
 
     pub(super) fn send_next(&mut self) -> Option<Arc<Ticket>> {
         let free = |lane: ProductLane| {
-            matches!(lane, ProductLane::Requests | ProductLane::Controls)
-                || self.in_flight.iter().all(|sent| sent.ticket.lane != lane)
+            let at_once = match lane {
+                ProductLane::Requests => return true,
+                ProductLane::Controls => MAX_CONNECTION_CONTROLS,
+                _ => 1,
+            };
+            let sent = self.in_flight.iter();
+            sent.filter(|sent| sent.ticket.lane == lane).count() < at_once
         };
         let next = self.queue.iter().position(|ticket| free(ticket.lane))?;
         let ticket = self.queue.remove(next)?;
