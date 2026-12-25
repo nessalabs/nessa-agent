@@ -25,7 +25,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and the overview’s group heading buttons match their component slots and window token scale.
+- **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and the overview’s group heading buttons match their component slots and window token scale. The identity row's icon stands as far from the window's left edge as from its bottom edge, on a row as tall as the titlebar, in the workspace and in Settings, with no line above it.
   Required scenarios: shared-controls-identity-empty-state-keycaps-rows-and-segmented
 
 ## Plan

@@ -413,13 +413,6 @@
   color: var(--foreground);
 }
 
-.settings-footer {
-  border-top: 1px solid var(--settings-hairline);
-  margin-inline: calc(-1 * var(--desktop-gutter)) 0;
-  padding-inline-start: calc(var(--desktop-gutter) + var(--desktop-identity-inset));
-  padding-top: 6px;
-}
-
 .settings-result {
   padding-top: 6px;
   padding-bottom: 6px;

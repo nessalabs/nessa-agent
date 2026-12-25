@@ -18,6 +18,7 @@ const EMPTY_STATE = '[data-slot="empty-state"]'
 const EMPTY_TITLE = '[data-slot="empty-state-title"]'
 const KEY_CAP = "kbd"
 const SWITCHER_RESULTS = "#workspace-switcher-results"
+const TITLEBAR_CENTRE = 24
 const OVERVIEW_COUNT = ".agents-overview-heading"
 
 async function readWindowScale(page: Page) {
@@ -77,7 +78,12 @@ async function measureIdentity(page: Page, selector: string) {
       const words = button
         .querySelector(".desktop-identity-words")
         ?.getBoundingClientRect()
-      const row = button.closest(rowSel)?.getBoundingClientRect() ?? null
+      const rowElement = button.closest(rowSel)
+      const row = rowElement?.getBoundingClientRect() ?? null
+      const lead = (
+        button.querySelector(".desktop-identity-back") ??
+        rowElement?.querySelector(".desktop-identity-mark > *")
+      )?.getBoundingClientRect()
       return {
         text: (button.textContent ?? "").trim(),
         height: box.height,
@@ -89,9 +95,35 @@ async function measureIdentity(page: Page, selector: string) {
         words: words ? { x: words.left, y: words.top + words.height / 2 } : null,
         chevron: button.querySelector(".desktop-identity-back") !== null,
         row: row ? { y: row.y, height: row.height } : null,
+        ruled: rowElement
+          ? Number.parseFloat(getComputedStyle(rowElement).borderTopWidth) > 0
+          : null,
+        lead: lead
+          ? {
+              fromLeft: lead.left + lead.width / 2,
+              fromBottom: innerHeight - lead.top - lead.height / 2,
+            }
+          : null,
       }
     },
     [selector, IDENTITY_ROW, IDENTITY_PRODUCT],
+  )
+}
+
+function assertInCorner(
+  place: string,
+  identity: NonNullable<Awaited<ReturnType<typeof measureIdentity>>>,
+) {
+  const { lead, words, ruled } = identity
+  assert.ok(lead && words, `${place}: the row's icon and words are drawn`)
+  assert.equal(ruled, false, `${place}: no line above the row`)
+  assert.ok(
+    Math.abs(lead.fromLeft - lead.fromBottom) <= 0.5,
+    `${place}: icon is ${lead.fromLeft} from the left, ${lead.fromBottom} from the bottom`,
+  )
+  assert.ok(
+    Math.abs(lead.fromBottom - TITLEBAR_CENTRE) <= 0.5,
+    `${place}: icon is ${lead.fromBottom} from the bottom, not ${TITLEBAR_CENTRE}`,
   )
 }
 
@@ -140,12 +172,14 @@ export default story(
     assert.equal(inWindow.productMuted, true)
     assert.ok(inWindow.ariaLabel.length > 0)
     assert.equal(inWindow.chevron, false)
+    assertInCorner("workspace", inWindow)
 
     await openSettings(page, abort, "Appearance")
     const inSettings = await measureIdentity(page, `${SETTINGS} ${IDENTITY_BUTTON}`)
     assert.ok(inSettings, "identity rendered at Settings foot")
     assert.equal(inSettings.text, "nessa Studio")
     assert.equal(inSettings.chevron, true)
+    assertInCorner("settings", inSettings)
     assert.ok(inWindow.words && inSettings.words)
     assert.ok(Math.abs(inSettings.words.x - inWindow.words.x) <= 0.5)
     assert.ok(Math.abs(inSettings.words.y - inWindow.words.y) <= 0.5)
