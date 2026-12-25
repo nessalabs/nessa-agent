@@ -28,8 +28,8 @@ and its ordering tables are in
   Required scenarios: closed-mid-call
 - **MCPPORT-004**: An answer larger than its bound, or one that isn't MCP, is refused as what it is.
   Required scenarios: oversized, malformed
-- **MCPPORT-005**: A server that refuses a call as unauthorized is asked once more with the bearer its authorization owner gives in return. Without one, the call ends as unauthorized.
-  Required scenarios: unauthorized-then-authorized, still-unauthorized
+- **MCPPORT-005**: A server that refuses a call as unauthorized is asked once more with the bearer its authorization owner gives in return. Without one, the call ends as unauthorized. Calls run together, so a refusal can come late: when the refused bearer is no longer the current one, the owner gives the current one and doesn't refresh it.
+  Required scenarios: unauthorized-then-authorized, still-unauthorized, late-refusal
 - **MCPPORT-006**: A caller that stops waiting for a call leaves nothing of it running: the server is told, and nothing of the call is kept.
   Required scenarios: cancelled-call
 - **MCPPORT-007** [model]: No session is open under a revoked grant, whichever client opened it.
