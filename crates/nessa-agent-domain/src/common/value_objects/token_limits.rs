@@ -1,10 +1,19 @@
 use std::{error::Error, fmt};
 
+/// Why two limits do not go together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenLimitsError {
+    /// No room for input.
     ZeroContextWindow,
+    /// No room for an answer.
     ZeroOutput,
-    OutputExceedsContext { context_window: u32, output: u32 },
+    /// The answer may be longer than the whole context window.
+    OutputExceedsContext {
+        /// The whole window.
+        context_window: u32,
+        /// The room for an answer.
+        output: u32,
+    },
 }
 impl fmt::Display for TokenLimitsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -32,6 +41,7 @@ pub struct TokenLimits {
     max_output: u32,
 }
 impl TokenLimits {
+    /// Limits of `max_context_window` tokens in all and `max_output` for an answer.
     pub fn new(max_context_window: u32, max_output: u32) -> Result<Self, TokenLimitsError> {
         if max_context_window == 0 {
             return Err(TokenLimitsError::ZeroContextWindow);
@@ -61,9 +71,11 @@ impl TokenLimits {
         used_tokens as f64 / f64::from(self.max_context_window) * 100.0
     }
 
+    /// The most tokens a turn may hold, its answer included.
     pub fn max_context_window(self) -> u32 {
         self.max_context_window
     }
+    /// The most tokens an answer may have.
     pub fn max_output(self) -> u32 {
         self.max_output
     }

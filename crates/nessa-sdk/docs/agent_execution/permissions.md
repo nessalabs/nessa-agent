@@ -12,7 +12,7 @@ audit attempts still run.
 
 ## Current review actionability
 
-`Agent::pending_permission(execution, permission)` synchronously checks a review
+`reviews().list()` synchronously checks each saved review
 against the existing domain collection for the exact attached provider and live
 work generation. This is a read snapshot; it reserves no answer. A later command
 still validates its target and offered choice. Acquisition never waits behind the
@@ -41,8 +41,7 @@ execution completion, deadline, execution failure, or dropped handles/consumers
 produces an immutable `PermissionCancellation`. It contains session, execution,
 permission and tool identities, offered options, the original review input, the
 cancelled domain state with its first lifecycle reason, and its initiator.
-`Agent::close(action)` and explicit `Agent::cancel_permission(request)` require
-host-verified `ActionContext`; provider and
+`Agent::close` and `reviews().withdraw` are recorded with the caller's host-verified `ActionContext`; provider and
 runtime causes remain explicit rather than inventing a user identity.
 An automatic guard can supply `PermissionCancellationReason::custom` with a
 validated `CustomPermissionCancellationReason::new(code, explanation)`, plus its

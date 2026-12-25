@@ -600,7 +600,7 @@ async fn a_close_joining_a_self_stop_records_its_own_cleanup_proof() {
             .await,
         Err(AgentError::StalePermission)
     );
-    assert!(agent.inner.lifecycle.awaits_close());
+    assert!(agent.awaits_close());
     let (closer, attempt) = agent.inner.lifecycle.start_close(actor(), true);
     assert!(timeout(
         Duration::from_secs(2),

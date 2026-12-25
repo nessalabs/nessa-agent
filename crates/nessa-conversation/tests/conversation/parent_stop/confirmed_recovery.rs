@@ -612,6 +612,7 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     let coordinator = bind(&service, &storage, &root, true).await;
     service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
     service.mark_unfinished(&target).await.unwrap();
+    let submissions = service.inner.records.mode_changes().lock(&target).await;
     let live = service
         .resolve(&target, &caller("read-before-close"))
         .await
@@ -639,6 +640,7 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
         live.agent.recovery().list().await.is_empty(),
         "a closed root cannot leave historical work owed"
     );
+    drop(submissions);
     let history = live.agent.session().snapshot().await.unwrap();
     let turn = history
         .invocations

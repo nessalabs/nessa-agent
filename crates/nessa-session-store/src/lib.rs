@@ -48,6 +48,7 @@
 //! identifies stale JSONL history so the record adapter refuses it unchanged.
 //! The append that plants unmarked record fixtures compiles with the
 //! `test-support` feature, or with this crate's own tests.
+#![deny(missing_docs)]
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]

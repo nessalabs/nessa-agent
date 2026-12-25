@@ -2762,3 +2762,21 @@ mod handoff_take {
         assert_eq!(taken, Some(restart.id));
     }
 }
+
+impl SessionManager {
+    pub(crate) async fn begin(
+        &self,
+        request: ExecutionRequest,
+        submitter: Submitter,
+    ) -> Result<usize, AgentError> {
+        self.begin_record(
+            request,
+            submitter,
+            SubmissionMode::Immediate,
+            Vec::new(),
+            NoteIntake::default(),
+            None,
+        )
+        .await
+    }
+}

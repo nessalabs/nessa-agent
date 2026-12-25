@@ -973,15 +973,9 @@ async fn fixture_turn(
 ) -> String {
     use nessa_sdk::session_storage::{RecordStorage, RuntimeMessageCommitClock};
     use nessa_sdk::{
-        agents::{Agent, AttachmentRequest},
-        executions::{ExecutionRequest, Submitter},
         permissions::ActionContext,
-        sessions::{SessionManager, SessionStorage},
-    };
-    use nessa_sdk::{
-        executions::{ExecutionId, ExecutionOutcome},
-        prompts::{PromptText, UserMessage},
-        sessions::SessionId,
+        sessions::{SessionId, SessionManager, SessionStorage},
+        Agent, AgentParts, Close, ExecutionOutcome,
     };
 
     use nessa_types::agents::vendors::named_back;
@@ -1047,39 +1041,24 @@ async fn fixture_turn(
     )
     .await
     .unwrap();
-    let session = Agent::prepare(provider, manager, Arc::new(AcceptingAudit))
-        .await
-        .unwrap();
-    let attachment = session
-        .authorize_attachment(AttachmentRequest::CallerRequested(actor("attach")))
-        .unwrap();
-    session
-        .start_attachment(attachment)
-        .unwrap()
-        .wait()
-        .await
-        .unwrap();
-    let outcome = session
-        .invoke(
-            ExecutionRequest {
-                execution_id: ExecutionId::new("fixture-turn").unwrap(),
-                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: runtime.output_tokens,
-            },
-            Submitter::owner(actor("turn")),
-        )
-        .await;
+    let session = Agent::open(AgentParts {
+        provider,
+        session: manager,
+        audit: Arc::new(AcceptingAudit),
+        actor: actor("fixture").into(),
+        models: None,
+        hooks: Vec::new(),
+        lifetime: None,
+    })
+    .await
+    .unwrap();
+    session.start().await.unwrap();
+    let outcome = session.send("hello").await.unwrap().result().await;
     assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
-    let invocations = session
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap()
-        .invocations;
+    let invocations = session.session().snapshot().await.unwrap().invocations;
     assert_eq!(invocations.len(), 1);
     let events = format!("{:?}", invocations[0].events);
-    session.close(actor("close")).await.unwrap();
+    session.close(Close::Now).await.unwrap();
     drop(session);
     storage.shutdown().await.unwrap();
     events

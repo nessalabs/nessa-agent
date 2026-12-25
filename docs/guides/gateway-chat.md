@@ -759,7 +759,7 @@ until the same file is uploaded again or its conversation closes.
 Drag a waiting message using its queue handle, or focus the handle and use
 Space, Arrow Up/Down, then Space. `client.sessions.reorderTurns` sends the
 complete desired list of pending execution IDs. The gateway calls the SDK's
-`Agent::reorder_queued`; it never removes and resubmits messages. The SDK preserves
+`Queue::reorder`; it never removes and resubmits messages. The SDK preserves
 IDs, content, receipts and steering priority and serializes the move with dispatch
 and cancellation. Steering messages must remain ahead of ordinary queued work.
 

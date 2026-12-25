@@ -716,9 +716,8 @@ async fn an_app_an_earlier_mcp_tool_call_drew_is_admitted_at_every_entry() {
 }
 
 /// A retry of a saved message that says an app wrote it, where the person
-/// did, is another message under a used ID: `invoke` refuses the ID as
-/// already belonging to a saved invocation (`InvalidInput`), and queued and
-/// steered entries settle it as `SubmissionConflict`. Either way nothing is
+/// did, is another message under a used ID: every entry refuses it as
+/// `SubmissionConflict`. Nothing is
 /// written, nothing is sent, and the saved message stays the person's. The
 /// app is one the conversation recorded, so the refusal is the retry's, not
 /// the app's.
@@ -744,15 +743,9 @@ async fn a_retry_that_changes_who_wrote_a_saved_message_is_refused_at_every_entr
                 .sent_by(MessageSender::App(drawn_app())),
             ..person.clone()
         };
-        let refused = match operation {
-            0 => Err(AgentError::InvalidInput(
-                "execution ID already belongs to a saved invocation".into(),
-            )),
-            _ => Err(AgentError::SubmissionConflict),
-        };
         assert_eq!(
             submit(&agent, from_app, operation).await,
-            refused,
+            Err(AgentError::SubmissionConflict),
             "operation {operation}"
         );
         assert_eq!(provider.executions.load(Ordering::SeqCst), executions);

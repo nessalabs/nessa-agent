@@ -640,8 +640,8 @@ async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner()
 #[tokio::test]
 async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     use crate::conversation_test_support::AcceptingAudit;
-    use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
     use nessa_agent_engine::agent_execution::sessions::SessionManager;
+    use nessa_agent_engine::handles::{Agent, AgentParts, Close};
     use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
     use nessa_session_store::InMemoryStorage;
 
@@ -659,24 +659,28 @@ async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     )
     .await
     .unwrap();
-    let agent = Agent::prepare(opening.fence.clone(), manager, Arc::new(AcceptingAudit))
-        .await
-        .unwrap();
     let actor = ActionContext::new("caller", "surface", "close").unwrap();
+    let agent = Agent::open(AgentParts {
+        provider: opening.fence.clone(),
+        session: manager,
+        audit: Arc::new(AcceptingAudit),
+        actor: actor.into(),
+        models: None,
+        hooks: Vec::new(),
+        lifetime: None,
+    })
+    .await
+    .unwrap();
     opening.fence.ending();
-    let authorization = agent
-        .authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
-        .unwrap();
-    let attached = agent.start_attachment(authorization).unwrap();
-    let mut attached = std::pin::pin!(attached.wait());
+    let mut starting = std::pin::pin!(agent.start());
     assert!(
-        tokio::time::timeout(Duration::from_millis(100), attached.as_mut())
+        tokio::time::timeout(Duration::from_millis(100), starting.as_mut())
             .await
             .is_err(),
         "the opening failed before the close asked"
     );
-    agent.close(actor).await.unwrap();
-    assert!(tokio::time::timeout(Duration::from_secs(5), attached)
+    agent.close(Close::Now).await.unwrap();
+    assert!(tokio::time::timeout(Duration::from_secs(5), starting)
         .await
         .expect("the close ends the opening")
         .is_err());

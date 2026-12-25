@@ -8,7 +8,7 @@
 //! The arrow is a read of the published seal, taken after the tree admission
 //! scope and before the lifecycle lock. `Agent::close` stays attachment-only.
 //! Host conversation close, disposal, deletion, and gateway retirement call
-//! `Agent::end_owned_lifetime`.
+//! `OwnershipCoordinator::end_lifetime`.
 #![deny(missing_docs)]
 
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -61,7 +61,7 @@ pub enum LifetimeDisposition {
 /// [`LifetimeDisposition::AttachmentOnly`]. Dropping the last owning session
 /// handles is [`LifetimeDisposition::EndOwnedLifetime`]. Conversation close,
 /// deletion, mode recovery, and gateway retirement are host operations and use
-/// `Agent::end_owned_lifetime` directly.
+/// `OwnershipCoordinator::end_lifetime` directly.
 pub fn lifetime_disposition(request: &SessionCloseRequest) -> LifetimeDisposition {
     match request {
         SessionCloseRequest::SessionHandlesDropped => LifetimeDisposition::EndOwnedLifetime,

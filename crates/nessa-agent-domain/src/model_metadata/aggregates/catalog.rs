@@ -12,6 +12,7 @@ pub struct Catalog {
     models: Vec<ModelMetadata>,
 }
 impl Catalog {
+    /// A catalog of `models` as they were on `verified_on`.
     pub fn new(verified_on: Date, models: Vec<ModelMetadata>) -> Result<Self, MetadataError> {
         if !verified_on.is_day() {
             return Err(invalid("verification date", "requires day precision"));
@@ -44,12 +45,15 @@ impl Catalog {
             models,
         })
     }
+    /// The day the entries were last checked.
     pub fn verified_on(&self) -> &Date {
         &self.verified_on
     }
+    /// Every model, in the order it was given.
     pub fn models(&self) -> &[ModelMetadata] {
         &self.models
     }
+    /// The model with this key.
     pub fn find(&self, key: &ModelKey) -> Option<&ModelMetadata> {
         self.models.iter().find(|model| model.key() == key)
     }

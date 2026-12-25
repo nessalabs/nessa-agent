@@ -1,8 +1,11 @@
 use std::{error::Error, fmt};
 
+/// Why a text is not a web address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UrlError {
+    /// It has whitespace in it.
     Whitespace,
+    /// It cannot be read as an address.
     Invalid(::url::ParseError),
 }
 impl fmt::Display for UrlError {
@@ -27,6 +30,7 @@ impl Error for UrlError {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Url(::url::Url);
 impl Url {
+    /// `value` as an address.
     pub fn new(value: impl AsRef<str>) -> Result<Self, UrlError> {
         let value = value.as_ref();
         if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -40,9 +44,11 @@ impl Url {
     pub fn validate(value: &str) -> Result<(), UrlError> {
         Self::new(value).map(|_| ())
     }
+    /// The address as text.
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+    /// What comes before the first colon, such as `https`.
     pub fn scheme(&self) -> &str {
         self.0.scheme()
     }

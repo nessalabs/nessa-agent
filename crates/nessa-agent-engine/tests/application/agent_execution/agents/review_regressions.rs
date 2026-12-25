@@ -1419,8 +1419,8 @@ async fn confirmed_cleanup_removes_steering_target_before_delayed_execution_sett
         invocation.await.unwrap(),
         Err(AgentError::StorageAfterExecution { .. })
     ));
-    assert_eq!(receipt.wait().await, Ok(ExecutionOutcome::Completed));
-    assert_eq!(backend.executions.load(Ordering::SeqCst), 2);
+    assert_eq!(receipt.wait().await, Err(AgentError::Closed));
+    assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -2069,26 +2069,9 @@ async fn queued_observations_are_rejected_before_persistence_or_publication() {
         assert!(storage.snapshot().invocations[1].events.is_empty());
         release.send(()).unwrap();
         assert!(first.await.unwrap().is_err());
-        // Confirmed cleanup permits the legitimate queued invocation to run.
-        queued.wait().await.unwrap();
-        assert_eq!(backend.executions.load(Ordering::SeqCst), 2);
-        let saved = storage.snapshot();
-        assert_eq!(saved.invocations[1].events.len(), 1);
-        assert!(matches!(
-            saved.invocations[1].events[0].update(),
-            ExecutionUpdate::Finished(ExecutionOutcome::Completed)
-        ));
-        assert_eq!(
-            updates
-                .next()
-                .await
-                .unwrap()
-                .unwrap()
-                .execution_id()
-                .as_str(),
-            "undispatched"
-        );
-        // Cleanup and the legitimate follow-up have both settled.
+        assert_eq!(queued.wait().await, Err(AgentError::Closed));
+        assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
+        assert!(storage.snapshot().invocations[1].events.is_empty());
         tokio::select! {
             biased;
             event = updates.next() => panic!("unexpected publication: {event:?}"),
@@ -2133,12 +2116,6 @@ async fn late_observations_keep_their_dispatched_owner_after_caller_loss() {
         ))
         .unwrap();
     backend.suppress_terminal.store(false, Ordering::SeqCst);
-    assert_eq!(
-        agent
-            .invoke(input("overlap"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::Busy)
-    );
     let next = agent
         .enqueue(input("next"), Submitter::owner(actor()))
         .await

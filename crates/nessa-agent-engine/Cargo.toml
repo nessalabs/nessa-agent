@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version = "1.89"
 description = "Runs an agent: turns, the queue, reviews and recovery, through injected ports"
 publish = false
+autotests = false
 
 [features]
 # The hand-moved clock, the counters, the stand-in agent and its contract. Production builds leave it off.

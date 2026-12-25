@@ -7,6 +7,7 @@ pub struct ModelKey {
     model_id: String,
 }
 impl ModelKey {
+    /// The model `model_id` of `provider`.
     pub fn new(provider: ModelProvider, model_id: String) -> Result<Self, MetadataError> {
         if model_id.is_empty()
             || model_id
@@ -20,9 +21,11 @@ impl ModelKey {
         }
         Ok(Self { provider, model_id })
     }
+    /// Who offers it.
     pub fn provider(&self) -> ModelProvider {
         self.provider
     }
+    /// Its id there.
     pub fn model_id(&self) -> &str {
         &self.model_id
     }
@@ -42,6 +45,7 @@ impl ModelProvider {
     pub fn of(agent: &'static nessa_types::agents::AgentDescriptor) -> Self {
         Self(agent.catalog_provider)
     }
+    /// Its name in settings and in the catalog.
     pub fn as_str(self) -> &'static str {
         self.0
     }

@@ -115,7 +115,7 @@ impl<'a> ProposedToolCall<'a> {
     /// waits for a turn of its own ([`Agent::steer`]). So every call in the
     /// turn is judged under this one initiation.
     ///
-    /// [`Agent::steer`]: crate::agent_execution::agents::Agent::steer
+    /// [`Agent::steer`]: crate::handles::Agent::steer
     pub fn initiation(&self) -> &'a Initiation {
         self.initiation
     }

@@ -12,7 +12,7 @@ use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
 use nessa_agent_domain::common::value_objects::ImageMediaType;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::agents::SteeringDelivery;
+use nessa_agent_engine::agent_execution::agents::inside::SteeringDelivery;
 use nessa_agent_engine::agent_execution::executions::ConfigurationControlStage;
 use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_engine::agent_execution::tools::ToolReviewInput;

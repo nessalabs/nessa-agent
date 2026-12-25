@@ -439,7 +439,7 @@ impl QueueAdmissionRecord {
         self.approval_mode
     }
     /// Reasoning effort level in force when this input was admitted
-    /// (`Agent::effort_level`).
+    /// (`Settings::effort`).
     /// `None` means no level is sent and the agent keeps its own default. A
     /// turn still queued when its attachment is replaced starts at the new
     /// attachment's level, which this record does not name.
@@ -561,7 +561,7 @@ pub enum EffortChangeOutcome {
 }
 
 /// One caller's live change of the reasoning effort level on one attachment
-/// (`Agent::set_effort_level`):
+/// (`Settings::set_effort`):
 /// the source of both records that describe it, so the two always agree on
 /// identity, caller and levels, and a record can only be the request or one
 /// settlement of it.

@@ -200,7 +200,7 @@ pub enum SessionLoadState {
 ///
 /// Unfinished state is not permission to restore a queue or initialize a
 /// provider. The original caller must supply its full exact units to recover it;
-/// `Agent::prepare`
+/// `Agent::open`
 /// is that caller for its own initialization save, which it derives again from
 /// the prior publication.
 #[derive(Clone, Debug)]

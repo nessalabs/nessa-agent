@@ -2793,7 +2793,7 @@ fn floor_bytes(text: &str, max: usize) -> usize {
 }
 
 fn invocation_limit(
-    invocation: &nessa_agent_ports::agent_execution::sessions::storage::InvocationRecord,
+    invocation: &nessa_agent_ports::agent_execution::sessions::InvocationRecord,
 ) -> crate::domain::InvocationLimit {
     use crate::domain::InvocationLimit;
     match invocation.result.as_ref() {

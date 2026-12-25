@@ -150,7 +150,6 @@ async fn cancelled_caller_during_admission_still_executes_committed_input() {
     assert_eq!(storage.backing.snapshot().invocations.len(), 1);
     running.abort();
     assert!(running.await.unwrap_err().is_cancelled());
-    assert_eq!(invoke(&agent, "overlap").await, Err(AgentError::Busy));
     release.send(()).unwrap();
     let next = agent
         .enqueue(request("next"), Submitter::owner(actor()))
@@ -296,8 +295,8 @@ async fn close_joins_admission_save_after_the_invoke_caller_disappears() {
         "saving"
     );
     assert_eq!(
-        snapshot.invocations[0].result,
-        Some(Err(AgentError::Closed))
+        snapshot.invocations[0].scheduling.last().unwrap().stage,
+        nessa_agent_domain::agent_execution::executions::InvocationStage::Cancelled
     );
     assert_eq!(provider.calls.executions.load(Ordering::SeqCst), 0);
 }

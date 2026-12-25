@@ -1,11 +1,15 @@
 //! Application boundary data. Domain types never depend on these DTOs.
 use serde::{Deserialize, Serialize};
 
+/// Which kinds of content, as a catalog file writes them.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ModalitiesDto {
+    /// Written words.
     pub text: bool,
+    /// Pictures.
     pub image: bool,
+    /// Sound.
     pub audio: bool,
 }
 
@@ -29,10 +33,15 @@ pub struct ReasoningDto {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EffectiveCapabilitiesDto {
+    /// Who offers it.
     pub provider: String,
+    /// Its id there.
     pub model_id: String,
+    /// What it takes.
     pub input: ModalitiesDto,
+    /// What it gives.
     pub output: ModalitiesDto,
+    /// Whether it calls tools.
     pub tool_use: bool,
     /// Offered reasoning, `null` where the model or the binding offers none.
     /// Its levels are the model's published ones, present only where the
@@ -40,7 +49,9 @@ pub struct EffectiveCapabilitiesDto {
     pub reasoning: Option<ReasoningDto>,
     /// Fast mode, where both the model and the binding offer it.
     pub fast_mode: bool,
+    /// The most tokens a turn may hold.
     pub context_window_tokens: u32,
+    /// The most tokens an answer may have.
     pub max_output_tokens: u32,
 }
 
@@ -64,17 +75,24 @@ pub struct ImageInputLimitsDto {
     pub native_long_edge_px: u32,
 }
 
+/// One model, as a catalog file writes it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelMetadataDto {
+    /// Who offers it.
     pub provider: String,
+    /// Its id there.
     pub model_id: String,
+    /// Its name for people.
     pub display_name: String,
+    /// What it takes.
     pub input: ModalitiesDto,
     /// Present only with image input, and only once its limits are recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_input: Option<ImageInputLimitsDto>,
+    /// What it gives.
     pub output: ModalitiesDto,
+    /// Whether it calls tools.
     pub tool_use: bool,
     /// `null` for a model that does not reason; see [`ReasoningDto`]. The key
     /// is required even then.
@@ -89,6 +107,7 @@ pub struct ModelMetadataDto {
     pub max_output_tokens: u32,
     /// Provider's published precision: YYYY-MM or YYYY-MM-DD.
     pub knowledge_cutoff: KnowledgeCutoffDto,
+    /// Its page at its provider.
     pub documentation_url: String,
     /// The IDs other providers serve this same model under, most preferred
     /// first: Amazon Bedrock serves `gpt-6-astra` as `global.openai.gpt-6-astra`

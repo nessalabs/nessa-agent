@@ -10,6 +10,7 @@ use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+        SubmissionMode,
     },
     permissions::{
         PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
@@ -28,7 +29,7 @@ use nessa_agent_ports::agent_execution::permissions::{
 };
 use nessa_agent_ports::agent_execution::{
     agents::{ended_turns, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
-    executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
+    executions::{ExecutionEvent, ExecutionUpdate},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
         LeaseRecord, PlanRecord, SessionSnapshot,

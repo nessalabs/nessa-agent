@@ -3,18 +3,13 @@ use super::*;
 
 #[derive(Clone, Copy, Debug)]
 enum Delivery {
-    Immediate,
     Queued,
     BoundarySteering,
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn active_input_keeps_automatic_cause_when_later_close_overtakes_dispatch() {
-    for delivery in [
-        Delivery::Immediate,
-        Delivery::Queued,
-        Delivery::BoundarySteering,
-    ] {
+    for delivery in [Delivery::Queued, Delivery::BoundarySteering] {
         for source in [ProviderControl::Answer, ProviderControl::CancelPermission] {
             for audit_failed in [false, true] {
                 for reject_hook in [false, true] {
@@ -30,14 +25,6 @@ async fn active_input_keeps_automatic_cause_when_later_close_overtakes_dispatch(
                         let agent = agent.clone();
                         async move {
                             match delivery {
-                                Delivery::Immediate => {
-                                    agent
-                                        .invoke(
-                                            input("stopped-before-dispatch"),
-                                            Submitter::owner(actor()),
-                                        )
-                                        .await
-                                }
                                 Delivery::Queued => {
                                     agent
                                         .enqueue(
@@ -127,12 +114,7 @@ async fn active_input_keeps_automatic_cause_when_later_close_overtakes_dispatch(
                     assert_eq!(active.result, Some(result));
                     assert!(active.events.is_empty());
                     assert!(active.provider_report.is_none());
-                    if matches!(delivery, Delivery::Immediate) {
-                        assert!(active.scheduling.is_empty());
-                        let cancellation = active.cancellation.as_ref().unwrap();
-                        assert_eq!(cancellation.cause, SchedulingCause::RunnerStopped);
-                        assert!(cancellation.actor.is_none());
-                    } else {
+                    {
                         assert!(active.cancellation.is_none());
                         let cancellation = active.scheduling.last().unwrap();
                         assert_eq!(cancellation.stage, InvocationStage::Cancelled);

@@ -144,19 +144,18 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Required scenarios: a-host-names-its-own-requests, a-host-sees-a-review-before-people-are-told
 - **EMBED-036**: A host can make something ready before the program starts. `start_after(ready)` puts the agent in `Starting` at once, so messages are taken and a second start joins, and the program starts when `ready` has ended. A close ends the wait, and so does dropping the last handle, and then no program starts.
   Required scenarios: a-start-waits-for-what-the-host-makes-ready, a-close-ends-a-start-that-waits, a-start-that-waits-ends-when-nobody-holds-its-agent
-
-### Rules that arrive with the code
-
-Each becomes a requirement above in the pull request that makes it true.
-
-| Rule | Arrives with | Checked by |
-| --- | --- | --- |
-| EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | part 5 | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
-| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison of whole saved records with single steps, and an authority review: a second decider that agrees today would pass any test |
-| EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
-| EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | part 5 | the architecture check |
-| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | part 5 | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
-| EMBED-020: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk. | part 5 | the architecture check (`scripts/architecture/sdk-root.test.mjs`) and `scripts/sdk-crates.test.mjs` |
+- **EMBED-011**: Every name nessa-sdk offers is written out in `crates/nessa-sdk/src/lib.rs`, which is the list a reviewer reads. The agent programs it can run, such as `Claude`, are written out in `src/adapters/vendors/mod.rs`, because shared code names no agent. Each name has a description, or its crate does not compile. The modules `binding`, `sessions` and `vendors` of nessa-acp are offered whole, for a host that makes its own provider; no other module may be. A program that uses the names at the root needs no other Nessa crate.
+  Required scenarios: written-out, no-whole-module, agent-programs
+- **EMBED-012**: nessa-server names what it uses through nessa-sdk, and none of the crates behind it.
+  Required scenarios: server-names
+- **EMBED-013**: Whether a failed turn is owed, holds back a resume, or hit a usage limit is the same answer for every error a session can have saved, as it was before nessa-agent-core decided it.
+  Required scenarios: every-error-counts-as-it-does-today, one-message-and-its-resumes-answer-as-today, two-messages-answer-as-today, long-mixed-sessions-answer-as-today, three-messages-answer-as-today, two-messages-resumed-twice-answer-as-today, three-messages-resumed-answer-as-today
+- **EMBED-014**: What became of a message is decided in one place, nessa-agent-core, one saved step at a time. `applied()`, `owed()` and recovery all read it, and it is compared with whole saved records.
+  Required scenarios: a-record-that-contradicts-itself-is-never-sent-again
+- **EMBED-015**: The agent sees a repeated message only behind the notice that says so.
+  Required scenarios: a-repeated-message-comes-behind-its-notice
+- **EMBED-020**: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk.
+  Required scenarios: offered, not-offered, one-user
 
 ## Errors
 
@@ -196,10 +195,9 @@ warm-up and conversation code both keep the agent for exactly this.
 The first part of the handles has `StartError`, `SendError`, `TurnError`,
 `ReviewError` and `CloseError`; stopping and the queue brought `StopError` and
 `QueueError`, settings `SettingsError`, and recovery `RecoveryError`. All of them are
-made from today's `AgentError` in one place,
+made in one place,
 [`handles/errors`](../../../crates/nessa-agent-engine/src/handles/errors/mod.rs),
-until each port gives its own answer and `AgentError` goes. Until then they all live
-in the engine, `TurnError` and the shared causes too.
+from `AgentError`, which is what the ports answer and what a session saves of a failure.
 
 A stopped turn ends as `Ok(Cancelled)`, wherever the stop met it. If it failed before it
 saw the stop, or its agent died, its result is that failure and its record still says who
@@ -320,7 +318,7 @@ step at a time through the crate, and compares the answers after every step, wit
 | three queued | none, or one in the wide run | whole turns that differ in what they do to another message |
 
 - **Errors.** Every nesting of up to three faults is compared. What each single
-  error counts as is still read from `AgentError`, and the fixture pins it.
+  error counts as is read from `AgentError`, and the fixture pins it.
 - **Longer sessions** are sampled, not covered. Messages affect each other only
   through the newest one, the newest that moved the session on, and its usage limit.
 - **Left out:** the generator writes a steer's fallback before it runs and never
@@ -424,12 +422,12 @@ turn whose required record is missing is never reported as a success.
 
 ## Handles
 
-| Handle | Today's methods | New calls |
+| Handle | The engine's older methods, now gone | New calls |
 | --- | --- | --- |
 | `AgentBuilder::new(agent, workspace)` | `prepare`, `authorize_attachment`, `start_attachment`, `add_hook`, `add_invocation_hook`, `install_owned_lifetime` | builder nouns, `open()`, `start()`; `agent.start()` |
 | `Agent` | `enqueue`, `enqueue_with_notes`, `enqueue_steering`, `steer`, `invoke`, `subscribe` | `send`, `steer` |
 | `Agent` | `close`, `suspend`, `close_report`, `end_owned_lifetime`, `awaits_close`, `attachment_cleanup_pending`, `may_hold_provider_resources`, `unsettled_execution_ids`, `active_execution_id`, `is_idle` | `close(Close)`, `state()` |
-| `Agent` | `capabilities`, `operation_capabilities`, `provider_identity`, `launch_offered`, `attachment_status`, `preview_group` | `about()`, `state()`; `read_traces` has no caller and goes |
+| `Agent` | `capabilities`, `operation_capabilities`, `provider_identity`, `launch_offered`, `attachment_status`, `preview_group` | `about()`, `state()`; `read_traces` had no caller |
 | `Turn` | `QueuedInvocation::wait`, `cancel_turn`, `supports_turn_cancel`, event `next` | `next`, `result`, `stop`, `id` |
 | `queue()` | `queued_ids`, `reorder_queued`, `remove_queued` | `list`, `reorder`, `remove` |
 | `reviews()` | `pending_permission`, `pending_reviews`, `pending_questions`, `answer_permission`, `answer_question`, `cancel_permission` | `list`, `allow_once`, `deny`, `choose`, `answer`, `decline`, `withdraw` |
@@ -439,11 +437,11 @@ turn whose required record is missing is never reported as a success.
 
 ### The final list of calls
 
-These are all of them. What isn't here goes when the last caller has moved.
+These are all of them.
 
 | Handle | Calls | Answer |
 | --- | --- | --- |
-| `AgentBuilder` | `new`, `model`, `approval_mode` (today `access`), `instructions`, `sessions`, `session`, `audit`, `acting_as` | the builder |
+| `AgentBuilder` | `new`, `model`, `approval_mode`, `instructions`, `sessions`, `session`, `audit`, `acting_as` | the builder |
 | | `open`, `start` | `Agent`, or `StartError` |
 | `AgentParts`, for a host with its own provider | `provider`, `session` (a `SessionManager` that the host has opened), `audit`, `actor`, `hooks`, `models`, `lifetime` | `Agent::open(parts)` |
 | `Agent` | `start`, `start_after` for a host, `send`, `steer`, `turn`, `close`, `session_id`, `state`, `about`, `acting_as`, and the views `queue`, `reviews`, `settings`, `recovery`, `session` | |
@@ -473,7 +471,7 @@ These are all of them. What isn't here goes when the last caller has moved.
   was called with: the builder's model is for a new session. Our server chooses a provider itself and calls `use_provider`.
 - **`state()` replaces seven questions** (`attachment_status`, `awaits_close`,
   `is_idle`, `attachment_cleanup_pending`, `may_hold_provider_resources`,
-  `active_execution_id`, `close_report`) that callers combine by hand today.
+  `active_execution_id`, `close_report`) that callers combined by hand.
 - **`unfinished` is the one list of work.** Idle is when it is empty, and the message
   that runs is in it. So neither has a call of its own. `queue()` is the part of it that can be put in another order.
 - **`stop()`, `decline()` and `remove()` differ on purpose.** A stop ends the message
@@ -561,7 +559,7 @@ flowchart LR
     P2 --> P4[4 our server: sessions]
     P1 --> P8[8 outside example resumes]
     P2 --> P8
-    P3 --> P5[5 delete the old agent and AgentError]
+    P3 --> P5[5 delete the old agent]
     P4 --> P5
     P5 --> P9[9 embedding guide, reference, state pages]
     P6 --> P9
@@ -574,7 +572,7 @@ flowchart LR
 | 2 `agent`, built | `settings()`, `state()`, `about()`, `acting_as` and `Actor`, the new parts of `AgentParts`, `withdraw`, the last drop, a dropped `open()`, the list of reviews | `handles/{settings,state,about,actor,dropping}.rs`, nessa-sdk's `builder.rs`; EMBED-008, 026, 028, 030, 031 |
 | 3 `server-messages`, built | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service`; EMBED-035 |
 | 4 `server-sessions`, built | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
-| 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
+| 5 `surface`, built | delete the old methods; write out every public name; deny missing docs; the architecture check for nessa-server | every caller of the old methods, and `crates/nessa-sdk/src/lib.rs`; EMBED-011, 012, 020 |
 | 6 `plugin-guide`, built | [Your first plugin](../../../docs/guides/your-first-plugin.md): from an empty folder to something live in ten minutes, its code run by a story (PLUGIN-024) | `docs/guides` |
 | 7 `cloud-logging`, built | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
 | 8 `outside-resume`, built | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
@@ -595,7 +593,6 @@ flowchart LR
   chat needs no other wake-up than the save. An answer to a review that is not saved yet
   fails and the review is gone. Allowing what waits when access is raised did that. It now waits
   up to two seconds for the save, and leaves what comes later to the person.
-- **Part 5 is one builder.** It touches about 250 places and nothing can run beside it.
 - **Part 7** needs little. The events are there already. A Cloud Box names what it did
   with a piece of text, and one the list doesn't know is silent. It becomes a type,
   so a new action doesn't compile until somebody says what is told, and tests hold
@@ -629,6 +626,18 @@ flowchart LR
   ended after that: `cleanup` is shown only when nothing else is known. An agent that ended by itself and
   waits for its close is put away like any idle one.
   The example `claude_acp` of nessa-sdk showed the old calls and is gone; `examples/outside` shows the new ones.
+- **What changed while part 5 was built.** `AgentError` stays, as what the ports of an agent program
+  answer and what a session saves of a failure. An embedder never gets it from a handle: each
+  operation has its own error, made from it in one place. Deleting it would have moved about 2,500
+  uses to a second type with the same variants. It is offered under `agents`, for a host with an
+  agent program or a store of its own.
+  The engine has one way in now. Its own tests go through it too, or are inside the crate. The
+  names that only a test or the engine itself used are no longer offered, about sixty of them, and
+  registering a closure as a hook is gone: a host gives its `InvocationHook`s to `AgentParts`.
+  Left for later: a saved session can still say that a message was sent past the queue
+  (`SubmissionMode::Immediate`), which nothing does any more. It is in the saved format, its proofs
+  and the phone's reader, so it goes with the next change of that format. The gate of a parent's
+  children has two calls that only tests use, `seal_for_host` and `join_descendants`.
 - **Each part** adds its story to the evaluation or stress suite before it joins: the
   steer stories (MIDTURN-002) and the random run of sends, steers, stops, answers and
   restarts (`turns-under-restarts`) for part 3; a change of model, a waiting close, a
@@ -655,8 +664,7 @@ models. It blocked the first draft on six points, all accepted:
 
 It also showed that a second gap in a turn's events could go untold with every
 rule still passing. The model now names every missed event. The error table was
-checked by reading producers, not every one of them; the compiler does the rest
-when `AgentError` is deleted.
+checked by reading producers, not every one of them.
 
 A second round found that `applied()` had been given to names and not to what the
 record says: a taken id and a turn cut by a failure ahead of it could both be

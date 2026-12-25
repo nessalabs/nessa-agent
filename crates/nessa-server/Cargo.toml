@@ -120,7 +120,6 @@ nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
-nessa-agent-ports = { path = "../nessa-agent-ports" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 getrandom = "0.3"

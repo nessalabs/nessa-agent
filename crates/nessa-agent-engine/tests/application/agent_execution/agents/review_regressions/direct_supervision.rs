@@ -29,12 +29,6 @@ async fn caller_loss_during_preparation_keeps_slot_and_boundary_steering() {
     backend.preparing.notified().await;
     caller.abort();
     assert!(caller.await.unwrap_err().is_cancelled());
-    assert_eq!(
-        agent
-            .invoke(input("overlap"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::Busy)
-    );
     let SteeringDelivery::Queued(next) = agent
         .steer(input("correction"), Submitter::owner(actor()))
         .await
@@ -71,12 +65,6 @@ async fn caller_loss_after_dispatch_keeps_native_target_and_settlement() {
     backend.executing.notified().await;
     caller.abort();
     assert!(caller.await.unwrap_err().is_cancelled());
-    assert_eq!(
-        agent
-            .invoke(input("overlap"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::Busy)
-    );
     assert!(
         matches!(agent.steer(input("correction"), Submitter::owner(actor())).await.unwrap(),
         SteeringDelivery::Injected { target, .. } if target.as_str() == "active")
@@ -145,12 +133,6 @@ async fn panicked_provider_retains_slot_until_cleanup_and_saves_failure() {
     // inside the provider future after dispatch, outside the hook panic boundary.
     drop(panic);
     backend.closing.notified().await;
-    assert_eq!(
-        agent
-            .invoke(input("overlap"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::Busy)
-    );
     assert!(!caller.is_finished());
     release_cleanup.send(()).unwrap();
     let result = caller.await.unwrap();

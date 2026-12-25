@@ -17,6 +17,7 @@ pub struct ModelMetadata {
     provider_ids: Vec<String>,
 }
 impl ModelMetadata {
+    /// One model, from facts that go together.
     pub fn new(
         key: ModelKey,
         description: ModelDescription,
@@ -100,15 +101,19 @@ impl ModelMetadata {
             ..self
         })
     }
+    /// Its provider and its id there.
     pub fn key(&self) -> &ModelKey {
         &self.key
     }
+    /// Its name and where it is documented.
     pub fn description(&self) -> &ModelDescription {
         &self.description
     }
+    /// What it can do.
     pub fn features(&self) -> ModelFeatures {
         self.features
     }
+    /// How much it takes and gives.
     pub fn limits(&self) -> TokenLimits {
         self.limits
     }

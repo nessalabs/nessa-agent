@@ -260,33 +260,6 @@ async fn caller_created_successor(source_first: bool) {
 }
 
 #[tokio::test]
-async fn an_immediate_caller_input_after_an_owed_stop_is_not_a_queued_successor() {
-    let (_, successor) = canonical_requests("stopped").await;
-    let saved = stopped_storage(Stop::Suspend).await;
-    let (agent, _, storage) = workflow_from_storage(saved).await;
-    let id = ExecutionId::new("stopped").unwrap();
-    assert!(agent
-        .owed_turns()
-        .await
-        .iter()
-        .any(|turn| turn.execution_id() == &id));
-    assert_eq!(
-        bounded(agent.invoke(successor, Submitter::owner(actor()))).await,
-        Ok(ExecutionOutcome::Completed)
-    );
-    let history = storage.snapshot().invocations;
-    assert_eq!(history[1].submission, SubmissionMode::Immediate);
-    assert_eq!(resumed_turn_id(&history, &id), None);
-    assert!(owed_turn_ids(&storage.snapshot()).contains(&id));
-    assert!(agent
-        .owed_turns()
-        .await
-        .iter()
-        .any(|turn| turn.execution_id() == &id));
-    bounded(agent.close(actor())).await.unwrap();
-}
-
-#[tokio::test]
 async fn an_exact_queued_caller_input_after_a_recorded_stop_is_not_a_resume() {
     let (_, successor) = canonical_requests("stopped").await;
     let saved = stopped_storage(Stop::Suspend).await;

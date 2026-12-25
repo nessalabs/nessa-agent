@@ -256,9 +256,7 @@ pub trait InvocationHook: Send + Sync {
     /// so an implementation that reviews is never skipped. A panic here makes
     /// each review of that invocation `"hook failed: panic"` for this hook.
     /// Return `false` from
-    /// a hook that only runs before or after the invocation. The typed
-    /// [`BeforeInvocation`](super::BeforeInvocation) and
-    /// [`AfterInvocation`](super::AfterInvocation) registrations return `false`.
+    /// a hook that only runs before or after the invocation.
     fn reviews_permissions(&self) -> bool {
         true
     }
