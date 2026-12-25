@@ -1121,6 +1121,27 @@ impl ConversationService {
             .await
     }
 
+    pub(in crate::application::service) async fn awaits_continuation(
+        &self,
+        id: &ConversationId,
+    ) -> bool {
+        let Some(store) = self.scheduled_messages() else {
+            return false;
+        };
+        let conversation = id.to_string();
+        match store.usage_limit_snapshot(&conversation).await {
+            Ok(snapshot) if !snapshot.enabled => return false,
+            Ok(snapshot) if snapshot.open.is_some() => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+        self.reconcile_usage_limit_schedule(id).await.is_err()
+            || store
+                .open(&conversation)
+                .await
+                .map_or(true, |open| open.is_some())
+    }
+
     /// Apply [`plan_continuation`] to one conversation's saved history.
     ///
     /// A plan that does not commit is a reconcile debt with a next attempt.

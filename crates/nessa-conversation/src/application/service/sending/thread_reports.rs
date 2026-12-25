@@ -1055,8 +1055,12 @@ impl ConversationService {
             } else {
                 Some(report.execution.clone())
             };
-            if let Some(execution) = execution.filter(|_| history.is_some() && !waiting && !paused)
-            {
+            let submits = execution.is_some()
+                && history.is_some()
+                && !waiting
+                && !paused
+                && !self.awaits_continuation(&report.parent).await;
+            if let Some(execution) = execution.filter(|_| submits) {
                 let answer = self
                     .submit_as(
                         report.parent.clone(),

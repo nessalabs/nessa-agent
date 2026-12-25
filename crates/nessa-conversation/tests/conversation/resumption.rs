@@ -34,6 +34,8 @@ use uuid::Uuid;
 
 #[path = "resumption/finished_turns.rs"]
 mod finished_turns;
+#[path = "resumption/held_reports.rs"]
+mod held_reports;
 
 const BOUND: Duration = Duration::from_secs(5);
 
@@ -126,6 +128,14 @@ impl Durable {
         storage: Arc<dyn SessionStorage>,
         backoff: FailureBackoff,
     ) -> ConversationService {
+        self.start_at(storage, backoff, Arc::new(TestClock))
+    }
+    fn start_at(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+        clock: Arc<dyn nessa_auth::application::ports::Clock>,
+    ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
             ConversationDependencies {
@@ -150,7 +160,7 @@ impl Durable {
                 message_commit_clock: Arc::new(
                     nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
-                clock: Arc::new(TestClock),
+                clock,
                 environment: crate::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
