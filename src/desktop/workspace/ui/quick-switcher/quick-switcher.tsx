@@ -10,6 +10,7 @@ import {
 } from "react"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { Kbd } from "@nessa-ui/react/kbd"
+import { composing } from "../../../ui/composing"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannels, selectListedSessions } from "../../adapters/store/selectors"
@@ -227,6 +228,7 @@ export function QuickSwitcher({
   useLayoutEffect(markMore, [rows])
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (composing(event)) return
     if (event.key === "Escape") {
       event.preventDefault()
       onClose()

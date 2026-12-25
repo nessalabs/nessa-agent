@@ -54,7 +54,7 @@ export async function sendInChat(
   await chatRow(page, conversationId).first().click({ timeout: STEP_MS })
   const dock = page.locator(".workspace-conversation .workspace-dock")
   await dock.waitFor({ state: "visible", timeout: STEP_MS })
-  const box = dock.locator("textarea")
+  const box = dock.locator("[data-composer-field]")
   await box.fill(text)
   await dock
     .getByRole("button", { name: "Send", exact: true })

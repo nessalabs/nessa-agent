@@ -57,7 +57,7 @@ import {
   resizeSessionList,
   resizeSidebar,
   selectChannel as chooseChannel,
-  sendMessage,
+  sendOrKeep,
   showContent,
   toggleChannel,
   toggleChatDetails,
@@ -699,10 +699,7 @@ function useWorkspaceSwitcher(
           fresh: Boolean(row.text),
         }),
       )
-      if (draftId && row.text)
-        void dispatch(
-          sendMessage({ sessionId: draftId, text: row.text, initiator: "person" }),
-        )
+      if (draftId && row.text) dispatch(sendOrKeep(draftId, row.text))
     }
   }
   return {

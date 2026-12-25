@@ -5,6 +5,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"
 import { seedConversation, STEP_MS } from "../../turns/turns.ts"
 import { sendText } from "../../src/client-steps.ts"
+import { messageText } from "../pages/composer.ts"
 
 async function visibleRow(row: Locator) {
   await row.waitFor({ state: "visible", timeout: STEP_MS })
@@ -486,7 +487,7 @@ export default story(
         assert.equal(messages[2].text, "Review the original words")
         assert.ok(messages[2].turnId)
         assert.deepEqual(messages[3], messages[2])
-        assert.equal(await teamField.inputValue(), "Keep this draft")
+        assert.equal(await messageText(teamField), "Keep this draft")
         assert.deepEqual(window.errors(), [])
         console.error(
           JSON.stringify({

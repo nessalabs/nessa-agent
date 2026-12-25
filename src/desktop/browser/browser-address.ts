@@ -105,3 +105,10 @@ export function browserAddress(text: string, template = googleSearchTemplate): s
       throw Error("Enter an HTTP or HTTPS address")
   }
 }
+
+export function hostPath(url: string): string {
+  if (!URL.canParse(url)) return url
+  const at = new URL(url)
+  const path = at.pathname === "/" ? "" : at.pathname
+  return `${at.host.replace(/^www\./, "")}${path}`
+}

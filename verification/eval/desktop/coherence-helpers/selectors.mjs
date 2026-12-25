@@ -72,7 +72,7 @@ export const css = {
   paneTitle: "[data-drag-pane] .workspace-pane-title",
   titleText: ".workspace-pane-title",
   paneBody: ".workspace-pane-body",
-  composer: "[data-pane-key] textarea",
+  composer: "[data-pane-key] [data-composer-field]",
   sendFailure: "[data-send-failure]",
   unsent: "[data-unsent].workspace-unsent",
   transcript: ".workspace-transcript",

@@ -271,7 +271,7 @@ export default story(
         )
 
         const remark = `teammate remark ${seed}`
-        await chat.locator("textarea").fill(remark)
+        await chat.locator("[data-composer-field]").fill(remark)
         await chat.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })
@@ -300,7 +300,8 @@ export default story(
         }, abort)
         await waitFor(
           async () =>
-            (await away.count()) === 0 && (await chat.locator("textarea").count()) > 0,
+            (await away.count()) === 0 &&
+            (await chat.locator("[data-composer-field]").count()) > 0,
           (back) => back,
           AbortSignal.any([abort, AbortSignal.timeout(REACH_MS)]),
           "chat to recover when colleague gateway returns",

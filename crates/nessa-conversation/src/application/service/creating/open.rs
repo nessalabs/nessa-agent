@@ -15,10 +15,10 @@ use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::leases::{
     AgentWork, EnvironmentRef, LeaseEndCause, SandboxProfile,
 };
-use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
+use nessa_agent_engine::agent_execution::hooks::InvocationHook;
 use nessa_agent_engine::agent_execution::sessions::LeaseCommit;
-use nessa_agent_engine::handles::Agent as Handle;
-use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase, OwnedLifetime};
+use nessa_agent_engine::handles::{Agent, AgentParts, Phase, StartFault};
+use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::OperationCapabilities;
 use nessa_conversation_core::ConversationId;
@@ -28,11 +28,12 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use std::collections::HashSet;
+use std::future::pending;
 use std::mem;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
-use tokio::sync::Mutex;
+use tokio::sync::{oneshot, Mutex};
 use uuid::Uuid;
 
 /// Ends an opening of a conversation's machine as `end` when dropped, so a
@@ -288,29 +289,14 @@ impl ConversationService {
                                     )));
                                 }
                             }
-                            let agent = Agent::prepare(
-                                opening.fence.clone(),
-                                manager,
-                                configured.execution_audit.clone(),
-                            )
-                            .await
-                            .map_err(|error| {
-                                OpeningFailure {
-                                    pending_diagnostic: None,
-                                    cause: ConversationError::Agent(error.cause().clone()),
-                                    holds: error.needs_cleanup(),
-                                }
-                            })?;
-                            if let Some(gate) = ownership {
-                                agent.install_owned_lifetime(gate).map_err(|error| OpeningFailure { pending_diagnostic: None, cause: ConversationError::Agent(error), holds: true })?;
-                            }
+                            let mut hooks: Vec<Arc<dyn InvocationHook>> = Vec::new();
                             // Before anything can run: every call a Drive
                             // grant's turn asks about is checked against its
                             // policy. An agent that does not ask about every
                             // call admits no Drive turn, so it needs no hook.
                             let admitted_policies = Arc::new(AdmittedPolicies::default());
                             if let Some(source) = tool_source {
-                                agent.add_invocation_hook(Arc::new(DriveToolHook {
+                                hooks.push(Arc::new(DriveToolHook {
                                     drive: service.inner.drive.clone(),
                                     directory: service.inner.directory.clone(),
                                     conversation: id.to_string(),
@@ -323,22 +309,38 @@ impl ConversationService {
                                 }));
                             }
                             if let Some(hold) = &opening.hold {
-                                agent.add_invocation_hook(Arc::new(super::sandboxes::LeaseTurnHook {
+                                hooks.push(Arc::new(super::sandboxes::LeaseTurnHook {
                                     hold: Arc::downgrade(hold),
                                 }));
                             }
-                            agent.add_invocation_hook(Arc::new(
+                            hooks.push(Arc::new(
                                 super::super::sending::settled_turns::SettledTurnHook {
                                     service: Arc::downgrade(&service.inner),
                                     conversation: id.clone(),
                                     lease: opening.lease.clone(),
                                 },
                             ));
+                            let agent = Agent::open(AgentParts {
+                                provider: opening.fence.clone(),
+                                session: manager,
+                                audit: configured.execution_audit.clone(),
+                                actor: actor.clone().into(),
+                                models: None,
+                                hooks,
+                                lifetime: ownership,
+                            })
+                            .await
+                            .map_err(|error| OpeningFailure {
+                                pending_diagnostic: None,
+                                cause: ConversationError::Start(error.why().clone()),
+                                holds: false,
+                            })?;
                             owner.acquisition.prepared(agent.clone(), actor.clone());
                             service.turns_ended(&id);
-                            let authorization = async {
+                            let (machine_ready, on_ready) = oneshot::channel::<()>();
+                            let starting = async {
                                 let LeaseCommit { decided, saved } = issue(
-                                    agent.session_manager(),
+                                    agent.session(),
                                     environment.as_ref(),
                                     &opening,
                                     &actor,
@@ -346,7 +348,7 @@ impl ConversationService {
                                 if let Some(refusal) = decided {
                                     if let Err(error) = saved {
                                         tracing::error!(conversation_id = %id, %error, "a refused lease could not be recorded");
-                                        agent.session_manager().save_retained_lease_records().await
+                                        agent.session().save_retained_lease_records().await
                                             .map_err(ConversationError::Storage)?;
                                     }
                                     return Err(ConversationError::LeaseRefused(refusal));
@@ -354,30 +356,39 @@ impl ConversationService {
                                 saved.map_err(LeaseIssueError::Record)?;
                                 if let Some(switch) = &plan.switch {
                                     service.audit_switch(switch, SwitchAuditPhase::Opened).await?;
-                                    if agent.approval_mode() != Some(provider_approval_mode(plan.approval_mode))
+                                    if agent.settings().approval_mode() != Some(provider_approval_mode(plan.approval_mode))
                                         || identity != switch.catalog_identity
                                     {
                                         return Err(ConversationError::ApprovalModeUncertain);
                                     }
-                                    let bound = switch.bind_target(agent.provider_identity())?;
+                                    let bound = switch.bind_target(agent.about().agent().clone())?;
                                     service.inner.metadata.bind_switch_target(bound.clone()).await?;
                                     service.audit_switch(&bound, SwitchAuditPhase::Verified).await?;
                                 }
-                                agent.authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
-                                    .map_err(ConversationError::Agent)
+                                let starting = agent.start_after(async move {
+                                    if on_ready.await.is_err() {
+                                        pending().await
+                                    }
+                                });
+                                if agent.state().phase() == Phase::Starting {
+                                    return Ok(starting);
+                                }
+                                let refused = starting.await.err();
+                                let why = refused.map_or(StartFault::Closed, |error| error.why().clone());
+                                Err(ConversationError::Start(why))
                             }.await.map_err(|cause| OpeningFailure {
                                 pending_diagnostic: None,
                                 cause,
                                 holds: false,
                             })?;
                             owner.acquisition.start_sdk_attachment();
-                            let snapshot = agent.session_manager().snapshot().await;
-                            let operation_capabilities = agent.operation_capabilities();
+                            let snapshot = agent.session().snapshot().await;
+                            let operation_capabilities = *agent.about().operations();
                             let capabilities = ConversationCapabilities {
                                 queue: true,
                                 steer: true,
                                 resume: operation_capabilities.session_resume(),
-                                permissions: agent.capabilities().features().tool_use(),
+                                permissions: agent.about().model_limits().features().tool_use(),
                                 // Until the agent answers, the view admits what a
                                 // send admits: unknown is not no.
                                 image_input: service
@@ -435,33 +446,41 @@ impl ConversationService {
                                 // machine under way ends with it: ready only
                                 // once the agent attached.
                                 let mut setup_ending = setup_ending;
-                                if let Some(readiness) = readiness {
-                                    let cancellation = authorization.cancellation();
-                                    tokio::select! {
-                                        () = readiness.wait() => {}
-                                        () = cancellation.wait() => return,
-                                        _ = stops.changed() => return,
+                                tokio::pin!(starting);
+                                let ready = async {
+                                    if let Some(readiness) = readiness {
+                                        readiness.wait().await;
                                     }
-                                }
-                                if attachment_service.inner.retirement.get().is_some() {
-                                    return;
-                                }
-                                let failed = match attachment.start_attachment(authorization) {
-                                    Ok(wait) => wait.wait().await.err(),
-                                    Err(AgentError::Closed) => None,
-                                    Err(error) => Some(error),
                                 };
+                                let ended = tokio::select! {
+                                    biased;
+                                    started = &mut starting => Some(started),
+                                    _ = stops.changed() => return,
+                                    () = ready => None,
+                                };
+                                let started = match ended {
+                                    Some(started) => started,
+                                    None if attachment_service.inner.retirement.get().is_some() => return,
+                                    None => {
+                                        let _ = machine_ready.send(());
+                                        starting.await
+                                    }
+                                };
+                                let failed = started
+                                    .err()
+                                    .map(|error| error.why().clone())
+                                    .filter(|why| why != &StartFault::Closed);
                                 if let Some(error) = failed {
                                     report_opening_failure(&attachment_id, &error);
                                     let persisted = match attachment_switch {
                                         Some(switch) => attachment_service
-                                            .note_switch_failure(&switch, &ConversationError::Agent(error.clone()))
+                                            .note_switch_failure(&switch, &ConversationError::Start(error.clone()))
                                             .await
                                             .is_ok(),
                                         None => true,
                                     };
                                     let _ = failure.set((error, persisted));
-                                } else if attachment.attachment_status().phase() == AttachmentPhase::Attached {
+                                } else if attachment.state().phase() == Phase::Ready {
                                     if let Some(ending) = setup_ending.as_mut() {
                                         ending.end = crate::application::SetupEnd::Ready;
                                     }
@@ -477,10 +496,9 @@ impl ConversationService {
                             let live = Arc::new(LiveConversation {
                                 background_target,
                                 model_budget: Mutex::new(ModelBudget {
-                                    identity: agent.provider_identity(),
+                                    identity: agent.about().agent().clone(),
                                     reserved_output_tokens: configured.reserved_output_tokens,
                                 }),
-                                handle: Handle::over(agent.clone(), actor.clone().into()),
                                 agent,
                                 lease,
                                 projection: Mutex::new(projection),
@@ -735,7 +753,7 @@ impl ConversationService {
         opened: AgentId,
         operation_capabilities: OperationCapabilities,
     ) -> Option<bool> {
-        let capabilities = agent.capabilities();
+        let capabilities = agent.about().model_limits().clone();
         if !self.inner.attachments.as_ref().is_some_and(|attachments| {
             attachments.offers_images(opened, capabilities.model().model_id())
         }) || !capabilities.features().input().image()

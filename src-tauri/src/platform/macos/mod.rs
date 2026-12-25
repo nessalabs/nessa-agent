@@ -6,6 +6,7 @@ mod install;
 mod live_resize;
 mod overlay;
 mod provider_login;
+mod trackpad_tap;
 mod traffic_lights;
 mod vibrancy;
 mod viewport;
@@ -18,7 +19,7 @@ use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
 use tauri::{AppHandle, WebviewWindow};
 
 use crate::host::PanelSize;
-use crate::platform::Host;
+use crate::platform::{Host, TrackpadTap};
 
 /// Injected by [`crate::platform::current`] on macOS.
 pub struct Macos;
@@ -45,6 +46,10 @@ impl Host for Macos {
 
     fn set_above_overlay(&self, window: &WebviewWindow, above: bool) {
         overlay::set_above_overlay(window, above)
+    }
+
+    fn tap_trackpad(&self, tap: TrackpadTap) {
+        trackpad_tap::perform(tap)
     }
 
     fn set_frosted(&self, window: &WebviewWindow, frosted: bool) -> Result<(), String> {

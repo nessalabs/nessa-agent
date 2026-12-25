@@ -8,10 +8,8 @@ use crate::application::{
     ConversationError, ConversationModeApplication, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState,
 };
-use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
-use nessa_agent_ports::agent_execution::providers::{
-    ProviderOperationStage, SessionConfigurationKind,
-};
+use nessa_agent_engine::handles::{Applied, Phase};
+use nessa_agent_ports::agent_execution::providers::SessionConfigurationKind;
 use nessa_agent_ports::agent_execution::sessions::CommittedSession;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -91,7 +89,9 @@ impl ConversationService {
                 .await
                 .map_err(|_| ConversationError::Audit)?;
             if let Some(live) = self.live_now(id, caller).await? {
-                if live.agent.approval_mode() != Some(provider_approval_mode(observed.requested)) {
+                if live.agent.settings().approval_mode()
+                    != Some(provider_approval_mode(observed.requested))
+                {
                     if observed.prior == observed.requested {
                         return Err(ConversationError::ApprovalModeUncertain);
                     }
@@ -170,8 +170,8 @@ impl ConversationService {
         // The newly attached provider was constructed from the committed row.
         // Verify that choice rather than sending a second mutation: fixed-mode
         // providers such as OpenCode have no live set-mode operation.
-        if live.agent.attachment_status().phase() != AttachmentPhase::Attached
-            || live.agent.approval_mode() != Some(provider_approval_mode(request.prior))
+        if live.agent.state().phase() != Phase::Ready
+            || live.agent.settings().approval_mode() != Some(provider_approval_mode(request.prior))
         {
             return Err(ConversationError::ApprovalModeUncertain);
         }
@@ -305,10 +305,10 @@ impl ConversationService {
             };
             if let Some(live) = &live {
                 let _ = live.join_attachment_owner().await;
-                if live.agent.attachment_status().phase() != AttachmentPhase::Attached {
+                if live.agent.state().phase() != Phase::Ready {
                     return Err(ConversationError::ApprovalModeUncertain);
                 }
-                if live.agent.approval_mode()
+                if live.agent.settings().approval_mode()
                     != Some(provider_approval_mode(record.approval_mode()))
                 {
                     return Err(ConversationError::ApprovalModeNotApplied);
@@ -358,13 +358,15 @@ impl ConversationService {
                 Some(_) if mode == intent.prior => ConversationModeApplication::Applied,
                 Some(live) => match live
                     .agent
-                    .set_approval_mode(provider_approval_mode(mode), actor.clone())
+                    .acting_as(actor.clone().into())
+                    .settings()
+                    .set_approval_mode(provider_approval_mode(mode))
                     .await
                 {
-                    Ok(()) => ConversationModeApplication::Applied,
-                    Err(failure) => match failure.stage() {
-                        ProviderOperationStage::BeforeEffect => ConversationModeApplication::Refused,
-                        ProviderOperationStage::EffectUncertain => ConversationModeApplication::Uncertain,
+                    Ok(_) => ConversationModeApplication::Applied,
+                    Err(failure) => match failure.applied() {
+                        Applied::No => ConversationModeApplication::Refused,
+                        Applied::Unknown => ConversationModeApplication::Uncertain,
                     },
                 },
             };

@@ -141,6 +141,7 @@ pub use team_turn::{
 mod audit_records;
 mod callers_run;
 mod change_watch;
+mod stop_fault;
 /// The room an app's review takes of a view, which the schema states too.
 #[cfg(any(test, feature = "test-support"))]
 pub use app_reviews::MAX_APP_REVIEW_BYTES;
@@ -298,11 +299,12 @@ pub use mcp_apps::{
     TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
     RESOURCE_TICKET_LIFETIME_MS,
 };
-pub use nessa_agent_engine::handles::ReviewError;
+pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use refusal_causes::{refusal_causes, trace_refusal_causes};
 pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
+pub use stop_fault::{StopCause, StopFault};
 // Composed only by the Unix gateway (`composition/local_auth.rs`).
 pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,

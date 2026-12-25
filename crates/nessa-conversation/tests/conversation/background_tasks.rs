@@ -240,7 +240,7 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
     release.send(()).unwrap();
     let live = service.live(&target).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -1013,7 +1013,7 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
                 None => true,
                 Some(live) => live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .is_none_or(|s| s.invocations.iter().all(|i| i.result.is_some())),

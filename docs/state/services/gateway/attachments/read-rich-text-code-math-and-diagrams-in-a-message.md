@@ -8,6 +8,7 @@ summary: "The floating panel renders Markdown, code, math and diagrams using the
 parent: "gateway-attachments"
 sources:
   - "src/conversation/ui/message-content.tsx"
+  - "src/conversation/ui/agent-markdown.tsx"
   - "src/conversation/ui/transcript.tsx"
   - "src/conversation/ui/work-steps.tsx"
   - "src/conversation/ui/agent-transcript-view.ts"
@@ -41,7 +42,7 @@ modelCheck:
 
 The floating panel renders Markdown, code, math and diagrams using the shared UI components. A diagram still being streamed shows a generating placeholder until its fence closes and the current diagram render settles.
 
-Pasted-text chips and attachment tiles stay separate from the surrounding Markdown. Raw HTML is not enabled. Copy uses the original content, rather than text reconstructed from the rendered view. The desktop supplies different local wrappers around the same shared Markdown renderer; capabilities still depend on that pinned component.
+Pasted-text chips and attachment tiles stay separate from the surrounding Markdown. Raw HTML is not enabled. A picture on another host is a button until it is pressed ([CHATIMG-005](../../../../../design/features/desktop/chat-images.md)). Copy uses the original content, rather than text reconstructed from the rendered view. The desktop supplies different local wrappers around the same shared Markdown renderer; capabilities still depend on that pinned component.
 
 ```mermaid
 stateDiagram-v2

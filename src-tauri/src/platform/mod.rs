@@ -38,6 +38,15 @@ pub(crate) use macos::{
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use other::OtherProviderLogin as PlatformProviderLogin;
 
+#[derive(Clone, Copy, Debug, serde::Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackpadTap {
+    Full,
+    List,
+    Row,
+    End,
+}
+
 /// The OS-shaped half of the host. Shared code calls these methods; each
 /// platform crate folder fills them in.
 pub trait Host: Send + Sync {
@@ -149,6 +158,8 @@ pub trait Host: Send + Sync {
     fn flush_compositor(&self, _window: &WebviewWindow) -> Result<(), String> {
         Ok(())
     }
+
+    fn tap_trackpad(&self, _tap: TrackpadTap) {}
 
     /// OS-specific window events. Shared close-to-hide lives in `main`.
     fn on_window_event(&self, _window: &Window, _event: &WindowEvent) {}

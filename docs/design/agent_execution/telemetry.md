@@ -394,7 +394,7 @@ each hop below says which of the two it delivers.
   deadline and dropped handles.
 - Docs: `crates/nessa-sdk/docs/agent_execution/tracing.md` naming every span
   and field and stating what a span does not prove; a row in that README.
-  `examples/claude_acp.rs` shows the JSON subscriber. A second example,
+  An example,
   `examples/otel.rs`, shows `tracing-opentelemetry` with an OTLP exporter,
   using dev-dependencies only, so the SDK crate itself gains no OTel
   dependency.

@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 69700,
+    "most": 69600,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -22,7 +22,7 @@
   {
     "edit": "the session record format",
     "crate": "nessa-session-records",
-    "most": 323800,
+    "most": 324400,
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 373800,
+    "most": 374400,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -82,7 +82,7 @@
   {
     "edit": "a people method in the contract",
     "crate": "nessa-contract-people",
-    "most": 265500,
+    "most": 265700,
     "goal": {
       "crate": "nessa-contract-people",
       "most": 170000,
@@ -92,7 +92,7 @@
   {
     "edit": "a machines method in the contract",
     "crate": "nessa-contract-machines",
-    "most": 273400,
+    "most": 274100,
     "goal": {
       "crate": "nessa-contract-machines",
       "most": 170000,
@@ -102,7 +102,7 @@
   {
     "edit": "a work method in the contract",
     "crate": "nessa-contract-work",
-    "most": 275600,
+    "most": 276300,
     "goal": {
       "crate": "nessa-contract-work",
       "most": 170000,
@@ -122,7 +122,7 @@
   {
     "edit": "a desk method in the contract",
     "crate": "nessa-contract-desk",
-    "most": 254700,
+    "most": 255200,
     "goal": {
       "crate": "nessa-contract-desk",
       "most": 170000,
@@ -142,7 +142,7 @@
   {
     "edit": "conversation rules",
     "crate": "nessa-conversation",
-    "most": 346300,
+    "most": 346800,
     "goal": {
       "crate": "nessa-conversation",
       "most": 280000,
@@ -172,7 +172,7 @@
   {
     "edit": "a cloud handler",
     "crate": "nessa-gateway-cloud",
-    "most": 63600,
+    "most": 63500,
     "goal": {
       "crate": "nessa-gateway-cloud",
       "most": 70000,
@@ -192,7 +192,7 @@
   {
     "edit": "a sessions method in the contract",
     "crate": "nessa-contract-sessions",
-    "most": 439700,
+    "most": 440200,
     "goal": {
       "crate": "nessa-contract-sessions",
       "most": 170000,

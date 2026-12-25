@@ -229,7 +229,7 @@
     border-radius: var(--desktop-radius-xl);
   }
 
-  .workspace-dock .desktop-composer textarea {
+  .workspace-dock .desktop-composer [data-composer-field] {
     min-height: 44px;
     font-size: var(--desktop-text-read);
   }
@@ -249,7 +249,7 @@
       padding-top: 12px;
     }
 
-    .workspace-dock .desktop-composer textarea {
+    .workspace-dock .desktop-composer [data-composer-field] {
       min-height: 24px;
     }
   }
@@ -267,6 +267,7 @@
     }
 
     .workspace-dock .desktop-composer {
+      --desktop-composer-field-height: 40px;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -279,9 +280,8 @@
       flex: 1;
     }
 
-    .workspace-dock .desktop-composer textarea {
+    .workspace-dock .desktop-composer [data-composer-field] {
       min-height: 20px;
-      max-height: 40px;
       font-size: var(--desktop-text-body);
     }
 
@@ -331,10 +331,16 @@
     .split-panes-grid[data-split-multi]
       .workspace-pane:not([data-focused])
       .workspace-dock
+      .desktop-composer {
+      --desktop-composer-field-height: 20px;
+    }
+
+    .split-panes-grid[data-split-multi]
+      .workspace-pane:not([data-focused])
+      .workspace-dock
       .desktop-composer
-      textarea {
+      [data-composer-field] {
       min-height: 20px;
-      max-height: 20px;
       overflow: hidden;
       font-size: var(--desktop-text-body);
     }

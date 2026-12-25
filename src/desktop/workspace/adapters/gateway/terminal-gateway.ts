@@ -247,18 +247,22 @@ export function terminalGateway(options: {
     return binding
   }
 
+  const ready = async (view?: LiveView): Promise<TerminalCalls> => {
+    const current = await client().catch((error: unknown) => {
+      if (view && !view.attachment) view.attachment = "waiting-for-client"
+      throw error
+    })
+    await restore(current)
+    return current.window
+  }
+
   const send = (
     what: string,
     act: (api: TerminalCalls) => Promise<unknown>,
     view?: LiveView,
   ) => {
     queue(what, async () => {
-      const current = await client().catch((error: unknown) => {
-        if (view && !view.attachment) view.attachment = "waiting-for-client"
-        throw error
-      })
-      await restore(current)
-      await act(current.window)
+      await act(await ready(view))
     })
   }
 
@@ -273,10 +277,13 @@ export function terminalGateway(options: {
       return
     }
     typed.set(terminalId, [bytes])
-    send("input", (api) => {
-      const pieces = typed.get(terminalId) ?? []
-      typed.delete(terminalId)
-      return write(api, terminalId, joined(pieces))
+    queue("input", async () => {
+      let pieces: Uint8Array[] = []
+      const api = await ready().finally(() => {
+        pieces = typed.get(terminalId) ?? []
+        typed.delete(terminalId)
+      })
+      await write(api, terminalId, joined(pieces))
     })
   }
 

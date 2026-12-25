@@ -64,7 +64,9 @@ export default story(
       abort,
       "the background picture's failure to be handled",
     )
-    await page.locator(".workspace-conversation .workspace-dock textarea").waitFor()
+    await page
+      .locator(".workspace-conversation .workspace-dock [data-composer-field]")
+      .waitFor()
     assert.equal(
       await page.locator("[data-surface-place]").count(),
       0,

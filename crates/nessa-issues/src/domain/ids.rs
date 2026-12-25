@@ -59,11 +59,19 @@ impl IssueId {
     pub fn mint() -> Self {
         Self(format!("iss_{}", uuid::Uuid::new_v4().simple()))
     }
+
+    pub(super) fn requested(name: &str) -> Self {
+        Self(format!("iss_{name}"))
+    }
 }
 
 impl EntryId {
     pub fn mint() -> Self {
         Self(format!("ent_{}", uuid::Uuid::new_v4().simple()))
+    }
+
+    pub(super) fn requested(name: &str) -> Self {
+        Self(format!("ent_{name}"))
     }
 }
 

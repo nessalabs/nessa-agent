@@ -1082,6 +1082,7 @@ mod tests {
             AppCallAsk::LinkedFiles,
             AppCallAsk::FullAccess,
             AppCallAsk::StartLead,
+            AppCallAsk::NamedChat,
             AppCallAsk::StartCall,
             AppCallAsk::DecisionsCall,
             AppCallAsk::Environment,

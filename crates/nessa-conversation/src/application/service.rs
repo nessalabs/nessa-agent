@@ -28,7 +28,7 @@ use super::{
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
     ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, DeletionFailures,
     ListedConversation, OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness,
-    StopFailure, SubmittedMessage,
+    StopFailure, StopFault, SubmittedMessage,
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
@@ -50,10 +50,10 @@ use nessa_agent_domain::agent_execution::{
     leases::{LeaseCleanup, LeaseEndCause, SandboxProfiles},
     prompts::{McpAppSource, MessageSender},
 };
-use nessa_agent_engine::agent_execution::agents::Agent;
-use nessa_agent_engine::handles::{Agent as Handle, Applied, Permission, Question, Review};
+use nessa_agent_engine::handles::{
+    Agent, Applied, EvidenceFault, Permission, Phase, ProviderFault, Question, Review, StartFault,
+};
 use nessa_agent_ports::agent_execution::{
-    agents::{AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase},
     commands::CreationTaskFault,
     executions::{ExecutionAudit, ExecutionUpdate},
     permissions::{ActionContext, PermissionRules},
@@ -966,7 +966,6 @@ type Carried = Arc<std::sync::Mutex<Option<(std::sync::Weak<LiveConversation>, T
 struct LiveConversation {
     background_target: Option<BackgroundTarget>,
     agent: Agent,
-    handle: Handle,
     /// The lease its agent runs under. Every close of the agent goes through
     /// it, so the lease's end is recorded with the close.
     lease: Arc<LiveLease>,
@@ -975,7 +974,7 @@ struct LiveConversation {
     projection: Mutex<Projection>,
     watched: Mutex<HashSet<String>>,
     attachment_owner: Mutex<AttachmentOwner>,
-    attachment_failure: Arc<OnceLock<(AgentError, bool)>>,
+    attachment_failure: Arc<OnceLock<(StartFault, bool)>>,
     /// Its MCP Apps' state — the conversation's, kept by the service — and
     /// the epoch of this opening of it.
     app_reviews: Arc<AppReviews>,
@@ -1001,8 +1000,12 @@ enum AttachmentOwner {
     Finished(Result<(), CreationTaskFault>),
 }
 impl LiveConversation {
+    fn ended_by_itself(&self) -> bool {
+        let state = self.agent.state();
+        state.phase() == Phase::NeedsClose && state.start_fault().is_none()
+    }
     fn opened_reviews(&self) -> Vec<Review> {
-        self.handle.reviews().opened().unwrap_or_default()
+        self.agent.reviews().opened().unwrap_or_default()
     }
     fn permissions(&self) -> Vec<Permission> {
         let opened = self.opened_reviews().into_iter();
@@ -1327,9 +1330,9 @@ struct OpeningFailureReport {
 // not exist. The step and the context are separate facts — a restoration can
 // run out of budget before `session/resume` is even sent — so both come from
 // the error rather than one being inferred from the other.
-fn opening_failure_report(error: &AgentError) -> OpeningFailureReport {
+fn opening_failure_report(error: &StartFault) -> OpeningFailureReport {
     match error {
-        AgentError::StartupDeadline(step) => OpeningFailureReport {
+        StartFault::TookTooLong(step) => OpeningFailureReport {
             message: "agent startup exceeded its budget",
             phase: Some(step.as_str()),
             session: Some(step.context().as_str()),
@@ -1341,7 +1344,7 @@ fn opening_failure_report(error: &AgentError) -> OpeningFailureReport {
         },
     }
 }
-fn report_opening_failure(id: &ConversationId, error: &AgentError) {
+fn report_opening_failure(id: &ConversationId, error: &StartFault) {
     let report = opening_failure_report(error);
     tracing::error!(
         conversation_id = %id,
@@ -1352,72 +1355,71 @@ fn report_opening_failure(id: &ConversationId, error: &AgentError) {
         report.message
     );
 }
-pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> String {
-    match code {
-        AttachmentFailureCode::Audit => "Required attachment audit was not acknowledged.".into(),
-        AttachmentFailureCode::Provider => "The agent provider could not attach.".into(),
-        AttachmentFailureCode::Storage => "Attachment state could not be saved.".into(),
-        AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.".into(),
-        AttachmentFailureCode::AgentUnavailable => {
+pub(super) fn startup_failure(fault: &StartFault, unreleased: bool) -> ConversationStartupFailure {
+    use ConversationStartupFailureCode as Code;
+    let exit = match fault {
+        StartFault::Provider(ProviderFault::Exited(exit)) => Some(ConversationAgentExit {
+            code: exit.code,
+            signal: exit.signal,
+        }),
+        _ => None,
+    };
+    let code = match fault {
+        StartFault::Unrecorded(EvidenceFault::Audit) => Code::Audit,
+        StartFault::Unrecorded(_) | StartFault::Store(_) => Code::Storage,
+        StartFault::NotOffered => Code::AgentUnavailable,
+        StartFault::ContextNotRestored { .. } => Code::ContextNotRestored,
+        StartFault::Provider(ProviderFault::Exited(_)) => Code::AgentExited,
+        StartFault::Interrupted if unreleased => Code::Cleanup,
+        _ => Code::Provider,
+    };
+    let message = match code {
+        Code::Audit => "Required attachment audit was not acknowledged.".into(),
+        Code::Provider => "The agent provider could not attach.".into(),
+        Code::Storage => "Attachment state could not be saved.".into(),
+        Code::Cleanup => "Attachment cleanup could not be confirmed.".into(),
+        Code::AgentUnavailable => {
             "This gateway does not offer the conversation's agent right now.".into()
         }
-        AttachmentFailureCode::ContextNotRestored => {
-            "The agent could not reopen this chat's saved session.".into()
-        }
-        AttachmentFailureCode::AgentExited(exit) => match (exit.code, exit.signal) {
-            (Some(code), _) => format!("Agent stopped at start (exit code {code})"),
-            (None, Some(signal)) => {
-                format!("Agent stopped at start (signal {signal})")
+        Code::ContextNotRestored => "The agent could not reopen this chat's saved session.".into(),
+        Code::AgentExited => {
+            let (code, signal) = exit.map_or((None, None), |exit| (exit.code, exit.signal));
+            match (code, signal) {
+                (Some(code), _) => format!("Agent stopped at start (exit code {code})"),
+                (None, Some(signal)) => format!("Agent stopped at start (signal {signal})"),
+                (None, None) => "Agent stopped at start".into(),
             }
-            (None, None) => "Agent stopped at start".into(),
-        },
+        }
+    };
+    ConversationStartupFailure {
+        code,
+        exit,
+        message,
     }
 }
 fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
-    let status = agent.attachment_status();
-    let phase = match status.phase() {
-        AttachmentPhase::Absent => ConversationLifecyclePhase::Absent,
-        AttachmentPhase::Waiting | AttachmentPhase::Starting => {
-            ConversationLifecyclePhase::Starting
-        }
-        AttachmentPhase::Attached => ConversationLifecyclePhase::Attached,
-        AttachmentPhase::Failed(_) => ConversationLifecyclePhase::Failed,
-    };
-    let failure_view = |failure: &AttachmentFailure| {
-        let code = failure.code();
-        ConversationStartupFailure {
-            code: match code {
-                AttachmentFailureCode::Audit => ConversationStartupFailureCode::Audit,
-                AttachmentFailureCode::Provider => ConversationStartupFailureCode::Provider,
-                AttachmentFailureCode::Storage => ConversationStartupFailureCode::Storage,
-                AttachmentFailureCode::Cleanup => ConversationStartupFailureCode::Cleanup,
-                AttachmentFailureCode::AgentUnavailable => {
-                    ConversationStartupFailureCode::AgentUnavailable
-                }
-                AttachmentFailureCode::ContextNotRestored => {
-                    ConversationStartupFailureCode::ContextNotRestored
-                }
-                AttachmentFailureCode::AgentExited(_) => {
-                    ConversationStartupFailureCode::AgentExited
-                }
-            },
-            exit: match code {
-                AttachmentFailureCode::AgentExited(exit) => Some(ConversationAgentExit {
-                    code: exit.code,
-                    signal: exit.signal,
-                }),
-                _ => None,
-            },
-            message: attachment_failure_message(code),
-        }
+    let state = agent.state();
+    let held = state.may_hold_program();
+    let unreleased = held && matches!(state.phase(), Phase::NeedsClose | Phase::Closed);
+    let failure = state
+        .start_fault()
+        .map(|fault| startup_failure(fault, unreleased));
+    let phase = match state.phase() {
+        _ if failure.is_some() => ConversationLifecyclePhase::Failed,
+        Phase::Starting => ConversationLifecyclePhase::Starting,
+        Phase::Ready => ConversationLifecyclePhase::Attached,
+        Phase::NeedsClose if held => ConversationLifecyclePhase::Attached,
+        Phase::Recovering if state.running().is_some() => ConversationLifecyclePhase::Attached,
+        _ => ConversationLifecyclePhase::Absent,
     };
     ConversationLifecycle {
         phase,
-        failure: status.failure().map(failure_view),
-        evidence_failure: status.evidence_failure().map(|_| {
+        failure,
+        evidence_failure: state.unrecorded().map(|_| {
+            let missing = StartFault::Unrecorded(EvidenceFault::Audit);
             ConversationAttachmentEvidenceFailure {
                 code: ConversationAttachmentEvidenceFailureCode::Audit,
-                message: attachment_failure_message(AttachmentFailureCode::Audit),
+                message: startup_failure(&missing, unreleased).message,
             }
         }),
     }
@@ -1877,7 +1879,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        let snapshot = live.agent.session_manager().snapshot().await;
+        let snapshot = live.agent.session().snapshot().await;
         let initiator = snapshot.as_ref().and_then(|snapshot| {
             snapshot
                 .invocations
@@ -2006,7 +2008,7 @@ struct StopBy<'a> {
 
 /// Whether a stop let its agent go: it closed, or it confirmed the cleanup
 /// and only saving the record of it failed.
-fn let_go(stopped: &Result<(), AgentError>, resources: Option<LeaseCleanup>) -> bool {
+fn let_go(stopped: &Result<(), StopFault>, resources: Option<LeaseCleanup>) -> bool {
     match stopped {
         Ok(()) => true,
         Err(error) => confirmed_despite(error, resources).is_some(),

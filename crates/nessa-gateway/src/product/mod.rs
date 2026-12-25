@@ -27,6 +27,7 @@ mod webhook_places;
 pub use webhook_places::WebhookRefused;
 pub mod wire;
 
+pub(crate) use app_session::MOST_CALLS_WAITING;
 pub use artifact_access::ArtifactAccess;
 pub use chat_access::ChatAccess;
 pub use chat_views::NotRead;

@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "c6a36456bfeb15eb5d3fff396bd3deb57d925daf"
+sourceRevision: "a4ea311a940789b29f9691b49cf1d8ff9359b7fa"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
@@ -18,6 +18,7 @@ sources:
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
   - src/desktop/browser/browser-menu.tsx
+  - src/desktop/browser/page-swipe.tsx
   - src/desktop/issues/ui/browser-tab.tsx
   - src/desktop/issues/ui/browser-tab-card.tsx
   - src/desktop/issues/ui/tab-strip.tsx
@@ -76,8 +77,9 @@ page shown is pictured and the card and the drop outline stay visible over it.
 | Whether those overlays may be seen yet | `holdOverlays` (`overlay-hold.ts`) | a surface names the overlays `browserPlace` found while its cover holds; each carries `data-browser-held` (opacity 0) until no surface names it |
 | The page's picture | the native page | a full-size `snapshot`: PNG on Linux, JPEG on macOS and Windows |
 
-So a card, the More menu, the Downloads sheet and the Clear browsing data
-dialog are all held the same way, by the same list that decides the page must
+So a card, the More menu, the Downloads sheet, the Clear browsing data
+dialog and the drop of a [swipe between pages](../../../../../design/features/desktop/browser-swipe.md)
+are all held the same way, by the same list that decides the page must
 be swapped. Each of them tells the surfaces it opened or closed
 (`useBrowserOverlay`), so the swap starts on the same frame instead of on the
 next 100ms check.

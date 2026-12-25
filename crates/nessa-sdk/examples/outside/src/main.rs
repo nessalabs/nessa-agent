@@ -90,6 +90,26 @@ async fn leave(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dy
     }
 }
 
+async fn read_late(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dyn Error>> {
+    let agent = agent(program, records, "outside-example-late")?
+        .start()
+        .await?;
+    let mut turn = agent.send("Count").await?;
+    let report = agent.close(Close::WhenIdle).await?;
+    println!("closed when it was done: {}", !report.forced());
+    println!("[{:?}]", turn.result().await?);
+    let (mut skipped, mut last) = (false, String::new());
+    while let Some(event) = turn.next().await {
+        match event {
+            TurnEvent::Text(text) => last = text,
+            TurnEvent::Skipped => skipped = true,
+            _ => {}
+        }
+    }
+    println!("read late, some of it gone: {skipped}, and it ends with {last}");
+    Ok(())
+}
+
 async fn go_on(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dyn Error>> {
     let session = "outside-example-cut";
     let cut = agent(program, records, session)?.start().await?;
@@ -145,6 +165,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let talked = async {
         converse(&program, &records).await?;
         leave(&program, &records).await?;
+        read_late(&program, &records).await?;
         go_on(&program, &records).await
     }
     .await;

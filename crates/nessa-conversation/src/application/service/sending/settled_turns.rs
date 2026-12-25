@@ -118,7 +118,7 @@ impl ConversationService {
         if let Some(live) = live {
             return live
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .map(|snapshot| SettledHistory::of(&snapshot));

@@ -166,7 +166,7 @@ impl ConversationService {
             let holds = match slot.value.get() {
                 None => true,
                 Some(Ok(live)) => {
-                    live.agent.may_hold_provider_resources() || live.lease.cleanup().is_none()
+                    live.agent.state().may_hold_program() || live.lease.cleanup().is_none()
                 }
                 Some(Err(_)) => !slot.acquisition.can_retire(),
             };

@@ -537,7 +537,7 @@ impl ConversationService {
                     )
                     .await
                     .map_err(|stop| match stop {
-                        StopFailure::Failed(error) => ConversationError::Agent(error),
+                        StopFailure::Failed(error) => ConversationError::AgentKept(error),
                         StopFailure::OverBudget => ConversationError::Unavailable,
                     })?;
                     continue;

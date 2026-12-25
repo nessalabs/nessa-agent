@@ -146,12 +146,6 @@ function traceStep(
   }
 }
 
-/**
- * A step's icon: its kind's, or — for a step on a web page, such as a fetch
- * — that site's own icon once it has loaded, the kind's standing in until
- * then and wherever the site has none. The site's icon comes from the
- * composed `SiteIcon`; without one, the kind's icon is all there is.
- */
 function StepIcon({ step }: { step: StepPart }) {
   const siteIcon = useSiteIcon()
   const icon = <DesktopIcon name={stepIcons[step.step]} />

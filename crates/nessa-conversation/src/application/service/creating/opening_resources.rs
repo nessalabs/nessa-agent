@@ -1,7 +1,8 @@
 //! The opening transaction retains its actual environment cleanup capability.
 //! Completion describes SDK preparation separately from the acquired lease.
 //! Root/child adapters keep this owner, never the successful Slot or Agent.
-use super::super::{ActionContext, Agent, AgentError, LiveLease};
+use super::super::{ActionContext, Agent, LiveLease};
+use crate::application::{StopCause, StopFault};
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::leases::LeaseId;
 use std::panic::AssertUnwindSafe;
@@ -89,7 +90,7 @@ impl OpeningResources {
         let _ = self.completion.set(holds);
     }
 
-    async fn release(&self, deadline: Duration) -> Result<(), AgentError> {
+    async fn release(&self, deadline: Duration) -> Result<(), StopFault> {
         let mut retained = self.acquired.lock().await;
         let Some(held) = retained.as_mut() else {
             return Ok(());
@@ -100,12 +101,12 @@ impl OpeningResources {
                 .await
                 .map_err(|payload| {
                     std::mem::forget(payload);
-                    AgentError::CleanupUncertain
+                    StopFault::from(StopCause::Unreleased)
                 })??;
             held.prepared = None;
         } else if !held.lease.release_answered() && !held.lease.release_preparation(deadline).await
         {
-            return Err(AgentError::CleanupUncertain);
+            return Err(StopCause::Unreleased.into());
         }
         Ok(())
     }
@@ -113,9 +114,9 @@ impl OpeningResources {
     pub(in crate::application::service) async fn stop(
         &self,
         deadline: Duration,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), StopFault> {
         if self.completion.get() != Some(&false) {
-            return Err(AgentError::CleanupUncertain);
+            return Err(StopCause::Unreleased.into());
         }
         self.release(deadline).await
     }

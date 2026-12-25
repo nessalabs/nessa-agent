@@ -187,7 +187,7 @@ These additional Nessa-specific invariants must stay true:
    are not read from outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
-4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway-desk/src/previews/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
+4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway-desk/src/previews/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`. A swipe between pages is read by `src-tauri/src/preview_pane/swipe.rs` with the page's own answer from `src-tauri/src/browser-swipe.js`, decided by `GestureDesk` in `crates/nessa-browser-contracts`, and given its meaning by `browser/model/page-swipe.ts`; `browser/page-swipe.tsx` draws it. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
 5. A settings file missing keys still launches; every new key has a default.
 6. Edge failures — blur, sizing, tray, viewport — are reported and survivable,
    never fatal. The panel opening unblurred, or without a tray, beats the panel
@@ -593,6 +593,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   or matching transcript retirement triggers the provider’s decision read.
   `verification/eval/desktop/stories/model-selection-rows.ts` checks waiting
   and retry rows, replacement questions and handoff dividers in Chromium and WebKit.
+- The desktop composer's draft is typed in one of two elements, both marked
+  `data-composer-field` and owned by `src/desktop/ui/composer-field.tsx`: a text
+  box, until the editor that draws pills (`composer-editor.tsx`) has loaded, and
+  then that editor. The change waits until it cannot be noticed: nobody has
+  focused or scrolled the box yet, or its message was just sent and it has the focus. Focus goes along only in the pane in
+  front (`FrontPaneContext`, answered by `workspace/ui/panes/pane.tsx`). Styles, focus and stories find the field by that mark, never
+  by its tag. The words that become pills are listed once, in
+  `src/conversation/ui/composer-chips.ts`, for the window and the panel.
 - The desktop composer's Send and Stop controls have separate DOM identities
   (`src/desktop/ui/composer.tsx`). A gesture that began on one cannot invoke
   the replacement action after a source phase change; the unsent draft stays.
@@ -3370,7 +3378,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   who asks: a person's connection or one with a plugin's key.
 - `crates/nessa-gateway/src/product/app_session/`: a connection with a plugin's key.
   `serving.rs` runs its calls one at a time beside its follows, `following.rs` asks its
-  rights for them, and `socket/app_writer.rs` writes both.
+  rights for them, and `socket/app_writer.rs` writes both. `missing.rs` works out which
+  right a refused call lacks.
+- `crates/nessa-issues/src/domain/asked.rs`: the ids that a request gives to an issue or
+  a comment, so that a repeat finds it. Rules:
+  [managed-work.md](../design/features/gateway/managed-work.md).
 - `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
   `connection-follows.ts` keeps all of a connection's follows for it. `gateway-follows.ts`
   builds both for a program and for a plugin's page.

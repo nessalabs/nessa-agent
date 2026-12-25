@@ -122,7 +122,7 @@ export default story(
         const home = page.locator(
           "[data-pane-key][data-pane-focused] .workspace-pane-home",
         )
-        const field = home.locator('textarea[aria-label="Message"]')
+        const field = home.locator("[data-composer-field]")
         const sendButton = home.getByRole("button", { name: "Send" })
         await field.waitFor({ timeout: UI_TIMEOUT_MS })
 
@@ -179,7 +179,7 @@ export default story(
         await agents.codex.queueTurn({
           steps: [{ do: "text", chunks: [`team reply ${seed}`] }, { do: "end" }],
         })
-        await dock.locator('textarea[aria-label="Message"]').fill(secondPrompt)
+        await dock.locator("[data-composer-field]").fill(secondPrompt)
         await dock.getByRole("button", { name: "Send" }).click({ timeout: 10_000 })
         assert.equal(
           await settleTurn(admin, conversationId, secondPrompt, abort),
@@ -225,7 +225,7 @@ export default story(
         )
 
         const missingPrompt = `no key turn ${seed}`
-        await dock.locator('textarea[aria-label="Message"]').fill(missingPrompt)
+        await dock.locator("[data-composer-field]").fill(missingPrompt)
         await dock.getByRole("button", { name: "Send" }).click({ timeout: 10_000 })
         await waitFor(
           async () => (await dock.locator("[data-unsent].workspace-unsent").count()) > 0,

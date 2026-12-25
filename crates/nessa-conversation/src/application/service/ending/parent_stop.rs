@@ -320,10 +320,10 @@ impl ConversationService {
                                 .await
                                 .map_err(MutationFailure::Target)?
                             {
-                                for execution in live.agent.unsettled_execution_ids().await {
+                                for message in live.agent.state().unfinished() {
                                     targets.insert((
                                         child_id.to_string(),
-                                        execution.as_str().to_owned(),
+                                        message.run().as_str().to_owned(),
                                     ));
                                 }
                             }
@@ -357,10 +357,15 @@ impl ConversationService {
                     .resolve(id, access)
                     .await
                     .map_err(MutationFailure::Target)?;
-                let mut unfinished = live.agent.unsettled_execution_ids().await;
+                let state = live.agent.state();
+                let mut unfinished: Vec<_> = state
+                    .unfinished()
+                    .iter()
+                    .map(|message| message.run().clone())
+                    .collect();
                 let history = live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .ok_or_else(unavailable)?;

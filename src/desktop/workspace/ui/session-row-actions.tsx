@@ -23,6 +23,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/ho
 import { selectDeleteAsked, selectRenameDraft } from "../adapters/store/selectors"
 import { focusRowPlace, rowPlace, type RowPlace } from "./row-focus"
 import "./session-row-actions.css"
+import { composing } from "../../ui/composing"
 
 export interface SessionRowActions {
   /** On the row itself: whose place its menus note as they open. */
@@ -181,9 +182,7 @@ export function RenameField({
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key !== "Enter" && event.key !== "Escape") return
-        // An IME's Enter takes its candidate and its Escape drops it, not the
-        // title: Safari says so only by keyCode 229.
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (composing(event)) return
         event.preventDefault()
         finish(event.key === "Enter" ? draft : null)
         // Ended by a key, the row it is in takes focus back, as Finder's does;

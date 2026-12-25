@@ -112,7 +112,7 @@ export default story(
       "ControlOrMeta+KeyN to dock the maximized panel",
     )
     const home = page.locator(`${FOCUSED_PANE} .workspace-pane-home`)
-    await home.locator("textarea").waitFor()
+    await home.locator("[data-composer-field]").waitFor()
     const homeInert = await home.evaluate((node) => node.closest("[inert]") !== null)
     assert.equal(homeInert, false, "new session opens visible and not inert")
 

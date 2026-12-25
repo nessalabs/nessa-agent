@@ -57,6 +57,21 @@ impl StartError {
             Self::Failed { why, .. } | Self::Left { why, .. } => why,
         }
     }
+
+    /// What went wrong after that.
+    pub fn also(&self) -> &Aftermath {
+        match self {
+            Self::Failed { also, .. } | Self::Left { also, .. } => also,
+        }
+    }
+
+    /// The agent that still owns the program, when it could not be ended for certain.
+    pub fn left(&self) -> Option<&Agent> {
+        match self {
+            Self::Failed { .. } => None,
+            Self::Left { agent, .. } => Some(agent),
+        }
+    }
 }
 
 impl fmt::Display for StartError {
@@ -73,6 +88,13 @@ impl fmt::Display for StartError {
 impl Error for StartError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(self.why())
+    }
+}
+
+/// The session could not be opened, so there is no agent.
+impl From<StorageError> for StartError {
+    fn from(error: StorageError) -> Self {
+        start_failure(&AgentError::Storage(error), None)
     }
 }
 

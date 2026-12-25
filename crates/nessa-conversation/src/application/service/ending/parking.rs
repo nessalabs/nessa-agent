@@ -22,7 +22,8 @@ use crate::timer::clock;
 use futures_util::{stream, StreamExt};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_ports::agent_execution::{agents::AttachmentPhase, permissions::ActionContext};
+use nessa_agent_engine::handles::Phase;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_conversation_core::ConversationId;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
@@ -63,7 +64,7 @@ impl ConversationService {
             .cloned()
             .ok_or(ConversationError::Unavailable)?;
         let live = settled(&slot).ok_or(ConversationError::Unavailable)?;
-        if !live.agent.operation_capabilities().session_resume() {
+        if !live.agent.about().operations().session_resume() {
             return Err(ConversationError::AgentUnsupported);
         }
         self.mark_closed(id).await?;
@@ -125,7 +126,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let opened = self.inner.conversations.lock().await.get(child).cloned();
         if let Some(live) = opened.as_ref().and_then(|slot| settled(slot)) {
-            if !live.agent.operation_capabilities().session_resume() {
+            if !live.agent.about().operations().session_resume() {
                 return Err(ConversationError::AgentUnsupported);
             }
         }
@@ -220,7 +221,7 @@ impl ConversationService {
         // Whether a command it started still runs is the task owner's to
         // say: while one does, the thread is in use, closed or not.
         let running = self.background_task_runs_for(id);
-        if !live.agent.launch_offered() {
+        if !live.agent.about().offered() {
             return if !running && self.could_release(live).await {
                 Idle::Withdrawn
             } else {
@@ -247,13 +248,13 @@ impl ConversationService {
     /// Whether `live` is in a state an agent may be parked in, whoever
     /// watches it.
     async fn could_park(&self, live: &LiveConversation) -> bool {
-        live.agent.operation_capabilities().session_resume() && self.could_release(live).await
+        live.agent.about().operations().session_resume() && self.could_release(live).await
     }
 
     async fn could_release(&self, live: &LiveConversation) -> bool {
-        live.agent.attachment_status().phase() == AttachmentPhase::Attached
+        (live.agent.state().phase() == Phase::Ready || live.ended_by_itself())
             && live.app_reviews.entries().is_empty()
-            && live.agent.is_idle().await
+            && live.agent.state().unfinished().is_empty()
     }
 
     /// Whether `live` could be parked now to make room: as a sweep would,
@@ -297,7 +298,7 @@ impl ConversationService {
         };
         let submissions = self.inner.records.mode_changes().lock(id).await;
         let live = waiting.upgrade()?;
-        if !live.handle.recovery().list().await.is_empty() {
+        if !live.agent.recovery().list().await.is_empty() {
             return Some(live);
         }
         if self.marked(id).is_some() {

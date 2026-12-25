@@ -302,11 +302,11 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         .unwrap();
     let live = service.resolve(&target, &caller("inspect")).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.attachment_status().phase() != AttachmentPhase::Attached {
-            let phase = live.agent.attachment_status().phase();
-            assert!(
-                !matches!(phase, AttachmentPhase::Failed(_)),
-                "hosted ACP fixture failed to attach: {phase:?}"
+        while live.agent.state().phase() != Phase::Ready {
+            assert_eq!(
+                live.agent.state().start_fault(),
+                None,
+                "hosted ACP fixture failed to attach"
             );
             tokio::task::yield_now().await;
         }
@@ -348,7 +348,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         1,
         "real managed generation remains admitted"
     );
-    assert!(live.agent.may_hold_provider_resources());
+    assert!(live.agent.state().may_hold_program());
     assert!(
         attempts.load(Ordering::SeqCst) > 0,
         "the SDK owner attempted its own guard release after actual End"
@@ -378,7 +378,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         .unwrap();
     assert_eq!(held.load(Ordering::SeqCst), 0);
     assert!(attempts.load(Ordering::SeqCst) > 0);
-    assert!(!live.agent.may_hold_provider_resources());
+    assert!(!live.agent.state().may_hold_program());
     assert!(opening.upgrade().is_none());
     assert_eq!(state.ends.load(Ordering::SeqCst), 1);
     assert_eq!(state.launches.load(Ordering::SeqCst), 1);

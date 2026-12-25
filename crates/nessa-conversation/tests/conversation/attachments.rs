@@ -400,7 +400,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
@@ -413,7 +413,7 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     let Err(ConversationError::CloseIncomplete { agent, release }) = closed else {
         panic!("both failures must be reported, got {closed:?}")
     };
-    assert!(matches!(*agent, ConversationError::Agent(_)));
+    assert!(matches!(*agent, ConversationError::AgentKept(_)));
     assert!(matches!(*release, ConversationError::Audit));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
 }
@@ -542,7 +542,7 @@ async fn an_agent_that_did_not_close_still_lets_go_of_what_nothing_saved_can_nee
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
         service.close(id.clone(), caller("panel", "close-1")).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::AgentKept(_))
     ));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());

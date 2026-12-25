@@ -6,6 +6,7 @@ use crate::application::provider_sessions::ProviderSessionHandler;
 use crate::application::AttachmentRelease;
 use crate::application::ConversationDeletionAuditRecord;
 use crate::application::ConversationOwnershipState;
+use crate::application::StopCause;
 use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
@@ -42,6 +43,8 @@ use nessa_agent_domain::agent_execution::prompts::PromptText;
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_engine::handles::{CloseError, StartFault};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -704,7 +707,8 @@ async fn an_unconfirmed_stop_erases_nothing_and_a_repeat_finishes() {
     let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.stop,
-        Some(StopFailure::Failed(AgentError::CleanupUncertain))
+        Some(StopFailure::Failed(ref fault))
+            if matches!(fault.first(), StopCause::Close(CloseError::Kept { .. }))
     ));
     // A stop that failed, rather than ran out of time, is not carried on.
     assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
@@ -1416,7 +1420,7 @@ async fn a_repository_s_error_before_the_fence_is_never_answered_as_a_deletion()
                 storage_failures: 0,
                 audit_failures: 1,
             },
-            ConversationError::Agent(AgentError::AuditFailure),
+            ConversationError::not_started(&AgentError::AuditFailure),
             ConversationError::AdmissionEvidence(nessa_agent_engine::handles::EvidenceFault::Audit),
             ConversationError::Deleted,
         ]
@@ -2006,7 +2010,8 @@ async fn a_close_that_fails_with_a_deadline_of_its_own_is_not_the_stop_budget() 
     let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.stop,
-        Some(StopFailure::Failed(AgentError::Deadline))
+        Some(StopFailure::Failed(ref fault))
+            if matches!(fault.first(), StopCause::Close(CloseError::Kept { .. }))
     ));
     // So it is left, not carried on as a stop still under way.
     assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
@@ -2806,7 +2811,7 @@ async fn an_agent_that_keeps_refusing_keeps_our_history_until_its_own_copy_is_go
     let fixture = deleting();
     let id = talked_in(&fixture).await;
     let refusal = || {
-        Err(ConversationError::Agent(AgentError::Provider {
+        Err(ConversationError::not_started(&AgentError::Provider {
             code: -32603,
             diagnostic: None,
         }))
@@ -2863,10 +2868,10 @@ async fn an_agent_that_cannot_be_asked_or_refuses_leaves_the_deletion_unfinished
         let id = talked_in(&fixture).await;
         fixture
             .store
-            .answer(Err(ConversationError::Agent(failure.clone())));
+            .answer(Err(ConversationError::not_started(&failure)));
         let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
         assert!(
-            matches!(&failures.provider, Some(ConversationError::Agent(error)) if *error == failure),
+            matches!(&failures.provider, Some(ConversationError::Start(fault)) if *fault == StartFault::from(&failure)),
             "{failures:?}"
         );
         assert!(failures.stop.is_none() && failures.history.is_none());
@@ -4050,7 +4055,7 @@ impl ProviderSessionEraser for ForgetfulStore {
             Ok(ProviderSessionErasure::NotListed)
         } else {
             gone.push(session);
-            Err(ConversationError::Agent(AgentError::Transport(
+            Err(ConversationError::not_started(&AgentError::Transport(
                 "connection lost".into(),
             )))
         };
@@ -4210,7 +4215,7 @@ async fn the_agent_is_not_asked_while_the_history_is_leased_elsewhere() {
     // A first try read the provider session and could not settle it.
     fixture
         .store
-        .answer(Err(ConversationError::Agent(AgentError::Transport(
+        .answer(Err(ConversationError::not_started(&AgentError::Transport(
             "launch failed".into(),
         ))));
     incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
@@ -4373,7 +4378,7 @@ async fn a_delete_queued_behind_another_attempt_answers_from_its_tombstone() {
     *fixture.provider.close_gate.lock().unwrap() = Some(gate);
     fixture
         .store
-        .answer(Err(ConversationError::Agent(AgentError::Transport(
+        .answer(Err(ConversationError::not_started(&AgentError::Transport(
             "launch failed".into(),
         ))));
     let first = tokio::spawn({
@@ -4745,7 +4750,7 @@ async fn a_shutdown_ends_a_delete_waiting_to_stop_or_to_lease_and_it_is_left_unf
     // After the tombstone, answered as every such step is: deleted, unfinished.
     assert!(matches!(
         incomplete(answer).stop,
-        Some(StopFailure::Failed(AgentError::Closed))
+        Some(StopFailure::Failed(ref fault)) if fault.first() == &StopCause::GatewayStopping
     ));
     release.send(()).unwrap();
     shutting_down.await.unwrap().unwrap();
@@ -5037,7 +5042,7 @@ async fn a_person_s_delete_is_never_queued_behind_a_background_try() {
             Box::pin(async move {
                 let answer = asked.await;
                 if first {
-                    return Err(ConversationError::Agent(AgentError::Transport(
+                    return Err(ConversationError::not_started(&AgentError::Transport(
                         "lost".into(),
                     )));
                 }

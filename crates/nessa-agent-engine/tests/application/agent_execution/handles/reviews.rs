@@ -101,7 +101,7 @@ impl InvocationHook for Decides {
 async fn deciding(host: &Host, program: &Asking, verdict: ToolVerdict) -> Agent {
     let agent = Agent::open(AgentParts {
         hooks: vec![Arc::new(Decides(verdict))],
-        ..host.parts(Arc::new(program.clone()))
+        ..host.parts(Arc::new(program.clone())).await
     });
     let agent = agent.await.unwrap();
     within(agent.start()).await.unwrap();

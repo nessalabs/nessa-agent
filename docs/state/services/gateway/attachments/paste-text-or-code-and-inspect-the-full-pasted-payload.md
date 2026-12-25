@@ -8,6 +8,7 @@ parent: "gateway-attachments"
 sources:
   - "src/panel/ui/use-composer.ts"
   - "src/conversation/ui/composer-content.ts"
+  - "src/conversation/ui/composer-chips.ts"
   - "src/conversation/model/content.ts"
   - "src/panel/ui/app.tsx"
   - "src/conversation/ui/composer-content.test.ts"
@@ -32,6 +33,8 @@ modelCheck:
 # Paste text or code and inspect the full pasted payload
 
 Short pasted text enters the editor directly. A paste of 500 JavaScript string units or more becomes a chip you can open to inspect the full text. Pasting inside a code block keeps the text in that block. Clipboard text takes priority over clipboard files.
+
+A GitHub link, a skill that opens the message and a file reference are also drawn as pills, but only drawn: the draft holds the word, and it stays in the text around it. A pasted payload is the only pill that is a part of its own.
 
 Send combines the text and chip contents in their original order. Switching tabs restores each draft's chips. Reopened gateway history contains the combined text and attachment references, so it cannot recreate the original chip layout.
 

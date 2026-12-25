@@ -23,6 +23,7 @@ import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
+  leapHistory,
   listenDownloads,
   listenOpenTab,
   listenPageInput,
@@ -47,6 +48,8 @@ import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { registerBrowserSurface } from "./browser-session"
+import { usePageSwipe } from "./page-swipe"
+import type { SwipeDirection } from "./model/page-swipe"
 import {
   claimPage,
   closePage,
@@ -499,6 +502,25 @@ export function BrowserSurface({
       }
     }
   }, [followZoom, onAttach, onDetach, peek, report, tabId, takes])
+  const swipe = usePageSwipe({
+    key: () =>
+      native.current && visible.current && !opening.current ? owner.current : null,
+    can: () => ({
+      back: page?.canGoBack === true,
+      forward: page?.canGoForward === true,
+    }),
+    go: ({ direction, steps, page: to }) => {
+      const key = owner.current
+      if (!key) return
+      void (to
+        ? leapHistory(key, direction, steps, to.url)
+        : travelHistory(key, direction))
+    },
+    takeKeyboard: (key) => {
+      void previewPane(key, { kind: "yield" }).catch(() => undefined)
+    },
+  })
+  const { close: closeSwipe, pageMoved: swipeMoved } = swipe
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
@@ -610,6 +632,7 @@ export function BrowserSurface({
       try {
         if (owner.current !== key) return
         navigation.current++
+        closeSwipe()
         setError("")
         setPasskeyNotice(false)
         const creating = !native.current
@@ -647,7 +670,7 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
+    [closeSwipe, engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
   )
   visitRef.current = visit
   const observe = useCallback(
@@ -680,6 +703,7 @@ export function BrowserSurface({
       }
       if (moved) {
         navigation.current++
+        swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
         if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
@@ -691,13 +715,14 @@ export function BrowserSurface({
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, report],
+    [coverStep, followZoom, report, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
     if (!key) return
     if (!active) {
+      closeSwipe()
       resetCover()
       if (native.current)
         void previewPane(key, { kind: "place", bounds: null }).catch((cause) => {
@@ -786,9 +811,7 @@ export function BrowserSurface({
               setPage((previous) =>
                 previous?.url === observed.url &&
                 previous.canGoBack === observed.canGoBack &&
-                previous.canGoForward === observed.canGoForward &&
-                previous.storeBack === observed.storeBack &&
-                previous.storeForward === observed.storeForward
+                previous.canGoForward === observed.canGoForward
                   ? previous
                   : observed,
               )
@@ -811,6 +834,7 @@ export function BrowserSurface({
     }
   }, [
     active,
+    closeSwipe,
     coverStep,
     fail,
     ready,
@@ -821,29 +845,17 @@ export function BrowserSurface({
     takePicture,
     visit,
   ])
-  function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
+  function travel(direction: SwipeDirection) {
+    if (owner.current) void travelHistory(owner.current, direction)
+  }
+  function command(kind: "reload" | "openInBrowser") {
     const key = owner.current
     if (!key) return
-    if (kind === "back" && page && !page.canGoBack && page.storeBack) {
-      void travel("back")
-      return
-    }
-    if (kind === "forward" && page && !page.canGoForward && page.storeForward) {
-      void travel("forward")
-      return
-    }
     void previewPane(key, { kind }).catch((cause) => {
       if (owner.current !== key) return
       if (kind === "openInBrowser") setError(browserFailureMessage(cause))
       else fail(key, cause)
     })
-  }
-  async function travel(direction: "back" | "forward") {
-    const key = owner.current
-    if (!key) return
-    const url = await travelHistory(key, direction)
-    if (!url || owner.current !== key) return
-    await previewPane(key, { kind: "navigate", url })
   }
   function leavePage() {
     setDownloads([])
@@ -922,15 +934,15 @@ export function BrowserSurface({
           icon="back"
           label="Back"
           className="workspace-browser-travel"
-          disabled={!page?.canGoBack && !page?.storeBack}
-          onClick={() => command("back")}
+          disabled={!page?.canGoBack}
+          onClick={() => travel("back")}
         />
         <IconButton
           icon="forward"
           label="Forward"
           className="workspace-browser-travel"
-          disabled={!page?.canGoForward && !page?.storeForward}
-          onClick={() => command("forward")}
+          disabled={!page?.canGoForward}
+          onClick={() => travel("forward")}
         />
         <IconButton
           icon={<RotateCw />}
@@ -1007,8 +1019,8 @@ export function BrowserSurface({
               if (key && native.current) void previewPane(key, { kind: "zoom", factor })
             }}
             onReload={() => command("reload")}
-            onForward={() => command("forward")}
-            canGoForward={!!(page?.canGoForward || page?.storeForward)}
+            onForward={() => travel("forward")}
+            canGoForward={page?.canGoForward === true}
             onPrint={() => {
               const key = owner.current
               if (key && native.current) void previewPane(key, { kind: "print" })
@@ -1099,6 +1111,7 @@ export function BrowserSurface({
           onPainted={(ask) => coverStep({ kind: "painted", ask })}
           onFailed={(ask) => coverStep({ kind: "failed", ask })}
         />
+        {swipe.layer}
       </div>
     </section>
   )

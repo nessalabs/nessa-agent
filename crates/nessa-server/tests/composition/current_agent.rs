@@ -752,7 +752,7 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(matches!(
         eraser.erase(session()).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::Start(_))
     ));
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 2);
     eraser.settled().await;

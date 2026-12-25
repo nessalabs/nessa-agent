@@ -6,6 +6,7 @@ use crate::application::{
 use crate::conversation_test_support::ProviderFactory;
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_session_view::domain::ConversationModelId;
 use uuid::Uuid;
 
@@ -190,7 +191,7 @@ async fn stopped_acknowledgement(control: Control) {
     }
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 2);
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let retained = snapshot.current_configuration.unwrap();
     assert_eq!(retained.actor().principal_id(), actor.principal_id.as_str());
     assert_eq!(retained.actor().surface_id(), actor.surface_id);

@@ -21,7 +21,7 @@ model:
   config: tla/services/sdk/AgentStartAndDrop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-24T20:31:25.225Z
+  date: 2026-12-25T04:40:50.684Z
   config: tla/services/sdk/AgentStartAndDrop.cfg
   modelDigest: dad300340efe607a420cad09d31c5a287d6baaaa4a2b1447996ea2e3d92dc4f0
   states: 151
@@ -47,6 +47,8 @@ an `Agent` with no program yet: it can queue messages, be closed, and be used by
 a host that has its own work to do first, such as issuing a lease.
 `agent.start()` starts the program and answers once it can take a turn.
 `builder.start()` is both, for a program that needs nothing in between.
+`agent.start_after(ready)` is for a host that has to make something ready first, such as a
+download: the agent is `Starting` at once, and its program starts when `ready` has ended.
 
 Dropping is not closing: it never blocks, never cuts a turn, and reports to
 nobody. See the
@@ -94,6 +96,9 @@ stateDiagram-v2
 | a message is sent | the program starts | it is queued, and runs once the program is ready |
 | `start()` runs | its caller stops waiting | the start goes on; with no handle left, the agent then closes |
 | `start()` runs | a close | the start is cut and answers that it was closed |
+| `start_after(ready)` waits | a message, or another start | the message is queued, and the start joins the one that waits |
+| `start_after(ready)` waits | a close | the wait ends, no program starts, and the start answers that it was closed |
+| `start_after(ready)` waits | the last handle is dropped | the wait ends, no program starts, and a queued message stays owed |
 | an opened agent has a queued message | the last handle is dropped | nobody can start it, so it closes and the message stays owed |
 | a start step fails | the program is already running | the program is released first; then `StartError` answers |
 | a start fails | releasing the program fails too | `StartError::Left` carries the `Agent`; closing it tries again |

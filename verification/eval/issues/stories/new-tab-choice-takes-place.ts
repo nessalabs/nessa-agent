@@ -41,7 +41,7 @@ export default story(
     )
     assert.ok(chatFront.startsWith("chat:"))
     await page
-      .locator(`${PROJECT_PAGE} .project-chat .desktop-composer textarea`)
+      .locator(`${PROJECT_PAGE} .project-chat .desktop-composer [data-composer-field]`)
       .first()
       .waitFor({ timeout: 10_000 })
 

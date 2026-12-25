@@ -10,7 +10,8 @@ approved. An org can set the allowlist, the proxy and the extra certificates,
 and the person sees that policy as read-only.
 
 The current browser tab is
-[Browser tab in the right panel](browser-tab.md). This feature is the kept
+[Browser tab in the right panel](browser-tab.md), and the trackpad gesture over
+a page is [Swipe to go back and forward](browser-swipe.md). This feature is the kept
 profile, the everyday browser, the enterprise policy and the agent bridge on
 that surface.
 
@@ -139,6 +140,9 @@ Sources this file rests on:
 - **BROWSER-039**: Card rows name each element by what the page calls it (visible text, then its label, then aria-label, placeholder, name), with a warning where the visible text and the label differ or the element is hidden. The host keeps what each card was first shown for that act request, answers every later describe of it with the same,  and the act refuses with element_changed before any step if an element no longer matches or is another node at the same number. Describing never binds a document token, needs the document the card is about, and its answer is clipped.
   Required scenarios: a-conflicting-html-label-or-aria-label-warns, a-print-names-the-node-itself, a-transparent-ancestor-hides-the-element, describe-needs-the-document-and-never-binds-one, an-act-checks-the-shown-elements-before-any-step, an-answer-is-read-and-clipped, the-act-the-card-was-about-checks-what-the-card-showed, steps-use-page-names
 
+- **BROWSER-040**: On macOS a page in the browser view records with the microphone or the camera only when the person has allowed that site to. The answer is read natively each time the web engine asks, for tabs, the link pop-up and site pop-ups alike. It is the answer for the site of the frame that asks, so a frame from another site needs its own, and a request for both devices needs both. A site with no answer is refused. The page's own call raises the question first, and only the host can answer it.
+  Required scenarios: a-site-records-only-what-the-person-allowed-it, a-frame-answers-for-its-own-site, tabs-and-popups-are-built-with-the-rule, asks-first, page-cannot-answer, asked-is-recorded, watch
+
 ## Everyday browsing
 
 The contracts crate owns the history stack, the saved-download record, the
@@ -170,6 +174,27 @@ every other message. The post is kept only when it carries the channel the
 main frame was given, and a request id that is already waiting is not settled
 for a different prompt.
 
+Two layers hold a permission answer. The page script (`browser-page.js`)
+raises the question: it replaces the functions a page asks through on their
+prototypes, and settles a wait only for the host, which holds a secret made
+for that view and never sent through the page. For the microphone and the
+camera on macOS the host decides again underneath
+(`preview_pane/capture.rs`, on the wry fork's `with_media_capture_handler`),
+from the stored answers alone. Location, notifications and the clipboard have
+no such second layer: for them Nessa's question is as strong as the script,
+which runs in the main frame of a tab or link pop-up, and in a frame or a
+site pop-up the web engine's own handling is what applies. On Windows and
+Linux the same is true of the microphone and the camera. Nessa's question is
+answered in a tab or the link pop-up; a frame or a site pop-up records only
+for a site already allowed there. Resetting a site's answers applies to its next
+request; the web engine may not ask again for a page it already let record
+until that page is left. On macOS WebKit hands a site pop-up its opener's
+configuration, scripts included. `preview_pane/popup.rs` gives the pop-up a
+script controller of its own, because in a shared one the opener's script would
+ask in the pop-up and be answered in the opener, and closing the pop-up would
+take the opener's message handler with it. Nessa's own windows are not browser views and keep
+the microphone for Talk.
+
 The state chart still checks one saved download, one answer per site, and a
 restored stack. Saving, failure, cancel, search, and the menu sit outside
 that chart, as that page already says.
@@ -185,6 +210,7 @@ that chart, as that page already says.
 - [ ] `unit` wry patches, sent upstream and pinned on a fork: authentication challenge, pop-up close on three operating systems, Windows `FrameNavigationStarting`, and isolated content worlds.
 - [ ] `eval` P1 scenarios: a cookie survives restart and park, the address field searches the chosen engine, a pop-up redirects and closes with `window.close()` and with its tab, and `download-prompt`.
 - [x] `unit` The preview pane's everyday stores: a saved download is listed once, a failure is not saved, a permission is per origin and resets to ask, a private tab writes neither history nor permissions, history keeps the newest 2,000 visits with their times, lists them newest first in pages, forgets one, and clears, and a context target becomes the menu lines.
+- [x] `unit` Which site may record, the page script's questions, and that tabs and pop-ups are built with the rule (BROWSER-040). Not yet run against WebKit on a Mac.
 - [ ] `eval` P1b scenarios named on BROWSER-012 and BROWSER-026, plus a download in the list and a remembered permission answer.
 - [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027. The decision and toolbar sentence are specified in [Browser enterprise auth](browser-enterprise-auth.md).
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.

@@ -158,9 +158,11 @@ async fn spec_workarea_027_threads_and_links_come_and_go() {
         [
             Asked::Open,
             Asked::Thread,
+            Asked::Unstopped,
             Asked::Issue,
             Asked::Open,
             Asked::Thread,
+            Asked::Unstopped,
             Asked::Issue
         ]
     );
@@ -168,7 +170,10 @@ async fn spec_workarea_027_threads_and_links_come_and_go() {
         .change("issues.setHelper", &helped, helper(false))
         .await;
     assert!(alone.helpers.is_empty());
-    assert_eq!(fixture.door.asked(), [Asked::Open, Asked::Issue]);
+    assert_eq!(
+        fixture.door.asked(),
+        [Asked::Open, Asked::Unstopped, Asked::Issue]
+    );
     let linked = fixture
         .change("issues.setExternalLink", &alone, link(true))
         .await;
@@ -409,7 +414,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
 }
 
 #[tokio::test]
-async fn spec_workarea_028_plugins_and_visitors_reach_no_task_here() {
+async fn spec_workarea_028_no_project_and_no_name_reach_no_task_here() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     for admitted_as in [

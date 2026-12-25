@@ -46,7 +46,7 @@ Sources:
   Required scenarios: stale-read-dropped
 - **DVOICE-005**: The screen follows `open_decision(askId)`; when the screen moves or the queue changes mid-call, the window tells the call (`Now showing: ...`, `New decision: ...`, `Answered elsewhere: ...`) and never settles an ask answered elsewhere.
   Required scenarios: screen-follows-voice, answered-elsewhere-mid-call
-- **DVOICE-006**: Starting a Decisions call acquires a 30-second call lease that pauses auto-pick for every waiting ask asked of this person; the window renews the lease while open. When the call ends or the lease expires without renewal, the gateway writes `callPauseEndedAtMs` on each open ask and restarts its auto-pick wait in full (`max(shownAtMs, callPauseEndedAtMs) + wait`). No captions float over the page; the transcript opens only behind the call pill's toggle.
+- **DVOICE-006**: Starting a Decisions call acquires a 30-second call lease that pauses auto-pick for every waiting ask asked of this person; the window renews the lease while open. One failed renewal does not end the call: the window asks again every 2 seconds, and ends the call only when the gateway says it no longer knows it (`voice_grant_unknown`) or 30 seconds have passed since the last renewal that succeeded. When the call ends or the lease expires without renewal, the gateway writes `callPauseEndedAtMs` on each open ask and restarts its auto-pick wait in full (`max(shownAtMs, callPauseEndedAtMs) + wait`). No captions float over the page; the transcript opens only behind the call pill's toggle.
   Required scenarios: lease-pauses-and-restarts-auto-pick, talk-through-and-transcript
 
 ## Plan

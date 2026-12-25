@@ -60,7 +60,7 @@ impl ConversationService {
             StopFailure::Failed(error)
                 if confirmed_despite(&error, slot.resource_cleanup()).is_some() =>
             {
-                ConversationError::Agent(error)
+                ConversationError::AgentKept(error)
             }
             _ => ConversationError::ApprovalModeUncertain,
         })
@@ -146,7 +146,7 @@ impl ConversationService {
         let committed = self.committed_if_present_with_order(id).await?;
         let read = if let Some((committed, order)) = &committed {
             if let Some(live) = &live {
-                let active = live.agent.active_execution_id();
+                let active = live.agent.state().running().cloned();
                 let mut projection = live.projection.lock().await;
                 let accepted = projection.replace_committed(committed, order, active.as_ref());
                 if accepted {

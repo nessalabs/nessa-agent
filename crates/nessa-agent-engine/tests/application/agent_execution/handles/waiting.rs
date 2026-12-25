@@ -1,7 +1,7 @@
 //! Stopping one turn, and the messages that wait.
 use super::super::{
     hooks::request,
-    support::{attached_agent, close_action, SessionManager, Submitter},
+    support::{attached_agent, close_action, Submitter},
 };
 use super::{
     fixtures::{asked, Asking},
@@ -27,7 +27,9 @@ use std::{
 /// An agent whose first turn runs until it is stopped.
 async fn busy(host: &Host) -> (Agent, Arc<StandInAgent>, Turn) {
     let program = Arc::new(stand_in([Conduct::Stalls]));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let mut turn = agent.send("first").await.unwrap();
     working(&mut turn).await;
@@ -49,7 +51,9 @@ async fn stopped_by_owner(host: &Host, agent: Agent, turn: &str) {
 /// A turn the program has, which asks a question.
 async fn asking(program: Asking) -> (Host, Arc<Asking>, Agent, Turn) {
     let (host, program) = (Host::new(), Arc::new(program));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let turn = agent.send(NewTurn::new("question").id("asks")).await;
     let mut turn = turn.unwrap();
@@ -105,7 +109,9 @@ async fn spec_embed_023_a_waiting_turn_is_stopped_and_never_given() {
 async fn spec_embed_023_a_turn_that_left_the_queue_is_stopped() {
     let host = Host::new();
     let program = Arc::new(stand_in([]));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     host.storage.holding.send_replace(Some("Dispatched"));
     let turn = named(&agent, "leaving").await;
@@ -123,7 +129,9 @@ async fn spec_embed_023_a_turn_that_left_the_queue_is_stopped() {
 #[tokio::test]
 async fn spec_embed_023_only_the_named_turn_is_stopped() {
     let (host, program) = (Host::new(), Arc::new(Asking::new()));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     program.ready(Release::Waits);
     let mut leaving = agent.send("question").await.unwrap();
@@ -234,7 +242,9 @@ async fn spec_embed_023_a_turn_that_is_just_ending_has_ended() {
 #[tokio::test]
 async fn spec_embed_023_a_failure_after_a_stop_is_not_a_stop_of_the_others() {
     let (host, program) = (Host::new(), Arc::new(Asking::new()));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     program.ready(Release::Waits);
     let turn = named(&agent, "stopped").await;
@@ -368,7 +378,9 @@ async fn spec_embed_023_a_refused_stop_leaves_the_turn_owed_after_a_close() {
 #[tokio::test]
 async fn spec_embed_025_a_stop_during_a_failure_that_would_go_on_ends_the_message() {
     let (host, program) = (Host::new(), Arc::new(Asking::new()));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     program.ready(Release::Fails);
     host.storage.holding.send_replace(Some("LocalSettlement"));
@@ -387,9 +399,8 @@ async fn spec_embed_025_a_stop_during_a_failure_that_would_go_on_ends_the_messag
 #[tokio::test]
 async fn spec_embed_023_a_turn_stopped_before_its_hooks_runs_none() {
     let host = Host::new();
-    let parts = host.parts(Arc::new(stand_in([])));
-    let manager = SessionManager::open(parts.session, parts.storage, parts.commit_clock);
-    let agent = attached_agent(parts.provider, manager.await.unwrap()).await;
+    let parts = host.parts(Arc::new(stand_in([]))).await;
+    let agent = attached_agent(parts.provider, parts.session).await;
     let agent = agent.unwrap();
     agent.add_hook(BeforeInvocation, |_: &InvocationContext<'_>| {
         panic!("the turn was stopped")
@@ -417,7 +428,7 @@ async fn spec_embed_023_a_refused_stop_leaves_another_one_standing() {
 #[tokio::test]
 async fn spec_embed_023_a_stopped_turn_is_not_owed_when_its_save_panics() {
     let host = Host::new();
-    let agent = Agent::open(host.parts(Arc::new(stand_in([]))))
+    let agent = Agent::open(host.parts(Arc::new(stand_in([]))).await)
         .await
         .unwrap();
     within(agent.start()).await.unwrap();
@@ -436,7 +447,9 @@ async fn spec_embed_023_a_turn_stopped_right_before_the_agent_takes_it_leaves_th
     let gate = Arc::new(Barrier::new(2));
     let program = Asking::new().meeting_at_handoff(gate.clone());
     let (host, program) = (Host::new(), Arc::new(program));
-    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let agent = Agent::open(host.parts(program.clone()).await)
+        .await
+        .unwrap();
     within(agent.start()).await.unwrap();
     let turn = named(&agent, "taken").await;
     let mut behind = named(&agent, "behind").await;

@@ -5,7 +5,7 @@ import {
   FilePreviewFallback,
   detectFileKind,
 } from "@nessa-ui/react/file-preview"
-import type { FileAttachment } from "../../conversation"
+import { agentFileRenderers, type FileAttachment } from "../../conversation"
 
 // Text-based strategies parse/highlight and render the whole file. Keep their
 // input small until the shared preview offers virtualized or paged rendering.
@@ -23,6 +23,7 @@ export default function AttachmentPreview({ file }: { file: FileAttachment }) {
   const nothingRead = file.resource.previewUrl === ""
   return (
     <FilePreview
+      renderers={agentFileRenderers}
       file={{
         src: file.resource.previewUrl,
         name: file.resource.name,

@@ -22,6 +22,9 @@ export default story(
     assert.equal(turn.status, "completed")
     assert.equal(turn.retried, undefined)
     assert.equal(replyText(turn), "Done once.")
-    assert.equal(timesAsked(await context.world.agent("codex").frames(), PROMPT), 1)
+    assert.equal(
+      timesAsked(await context.world.agent("codex").frames(), turn.userText),
+      1,
+    )
   },
 )

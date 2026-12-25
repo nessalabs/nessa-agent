@@ -28,6 +28,7 @@ export {
   type PageTheme,
 } from "./protocol/page-messages.js"
 export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
+export { notAllowedDetails } from "./application/not-allowed.js"
 export {
   cloudLimitOf,
   publishingPausedForEveryone,
@@ -364,6 +365,7 @@ export {
   MAX_IMAGE_ATTACHMENT_BYTES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
 } from "./protocol/attachment-validate.js"
 export {
   AgentLaunchSource,

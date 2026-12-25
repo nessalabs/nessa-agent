@@ -330,7 +330,7 @@ impl ConversationService {
         let live = self.live(source).await.ok_or_else(unavailable)?;
         let snapshot = live
             .agent
-            .session_manager()
+            .session()
             .snapshot()
             .await
             .ok_or_else(unavailable)?;

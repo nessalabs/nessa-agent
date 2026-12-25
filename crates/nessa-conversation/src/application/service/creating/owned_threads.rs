@@ -21,10 +21,10 @@ use nessa_agent_domain::agent_execution::subagents::{
     LifetimeCause, LifetimeState, OwnershipError, OwnershipSnapshot, PhysicalFact, PolicyRead,
     SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
 };
-use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_engine::agent_execution::subagents::{
     CloseCommand, OwnershipCoordinator, SpawnCommand,
 };
+use nessa_agent_engine::handles::{Agent, AgentParts};
 use nessa_agent_ports::agent_execution::agents::{owed_turn_ids, OwnedLifetime};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationReceipt, CreationStorage, CreationTaskFault, MutationFailure,
@@ -341,13 +341,7 @@ impl ConversationService {
             .resolve(source.conversation(), &caller)
             .await
             .map_err(CreationFailure::Target)?;
-        if parent
-            .agent
-            .active_execution_id()
-            .as_ref()
-            .map(ExecutionId::as_str)
-            != Some(source.execution())
-        {
+        if parent.agent.state().running().map(ExecutionId::as_str) != Some(source.execution()) {
             return Err(CreationFailure::Target(ConversationError::Unavailable));
         }
         if self
@@ -1159,31 +1153,26 @@ impl Resources {
                 service.inner.creating.message_commit_clock.clone(),
             )
             .await?;
-            // prepare restores evidence only; authorize/start_attachment are never called.
-            let agent = Agent::prepare(configured.provider, manager, configured.execution_audit)
-                .await
-                .map_err(|error| ConversationError::Agent(error.cause().clone()))?;
-            *history = Some(agent);
+            let agent = Agent::open(AgentParts {
+                provider: configured.provider,
+                session: manager,
+                audit: configured.execution_audit,
+                actor: actor.clone().into(),
+                models: None,
+                hooks: Vec::new(),
+                lifetime: None,
+            });
+            let agent = agent.await;
+            *history = Some(agent.map_err(|error| ConversationError::Start(error.why().clone()))?);
         }
         let agent = history.as_ref().expect("restored decline owner");
-        agent
-            .retry_cancelled_receipts()
-            .await
-            .map_err(ConversationError::Agent)?;
-        for turn in agent.owed_turns().await {
-            agent
-                .decline_turn(&turn, actor.clone())
-                .await
-                .map_err(ConversationError::Agent)?;
+        let recovery = agent.acting_as(actor.clone().into()).recovery();
+        recovery.settle().await?;
+        for owed in recovery.list().await {
+            recovery.decline(owed.id()).await?;
         }
-        agent
-            .retry_declined_turns()
-            .await
-            .map_err(ConversationError::Agent)?;
-        agent
-            .session_manager()
-            .save_retained_lease_records()
-            .await?;
+        recovery.settle().await?;
+        agent.session().save_retained_lease_records().await?;
         // Startup may not have loaded the live retry index yet. Join the durable mark owner.
         // This writer has acknowledged its own history. The existing Resources
         // adapter, not a redundant storage lease, retains the other obligations.
@@ -1321,12 +1310,7 @@ impl ConversationService {
                 .resolve(source.conversation(), &caller)
                 .await
                 .map_err(MutationFailure::Target)?;
-            if live
-                .agent
-                .active_execution_id()
-                .as_ref()
-                .map(ExecutionId::as_str)
-                != Some(source.execution())
+            if live.agent.state().running().map(ExecutionId::as_str) != Some(source.execution())
                 || service
                     .captured_stop_actor(source.conversation(), source.execution(), &caller)
                     .await
@@ -1443,14 +1427,14 @@ impl ConversationService {
                     Some(live) => {
                         let started = live
                             .agent
-                            .session_manager()
+                            .session()
                             .snapshot()
                             .await
                             .is_some_and(|snapshot| !snapshot.invocations.is_empty());
                         if started {
                             ownership.unstarted().remove(&id);
                         }
-                        !live.agent.is_idle().await
+                        !live.agent.state().unfinished().is_empty()
                     }
                     None => false,
                 };

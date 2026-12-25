@@ -38,6 +38,6 @@ export default story(
     assert.equal(turn.status, "completed")
     assert.equal(turn.retried, true)
     assert.equal(replyText(turn), "Went on.")
-    assert.equal(timesAsked(await codex.frames(), PROMPT), 2)
+    assert.equal(timesAsked(await codex.frames(), turn.userText), 2)
   },
 )

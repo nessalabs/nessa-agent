@@ -204,7 +204,7 @@ fn confirmed_stop_crash_child() {
                 other => panic!("unknown Stop stage {other}"),
             }
             let live = service.resolve(&target, &caller("inspect")).await.unwrap();
-            let history = live.agent.session_manager().snapshot().await.unwrap();
+            let history = live.agent.session().snapshot().await.unwrap();
             let parent = history
                 .invocations
                 .iter()
@@ -262,10 +262,10 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .await
             .unwrap();
         assert!(
-            live.agent.owed_turns().await.is_empty(),
+            live.agent.recovery().list().await.is_empty(),
             "a confirmed Stop must not remain owed after a crash"
         );
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         let parent = history
             .invocations
             .iter()
@@ -293,7 +293,7 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .resolve(&child_id, &caller("inspect-child"))
             .await
             .unwrap();
-        let child_owed = child_live.agent.owed_turns().await.len();
+        let child_owed = child_live.agent.recovery().list().await.len();
         assert_eq!(child_owed, usize::from(!cascade));
         service.mark_unfinished(&child_id).await.unwrap();
         // A non-cascading Stop never paid for the child's continuation.
@@ -316,7 +316,7 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
                 "child Acceptances precede the root"
             );
             assert!(service.resume_owed(&child_id, child_live.clone()).await);
-            assert!(child_live.agent.owed_turns().await.is_empty());
+            assert!(child_live.agent.recovery().list().await.is_empty());
             let committed = storage
                 .read_committed(conversation_session(&child_id))
                 .await
@@ -453,7 +453,7 @@ async fn an_unconfirmed_stop_remains_uncertain_after_process_loss() {
             .await
             .unwrap();
         assert!(!service.resume_owed(&target, live.clone()).await);
-        assert_eq!(live.agent.owed_turns().await.len(), 1);
+        assert_eq!(live.agent.recovery().list().await.len(), 1);
         assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
         assert!(provider.executions.lock().unwrap().is_empty());
         assert_eq!(
@@ -493,8 +493,8 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
                 .resolve(&target, &caller("recovery-save"))
                 .await
                 .unwrap();
-            assert_eq!(live.agent.owed_turns().await.len(), 1);
-            let history = live.agent.session_manager();
+            assert_eq!(live.agent.recovery().list().await.len(), 1);
+            let history = live.agent.session();
             let outcome = HostTurnOutcome::new(b"refused".to_vec()).unwrap();
             history
                 .record_turn_outcome(ExecutionId::new("parent").unwrap(), outcome)
@@ -505,10 +505,10 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
             *fault.remaining.lock().unwrap() = if after_settle { 2 } else { 3 };
             assert!(!service.resume_owed(&target, live.clone()).await);
             assert!(
-                live.agent.owed_turns().await.is_empty(),
+                live.agent.recovery().list().await.is_empty(),
                 "the final decision is observed"
             );
-            let saved = live.agent.session_manager().snapshot().await.unwrap();
+            let saved = live.agent.session().snapshot().await.unwrap();
             let parent = saved
                 .invocations
                 .iter()
@@ -561,7 +561,7 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
                 .await
                 .unwrap()
                 .is_empty());
-            let saved = live.agent.session_manager().snapshot().await.unwrap();
+            let saved = live.agent.session().snapshot().await.unwrap();
             let parent = saved
                 .invocations
                 .iter()
@@ -585,7 +585,7 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
                 .resolve(&target, &caller("verify-reopened"))
                 .await
                 .unwrap();
-            assert!(live.agent.owed_turns().await.is_empty());
+            assert!(live.agent.recovery().list().await.is_empty());
             assert!(provider.executions.lock().unwrap().is_empty());
             assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
             assert!(UnfinishedTurns::marked(metadata.as_ref())
@@ -616,7 +616,7 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
         .resolve(&target, &caller("read-before-close"))
         .await
         .unwrap();
-    assert_eq!(live.agent.owed_turns().await.len(), 1);
+    assert_eq!(live.agent.recovery().list().await.len(), 1);
     let lifetime = coordinator
         .active_lifetime_for_session(&conversation_session(&target))
         .unwrap();
@@ -636,10 +636,10 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     .unwrap()
     .unwrap();
     assert!(
-        live.agent.owed_turns().await.is_empty(),
+        live.agent.recovery().list().await.is_empty(),
         "a closed root cannot leave historical work owed"
     );
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let history = live.agent.session().snapshot().await.unwrap();
     let turn = history
         .invocations
         .iter()
@@ -701,8 +701,8 @@ async fn spec_embed_018_a_turn_that_finished_as_a_stop_reached_it_is_settled_by_
         .await
         .unwrap();
     service.resume_owed(&target, live.clone()).await;
-    assert!(live.agent.owed_turns().await.is_empty());
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    assert!(live.agent.recovery().list().await.is_empty());
+    let history = live.agent.session().snapshot().await.unwrap();
     let parent = history
         .invocations
         .iter()
@@ -810,7 +810,7 @@ async fn historical_decline_audit_failure_cannot_acknowledge_root_release() {
         "independent declined-decision audit failure must remain observable; got {result:?}"
     );
     assert!(
-        live.agent.owed_turns().await.is_empty(),
+        live.agent.recovery().list().await.is_empty(),
         "the once-only decision happened despite audit failure"
     );
     assert!(
@@ -1023,18 +1023,14 @@ fn historical_decline_crash_child() {
                 unreachable!("the terminal save is held until process loss");
             }
             assert!(close.await.is_err());
-            assert!(live.agent.owed_turns().await.is_empty());
-            assert!(!live
-                .agent
-                .session_manager()
-                .snapshot()
-                .await
-                .unwrap()
-                .invocations[0]
-                .decline
-                .as_ref()
-                .unwrap()
-                .acknowledged());
+            assert!(live.agent.recovery().list().await.is_empty());
+            assert!(
+                !live.agent.session().snapshot().await.unwrap().invocations[0]
+                    .decline
+                    .as_ref()
+                    .unwrap()
+                    .acknowledged()
+            );
             publish_decline_ready(&root);
             std::future::pending::<()>().await;
         });

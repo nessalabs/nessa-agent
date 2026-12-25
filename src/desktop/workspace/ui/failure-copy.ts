@@ -103,6 +103,8 @@ export function resendable(delivery: Extract<Delivery, { state: "failed" }>): bo
   )
 }
 
+export const messageTooLongCopy = "This message is too long to send. Shorten it."
+
 export const answerUnconfirmed = "Answer unconfirmed"
 
 export const waitingForTurn = "Waiting for this turn to finish"
