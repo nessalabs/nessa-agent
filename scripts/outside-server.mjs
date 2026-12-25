@@ -118,6 +118,7 @@ async function firstRun(server, key) {
   await strangers(server, key)
   const opened = await whole(await server.send("main", "m1", "Which session"))
   assert.deepEqual(opened.at(-1), COMPLETED)
+  assert.ok(!opened.some(({ skipped }) => skipped), "a new message lost its start")
   const [, id] = /^session\/new (\S+)$/.exec(saidIn(opened)) ?? []
   assert.ok(id, `the agent did not begin a session: ${saidIn(opened)}`)
 
@@ -150,7 +151,8 @@ async function firstRun(server, key) {
   const conflict = await server.send("main", "m1", "Something else")
   assert.deepEqual(await refusal(conflict), { status: 409, mayHaveHappened: true })
   const cut = await untilReview(await server.send("main", "m4", "Write it down"))
-  return { id, cut }
+  const passed = await untilReview(await server.send("passed", "m1", "Write it down"))
+  return { id, cut, passed }
 }
 
 async function hungUp(server) {
@@ -169,18 +171,33 @@ async function hungUp(server) {
   }
 }
 
-async function goesOn(server, asked) {
-  const again = await Promise.all(
-    [1, 2].map(() => server.send("main", "m4", "Write it down")),
-  )
+async function onlyReview(server, session) {
   const late = patience()
   let waiting = []
   while (waiting.length === 0 && !late.aborted) {
     await setTimeout(20)
-    waiting = (await server.reviews("main")).body
+    waiting = (await server.reviews(session)).body
   }
-  assert.equal(waiting.length, 1, "the message was resumed once")
-  const [review] = waiting
+  assert.equal(waiting.length, 1, "one review waits")
+  return waiting[0]
+}
+
+async function goesOnAfterALaterOne(server) {
+  const later = await whole(await server.send("passed", "m2", "Which session"))
+  assert.deepEqual(later.at(-1), COMPLETED)
+  const again = await server.send("passed", "m1", "Write it down")
+  const review = await onlyReview(server, "passed")
+  assert.equal((await server.answer("passed", review, "deny")).status, 204)
+  const events = await whole(again)
+  assert.match(saidIn(events), /Denied\.$/)
+  assert.deepEqual(events.at(-1), COMPLETED)
+}
+
+async function goesOn(server, asked) {
+  const again = await Promise.all(
+    [1, 2].map(() => server.send("main", "m4", "Write it down")),
+  )
+  const review = await onlyReview(server, "main")
   assert.equal(review.message, "m4")
   assert.notEqual(review.id, asked.id)
   assert.equal((await server.answer("main", asked, "allow")).status, 404)
@@ -199,6 +216,7 @@ async function secondRun(server, id, asked) {
   assert.deepEqual(known.at(-1), COMPLETED)
   assert.equal(saidIn(known), "", "a message sent again must not run again")
   await goesOn(server, asked)
+  await goesOnAfterALaterOne(server)
   const resumed = await whole(await server.send("main", "m5", "Which session"))
   assert.equal(saidIn(resumed), `session/resume ${id}`)
   assert.deepEqual(resumed.at(-1), COMPLETED)
@@ -302,8 +320,12 @@ export async function talkToServer({ program, agent, records }) {
   const parts = { program, agent, records, key: randomUUID() }
   let server = await startServer(parts)
   try {
-    const { id, cut } = await firstRun(server, parts.key)
-    const [, last] = await Promise.all([server.stop(), rest(cut.lines)])
+    const { id, cut, passed } = await firstRun(server, parts.key)
+    const [, last] = await Promise.all([
+      server.stop(),
+      rest(cut.lines),
+      rest(passed.lines),
+    ])
     assert.deepEqual(last.at(-1), {
       error: "the agent was closed before the turn ended",
       mayHaveHappened: true,

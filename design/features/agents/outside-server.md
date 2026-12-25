@@ -32,8 +32,9 @@ the message by this request, so it can be sent again. Send it under the same id:
 second request with that id may be on its way to the agent that comes next, and the
 two are one message. Where the
 server could not ask the session's records, it is true. It is also true when a cut
-message could not go on: the agent had it before. A message that was sent later holds a
-cut one back for good, and the answer is then a 409. A repeated answer to a
+message could not go on, because it is still owed. A 409 then says that something holds it
+back: it was cut by a failure and a later message came after it, or a usage limit has not
+passed. One that a restart cut goes on also after a later message. A repeated answer to a
 review is told that no such review waits, also when the first one was taken.
 Requests that reach no session, such as an unknown path, get axum's own answers.
 
@@ -54,7 +55,7 @@ sessions.rs   owns which agent each session has
 | OUTSIDE-005 | A caller that hangs up while its session opens leaves a session the next message can use. | `hungUp`, there |
 | OUTSIDE-006 | A request without the key reaches no session. | `strangers`, there |
 | OUTSIDE-007 | Whether a message may have happened is read from the session, also when its agent cannot start: one that ran is answered with its ending, and a new one says that nothing happened. | `brokenAgent`, `killedAgent` and `firstRun`, there; `src/sessions/tests.rs` for a server that stops and for a session open somewhere else. A failed answer to a review and a request that broke off are held by review |
-| OUTSIDE-008 | After a restart, a message that waited for a review is resumed once, under the id its caller sent, and the caller reads the rest of it with that id. The review it stopped at is asked again and can be answered. | `goesOn`, there: two callers ask for `m4` at once. `killedAgent` has the message that a later one holds back. The states are on [the page](../../../docs/state/services/sdk/outside-server.md#a-message-that-was-cut) |
+| OUTSIDE-008 | After a restart, a message that waited for a review is resumed once, under the id its caller sent, and the caller reads the rest of it with that id. The review it stopped at is asked again and can be answered. | `goesOn`, there: two callers ask for `m4` at once. `goesOnAfterALaterOne` sends another message first, and `killedAgent` has a message that a failure cut and a later one holds back. The states are on [the page](../../../docs/state/services/sdk/outside-server.md#a-message-that-was-cut) |
 | OUTSIDE-009 | The short example cuts a message that waits for a review, starts again and goes on with it under its id. The old review takes no answer, the new one does, and the message is then over. | `go_on` in `examples/outside`, read by `conversationFailures` in `scripts/outside-example.mjs` |
 
 `just outside-example` runs all of these but the model, in about two minutes, most

@@ -91,7 +91,9 @@ stateDiagram-v2
 | a turn waits for a review | the server is told to stop | the turn is cut, its caller gets the ending, and the session still owes it |
 | an agent program cannot be ended | the server is told to stop | the server names the session, shuts the records down and ends with an error |
 | a message was cut | two callers send it again | one of them makes it go on, and both read the one turn |
-| a message was cut | a later message is sent first | the later one runs. The cut one is held back, and sending it again says so |
+| a restart cut a message | a later message is sent first | the later one runs, and the cut one goes on when it is sent again |
+| a failure cut a message | a later message is sent first | the later one runs. The cut one is held back, and sending it again says so |
+| an agent recovers from a failure by itself | a cut message is sent again | it is told that the agent is not ready, and the agent is kept |
 
 ## A message that was cut
 
@@ -101,7 +103,8 @@ stateDiagram-v2
     Running --> Over: it ended, and that is saved
     Running --> Cut: a restart, or its agent broke
     Cut --> Running: the same PUT, which calls recovery().resume
-    Cut --> HeldBack: another message was sent later
+    Cut --> HeldBack: a failure cut it, and another message was sent later or a usage limit has not passed
+    HeldBack --> Cut: what held it back is gone
     HeldBack --> HeldBack: the same PUT answers 409
     Over --> Over: the same PUT answers with the ending
 ```
@@ -109,7 +112,7 @@ stateDiagram-v2
 Opening a session runs nothing. It only writes down the endings that were known and
 not saved. A person who wants a cut message to go on sends it again, so the server keeps
 no list of its own: `send` finds the message, and `recovery()` says whether it is owed.
-When its new agent does not start, the agent is replaced like any broken one, and the
+When its agent does not start, the agent is replaced like any broken one, and the
 message stays cut. That a message goes on at most once at a time is the rule of
 [Send one message](agent-send.md), which has the model.
 

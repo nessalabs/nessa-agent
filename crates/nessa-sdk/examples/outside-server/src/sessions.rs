@@ -1,6 +1,6 @@
 use futures_util::future::join_all;
 use nessa_sdk::{
-    sessions::SessionStorage, Actor, Agent, AgentBuilder, Applied, Claude, Close, NewTurn,
+    sessions::SessionStorage, Actor, Agent, AgentBuilder, Applied, Claude, Close, NewTurn, Phase,
     RecoveryError, SendError, StartError, Turn,
 };
 use std::{
@@ -38,7 +38,7 @@ impl Refusal {
         }
     }
 
-    fn agent_is_broken(&self) -> bool {
+    fn agent_is_gone(&self) -> bool {
         matches!(
             self,
             Self::Send(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
@@ -88,9 +88,11 @@ impl Sessions {
         let agent = self.open(session).await?;
         let _ = agent.start().await;
         let sent = go_on(&agent, message).await;
+        let broken = sent.as_ref().is_err_and(Refusal::agent_is_gone)
+            && agent.state().phase() != Phase::Recovering;
         let used = Arc::downgrade(&agent);
         drop(agent);
-        if sent.as_ref().is_err_and(Refusal::agent_is_broken) {
+        if broken {
             self.let_go_of(session, &used).await;
         }
         sent
@@ -164,7 +166,12 @@ async fn go_on(agent: &Agent, message: NewTurn) -> Result<Turn, Refusal> {
         | Err(RecoveryError::Unrecorded {
             turn: Some(turn), ..
         }) => Ok(turn),
-        Err(RecoveryError::NotOwed) => Ok(agent.turn(sent.id()).await.unwrap_or(sent)),
+        Err(RecoveryError::NotOwed) => {
+            let newest = agent.turn(sent.id()).await;
+            Ok(newest
+                .filter(|turn| turn.run() != sent.run())
+                .unwrap_or(sent))
+        }
         Err(error) => Err(error.into()),
     }
 }
