@@ -127,8 +127,12 @@ impl ConnectionFollows {
     }
 
     pub fn refuse(&self, request: &str, code: &'static str) -> Result<(), NoRoom> {
+        self.reply(nothing_done(request, code))
+    }
+
+    pub fn reply(&self, answer: OutgoingMessage) -> Result<(), NoRoom> {
         self.has_room()?;
-        self.say(nothing_done(request, code));
+        self.say(answer);
         Ok(())
     }
 
