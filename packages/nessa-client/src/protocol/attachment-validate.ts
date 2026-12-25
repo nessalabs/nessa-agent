@@ -14,7 +14,6 @@ import { canonicalBase64 } from "./passive-read-validate.js"
  */
 /** `ImageAttachment.size` maximum. */
 export const MAX_IMAGE_ATTACHMENT_BYTES = bounds.maxImageBytes
-/** `text` maximum on send and on a note, in UTF-8 bytes. */
 export const MAX_MESSAGE_TEXT_BYTES = bounds.maxMessageTextBytes
 /** `attachments` maxItems on send, steer, messages, and pending input. */
 export const MAX_MESSAGE_IMAGES = bounds.maxMessageImages
