@@ -16,9 +16,6 @@ use std::{pin::Pin, time::Duration};
 /// How long a connect may take before the exchange is unreachable. A request
 /// already connected is bounded by the SDK, not here.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long `.send()` may wait for response headers, except for a request
-/// whose caller waits until it is answered. The body is read after that, so
-/// this does not close an event stream.
 const RESPONSE_HEADERS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Remote MCP calls for one gateway process.

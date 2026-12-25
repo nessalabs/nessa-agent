@@ -3,8 +3,6 @@
 //! Ordering: thread admission -> verify exact source -> coordinator reservation
 //! -> prepare ordinary conversation -> install existing gate -> Ready. Stop uses
 //! the same admission boundary when capturing its exact execution selection.
-//! Admission is per family, a chat and every thread its agents own, so one
-//! family's opening never holds up another's.
 
 use super::super::super::environment::AgentEnd;
 use super::super::super::AgentToolSource;

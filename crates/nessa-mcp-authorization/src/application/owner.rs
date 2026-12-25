@@ -1521,9 +1521,6 @@ impl AuthorizationOwner {
         }
     }
 
-    /// `server` answered 401 with `www_authenticate` to a request that carried
-    /// the `sent` generation. A token retries the refused request once: the
-    /// admitted one when it is not the one refused, otherwise a refreshed one.
     pub async fn rejected(
         self: &Arc<Self>,
         server: Uuid,

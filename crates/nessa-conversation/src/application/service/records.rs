@@ -57,9 +57,6 @@ pub(super) enum Gate {
     /// metadata and audit writes.
     Creation,
     Publishes,
-    /// One owned-thread decision at a time in a family: a chat and every
-    /// thread its agents own, under the chat at the top. Taken only through
-    /// [`super::ConversationService::thread_admission`], which names that chat.
     ThreadFamilies,
 }
 
