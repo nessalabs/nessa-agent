@@ -235,7 +235,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
         Arc::new(SystemWallClock),
     ));
-    let (service, _, repository, _) =
+    let (service, provider, repository, _) =
         conversation_test_support::fixture(ConversationLimits::default());
     super::channel::bind_command_store(&service);
     let root = directory.path().join("gateway");
@@ -453,6 +453,22 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         request(&lost("gone"), session, "issues.create", start("default")).await,
         Err("session_not_started".to_owned())
     );
+
+    let mut other = start("default");
+    other["startLead"] = json!({ "model": "another" });
+    other["requestId"] = json!("broke");
+    let mut broke = start("default");
+    broke["requestId"] = json!("broke");
+    *provider.open_failure.lock().unwrap() =
+        Some(nessa_agent_ports::agent_execution::agents::AgentError::Closed);
+    let first = request(&state, session, "issues.create", broke.clone()).await;
+    assert!(first.is_err(), "{first:?}");
+    let reused = request(&state, session, "issues.create", other).await;
+    assert_eq!(reused, Err("request_reused".to_owned()));
+    for _ in 0..2 {
+        let broken = request(&state, session, "issues.create", broke.clone()).await;
+        assert_eq!(broken, Err("session_not_started".to_owned()));
+    }
 
     let mut both = start("default");
     both["requestId"] = json!("both");

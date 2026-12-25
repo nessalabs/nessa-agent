@@ -171,6 +171,21 @@ async fn spec_manage_003_a_save_whose_end_is_not_known_keeps_the_lead_chat() {
 }
 
 #[tokio::test]
+async fn spec_manage_003_nothing_read_after_the_chat_started_keeps_it() {
+    let fixture = Fixture::new();
+    let start = trip(json!({"startLead": {}}));
+    fixture.shut(Asked::Unstopped, IssueErrorCode::Unavailable);
+    assert_eq!(
+        fixture.call("issues.create", start.clone()).await,
+        Err(("unavailable", "unknown"))
+    );
+    assert!(fixture.door.abandoned.lock().unwrap().is_empty());
+    *fixture.door.shuts.lock().unwrap() = None;
+    let made = fixture.call("issues.create", start).await.unwrap();
+    assert_eq!(made["issue"]["lead"]["sessionId"], STARTED);
+}
+
+#[tokio::test]
 async fn spec_manage_004_a_plugin_manages_issues_as_itself() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;

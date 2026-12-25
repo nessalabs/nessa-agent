@@ -33,4 +33,10 @@ export const probes = [
     expectedRules: ["NoDeadStart"],
     mutate: without("SeesDeleted"),
   },
+  {
+    document: request,
+    name: "Go on with a chat whose start broke off",
+    expectedRules: ["NoBrokenLead"],
+    mutate: without("SeesBroken"),
+  },
 ]

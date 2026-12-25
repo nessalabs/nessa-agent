@@ -38,7 +38,8 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
   before the parent, a named chat or a new one. A repeat is answered with the issue as
   it is now.
 - **An unsure start or save keeps the lead chat.** The next try finds it, and one that
-  comes while the first is still starting the chat waits for it. A definite refusal takes
+  comes while the first is still starting the chat waits for it. A start that broke off
+  is not taken up again: the next try takes that chat away. A definite refusal takes
   it away as before, and that request is then used up: a try after it answers
   `session_not_started`, and the caller asks under a new id.
   [The model](../../../docs/state/services/gateway/issue-request.md) tries every order.
@@ -70,9 +71,9 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
 - **MANAGE-002**: The same `issues.addComment` writes one comment. With another text or on another issue it is refused `request_reused`.
   Required scenarios: the-same-request-writes-one-comment
   Tier: pr
-- **MANAGE-003**: A request that starts a lead chat starts one, whatever broke off in between and also over another connection. A repeat finds the stored issue before it looks at its parent, its named chat or a new one. A start or a save whose end isn't known keeps the chat for the next try, and two at once share one chat. A chat that is gone is not started again.
+- **MANAGE-003**: A request that starts a lead chat starts one, whatever broke off in between and also over another connection with the same key. Under another key the stored issue is found, and a chat whose issue was not stored yet is refused `request_reused`. A repeat finds the stored issue before it looks at its parent, its named chat or a new one. A start or a save whose end isn't known keeps the chat for the next try, and two at once share one chat. A chat whose start broke off is taken away by the next try. A chat that is gone is not started again.
   Required scenarios: a-repeat-finds-the-issue-before-it-looks-at-the-rest, a-save-whose-end-is-not-known-keeps-the-lead-chat, the-lead-chat-of-a-repeat, a-lead-that-is-gone-is-not-started-again
-  Model rules: gateway-issue-request#OneChat, gateway-issue-request#StoredIsFound, gateway-issue-request#UnsureKeepsChat, gateway-issue-request#NoDeadStart
+  Model rules: gateway-issue-request#OneChat, gateway-issue-request#StoredIsFound, gateway-issue-request#UnsureKeepsChat, gateway-issue-request#NoDeadStart, gateway-issue-request#NoBrokenLead
   Tier: pr
 - **MANAGE-004**: With `issues.read` a program reads an issue's long text and what is under it, and with `issues.change` it edits the issue, moves its status, gives and takes its lead and helpers, comments and links it: in its own project, or in any of the board's with the everywhere right. A parent is one it can reach. The timeline names the program and its person.
   Required scenarios: a-plugin-manages-issues-as-itself, only-its-own-project, everywhere-reaches-the-whole-board, a-program-manages-what-it-made
@@ -86,11 +87,11 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
 - **MANAGE-007**: A `not_allowed` to a program names the right it lacks, or says that the method is open to no program. It is the same for a thing that exists and one that doesn't. When no right is lacking it names none.
   Required scenarios: a-refusal-names-the-missing-right, it-names-only-a-right-that-would-help, the-client-tells-what-is-missing
   Tier: pr
-- **MANAGE-008**: `connection.get` answers every caller. A program is told the methods its rights open now, also after the person changed them.
-  Required scenarios: a-program-asks-what-it-may-do
+- **MANAGE-008**: `connection.get` answers every caller. A program is told the methods its rights open. When the person changes them its connection ends, and the next one is told what is open then.
+  Required scenarios: a-program-asks-what-it-may-do, a-program-manages-what-it-made
   Tier: pr
 - **MANAGE-009**: With `sessions.read` a program reads its chats' running turn and transcript and searches it, and with `sessions.change` it renames, archives and brings back its chats. Of other chats only with the everywhere rights.
-  Required scenarios: a-plugin-renames-and-archives-its-own-chat
+  Required scenarios: a-plugin-renames-and-archives-its-own-chat, a-program-manages-what-it-made
   Tier: pr
 
 ## Checks

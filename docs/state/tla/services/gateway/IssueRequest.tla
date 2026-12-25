@@ -11,7 +11,8 @@ VARIABLES at, issue, saves, chat, starts, refuses, told, led, saw
 vars == <<at, issue, saves, chat, starts, refuses, told, led, saw>>
 
 \* at[t]: where try t is. issue: it is stored. saves: how often a row was
-\* written. chat: none, open or deleted. starts: how often a chat was made.
+\* written. chat: none, open, broken (its start broke
+\* off) or deleted. starts: how often a chat was made.
 \* refuses: the store would refuse the issue now. told[t]: what t was answered.
 \* led: the stored issue has its lead. saw[t]: whether the issue was stored, and
 \* the chat deleted, when t passed there.
@@ -28,6 +29,7 @@ SameChat == TRUE
 KeepsWhenUnsure == TRUE
 KeepsWhenBusy == TRUE
 SeesDeleted == TRUE
+SeesBroken == TRUE
 
 End(t, what) == at' = [at EXCEPT ![t] = "done"] /\ told' = [told EXCEPT ![t] = what]
 
@@ -52,6 +54,13 @@ Start(t) ==
            THEN End(t, "refused")
            ELSE at' = [at EXCEPT ![t] = "save"] /\ UNCHANGED told
         /\ UNCHANGED <<chat, starts>>
+     \/ /\ chat = "none" /\ SameChat
+        /\ chat' = "broken" /\ starts' = starts + 1 /\ End(t, "unknown")
+     \/ /\ chat = "broken"
+        /\ UNCHANGED starts
+        /\ IF SeesBroken
+           THEN End(t, "refused") /\ chat' = "deleted"
+           ELSE at' = [at EXCEPT ![t] = "save"] /\ UNCHANGED <<chat, told>>
      \/ /\ End(t, "unknown") /\ UNCHANGED starts
         /\ IF KeepsWhenBusy \/ chat = "none" THEN UNCHANGED chat ELSE chat' = "deleted"
   /\ saw' = [saw EXCEPT ![t] = IF at'[t] = "save" /\ chat = "deleted" THEN "deleted" ELSE @]
@@ -116,6 +125,9 @@ UnsureKeepsChat ==
 
 \* No try goes on with a chat that was already gone.
 NoDeadStart == \A t \in Tries : saw[t] # "deleted"
+
+\* No issue is led by a chat whose start broke off.
+NoBrokenLead == led => chat # "broken"
 
 \* A lead that is gone doesn't stay on the issue.
 NoDeadLead == (led /\ chat = "deleted") ~> (~led \/ chat # "deleted")

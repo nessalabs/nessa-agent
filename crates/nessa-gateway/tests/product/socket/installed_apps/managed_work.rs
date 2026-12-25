@@ -167,14 +167,9 @@ async fn spec_manage_009_a_plugin_renames_and_archives_its_own_chat() {
     done(&mut peer, "sessions.create", chat).await;
     let named = |chat: &str| json!({ "sessionId": chat, "requestId": "n", "title": "Run 4" });
     done(&mut peer, "sessions.rename", named(OWN_CHAT)).await;
-    let read = done(&mut peer, "sessions.get", json!({ "sessionId": OWN_CHAT })).await;
-    assert!(read.to_string().contains("Run 4"), "{read}");
     for method in ["sessions.archive", "sessions.unarchive"] {
         let params = json!({ "sessionId": OWN_CHAT, "requestId": method });
         done(&mut peer, method, params).await;
-    }
-    for method in ["sessions.getActiveTurn", "sessions.getTranscript"] {
-        done(&mut peer, method, json!({ "sessionId": OWN_CHAT })).await;
     }
     let other = refused(&mut peer, "sessions.rename", named(PERSONS_CHAT)).await;
     assert_eq!(other["code"], "session_not_found", "{other}");

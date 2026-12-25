@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story } from "../../src/index.ts"
-import { AGENT, appWorld, installedApp } from "../apps.ts"
+import { AGENT, appWorld, connectApp, installedApp } from "../apps.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
+import { loadClient } from "../../src/person.ts"
 
 const APP = "tracker"
 
@@ -14,7 +15,7 @@ export default story(
     world: appWorld(),
   },
   async ({ world, people, abort: signal }) => {
-    const { isRefusal, notAllowedDetails } = await import("@nessa/client")
+    const { isRefusal, notAllowedDetails } = await loadClient()
     const owner = await people.owner.app()
     const { app: program } = await installedApp(world, owner, APP, [
       "issues.change",
@@ -65,7 +66,6 @@ export default story(
       const sessionId = randomUUID()
       await newChat(program, { sessionId, agent: AGENT, projectId, approvalMode: "auto" })
       const events = program.sessions.follow(sessionId, { from: "first", signal })
-      await world.agent(AGENT).queueTurn({ text: "The rate is lower now." })
       await sendText(program, sessionId, "Lower the rate.")
       for (;;) {
         const step = await events.next()
@@ -73,6 +73,12 @@ export default story(
         if (step.value.changes.some(({ kind }) => kind === "turn.ended")) break
       }
       await program.sessions.rename({ sessionId, title: "Rate" })
+      const named = await program.sessions.get({ sessionId })
+      assert.ok(JSON.stringify(named).includes("Rate"), "it reads the new title")
+      const read = await program.sessions.getTranscript({ sessionId })
+      assert.ok(JSON.stringify(read).includes("Lower the rate."), "and what was said")
+      await program.sessions.archive({ sessionId })
+      await program.sessions.unarchive({ sessionId })
       const { issue: helped } = await program.issues.setHelper({
         issueId: issue.issueId,
         ifRevision: await now(),
@@ -107,6 +113,25 @@ export default story(
         .delete({ sessionId })
         .catch((error: unknown) => error)
       assert.deepEqual(notAllowedDetails(never), { closed: true })
+
+      await owner.plugins.setPermission(
+        { pluginId: APP, permission: "sessions.change", on: false },
+        { requestId: randomUUID() },
+      )
+      const issued = await owner.plugins.issueCredential(
+        { pluginId: APP },
+        { requestId: randomUUID() },
+      )
+      const next = await connectApp(world, issued.credential)
+      try {
+        const { methods: left } = await next.connection.get()
+        assert.ok(!left.includes("sessions.rename"), "it is told what is left")
+        assert.ok(left.includes("issues.update"))
+        const later = await next.issues.addComment(said, { requestId: comment })
+        assert.equal(later.entryId, first.entryId, "a new key finds it too")
+      } finally {
+        next.close()
+      }
     } finally {
       program.close()
     }

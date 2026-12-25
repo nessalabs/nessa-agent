@@ -5,7 +5,7 @@ use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_issues::application::CreateIssue;
 use nessa_issues::domain::{Description, ProjectId, Request, Title};
 use nessa_issues_wire::{external, issue_ref, labels, priority, wire_issue, Malformed};
-use nessa_product_values::Method;
+use nessa_product_values::{Method, SharedRefusal};
 
 use super::leads::not_started;
 use super::naming::{asked_for, author};
@@ -113,6 +113,9 @@ impl Handle<IssuesCreate> for IssuesArea {
         create.lead = Some(thread.clone());
         match self.land(&opened, create).await {
             Ok(issue) => Ok(IssuesCreateResult { issue }),
+            Err(Refused::Shared(SharedRefusal::Unavailable)) => {
+                Err(Refused::UnknownShared(SharedRefusal::Unavailable))
+            }
             Err(unknown @ (Refused::Unknown(_) | Refused::UnknownShared(_))) => Err(unknown),
             Err(refused) => Err(opened.without_a_lead(thread, refused).await),
         }
