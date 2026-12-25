@@ -822,13 +822,16 @@ html:not(.dark) [data-surface] {
   opacity: 1;
 }
 
-.desktop-header-customize {
+.desktop-header-customize,
+.desktop-header-refusal {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   background: color-mix(in oklab, var(--background) 45%, transparent);
 }
 
 .desktop-header-refusal {
+  padding: 6px 10px;
+  border-radius: var(--desktop-radius-pill);
   font-size: 12px;
   color: color-mix(in oklab, var(--foreground) 60%, transparent);
 }

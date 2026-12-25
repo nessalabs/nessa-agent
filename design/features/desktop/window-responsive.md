@@ -9,8 +9,8 @@ and wide widths, and keeps the Agents overview header above its scroll region
 with Escape clearing active count filters before leaving the overview.
 
 A new chat's header picture carries a Customize button. It sits at the
-picture's bottom right, so it never lies under the window's own controls along
-the top edge.
+picture's bottom right, clear of the window's own controls along the top edge
+at every size the desktop window allows (800x480 and up).
 
 Sources, each quoted where a rule below rests on it:
 

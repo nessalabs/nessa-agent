@@ -74,10 +74,15 @@ async function everyWidthAndSidebar(page: Page, art: string, abort: AbortSignal)
   for (const sidebar of ["open", "closed"]) {
     for (const size of [
       { width: 1440, height: 900 },
+      { width: 800, height: 480 },
       { width: 640, height: 560 },
     ]) {
       await page.setViewportSize(size)
-      await customizeIsClear(page, `${art}, sidebar ${sidebar}, ${size.width}px`, abort)
+      await customizeIsClear(
+        page,
+        `${art}, sidebar ${sidebar}, ${size.width}x${size.height}`,
+        abort,
+      )
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.locator(SIDEBAR_TOGGLE).first().click()
