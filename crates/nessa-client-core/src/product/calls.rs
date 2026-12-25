@@ -5,11 +5,18 @@ use std::sync::Arc;
 
 const REMEMBERED_LATE_CALLS: usize = 256;
 
+struct Sent {
+    ticket: Arc<Ticket>,
+    through_bytes: u64,
+}
+
 #[derive(Default)]
 pub(super) struct Calls {
     queue: VecDeque<Arc<Ticket>>,
-    in_flight: Vec<Arc<Ticket>>,
+    in_flight: Vec<Sent>,
     late: BTreeSet<u64>,
+    sent_bytes: u64,
+    delivered_bytes: u64,
 }
 impl Calls {
     pub(super) fn wait(&mut self, ticket: Arc<Ticket>) {
@@ -28,14 +35,14 @@ impl Calls {
         });
         let late = &mut self.late;
         self.in_flight.retain(|sent| {
-            let waits = now < sent.deadline;
+            let waits = now < sent.ticket.deadline;
             if !waits {
-                late.insert(sent.id);
+                late.insert(sent.ticket.id);
                 if late.len() > REMEMBERED_LATE_CALLS {
                     late.pop_first();
                 }
                 let unanswered = ProductCompletion::Uncertain(ProductFailure::TimedOut);
-                overdue.push((sent.clone(), unanswered));
+                overdue.push((sent.ticket.clone(), unanswered));
             }
             waits
         });
@@ -45,18 +52,39 @@ impl Calls {
     pub(super) fn send_next(&mut self) -> Option<Arc<Ticket>> {
         let free = |lane: ProductLane| {
             matches!(lane, ProductLane::Requests | ProductLane::Controls)
-                || self.in_flight.iter().all(|sent| sent.lane != lane)
+                || self.in_flight.iter().all(|sent| sent.ticket.lane != lane)
         };
         let next = self.queue.iter().position(|ticket| free(ticket.lane))?;
         let ticket = self.queue.remove(next)?;
-        self.in_flight.push(ticket.clone());
+        let through_bytes = self.count_sent(ticket.text.len());
+        self.in_flight.push(Sent {
+            ticket: ticket.clone(),
+            through_bytes,
+        });
         Some(ticket)
     }
 
+    pub(super) fn count_sent(&mut self, bytes: usize) -> u64 {
+        self.sent_bytes = self
+            .sent_bytes
+            .saturating_add(u64::try_from(bytes).unwrap_or(u64::MAX));
+        self.sent_bytes
+    }
+
+    pub(super) fn count_delivered(&mut self, through_bytes: u64) {
+        self.delivered_bytes = self.delivered_bytes.max(through_bytes);
+    }
+
+    pub(super) fn undelivered_bytes(&self) -> u64 {
+        self.sent_bytes.saturating_sub(self.delivered_bytes)
+    }
+
     pub(super) fn answered(&mut self, id: &str) -> Result<Option<Arc<Ticket>>, ProductFailure> {
-        let is_answered = |sent: &Arc<Ticket>| sent.id.to_string() == id;
+        let is_answered = |sent: &Sent| sent.ticket.id.to_string() == id;
         if let Some(index) = self.in_flight.iter().position(is_answered) {
-            return Ok(Some(self.in_flight.swap_remove(index)));
+            let sent = self.in_flight.swap_remove(index);
+            self.count_delivered(sent.through_bytes);
+            return Ok(Some(sent.ticket));
         }
         let late = self
             .late
@@ -76,7 +104,7 @@ impl Calls {
         let sent = self
             .in_flight
             .drain(..)
-            .map(|sent| (sent, ProductCompletion::Uncertain(cause)));
+            .map(|sent| (sent.ticket, ProductCompletion::Uncertain(cause)));
         let queued = self
             .queue
             .drain(..)

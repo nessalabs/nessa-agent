@@ -4,6 +4,7 @@
 mod calls;
 mod ports;
 mod session;
+mod silence;
 mod worker;
 pub use ports::{
     ConnectedProduct, LocalProductConnector, ProductConnector, ProductInterrupt, ProductStream,

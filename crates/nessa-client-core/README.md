@@ -34,8 +34,9 @@ physical failures. A failed injected wake requests stop; ticket observation then
 waits on private synchronization for the physical owner's original settlement,
 without inventing dispatch evidence or declaring drain. Decrypted partial product frames have a total deadline; idle
 TLS control bytes do not. Each request waits as long as the contract lets the gateway
-work on its method, and several are in flight at once
-([CALL-013](../../design/features/client/calls.md)). This transport does not grant OwnerPhone permission or
+work on its method, several are in flight at once, and a pump that hears nothing asks
+the gateway whether it is there and ends if it is not
+([CALL-012 and CALL-013](../../design/features/client/calls.md)). This transport does not grant OwnerPhone permission or
 change retained-cache authority.
 
 The public enrollment/retained API is `pairing::{NativeEnrollmentClient, NativeClientError,

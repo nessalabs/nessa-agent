@@ -2,6 +2,7 @@
 mod calls;
 mod fixtures;
 mod hosted;
+mod silence;
 use crate::product::{
     ConnectedProduct, LocalProductConnector, ProductCompletion, ProductConnector, ProductFailure,
     ProductInterrupt, ProductLimits, ProductSession, ProductStream, ProductWake, ThreadProductWake,

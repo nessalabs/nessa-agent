@@ -110,6 +110,23 @@ export const probes = [
       ),
   },
   {
+    document: "client-connection",
+    name: "Give up a gateway after two silent steps",
+    expectedRules: ["AnsweringGatewayIsKept"],
+    mutate: (spec) => replaceExactlyOnce(spec, "AnswerWithin == 3", "AnswerWithin == 2"),
+  },
+  {
+    document: "client-connection",
+    name: "Stay connected a step longer than allowed",
+    expectedRules: ["SilenceEndsTheConnection"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "asked /\\ quiet + 1 = AnswerWithin",
+        "asked /\\ quiet = AnswerWithin",
+      ),
+  },
+  {
     document: "client-commands",
     name: "Settle a new wire request with an old reply",
     expectedRules: ["ReplyNeedsCurrentWire"],

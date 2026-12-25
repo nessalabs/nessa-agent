@@ -17,7 +17,13 @@ import { appliedOf } from "../domain/model/call.js"
 import type { RequestDeadline, SessionTransport } from "../ports/session-port.js"
 import { longestTimerMs } from "../domain/longest-timer.js"
 import { ordinaryWaitMs } from "../domain/method-waits.js"
-import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
+import {
+  bounds,
+  ProductEvent,
+  ProductMethod,
+  sessionClosePolicy,
+} from "../generated/product.js"
+import { SilenceWatch } from "./silence-watch.js"
 
 const utf8 = new TextEncoder()
 
@@ -61,6 +67,7 @@ const MAX_FORGOTTEN_READS = 256
 
 type PendingRequest = {
   method: string
+  throughBytes: number
   hear: (news: SendNews) => void
 }
 
@@ -82,6 +89,7 @@ export class WireSession implements SessionTransport {
   private readonly requestTimeoutMs: number
   private readonly newRunId: () => string
   private readonly clock: Clock
+  private readonly silence: SilenceWatch
 
   constructor(
     private readonly wire: Wire,
@@ -90,6 +98,10 @@ export class WireSession implements SessionTransport {
     this.requestTimeoutMs = options.requestTimeoutMs ?? ordinaryWaitMs
     this.newRunId = options.newRunId
     this.clock = options.clock
+    this.silence = new SilenceWatch(options.clock, {
+      ask: () => this.send(ProductMethod.ConnectionGet, {}, () => {}),
+      gone: () => this.endAsInterrupted(),
+    })
     wire.listen({
       text: (raw) => this.handleWireMessage(raw),
       closed: (code, reason) => this.handleClose(code, reason),
@@ -152,7 +164,7 @@ export class WireSession implements SessionTransport {
       hear({ type: "not_sent", reason: "too_large", error })
       return sent
     }
-    this.pending.set(runId, { method, hear })
+    this.pending.set(runId, { method, throughBytes: this.silence.sent(bytes), hear })
     try {
       this.wire.send(text)
     } catch {
@@ -230,6 +242,7 @@ export class WireSession implements SessionTransport {
     if (!pending) return
 
     this.pending.delete(frame.id)
+    this.silence.delivered(pending.throughBytes)
     if (frame.ok) {
       this.tell(pending, { type: "answered", payload: frame.payload })
       return
@@ -250,12 +263,23 @@ export class WireSession implements SessionTransport {
     })
   }
 
+  endWhenSilent(): void {
+    if (!this.closedError) this.silence.start()
+  }
+
+  private endAsInterrupted(): void {
+    const { webSocketCode } = sessionClosePolicy.transport_interrupted
+    this.handleClose(webSocketCode, "the gateway stopped answering")
+    this.wire.close()
+  }
+
   close(): void {
     this.handleClose(1000, "client closed connection")
     this.wire.close()
   }
 
   private handleWireMessage(raw: string): void {
+    this.silence.heard()
     const wireBytes = boundedUtf8Length(raw, bounds.maxRecordResponseBytes)
     if (wireBytes > bounds.maxRecordResponseBytes) {
       this.handleClose(1009, "response exceeds product byte bound")
@@ -302,6 +326,7 @@ export class WireSession implements SessionTransport {
   private handleClose(code: number, reason: string): void {
     if (this.closedError) return
     this.closedError = new NessaConnectionClosedError(code, reason)
+    this.silence.stop()
     const observers = [...this.closeListeners]
     this.eventListeners.clear()
     this.closeListeners.clear()
